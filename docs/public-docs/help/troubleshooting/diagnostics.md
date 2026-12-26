@@ -275,7 +275,7 @@ It connects to the server and lists its tools; it reads the configuration and wr
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:567-570`.
+`packages/cli/src/mcp-command.ts:568-571`.
 
 </details>
 
@@ -297,7 +297,7 @@ $ omega audit logs list
 
 <details><summary>Source</summary>
 
-`packages/cli/src/permissions-command.ts:63`, `packages/cli/src/permissions-command.ts:250-260`, `packages/cli/src/audit-command.ts:9-19`, `packages/cli/src/audit-command.ts:86-88`.
+`packages/cli/src/permissions-command.ts:64`, `packages/cli/src/permissions-command.ts:253-263`, `packages/cli/src/audit-command.ts:9-19`, `packages/cli/src/audit-command.ts:86-88`.
 
 </details>
 
@@ -460,9 +460,9 @@ Use the existing refusal rather than adding FI credentials: these errors concern
 
 <details><summary>Source</summary>
 
-[Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:172-207`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1818-1875`; request origin checks: `packages/cli/src/web-command.ts:358-397`.
+[Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:172-207`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1821-1878`; request origin checks: `packages/cli/src/web-command.ts:358-397`.
 
-Connect's vendor list: `packages/cli/src/connect/store.ts:53-91`; login vendor validation: `packages/cli/src/auth-command.ts:627-640`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:48-62`, `packages/cli/src/run-spec-file.ts:141-162`.
+Connect's vendor list: `packages/cli/src/connect/store.ts:53-91`; login vendor validation: `packages/cli/src/auth-command.ts:628-641`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:48-62`, `packages/cli/src/run-spec-file.ts:141-162`.
 
 </details>
 

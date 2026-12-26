@@ -36,12 +36,28 @@ const disk = vi.hoisted(() => ({
   stuck: undefined as string | undefined,
   refusals: 0,
   refusal: "EPERM",
+  /** So many reads of `silent`, or of something in it, fail, as on a network drive that does not answer. */
+  silent: undefined as string | undefined,
+  unanswered: 0,
 }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
   const fs = await importOriginal<typeof import("node:fs/promises")>();
+  const answers = (target: unknown) => {
+    if (disk.silent === undefined || disk.unanswered === 0 || !String(target).startsWith(disk.silent)) return;
+    disk.unanswered -= 1;
+    throw Object.assign(new Error(`EIO: i/o error, '${String(target)}'`), { code: "EIO" });
+  };
+  const reading = <A extends unknown[], R>(read: (...args: A) => Promise<R>) => async (...args: A) => {
+    answers(args[0]);
+    return await read(...args);
+  };
   return {
     ...fs,
+    lstat: reading(fs.lstat as (...args: unknown[]) => Promise<unknown>),
+    stat: reading(fs.stat as (...args: unknown[]) => Promise<unknown>),
+    readdir: reading(fs.readdir as (...args: unknown[]) => Promise<unknown>),
+    readFile: reading(fs.readFile as (...args: unknown[]) => Promise<unknown>),
     // Like the real one: it removes what it can reach, and fails at the folder it may not open.
     rm: async (...[target, options]: Parameters<typeof fs.rm>) => {
       const { held } = disk;
@@ -91,6 +107,8 @@ afterEach(() => {
     stuck: undefined,
     refusals: 0,
     refusal: "EPERM",
+    silent: undefined,
+    unanswered: 0,
   });
   rmSync(root, { recursive: true, force: true });
 });
@@ -218,6 +236,42 @@ describe("a folder that is put back after a command", () => {
     expect(error.message).toMatch(
       /it could not be restored, not all of "…x{60}" could be removed or written back, the rest is as before the command \(EACCES/u,
     );
+  });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "is put back when the command left a folder in it that cannot be read",
+    async () => {
+      const error = await meanwhile(() => {
+        mkdirSync(at("data", "closed", "deep"), { recursive: true });
+        chmodSync(at("data", "closed"), 0);
+        writeFileSync(at("data", "notes.txt"), "changed\n");
+      });
+      expect(error.reverted).toBe(true);
+      expect(files()).toEqual(MINE);
+      expect(text("data", "notes.txt")).toBe("two weeks of notes\n");
+    },
+  );
+
+  it.each([2, 3, 4, 5, 6, 8, 12, 1000])("keeps every file when %i reads in a row fail", async (unanswered) => {
+    const error = await meanwhile(() => Object.assign(disk, { silent: at("data"), unanswered }));
+    expect(files()).toEqual(MINE);
+    expect(text("data", "notes.txt")).toBe("two weeks of notes\n");
+    expect(text("data", "mine", "table.csv")).toBe("a,b\n");
+    if (!error.reverted) expect(error.message).toContain("EIO");
+  });
+
+  it("takes one read that fails for no change", async () => {
+    Object.assign(disk, { silent: at("data"), unanswered: 0 });
+    const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "off", antiLeak: { readOnlyPaths: ["data"] } });
+    const ended = sandbox.run({
+      command: "bash",
+      args: ["-c", "touch started; while [ ! -e go ]; do sleep 0.05; done; echo READY"],
+    });
+    await expect.poll(() => existsSync(at("started")), { timeout: 20_000 }).toBe(true);
+    disk.unanswered = 1;
+    writeFileSync(at("go"), "");
+    expect(await ended).toMatchObject({ exitCode: 0, stdout: "READY\n" });
+    expect(disk.unanswered).toBe(0);
   });
 
   it("does not touch what is as it was", async () => {

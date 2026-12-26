@@ -143,8 +143,7 @@ async function chat(provider: ModelProvider) {
   return { controller, said, settled: () => settled };
 }
 
-const LINE =
-  "↻ A second look found: it does not split yet. Omega works on it; its last answer follows.";
+const LINE = "↻ A second look found: it does not split yet. Omega works on it.";
 const ROW = `assistant: ${FIRST}\n\n[a check found something in this answer: it does not split yet. Omega went on working after it]`;
 
 describe("an answer that was refused stays in the conversation", () => {

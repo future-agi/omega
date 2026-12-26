@@ -61,8 +61,9 @@ Only the first request reaches the agent, so the run makes one model call and re
 
 <details><summary>Imports</summary>
 
-<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L16-L26 -->
+<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L16-L27 -->
 ```js
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { agent, createOmega } from "@future-agi/omega-core";
 import {
@@ -78,7 +79,7 @@ import { liveOrScripted } from "@future-agi/omega-core/testing";
 
 </details>
 
-<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L50-L68 -->
+<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L51-L69 -->
 ```js
 export function createSupportBrain({ model = createModel() } = {}) {
   const support = agent({
@@ -124,7 +125,7 @@ If `runTurn` throws, the caller gets the fixed text `⚠️ Something went wrong
 
 ### 2. The gateway: who may talk, and how a request is checked
 
-<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L70-L83 -->
+<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L71-L84 -->
 ```js
 // 2. The gateway. The runner allows only the listed user ids (its default is to deny everyone). The
 //    registry maps a platform name to its secret and decoder. `echo` is the generic platform: a JSON
@@ -160,8 +161,11 @@ Deny by default (`packages/gateway/src/runner.ts:151`); dedupe, then `authorize`
 
 ### 3. The server: pass the raw bytes
 
-<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L85-L106 -->
+<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L86-L110 -->
 ```js
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
+
 // 3. The HTTP server. It hands the registry the RAW body, byte for byte, because the signature is
 //    over those bytes, and a header reader. The registry answers every refusal with a status and a
 //    JSON body, which the server writes back; only a callback of yours that throws rejects the call.
@@ -200,7 +204,7 @@ The signature covers the exact bytes the sender sent. If you parse the JSON and 
 
 An empty secret never means "accept unsigned": the platform answers 503 until you configure one. The 64 KiB body cap and its 413 are this recipe's, not the registry's.
 
-Only a failure inside your brain's `runTurn` becomes a reply. A throw from `authorize`, `gate`, `resolveAccount`, `sessionKey`, a custom `verify` or `intercept`, or an outbound adapter's final `send` rejects `handle`. Keep those callbacks from throwing, or catch around `handle` and answer 500 ([How a message is handled](../../../docs/public-docs/integrations/channels/gateway.md#how-a-message-is-handled)).
+Only a failure inside your brain's `runTurn` becomes a reply. A throw from `authorize`, `gate`, `resolveAccount`, `sessionKey`, a custom `verify` or `intercept`, or an outbound adapter's final `send` rejects `handle`. This server then answers 500 and logs nothing: catch around `handle` to log the reason, and always in a server without `EventEmitter.captureRejections` ([How a message is handled](../../../docs/public-docs/integrations/channels/gateway.md#how-a-message-is-handled)).
 
 No command in the open-source CLI serves this endpoint: you host it, as here. The server that hosts the gateway inside the Omega daemon is part of the hosted Future AGI product.
 
@@ -212,7 +216,7 @@ Every outcome of `handle` (`packages/gateway/src/webhook-registry.ts:279-335`); 
 
 ### 4. The sender
 
-<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L118-L124 -->
+<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L122-L128 -->
 ```js
 // 4. A client. The sender signs a timestamp together with the exact bytes it sends:
 //    `signTimestampedRequest` returns the timestamp and signature headers. Pass `sign: null` to send none.

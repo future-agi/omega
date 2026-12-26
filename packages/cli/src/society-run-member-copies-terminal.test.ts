@@ -957,10 +957,30 @@ describe("omega society run --member-copies at a terminal", { timeout: 90_000 },
       },
     ],
   ])("an approved write whose tool %s is not a success", async (_how, step) => {
+    // One byte is no UTF-8: whether an edit of this file can work is not certain, so its card comes.
+    await writeFile(path.join(workspace, "keep.txt"), Buffer.from("keep\xff\n", "latin1"));
     const results: string[] = [];
     const at = terminal(() => "o");
     const { code, report } = await run(membersThatCall({ alpha: [step], beta: [] }, results), at);
     expect(at.cards, results.join("\n")).toHaveLength(1);
+    expect(code).toBe(1);
+    expect(report).toMatchObject({
+      deliverable: false,
+      terminatedBy:
+        "nothing was applied to this directory: 1 member write failed and no file changed",
+    });
+    expect(await filesIn()).toEqual(["keep.txt"]);
+  });
+  it("an edit whose text is not in the file gets no card, and it is not a success", async () => {
+    const results: string[] = [];
+    const at = terminal(() => "o");
+    const step = {
+      name: "edit_file",
+      arguments: { path: "keep.txt", oldString: "not in the file", newString: "changed" },
+    };
+    const { code, report } = await run(membersThatCall({ alpha: [step], beta: [] }, results), at);
+    expect(at.cards).toEqual([]);
+    expect(results.join("\n")).toContain("oldString not found");
     expect(code).toBe(1);
     expect(report).toMatchObject({
       deliverable: false,

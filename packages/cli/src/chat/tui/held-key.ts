@@ -11,6 +11,10 @@ import { createReadingClock } from "./reading-clock.js";
 export const FIRST_REPEAT_MS = 1_000;
 /** Later repeats follow each other sooner than this. */
 export const REPEAT_MS = 500;
+/** In the usual settings a key that is held down repeats sooner than this (30 to 180 ms). */
+export const HELD_ENTER_MS = 200;
+/** A press this soon after another one of the same key is its second tap: a finger that bounced, or the habit of pressing twice. */
+export const SECOND_TAP_MS = 300;
 
 export interface KeyRun {
   readonly key: string;
@@ -35,6 +39,30 @@ const KITTY_EVENT = /^\u001b\[[0-9:]+;[0-9]*:([123])/u;
  */
 export function isEnterRun(event: string): boolean {
   return /^[\r\n]+$/u.test(event);
+}
+
+/** An event that is an Enter and nothing else, also with Alt. */
+export function isEnterPress(event: string): boolean {
+  return isEnterRun(event) || (event.startsWith(ESC) && pressedKey(event) === "enter");
+}
+
+/** An event that holds one key and nothing else, once or again and again: "111", but not "add to v1". */
+export function isOneKey(event: string): boolean {
+  return (
+    event.startsWith(ESC) ||
+    isEnterRun(event) ||
+    Array.from(event).every((char) => char === event[0])
+  );
+}
+
+/**
+ * One press of one key. Not when the terminal says that the key is held down, or when several came in one read, as when
+ * the app was busy meanwhile.
+ */
+export function isOnePress(event: string): boolean {
+  return event.startsWith(ESC)
+    ? KITTY_EVENT.exec(event)?.[1] !== "2"
+    : Array.from(event.replaceAll("\r\n", "\r")).length === 1;
 }
 
 /** The key an input event ends with, or undefined for what is no key: a mouse or focus report, an answer, a paste mark. */
@@ -69,6 +97,11 @@ export class KeyRuns {
     return this.run;
   }
 
+  /** Reading time since `key` was pressed, when no other key came after it; {@link FIRST_REPEAT_MS} when one did or it is longer. */
+  sincePressed(key: string): number {
+    return this.lastKey === key ? this.sincePress.elapsed() : FIRST_REPEAT_MS;
+  }
+
   /** Call `listener` for each key, before any key handler sees it. Returns how to stop. */
   onKey(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -86,10 +119,7 @@ export class KeyRuns {
     }
     const before = this.current();
     // Text in front of the key in the same read ended an earlier run of that key.
-    const alone =
-      event.startsWith(ESC) ||
-      isEnterRun(event) ||
-      Array.from(event).every((char) => char === event[0]);
+    const alone = isOneKey(event);
     this.sinceSame = this.lastKey === key && alone ? this.sincePress.elapsed() : undefined;
     this.lastKey = key;
     const run = before?.key === key && alone ? before : { key, presses: 0, repeat: false };
@@ -104,6 +134,11 @@ export class KeyRuns {
 }
 
 const watched = new WeakMap<object, KeyRuns>();
+
+/** Reading time since `key` was pressed at this emitter, see {@link KeyRuns.sincePressed}. Without {@link keyRuns} nobody counts it. */
+export function sincePressed(emitter: object, key: string): number {
+  return watched.get(emitter)?.sincePressed(key) ?? FIRST_REPEAT_MS;
+}
 
 /** The runs of this emitter's keys. The App asks once when it starts, so a press before a card opens is known. */
 export function keyRuns(emitter: InputEmitter): KeyRuns {

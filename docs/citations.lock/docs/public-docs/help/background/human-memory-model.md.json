@@ -6,7 +6,7 @@
       "packages/cli/src/memory-command.ts:1610-1646": [{ "text": "try {", "sha": "868e15ed07f6" }],
       "packages/cli/src/memory-rest-cycle-apply.ts:36-60": [{ "text": "/**", "sha": "71e846e09079" }],
       "packages/core/src/brain-memory.ts:1-35": [{ "text": "/**", "sha": "a7e39a2cc4a4" }],
-      "packages/core/src/harness-os/managed/agent-loop/executor.ts:1350-1354": [{ "text": "/**", "sha": "084e3630517c" }],
+      "packages/core/src/harness-os/managed/agent-loop/executor.ts:1358-1365": [{ "text": "/**", "sha": "1f23ef43ddcf" }],
       "packages/core/src/harness-os/managed/types.ts:1428": [{ "text": "reinforceMemory?(input: ManagedMemoryReinforceInput): void;", "sha": "f4d6a5777d63" }],
       "packages/core/src/memory-rest-cycle-runner.ts:1-20": [{ "text": "/**", "sha": "8c36261aa9c6" }],
       "packages/core/src/sleep-daemon.ts:1-20": [{ "text": "/**", "sha": "688ad0ab9eb6" }],

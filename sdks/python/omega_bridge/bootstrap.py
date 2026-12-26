@@ -29,7 +29,7 @@ from omega_bridge.registry import (ContractError, ThreadCopySourceEmpty, UnsafeT
                                    thread_scope, thread_state, content_free_native, valid_checkpoint_namespace, valid_replay_namespace, valid_configurable, valid_recursion_limit, validate_frame, with_own_environment,
                                    _WireNumber, _compact_json_size)
 
-from omega_bridge._secret_text import hide_secrets
+from omega_bridge._secret_text import hide_secrets, hide_sent
 
 PROTOCOL = "omega-bridge/1"
 
@@ -336,9 +336,15 @@ def _sanitize_error_text(text):
     return hide_secrets(cleaned)
 
 
-def _format_exception_detail(exc, max_len=500):
+_SENT = ("input", "resume", "context", "configurable", "previous", "history")
+
+
+def _format_exception_detail(exc, max_len=500, request=None):
     cls = type(exc).__name__
-    body = _sanitize_error_text(str(exc))
+    text = str(exc)
+    if request is not None:  # An error raised before the graph runs can hold what was sent: a context that does not fit, for one.
+        text = hide_sent(text, [request.get(name) for name in _SENT], os.environ, request.get("contentLane") is True)
+    body = _sanitize_error_text(text)
     detail = f"{cls}: {body}" if body else cls
     if len(detail) > max_len:
         detail = detail[: max_len - 3] + "..."
@@ -361,18 +367,18 @@ if "loadError" in entry and entry["loadError"]["code"] == "module_failed" and no
     entry["loadError"]["code"] = "discovery_failed"  # The reason of the whole catalog, not of one graph.
 
 
-def _format_failure_message(prefix, exc):
-    detail = _format_exception_detail(exc, max_len=_BRIDGE_ERROR_FRAME_MAX)
+def _format_failure_message(prefix, exc, request):
+    detail = _format_exception_detail(exc, _BRIDGE_ERROR_FRAME_MAX, request)
     full = f"{prefix}: {detail}" if detail else prefix
     if len(full) > _BRIDGE_ERROR_FRAME_MAX:
         return full[: _BRIDGE_ERROR_FRAME_MAX - 3] + "..."
     return full
 
 
-def _log_execution_error(entry_id, run_id, exc):
+def _log_execution_error(request, exc):
     try:
-        detail = _format_exception_detail(exc, max_len=500)
-        sys.stderr.write(f"omega-bridge: {entry_id} ({run_id}) failed: {detail}\n")
+        detail = _format_exception_detail(exc, 500, request)
+        sys.stderr.write(f"omega-bridge: {request.get('entryId', '?')} ({request.get('runId', '?')}) failed: {detail}\n")
         sys.stderr.flush()
     except Exception:
         pass
@@ -499,7 +505,7 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             terminal = None
         except Exception as exc:
-            _log_execution_error(body.get("entryId", "?"), body.get("runId", "?"), exc)
+            _log_execution_error(body, exc)
             with CONTROL:
                 was_cancelled = bool(record["requested"])
             prefix = "Callable execution failed" if explicit else "Adapter execution failed"
@@ -512,7 +518,7 @@ class Handler(BaseHTTPRequestHandler):
                 })
             else:
                 terminal = ("error", {
-                    "message": _format_failure_message(prefix, exc),
+                    "message": _format_failure_message(prefix, exc, body),
                     "code": "callable_failed" if explicit else "adapter_failed",
                 })
         finally:
@@ -525,7 +531,7 @@ class Handler(BaseHTTPRequestHandler):
                     await stream.aclose()
                 except (Exception, asyncio.CancelledError) as exc:
                     if isinstance(exc, Exception):
-                        _log_execution_error(body.get("entryId", "?"), body.get("runId", "?"), exc)
+                        _log_execution_error(body, exc)
                     terminal = failure
         if (terminal is not None and terminal[0] == "interrupt" and terminal[1].get("kept") == "paused"
                 and body["threadId"] is None and not explicit):

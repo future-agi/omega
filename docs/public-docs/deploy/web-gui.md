@@ -76,7 +76,7 @@ Press Ctrl-C or send `SIGTERM`: running turns get 5 seconds, then callers get an
 
 <details><summary>Source</summary>
 
-The backends: `packages/cli/src/web-command.ts:172-207`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:405`, `packages/cli/src/web-command.ts:416`, `packages/cli/src/web-command.ts:652`. The chat route and its per-session history: `packages/cli/src/web-command.ts:669-740`. The signal handlers: `packages/cli/src/web-command.ts:1933-1949`.
+The backends: `packages/cli/src/web-command.ts:172-207`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:405`, `packages/cli/src/web-command.ts:416`, `packages/cli/src/web-command.ts:652`. The chat route and its per-session history: `packages/cli/src/web-command.ts:669-740`. The signal handlers: `packages/cli/src/web-command.ts:1936-1952`.
 
 </details>
 
@@ -114,7 +114,7 @@ The session stops other programs and users on the same machine; whoever can read
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:358-397` and `packages/cli/src/web-command.ts:514-529`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1867-1875`, `packages/cli/src/web-command.ts:1876-1881`. `--spec`: `packages/cli/src/web-command.ts:142-158`, `packages/cli/src/web-command.ts:1837-1851`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
+`packages/cli/src/web-command.ts:358-397` and `packages/cli/src/web-command.ts:514-529`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1870-1878`, `packages/cli/src/web-command.ts:1879-1884`. `--spec`: `packages/cli/src/web-command.ts:142-158`, `packages/cli/src/web-command.ts:1840-1854`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
 
 </details>
 
@@ -157,7 +157,7 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 `OMEGA_MODEL` names the model sent to the endpoint, and `OMEGA_MODEL_API_KEY` goes out as a bearer token when set.
 
-**Where it listens: `--port` and `--host`.** `--port` takes a whole number from 0 to 65535. Anything else exits 1 before the server binds. With `0`, read the port from the `running at` line. Keep `--host` on a loopback address. Any other address, `0.0.0.0` included, exits 1 before the server binds unless `--allow-remote` is given; with it, the server prints a warning on stderr and starts, with only the `Origin` check between the network and the agent's tools.
+**Where it listens: `--port` and `--host`.** `--port` takes a whole number from 0 to 65535. Anything else exits 1 before the server binds. With `0`, read the port from the `running at` line. Keep `--host` on a loopback address. Any other address, `0.0.0.0` included, exits 1 before the server binds unless `--allow-remote` is given; with it, the server starts, and without TLS it prints a warning on stderr: whoever can read the traffic can take over the login.
 
 **Which agent: `--spec`.** `--spec <file>` serves your agent spec on the GUI's model and toolkit, as above. A missing or invalid spec exits 1 before the server binds.
 
@@ -167,7 +167,7 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:172-207`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1761-1947`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:54-58`.
+`packages/cli/src/web-command.ts:172-207`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1762-1950`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:54-58`.
 
 </details>
 

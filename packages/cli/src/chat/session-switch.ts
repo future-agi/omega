@@ -286,7 +286,8 @@ export function formatContinueResolutionFailure(
     "",
     `  ${headline}`,
     ...(rows.length > 0 ? rows : ["   (no titled sessions yet — /title names one in-session)"]),
-    "  pick one: omega chat --session <id> · most recently active: omega chat --continue",
+    form === "--continue " ? "  pick one: omega chat --session <id> · most recently active: omega chat --continue"
+      : `  pick one: ${goOnCommand({ session: ANY_SESSION }).command} · most recently active: ${goOnCommand().command}${onNextLine(goOnCommand().note, "  ")}`,
     ""
   ].join("\n");
 }
@@ -348,7 +349,7 @@ export function resolveContinueWordAsTitle(rows: readonly ContinueSessionRow[] |
   return {
     kind: "title",
     sessionId: match.sessionId,
-    notice: `Reopening session ${match.sessionId}: ${quotedForShell(word)} matches its title ${title}. To send ${words === undefined ? "those words" : "all the words"} as a prompt: omega chat --continue -- ${quotedForShell(prompt)}\n`
+    notice: `Reopening session ${match.sessionId}: ${quotedForShell(word)} matches its title ${title}. To send ${words === undefined ? "those words" : "all the words"} as a prompt: ${goOnCommand().command} -- ${quotedForShell(prompt)}${onNextLine(goOnCommand().note)}\n`
   };
 }
 
@@ -361,8 +362,8 @@ function listed(rows: readonly ContinueSessionRow[]): { readonly id: string; rea
 export function formatContinueWordRefusal(choice: Extract<ChatContinueWordChoice, { kind: "refused" }>, json: boolean): string {
   const sessionId = ownField(choice, "sessionId");
   const next = {
-    title: sessionId !== undefined ? `omega chat --session ${regExpTest(/^[\w.:-]+$/u, sessionId) ? sessionId : quotedForShell(sessionId)}` : choice.reason === "sessions_unreadable" ? `omega chat --continue=${quotedForShell(choice.word)}` : "omega chat --session <id>",
-    prompt: `omega chat --continue ${choice.prompt.startsWith("-") ? "--" : "-p"} ${quotedForShell(choice.prompt)}`
+    title: sessionId !== undefined ? goOnCommand({ session: sessionId }).command : choice.reason === "sessions_unreadable" ? goOnCommand().command.replace("--continue", () => `--continue=${quotedForShell(choice.word)}`) : "omega chat --session <id>",
+    prompt: `${goOnCommand().command} ${choice.prompt.startsWith("-") ? "--" : "-p"} ${quotedForShell(choice.prompt)}`
   };
   if (json) return `${JSON.stringify({ continue: { ok: false, reason: choice.reason, requested: choice.word, detail: choice.detail, ...(choice.candidates !== undefined ? { candidates: choice.candidates } : {}), next: { resume: "omega chat --session <id>", newest: "omega chat --continue", ...next } } })}\n`;
   return [
@@ -370,7 +371,7 @@ export function formatContinueWordRefusal(choice: Extract<ChatContinueWordChoice
     `  --continue ${quotedForShell(choice.word)} ${choice.reason === "title_not_found" ? "found nothing" : "is not clear"}: ${choice.detail}. No turn ran.`,
     ...(sessionId === undefined ? choice.candidates ?? [] : []).map((row) => `   · ${row.id}  "${row.title}"`),
     ...(choice.reason === "title_not_found" && sessionId === undefined && !choice.candidates?.length ? [] : [`  Reopen ${choice.reason === "title_not_found" && sessionId === undefined ? "one of these sessions" : "the session"}: ${next.title}`]),
-    `  Send ${choice.prompt === choice.word ? "it as a prompt" : "all the words as a prompt to the last-active session"}: ${next.prompt}`,
+    `  Send ${choice.prompt === choice.word ? "it as a prompt" : "all the words as a prompt to the last-active session"}: ${next.prompt}${onNextLine(goOnCommand().note, "  ")}`,
     ""
   ].join("\n");
 }
@@ -381,5 +382,5 @@ function quotedForShell(text: string): string {
 }
 
 // Appended so no line above moves.
-import { ownField, regExpTest } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js"; import { ANY_SESSION, goOnCommand, onNextLine } from "./go-on-command.js";
 import { replaceControlCharsWithSpaces } from "./terminal-text-sanitizer.js";

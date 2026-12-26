@@ -6,6 +6,7 @@ import type { JsonObject, WorkflowBreakpoints } from "@omega/core";
 import type { StudioRunStatus } from "@omega/studio-protocol";
 import type { RevisionOwnership, RuntimeIdentity } from "../store/revision-ownership.js";
 import { StudioEventLog, type StudioLoggedEvent } from "./event-log.js";
+import { leavesBulkOut, listWithoutBulk } from "./event-read.js";
 import {
   StudioRunIndex, type StudioRunAttachment, type StudioRunClaimOptions, type StudioRunIndexEntry, type StudioRunOwner,
   type StudioRunProgress, type StudioRunStart
@@ -88,7 +89,10 @@ export class SqliteStudioRunEventStore implements StudioRunEventStore {
   completeUnsaved(runId: string, events: readonly StudioLoggedEvent[], alongside: () => void): Promise<void> {
     return now(() => this.sqlite.completeUnsaved(runId, events, alongside));
   }
-  list(runId: string, afterSeq?: number): Promise<StudioLoggedEvent[]> { return now(() => this.sqlite.list(runId, afterSeq)); }
+  list(runId: string, afterSeq?: number): Promise<StudioLoggedEvent[]> {
+    const withoutBulk = leavesBulkOut(arguments);
+    return now(() => withoutBulk ? listWithoutBulk(this.sqlite, runId) : this.sqlite.list(runId, afterSeq));
+  }
   workflowRunOfAgent(agentRunId: string): Promise<string | undefined> { return now(() => this.sqlite.workflowRunOfAgent(agentRunId)); }
   count(runId: string): Promise<number> { return now(() => this.sqlite.count(runId)); }
   catchUp(runId: string, recorded: readonly JsonObject[]): Promise<number> { return now(() => this.sqlite.catchUp(runId, recorded)); }

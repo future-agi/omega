@@ -48,7 +48,7 @@ function stripPortAndBrackets(raw: string): { readonly host: string; readonly ha
 
 function normalizeHost(raw: string): string {
   const { host } = stripPortAndBrackets(raw);
-  return host.replace(/\.+$/u, "").toLowerCase();
+  return host.replace(/(?<!\.)\.+$/u, "").toLowerCase();
 }
 
 function stripZoneId(text: string): string {
@@ -309,7 +309,7 @@ export function isForbiddenMetadataAllowlistEntry(rawEntry: string): boolean {
   }
   const { host: rawHost, hadInvalidPort } = stripPortAndBrackets(entry);
   if (hadInvalidPort) return true;
-  const host = rawHost.replace(/\.+$/u, "").toLowerCase();
+  const host = rawHost.replace(/(?<!\.)\.+$/u, "").toLowerCase();
   if (host === "*" || host === "" || host.startsWith("*.*.")) return true;
   if (isRestrictedHostName(host)) return true;
   const v4 = parseIPv4Lenient(host);

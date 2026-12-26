@@ -538,7 +538,7 @@ export function sessionOpenElsewhereNote(sessionId: string, env: NodeJS.ProcessE
     return `An older version of Omega has this session open too (process ${older.pid}). When it saves last, messages of this window disappear. Type /restart in that window now, while this one is open. A /rewind or /compact there does not hold while this window is open.`;
   return others[0] === undefined
     ? undefined
-    : `This session is also open in another window (process ${others[0].pid}). Turns from both are saved, but neither chat sees the other's until it reopens the session. /fork <name> continues here on its own.`;
+    : `This chat is also open in another window. What you write in one does not show in the other. /resume ${sessionId} brings it in, /fork <name> goes on here alone.`;
 }
 
 /** The line under "session saved" while a window that can still write over the session is open. */

@@ -1126,6 +1126,11 @@ class ShellLineWalk implements ShellProgramHost {
       const text = fields[index]!.literal ?? "";
       if ((mention === "asks" || mention === "names") && !passed.has(index) && /\s/.test(text)) for (const part of text.split(/\s+/)) await this.checkPath(literalShellField(part), { mention, inText: messages.has(index) });
     }
+    // `printf` and `echo -e` print more names than words: a sign such as `\n`, or a `%s`, ends one and begins the next.
+    if (words.slice(0, 3).some((word) => PRINTS.test(word ?? ""))) for (const [index, { literal = "" }] of fields.entries()) {
+      const mention = mentions.get(index), names = new Set(literal.split(PRINTED_BREAK));
+      if (names.size > 1 && mention !== "text" && !passed.has(index)) for (const name of names) await this.checkPath(literalShellField(name), { mention, inText: messages.has(index) });
+    }
     this.markMentioned(event.words, expanded, new Set([...mentions.keys(), ...passed].map((index) => fields[index]!)));
     this.markPassedOver(event.words, expanded, new Set([...passed].map((index) => fields[index]!)));
     this.markRead(event.words, expanded, new Set([...reads].map((index) => fields[index]!)));
@@ -1652,6 +1657,9 @@ const NAMES_LAST_WORD = /\$\{?[!#]?_(?!\w)|\bBASH_(?:ARGV|COMMAND|EXECUTION_STRI
 const PLAIN_OPTIONS = /^(?:-[celux]+|-[eux]*o|pipefail|--(?:login|noprofile|norc))$/;
 /** So many walks of one line are looked at. */
 const MAX_WALKS = 4_096;
+const PRINTS = /^(?:.*\/)?(?:echo|printf)$/;
+/** Where one name of a printed text ends: a blank, an escape sign or a place that `printf` fills in. */
+const PRINTED_BREAK = /\s+|\\(?:[abcefnrtv]|0?[0-7]{1,3}|x[\dA-Fa-f]{1,2})|%[-+ #\d.*]*[A-Za-z]/;
 /** From so many names on they are looked at side by side first. */
 const MANY_NAMES = 32;
 const NAMES_GLOBSTAR = /\bglobstar\b/;

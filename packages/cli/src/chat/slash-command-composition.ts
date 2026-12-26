@@ -1,4 +1,4 @@
-import { runAsSessionSpend } from "./turn-cost.js";
+import { runAsSessionSpend } from "./turn-cost.js"; import { endEdits } from "./take-back-yes.js";
 import { emptyTurnOutcomes } from "./turn-outcomes.js";
 import { randomUUID } from "node:crypto"; import { fencedJsonString } from "@omega/memory";
 import { ownField } from "../own-fields.js";
@@ -1534,7 +1534,10 @@ export function createChatSlashComposition(
       }
       if (planJson || !hasInteractiveApprovalInput(input.promptIo, input.isTty) || input.inputLayer === "ink") return false;
       // The chat's own control-prompt channel only (no standalone stdin reader is opened here).
+      let isDrawnAgain = false; // after a stop of the process
       const answer = await withControlPrompt(input.promptIo, { ...(signal !== undefined ? { signal } : {}) }, (session) => session.readLine(() => {
+        if (isDrawnAgain) writeOut(io, `  ${sanitizeExternalTerminalText(plan.goal)} (${plan.steps.length} step${plan.steps.length === 1 ? "" : "s"})\n`);
+        isDrawnAgain = true;
         writeOut(io, "  Run the edited plan now? Steps that need approval still ask one by one. [y/N] \u203a ");
       })).catch(() => undefined);
       return /^(y|yes)$/i.test(answer?.trim() ?? "");
@@ -2858,10 +2861,10 @@ export function createPermissionModeSlashCommand<Ctx>(
         return;
       }
       state.permissionMode = normalized;
-      if (normalized === "default") state.approvedToolCalls.clearEdits(); // typed on purpose: every edit asks again
+      const ended = normalized === "default" ? endEdits(state) : []; // typed on purpose: every edit asks again
       writeOut(io, json
         ? receipt({ ok: true, mode: normalized, description: describePermissionMode(normalized), valid: CHAT_PERMISSION_MODES, changed: true })
-        : `\n  mode → ${describePermissionMode(normalized)}\n`);
+        : `\n  mode → ${describePermissionMode(normalized)}\n${ended.map((sentence) => `  ${sentence}\n`).join("")}`);
     }
   };
 }

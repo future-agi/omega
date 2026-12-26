@@ -179,14 +179,14 @@ describe("native LangGraph ThreadState beside the wrapper checkpoint (scripted b
     expect(page.items.some(item => item.native !== undefined)).toBe(true);
     const historyWrapper = { ...page, items: page.items.map(({ native: _native, ...item }) => item) };
     const before = snapshots(historyRequests).length;
-    const original = core.maskKnownSecretSpellingsInJson;
+    const original = core.maskKnownSecretSpellings;
     const attempted = vi.fn();
-    const masker = vi.spyOn(core, "maskKnownSecretSpellingsInJson").mockImplementation((value, spellings) => {
-      if (Array.isArray(value) && value.some(row => row !== null && typeof row === "object" && Object.hasOwn(row, "checkpoint"))) {
+    const masker = vi.spyOn(core, "maskKnownSecretSpellings").mockImplementation((text, spellings) => {
+      if (spellings.includes("scripted-token")) {
         attempted();
         throw new Error("injected snapshot masking failure");
       }
-      return original(value, spellings);
+      return original(text, spellings);
     });
     try {
       for (const [route, wrapper] of [["state", stateWrapper], ["history", historyWrapper]] as const) {

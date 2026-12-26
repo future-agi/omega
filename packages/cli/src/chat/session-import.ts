@@ -432,7 +432,7 @@ export function formatSessionImportResult(result: SessionImportResult, sourceLab
     lines.push(`Skipped ${result.skippedFiles.length} file${result.skippedFiles.length === 1 ? "" : "s"} with no conversation and ${result.skippedRecords} record${result.skippedRecords === 1 ? "" : "s"} that were not chat turns (tool calls, metadata, unknown or broken lines).`);
   }
   if (!result.dryRun && (count("imported") + count("updated")) > 0) {
-    lines.push("Open one with: omega chat --session <id>   (or /sessions, then /resume <n>)");
+    const goOn = goOnCommand({ session: ANY_SESSION }); lines.push(`Open one with: ${goOn.command}   (or /sessions, then /resume <n>)${onNextLine(goOn.note)}`);
   }
   return `${lines.join("\n")}\n`;
 }
@@ -558,3 +558,4 @@ function userKey(options: SessionImportOptions): string | undefined {
   const user = ownField(options, "userId");
   return typeof user === "string" && user.length > 0 ? user : undefined;
 }
+import { ANY_SESSION, goOnCommand, onNextLine } from "./go-on-command.js";

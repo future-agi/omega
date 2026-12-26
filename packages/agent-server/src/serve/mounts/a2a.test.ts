@@ -2289,7 +2289,8 @@ describe("A2A v1.0.1 v1 Task shape and spec-valid request fields", () => {
     await fault(await f.rpc("SendMessage", { message: { ...v1Message, taskId: "r1" } }), 200, -32001);
     f.state.readId = "r1"; f.state.entryId = "other";
     await fault(await f.rpc("message/send", { message: { ...message, taskId: "r1" } }), 200, -32001);
-    expect(f.seen.some((request) => request.method === "POST")).toBe(false);
+    // Nothing is started or answered: Studio is asked once, at no checkpoint, whether this message has answered the task before.
+    expect(f.seen.filter((request) => request.method === "POST")).toMatchObject([{ path: "/studio/v1/runs/r1/resume", body: { checkpointId: "a2a:message" } }]);
   });
 
   it("§3.1.3/§3.2.4 GetTask historyLength follows the SendMessage rule", async () => {

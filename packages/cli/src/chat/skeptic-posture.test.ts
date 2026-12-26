@@ -15,7 +15,9 @@ import {
   CHAT_SKEPTIC_COMPACT_VERDICT_INSTRUCTION,
   CHAT_SKEPTIC_EFFORT_ENV,
   CHAT_SKEPTIC_ROLE_INSTRUCTION,
+  CHAT_SKEPTIC_WHO_WORKS_RULE,
   chatSkepticInstructions,
+  chatSkepticPrompt,
   chatSkepticRequestEffort,
   resolveChatSkepticEffort,
 } from "./skeptic-posture.js";
@@ -109,6 +111,32 @@ describe("the skeptic's provider request", () => {
     for (const text of [INPUT.task, INPUT.claimedSolution, INPUT.evidence, "VERDICT: CORRECT"]) {
       expect(input).toContain(text);
     }
+  });
+
+  it("leaves out who is to do the work, where the task says so, and is else the request it was", async () => {
+    const { provider, bodies } = responsesProvider("gpt-6-luna");
+    const ask = async (task: string, compactVerdict: boolean) => {
+      await skeptic(provider, { compactVerdict }).verify({ ...INPUT, task });
+      return JSON.stringify(bodies.at(-1)?.["input"]);
+    };
+    const rule = JSON.stringify(CHAT_SKEPTIC_WHO_WORKS_RULE).slice(1, -1);
+    expect(await ask(`${INPUT.task}, use 1000s of agents`, true)).toContain(rule);
+    expect(await ask(INPUT.task, true)).not.toContain("One rule goes before");
+    // A benchmark's verifier has an exact contract and never gets it.
+    expect(await ask(`${INPUT.task}, use 1000s of agents`, false)).not.toContain("One rule goes before");
+  });
+
+  it.each([
+    ["use socit to fan out 1000s of agents", true],
+    ["build it with 3 helpers", true],
+    ["let a sub-agent write the tests", true],
+    ["baue ein Spiel mit 1000 Agenten", true],
+    ["use a team of 50 for it", true],
+    ["make a page for my travel agency", false],
+    ["add a link to our social media", false],
+    ["fix the off-by-one in src/range.ts", false],
+  ])("knows whether a task says who works: %s", (task, says) => {
+    expect(chatSkepticPrompt(task, "P") !== "P").toBe(says);
   });
 
   it("sends no effort to a route that takes none, whatever was requested", async () => {

@@ -98,8 +98,9 @@ test("without --last-run-at the run store anchors the night, so a repeated cron 
 
 test("a failed night is queued again, up to three runs in all; after that only --force queues it", async () => {
   const dir = createProject();
-  // An agent whose model the echo worker cannot serve: its run fails at dispatch.
-  writeFileSync(join(dir, "omega.agent.json"), JSON.stringify({ id: "nightly-digest", name: "Nightly digest", instructions: "Digest.", model: "gpt-nightly" }));
+  // An agent with a blocking guardrail that no check enforces: its run is refused, so it fails.
+  const guardrails = [{ id: "unchecked", description: "Has no check.", severity: "block" }];
+  writeFileSync(join(dir, "omega.agent.json"), JSON.stringify({ id: "nightly-digest", name: "Nightly digest", instructions: "Digest.", model: "echo", guardrails }));
   const first = schedule(dir, { now: "2026-09-23T02:00:07Z" });
   assert.equal(first.receipt.counts.queued, 1);
   const epoch = first.receipt.records[0].nextEpochId;
@@ -111,7 +112,7 @@ test("a failed night is queued again, up to three runs in all; after that only -
     const failed = drain(dir);
     assert.equal(failed.exitCode, 2);
     assert.match(failed.exit.reason, /^1 drained run failed: durable_run_/);
-    assert.match(failed.worker.runs[0].error, /No provider is registered for model 'gpt-nightly'/);
+    assert.match(failed.worker.runs[0].error, /declares block guardrail "unchecked" with no check/);
     assert.equal(failed.lastRunAt, "2026-09-22T02:00:00.000Z");
     const next = schedule(dir, { now });
     assert.equal(next.receipt.records[0].nextEpochId, epoch);
@@ -130,6 +131,18 @@ test("a failed night is queued again, up to three runs in all; after that only -
   const forced = dueRun(dir, "--schedule-file", "nightly.schedule.json", "--force", "--now", "2026-09-23T03:00:00Z");
   assert.equal(forced.json.receipt.counts.queued, 1);
   assert.deepEqual([forced.json.receipt.records[0].dueReason, forced.json.receipt.records[0].nextEpochId], ["forced", "digest-20260923T030000Z"]);
+});
+
+test("a night whose model the worker does not serve waits in the queue for a worker that does", async () => {
+  const dir = createProject();
+  writeFileSync(join(dir, "omega.agent.json"), JSON.stringify({ id: "nightly-digest", name: "Nightly digest", instructions: "Digest.", model: "gpt-nightly" }));
+  schedule(dir, { now: "2026-09-23T02:00:07Z" });
+  const left = drain(dir);
+  assert.equal(left.exitCode, 2);
+  assert.match(left.exit.reason, /^1 queued run waits for a worker with a provider for its model: durable_run_/);
+  assert.equal(left.lastRunAt, "2026-09-22T02:00:00.000Z");
+  assert.equal(schedule(dir, { now: "2026-09-23T02:15:00Z" }).receipt.counts.alreadyQueued, 1);
+  assert.deepEqual((await storeRuns(dir)).map((record) => record.status), ["queued"]);
 });
 
 test("node index.mjs tick <dir> runs one cron tick and exits with the worker's code", () => {

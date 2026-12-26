@@ -31,8 +31,9 @@ The live test serves the page's `askTheBrowser()` and `decide()` and runs its `c
 <!-- steps -->
 ### Mark the tool as needing a person
 
-<!-- include: examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts#L3-L31 -->
+<!-- include: examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts#L3-L32 -->
 ```ts
+import { EventEmitter } from "node:events";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -69,7 +70,7 @@ export const supportAgent = agent({
 
 ### Send each approval to the page, and wait
 
-<!-- include: examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts#L33-L53 -->
+<!-- include: examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts#L34-L54 -->
 ```ts
 // Step 2: send each approval to the browser, and wait for its answer.
 const waiting = new Map<string, (decision: ToolApprovalDecision) => void>();
@@ -101,7 +102,7 @@ export function askTheBrowser(send: Send, signal: AbortSignal, timeoutMs = 300_0
 
 ### Apply the decision the page posts
 
-<!-- include: examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts#L55-L85 -->
+<!-- include: examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts#L56-L86 -->
 ```ts
 // Step 3: apply the decision the browser posts.
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown> | null> {
@@ -142,10 +143,13 @@ export async function decide(req: IncomingMessage, res: ServerResponse, id: stri
 
 ### Stream the run with this handler
 
-<!-- include: examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts#L87-L126 -->
+<!-- include: examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts#L88-L130 -->
 ```ts
 // Step 4: stream the run, with the approval handler for this request.
 export const PAGE_ORIGINS = ["http://127.0.0.1:3000", "http://localhost:3000"]; // where your page is served from
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export function createApprovalServer(timeoutMs?: number): Server {
   return createServer(async (req, res) => {
@@ -192,7 +196,7 @@ export async function main(port = 3000) {
 
 ### Show the approval in the page
 
-<!-- include: examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts#L128-L150 -->
+<!-- include: examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts#L132-L154 -->
 ```ts
 // Step 5: in the browser, show each approval and post the reviewer's answer.
 export interface Approval {
@@ -225,7 +229,7 @@ export async function chat(
 
 <details><summary>Source</summary>
 
-The runtime builds the request with a new `approval_` id, awaits the handler, and rejects the run when its signal aborts during the wait: `packages/core/src/runtime.ts:10930-10939`, `packages/core/src/runtime.ts:11008-11025`. It keeps only `approved`, `reason`, `reviewerId`, `metadata`, a reviewer's `response` and `result`, and an approval's edited `arguments` of the decision: `packages/core/src/approval-arguments.ts:55-88`. A refusal becomes a failed tool result whose `refusedBy` comes from `declineCause`: `packages/core/src/runtime.ts:11504-11536`.
+The runtime builds the request with a new `approval_` id, awaits the handler, and rejects the run when its signal aborts during the wait: `packages/core/src/runtime.ts:10960-10969`, `packages/core/src/runtime.ts:11038-11055`. It keeps only `approved`, `reason`, `reviewerId`, `metadata`, a reviewer's `response` and `result`, and an approval's edited `arguments` of the decision: `packages/core/src/approval-arguments.ts:55-88`. A refusal becomes a failed tool result whose `refusedBy` comes from `declineCause`: `packages/core/src/runtime.ts:11536-11568`.
 
 </details>
 
@@ -278,7 +282,7 @@ A timeout refuses the call with `refusedBy: "no_answer"`. A closed page aborts t
 
 <details><summary>Source</summary>
 
-`askTheBrowser` settles the wait on the timer, on the request's abort signal, or on a posted decision, and each path removes the id from the waiting map (`examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:37-48`). `decide` answers 404 when the id is not in that map (`examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:72-74`), and the server aborts the run when the response closes (`examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:101`).
+`askTheBrowser` settles the wait on the timer, on the request's abort signal, or on a posted decision, and each path removes the id from the waiting map (`examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:38-49`). `decide` answers 404 when the id is not in that map (`examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:73-75`), and the server aborts the run when the response closes (`examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:105`).
 
 </details>
 
@@ -312,7 +316,7 @@ The controller's store lists requests, and `approve` and `reject` decide one: `p
 
 <details><summary>Source</summary>
 
-With no handler, the runtime refuses with that message: `packages/core/src/runtime.ts:11021-11024`.
+With no handler, the runtime refuses with that message: `packages/core/src/runtime.ts:11051-11054`.
 
 </details>
 

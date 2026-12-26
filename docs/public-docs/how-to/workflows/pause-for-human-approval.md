@@ -102,7 +102,7 @@ export const release = defineWorkflow({
 
 <details><summary>Source</summary>
 
-An explicit `tools: []` is kept on the spec (`packages/core/src/framework.ts:3302-3303`), and the workflow runs such an agent with a strict tool allowlist (`packages/core/src/workflow.ts:2650-2658`). The approval step waits when no decision is supplied and otherwise records `{ approved, reason }` (`packages/core/src/workflow.ts:3987-4050`). Fallback edges: `packages/core/src/workflow-scheduling.ts:106-112`.
+An explicit `tools: []` is kept on the spec (`packages/core/src/framework.ts:3302-3303`), and the workflow runs such an agent with a strict tool allowlist (`packages/core/src/workflow.ts:2650-2658`). The approval step waits when no decision is supplied and otherwise records `{ approved, reason }` (`packages/core/src/workflow.ts:3988-4051`). Fallback edges: `packages/core/src/workflow-scheduling.ts:106-112`.
 
 </details>
 
@@ -237,7 +237,7 @@ To keep the store, [try it on a store you keep](../../reference/cli/workflow.md#
 
 <details><summary>Source</summary>
 
-`omega workflow approve` builds a runtime with the models the agents name, or the one `--backend` or `--provider` gives (`packages/cli/src/agent-model-providers.ts:38-75`), defaulting to `echo` (`packages/cli/src/cli-main.ts:7763-7772`), and records the decision in the continuation (`packages/cli/src/cli-main.ts:5201-5216`). The step reports the decision, including its reason and metadata when supplied, and keeps the reviewed input for plain decisions (`packages/core/src/workflow.ts:4018-4047`) or returns the edited input for an accepted edit (`packages/core/src/workflow.ts:5384-5411`).
+`omega workflow approve` builds a runtime with the models the agents name, or the one `--backend` or `--provider` gives (`packages/cli/src/agent-model-providers.ts:38-75`), defaulting to `echo` (`packages/cli/src/cli-main.ts:7763-7772`), and records the decision in the continuation (`packages/cli/src/cli-main.ts:5201-5216`). The step reports the decision, including its reason and metadata when supplied, and keeps the reviewed input for plain decisions (`packages/core/src/workflow.ts:4019-4048`) or returns the edited input for an accepted edit (`packages/core/src/workflow.ts:5435-5463`).
 
 </details>
 

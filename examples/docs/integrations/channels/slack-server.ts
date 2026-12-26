@@ -1,11 +1,14 @@
 // The Slack bot as a server you can deploy. In your Slack app, set the Events API request URL to
 // https://<your host>/gateway/slack/webhook and subscribe to message events.
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createServer } from "node:http";
 import { SLACK_PLATFORM } from "@omega/gateway";
 import { createSlackWebhook } from "./slack.ts";
 
 const MAX_BODY_BYTES = 1_000_000;
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export async function main(env = process.env) {
   const registry = createSlackWebhook(

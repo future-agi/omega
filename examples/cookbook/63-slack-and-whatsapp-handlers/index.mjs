@@ -15,6 +15,7 @@
  *
  *     node examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs
  */
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { runAgent } from "@future-agi/omega-core";
 import {
@@ -106,6 +107,9 @@ export function createHandlers({ brain, fetch, config = DEMO, events = [] }) {
   });
   return registry;
 }
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 // 3. The HTTP server: GET is a registration handshake (answered as plain text when it passes), POST is
 //    a delivery. The registry gets the RAW body, because both platforms sign the exact bytes.

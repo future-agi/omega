@@ -223,6 +223,15 @@ export function frameTurnSteer(text: string): string {
   return [`[steering] ${TURN_STEER_NOTE}`, "", text.trim()].join("\n");
 }
 
+/** What stands in front of a person's words in a saved chat: the frames of a steer to the turn and to a team's member. */
+const FRAME_IN_FRONT =
+  /^\[steering(?: → [^\]\n]*)?\] The user (?:sent this WHILE you were working|is redirecting the ")[^\n]*\n\n/u;
+
+/** The words of a user row as the person typed them, for the screen and for an exported chat. */
+export function typedWords(text: string): string {
+  return text.replace(FRAME_IN_FRONT, "");
+}
+
 /** Fold a society-member steer, naming the addressed role so the society routes it. */
 export function frameSocietySteer(role: string, text: string): string {
   const who = role.trim();

@@ -205,7 +205,7 @@ describe.skipIf(!ready)("GET /assistants/{id}/subgraphs on a Python LangGraph en
       expect(f.oracle({ graph: "flat_graph", recurse: true })).toEqual({});
       expect(await f.wire("/assistants/flat/subgraphs?recurse=true")).toMatchObject({ status: 200, json: {} });
       expect(await f.wire("/assistants/flat/subgraphs/anything")).toMatchObject({ status: 200, json: {} });
-      expect(await f.wire("/assistants/missing/subgraphs")).toMatchObject({ status: 404, json: { detail: "Not Found" } });
+      expect(await f.wire("/assistants/missing/subgraphs")).toMatchObject({ status: 404, json: { detail: "Assistant missing not found" } });
       expect((await f.wire("/assistants/nested/subgraphs?recurse=maybe")).status).toBe(422);
       expect((await f.wire("/assistants/nested/subgraphs", "not-the-token")).status).toBe(401);
     });

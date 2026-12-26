@@ -89,7 +89,7 @@ describe("a file outside the open folder", () => {
     expect(decision.approved).toBe(false);
     expect(decision.reason).toContain(` lies outside the folder that is open here (${shop})`);
     // It is no no of the person: the next try is not held back by an earlier answer.
-    expect(decision.metadata).toEqual({ posture: "sandbox-policy" });
+    expect(decision.metadata).toMatchObject({ posture: "sandbox-policy", reasonForModel: expect.stringContaining("lies outside the folder that is open here") });
   });
 
   it("could not be changed with a yes, and can be after /add-dir --write", async () => {

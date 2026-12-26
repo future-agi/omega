@@ -23,7 +23,8 @@ import { isToolCutOffCard, whyToolDidNotRun } from "./turn-error-copy.js";
 import { filesTouchedInDiffs } from "./turn-summary.js";
 import type { TuiTool } from "./types.js";
 
-export type StepKind = "read" | "search" | "list" | "open" | "run" | "change" | "use";
+export type StepKind =
+  "read" | "search" | "list" | "open" | "run" | "change" | "delete" | "move" | "copy" | "use";
 /** `notRun`: a rule or the person said no. `cut`: it was running when the work was stopped. */
 export type StepState = "running" | "ok" | "failed" | "notRun" | "cut";
 
@@ -36,6 +37,9 @@ export const STEP_WORDS: Readonly<
   open: { now: "opening", past: "opened" },
   run: { now: "running", past: "ran" },
   change: { now: "changing", past: "changed" },
+  delete: { now: "deleting", past: "deleted" },
+  move: { now: "moving", past: "moved" },
+  copy: { now: "copying", past: "copied" },
   use: { now: "using", past: "used" },
 };
 
@@ -47,12 +51,17 @@ const KINDS: readonly (readonly [StepKind, RegExp])[] = [
     /^(?:grep|ripgrep|rg|file_search|search_files|find_files|find|glob|web_search|search_web)$/u,
   ],
   ["list", /^(?:file_list|list_files|list_directory|ls)$/u],
-  ["open", /^(?:web_fetch|web_scrape|fetch_url|browser_navigate|browser_open)$/u],
-  [
-    "change",
-    /^(?:file_delete|delete_file|rm|create_file|str_replace|apply_patch|patch|write_file|file_edit)$/u,
-  ],
+  ["open", /^(?:web_fetch|web_scrape|fetch_url|browser_navigate|browser_open|open_page)$/u],
+  ["change", /^(?:create_file|str_replace|apply_patch|patch|write_file|file_edit)$/u],
+  ["delete", /^(?:file_delete|delete_file|remove_file|rm)$/u],
+  ["move", /^(?:file_move|move_file|file_rename|rename_file|mv)$/u],
+  ["copy", /^(?:file_copy|copy_file|cp)$/u],
 ];
+
+/** Steps of Omega's own file tools: it knows which files they touched. */
+export function isFileWork(kind: StepKind): boolean {
+  return kind === "change" || kind === "delete" || kind === "move" || kind === "copy";
+}
 
 /** The name without the mark of a team member's call (`society:file_read`). */
 function ownName(name: string): string {
@@ -66,7 +75,13 @@ export function isTeamStep(name: string): boolean {
   return ownName(name) !== name.trim().toLowerCase();
 }
 
-export function stepKind(name: string): StepKind {
+export function stepKind(tool: Pick<TuiTool, "name" | "detail" | "whole" | "raw">): StepKind {
+  const kind = kindOfName(tool.name);
+  // One tool does both: a copy leaves the first file where it is.
+  return kind === "move" && movedPaths(tool).copied ? "copy" : kind;
+}
+
+function kindOfName(name: string): StepKind {
   if (isFileWriterTool(name)) return "change";
   const bare = ownName(name);
   return KINDS.find(([, shape]) => shape.test(bare))?.[0] ?? "use";
@@ -77,14 +92,27 @@ export function isOwnStep(name: string): boolean {
   return isOwnTool(ownName(name));
 }
 
+/** The call that hands the work to agents and waits for them. */
+export function runsAgents(name: string): boolean {
+  return screenToolName(ownName(name)) === "Run agents";
+}
+
+/** What the model writes when it writes a call: `index.html`, `a command`. */
+export function writtenCall(name: string, file: string | undefined): string {
+  const kind = kindOfName(name);
+  if (kind === "run") return "a command";
+  if (kind === "change") return oneLine(file ?? "") || "a file";
+  return "the next step";
+}
+
 /** Steps that only look. Everything else can change a file, and only for its own edits Omega knows which. */
 export function onlyLooks(name: string): boolean {
-  const kind = stepKind(name);
+  const kind = kindOfName(name);
   return kind === "use"
     ? /^(?:tool_search|\w+_status|inspect_\w+|task_tree_receipts|plan_task_tree)$/u.test(
         ownName(name),
       )
-    : kind !== "run" && kind !== "change";
+    : kind !== "run" && !isFileWork(kind);
 }
 
 export function oneLine(text: string): string {
@@ -92,16 +120,29 @@ export function oneLine(text: string): string {
 }
 
 /** What a step is about: the command, the file, the words that are searched. */
-export function stepAbout(tool: Pick<TuiTool, "name" | "detail" | "raw">): string {
-  const kind = stepKind(tool.name);
+export function stepAbout(tool: Pick<TuiTool, "name" | "detail" | "whole" | "raw">): string {
+  const kind = stepKind(tool);
   const name = ownName(tool.name);
   const detail = oneLine(screenToolDetail(name, tool.detail) ?? "");
+  // A call without a path of its own (`patch=…`) stays as short as it was.
+  const called =
+    tool.whole === undefined || /^\w+=/u.test(tool.whole) ? detail : oneLine(tool.whole);
+  const file = pathInReceipt(tool.raw) ?? (called || "a file");
   switch (kind) {
     case "run":
-      return oneLine(wholeCommand(tool.raw) ?? detail) || "a command";
+      return oneLine(tool.whole ?? wholeCommand(tool.raw) ?? detail) || "a command";
     case "read":
     case "change":
-      return pathInReceipt(tool.raw) ?? (detail || "a file");
+      return file;
+    case "delete":
+      return `${file}${isFolderInReceipt(tool.raw) ? "/" : ""}`;
+    case "move":
+    case "copy": {
+      const { from, to } = movedPaths(tool);
+      return from === undefined || to === undefined
+        ? (from ?? (detail || "a file"))
+        : `${from} to ${to}`;
+    }
     case "list":
       return detail === "" || detail === "." || detail === "./" ? "this folder" : detail;
     case "search": {
@@ -118,7 +159,7 @@ export function stepAbout(tool: Pick<TuiTool, "name" | "detail" | "raw">): strin
   }
 }
 
-/** The whole command line of a shell call; the row of the event cuts it after 60 characters. */
+/** The whole command line of a shell call from its result, when nobody saw it begin: the detail is cut after 60 characters. */
 export function wholeCommand(receipt: string | undefined): string | undefined {
   if (receipt === undefined || !receipt.includes('"commandLine"')) return undefined;
   try {
@@ -131,9 +172,67 @@ export function wholeCommand(receipt: string | undefined): string | undefined {
   }
 }
 
+/** From where to where a file went: from the result, or from the call while there is none. */
+function movedPaths(tool: Pick<TuiTool, "detail" | "whole" | "raw">): {
+  readonly from: string | undefined;
+  readonly to: string | undefined;
+  readonly copied: boolean;
+} {
+  const call = tool.whole ?? tool.detail ?? "";
+  const inCall = (name: string): string | undefined =>
+    new RegExp(`(?:^| )${name}=(.+?)(?= (?:from|to)=| (?:copy|overwrite)(?: |$)|$)`, "u").exec(
+      call,
+    )?.[1];
+  const receipt = fieldsOf(tool.raw);
+  const evidence = fieldsOf(receipt.evidence);
+  const place = (name: "from" | "to"): string | undefined => {
+    const said = [receipt[name], evidence[name], inCall(name)].find(
+      (it): it is string => typeof it === "string" && it.trim() !== "",
+    );
+    return said === undefined ? undefined : oneLine(said);
+  };
+  return {
+    from: place("from"),
+    to: place("to"),
+    // The result knows it; in the call the word can be a part of a name (`from=my copy to=b`).
+    copied:
+      typeof receipt.copied === "boolean"
+        ? receipt.copied
+        : /^copy (?:from|to)=| to=.* copy(?: overwrite)?$/u.test(call),
+  };
+}
+
+/** The fields of a result; none when it was cut in the middle, or is no object. */
+function fieldsOf(value: unknown): Readonly<Record<string, unknown>> {
+  try {
+    const found: unknown = typeof value === "string" ? JSON.parse(value) : value;
+    return typeof found === "object" && found !== null ? (found as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function isFolderInReceipt(receipt: string | undefined): boolean {
+  return fieldsOf(receipt).kind === "directory";
+}
+
+/** `mod005.ts to archive/five.ts`; within one folder both names are short. */
+export function movedWords(from: string, to: string): string {
+  return `${path.basename(from)} to ${path.dirname(from) === path.dirname(to) ? path.basename(to) : to}`;
+}
+
 function pathInReceipt(receipt: string | undefined): string | undefined {
   const found = /^\{\s*"path":\s*"([^"\\]+)"/u.exec(receipt ?? "")?.[1];
   return found === undefined ? undefined : oneLine(found);
+}
+
+/**
+ * The word for a step that has ended. What failed was not done, so it reads `changing`; a command ran all the same.
+ */
+export function endedWord(kind: StepKind, state: StepState): string {
+  if (state === "notRun") return "not run";
+  if (state === "cut") return "cut off";
+  return STEP_WORDS[kind][state === "failed" && kind !== "run" ? "now" : "past"];
 }
 
 export interface StepEnd {
@@ -146,8 +245,10 @@ export interface StepEnd {
   readonly tail: readonly string[];
   readonly added?: number;
   readonly removed?: number;
-  /** The files a writer changed, from its own evidence. */
+  /** The files that were written or deleted; those of a writer are from its own evidence. */
   readonly files: readonly string[];
+  /** The old and the new place of a file that was moved or copied. */
+  readonly moved?: readonly [from: string, to: string];
 }
 
 /** An output longer than this is not read again for its end and its number of lines. */
@@ -163,7 +264,7 @@ export function readSavedOutput(file: string): string | undefined {
 }
 
 export function stepEnd(tool: TuiTool, readOutput: (file: string) => string | undefined): StepEnd {
-  const kind = stepKind(tool.name);
+  const kind = stepKind(tool);
   const output = plainOutput(tool.output ?? "");
   const files = isFileWriterTool(tool.name) && output !== "" ? filesTouchedInDiffs([output]) : [];
   const none = { tail: [], files };
@@ -186,6 +287,13 @@ export function stepEnd(tool: TuiTool, readOutput: (file: string) => string | un
         ...none,
       };
     }
+    if (kind === "delete") return { state: "ok", result: "", tail: [], files: [stepAbout(tool)] };
+    if (kind === "move" || kind === "copy") {
+      const { from, to } = movedPaths(tool);
+      return from === undefined || to === undefined
+        ? { state: "ok", result: "", ...none }
+        : { state: "ok", result: "", ...none, moved: [from, to] };
+    }
     const outcome = oneLine(screenToolOutcome(ownName(tool.name), tool.summary) ?? "");
     const items = /^(\d+) items?$/u.exec(outcome)?.[1];
     return {
@@ -207,7 +315,7 @@ export function stepEnd(tool: TuiTool, readOutput: (file: string) => string | un
     const cause = oneLine(
       isBareFailure(tool)
         ? causeInReceipt(tool.raw)
-        : screenCause(screenFailure(output).split("\n")[0] ?? ""),
+        : withoutToolName(screenCause(screenFailure(output).split("\n")[0] ?? "")),
     );
     return { state: "failed", result: cause, tail: cause === "" ? [] : [cause], files };
   }
@@ -218,9 +326,17 @@ export function stepEnd(tool: TuiTool, readOutput: (file: string) => string | un
   return { state: "failed", result, lines: countLines(whole), tail, files };
 }
 
-/** A card that holds nothing but the word "failed". */
+/** `File Move couldn't complete. The place is taken`: the row says already which step it is and that it failed. */
+function withoutToolName(cause: string): string {
+  return cause.replace(/^[\p{L}\p{N} ]{1,40} couldn't complete\. (?=\S)/u, "");
+}
+
+/** A card that says only that it failed; the cause then stands in the result. */
 export function isBareFailure(tool: Pick<TuiTool, "output" | "summary" | "state">): boolean {
-  return tool.state === "failed" && /^(?:failed)?$/u.test(tool.output?.trim() ?? "");
+  return (
+    tool.state === "failed" &&
+    /^(?:failed|refused, nothing written)?$/u.test(tool.output?.trim() ?? "")
+  );
 }
 
 /** The first sentence of the cause that the result itself names; empty when it names none. */
@@ -250,11 +366,20 @@ function isBareExit(tool: TuiTool): boolean {
 
 /** Lines of an output, also the ones that the engine left out of a long one because they look alike. */
 export function countLines(text: string): number {
+  return linesOf(text).all;
+}
+
+/** How many lines a command printed, and how many of them are kept. */
+export function linesOf(text: string): { readonly all: number; readonly kept: number } {
   const body = text.replace(/\n+$/u, "");
-  if (body === "") return 0;
-  let lines = body.split("\n").length;
-  for (const [, n] of body.matchAll(LEFT_OUT_RE)) lines += Number(n) - 1;
-  return lines;
+  if (body === "") return { all: 0, kept: 0 };
+  let kept = body.split("\n").length;
+  let all = kept;
+  for (const [, n] of body.matchAll(LEFT_OUT_RE)) {
+    kept -= 1;
+    all += Number(n) - 1;
+  }
+  return { all, kept };
 }
 
 const LEFT_OUT_RE = /^… (\d+) lines that look alike are left out$/gmu;
@@ -295,6 +420,17 @@ export function count(n: number): string {
 
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${count(n)} ${n === 1 ? one : many}`;
+}
+
+/** `changed 3 files`, `deleted 2`: the word "files" stands once. The other way round it is `3 files changed`, `2 deleted`. */
+export function fileCounts(
+  parts: readonly (readonly [word: string, files: string])[],
+  wordFirst = true,
+): readonly string[] {
+  return parts.map(([word, files], index) => {
+    const many = index === 0 ? files : files.replace(/ files?$/u, "");
+    return wordFirst ? `${word} ${many}` : `${many} ${word}`;
+  });
 }
 
 /** The time a step took: `6.1s` below ten seconds, `12s`, `1m 04s`, `2h 05m`. */
@@ -342,11 +478,12 @@ export function spread(left: string, right: string, width: number): string {
   return room + " ".repeat(width - cells(room) - cells(right)) + right;
 }
 
-/** The file's own name; the whole path when two files of the list share it. */
+/** The file's own name; the whole path when two files of the list share it. A folder keeps its "/". */
 export function shortNames(files: readonly string[]): readonly string[] {
+  const own = (file: string): string => `${path.basename(file)}${file.endsWith("/") ? "/" : ""}`;
   const seen = new Map<string, number>();
-  for (const file of files) seen.set(path.basename(file), (seen.get(path.basename(file)) ?? 0) + 1);
-  return files.map((file) => (seen.get(path.basename(file)) === 1 ? path.basename(file) : file));
+  for (const file of files) seen.set(own(file), (seen.get(own(file)) ?? 0) + 1);
+  return files.map((file) => (seen.get(own(file)) === 1 ? own(file) : file));
 }
 
 /** The first sentences of what the agent said, without markdown signs. */

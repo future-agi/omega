@@ -29,9 +29,11 @@ Without `--watch`, the worker drains up to `--max-runs` runs (default `1`) and, 
 
 The worker prints a `Dispatched` count, a `Stopped` reason, and each run's ID and status. With `--json`, read `worker.dispatched` for the count and `exit.code` for the worker's verdict. (`packages/cli/src/cli-main.ts:8876-8950`, `packages/cli/src/cli-main.ts:9042-9052`)
 
-For a completed drain, the worker exits `0` if no run failed, including an empty queue by default. With `--fail-on-idle`, it exits `1` if it dispatched nothing. It exits `2` if any drained run has status `failed`. (`packages/cli/src/worker-exit-code.ts:13-18`, `packages/cli/src/worker-exit-code.ts:45-73`)
+For a completed drain, the worker exits `0` if no run failed, including an empty queue by default. With `--fail-on-idle`, it exits `1` if it dispatched nothing. It exits `2` if any drained run has status `failed`, or if it left a queued run it would have taken because it has no provider for the run's `model`. (`packages/cli/src/worker-exit-code.ts:13-18`, `packages/cli/src/worker-exit-code.ts:46-77`)
 
 ## Providers
+
+The worker has one model provider, and takes only the runs whose `model` it serves: the model it runs (`--model`) or its `--provider-id`. It leaves any other run in the queue, so workers with different providers can share one run store. stderr names each such run once: the first of a model at once, with the `omega worker` command that serves it, and a later one in one line when it has waited a minute; with `--json`, `exit.waitingRunIds` lists the runs. A run waits until such a worker takes it or `omega runs cancel <id>` ends it. With `--server` the server hands out the runs, and the worker sends each to its one provider, whatever its `model`.
 
 With `--provider vertex`, `omega worker` reads a service-account key from `--service-account`, then the first non-blank value of `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` and `GOOGLE_APPLICATION_CREDENTIALS`, as the key's JSON or a path to it (a relative path is read from the working directory), the project from `--project`, `GOOGLE_CLOUD_PROJECT` or the key, and defaults to `gemini-3.5-flash` in the `global` location (`--location` picks another). With `--provider chat-completions`, repeat `--base-url` for model replicas or set comma-separated `OMEGA_MODEL_BASE_URLS`; requests use the least-busy healthy endpoint and cool down an endpoint after a failure.
 

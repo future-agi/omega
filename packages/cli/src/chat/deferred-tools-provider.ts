@@ -110,11 +110,11 @@ function latestUserText(request: ModelRequest): string {
   return "";
 }
 
-/** Where each operator turn starts: user messages, minus the runtime's own continuation prompts. */
+/** Where each operator turn starts: user messages, minus the runtime's own continuation prompts and the results of background work. */
 function operatorTurnStarts(messages: readonly Message[]): number[] {
   const starts: number[] = [];
   messages.forEach((message, index) => {
-    if (message.role === "user" && message.metadata?.runtimeContinuation === undefined) starts.push(index);
+    if (message.role === "user" && message.metadata?.runtimeContinuation === undefined && !isSettledResultsRow(message)) starts.push(index);
   });
   return starts;
 }
@@ -437,3 +437,4 @@ export function createDeferredToolsProvider(provider: ModelProvider, surface: Ch
   });
   return keepInternalCallsOnGenerate(provider, wrapped);
 }
+import { isSettledResultsRow } from "./settled-lane-results.js";

@@ -227,6 +227,11 @@ describe("a protected name that a command only prints, lists or searches for", (
     );
   });
 
+  it("runs where a text with such signs is only shown", async () => {
+    for (const text of ["printf 'use pkg/.env\\n'", "echo -e 'one\\npkg/.env'"])
+      expect(await line(text), text).toBe("runs");
+  });
+
   it("holds in a command that is not a shell line", async () => {
     expect(await verdict("echo", ["pkg/.env"])).toBe("runs");
     expect(await verdict("grep", ["pkg/.env", "app.js"])).toBe("runs");
@@ -245,6 +250,13 @@ describe("a protected name that a command only prints, lists or searches for", (
     // what it prints goes to another program
     "echo pkg/.env | xargs cat",
     "printf '%s\\n' pkg/.env | xargs cat",
+    "printf 'pkg/.env\\n' | xargs cat",
+    "printf 'app.js\\npkg/.env\\000' | xargs -0 cat",
+    "printf '%s.env\\n' pkg/ | xargs cat",
+    "/usr/bin/printf 'pkg/.env\\n' | xargs cat",
+    "echo -e 'app.js\\npkg/.env' | xargs cat",
+    "echo $'pkg/.env\\n' | xargs cat",
+    "printf 'pkg/.env\\n' | tar -cT - | tar xO",
     "{ echo pkg/.env; } | xargs cat",
     "sh -c 'echo pkg/.env' | xargs cat",
     "echo pkg/.env > >(xargs cat)",

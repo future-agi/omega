@@ -68,11 +68,11 @@ for (const streamMode of [undefined, "messages-tuple", "messages", "values", "ru
 await row("threads.joinStream[unsupported]", async () => {
   const { thread_id: threadId } = await client.threads.create();
   await assert.rejects(async () => {
-    for await (const _ of client.threads.joinStream(threadId, { streamMode: "lifecycle", signal: AbortSignal.timeout(5_000) })) { /* collect */ }
+    for await (const _ of client.threads.joinStream(threadId, { streamMode: "nonsense", signal: AbortSignal.timeout(5_000) })) { /* collect */ }
   }, (error) => {
     assert.equal(error.status, 422);
     const { detail } = JSON.parse(error.text);
-    assert.match(detail, /^Unsupported stream mode "lifecycle" in stream_modes?\b/);
+    assert.match(detail, /^Unsupported stream mode "nonsense" in stream_modes?\b/);
     assert.ok(detail.includes("Accepted: values, updates, messages, messages-tuple"), detail);
     assert.ok(detail.includes("Retry with stream_mode=values"), detail);
     return true;

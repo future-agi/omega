@@ -20,6 +20,7 @@ import { ChatSessionStoreV2 } from "./session-store-v2.js";
 import { persistToolOutputArtifact, restoreToolOutputArtifacts, writeToolOutputFile } from "./tui/tool-output-artifacts.js";
 import { drainPendingSessionHandoffs, memorySessionHandoffStore, type SessionHandoffStore } from "./session-handoff.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
+import { frameTurnSteer } from "./steer-delivery.js";
 
 const AGENT: AgentSpec = {
   id: "omega-chat",
@@ -317,6 +318,15 @@ describe("session lifecycle slash commands", () => {
     await human.run("/history");
     expect(human.output()).toContain("failure (turn 3)");
     expect(human.output()).toContain("Turn failed: provider disconnected");
+  });
+
+  it("shows a message sent into a running turn as the person typed it", async () => {
+    const h = await createHarness();
+    h.history.push({ role: "user", content: frameTurnSteer("use blue, not red") });
+    await h.run("/history");
+    expect(h.output()).toContain("user (turn 2): use blue, not red");
+    await h.run("/history blue");
+    expect(h.output()).not.toContain("WHILE you were working");
   });
 
   it("renders recent transcript history for humans without mutating the session store", async () => {

@@ -2179,6 +2179,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // Model-steering machinery (gates, guards, audit receipts) is /verbose-only: the compact
         // transcript is the conversation, not the controller's notes to the model.
         liveActivity.handle.message(message.role, message.text, message.failed);
+        if (message.ownStop !== undefined) liveActivity.handle.message("system", "", "stopped by itself"); // the status line does not say "done"
         if (message.role === "assistant" && message.id.startsWith("a-final-")) {
           speakIfEnabled(message.text);
         }
@@ -2228,6 +2229,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       },
       onThinking: (thinking) => { liveActivity.handle.thinking(thinking); streamBatcher.thinking(thinking); },
       onStreamHeld: () => liveActivity.handle.touch(),
+      onToolWriting: (writing) => tally.writing(writing),
       onStatus: (status) => {
         liveActivity.handle.status(status);
         printRows(tally.status(status));
@@ -2390,7 +2392,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   /** Work that is stopped or paused gets its closing row below the last screen: the window is gone before one is drawn. */
   const closedAtExitRef = useRef<readonly string[] | undefined>(undefined);
   const closedAtExit = (): readonly string[] =>
-    (closedAtExitRef.current ??= tally.leave().map((row) => `${row.text.replace(/ · (?:Ctrl\+O|\/steps) .*$/u, "")}\n`));
+    (closedAtExitRef.current ??= tally.leave().map((row) => `${row.text.replace(/ · (?:\/diff(?= ·|$)|Ctrl\+O |\/steps ).*$/gmu, "")}\n`));
 
   // Read the epilogue before unmount; entry prints it after restoring the main screen.
   const exitEpilogue = (save: TuiExitSave = "saved"): readonly string[] => {
@@ -2436,7 +2438,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (durable && save === "failed") {
           parts.push("session not saved — writing it did not finish, so your last message may be missing when you resume\n");
         } else if (durable && hasSavedTurn && save === "saved") {
-          parts.push(`session saved — resume: omega chat --continue (or --session ${liveSession.sessionId})\n${olderWindowExitNote(liveSession.sessionId)}`);
+          parts.push(`${savedChatLine(liveSession.sessionId)}${olderWindowExitNote(liveSession.sessionId)}`);
         } else if (!durable && hasSavedTurn) {
           parts.push("session not saved — the session store was unavailable this run, so there is nothing to resume\n");
         }
@@ -2660,8 +2662,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   /** What the person wrote on a card goes to Omega at once: into the running turn, or as the next message. */
   const sendWish = (text: string): void => {
-    dispatch({ type: "localEcho", text });
-    if (steerController?.steer(text, text).registered === true) { return; }
+    const intoTurn = steerController?.steer(text, text).registered === true;
+    dispatch({ type: "localEcho", text, ...(intoTurn ? { steered: true } : {}) });
+    if (intoTurn) { return; }
     if (!state.status.busy) {
       controller.submit(text);
       return;
@@ -2768,8 +2771,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     controller.stop();
     dispatch({ type: "exit" });
   };
-  const inputGuard = useTerminalInputGuard({
-    exitWindowMs: IDLE_CTRL_C_EXIT_WINDOW_MS,
+  const enterAgain = useEnterAgain(); const inputGuard = useTerminalInputGuard({
+    exitWindowMs: IDLE_CTRL_C_EXIT_WINDOW_MS, onEnterDropped: () => { trustEnterHold.dropped(); if (!overlayActive && composerDraft.hasNonWhitespace()) enterAgain.say(); },
     ...(firstCtrlCAt !== undefined ? { firstCtrlCAt } : {}),
     onExit: exitSession,
     onArmed: () => {
@@ -2909,7 +2912,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // instructions from the fresh posture (it used to read it once at startup, so the deciding session kept AGENTS.md).
   // F29 — a remembered decision is ADOPTED: held in hand for this process before the write, so a write that fails
   // still applies the choice just made and the card is never re-asked this session; the failure is said once.
-  const trustEnterHold = useRef(createTrustEnterHold()).current;
+  const trustEnterHold = useRef(createTrustEnterHold()).current; const holdsEnter = useCallback((draft: string): boolean => { const isHeld = trustEnterHold.holds(draft); if (isHeld) enterAgain.say(); return isHeld; }, []);
   /** Every way the App itself changes the text in the composer around unsent messages: an Enter still held on the trust card must not send it. */
   const returnText = (change: () => void): void => {
     const before = composerDraft.editable();
@@ -5652,7 +5655,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const composerBusy = state.status.busy || pendingTurnSubmit;
   modelActivityRef.current = () => {
     const live = liveStreamStore.getSnapshot();
-    const waitingFor = localModelWait(state.status.model);
+    const waitingFor = localModelWait(state.status.model) ?? answerCheckWait();
     const { failover: _failover, statusNotice: _notice, ...source } = liveActivity.handle.source({
       statusLabel: live.statusLabel ?? state.status.statusLabel, tools: [], streaming: live.streaming, thinking: live.thinking, waitingFor,
     });
@@ -5673,8 +5676,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ...(team !== undefined && team.total > 0 ? { team: { working: team.running, done: team.done, failed: team.failed, needYou: agentsNeedYou, again: refused === undefined ? undefined : { calls: refused.calls, at: refused.nextAtMs } } } : {}),
       helpers: state.status.bgTasks,
       ...(sessionCostBudgetUsd !== undefined && state.status.costPriced ? { money: { spent: state.status.costUsd, limit: sessionCostBudgetUsd } } : {}),
+      used: { tokens: state.status.usedTokens ?? 0, dollars: state.status.usedUsd },
     });
-  }, [tally, plan, agentsNeedYou, state.societyTree, state.status.societyWait, state.status.bgTasks, state.status.costUsd, state.status.costPriced, sessionCostBudgetUsd]);
+  }, [tally, plan, agentsNeedYou, state.societyTree, state.status.societyWait, state.status.bgTasks, state.status.usedTokens, state.status.usedUsd, state.status.costUsd, state.status.costPriced, sessionCostBudgetUsd]);
   const activityLineShown = state.status.busy && !overlayActive && state.societyTree?.rootId === undefined && state.status.statusLabel !== "finalizing";
   const workflowReceipt = state.status.workflowReceipt;
   // Post-turn run report: NEVER auto-rendered after an ordinary reply. Default is one plain settled
@@ -5968,7 +5972,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         frames={spinnerFrames}
         motion={motionLevel}
         columns={cols}
-        buildActivity={(input) => liveActivity.handle.source({ ...input, verbose, waitingFor: localModelWait(state.status.model), toolWait: oldestToolWait() })}
+        buildActivity={(input) => liveActivity.handle.source({ ...input, verbose, waitingFor: localModelWait(state.status.model) ?? answerCheckWait(), toolWait: oldestToolWait() })}
       />
 
       {approvalHeldBehind && activeApproval !== undefined ? (
@@ -7030,7 +7034,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           plan={undoQuestion}
           onAnswer={(answer) => {
             setUndoQuestion(undefined);
-            if (answer === "leave") { dispatch({ type: "system", text: UNDO_LEFT }); return; }
+            if (answer === "leave" || answer === "message") { dispatch({ type: "system", text: answer === "leave" ? UNDO_LEFT : UNDO_LEFT_FOR_MESSAGE }); return; }
             // A scheduled message can have begun meanwhile.
             if (refuseSessionMutationWhileBusy("/undo")) { return; }
             controller.undoEdits?.(answer === "anyway", undoQuestion);
@@ -7092,7 +7096,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           uncontrolledDraft={slashQuestion === undefined}
           value={slashAnswer?.draft ?? ""}
           onChange={stableComposerChange}
-          onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit} holdsEnter={trustEnterHold.holds}
+          onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit} holdsEnter={holdsEnter}
           onHistorySearchActive={stableHistorySearchActive}
           onEscapeConsumed={stableEscapeConsumed}
           onSuspend={suspendToShell}
@@ -7150,7 +7154,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {/* TUI-B08 (X16) — an overlay replaces the composer, and text typed while it is up goes to the draft (each
           overlay's onStrayInput). It used to be kept but invisible; the draft now shows under the overlay, as the
           composer line it will be when the overlay closes. */}
-      {overlayActive ? <OverlayStrayDraft theme={theme} draftStore={composerDraft} /> : null}
+      {overlayActive ? <OverlayStrayDraft theme={theme} draftStore={composerDraft} /> : enterAgain.said ? <EnterAgainLine theme={theme} enterAgain={enterAgain} draftStore={composerDraft} /> : null}
       {ctrlCExitHint ? (
         <Text color={theme.warn} wrap="truncate-end">{"press Ctrl-C again to exit"}</Text>
       ) : null}
@@ -7292,9 +7296,11 @@ function chatSecretReceipt(name: string, shell: "given" | "waiting" | "refused")
 }
 import { useRefusedMessage, type HeldLine } from "./refused-message.js";
 import { localModelWait } from "../../connect/local-model-wait.js"; import { oldestToolWait } from "../tool-wait.js";
+import { answerCheckWait } from "../answer-check-wait.js";
 import { AccessEndedCard } from "./components/AccessEndedCard.js";
 import { UndoQuestion } from "./components/UndoQuestion.js";
-import { UNDO_LEFT, type UndoPlan } from "../undo-plan.js";
+import { UNDO_LEFT, UNDO_LEFT_FOR_MESSAGE, type UndoPlan } from "../undo-plan.js";
+import { EnterAgainLine, useEnterAgain } from "./components/enter-again.js";
 import { vendorToOAuthMethod } from "./auth-menu-offers.js";
 import type { AccessChoice } from "../ended-access.js";
 import type { TuiAccessQuestion } from "./types.js";
@@ -7319,3 +7325,4 @@ import type { TuiMessage } from "./types.js";
 
 import { resolveSkillsStorePath } from "../skills-registry.js";
 import { useCommandsLook } from "./places-look.js";
+import { savedChatLine } from "../chat-to-copy.js";

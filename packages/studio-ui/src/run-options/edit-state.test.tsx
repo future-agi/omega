@@ -167,14 +167,29 @@ describe("edit state editor", () => {
     expect(controls(host!.tree, "edit-state-save")).toHaveLength(0);
     expect(h.fetch).not.toHaveBeenCalled();
   });
-  it("opens the saved run when its thread change arrives before the save response", async () => {
+  it("shows what the fork changed also when its run reaches the page before the answer, and as long as the person stays", async () => {
     const pending = deferred<Response>(); h.fetch.mockReturnValue(pending.promise);
-    mount(); click(host!, "edit-state-save");
+    mount(); change(host!, "state-field-count", "9"); click(host!, "edit-state-save");
+    // The fork is the conversation's newest run now, and runs: this run could not be edited any more.
     h.lastRunId = "run-edited"; host!.render();
-    expect(controls(host!.tree, "edit-state-save")).toHaveLength(0);
+    expect(controls(host!.tree, "edit-state-save")[0]!.props.disabled).toBe(true);
     pending.resolve(new Response(JSON.stringify(result()), { status: 201 })); await host!.settle();
+    expect(controls(host!.tree, "edit-state-result")).toHaveLength(1);
+    host!.render();
+    expect(controls(host!.tree, "edit-state-result")).toHaveLength(1);
+    expect(h.navigate).not.toHaveBeenCalled(); expect(h.close).not.toHaveBeenCalled();
+    click(host!, "edit-state-open-run");
     expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ kind: "thread", threadId: "thread/one", runId: "run-edited", xray: 0 });
     expect(h.close).toHaveBeenCalledOnce();
+  });
+  it("takes the values away after a refused fork when the run cannot be edited any more", async () => {
+    const pending = deferred<Response>(); h.fetch.mockReturnValue(pending.promise);
+    mount(); click(host!, "edit-state-save");
+    h.lastRunId = "run-newer"; host!.render();
+    pending.resolve(new Response(JSON.stringify({ error: { code: "checkpoint_gone", message: "Gone." } }), { status: 409 })); await host!.settle();
+    expect(controls(host!.tree, "edit-state-save")).toHaveLength(0);
+    expect(html()).toContain("State can be edited when this run has stopped on a writable page.");
+    expect(h.close).not.toHaveBeenCalled();
   });
   it("refreshes entry availability through useLoad after a dev generation change", async () => {
     h.realLoad = true;
@@ -300,9 +315,9 @@ describe("edit state editor", () => {
     mount(); change(host!, "state-field-count", "9"); click(host!, "edit-state-save"); await host!.settle();
     const pending = deferred<Response>(); h.fetch.mockReturnValue(pending.promise);
     click(host!, "edit-state-continue");
-    // The run's own update comes first, and its values are no longer editable: they leave the drawer, which stays.
+    // The run's own update comes first, and its values are no longer editable: the page of the fork stays until the answer.
     selected = runFromView(view("running")); host!.render();
-    expect(controls(host!.tree, "edit-state-continue")).toHaveLength(0);
+    expect(controls(host!.tree, "edit-state-continue")[0]!.props.disabled).toBe(true);
     pending.resolve(new Response(JSON.stringify({}), { status: 202 })); await host!.settle();
     expect(h.navigate).toHaveBeenCalledExactlyOnceWith({ kind: "thread", threadId: "thread/one", runId: "run-edited", xray: 0 });
     expect(h.close).toHaveBeenCalledOnce();

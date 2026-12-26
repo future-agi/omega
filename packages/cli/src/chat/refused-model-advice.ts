@@ -2,6 +2,7 @@ import type { ModelProvider } from "@omega/core";
 import { defaultModelForVendor } from "../connect/backend.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { isAuthError, isModelUnavailableError, withoutQuotedText } from "./auth-error-hint.js";
+import { goOnCommand } from "./go-on-command.js";
 import { asksOwnServer } from "./config.js";
 import { checkManagedModelPolicy, loadManagedSettings } from "./managed-settings.js";
 import { namesModelRefusal, saysNvidiaHasNoPage } from "./model-refusals.js";
@@ -47,6 +48,8 @@ export interface RefusedModelAdvice {
   readonly inChat: string;
   /** The way out for a command that has ended. */
   readonly again: string;
+  /** A model that works there, when there is one to name. */
+  readonly next?: { readonly backend: string; readonly model: string };
 }
 
 /**
@@ -95,6 +98,7 @@ export function refusedModelAdvice(
         what,
         inChat: `Go on with another one there: /model ${name}. \`omega models\` lists others.`,
         again: `Run this command again with --model ${name}. \`omega models\` lists others.`,
+        ...(entry === undefined ? {} : { next: { backend: entry.backend, model: other } }),
       };
     }
   }
@@ -113,7 +117,18 @@ export function refusedModelAdvice(
         what,
         inChat: `Omega's default there is now ${next}: type /model ${next}. \`omega models\` lists others.`,
         again: `Omega's default there is now ${next}: run this command again with --model ${next}. \`omega models\` lists others.`,
+        ...(entry === undefined ? {} : { next: { backend: entry.backend, model: next } }),
       };
+}
+
+/** The command that opens the session of a script again, on the model that works and not on the one that was refused. */
+export function reopenedOnNext(
+  sessionId: string | undefined,
+  advice: RefusedModelAdvice | undefined,
+): { readonly resume?: string; readonly resumeNote?: string } {
+  if (sessionId === undefined || advice?.next === undefined) return {};
+  const { command, note } = goOnCommand({ session: sessionId, route: advice.next });
+  return { resume: command, ...(note === "" ? {} : { resumeNote: note }) };
 }
 
 /** The same in one line on the stderr of a script: with the way out for a model that the script did not name. */

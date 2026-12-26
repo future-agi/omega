@@ -1,6 +1,7 @@
 // The keyless test omega hub check runs.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { connect } from "node:net";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { scriptedModel } from "@omega/core/testing";
@@ -146,4 +147,28 @@ test("node main.mjs prints every outcome and both sends", () => {
   assert.match(run.stdout, /^sent -> https:\/\/slack\.com\/api\/chat\.postMessage \{"channel":"D0DEMO"/m);
   assert.match(run.stdout, new RegExp(`^sent -> https://graph\\.facebook\\.com/${WHATSAPP_GRAPH_API_VERSION.replaceAll(".", "\\.")}/15550001111/messages `, "m"));
   assert.match(run.stdout, /^model calls: 2$/m);
+});
+
+/** Sends `bytes` as they stand; gives what came back. With `leave`, the client goes away after them. */
+function exchange(port, bytes, leave = false) {
+  return new Promise((resolve) => {
+    const socket = connect(port, "127.0.0.1", () => socket.write(bytes, () => leave && setTimeout(() => socket.resetAndDestroy(), 50)));
+    let text = "";
+    socket.on("data", (chunk) => (text += chunk));
+    socket.on("error", () => undefined);
+    socket.on("close", () => setTimeout(() => resolve(text), 50));
+  });
+}
+
+test("a client that goes away in the middle and an address that cannot be read cost the server nothing", async () => {
+  const server = createWebhookServer(createHandlers({ brain: async () => "x", fetch: async () => Response.json({ ok: true }) }));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  try {
+    await exchange(port, `POST /gateway/slack/webhook HTTP/1.1\r\nHost: a\r\nContent-Length: 100\r\n\r\n{"half`, true);
+    assert.match(await exchange(port, "GET // HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n"), /^HTTP\/1\.1 400 /);
+    assert.match(await exchange(port, "GET /nowhere HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n"), /^HTTP\/1\.1 404 /);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

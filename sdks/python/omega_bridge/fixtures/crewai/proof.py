@@ -71,7 +71,7 @@ for _key, _value in TELEMETRY.items():
 FROZEN = {}
 # bootstrap.py, like registry.py: RED is the frozen CORE_BASE file, HEAD the current file.
 BOOT_RED = "d0f38d624cdfa76f64f981832d6bc2435be6ddfec163f31e92c550aede8d6bc2"
-BOOT_HEAD = "629eb4d90e74d02c33c22257f9d7d48097f4fb61691b19426f5988497ec99409"
+BOOT_HEAD = "d7bef7c03b45d273e199f1ca36ea209e44072b32ba31a034f9964152e6463df5"
 BOOTSTRAP_SHA256 = {"RED": BOOT_RED, "HEAD": BOOT_HEAD}
 # RED is the frozen tests-only CORE_BASE, not today's HEAD runtime. Refresh only
 # HEAD when registry.py changes; run-proof.sh must carry the same two bindings.

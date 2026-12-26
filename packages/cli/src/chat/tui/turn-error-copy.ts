@@ -445,7 +445,9 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
       `Nothing was changed. If you want it after all, say so in your next message and name ${what}.`
     ].join("\n");
   }
-  if (/^(?:file_write|edit_file|file_delete|file_move)$/u.test(toolName) && (outsideFolderSentence(error) !== undefined || isTooLongToShow(error)))
+  const isFileTool = /^(?:file_write|edit_file|file_delete|file_move)$/u.test(toolName), protectedFile = isFileTool ? protectedFileSentence(error) : undefined;
+  if (protectedFile !== undefined) return [`Tool ${toolName} was not run. [${TUI_TOOL_SANDBOX_CODE}]`, protectedFile].join("\n");
+  if (isFileTool ? outsideFolderSentence(error) !== undefined || isTooLongToShow(error) : regExpTest(COMMAND_KEPT_INSIDE, error))
     return [`Tool ${toolName} was not run. [${TUI_TOOL_SANDBOX_CODE}]`, safeTuiDetailText(error, Number.POSITIVE_INFINITY)].join("\n");
   if (DECLINED_RE.test(error)) {
     const headline = error.includes(APPROVAL_CHOSE_DENY_MARK)
@@ -517,13 +519,13 @@ function providerReason(error: unknown): string {
 
 // Last, so the documented line numbers above stay right.
 import { vendorReplyMessage } from "../../model-network-error.js";
-import { ownField, regExpExec, regExpMatchAll, regExpTest } from "../../own-fields.js"; import { isTooLongToShow } from "../approval-edit-preview.js"; import { outsideFolderSentence, outsideFolderWords, refusedGitSentence, refusesOwnFolder } from "../own-folder-refusal.js";
+import { ownField, regExpExec, regExpMatchAll, regExpTest } from "../../own-fields.js"; import { isTooLongToShow } from "../approval-edit-preview.js"; import { COMMAND_KEPT_INSIDE, outsideFolderSentence, outsideFolderWords, protectedFileSentence, refusedGitSentence, refusesOwnFolder } from "../own-folder-refusal.js"; import { andThen, goOnCommand } from "../go-on-command.js";
 
 /** A promise that failed with nobody waiting for it (installTuiUnhandledRejectionHandler): the chat stays open. */
 export function formatTuiBackgroundError(error: unknown): string {
-  return [
+  const goOn = goOnCommand(); return [
     "An internal error happened in the background. The chat goes on.",
-    "If something no longer works, type /exit and open the chat again with: omega chat --continue. If it repeats, type /bug to report it.",
+    `If something no longer works, type /exit and open the chat again with: ${goOn.command}.${andThen(goOn.note)} If it repeats, type /bug to report it.`,
     `details: ${causeText(error)}`,
     `[${TUI_CRASH_CODE}]`
   ].join("\n");

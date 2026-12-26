@@ -1,5 +1,6 @@
 // The code behind "Embed an agent in a Node server": an agent behind a `node:http` server. Each
 // `### Step` on the page includes one contiguous line range of this file, in page order.
+import { EventEmitter } from "node:events";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { agent, runAgent } from "@omega/sdk";
@@ -38,6 +39,9 @@ export async function readJson(req: IncomingMessage) {
     return { status: 400, json: { error: "The body is not JSON." } };
   }
 }
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 // Step 4: the HTTP handler and the server.
 export function createAgentServer(): Server {

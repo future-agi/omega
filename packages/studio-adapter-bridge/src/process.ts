@@ -840,11 +840,11 @@ export async function startBridgeProcessWithSeams(options: BridgeProcessOptions,
   if (database) env[BRIDGE_POSTGRES_CHILD_FILE_VARIABLE] = database.file;
   const tracing = await startBridgeTraceRelay(options.relayEnvironment ?? options.environment).catch((error: unknown) => { database?.cleanup(); throw error; });
   if (tracing) Object.assign(env, tracing.environment);
-  // Studio's loader says of a setting that it adds to a key that its value is no secret as a whole, and which part of it is one.
+  // Studio's loader says of a setting that its value is no secret as a whole, and which part of it is one (provider-setting-secrets.ts).
   const { ordinary, secretParts } = options.command as BridgeCommand & { readonly ordinary?: readonly string[]; readonly secretParts?: readonly string[] };
   const hidden = [connection.token, ...(secretParts ?? []), ...(tracing?.hidden ?? []), ...Object.values(platformProxy.pass).filter((value) => value.length >= 4), ...Object.values(platformProxy.pass).flatMap(bridgeProxyUserinfoSecrets).filter((value) => value.length >= 4), ...options.command.env.flatMap((name) => {
     const value = Object.hasOwn(options.environment, name) ? options.environment[name] : undefined;
-    return typeof value === "string" && value.length >= 4 && ordinary?.includes(name) !== true ? [value] : [];
+    return typeof value === "string" && value.length >= 4 && ordinary?.includes(name) !== true && !/^(?:true|false|null|none)$/iu.test(value) ? [value] : [];
   })];
   const program = options.command.argv[0]!;
   const args = options.command.argv.slice(1);

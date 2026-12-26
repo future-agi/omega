@@ -153,7 +153,7 @@ There is no setting to turn it off in this release. Line mode writes no history 
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:205-210` and `packages/cli/src/connect/store.ts:231-235`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:971-988`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:1000-1005` (called at `packages/cli/src/chat/tui/App.tsx:3368-3376`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2753-2764`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:18-22`, `packages/cli/src/chat/tui/input-history-store.ts:35-38` and `packages/cli/src/chat/tui/input-history-store.ts:110-147`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:205-210` and `packages/cli/src/connect/store.ts:231-235`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:971-988`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:1000-1005` (called at `packages/cli/src/chat/tui/App.tsx:3371-3379`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:2756-2767`.
 
 </details>
 
@@ -187,7 +187,7 @@ If the model loses facts from the summary, run `/compact` again to fold it with 
 
 <details><summary>Source</summary>
 
-The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/src/chat-command.ts:3589-3590`, `packages/cli/src/chat/tui/context-ledger.ts:187-189`, `packages/core/src/context-budget.ts:39-52`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1006-1052`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
+The percentage: `packages/cli/src/chat/auto-compaction.ts:71-89`, `packages/cli/src/chat-command.ts:3590-3591`, `packages/cli/src/chat/tui/context-ledger.ts:187-189`, `packages/core/src/context-budget.ts:39-52`. Dropped history and its note: `packages/core/src/runtime-context-manager.ts:1012-1058`, `packages/core/src/context-view-window.ts:49-66`, `packages/core/src/context-dropped-digest.ts:23`.
 
 </details>
 
@@ -207,7 +207,7 @@ For files in context, several chats in one project and restarts, see [Project in
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:677-703`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1920-2187`.
+Title matching: `packages/cli/src/chat-command.ts:677-703`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:1923-2190`.
 
 </details>
 

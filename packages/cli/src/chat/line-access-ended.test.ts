@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryDurableRunStore, InMemoryMemoryStore } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { rememberLaunch } from "./go-on-command.js";
 import { chatCommand } from "../chat-command.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { asNewSignIn } from "../connect/shared-renewal.js";
@@ -270,13 +271,14 @@ describe("a line chat whose sign-in the provider ended", () => {
       .mock.calls.map(([text]) => String(text))
       .join("");
     expect(said).toMatch(
-      /Your sign-in and your message are saved\. To go on: omega chat --session \S+, then \/retry sends the message\.\n/u,
+      /Your sign-in and your message are saved\. To go on: omega chat --session \S+(?: --\S+(?: [^-\s]\S*)?)*, then \/retry sends the message\.(?: Keep OMEGA_\w+ set as now\.)?\n/u,
     );
     expect(exit).toHaveBeenCalledWith(130);
     expect(process.listenerCount("SIGINT")).toBe(before);
   }, 60_000);
 
   it("says only what is saved", () => {
+    rememberLaunch([], {});
     const words = (account: boolean, isStored: boolean, refused?: string, waiting: string[] = []) =>
       savedAfterSignIn(
         { vendor: "openai", account, sessionId: "chat-1", kept: { refused, waiting } },

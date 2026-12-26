@@ -808,12 +808,16 @@ export function repairToolPairing(messages: readonly Message[]): readonly Messag
 // RuntimeContextManager
 // ---------------------------------------------------------------------------
 
+/** The fresh starts of so many runs are remembered; the run that had its first one longest ago goes first. */
+const MAX_COUNTED_RUNS = 1_000;
+
 /**
  * Composes the four context components so the turn loop calls two methods per turn: `assemble` before the model call and
- * `reviewTurn` after it. State it keeps across calls: `freshStartsUsed` (checked against `maxFreshStarts`), the count
- * of no-op compactions in a row, a `goalStack`'s subgoals and, without a relevance judge, each transcript's view start
+ * `reviewTurn` after it. State it keeps across calls: the fresh starts of each run (its `sandboxId`; checked against
+ * `maxFreshStarts`), the count of no-op compactions in a row, a `goalStack`'s subgoals and, without a relevance judge, each transcript's view start
  * and the digest of what it leaves out (context-view-window.ts). An app passes every run to its one manager, so build
- * one per run unless the runs continue one conversation: views stay per transcript, but the counts and subgoals do not.
+ * one per run unless the runs continue one conversation: views stay per transcript and fresh starts per run, but the
+ * count of compactions and the subgoals do not.
  */
 export class RuntimeContextManager {
   readonly protocol = OMEGA_RUNTIME_CONTEXT_MANAGER_PROTOCOL;
@@ -824,7 +828,9 @@ export class RuntimeContextManager {
   private readonly maxChunks: number;
   private readonly keepRecent: number;
   private readonly noopCompactEscapeThreshold: number;
-  private _freshStartsUsed = 0;
+  /** Fresh starts by run. One manager serves every run of an app: three in a morning are not the last three of the day. */
+  private readonly freshStarts = new Map<string, number>();
+  private lastReviewedRun = "";
   /** Consecutive turns where a compact decision produced no rewrite (dead/cooling summarizer). */
   private _consecutiveNoopCompacts = 0;
   /** Where the per-turn view of each transcript starts once it outgrows the budget (no relevance judge). */
@@ -875,9 +881,9 @@ export class RuntimeContextManager {
     return this.contextWindow;
   }
 
-  /** How many fresh-starts issued so far this run (for tracing/caps). */
+  /** How many fresh-starts the run that was reviewed last has had (for tracing/caps). */
   get freshStartsUsed(): number {
-    return this._freshStartsUsed;
+    return this.freshStarts.get(this.lastReviewedRun) ?? 0;
   }
 
   /**
@@ -1117,6 +1123,9 @@ export class RuntimeContextManager {
    */
   async reviewTurn(input: ContextReviewInput): Promise<ContextReviewResult> {
     input.signal?.throwIfAborted();
+    const run = input.sandboxId;
+    this.lastReviewedRun = run;
+    const freshStartsUsed = (): number => this.freshStarts.get(run) ?? 0;
     try {
       // 1. Model self-report confidence (optional, fail-soft, gated, time-boxed).
       // Overflow gate: skip the metacognition MODEL CALL while the transcript is below the
@@ -1221,7 +1230,7 @@ export class RuntimeContextManager {
           : {}),
         repeatCount: input.repeatCount,
         turnsSinceCoreProgress: input.turnsSinceCoreProgress,
-        freshStartsUsed: this._freshStartsUsed,
+        freshStartsUsed: freshStartsUsed(),
         ...(input.episodicPressure !== undefined
           ? { episodicPressure: input.episodicPressure }
           : {}),
@@ -1308,7 +1317,7 @@ export class RuntimeContextManager {
         const freshStartInput: BuildFreshStartBriefInput = {
           goal: input.anchor.goal,
           sandboxId: input.sandboxId,
-          attemptNumber: this._freshStartsUsed + 1,
+          attemptNumber: freshStartsUsed() + 1,
           stuckReason: decision.reason,
           turns: toTranscriptTurns(input.messages),
           lessons: [],
@@ -1321,7 +1330,8 @@ export class RuntimeContextManager {
         receipt = await awaitReviewPhase(input.signal, () => executor.execute(decision, { freshStartInput }));
         input.signal?.throwIfAborted();
         if (receipt.action === "freshStart") {
-          this._freshStartsUsed += 1;
+          this.freshStarts.set(run, freshStartsUsed() + 1);
+          if (this.freshStarts.size > MAX_COUNTED_RUNS) this.freshStarts.delete(this.freshStarts.keys().next().value!);
           freshStartBrief = receipt.brief;
           // Reseed: ANCHOR system prompt + the rendered brief as a USER message. The raw
           // stuck transcript bodies are intentionally DROPPED — start fresh but informed.
@@ -1351,7 +1361,7 @@ export class RuntimeContextManager {
         ...(freshStartMessages !== undefined ? { freshStartMessages } : {}),
         ...(freshStartBrief !== undefined ? { freshStartBrief } : {}),
         ...(compactedMessages !== undefined ? { compactedMessages } : {}),
-        freshStartsUsed: this._freshStartsUsed
+        freshStartsUsed: freshStartsUsed()
       };
     } catch {
       // Ordinary context failures stay fail-soft; cancellation belongs to the run.
@@ -1372,7 +1382,7 @@ export class RuntimeContextManager {
           action: "forget",
           prunedIds: []
         },
-        freshStartsUsed: this._freshStartsUsed
+        freshStartsUsed: freshStartsUsed()
       };
     }
   }

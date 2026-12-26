@@ -1,0 +1,281 @@
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { JsonObject, RuntimeMiddlewareToolResultContext } from "@omega/core";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { CHAT_AGENT_ID } from "./agent-runtime.js";
+import { createMadePages, factsOf, whatWasSeen, withPagesSeen } from "./made-pages.js";
+import { NO_BROWSER, type PageLook } from "./page-look.js";
+
+type Look = (signal?: AbortSignal) => Promise<string | undefined>;
+
+let folder: string;
+beforeEach(() => {
+  folder = mkdtempSync(path.join(tmpdir(), "made-pages-"));
+});
+afterEach(() => rmSync(folder, { recursive: true, force: true }));
+
+const PAGE = "<!doctype html><h1>x</h1>";
+const put = (name: string, text = PAGE): void => {
+  mkdirSync(path.dirname(path.join(folder, name)), { recursive: true });
+  writeFileSync(path.join(folder, name), text);
+};
+const clean = (page: string): PageLook => ({
+  page,
+  opened: true,
+  judged: true,
+  faults: [],
+  seen: [],
+});
+
+/** One run of the chat: what it calls, and whether an answer would wait for a look. */
+function run(
+  options: {
+    readonly found?: (page: string) => PageLook;
+    readonly isTrusted?: boolean;
+    readonly agent?: string;
+  } = {},
+) {
+  const opened: string[] = [];
+  const rows: string[] = [];
+  const { middleware, seen } = createMadePages({
+    workspaceRoot: folder,
+    isTrusted: () => options.isTrusted ?? true,
+    onLook: (page, seen) => rows.push(seen === undefined ? `opening ${page}` : factsOf(seen)),
+    look: async (_root, page) => {
+      opened.push(page);
+      return (options.found ?? clean)(page);
+    },
+  });
+  const context = { agent: { id: options.agent ?? CHAT_AGENT_ID }, state: new Map() };
+  const beforeEnd = (
+    middleware as unknown as Record<symbol, (context: unknown) => Look | undefined>
+  )[Symbol.for("omega.runtime.before-end")]!;
+  beforeEnd(context);
+  return {
+    opened,
+    rows,
+    seen,
+    async calls(name: string, args: JsonObject, ok = true): Promise<void> {
+      const call = { id: "1", name, arguments: args };
+      await middleware.afterTool!({ id: "1", name, ok, content: "" }, {
+        ...context,
+        call,
+      } as unknown as RuntimeMiddlewareToolResultContext);
+    },
+    waits: (): boolean => beforeEnd(context) !== undefined,
+    answers: async (): Promise<string | undefined> => await beforeEnd(context)?.(undefined),
+  };
+}
+
+it("opens a page once after it was made, and again only after a change, three times at the most", async () => {
+  const chat = run();
+  expect(chat.waits()).toBe(false);
+  put("index.html");
+  await chat.calls("file_write", { path: "index.html" });
+  await chat.calls("edit_file", { path: path.join(folder, "index.html") });
+  // Nothing is wrong, so the person gets the answer that is there.
+  expect(await chat.answers()).toBeUndefined();
+  expect(chat.waits()).toBe(false);
+  for (let change = 0; change < 4; change += 1) {
+    await chat.calls("edit_file", { path: "index.html" });
+    await chat.answers();
+  }
+  expect(chat.opened).toEqual(["index.html", "index.html", "index.html"]);
+  expect(chat.rows.slice(-2)).toEqual([
+    "opening index.html",
+    "- It opened, with no error in the console and no file missing.",
+  ]);
+});
+
+it("opens the page a changed script belongs to", async () => {
+  put("web/index.html", '<!doctype html><script src="js/game.js"></script>');
+  put("web/js/game.js", "1");
+  put("lib/add.js", "1");
+  const chat = run();
+  await chat.calls("edit_file", { path: "lib/add.js" });
+  expect(chat.waits()).toBe(false);
+  await chat.calls("edit_file", { path: "web/js/game.js" });
+  await chat.answers();
+  expect(chat.opened).toEqual([path.join("web", "index.html")]);
+});
+
+it("counts a page a command names when the command changed it, and no other", async () => {
+  put("old.html");
+  utimesSync(path.join(folder, "old.html"), new Date(0), new Date(0));
+  put("sub/new.html");
+  const chat = run();
+  await chat.calls("shell", { command: "cat old.html | wc -l; git checkout main" });
+  expect(chat.waits()).toBe(false);
+  await chat.calls("shell", { command: "cd sub && cat > new.html" }, false);
+  await chat.answers();
+  expect(chat.opened).toEqual([path.join("sub", "new.html")]);
+});
+
+it("counts what the agents it started made", async () => {
+  put("old.html");
+  utimesSync(path.join(folder, "old.html"), new Date(0), new Date(0));
+  const chat = run();
+  put("game/index.html");
+  put("node_modules/x/index.html");
+  await chat.calls("delegate_to_society", { objective: "x" });
+  await chat.answers();
+  expect(chat.opened).toEqual([path.join("game", "index.html")]);
+});
+
+it.each([
+  [
+    "a page of a project that is built first",
+    "index.html",
+    PAGE,
+    { "package.json": '{"devDependencies":{"vite":"^7"}}' },
+  ],
+  [
+    "a page that loads TypeScript",
+    "index.html",
+    '<!doctype html><script type="module" src="/src/main.tsx"></script>',
+    {},
+  ],
+  ["a template of a server", "index.html", "<!doctype html>{% block x %}", {}],
+  ["a page of the tests", "test/index.html", PAGE, {}],
+  ["a piece of a page", "row.html", "<li>x</li>", {}],
+  ["a file outside the folder", "../index.html", PAGE, {}],
+] as const)("leaves %s alone", async (_what, page, text, others) => {
+  for (const [name, content] of Object.entries(others)) put(name, content);
+  if (!page.startsWith("..")) put(page, text);
+  const chat = run();
+  await chat.calls("file_write", { path: page });
+  expect(chat.waits()).toBe(false);
+});
+
+it("leaves the work of another agent, a failed write and a page that is gone alone", async () => {
+  put("index.html");
+  const helper = run({ agent: "researcher" });
+  await helper.calls("file_write", { path: "index.html" });
+  expect(helper.waits()).toBe(false);
+  const chat = run();
+  await chat.calls("file_write", { path: "index.html" }, false);
+  expect(chat.waits()).toBe(false);
+  await chat.calls("file_write", { path: "index.html" });
+  rmSync(path.join(folder, "index.html"));
+  expect(await chat.answers()).toBeUndefined();
+});
+
+it("does not open a page of a folder that is not trusted, and says so", async () => {
+  put("index.html");
+  const chat = run({ isTrusted: false });
+  await chat.calls("file_write", { path: "index.html" });
+  expect(await chat.answers()).toContain(
+    "It was not opened: the person has not trusted this folder.",
+  );
+  expect(chat.opened).toEqual([]);
+});
+
+it("opens three pages at the most, the first page of a folder before the others", async () => {
+  const chat = run();
+  for (const name of ["a.html", "b.html", "c.html", "index.html", "z.html"]) {
+    put(name);
+    await chat.calls("file_write", { path: name });
+  }
+  expect(await chat.answers()).toBeUndefined();
+  expect(chat.opened).toEqual(["index.html", "a.html", "b.html"]);
+});
+
+it("ends the row, and the answer goes on, when the look itself fails", async () => {
+  put("index.html");
+  const chat = run({
+    found: () => {
+      throw new Error("no room on the disk\n at x");
+    },
+  });
+  await chat.calls("file_write", { path: "index.html" });
+  expect(await chat.answers()).toContain(
+    "It was not opened: it could not be opened here: Error: no room on the disk.",
+  );
+  expect(chat.rows.at(-1)).toContain("It was not opened");
+});
+
+it("tells the model what to say for each end of a look", () => {
+  const broken: PageLook = { ...clean("index.html"), faults: ["the window stays empty"] };
+  const answer =
+    /give the person your whole answer to their own message, as if for the first time[^\n]*$/u;
+  expect(whatWasSeen([broken], false)).toMatch(
+    /- Wrong: the window stays empty\.\n\n[^\n]*\n\nRepair what you made or broke in this conversation\. If a fault was there before/u,
+  );
+  expect(whatWasSeen([broken], false)).toMatch(answer);
+  expect(whatWasSeen([broken], true)).toMatch(answer);
+  expect(whatWasSeen([broken], true)).toMatch(/say what still does not work\.$/u);
+  expect(whatWasSeen([broken], true)).not.toContain("Repair what");
+  const none = whatWasSeen(
+    [{ page: "index.html", opened: false, judged: false, why: NO_BROWSER, faults: [], seen: [] }],
+    false,
+  );
+  expect(none).toContain(`- It was not opened: ${NO_BROWSER}.`);
+  expect(none).toMatch(/Write the answer you just gave once more, in full[^\n]*$/u);
+  expect(factsOf({ ...clean("index.html"), judged: false })).toBe(
+    "- It opened. Whether it works could not be judged here.",
+  );
+});
+
+it("asks nothing more about a page that opened but needs the internet", async () => {
+  put("index.html");
+  const chat = run({
+    found: (page) => ({ ...clean(page), judged: false, seen: ["it loads code"] }),
+  });
+  await chat.calls("file_write", { path: "index.html" });
+  expect(await chat.answers()).toBeUndefined();
+  expect(chat.rows.at(-1)).toContain("could not be judged here");
+});
+
+it("says once in a chat why no page is opened, and opens pages again when it can", async () => {
+  put("index.html");
+  put("b.html");
+  let canOpen = false;
+  const chat = run({
+    found: (page) =>
+      canOpen ? clean(page) : { ...clean(page), opened: false, judged: false, why: NO_BROWSER },
+  });
+  const makes = async (...names: string[]): Promise<string | undefined> => {
+    for (const path of names) await chat.calls("edit_file", { path });
+    return await chat.answers();
+  };
+  const first = await makes("index.html", "b.html");
+  expect(first).toContain("index.html:\n- It was not opened");
+  expect(first).toContain("b.html:\n- It was not opened");
+  expect(chat.rows).toEqual(["opening index.html", expect.stringContaining("It was not opened")]);
+  expect(await makes("index.html")).toBeUndefined();
+  expect(chat.rows).toHaveLength(2);
+  canOpen = true;
+  expect(await makes("index.html")).toBeUndefined();
+  expect(chat.rows.slice(2)).toEqual([
+    "opening index.html",
+    "- It opened, with no error in the console and no file missing.",
+  ]);
+});
+
+it("tells the check after the answer what was seen, until the page changes again", async () => {
+  put("index.html");
+  let look: Partial<PageLook> = { seen: ["with W and ↑ held, the picture changes"] };
+  const chat = run({ found: (page) => ({ ...clean(page), ...look }) });
+  const checked = (): string | undefined =>
+    withPagesSeen({ task: "a game", claimedSolution: "Done.", evidence: "STEPS" }, chat.seen)
+      .evidence;
+  expect(checked()).toBe("STEPS");
+  await chat.calls("file_write", { path: "index.html" });
+  await chat.answers();
+  expect(checked()).toBe(
+    "STEPS\n\nOmega itself, not the agent, opened index.html in a browser after the last change: no error in the console, no file missing; with W and ↑ held, the picture changes.",
+  );
+  await chat.calls("edit_file", { path: "index.html" });
+  expect(checked()).toBe("STEPS");
+  for (const other of [
+    { faults: ["the window stays empty"] },
+    { judged: false },
+    { opened: false, judged: false },
+  ]) {
+    look = other;
+    await chat.answers();
+    expect(checked()).toBe("STEPS");
+    await chat.calls("edit_file", { path: "index.html" });
+  }
+});

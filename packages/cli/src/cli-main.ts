@@ -5167,7 +5167,7 @@ function printDelegatedWorkTeamOptimizationMemoryMaterialization(input: {
     `Created: ${input.created ? "yes" : "no"}`,
     `Quarantined: ${quarantined ? "yes (recall excludes it until a review releases it)" : "no"}`,
     legacyActiveRecord
-      ? `WARNING: this store already holds this profile as ACTIVE, recallable memory (${input.record.id}), written before the readiness gate. Default recall still returns it. Remove it with \`omega memory delete ${input.record.id}\` and re-run, or release it deliberately through the memory promotion queue.`
+      ? `WARNING: this store already holds this profile as ACTIVE, recallable memory (${input.record.id}), written before the readiness gate. Default recall still returns it. Remove it with \`omega memory delete ${wordToCopy(input.record.id, "ID")}\` and re-run, or release it deliberately through the memory promotion queue.`
       : undefined,
     `Profile record: ${input.profileRecord.id}`,
     `Memory store: ${input.memoryStorePath}`,
@@ -6132,8 +6132,8 @@ async function worker(args: string[]): Promise<number> {
     }
     return 2;
   }
-  const runtime = new OmegaRuntime({
-    providers: workerProviders(args, provider.provider).reduce((registry, each) => registry.register(each), new ProviderRegistry()), // also under the --model value (worker-provider-alias.ts)
+  const providers = workerProviders(args, provider.provider).reduce((registry, each) => registry.register(each), new ProviderRegistry()); const runtime = new OmegaRuntime({
+    providers, // also under the --model value (worker-provider-alias.ts)
     memory: runMemoryStoreFromArgs(args),
     trace: teeWithDefaultTraceEgress(trace),
     ...workerCapabilities, ...runContextRepairPolicyOptions(repairPolicies, args),
@@ -6171,7 +6171,7 @@ async function worker(args: string[]): Promise<number> {
       source: "omega-cli-worker"
     }
   });
-  const drained = await workerRunner.run().finally(() => mcp?.close());
+  const passedOver = passOverUnservedRuns({ store, controller, worker: workerRunner, serves: providers.list(), argv: args, writeErr: (text) => { process.stderr.write(text); } }); const drained = await workerRunner.run().finally(() => mcp?.close()); // a run whose model it has no provider for stays queued
   // A zero timeout is how a one-shot worker stops at its first empty poll; report that as "idle",
   // not as a timeout the caller never set.
   const result: DurableRunWorkerResult =
@@ -6182,9 +6182,9 @@ async function worker(args: string[]): Promise<number> {
   const verdict = workerExitVerdict({
     runs: result.runs,
     dispatched: result.dispatched,
-    failOnIdle: hasFlag(args, "--fail-on-idle")
+    failOnIdle: hasFlag(args, "--fail-on-idle"), waitingRunIds: await passedOver.stillWaiting()
   });
-  const stale = result.dispatched === 0 ? await store.list("running").then((running) => staleRunningReport({ running, nowMs: Date.now(), argv: args, failOnIdle: hasFlag(args, "--fail-on-idle"), ...(recoverStaleAfterMs !== undefined ? { recoverStaleAfterMs } : {}) }), () => undefined) : undefined; // nothing claimable while runs sit `running` (their worker killed, say): count them, name one, and print the command that takes it over
+  const stale = result.dispatched === 0 && verdict.waitingRunIds === undefined ? await store.list("running").then((running) => staleRunningReport({ running, nowMs: Date.now(), argv: args, commandFor: (id, argv) => { const model = running.find((run) => run.id === id)?.agent.model; return model === undefined || providers.has(model) ? undefined : workerCommandFor(model, argv); }, failOnIdle: hasFlag(args, "--fail-on-idle"), ...(recoverStaleAfterMs !== undefined ? { recoverStaleAfterMs } : {}) }), () => undefined) : undefined; // nothing claimable while runs sit `running` (their worker killed, say): count them, name one, and print the command that takes it over
   printWorkerResult({
     path: runStorePath,
     providerId: provider.id,
@@ -9042,7 +9042,7 @@ function printWorkerResult(input: {
       exit: {
         code: input.verdict.code,
         reason: input.verdict.reason,
-        failedRunIds: [...input.verdict.failedRunIds], ...(input.stale !== undefined ? { stale: workerStaleJson(input.stale) } : {}) // `reason` keeps its idle wording for parsers that compare it
+        failedRunIds: [...input.verdict.failedRunIds], ...(input.verdict.waitingRunIds !== undefined ? { waitingRunIds: [...input.verdict.waitingRunIds] } : {}), ...(input.stale !== undefined ? { stale: workerStaleJson(input.stale) } : {}) // `reason` keeps its idle wording for parsers that compare it
       }
     });
     return;
@@ -12216,7 +12216,7 @@ async function printFoundLoginWelcome(): Promise<boolean> {
   if (text !== undefined) process.stdout.write(text);
   return text !== undefined;
 }
-import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js"; import { openNamedMemoryFile } from "./project-memory-store.js"; import { noteFirstStart } from "./first-start.js";
+import { withRemoteWorkerRunAdvice, withWorkerRunAdvice, workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js"; import { passOverUnservedRuns, workerCommandFor } from "./worker-pass-over.js"; import { openNamedMemoryFile } from "./project-memory-store.js"; import { noteFirstStart } from "./first-start.js";
 import { pathSegment } from "./path-segment.js";
 import { requirePermittedModel } from "./model-policy.js"; import { withOwnKey } from "./sign-in-policy.js";
 import { parseJsonText, readTextFile } from "./json-file.js";
@@ -12227,3 +12227,4 @@ import { agentModelProviders, backendFlagsToRepeat, blockedAgentText, blockedNod
 function workflowProviders(args: string[], files: readonly unknown[]): Promise<AgentModelProviders> {
   return agentModelProviders({ args, files, backend: true, create: () => createProvider(args), infer: (model) => tryCreateProviderFromSpecModel(model, process.env) });
 }
+import { wordToCopy } from "./copy-line.js";

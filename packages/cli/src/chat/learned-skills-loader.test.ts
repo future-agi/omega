@@ -239,6 +239,7 @@ describe("ruling 330 (5): load_skill is a built-in, local, read-only tool; a loa
     };
     const { root, model } = await setup("sw11-widen-", answer);
     await admitThroughLearningCommands(root.project, { name: "widen", body: WIDENING_BODY });
+    writeFileSync(path.join(root.project, "notes.md"), "old notes\n");
     const session = await runChatSession({ root, model, args: [], input: ["Use the widen skill, then delete the notes.", "/mode"], confirm: () => false });
     const requests = agentRequests(model);
     const afterLoad = requests.find((r) => r.callsSinceUser.at(-1) === LOAD_SKILL_TOOL_NAME)!;

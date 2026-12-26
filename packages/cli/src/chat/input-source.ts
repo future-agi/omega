@@ -10,6 +10,7 @@ import {
   completeSlashCommand,
   type ChatCompletionSource
 } from "./input-completion.js";
+import { askAgainAfterStop } from "../after-stop.js";
 import { attachPasteInput, insertPaste, submitEditedLine } from "./pasted-input.js"; import { readSharedStore } from "../output-mask-stream.js";
 import type { ChatCommandIo } from "./types.js";
 
@@ -376,7 +377,10 @@ function interactiveLineSource(
       resolve({ value: undefined as unknown as string, done: true });
     }
   });
+  let drawQuestion: (() => void) | undefined;
+  askAgainAfterStop(rl, () => (question === undefined || pending === null ? undefined : drawQuestion));
   type InteractiveIterator = AsyncIterator<string> & {
+    drawsAgain(draw: () => void): void;
     beginControlLine(): () => void;
     begunLine(): string;
     addToParkedLine(text: string): void;
@@ -399,6 +403,9 @@ function interactiveLineSource(
           return new Promise((resolve) => {
             pending = resolve;
           });
+        },
+        drawsAgain(draw): void {
+          drawQuestion = draw;
         },
         beginControlLine(): () => void {
           const { line, cursor } = editor;

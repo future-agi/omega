@@ -1,6 +1,7 @@
 // One memory server, many clients: the server wraps an OmegaMemoryBackend in the HTTP handler,
 // and each client is an OmegaRemoteMemoryBackend pointed at it with the server's token.
 import { randomBytes } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import {
   Bm25MemoryBackend,
@@ -8,6 +9,9 @@ import {
   createMemoryBackendHttpHandler,
   type OmegaMemoryBackend
 } from "@omega/memory";
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export async function serve(backend: OmegaMemoryBackend, token: string) {
   const handler = createMemoryBackendHttpHandler(backend, { token }); // (1)

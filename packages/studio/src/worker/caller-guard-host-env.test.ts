@@ -9,6 +9,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { studioProvider } from "../keys/providers.js";
+import { StudioSessionKeys } from "../keys/session-keys.js";
 import { StudioWorkerHost } from "./host.js";
 
 interface FixtureReport {
@@ -104,6 +106,21 @@ describe("C-HOST-ENV-REVISION: validate the complete revision before it is commi
     expect(restarted.envDigests.PROVIDER_KEY).toBe(digest("KI09_FAKE_B"));
     expect(Object.hasOwn(restarted.envDigests, "KI09_FAKE_REMOVE_ME")).toBe(false);
     expect(restarted.nodeOptions).toBe("--max-old-space-size=96");
+  }, 40_000);
+
+  it("tells the worker, and every one started later, which keys were forgotten again", async () => {
+    const root = scratch();
+    const host = await start(root, { OPENAI_API_KEY: "KI09_FAKE_SHELL" });
+    const keys = new StudioSessionKeys({ env: { OPENAI_API_KEY: "KI09_FAKE_SHELL" }, apply: (values, options) => host.applySessionEnv(values, options) });
+    const last = () => readReport(root, host.info().pid!).events.filter((event) => event.name === "env").at(-1)?.detail;
+    const given = { names: ["OPENAI_API_KEY"] }, forgotten = { ...given, forgotten: ["OPENAI_API_KEY"] };
+    for (const sent of [given, forgotten, given]) {
+      if (sent === forgotten) await keys.forget(studioProvider("openai")!);
+      else await keys.give(studioProvider("openai")!, "KI09_FAKE_TYPED");
+      expect(last()).toEqual(sent);
+      await host.reload(["entry.mjs"]);
+      expect(last()).toEqual(sent);
+    }
   }, 40_000);
 
   it("C-HOST-ENV-REVISION a mixed benign/forbidden patch is refused whole, not filtered, with or without a current worker", async () => {

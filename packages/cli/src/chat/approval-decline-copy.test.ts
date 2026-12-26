@@ -69,7 +69,7 @@ describe("decline reasons say why (approval-decline-copy.ts)", () => {
     const decision = await approve(request("shell", { command: "find . -name '*.js' -delete" }));
     expect(decision.approved).toBe(false);
     expect(decision.reason).toBe(`Sandbox command is denied by policy: rm (find -delete) ${SANDBOX_REFUSED_BEFORE_PROMPT}`);
-    expect(decision.metadata).toEqual({ posture: "sandbox-policy" });
+    expect(decision.metadata).toMatchObject({ posture: "sandbox-policy", reasonForModel: expect.stringMatching(/^Not run: /u) });
     expect(prompts).toEqual([]);
   });
 });

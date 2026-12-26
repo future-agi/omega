@@ -9,7 +9,7 @@
       "packages/core/src/sqlite.ts:2051-2056": [{ "text": "async listByThread(threadId: string, options?: { readonly limit?: number }): Promise<WorkflowRunRecord[]> {", "sha": "813439e8438b" }],
       "packages/core/src/workflow-thread-checkpointer.ts:156-188": [{ "text": "export function createWorkflowCheckpointer(options: WorkflowCheckpointerOptions): WorkflowCheckpointer {", "sha": "88e882394241" }],
       "packages/core/src/workflow-thread-checkpointer.ts:293-322": [{ "text": "async function runWorkflowOnThreadUnmarked(", "sha": "fad54706d1e5" }],
-      "packages/core/src/workflow-thread-checkpointer.ts:348-430": [{ "text": "async function execute(", "sha": "601106557789" }],
+      "packages/core/src/workflow-thread-checkpointer.ts:348-430": [{ "text": "async function execute(", "sha": "c515aa7d4287" }],
       "packages/core/src/workflow-thread-checkpointer.ts:548-579": [{ "text": "* The state a new run on the thread starts from: each declared channel's value at the end of the previous run, or", "sha": "d6528e501f33" }],
       "packages/core/src/workflow-thread-index.ts:38-48": [{ "text": "/**", "sha": "9258c01b2b7b" }]
     }

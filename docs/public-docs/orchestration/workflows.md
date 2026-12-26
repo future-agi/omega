@@ -244,7 +244,7 @@ The runner does not check a run against the profile. A profile may set a field o
 
 <details><summary>Source</summary>
 
-`defineWorkflow`, its defaults and its error: `packages/core/src/framework.ts:3881-3909`, `packages/core/src/framework.ts:5747-5784`. The id slug: `packages/core/src/framework.ts:7754-7764`. The profile's place in the metadata and the bundle's use of it: `packages/core/src/framework.ts:7580-7609`, `packages/core/src/framework.ts:6900-6917`. The runner's budget and sandbox keys: `packages/core/src/workflow.ts:4959-4968`, `packages/core/src/workflow.ts:4996-5000`. The runner's own entry and output defaults: `packages/core/src/workflow-scheduling.ts:13-20`, `packages/core/src/workflow.ts:3771-3780`.
+`defineWorkflow`, its defaults and its error: `packages/core/src/framework.ts:3881-3909`, `packages/core/src/framework.ts:5747-5784`. The id slug: `packages/core/src/framework.ts:7754-7764`. The profile's place in the metadata and the bundle's use of it: `packages/core/src/framework.ts:7580-7609`, `packages/core/src/framework.ts:6900-6917`. The runner's budget and sandbox keys: `packages/core/src/workflow.ts:5010-5019`, `packages/core/src/workflow.ts:5047-5051`. The runner's own entry and output defaults: `packages/core/src/workflow-scheduling.ts:13-20`, `packages/core/src/workflow.ts:3772-3781`.
 
 </details>
 
@@ -303,11 +303,11 @@ without the cycle:
   warning: Decision node "route" has no branch or fallback edges.
 ```
 
-A cycle that no loop edge closes, an edge to a missing node, an unknown kind or a duplicate id is an error. Warnings include a reachable non-output node with no path to an output, or a decision with outgoing edges but no branch or fallback. [Workflow execution](../concepts/workflow-execution.md) explains the model; [Workflow options](workflows-options.md) documents each builder's options.
+A cycle that no loop edge closes, an edge to a missing node, an unknown kind or a duplicate id is an error. Warnings include a reachable non-output node with no path to an output, a decision with outgoing edges but no branch or fallback, a `{{nodes.<step>}}` path or `inputFrom` to a step that does not exist, or more than 10 attempts. The last two are also printed once when a run starts, and so is a path that leaves out `content`, such as `nodes.lookup.eta` for `nodes.lookup.content.eta`. [Workflow execution](../concepts/workflow-execution.md) explains the model; [Workflow options](workflows-options.md) documents each builder's options.
 
 <details><summary>Source</summary>
 
-Node kinds and what each returns: `packages/core/src/workflow.ts:119`, `packages/core/src/workflow.ts:2539-2897`, `packages/core/src/workflow.ts:3936-4050`. How a step's input is chosen: `packages/core/src/workflow.ts:3619-3650`, `packages/core/src/workflow.ts:3652-3699`. Validation rules and severities: `packages/core/src/workflow-validation.ts:347-517`.
+Node kinds and what each returns: `packages/core/src/workflow.ts:119`, `packages/core/src/workflow.ts:2539-2898`, `packages/core/src/workflow.ts:3937-4051`. How a step's input is chosen: `packages/core/src/workflow.ts:3620-3651`, `packages/core/src/workflow.ts:3653-3700`. Validation rules and severities: `packages/core/src/workflow-validation.ts:347-517`.
 
 </details>
 
@@ -437,7 +437,7 @@ order lookups: 1
 
 <details><summary>Source</summary>
 
-The step and its child run: `packages/core/src/workflow-nested.ts:107-136`, `packages/core/src/workflow-nested.ts:246-323`. The runner runs and resumes the child: `packages/core/src/workflow.ts:2617-2626`, `packages/core/src/workflow.ts:3125-3136`, `packages/core/src/workflow.ts:4650-4674`.
+The step and its child run: `packages/core/src/workflow-nested.ts:107-136`, `packages/core/src/workflow-nested.ts:246-323`. The runner runs and resumes the child: `packages/core/src/workflow.ts:2617-2626`, `packages/core/src/workflow.ts:3126-3137`, `packages/core/src/workflow.ts:4701-4725`.
 
 </details>
 
@@ -480,7 +480,7 @@ The step and its child run: `packages/core/src/workflow-nested.ts:107-136`, `pac
 
 <details><summary>Source</summary>
 
-The failed-run path: `packages/core/src/workflow.ts:2041-2059`, `packages/core/src/workflow.ts:1720-1740`. Step completion emits outside the retry loop: `packages/core/src/workflow.ts:2207`, `packages/core/src/workflow.ts:2393-2395`, `packages/core/src/workflow.ts:2439-2452`. Unknown agents: `packages/core/src/workflow.ts:3175-3182`.
+The failed-run path: `packages/core/src/workflow.ts:2041-2059`, `packages/core/src/workflow.ts:1720-1740`. Step completion emits outside the retry loop: `packages/core/src/workflow.ts:2207`, `packages/core/src/workflow.ts:2393-2395`, `packages/core/src/workflow.ts:2439-2452`. Unknown agents: `packages/core/src/workflow.ts:3176-3183`.
 
 </details>
 

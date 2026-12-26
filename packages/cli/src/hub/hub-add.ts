@@ -41,7 +41,7 @@ export interface HubAddOptions {
 function nodeStart(target: string, shown: string, entry: HubCatalogEntry, runFile: string | null): { text: string; lines: string | undefined } {
   const { missing, foreign } = entryPackages(target, entry.imports);
   const names = [...missing, ...foreign];
-  const lines = startLines(target, names, runFile);
+  const lines = startLines(names, runFile);
   const strange = foreign.map((name) => `The package that this project has as ${name} is not Omega's.${lines === undefined ? "" : " The lines below put Omega's in its place."}\n`).join("");
   const why = names.some((name) => publishedName(name) === undefined) ? "npm does not have all of that, so it starts only in an Omega checkout."
     : runFile !== null && !isPlainPath(runFile) ? "The name of its main file has signs that a terminal reads in its own way, so there is no line to copy for it." : "";

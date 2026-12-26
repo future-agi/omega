@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { noteLocalModelWait } from "../../connect/local-model-wait.js";
 import { bindLiveChatSession } from "../session-switch.js";
 import { ChatApp } from "./App.js";
@@ -402,6 +402,23 @@ describe("the chat with closed steps", () => {
     expect(words).toMatch(/^■ Stopped at \d\d:\d\d after \d+s · 1 step, changed token\.ts\n/u);
     expect(words).not.toContain("Ctrl+O"); // no key opens anything any more
     expect(readTuiExitEpilogue(controller)).toBe(words); // asked again, it says the same
+  });
+
+  it("a stop by Omega itself is no success, in the chat and in the status line", async () => {
+    const { h, begin, step, frame } = await chat();
+    await begin();
+    await step(shell("test -f ready.txt"));
+    h.onMessage({
+      id: "a-final-1-x",
+      role: "assistant",
+      text: "Not there yet, I look again.",
+      ownStop: "no progress",
+    });
+    h.onStreamEnd();
+    h.onStatus({ busy: false, statusLabel: "ready", settledTurn: true });
+    await vi.waitFor(() => expect(frame()).toMatch(/failed after \d+s — stopped by itself/u));
+    expect(frame()).toMatch(/■ Omega stopped by itself after 1 step in \d+s: no progress/u);
+    expect(frame()).not.toContain("✓");
   });
 
   it("the reader of the whole chat still has every output", async () => {

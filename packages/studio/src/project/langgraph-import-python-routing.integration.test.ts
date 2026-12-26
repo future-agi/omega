@@ -19,6 +19,7 @@ const selectionHelper = path.join(repo, "sdks/python/omega_bridge/test_langgraph
 const digest = (file: string) => createHash("sha256").update(readFileSync(file)).digest("hex");
 const preflight = `import contextlib, importlib.util, json, os, sys
 from types import SimpleNamespace
+sys.path.insert(0, os.path.dirname(sys.argv[1]))  # The helper imports a file beside it.
 spec = importlib.util.spec_from_file_location("_routing_selection_helpers", sys.argv[1])
 selection = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = selection

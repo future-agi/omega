@@ -11,7 +11,7 @@
 import { withBuiltInToolIdentity, type DurableRunRecord, type JsonObject, type JsonValue, type Message, type ToolDefinition } from "@omega/core";
 import { restoreSessionTitle, restoreTranscript } from "./session-controls.js"; import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { CHAT_WORKFLOW_TURN_RECEIPT_PROTOCOL } from "./workflow-turn-receipt.js";
-import { readableCompactSummary } from "./auto-compaction.js";
+import { readableCompactSummary } from "./auto-compaction.js"; import { typedWords } from "./steer-delivery.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { isTooBroadQuery, queryTooBroadRefusal } from "./query-terms.js";
 import { countTranscriptTurns, isCompactionSummaryMessage, opensTranscriptTurn } from "./transcript-turns.js";
@@ -153,7 +153,7 @@ function searchOneSession(
     // A `/compact` summary row is matched on its decoded text, so a common word in its header is no hit.
     const decoded = message.role === "user" ? readableCompactSummary(raw) : undefined;
     const readable = decoded === undefined ? undefined : sanitizeExternalTerminalText(decoded);
-    const text = readable ?? raw;
+    const text = readable ?? (message.role === "user" ? typedWords(raw) : raw);
     if (!text.toLowerCase().includes(normalizedQuery)) {
       return;
     }
@@ -485,7 +485,7 @@ export function recentChatSessions(records: readonly DurableRunRecord[], options
     const lastUserTurns = transcript
       .filter((message) => opensTranscriptTurn(message) && typeof message.content === "string")
       .slice(-RECENT_USER_TURNS)
-      .map((message) => clip(normalizeWhitespace(sanitizeExternalTerminalText(message.content as string)), RECENT_USER_TURN_MAX));
+      .map((message) => clip(normalizeWhitespace(sanitizeExternalTerminalText(typedWords(message.content as string))), RECENT_USER_TURN_MAX));
     if (decoded === undefined && lastUserTurns.length === 0) continue;
     const title = restoreSessionTitle(record);
     out.push({

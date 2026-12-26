@@ -1,9 +1,8 @@
 import type { ModelProvider } from "@omega/core";
-import { quotedToCopy } from "../copy-line.js";
+import { andThen, goOnCommand } from "./go-on-command.js";
 import type { ModelCallRecord } from "./model-call-account.js";
 import { createModelCallMeter, type ModelCallContext, type ModelCallPricing } from "./model-call-meter.js";
 import { priceChatTurn, type TurnUsageTokens } from "./turn-cost.js";
-import { valueAfter } from "./utils.js";
 
 /** Dedicated non-zero exit code when `--max-budget-usd` stops a chat session (matches society run budget exit). */
 export const CHAT_HARD_BUDGET_EXIT_CODE = 3;
@@ -41,48 +40,18 @@ function limitReached(
   return `Cost limit reached (${formatBudgetUsd(spentUsd)} of ${formatBudgetUsd(budgetUsd)} used), so no further call was sent. ${how}`;
 }
 
-/** The options that name the model of a chat and the place it is saved in: without them `--continue` looks elsewhere. */
-const CHAT_FLAGS = [
-  "--backend",
-  "--model",
-  "--workspace",
-  "--project",
-  "--workspace-id",
-  "--session-store",
-  "--memory-store",
-  "--user",
-  "--user-id",
-] as const;
-
-/**
- * How a saved chat goes on after its limit: the command, with the options the launch was given. A person's chat is the
- * newest one; a script names its session, because another chat can be newer by then, and hands over its next message.
- */
-export function goOnWithNewLimit(
-  args: readonly string[],
-  limitUsd: number,
-  scriptSession?: string,
-): string {
-  const flags = CHAT_FLAGS.flatMap((flag) => {
-    const value = valueAfter(args, flag);
-    return value === undefined ? [] : [flag, quotedToCopy(value) ?? flag.slice(2).toUpperCase()];
-  });
-  const command = [
-    "omega chat",
-    ...(scriptSession === undefined ? ["--continue"] : ["--session", scriptSession]),
-    ...flags,
-    "--max-budget-usd",
-    String(limitUsd),
-    ...(scriptSession === undefined ? [] : ["-p", '"<next message>"']),
-  ].join(" ");
-  return `${SAVED} To go on with it, start again with a new limit, which counts from zero: ${command}`;
+/** How a saved chat goes on after its limit. A person's chat is the newest one; a script names its session and its next message. */
+export function goOnWithNewLimit(limitUsd: number, scriptSession?: string): string {
+  const script = scriptSession === undefined ? {} : { session: scriptSession, message: true };
+  const { command, note } = goOnCommand({ limitUsd, ...script });
+  return `${SAVED}${andThen(note)} To go on with it, start again with a new limit, which counts from zero: ${command}`;
 }
 
 const SAVED = "This chat is saved.";
 
 /** Why the limit stopped a call, as the chat keeps it: without the way on, which is done once the chat is open again. */
 export function spendStopReason(error: unknown): string | undefined {
-  return findChatHardBudgetExceededError(error)?.message.split(` ${SAVED} `)[0];
+  return findChatHardBudgetExceededError(error)?.message.split(` ${SAVED} `)[0]?.replace(/\.$/u, "");
 }
 
 export function findChatHardBudgetExceededError(

@@ -14,7 +14,7 @@
 export const WORKER_EXIT_OK = 0;
 /** Nothing was available to drain and the caller asked for that to be an error (`--fail-on-idle`). */
 export const WORKER_EXIT_IDLE = 1;
-/** At least one drained run ended with status `failed`. The receipt names which. */
+/** At least one drained run ended with status `failed`, or a queued run waits for a provider this worker lacks. */
 export const WORKER_EXIT_RUN_FAILED = 2;
 
 /** The one field of a drained run this decision depends on. */
@@ -27,7 +27,7 @@ export interface DrainedRun {
 export interface WorkerExitVerdict {
   readonly code: number;
   /** Ids of the runs that ended `failed` — empty unless `code` is WORKER_EXIT_RUN_FAILED. */
-  readonly failedRunIds: readonly string[];
+  readonly failedRunIds: readonly string[]; /** Ids of the runs left queued for want of a provider; absent when there are none. */ readonly waitingRunIds?: readonly string[];
   /** A one-line human reason, safe to print next to the receipt. */
   readonly reason: string;
 }
@@ -40,24 +40,27 @@ function runId(run: DrainedRun, index: number): string {
  * Decide the process exit code from what the worker actually drained.
  *
  * A failed run outranks idleness: if the worker both drained a failure and was asked to fail on
- * idle, the failure is the more specific truth and wins.
+ * idle, the failure is the more specific truth and wins. A run left queued because this worker has no provider for its
+ * model gives the same code as a failed one: the caller's work is not done.
  */
 export function workerExitVerdict(input: {
   readonly runs: readonly DrainedRun[];
   readonly dispatched: number;
-  readonly failOnIdle: boolean;
+  readonly failOnIdle: boolean; readonly waitingRunIds?: readonly string[];
 }): WorkerExitVerdict {
   const failedRunIds = input.runs
     .map((run, index) => (run.status === "failed" ? runId(run, index) : undefined))
     .filter((value): value is string => value !== undefined);
+  const waitingRunIds = input.waitingRunIds ?? [], count = waitingRunIds.length;
+  const waiting = count === 0 ? undefined : `${count} queued run${count === 1 ? " waits" : "s wait"} for a worker with a provider for ${count === 1 ? "its" : "their"} model: ${waitingRunIds.join(", ")}`;
 
-  if (failedRunIds.length > 0) {
+  if (failedRunIds.length > 0 || waiting !== undefined) {
+    const failed = failedRunIds.length === 0 ? undefined
+      : `${failedRunIds.length} drained run${failedRunIds.length === 1 ? "" : "s"} failed: ${failedRunIds.join(", ")}`;
     return {
       code: WORKER_EXIT_RUN_FAILED,
-      failedRunIds,
-      reason:
-        `${failedRunIds.length} drained run${failedRunIds.length === 1 ? "" : "s"} failed: ` +
-        `${failedRunIds.join(", ")}`
+      failedRunIds, ...(waiting === undefined ? {} : { waitingRunIds }),
+      reason: [failed, waiting].filter((part) => part !== undefined).join("; ")
     };
   }
   if (input.dispatched === 0 && input.failOnIdle) {
@@ -79,7 +82,7 @@ export function workerExitCodeHelp(): readonly string[] {
     "Exit codes:",
     `  ${WORKER_EXIT_OK}  every drained run finished; nothing failed (also the idle default)`,
     `  ${WORKER_EXIT_IDLE}  nothing was available to drain and --fail-on-idle was passed`,
-    `  ${WORKER_EXIT_RUN_FAILED}  at least one drained run ended status=failed (ids in the receipt)`
+    `  ${WORKER_EXIT_RUN_FAILED}  at least one drained run ended status=failed, or a queued run waits for a provider this worker lacks (ids in the receipt)`
   ];
 }
 
@@ -120,6 +123,8 @@ export interface StaleRunningInput {
   readonly recoverStaleAfterMs?: number;
   /** The worker ran with `--fail-on-idle`: the cause keeps that flag, as the plain idle reason does. */
   readonly failOnIdle?: boolean;
+  /** The command for a run this worker cannot serve, from the arguments the command would have; undefined keeps the default. */
+  readonly commandFor?: (runId: string, argv: readonly string[]) => string | undefined;
 }
 
 /** Some `running` run is past the threshold: the printed command takes one over. */
@@ -162,7 +167,8 @@ export function staleRunningReport(input: StaleRunningInput): StaleRunningReport
   const owner = typeof assigned === "string" && assigned.length > 0 ? `worker ${assigned}` : "no worker recorded";
   const others = timed.length - 1;
   const count = others > 0 ? ` (${others} other run${others === 1 ? " is" : "s are"} running.)` : "";
-  const command = `omega worker ${[...withoutFlag(input.argv, "--recover-stale-after-ms").filter((arg) => arg !== "--json"), "--recover-stale-after-ms", String(thresholdMs)].map(shellWord).join(" ")}`;
+  const argv = [...withoutFlag(input.argv, "--recover-stale-after-ms").filter((arg) => arg !== "--json"), "--recover-stale-after-ms", String(thresholdMs)];
+  const command = input.commandFor?.(oldest.record.id, argv) ?? `omega worker ${argv.map(shellWord).join(" ")}`;
   const head = `Run ${oldest.record.id} is still running (${owner}); its last heartbeat was ${duration(ageMs, Math.floor)} ago`;
   const isStale = ageMs >= thresholdMs;
   const waitMs = isStale ? 0 : thresholdMs - ageMs;
@@ -214,7 +220,7 @@ function duration(ms: number, round: (value: number) => number): string {
   return `${hours} h ${minutes % 60} min`;
 }
 
-function withoutFlag(argv: readonly string[], flag: string): string[] {
+export function withoutFlag(argv: readonly string[], flag: string): string[] {
   const kept: string[] = [];
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]!;
@@ -227,6 +233,6 @@ function withoutFlag(argv: readonly string[], flag: string): string[] {
   return kept;
 }
 
-function shellWord(arg: string): string {
+export function shellWord(arg: string): string {
   return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
 }

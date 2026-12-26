@@ -537,7 +537,7 @@ async function assertPublicCrawlUrl(rawUrl: string): Promise<URL> {
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error(`crawl refused: unsupported protocol ${parsed.protocol}`);
   }
-  const host = parsed.hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
+  const host = parsed.hostname.replace(/^\[|\]$/g, "").replace(/(?<!\.)\.+$/, "").toLowerCase();
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
     throw new Error(`crawl refused: private or local host ${host} is not allowed`);
   }

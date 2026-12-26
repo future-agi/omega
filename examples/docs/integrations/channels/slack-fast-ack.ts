@@ -1,5 +1,5 @@
 // The Slack bot, acknowledging each event before the turn runs, so Slack never waits on the model.
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createServer } from "node:http";
 import {
   createGatewayRunner,
@@ -13,6 +13,9 @@ import {
 import { createSupportBrain } from "./support-desk.ts";
 
 const MAX_BODY_BYTES = 1_000_000;
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export async function main(env = process.env) {
   const signingSecret = env.SLACK_SIGNING_SECRET ?? "";

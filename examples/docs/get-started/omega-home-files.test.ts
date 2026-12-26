@@ -225,9 +225,10 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   // Read-only / workspace-scoped / confinement policy readers referencing home or $OMEGA_HOME without writing there.
   [cli("chat-command.ts")]: { writes: [], other: ["trajectories.jsonl"] },
   [cli("chat-command/update-notice.ts")]: { writes: [], other: ["config.json"] },
-  [cli("chat/tui/fast-boot.tsx")]: {
+  [cli("chat/tui/background-question.ts")]: { writes: [], other: ["tui-preferences.json"] },
+  [cli("chat/tui/fast-boot-start.ts")]: {
     writes: [],
-    other: ["tui-preferences.json", "config.json", "connect.json", "managed-settings.json", "chat.config.json", "chat-model-choice.json", "models.json", "chat-input-history.jsonl"]
+    other: ["config.json", "managed-settings.json", "chat.config.json"]
   },
   // Knows Omega's own folder by its name, to say in plain words that no tool may read it.
   [cli("chat/own-folder-refusal.ts")]: { writes: [] },

@@ -31,7 +31,7 @@ describe("omega hub add", () => {
     expect(lock.entries["cafe-chat-page"].digest).toMatch(/^sha256:[0-9a-f]{64}$/);
     expect(text()).toContain("Copied 9 files of cafe-chat-page");
     expect(text()).toContain(
-      "It imports @omega/core.\nomega hub run cafe-chat-page takes that from your Omega checkout. To start it with plain Node instead:\n  cd cafe-chat-page\n  npm install\n  node main.ts\nNext: omega hub run cafe-chat-page\n"
+      "It imports @omega/core.\nomega hub run cafe-chat-page takes that from your Omega checkout. To start it with plain Node instead:\n  cd cafe-chat-page\n  npm install \"@omega/core@npm:@future-agi/omega-core@^1\"\n  node main.ts\nNext: omega hub run cafe-chat-page\n"
     );
   });
 

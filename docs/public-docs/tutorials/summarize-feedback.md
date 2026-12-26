@@ -589,7 +589,7 @@ When `fb-06` failed, `fb-07` and `fb-08` were in flight: `fb-08` finished, and `
 
 <details><summary>Source</summary>
 
-The map step reuses an item whose record says `succeeded`, resumes the others from their child checkpoints, and records every item it reached: `packages/core/src/workflow-nested.ts:144-191`, `packages/core/src/workflow-nested.ts:245-323`. A resume seeds each stopped step's child runs from the checkpoint: `packages/core/src/workflow.ts:1035-1038`, `packages/core/src/workflow.ts:4650-4674`. An inline agent step needs no registered agent: `packages/core/src/workflow.ts:3165-3174`.
+The map step reuses an item whose record says `succeeded`, resumes the others from their child checkpoints, and records every item it reached: `packages/core/src/workflow-nested.ts:144-191`, `packages/core/src/workflow-nested.ts:245-323`. A resume seeds each stopped step's child runs from the checkpoint: `packages/core/src/workflow.ts:1035-1038`, `packages/core/src/workflow.ts:4701-4725`. An inline agent step needs no registered agent: `packages/core/src/workflow.ts:3166-3175`.
 
 </details>
 

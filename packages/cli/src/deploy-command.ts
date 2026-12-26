@@ -2,6 +2,7 @@
 // (--local-docker) or through a control plane (--control-plane, the omega-deploy/1 contract). Parsing,
 // help and printing live here; the bundle, the deployers and the wire contract in @omega/agent-server.
 
+import { noAnswerAfterStop } from "./after-stop.js";
 import { existsSync, lstatSync, mkdirSync, type Stats } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
@@ -1221,7 +1222,7 @@ export interface DeployCommandIo {
 }
 
 async function askAtTerminal(prompt: string): Promise<string> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const rl = noAnswerAfterStop(createInterface({ input: process.stdin, output: process.stdout }));
   try {
     return await rl.question(prompt);
   } finally {

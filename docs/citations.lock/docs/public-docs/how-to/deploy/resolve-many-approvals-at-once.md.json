@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/deploy/resolve-many-approvals-at-once.md": {
-      "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:15-24": [{ "text": "export const refundOrder = tool({", "sha": "ed8ec50e949b" }],
-      "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:36-53": [{ "text": "export function askTheBrowser(send: Send, signal: AbortSignal, timeoutMs = 300_000) {", "sha": "b5522966b3da" }],
-      "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:90-119": [{ "text": "export function createApprovalServer(timeoutMs?: number): Server {", "sha": "d82301ab3a7a" }],
+      "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:16-25": [{ "text": "export const refundOrder = tool({", "sha": "ed8ec50e949b" }],
+      "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:37-54": [{ "text": "export function askTheBrowser(send: Send, signal: AbortSignal, timeoutMs = 300_000) {", "sha": "b5522966b3da" }],
+      "examples/docs/how-to/deploy/hd/approve-tool-calls-from-a-web-ui.ts:94-123": [{ "text": "export function createApprovalServer(timeoutMs?: number): Server {", "sha": "d82301ab3a7a" }],
       "packages/agent-server/src/serve/front-server.ts:516-522": [{ "text": "const principal: ServePrincipal | undefined = credential === \"refused\" ? undefined : dispatch?.principal ?? (options.authenticate === undefined", "sha": "fe5499763589" }],
       "packages/sdk/src/remote/client.ts:1092-1102": [{ "text": "", "sha": "8de9ee340d75" }],
       "packages/sdk/src/remote/client.ts:1103-1105": [{ "text": "checkRunChoices(copy, threadId);", "sha": "dc77a0c840ce" }],

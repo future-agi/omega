@@ -145,7 +145,7 @@ For waiting runs, crash recovery variations and store limits, see [Workflow thre
 
 ## If something goes wrong
 
-- **`WorkflowThreadBusyError` with reason `run_in_progress`.** The thread's newest run is still running in this process. Wait for it to return, then call again.
+- **`WorkflowThreadBusyError` with reason `run_in_progress`.** Another call still runs this thread, here or in another process of this Linux machine. Try later. Calls that start together are not refused: [call from one process at a time](keep-workflow-state-on-a-thread-details.md#store-limits).
 - **`WorkflowThreadBusyError` with reason `run_taken_over`, or `WorkflowRunClaimError`.** Another caller resumed the thread's newest run first. Read the thread again.
 - **`WorkflowThreadLifecycleUnsupportedError`.** The checkpointer's store has no `deleteByThread` or `pruneThread`. Use the in-memory, file or SQLite run store for the thread.
 - **`checkpointer must come from createWorkflowCheckpointer.`** Pass the object `createWorkflowCheckpointer` returned, not a store.

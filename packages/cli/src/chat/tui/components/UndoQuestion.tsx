@@ -1,14 +1,14 @@
 import { Box, Text } from "ink";
 import { useState } from "react";
-import { answerInWords } from "../../answer-words.js";
+import { answerInWords, mayBecomeAnswer } from "../../answer-words.js";
 import type { UndoPlan } from "../../undo-plan.js";
 import type { WithTheme } from "../types.js";
 import { keyArrivedNotice, keyNotUsedNotice } from "./approval-keys.js";
 import { useQuestionKeys } from "./use-question-keys.js";
 import { usePaintAtOnce } from "./use-shown-ms.js";
 
-/** `anyway`: also the files that changed since. */
-export type UndoAnswer = "take" | "anyway" | "leave";
+/** `anyway`: also the files that changed since. `message`: no answer, the person began a message. */
+export type UndoAnswer = "take" | "anyway" | "leave" | "message";
 
 export interface UndoQuestionProps extends WithTheme {
   readonly plan: UndoPlan;
@@ -18,9 +18,6 @@ export interface UndoQuestionProps extends WithTheme {
   /** What stands in the message box. */
   readonly draft: () => string;
 }
-
-/** Text that can still become a yes or a no. */
-const MAY_BE_AN_ANSWER = /^\s*(?:y(?:es?)?|no?|ok?)?[.!]?\s*$/iu;
 
 /**
  * The question before /undo: one line, and under it only what stays as it is. Its keys follow the rules of every question
@@ -38,6 +35,11 @@ export function UndoQuestion({ theme, plan, onAnswer, onStrayInput, draft }: Und
     onAnswer(what);
     return true;
   };
+  /** Its keys were no answer to a question, so an Enter behind them sends the message. */
+  const goOnAsMessage = (): true => {
+    onAnswer("message");
+    return true;
+  };
   const keysInWords = [
     ...(plan.takes ? ["Enter yes"] : []),
     ...(plan.anyway === undefined ? [] : [`2 ${plan.anyway}`]),
@@ -51,7 +53,7 @@ export function UndoQuestion({ theme, plan, onAnswer, onStrayInput, draft }: Und
     onInput: (input) => {
       switch (input.kind) {
         case "line":
-          if (!MAY_BE_AN_ANSWER.test(keys.line)) return answer("leave");
+          if (!mayBecomeAnswer(keys.line)) return goOnAsMessage();
           setLine(keys.line);
           return say(
             keys.pressed() === "1" && plan.takes
@@ -62,7 +64,7 @@ export function UndoQuestion({ theme, plan, onAnswer, onStrayInput, draft }: Und
           );
         case "message":
           onStrayInput(input.text);
-          return answer("leave"); // else the Enter that sends the message would take the files back
+          return goOnAsMessage(); // else the Enter that sends the message would take the files back
         case "key":
           if (input.key === "1" && plan.takes) return answer("take");
           return input.key === "2" && plan.anyway !== undefined
@@ -71,10 +73,13 @@ export function UndoQuestion({ theme, plan, onAnswer, onStrayInput, draft }: Und
         case "words": {
           const said = draft().trim().length > 0 ? undefined : answerInWords(input.text);
           keys.line = said === undefined ? input.text : ""; // what is no answer goes to the message box with the rest
-          return answer(said !== "yes" ? "leave" : plan.takes ? "take" : "anyway");
+          if (said === undefined) return goOnAsMessage();
+          return answer(said === "no" ? "leave" : plan.takes ? "take" : "anyway");
         }
         case "enter":
-          return plan.takes ? answer("take") : say(undefined);
+          return plan.takes ? answer("take") : say("Enter is no answer here");
+        case "move":
+          return say("the arrows choose nothing here");
         case "esc":
           return answer("leave");
         case "unused":

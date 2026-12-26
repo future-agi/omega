@@ -2115,7 +2115,7 @@ export function formatSessionStatus(
     (status.cost.priced ? ` · ~$${status.cost.usd.toFixed(2)}` : ` · (${unpricedCostReason(status.cost) ?? "price unknown"})`);
   const summaryLines = [
     "",
-    `  session: ${status.sessionId}   (resume later with --session ${status.sessionId})`,
+    `  session: ${status.sessionId}   (resume later with --session ${chatToCopy(status.sessionId)})`,
     `  agent: ${status.agentId} · model: ${formatChatModelLabel(status.model, requestedModel)} · provider: ${status.provider}`,
     `  project: ${status.projectId} · sandbox: ${status.workspaceRoot}`,
     ...(status.profile !== undefined ? [`  profile: ${status.profile.name} · source: ${status.profile.source}`] : []),
@@ -4493,3 +4493,4 @@ export function formatModelRegistryConfigLines(view: ChatModelRegistryConfigView
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import type { ChatModelRegistryConfigView } from "./model-registry-config.js";
 import { formatTokenCount } from "../connect/model-registry-overlay.js";
+import { chatToCopy } from "./chat-to-copy.js";

@@ -1067,7 +1067,7 @@ A spec without `tenancy` declares nothing, whether it was saved before the field
 
 <details><summary>Source</summary>
 
-The rule and its messages: `packages/core/src/harness-os/managed/task-tenancy.ts:45-86`, `packages/core/src/harness-os/managed/task-tenancy.ts:174-231`. The spec field and the submission field: `packages/core/src/harness-os/managed/types.ts:225-231`, `packages/core/src/harness-os/managed/types.ts:473-480`; `createManagedAgentSpec` keeps an absent tenancy absent: `packages/core/src/harness-os/managed/spec.ts:90-99`. The check at execution: `packages/core/src/harness-os/managed/agent-loop/executor.ts:1279-1319`.
+The rule and its messages: `packages/core/src/harness-os/managed/task-tenancy.ts:45-86`, `packages/core/src/harness-os/managed/task-tenancy.ts:174-231`. The spec field and the submission field: `packages/core/src/harness-os/managed/types.ts:225-231`, `packages/core/src/harness-os/managed/types.ts:473-480`; `createManagedAgentSpec` keeps an absent tenancy absent: `packages/core/src/harness-os/managed/spec.ts:90-99`. The check at execution: `packages/core/src/harness-os/managed/agent-loop/executor.ts:1287-1327`.
 
 </details>
 

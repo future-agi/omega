@@ -35,7 +35,7 @@ export const HELPERS = {
       thresholds: {
         compactAtTokenFraction: 0.8,
         consolidateAtEpisodicPressure: 0.9,
-        stuckRepeatCount: 3,
+        stuckRepeatCount: 2,
         stallTurns: 4,
         maxFreshStarts: 1
       }

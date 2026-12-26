@@ -195,14 +195,15 @@ test("show.ts prints every output block of the page", async (t) => {
 
 test("week 1: what the analyst, the judge and the tool writer were each shown", async (t) => {
   const { result, requests } = await twoWeeks(t);
-  // Every request on the wire: the analyst's, the judge's and the tool writer's, and nothing else.
+  // Every request on the wire: the analyst's, the judge's and the tool writer's, and nothing else. The judge is
+  // asked when the same call failed twice, not when it brought the samples the second time.
   const roles = requests.map(roleOf);
   const count = (role: string) => roles.filter((r) => r === role).length;
-  assert.deepEqual([requests.length, count("analyst"), count("judge"), count("writer")], [66, 61, 4, 1]);
+  assert.deepEqual([requests.length, count("analyst"), count("judge"), count("writer")], [65, 61, 3, 1]);
   // Week 1 is the first 17 (checked below), week 2 the last ones, and the held-out suite the rest.
   const week1 = requests.slice(0, 17);
   const week2Requests = result.week2.trace.events.filter((e) => e.kind === "model.requested").length;
-  assert.equal(requests.length - week1.length - week2Requests, 39);
+  assert.equal(requests.length - week1.length - week2Requests, 38);
   assert.deepEqual(
     week1.map(roleOf),
     [...Array(2).fill("analyst"), "judge", ...Array(2).fill("analyst"), "writer",

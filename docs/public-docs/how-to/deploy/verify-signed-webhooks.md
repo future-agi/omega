@@ -27,8 +27,9 @@ Accept a webhook call only when it carries a fresh HMAC-SHA256 signature of its 
 
 The gateway holds no model. It calls your brain's `runTurn` once for each accepted message, with the sender and a session key, and sends back the string you return.
 
-<!-- include: examples/docs/how-to/deploy/hd/verify-signed-webhooks.ts#L3-L33 -->
+<!-- include: examples/docs/how-to/deploy/hd/verify-signed-webhooks.ts#L3-L34 -->
 ```ts
+import { EventEmitter } from "node:events";
 import { createServer, type Server } from "node:http";
 import { agent, runAgent } from "@omega/core";
 import {
@@ -64,7 +65,7 @@ export const brain: GatewayBrain = {
 
 ### Register the platform with its secret
 
-<!-- include: examples/docs/how-to/deploy/hd/verify-signed-webhooks.ts#L35-L44 -->
+<!-- include: examples/docs/how-to/deploy/hd/verify-signed-webhooks.ts#L36-L45 -->
 ```ts
 // Step 2: register the platform with its secret. Only listed senders reach the brain.
 export function createWebhook(secret: string, allowedUsers: ReadonlySet<string>) {
@@ -84,10 +85,13 @@ export function createWebhook(secret: string, allowedUsers: ReadonlySet<string>)
 
 ### Hand the registry the raw body
 
-<!-- include: examples/docs/how-to/deploy/hd/verify-signed-webhooks.ts#L46-L76 -->
+<!-- include: examples/docs/how-to/deploy/hd/verify-signed-webhooks.ts#L47-L80 -->
 ```ts
 // Step 3: hand the registry the raw body, byte for byte.
 const MAX_BODY_BYTES = 64 * 1024;
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export function createWebhookServer(registry: GatewayWebhookRegistry): Server {
   return createServer(async (req, res) => {
@@ -126,7 +130,7 @@ export async function main(env = process.env) {
 
 ### Sign each request on the sender's side
 
-<!-- include: examples/docs/how-to/deploy/hd/verify-signed-webhooks.ts#L78-L90 -->
+<!-- include: examples/docs/how-to/deploy/hd/verify-signed-webhooks.ts#L82-L94 -->
 ```ts
 // Step 4: the sender signs a timestamp together with the exact bytes it sends.
 export async function sendSigned(url: string, secret: string, message: object) {
@@ -180,7 +184,7 @@ Only the first request reaches the model. A repeated message id is a `duplicate`
 <!-- tab: Rotate the secret -->
 Registering a platform again replaces its secret at once. To move senders without refusing any, accept both secrets for a while with your `verify`:
 
-<!-- include: examples/docs/how-to/deploy/hd/verify-signed-webhooks.ts#L92-L103 -->
+<!-- include: examples/docs/how-to/deploy/hd/verify-signed-webhooks.ts#L96-L107 -->
 ```ts
 // Variation: while senders move to a new secret, accept a signature made with either one.
 export function registerWithOverlap(registry: GatewayWebhookRegistry, next: string, old: string) {
@@ -203,7 +207,7 @@ Once every sender signs with the new secret, register the platform with only the
 <!-- tab: Use your own timestamp scheme -->
 For your own header name, supply a `verify`; it replaces the built-in check, window included:
 
-<!-- include: examples/docs/how-to/deploy/hd/verify-signed-webhooks.ts#L105-L129 -->
+<!-- include: examples/docs/how-to/deploy/hd/verify-signed-webhooks.ts#L109-L133 -->
 ```ts
 // Variation: your own timestamp header and window, in place of the built-in scheme.
 export const TIMESTAMP_HEADER = "x-webhook-timestamp";

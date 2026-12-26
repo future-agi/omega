@@ -17,9 +17,10 @@ This page holds HTTP memory bridge serving and zero-dependency wire protocols fo
 
 Without `token`, `tenantTokens` or `authorize` the handler refuses to start ([options](custom-backend.md#memorybackendhttphandleroptions)). It answers a refused caller `401`, an unknown route `404`, a backend error `500`. A `500` body is a fixed code, not the error's message, on every path: `memory_read_log_erase_failed` (with `idCount`), `memory_identity_required`, or `internal_error` for any other error, so a host path, SQL text or record id stays on the server. To log the original error, pass `onError(error)`; it is called once per failed request and its own failures are ignored. A backend that already serves another tenant refuses the caller with a `500` that names only the caller's own tenant and says it "already serves a different tenant"; the tenant being served is on the `serving` field of the error `onError` receives, and is not in the reply. `memoryHandlerToFetch(handler)` makes it an in-process `fetch`. Here it sits behind `node:http`:
 
-<!-- include: examples/docs/integrations/memory/m06/custom-backend-http.ts#L3-L48 -->
+<!-- include: examples/docs/integrations/memory/m06/custom-backend-http.ts#L3-L52 -->
 ```ts
 import { randomBytes } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import {
   Bm25MemoryBackend,
@@ -27,6 +28,9 @@ import {
   createMemoryBackendHttpHandler,
   type OmegaMemoryBackend
 } from "@omega/memory";
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export async function serve(backend: OmegaMemoryBackend, token: string) {
   const handler = createMemoryBackendHttpHandler(backend, { token }); // (1)

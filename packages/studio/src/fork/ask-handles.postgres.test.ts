@@ -60,6 +60,8 @@ async function fixture(withWaits = false) {
       fetch: (input, init) => {
         const headers = new Headers(init?.headers);
         headers.set("x-omega-ask-principal", principal);
+        // As the front of omega serve sends it with every start: the run uses no preset.
+        headers.set("x-omega-preset-decision", JSON.stringify([{ id: null, readable: true }]));
         headers.set("x-omega-checkpoint-read", checkpointRead);
         if (threadScope !== undefined) headers.set("x-omega-thread-scope", threadScope);
         return fetch(input, { ...init, headers });

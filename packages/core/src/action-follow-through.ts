@@ -103,7 +103,9 @@ const declined: ActionFollowThroughProposal = Object.assign(() => false, { candi
  * The caller restricts the resulting predicate to offered, mutating tools.
  */
 export function actionFollowThroughProposal(messages: readonly Message[]): ActionFollowThroughProposal | undefined {
-  const reply = messages.at(-1), question = messages.at(-2);
+  // What background work reported stands right before the reply, as a row of its own: the question is above it.
+  const asked = messages.length - (messages.at(-2)?.metadata?.["omegaSyntheticTurn"] === "background-results" ? 3 : 2);
+  const reply = messages.at(-1), question = messages[asked];
   if (reply?.role !== "user" || reply.metadata?.["runtimeContinuation"] !== undefined || question?.role !== "assistant" ||
     (question.toolCalls?.length ?? 0) > 0 || typeof question.content !== "string") return undefined;
   const text = question.content.trimEnd();
@@ -118,7 +120,7 @@ export function actionFollowThroughProposal(messages: readonly Message[]): Actio
   for (const message of messages) {
     if (message.role === "assistant") for (const call of message.toolCalls ?? []) callNames.set(call.id, call.name);
   }
-  for (let index = messages.length - 3; index >= 0; index -= 1) {
+  for (let index = asked - 1; index >= 0; index -= 1) {
     const message = messages[index]!;
     if (message.role === "user") break;
     if (message.role === "tool") {

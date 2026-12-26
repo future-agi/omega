@@ -1,3 +1,4 @@
+import { noAnswerAfterStop } from "./after-stop.js";
 import { PERMISSIONS_COMMANDS, renderFamilyHelp } from "./family-command-lines.js";
 import { maskEchoedValue } from "./environment-variable-name.js";
 import { createInterface } from "node:readline/promises";
@@ -165,7 +166,8 @@ async function permissionsWatch(args: string[]): Promise<number> {
   const textDecoder = new TextDecoder();
   let prompted = 0;
   let notificationWarningShown = false;
-  const readline = interactive ? createInterface({ input: process.stdin, output: process.stdout }) : undefined;
+  let isAsking = false;
+  const readline = interactive ? noAnswerAfterStop(createInterface({ input: process.stdin, output: process.stdout }), () => isAsking) : undefined;
   try {
     while (true) {
       const chunk = await reader.read();
@@ -190,7 +192,8 @@ async function permissionsWatch(args: string[]): Promise<number> {
           }
         }
         if (interactive && permissionEvent.kind === "permission.prompt") {
-          await decideWatchedPermissionPrompt(serverUrl, auth, permissionEvent, readline!);
+          isAsking = true;
+          await decideWatchedPermissionPrompt(serverUrl, auth, permissionEvent, readline!, () => { isAsking = false; });
         }
         if (once) {
           return 0;
@@ -459,14 +462,17 @@ async function decideWatchedPermissionPrompt(
   serverUrl: string,
   auth: ServerAuth,
   event: PersonalProcessPermissionEvent,
-  readline: ReturnType<typeof createInterface>
+  readline: ReturnType<typeof createInterface>,
+  onAnswer: () => void
 ): Promise<void> {
   const permissionId = permissionRequestIdFromEvent(event);
   if (!permissionId) {
+    onAnswer();
     process.stdout.write("No permission request id found; skipping decision.\n");
     return;
   }
   const answer = (await readline.question(`Approve ${consentText(permissionId, CONSENT_NAME_MAX)}? [y/N/s] `)).trim().toLowerCase();
+  onAnswer();
   if (answer !== "y" && answer !== "yes" && answer !== "n" && answer !== "no") {
     process.stdout.write(`Skipped ${printableName(permissionId)}.\n`);
     return;

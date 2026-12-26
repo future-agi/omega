@@ -3,9 +3,9 @@
  * auto-continue. `/goal run "<objective>" [--max-iterations N] [--max-tokens T]` runs ONE real model
  * turn per iteration toward the objective, receipted per iteration, and auto-stops the moment the
  * objective is met, the model reports itself blocked, or a budget is exhausted. CONSENT-GATED (never
- * arms itself — only an explicit `/goal run`; every stop visible), BOUNDED (a missing
- * `--max-iterations` defaults to a small cap, so it can never run unbounded), STALL-SAFE (repeated
- * no-work turns stop with a visible receipt), HONEST (receipts carry the REAL per-turn + cumulative
+ * arms itself — only an explicit `/goal run`; every stop visible), BOUNDED ONLY BY THE PERSON (`N` and `T` hold
+ * exactly; without them it goes on until it is met, blocked or stalled), STALL-SAFE (turns without work, and steps that
+ * bring nothing new, stop it with a visible receipt), HONEST (receipts carry the REAL per-turn + cumulative
  * token spend the caller feeds from provider usage — 0 when none).
  *
  * Pure state + transitions + formatting (no Ink/io/timers). The live controller owns the wiring: it
@@ -14,10 +14,6 @@
  */
 
 export const GOAL_LOOP_PROTOCOL = "omega-chat-goal-loop/v0";
-/** Iteration cap applied when the operator names none — small, and always announced in the receipt. */
-export const GOAL_LOOP_DEFAULT_MAX_ITERATIONS = 5;
-/** Absolute ceiling for `--max-iterations` so a fat-fingered N can't turn a standing loop into a runaway. */
-export const GOAL_LOOP_MAX_ITERATIONS = 50;
 /** Consecutive no-tool iterations that prove a loop is not making operational progress. */
 export const GOAL_LOOP_STALL_ITERATIONS = 2;
 /** Sentinels the iteration prompt asks the model to end with; detection is tolerant (also plain phrases). */
@@ -49,11 +45,9 @@ export type GoalLoopStopReason =
 export type GoalIterationOutcome = "met" | "unverified" | "blocked" | "continue";
 
 export interface GoalLoopBudget {
-  /** Hard iteration cap (≥1, ≤ GOAL_LOOP_MAX_ITERATIONS). Always present — defaulted when unnamed. */
-  readonly maxIterations: number;
-  /** True when `maxIterations` was defaulted (not named) — the receipt says so. */
-  readonly maxIterationsDefaulted: boolean;
-  /** Optional cumulative token budget across the loop; undefined = bounded by iterations only. */
+  /** Hard iteration cap (≥1), exactly as the operator named it; undefined = no number of iterations. */
+  readonly maxIterations?: number;
+  /** Optional cumulative token budget across the loop; undefined = none. */
   readonly maxTokens?: number;
 }
 
@@ -73,6 +67,8 @@ export interface GoalLoopSettleInput {
   readonly tokensNow: number;
   /** True when the iteration's turn errored — the loop stops rather than re-fail into the budget. */
   readonly turnFailed?: boolean;
+  /** The iteration ended because its steps brought nothing new. */
+  readonly stalled?: boolean;
   /** Caller-captured identity of this turn's output; a mismatched receipt cannot certify this goal. */
   readonly currentRunId?: string | undefined;
   readonly runOutput?: { readonly id: string; readonly metadata?: Readonly<Record<string, unknown>> } | undefined;
@@ -104,7 +100,7 @@ export interface GoalLoopIterationReceipt {
   readonly kind: "iteration";
   readonly objective: string;
   readonly iteration: number;
-  readonly maxIterations: number;
+  readonly maxIterations?: number;
   readonly outcome: GoalIterationOutcome;
   readonly tokensThisIteration: number;
   readonly tokensSpent: number;
@@ -204,7 +200,7 @@ function splitObjectiveAndFlags(rest: string): { readonly objectiveRaw: string; 
     : { objectiveRaw: tokens.slice(0, firstFlag).join(" "), flags: tokens.slice(firstFlag) };
 }
 
-/** Parse `--max-iterations N` / `--max-tokens T` (space- or `=`-separated). Missing iterations ⇒ default cap. */
+/** Parse `--max-iterations N` / `--max-tokens T` (space- or `=`-separated). A number that is missing sets no limit. */
 export function parseGoalLoopBudget(flags: readonly string[]): { readonly value: GoalLoopBudget; readonly errors: readonly string[] } {
   const errors: string[] = [];
   let maxIterations: number | undefined;
@@ -213,7 +209,7 @@ export function parseGoalLoopBudget(flags: readonly string[]): { readonly value:
     if (name === "--max-iterations" || name === "--iterations" || name === "-n") {
       const n = parsePositiveInt(raw);
       if (n === undefined) errors.push(`--max-iterations needs a positive whole number (got "${raw ?? ""}")`);
-      else maxIterations = Math.min(n, GOAL_LOOP_MAX_ITERATIONS);
+      else maxIterations = n;
     } else if (name === "--max-tokens" || name === "--tokens") {
       const t = parsePositiveInt(raw);
       if (t === undefined) errors.push(`--max-tokens needs a positive whole number (got "${raw ?? ""}")`);
@@ -223,8 +219,7 @@ export function parseGoalLoopBudget(flags: readonly string[]): { readonly value:
     }
   }
   const value: GoalLoopBudget = {
-    maxIterations: maxIterations ?? GOAL_LOOP_DEFAULT_MAX_ITERATIONS,
-    maxIterationsDefaulted: maxIterations === undefined,
+    ...(maxIterations !== undefined ? { maxIterations } : {}),
     ...(maxTokens !== undefined ? { maxTokens } : {})
   };
   return { value, errors };
@@ -271,7 +266,7 @@ function stripQuotes(text: string): string {
 
 // Read a settled iteration's reply for a stop signal. The sentinel is the reliable signal; plain
 // phrases are a bonus (negation-guarded so "goal is NOT complete" never matches). "blocked" wins over
-// "met" (a model hedging toward asking for input should pause); the iteration cap always bounds regardless.
+// "met" (a model hedging toward asking for input should pause).
 export function detectGoalOutcome(assistantText: string): GoalIterationOutcome {
   const text = assistantText.toLowerCase();
   if (text.includes(GOAL_LOOP_BLOCKED_SENTINEL) || /\b(goal|objective)[\s-]+blocked\b/.test(text)) {
@@ -315,6 +310,11 @@ interface MutableGoalState {
   stopReason?: GoalLoopStopReason;
 }
 
+function promptFor(state: MutableGoalState): string {
+  const { maxIterations } = state.budget;
+  return goalIterationPrompt({ objective: state.objective, iteration: state.iterationsCompleted + 1, ...(maxIterations !== undefined ? { maxIterations } : {}) });
+}
+
 function normalizeStallReply(text: string): string {
   return text.toLowerCase().replace(/\s+/g, " ").trim();
 }
@@ -337,7 +337,7 @@ export function createGoalLoop(): GoalLoop {
 
   const snapshot = (): GoalLoopSnapshot =>
     state === undefined
-      ? { active: false, objective: "", budget: { maxIterations: 0, maxIterationsDefaulted: false }, iterationsCompleted: 0, tokensSpent: 0 }
+      ? { active: false, objective: "", budget: {}, iterationsCompleted: 0, tokensSpent: 0 }
       : {
           active: state.stopReason === undefined,
           objective: state.objective,
@@ -374,14 +374,13 @@ export function createGoalLoop(): GoalLoop {
       if (state === undefined || state.stopReason !== undefined) {
         return undefined;
       }
-      return goalIterationPrompt({ objective: state.objective, iteration: state.iterationsCompleted + 1, maxIterations: state.budget.maxIterations });
+      return promptFor(state);
     },
     workflowRouteTextFor(text) {
       if (state === undefined || state.stopReason !== undefined) {
         return undefined;
       }
-      const pending = goalIterationPrompt({ objective: state.objective, iteration: state.iterationsCompleted + 1, maxIterations: state.budget.maxIterations });
-      return text === pending ? state.objective : undefined;
+      return text === promptFor(state) ? state.objective : undefined;
     },
     recordSettledIteration(input) {
       if (state === undefined || state.stopReason !== undefined) {
@@ -402,7 +401,7 @@ export function createGoalLoop(): GoalLoop {
         ? s.consecutiveZeroToolCalls + 1
         : 0;
       const stalled = input.turnFailed !== true
-        && (s.consecutiveZeroToolCalls >= GOAL_LOOP_STALL_ITERATIONS || repeatedReply);
+        && (input.stalled === true || s.consecutiveZeroToolCalls >= GOAL_LOOP_STALL_ITERATIONS || repeatedReply);
       let outcome = input.turnFailed ? "continue" : detectGoalOutcome(input.assistantText);
       if (outcome === "met") {
         const output = input.runOutput;
@@ -419,20 +418,18 @@ export function createGoalLoop(): GoalLoop {
         turnFailed: input.turnFailed === true,
         stalled,
         iterationsCompleted: s.iterationsCompleted,
-        maxIterations: s.budget.maxIterations,
         tokensSpent: s.tokensSpent,
-        ...(s.budget.maxTokens !== undefined ? { maxTokens: s.budget.maxTokens } : {})
+        ...s.budget
       });
       const iteration: GoalLoopIterationReceipt = {
         protocol: GOAL_LOOP_PROTOCOL,
         kind: "iteration",
         objective: s.objective,
         iteration: s.iterationsCompleted,
-        maxIterations: s.budget.maxIterations,
         outcome,
         tokensThisIteration,
         tokensSpent: s.tokensSpent,
-        ...(s.budget.maxTokens !== undefined ? { maxTokens: s.budget.maxTokens } : {}),
+        ...s.budget,
         decision: reason === undefined ? "continue" : "stop",
         ...(reason !== undefined ? { stopReason: reason } : {})
       };
@@ -440,7 +437,7 @@ export function createGoalLoop(): GoalLoop {
         return {
           iteration,
           action: "continue",
-          nextPrompt: goalIterationPrompt({ objective: s.objective, iteration: s.iterationsCompleted + 1, maxIterations: s.budget.maxIterations })
+          nextPrompt: promptFor(s)
         };
       }
       s.stopReason = reason;
@@ -457,14 +454,14 @@ export function createGoalLoop(): GoalLoop {
 }
 
 // The stop decision for a completed iteration. A failed turn wins; only a correlated verified claim
-// is met. Unverified completion and detected stalls stop explicitly; otherwise the budgets bite
-// (iteration cap first — always present — then the optional token budget).
+// is met. Unverified completion and detected stalls stop explicitly; otherwise the budgets that the
+// person named bite, iterations first.
 export function decideGoalStop(input: {
   readonly outcome: GoalIterationOutcome;
   readonly turnFailed?: boolean;
   readonly stalled?: boolean;
   readonly iterationsCompleted: number;
-  readonly maxIterations: number;
+  readonly maxIterations?: number;
   readonly tokensSpent: number;
   readonly maxTokens?: number;
 }): GoalLoopStopReason | undefined {
@@ -473,20 +470,20 @@ export function decideGoalStop(input: {
   if (input.outcome === "unverified") return "objective-unverified";
   if (input.outcome === "blocked") return "blocked";
   if (input.stalled === true) return "stalled";
-  if (input.iterationsCompleted >= input.maxIterations) return "max-iterations";
+  if (input.maxIterations !== undefined && input.iterationsCompleted >= input.maxIterations) return "max-iterations";
   if (input.maxTokens !== undefined && input.tokensSpent >= input.maxTokens) return "token-budget";
   return undefined;
 }
 
 // The prompt for one iteration — a real user turn toward the objective. Restates the objective
-// (context may have compacted), names the iteration + cap, asks for ONE concrete step, and tells the
-// model exactly how to end the loop early.
-export function goalIterationPrompt(input: { readonly objective: string; readonly iteration: number; readonly maxIterations: number }): string {
+// (context may have compacted), names the iteration and a cap if there is one, asks for ONE concrete step, and tells
+// the model exactly how to end the loop early.
+export function goalIterationPrompt(input: { readonly objective: string; readonly iteration: number; readonly maxIterations?: number }): string {
   const opener = input.iteration === 1 ? `Standing objective: ${input.objective}` : `Continue the standing objective: ${input.objective}`;
   return [
     opener,
     ``,
-    `This is autonomous iteration ${input.iteration} of at most ${input.maxIterations}. Take the single most useful next step toward the objective now — do the work, don't just plan it.`,
+    `This is autonomous iteration ${input.iteration}${input.maxIterations === undefined ? "" : ` of at most ${input.maxIterations}`}. Take the single most useful next step toward the objective now — do the work, don't just plan it.`,
     `When the objective is fully achieved, end your reply with ${GOAL_LOOP_DONE_SENTINEL} on its own line.`,
     `If you are blocked and genuinely need my input to proceed, end your reply with ${GOAL_LOOP_BLOCKED_SENTINEL} and say what you need.`
   ].join("\n");

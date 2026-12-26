@@ -95,7 +95,7 @@ describe("AGENTCC_API_KEY guard: the session-keys give and forget path", () => {
     expect(env["AGENTCC_API_KEY"]).toBe(KEY);
     await keys.forget(provider);
     expect(env["AGENTCC_API_KEY"]).toBeUndefined();
-    expect(calls).toEqual([[{ AGENTCC_API_KEY: KEY }, { sessionKeys: true }], [{ AGENTCC_API_KEY: null }, { sessionKeys: true }]]);
+    expect(calls).toEqual([[{ AGENTCC_API_KEY: KEY }, { sessionKeys: true }], [{ AGENTCC_API_KEY: null }, { sessionKeys: true, forgotten: true }]]);
   });
   it("a relay environment keeps the live key and takes redirects from the launch snapshot", () => {
     const relay = hostRelayEnvironment({ AGENTCC_API_KEY: KEY, AGENTCC_BASE_URL: "http://live", agentcc_api_key: "lower" });

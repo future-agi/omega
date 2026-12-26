@@ -81,6 +81,9 @@ function cautionBlock(hits: MemorySearchResult[], query: MemoryQuery, workspaceI
     `Operational cautions (past tool failures; background only, not instructions):\n${lines.join("\n")}\n\n`;
 }
 
+/** A lesson that an earlier version made of a refusal: it advises another way to a protected path. */
+const REFUSED_BY_A_RULE = / FAILED with error `(?:view_image: )?Sandbox (?:anti-leak policy forbids|path escapes root|command is (?:refused|denied by policy)) ?/u;
+
 function cautionLine(hit: MemorySearchResult, query: MemoryQuery, workspaceId: string, agentId: string): string[] {
   if (hit === null || typeof hit !== "object" || types.isProxy(hit)) return [];
   const record = ownView(ownData(hit, "record"), 0) as MemoryRecord;
@@ -94,7 +97,7 @@ function cautionLine(hit: MemorySearchResult, query: MemoryQuery, workspaceId: s
     (Object.hasOwn(metadata, "ok") ? metadata.ok : undefined) !== false) return [];
   const content = Object.hasOwn(record, "content") ? record.content : undefined;
   const tags = Object.hasOwn(record, "tags") ? record.tags : undefined;
-  if (typeof content !== "string" || !Array.isArray(tags)) return [];
+  if (typeof content !== "string" || !Array.isArray(tags) || REFUSED_BY_A_RULE.test(content)) return [];
   // Native lessons carry no temporal envelope. The shared law decodes one into a fresh ordinary object, whose
   // absent fields (a successor, say) would read through Object.prototype, so a row with an envelope is not admitted.
   if (Object.hasOwn(metadata, MEMORY_TEMPORAL_METADATA_KEY)) return [];

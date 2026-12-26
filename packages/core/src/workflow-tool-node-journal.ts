@@ -50,6 +50,8 @@ export interface WorkflowToolNodeJournalSlot {
   readonly attempt: number;
   /** The claim id of the pause this resume answers: the id its checkpoint's waiting record carries. */
   readonly reclaimOf?: string;
+  /** For a copy of a step in a run from before 1.13.2: the step, under whose name all its copies shared one record, and how many they are. */
+  readonly shared?: { readonly nodeId: string; readonly copies: number };
 }
 
 /** Warns once per process, without any value, that tool calls re-run on resume. */
@@ -60,9 +62,17 @@ export function warnWorkflowToolJournalAbsent(): void {
   process.emitWarning("tool calls re-run on resume: no durable tool journal", { code: "OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT" });
 }
 
+/** Runs whose id begins so keep the calls of each copy of a step apart (a Send starts one step several times). */
+const COPIES_APART = "workflow_lineage_v2";
+
+/** Whether the run is from before 1.13.2: the copies of a step shared one key then. */
+export function sharesCopyKeys(lineage: string): boolean {
+  return !lineage.startsWith(`${COPIES_APART}_`);
+}
+
 /** A fresh run lineage id: stored in the run's checkpoints, so each resume of the run keys its tool nodes alike. */
 export function newWorkflowToolJournalLineage(): string {
-  return createId("workflow_lineage");
+  return createId(COPIES_APART);
 }
 
 /** The journal on a file beside `filePath` for a durable run store, or undefined. */
@@ -124,6 +134,23 @@ export interface WorkflowToolNodeJournalHooks {
   readonly replayed: (fields: JsonObject) => Promise<unknown> | void;
 }
 
+/** The slot of the step, or why nobody can say what this copy of it had done. */
+async function ownSlot(
+  { shared, ...slot }: WorkflowToolNodeJournalSlot, mayRepeat: boolean, toolName: string,
+  recordOf: (slot: WorkflowToolNodeJournalSlot) => Promise<OmegaDurableTaskJournalRecord | undefined>
+): Promise<WorkflowToolNodeJournalSlot> {
+  if (shared === undefined) return slot;
+  const together = { ...slot, nodeId: shared.nodeId };
+  const record = await recordOf(together);
+  if (record === undefined || mayRepeat || await recordOf(slot) !== undefined) return slot; // nothing had begun, or since then under its own key
+  const isItsPause = record.metadata?.workflowToolNodePause === true && record.metadata.journalClaimId === slot.reclaimOf;
+  if (shared.copies === 1 || isItsPause) return together;
+  throw new Error(
+    `This step was started ${shared.copies} times by a version of Omega before 1.13.2, which kept one record for all of them. ` +
+    `A call of ${toolName} is ${record.status} there, and nobody can say whose it was. Look at what was done, then start a new run for the rest.`
+  );
+}
+
 /**
  * Runs `execute` for a tool node under the journal. A succeeded record replays its result; a started or failed one is
  * refused unless the tool may repeat; otherwise a `started` record is written first and the outcome after.
@@ -138,19 +165,23 @@ export async function runWorkflowToolNodeJournaled(input: {
   readonly hooks: WorkflowToolNodeJournalHooks;
   readonly execute: () => Promise<ToolResult>;
 }): Promise<ToolResult> {
-  const { journal, slot, tool, toolName, callId, hooks } = input;
+  const { journal, tool, toolName, callId, hooks } = input;
   if (tool === undefined) return input.execute();
   const store = journal.store as OmegaDurableTaskJournalStore;
   const taskId = journal.runId;
   const epochId = journal.epochId ?? "runtime";
+  const mayRepeat = (toolAnnotation(tool, "readOnly") === true || toolAnnotation(tool, "idempotent") === true) &&
+    !isOrUndetermined(toolAnnotation(tool, "idempotent"), false);
+  const slot = await ownSlot(input.slot, mayRepeat, toolName, async (at) => {
+    const { stepId, tenancy } = withRuntimeToolJournalTenancy(slotIdentity(at, toolName), runtimeToolJournalTenancy(input.runInput));
+    return store.get(runtimeToolJournalIdempotencyKey({ taskId, epochId, stepId }, tenancy));
+  });
   const identity = withRuntimeToolJournalTenancy(slotIdentity(slot, toolName), runtimeToolJournalTenancy(input.runInput));
   const idempotencyKey = runtimeToolJournalIdempotencyKey({ taskId, epochId, stepId: identity.stepId }, identity.tenancy);
   const existing: OmegaDurableTaskJournalRecord | undefined = await runtimeToolJournalEntryForRun({
     entry: await store.get(idempotencyKey), identity, taskId, epochId, idempotencyKey,
     refused: (fields) => hooks.refused({ callId, ...fields })
   });
-  const mayRepeat = (toolAnnotation(tool, "readOnly") === true || toolAnnotation(tool, "idempotent") === true) &&
-    !isOrUndetermined(toolAnnotation(tool, "idempotent"), false);
   const mediaNotPersisted = existing?.metadata?.toolResultMediaNotPersisted === true;
   if (existing?.status === "succeeded" && !mediaNotPersisted) {
     await hooks.replayed({ callId, idempotencyKey, taskId, epochId, journalStepId: existing.stepId });
@@ -171,7 +202,7 @@ export async function runWorkflowToolNodeJournaled(input: {
     throw new Error(
       mediaNotPersisted
         ? `Durable tool step ${existing.stepId} previously succeeded with tool-result media that was intentionally not persisted; replay or re-execution could duplicate an effect.`
-        : `Durable tool step ${existing.stepId} is ${existing.status}; its external effect is indeterminate, so Omega will not execute it again.`
+        : `Durable tool step ${existing.stepId} (workflow step "${slot.nodeId}", tool "${toolName}") is ${existing.status}; its external effect is indeterminate, so Omega will not execute it again. Check whether the call took effect. If it may run again, go on from this run's last checkpoint, which calls the tool again: under omega serve and omega dev fork it, in your own program pass that checkpoint to app.resumeWorkflow.`
     );
   }
   const record = { taskId, epochId, stepId: identity.stepId, idempotencyKey, stepKind: "activity" as const, input: identity.input };

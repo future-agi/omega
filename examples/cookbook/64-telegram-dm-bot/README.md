@@ -251,7 +251,7 @@ The request for your second message also carries your first: your DM is one chat
 
 <details><summary>Source</summary>
 
-One runner per chat session (`packages/cli/src/gateway/gateway-sessions.ts:174-193`, `packages/cli/src/gateway/chat-turn.ts:82-93`); a DM's session id (`packages/cli/src/gateway/gateway-sessions.ts:35`, `packages/cli/src/gateway/gateway-turn-policy.ts:25-27`); the full completion audit (`packages/cli/src/gateway/chat-turn.ts:54-59`); the tools the model was offered (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:43-68`).
+One runner per chat session (`packages/cli/src/gateway/gateway-sessions.ts:174-193`, `packages/cli/src/gateway/chat-turn.ts:85-97`); a DM's session id (`packages/cli/src/gateway/gateway-sessions.ts:35`, `packages/cli/src/gateway/gateway-turn-policy.ts:25-27`); the full completion audit (`packages/cli/src/gateway/chat-turn.ts:55-60`); the tools the model was offered (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:43-68`).
 
 </details>
 
@@ -359,7 +359,7 @@ The refusals (`packages/cli/src/gateway/gateway-command.ts:55-60`, `packages/cli
 
 <details><summary>Source</summary>
 
-Approvals denied in a DM (`packages/cli/src/gateway/chat-turn.ts:75`); `--platform` and the token (`packages/cli/src/gateway/gateway-config.ts:35-46`); turns one at a time in one process (`packages/cli/src/gateway/gateway-sessions.ts:217-245`); a failed poll is reported, then retried after a pause (`packages/gateway/src/adapters/telegram.ts:387`, `packages/gateway/src/adapters/telegram.ts:433-454`).
+Approvals denied in a DM (`packages/cli/src/gateway/chat-turn.ts:78`); `--platform` and the token (`packages/cli/src/gateway/gateway-config.ts:35-46`); turns one at a time in one process (`packages/cli/src/gateway/gateway-sessions.ts:217-245`); a failed poll is reported, then retried after a pause (`packages/gateway/src/adapters/telegram.ts:387`, `packages/gateway/src/adapters/telegram.ts:433-454`).
 
 </details>
 

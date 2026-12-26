@@ -1118,7 +1118,7 @@ describe("an answer cut after some text", { timeout: 60_000 }, () => {
       expect(oneShot.code).toBe(1);
       // Stdout ends as 1.9.0 ended it: a script may look for this text.
       expect(oneShot.out).toMatch(
-        /\n {2}✗ The message failed: .+\n {2}Fix: .+, then run this command again\.\n {2}The message is saved in session (\S+)\. After the fix, `omega chat --session \1 .+` reopens it\.\n/u,
+        /\n {2}✗ The message failed: .+\n {2}Fix: .+, then run this command again\.\n {2}The message is saved in session (\S+)\. After the fix, `omega chat --session \1 .+` reopens it\.(?: Keep .+ set as now\.)?\n/u,
       );
       expect(oneShot.out).not.toContain("The connection dropped");
       expect(oneShot.err).toContain("The connection dropped before the answer was complete.");
@@ -1164,7 +1164,9 @@ describe("the wait a provider asks for", { timeout: 60_000 }, () => {
     expect(err).toContain(FIX);
     const plain = await world("openrouter", [refused()]).line(["--max-retries", "0"]);
     const noId = (text: string) => text.replace(/chat-[0-9a-f-]{36}/gu, "chat");
-    expect(noId(out)).toBe(noId(plain.out));
+    // The command that opens the chat again repeats the option of the start.
+    expect(plain.out).toContain(" --max-retries 0");
+    expect(noId(out)).toBe(noId(plain.out).replaceAll(" --max-retries 0", ""));
     expect(plain.err).not.toContain("asks to wait");
   });
 
@@ -1254,4 +1256,25 @@ describe("full screen: a vendor that answered 429 or a server error and then bre
       expect(times(out, WHOLE)).toBe(1);
     }
   });
+});
+// A second answer is paid for again, so there is one at most once text was shown. A refused request costs nothing.
+describe("full screen: one new answer in all for one that was cut or went silent", {
+  timeout: 60_000,
+}, () => {
+  for (const [replies, sent, answered] of [
+    [["stall after text", "drop after text", "whole"], 2, false],
+    [["drop after text", "stall after text", "whole"], 2, false],
+    [["drop after text", "stall after headers", "whole"], 3, true],
+    [["stall after text", 503, "whole"], 3, true],
+    [["drop after text", 503, "whole"], 3, true],
+    [["stall after headers", "drop after text", "whole"], 3, true],
+  ] as const)
+    for (const vendor of VENDOR_NAMES)
+      it(`${vendor}: ${replies.join(", then ")} is sent ${sent} times`, async () => {
+        vi.stubEnv("OMEGA_ANTHROPIC_SERVER_TOOLS", "off");
+        const chat = world(vendor, replies);
+        const { out } = await chat.fullScreen([]);
+        expect(chat.sent()).toBe(sent);
+        expect(out.includes(WHOLE)).toBe(answered);
+      });
 });

@@ -21,7 +21,7 @@ function shopPage(path: string): string | undefined {
 
 async function serve(log: string[], html: (path: string) => string | undefined) {
   const server = http.createServer((req, res) => {
-    const path = new URL(req.url ?? "/", "http://site").pathname;
+    const path = URL.parse(req.url ?? "/", "http://site")?.pathname ?? "";
     if (path !== "/favicon.ico") log.push(`${req.method} ${path}`);
     const body = html(path);
     res.writeHead(body === undefined ? 404 : 200, { "content-type": "text/html; charset=utf-8" }).end(body ?? page("Not found", "<h1>Not found</h1>"));

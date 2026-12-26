@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 import type { DurableRunStore, JsonValue } from "@omega/core";
+import { restAfterWrite } from "../save-pace.js";
 import type { TuiMessage, TuiToolCard, TuiToolState } from "./types.js";
 
 /** The directory below the session store root that holds every session's long tool outputs. */
@@ -18,6 +19,8 @@ export const TOOL_OUTPUT_DIRECTORY = "tool-output";
 
 /** Keep the in-memory settled card bounded; the complete body lives in the sibling artifact file. */
 const MAX_CARD_TEXT_CHARS = 16_384;
+/** So many of the newest cards keep their text in the saved chat too. An older one has it in its file. */
+const CARDS_WITH_TEXT = 200;
 export const CHAT_TOOL_OUTPUTS_METADATA_KEY = "chatToolOutputArtifacts";
 
 export interface WrittenToolOutput {
@@ -221,8 +224,35 @@ export function restoredToolOutputMessages(
 
 const persistenceQueues = new WeakMap<object, Map<string, Promise<void>>>();
 
+/** The cards of one record that no write has taken yet, what the last write took, and how to end the rest after it. */
+interface WaitingCards {
+  cards: StoredToolOutputArtifact[];
+  lastWriteMs: number;
+  endRest: (() => void) | undefined;
+}
+const waitingCards = new WeakMap<object, Map<string, WaitingCards>>();
+
+function waitingFor(store: DurableRunStore, recordId: string): WaitingCards {
+  let byRecord = waitingCards.get(store);
+  if (byRecord === undefined) waitingCards.set(store, (byRecord = new Map()));
+  let waiting = byRecord.get(recordId);
+  if (waiting === undefined) byRecord.set(recordId, (waiting = { cards: [], lastWriteMs: 0, endRest: undefined }));
+  return waiting;
+}
+
 /** Runs `work` once the cards of `recordId` that are on their way are saved, and before any later one. */
 export function afterPendingToolOutputs(
+  store: DurableRunStore,
+  recordId: string,
+  work: () => Promise<void>,
+): Promise<void> {
+  const waiting = waitingFor(store, recordId);
+  waiting.lastWriteMs = 0; // somebody waits: no rest now
+  waiting.endRest?.();
+  return enqueue(store, recordId, work);
+}
+
+function enqueue(
   store: DurableRunStore,
   recordId: string,
   work: () => Promise<void>,
@@ -242,21 +272,49 @@ export function afterPendingToolOutputs(
   return next;
 }
 
-/** Append only the small card index to the durable record; the large body remains a file. */
+/**
+ * Append only the small card index to the durable record; the large body remains a file. Cards that come while the record
+ * is written, or while the writes rest after a long one, go into the next write together.
+ */
 export function persistToolOutputArtifact(
   store: DurableRunStore,
   recordId: string,
   artifact: StoredToolOutputArtifact,
 ): Promise<void> {
-  return afterPendingToolOutputs(store, recordId, async () => {
+  const waiting = waitingFor(store, recordId);
+  waiting.cards.push(artifact);
+  return enqueue(store, recordId, async () => {
+    if (waiting.cards.length === 0) return; // an earlier write took it
+    const rest = restAfterWrite(waiting.lastWriteMs);
+    if (rest > 0) {
+      await new Promise<void>((resolve) => {
+        waiting.endRest = resolve;
+        setTimeout(resolve, rest).unref?.();
+      });
+      waiting.endRest = undefined;
+    }
+    const cards = waiting.cards;
+    waiting.cards = [];
+    const started = Date.now();
     const record = await store.get(recordId);
     if (record === undefined) return;
     const existing = restoreToolOutputArtifacts(record);
-    if (existing.some((row) => row.artifactId === artifact.artifactId)) return;
+    const known = new Set(existing.map((row) => row.artifactId));
+    const added = cards.filter((card) => !known.has(card.artifactId));
+    if (added.length === 0) return;
     await store.update(recordId, {
       metadata: {
-        [CHAT_TOOL_OUTPUTS_METADATA_KEY]: [...existing, artifact] as unknown as JsonValue,
+        [CHAT_TOOL_OUTPUTS_METADATA_KEY]: withoutOldText([...existing, ...added]) as unknown as JsonValue,
       },
     });
+    waiting.lastWriteMs = Date.now() - started;
   }).catch(() => undefined);
+}
+
+function withoutOldText(cards: readonly StoredToolOutputArtifact[]): readonly StoredToolOutputArtifact[] {
+  return cards.map((card, index) => {
+    if (index >= cards.length - CARDS_WITH_TEXT || (card.output === undefined && card.raw === undefined)) return card;
+    const { output: _output, raw: _raw, ...rest } = card;
+    return rest;
+  });
 }

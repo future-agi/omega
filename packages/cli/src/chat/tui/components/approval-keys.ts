@@ -1,7 +1,7 @@
 import type { TuiApprovalDecision, TuiApprovalRequest } from "../types.js";
 import { answerInWords, couldBeYes, saysNo, saysSomething, soundsLikeYes } from "../../answer-words.js";
-import { ENTER_KEY, type KeyNotUsed } from "../consent-gesture.js";
-import { approvalEnterDefault, type ApprovalTierInput } from "./approval-default-tier.js";
+import { CONSENT_SHORTCUT_ARM_MS, ENTER_KEY, type KeyNotUsed } from "../consent-gesture.js";
+import { approvalEnterDefault, type ApprovalTierInput } from "./approval-default-tier.js"; import { nextPressCounts } from "../terminal-input-guard.js";
 
 /**
  * What an approval card offers and which key stands for which choice: no Ink and no React. When a key counts is the
@@ -106,6 +106,17 @@ export const keyArrivedNotice = (key: string, does: string, columns = 80): strin
   columns < 60
     ? `${key}: ${does} · ⏎ now · other key: back`
     : `${key}: ${does} · counts in a moment, with Enter at once · any other key takes it back`;
+
+/**
+ * The same for the own question of a form or a list (`consentShortcutsArmed`): the key came too early, or it is held down.
+ * The next press of it counts.
+ */
+export function notYet(key: string, shownMs: number): string {
+  nextPressCounts();
+  return shownMs < CONSENT_SHORTCUT_ARM_MS
+    ? keyNotUsedNotice(key, "new", "")
+    : `${key} came again too soon: let go, wait a moment, then press it once`;
+}
 
 /** What the card says about a key that it did not use. `keys` names the keys that answer it. */
 export function keyNotUsedNotice(key: string, why: KeyNotUsed, keys: string): string {

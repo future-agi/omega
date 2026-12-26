@@ -291,11 +291,11 @@ export async function startWorkerRuntime(handoff: BootstrapHandoff): Promise<voi
   });
 
   // A model key given this session (or forgotten): runs read it from this environment, as from the shell's.
-  ipc.handle("env", ({ values, sessionKeys }) => {
+  ipc.handle("env", ({ values, sessionKeys, forgotten }) => {
     lifecycle.assertOpen();
     // Retain each applied value, not null deletions. Register before making a new value available to code.
     secrets.add(Object.values(values).filter((value): value is string => value !== null));
-    applyWorkerEnvValues(values, process.env, sessionKeys === true);
+    applyWorkerEnvValues(values, process.env, sessionKeys === true, forgotten);
     return null;
   });
 

@@ -154,8 +154,8 @@ export const STUDIO_RUN_POLICY_KEYS: readonly (keyof StudioRunPolicy)[] = ["mult
  * (`afterSeconds`) run's start, so the run never started. `studio_restart_queued`: the same, for a queued run with no
  * delay (it waited for its thread or a run slot). A restart cancels a queued run only when the server runs with
  * `queuedRunsOnRestart: "cancel"`, or the run is an experiment row or its entry no longer loads; otherwise the next
- * server adopts the run and starts it. `superseded`: a decision with a state update started a new run that
- * carries on for it (named by the policy's `supersededBy`). A run a user cancelled has no reason.
+ * server adopts the run and starts it. `superseded`: a decision with a state update, or a LangGraph run without an input, started
+ * a new run that carries on for it (named by the policy's `supersededBy`). A run a user cancelled has no reason.
  */
 export type StudioRunCancellationReason = "interrupted" | "studio_restart_before_start" | "studio_restart_queued" | "superseded";
 /** Every `StudioRunCancellationReason`, for schemas and checks. */
@@ -181,10 +181,10 @@ export interface StudioRunPolicyView extends StudioRunStreamOptions {
    * Why Studio itself cancelled this run (absent when a user cancelled it). `interrupted`: a multitask interrupt cancelled
    * it to restart with new input; status stays cancelled, not continuable. `studio_restart_before_start`: Studio
    * restarted before the delayed start. `studio_restart_queued`: Studio restarted before a queued run with no delay started.
-   * `superseded`: a decision with a state update started a new run that carries on for this one (named by `supersededBy`).
+   * `superseded`: a new run carries on for this one (named by `supersededBy`), after a decision with a state update or, for LangGraph, a run without an input.
    */
   readonly cancellationReason?: StudioRunCancellationReason;
-  /** The run that carries on for this one, when a decision's state update superseded it. */
+  /** The run that carries on for this one, when it is `superseded`. */
   readonly supersededBy?: string;
   /** Why Studio cancelled the run, in words a person can read; present with either restart reason. */
   readonly cancellationMessage?: string;

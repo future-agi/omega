@@ -411,9 +411,9 @@ describe("C26 c25 Studio security forward-port", () => {
 
   it("002 RED: manifest and retained session history feed core masking before replacement import", async () => {
     const { report, values } = await probe("history");
-    const manifestValues = [values.manifest, values.shadow, values.entry, values.removed, values.manifestSession];
+    // The shell's value of a variable that the project names is in use, and as secret as the project's own.
+    const manifestValues = [values.manifest, values.shadow, values.shell, values.entry, values.removed, values.manifestSession];
     expect(report.initial.atImport.registered).toEqual(expect.arrayContaining(manifestValues));
-    expect(report.initial.atImport.registered).not.toContain(values.shell);
     expect(report.initial.atImport.masked).toBe("import [redacted] end");
     expect(report.rotated?.control).toBe(true);
     expect(report.rotated?.atRun.env.C26_SESSION).toBeUndefined();
@@ -456,7 +456,7 @@ describe("C26 c25 Studio security forward-port", () => {
     expect(report.rotated?.atRun.env.C26_SESSION).toBe(values.last);
     expect(report.synchronousNotification).toBe(true);
     expect(report.notifications).toHaveLength(2);
-    const manifestValues = [values.manifest, values.shadow, values.entry, values.removed, values.manifestSession];
+    const manifestValues = [values.manifest, values.shadow, values.shell, values.entry, values.removed, values.manifestSession];
     expect(new Set(report.notifications?.[0])).toEqual(new Set([...manifestValues, values.first]));
     expect(new Set(report.notifications?.[1])).toEqual(new Set([...manifestValues, values.first, values.second]));
   }, 60_000);

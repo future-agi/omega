@@ -82,14 +82,12 @@ export interface ImplementationProgressGuard {
     readonly readOnly?: boolean;
   }): ImplementationProgressNotice | undefined;
   /**
-   * The fresh-context critic's instruction, or `undefined` when none is owed. It is dear: several requests and cards. So a
-   * `proportional` turn owes it only for an order to repair code that was tested in the turn and that the second model did
-   * not judge (`review.skepticJudged`: a `verified` or `refuted` receipt), never after plain words.
+   * The fresh-context critic's instruction, or `undefined` when none is owed. It is dear: several requests and cards. So
+   * only the `full` posture has it, never a `proportional` turn, whose one check is the second model's.
    */
-  completionContinuation(
-    answer: string,
-    review?: { readonly skepticJudged?: boolean },
-  ): ImplementationCompletionContinuation | undefined;
+  completionContinuation(answer: string): ImplementationCompletionContinuation | undefined;
+  /** An order to repair something, in a `proportional` turn that tested it and changed code: the second model has to look. */
+  isTestedRepair(): boolean;
   /**
    * The red→green evidence that satisfies this turn's completion audit, or `undefined` when the
    * posture is `full`, the turn is not implementation work, or the evidence does not (or no longer)
@@ -254,10 +252,11 @@ export function createImplementationProgressGuard(
       }
       return undefined;
     },
-    completionContinuation(_answer, review) {
-      const isOwed = independentReviewEnabled && (hasOneCheck
-        ? hasTested && hasChangedCode && review?.skepticJudged !== true
-        : verificationGateIssued);
+    isTestedRepair() {
+      return hasOneCheck && independentReviewEnabled && !takesBack && hasTested && hasChangedCode;
+    },
+    completionContinuation(_answer) {
+      const isOwed = independentReviewEnabled && !hasOneCheck && verificationGateIssued;
       if (!isOwed || completionContinuationIssued) return undefined;
       completionContinuationIssued = true;
       return {

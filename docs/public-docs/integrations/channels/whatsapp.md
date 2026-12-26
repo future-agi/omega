@@ -182,14 +182,17 @@ The message gets `202 accepted` at once; the reply follows. Messages of one deli
 
 The same registration behind `node:http`, to deploy behind HTTPS at your callback URL. Set `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_ACCESS_TOKEN` and `WHATSAPP_PHONE_NUMBER_ID`:
 
-<!-- include: examples/docs/integrations/channels/whatsapp-server.ts#L3-L45 -->
+<!-- include: examples/docs/integrations/channels/whatsapp-server.ts#L3-L48 -->
 ```ts
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createServer } from "node:http";
 import { WHATSAPP_PLATFORM } from "@omega/gateway";
 import { createWhatsAppWebhook } from "./whatsapp.ts";
 
 const MAX_BODY_BYTES = 1_000_000;
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export async function main(env = process.env) {
   const registry = createWhatsAppWebhook({

@@ -310,7 +310,7 @@ function readKeyFile(file: string): Buffer | undefined {
     if (!stat.isFile()) throw notRegularFile(file);
     if (process.platform !== "win32" && (stat.mode & 0o077) !== 0) {
       throw new StoreKeyError("OMEGA_STORE_KEY_FILE_UNSAFE",
-        `The store key file ${file} can be read by other users. Run \`chmod 600 ${file}\`, then try again.`);
+        `The store key file ${file} can be read by other users. Run \`chmod 600 ${quotedToCopy(file) ?? "FILE"}\`, then try again.`);
     }
     let text: string;
     try {
@@ -387,3 +387,4 @@ function createKeyFileWithoutLink(temporary: string, file: string, linkError: un
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { LINK_UNSUPPORTED } from "./lock-file.js";
+import { quotedToCopy } from "./copy-line.js";

@@ -79,7 +79,7 @@ export function createChatActiveTurnActivity(input: ChatActiveTurnActivityInput)
     hint: initial.hint,
     labelNow: () => {
       if (currentWait !== undefined) return currentWait();
-      const waitingFor = currentPhase === "waiting" || currentPhase === "thinking" ? localModelWait(input.model) : undefined;
+      const waitingFor = currentPhase === "waiting" || currentPhase === "thinking" ? localModelWait(input.model) ?? answerCheckWait() : undefined;
       return waitingFor === undefined ? undefined : `turn ${input.turn} ${waitingFor}`;
     },
     ...(input.maxWidth !== undefined ? { maxWidth: input.maxWidth } : {})
@@ -124,3 +124,4 @@ export function queueActivityCounts(snapshot: ChatActiveTurnQueueSnapshot): {
   };
 }
 import { localModelWait } from "../connect/local-model-wait.js";
+import { answerCheckWait } from "./answer-check-wait.js";

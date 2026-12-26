@@ -327,9 +327,9 @@ export async function runChild(
 // Stream JSON also uses this view: fork archives live in the stored run, not every emitted event.
 export function checkpointWithoutDescendantHistory(checkpoint: AgentWorkflowCheckpoint,
   copy: (value: unknown) => JsonValue = (value) => jsonOf(value as JsonValue)): AgentWorkflowCheckpoint {
-  const steps = ownField(checkpoint.state, "steps");
+  const state = ownState(checkpoint.state), steps = ownField(state, "steps");
   if (!Array.isArray(steps)) return checkpoint;
-  return { ...checkpoint, state: { ...checkpoint.state, steps: steps.map((step) => {
+  return { ...checkpoint, state: { ...state, steps: steps.map((step) => {
     if (!isJsonObject(step)) return step;
     const children = ownField(step, "childRuns");
     if (!Array.isArray(children)) return step;
@@ -754,3 +754,4 @@ function resumedSharedSeed(context: NestedStepContext, previous: AgentWorkflowCh
   const seed = ownField(previous!, "sharedSeed");
   return isJsonObject(seed) ? seed : undefined;
 }
+import { ownState } from "./workflow-finished-steps.js";

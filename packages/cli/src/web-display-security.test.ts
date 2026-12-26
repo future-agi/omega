@@ -316,7 +316,7 @@ describe("C26 web forward-port behavior", () => {
     const raw = markup + String.fromCodePoint(0x202e, 0x200b);
     const safe = markup + "\\u202e\\u200b";
     const page = browser({});
-    const earlier = [{ answer: raw, note: raw }];
+    const earlier = [{ answer: `first ${raw}`, note: raw }];
     const turn = { you: raw, earlier, answer: raw, notes: [raw], state: "running", meta: raw };
     await page.run("take(" + JSON.stringify({ turns: [turn] }) + ")");
     await page.run("take(" + JSON.stringify({ at: 0, delta: raw }) + ")");
@@ -325,6 +325,30 @@ describe("C26 web forward-port behavior", () => {
     expect(page.inert(log)).toBe(true);
     expect(log.textContent.split(safe).length - 1, "2 questions, 3 answers, 2 refused ones, 4 lines and 2 small prints").toBe(13);
     expect(log.textContent).not.toContain(String.fromCodePoint(0x202e));
+  });
+
+  it("says that the answer is checked where it would only say that it waits", async () => {
+    const page = browser({});
+    const turn = { you: "q", answer: "", notes: [], state: "running" };
+    await page.run("take(" + JSON.stringify({ turns: [turn] }) + ")");
+    expect(page.element("log").textContent).toContain("…");
+    await page.run("take(" + JSON.stringify({ at: 0, turn: { ...turn, isChecking: true } }) + ")");
+    expect(page.element("log").textContent).toContain("Checking the answer…");
+    await page.run("take(" + JSON.stringify({ at: 0, turn: { ...turn, answer: "Done.", state: "done" } }) + ")");
+    expect(page.element("log").textContent).toContain("Done.");
+    expect(page.element("log").textContent).not.toContain("Checking");
+  });
+
+  it("the same answer after a refusal is not drawn twice, and another one is", async () => {
+    const drawn = async (first: string, last: string): Promise<string> => {
+      const page = browser({});
+      const turn = { you: "q", earlier: [{ answer: first, note: "found" }], answer: last, notes: ["checked"], state: "done" };
+      await page.run("take(" + JSON.stringify({ turns: [turn] }) + ")");
+      const isShown = (node: DomNode): boolean => (node as { hidden?: boolean }).hidden !== true;
+      return descendants(page.element("log")).filter((node) => isShown(node) && /\b(?:bubble|note)\b/.test(node.className)).map((node) => node.textContent).join("|");
+    };
+    expect(await drawn("Made 3 files.", "Made 3 files.\n")).toBe("q|Made 3 files.|found|Omega stays with this answer.|checked");
+    expect(await drawn("Made 3 files.", "Made 4 files.")).toBe("q|Made 3 files.|found|Made 4 files.|checked");
   });
 
   it("cli-b-09 chat and trace labels visibly escape format characters without changing input", async () => {

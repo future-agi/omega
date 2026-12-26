@@ -9,7 +9,7 @@
 
 import { chatProviderCatalogEntryForBackend } from "./chat/provider-catalog.js";
 import { omegaDocsUrl } from "./docs-urls.js";
-import { regExpReplace } from "./own-fields.js";
+import { regExpExec, regExpReplace, regExpTest } from "./own-fields.js";
 
 /** The troubleshooting section for a model call that got no HTTP reply. */
 export const MODEL_NETWORK_ERROR_DOCS = omegaDocsUrl("help/troubleshooting/model-provider-errors#typeerror-fetch-failed");
@@ -361,21 +361,21 @@ function capUtf8(text: string, limit: number): string {
 
 /** A frame in Node's own code, in an installed package or in one of Omega's packages: not the user's call site. A heuristic: a
  * project of the user's own laid out as `packages/<name>/src` reads as internal too, and its stack keeps Node's order. */
-const INTERNAL_FRAME = /(?:\(|at (?:async )?)(?:node:|.*[\\/]node_modules[\\/]|.*[\\/]packages[\\/][^\\/]+[\\/](?:dist|src)[\\/])/u;
+const isInternalFrame = (frame: string): boolean => regExpTest(NODES_OWN, frame) || regExpTest(OF_A_PACKAGE, placeOfFrame(frame));
 
 /** The most frames a debug stack shows besides the throw site and the caller's own. */
 const SHOWN_FRAMES = 4;
 
 /**
  * The stack's frames as `--debug` prints them: the throw site (the top frame) first, then the first frame outside
- * {@link INTERNAL_FRAME} (the caller's own code), and a count of the frames left out. A stack with no frame of the
+ * {@link isInternalFrame} (the caller's own code), and a count of the frames left out. A stack with no frame of the
  * caller's own shows its first {@link SHOWN_FRAMES} frames.
  */
 export function stackFrames(error: unknown): string[] {
   const stack = error instanceof Error ? own(error, "stack") : undefined;
   const frames = typeof stack === "string" ? stack.split("\n").filter((line) => /^\s+at /u.test(line)) : [];
   if (frames.length === 0) return [];
-  const user = frames.findIndex((frame) => !INTERNAL_FRAME.test(frame));
+  const user = frames.findIndex((frame) => !isInternalFrame(frame));
   const shown = user > 0 ? [frames[0]!, frames[user]!] : frames.slice(0, user === 0 ? 2 : SHOWN_FRAMES);
   const hidden = frames.length - shown.length;
   return hidden > 0 ? [...shown, `    ${hidden} internal frame${hidden === 1 ? "" : "s"} hidden`] : shown;
@@ -512,4 +512,12 @@ export function failedTurnMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   const notRunning = localServerNotRunning(error);
   return notRunning === undefined ? message : `${message}: ${notRunning.what}`;
+}
+
+const NODES_OWN = /(?:\(|at (?:async )?)node:/u;
+const OF_A_PACKAGE = /[\\/](?:node_modules|packages[\\/][^\\/]+[\\/](?:dist|src))[\\/]/u;
+/** What stands in a frame behind its first `(` or `at `: the place in the code, and maybe a name before it. */
+function placeOfFrame(frame: string): string {
+  const start = regExpExec(/\(|at /u, frame);
+  return start === null ? "" : frame.slice(start.index + start[0].length);
 }

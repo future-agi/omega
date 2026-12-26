@@ -30,6 +30,8 @@ export interface StudioRunReadContext {
 export interface StudioRunSink {
   active(run: ActiveStudioRun): void;
   stored(view: StudioRun, events: readonly JsonObject[]): void;
+  /** `false`: this reader uses no events, so none are read, and `stored` gets none. */
+  readonly usesEvents?: boolean;
 }
 
 // A queued run has only its index row until it starts (runs/schedule.ts).
@@ -54,7 +56,7 @@ export async function readStudioRun(ctx: StudioRunReadContext, runId: string, si
       // The index and the event log are store reads too (awaited since the run store seam), so they sit inside the
       // observed read: the choice below still follows the last await synchronously.
       view = await studioRunView(ctx.index, runId, record, legacy, read);
-      if (view !== undefined) events = await storedEvents(ctx.events, runId, view.source, record ?? legacy);
+      if (view !== undefined && sink.usesEvents !== false) events = await storedEvents(ctx.events, runId, view.source, record ?? legacy);
     } finally { observation.close(); }
     if (deliverActive(ctx.registry, runId, sink)) return;
     if (observation.changed) continue;

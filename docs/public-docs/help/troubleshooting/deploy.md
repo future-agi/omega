@@ -55,38 +55,33 @@ Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider.
 
 </details>
 
-## `$.model: No provider is registered for model '<model>'.` from a worker
+## `omega worker: queued run <id> needs model '<model>', and this worker has no provider for it`
 
 **What you see**
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl2/deploy/what-you-see.ts provider-id -->
 ```console
 $ OMEGA_MODEL_BASE_URL=http://127.0.0.1:<port>/v1 OMEGA_MODEL=local-model omega worker --run-store .omega/runs.sqlite --provider chat-completions --max-runs 1
+omega worker: queued run durable_run_<id> needs model 'digest-model', and this worker has no provider for it (it serves omega-gateway, local-model). The run stays queued.
+To run it: omega worker --run-store .omega/runs.sqlite --provider chat-completions --max-runs 1 --model digest-model
+Set --provider to the provider that serves the model. For your own endpoint, use --provider chat-completions --base-url <url>, with its key in OMEGA_MODEL_API_KEY.
 Worker: omega-worker-<pid>
 Provider: omega-gateway
 Run store: .omega/runs.sqlite
-Dispatched: 1
-Stopped: max-runs
-Trace events: 5
+Dispatched: 0
+Stopped: idle
+Trace events: 0
 
-- durable_run_<id>: failed (Agent contract blocked:
-$.model: No provider is registered for model 'digest-model'. Pass --provider-id digest-model on omega worker, or queue the run with --backend <vendor> --model digest-model.)
-Hint: no provider serves model 'digest-model'. Start omega worker with --provider <kind> --model digest-model, or add --provider-id digest-model to serve it with this worker's provider.
 
-Exit 2: 1 drained run failed: durable_run_<id>
+Exit 2: 1 queued run waits for a worker with a provider for its model: durable_run_<id>
 (exit status 2)
 ```
 
-**Why.** A worker registers its provider under `--provider-id`, `omega-gateway` by default, and, without `--provider-id`, also under the model it runs (`--model`, else `OMEGA_MODEL`). The queued spec's `model` names a model this worker does not run, so the agent contract blocks the run. The run is `failed`, the worker exits 2, and the `Hint:` line names the flags that serve the model.
+**Why.** A worker registers its provider under `--provider-id`, `omega-gateway` by default, and, without `--provider-id`, also under the model it runs (`--model`, else `OMEGA_MODEL`). The queued spec's `model` names a model this worker does not run, so it leaves the run in the queue for a worker that does, and exits 2.
 
-**Fix.** A `failed` run is terminal: correcting the worker does not requeue it. Submit a new run with the original spec, input and run store:
+Up to 1.9.0 the worker claimed such a run and it ended `failed` with `$.model: No provider is registered for model '<model>'`. A `failed` run is terminal: submit it again.
 
-<!-- verified-by: examples/docs/help/troubleshooting/hl2/deploy/what-you-see.test.ts -->
-```bash
-omega run --spec omega.agent.json --input "Digest for today" --durable --queued --run-store .omega/runs.sqlite
-```
-
-Then start the worker on the model the spec's `model` names. `--provider-id` only renames the worker's provider, which still sends its own model, so use it only when the worker already runs that model under another name:
+**Fix.** Start a worker on the model the spec's `model` names, as the message shows. `--provider-id` only renames the worker's provider, which still sends its own model, so use it only when the worker already runs that model under another name:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl2/deploy/what-you-see.ts fix-provider-id -->
 ```console
@@ -107,7 +102,7 @@ Exit 0: Drained 1 run; none failed.
 
 <details><summary>Source</summary>
 
-The provider id (`packages/cli/src/cli-main.ts:7784-7785`) and the worker's exit code (`packages/cli/src/worker-exit-code.ts:50-62`).
+The provider id (`packages/cli/src/cli-main.ts:7784-7785`) and the worker's exit code (`packages/cli/src/worker-exit-code.ts:51-65`).
 
 </details>
 
@@ -211,7 +206,7 @@ Refusing without acknowledgment. Re-run interactively, pass `--accept-subscripti
 
 <details><summary>Source</summary>
 
-`packages/cli/src/auth-command.ts:2075-2106`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:65-111`.
+`packages/cli/src/auth-command.ts:2076-2107`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:65-111`.
 
 </details>
 

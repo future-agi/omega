@@ -8,6 +8,7 @@
  * script on this page could read the key, so nothing here, and nothing a model wrote, is ever put into the page other
  * than as text (`textContent`); the page's Content-Security-Policy refuses every script but this one.
  */
+import { SAME_ANSWER_LINE } from "./chat/refused-answer.js";
 import { WEB_PAGE_PICTURE } from "./web-page-picture.js";
 
 /** Stands at the start of the page's script. */
@@ -102,9 +103,12 @@ const CONVERSATION_SCRIPT = String.raw`
       answer.parentElement.appendChild(notes);
     }
     const wasRunning = view.state === "running";
-    view.state = turn.state; view.text = turn.answer;
+    view.state = turn.state; view.text = turn.answer; view.isChecking = Boolean(turn.isChecking);
     showAnswer(view);
-    view.notes.replaceChildren.apply(view.notes, turn.notes.map(function(note) { return textElement("div", "meta note", note); })
+    // The same words stand right above, whole: they are not drawn a second time.
+    const isSame = turn.state === "done" && turn.answer.trim() !== "" && (earlierOf(turn).slice(-1)[0] || { answer: "" }).answer.trim() === turn.answer.trim();
+    if (isSame) view.answer.hidden = view.copy.hidden = true;
+    view.notes.replaceChildren.apply(view.notes, (isSame ? ["${SAME_ANSWER_LINE}"] : []).concat(turn.notes).map(function(note) { return textElement("div", "meta note", note); })
       .concat(turn.meta ? [textElement("div", "meta", "· " + turn.meta)] : []));
     if (wasRunning && turn.state === "done" && at === askedHere) finished(turn.answer);
   }
@@ -112,7 +116,7 @@ const CONVERSATION_SCRIPT = String.raw`
   function earlierOf(turn) { return turn.earlier || []; }
   function showAnswer(view) {
     const isWaiting = !view.text && view.state === "running";
-    view.answer.textContent = webDisplayText(isWaiting ? "…" : view.text);
+    view.answer.textContent = webDisplayText(!isWaiting ? view.text : view.isChecking ? "Checking the answer…" : "…");
     view.answer.hidden = !view.text && !isWaiting; view.copy.hidden = !view.text;
   }
   function finished(text) {
@@ -196,6 +200,7 @@ const CONVERSATION_SCRIPT = String.raw`
     // Enter came before the picture was ready. When it cannot be sent, the page says so and the message stays.
     if (preparing && !(await preparing)) return;
     const message = input.value.trim();
+    if (!message && pendingImage) sayBelow("Write a question to your picture, then send it.");
     if (!message || send.disabled) return;
     const image = pendingImage, from = sessionId;
     input.value = ""; setPicture(""); send.disabled = true;

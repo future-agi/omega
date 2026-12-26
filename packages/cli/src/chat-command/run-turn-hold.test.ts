@@ -213,7 +213,7 @@ describe("held-stream turn activity", () => {
       const seen: unknown[] = [];
       await turnRuntime.runChatCommandTurnRuntime({
         ...options, ...out, json: false, controller: new AbortController(),
-        refusedAnswers: { newTurn: () => undefined, observe: (event) => { seen.push(event.data); return isShown; } },
+        refusedAnswers: { newTurn: () => undefined, onScreen: () => undefined, observe: (event) => { seen.push(event.data); return isShown; } },
         run: async (hooks) => {
           const event = (kind: string, data: object) => hooks.onTraceEvent({ kind, runId: "r", traceId: "t", data } as never);
           event("model.adversarial_verify.refuted", { turn: 0, exhausted: false, refutation: "no" });
@@ -225,6 +225,27 @@ describe("held-stream turn activity", () => {
       out.activity.stop();
       expect(seen).toEqual([{ turn: 0, exhausted: false, refutation: "no" }]);
       expect(out.text().includes("Checking the answer once more.")).toBe(!isShown);
+    }
+  });
+
+  it("does not write a last answer that is the refused one above it, and writes any other one", async () => {
+    for (const [end, printed] of [["ne.", ""], ["ne!", "Done!"]] as const) {
+      const refusedAnswers = createRefusedAnswers(() => undefined);
+      const out = capture(180);
+      const turn = await turnRuntime.runChatCommandTurnRuntime({
+        ...options, ...out, json: false, controller: new AbortController(), refusedAnswers,
+        run: async (hooks) => {
+          refusedAnswers.refused({ answer: "Done.", flaw: "no" });
+          hooks.onTraceEvent({ kind: "model.adversarial_verify.refuted", runId: "r", traceId: "t", data: { turn: 0, exhausted: false, refutation: "no" } } as never);
+          hooks.onModelStreamEvent({ kind: "model.stream.started" });
+          for (const content of ["Do", end]) hooks.onModelStreamEvent({ kind: "model.stream.delta", content });
+          hooks.onModelStreamEvent({ kind: "model.stream.completed" });
+          return result;
+        },
+      });
+      out.activity.stop();
+      expect(turn.streamed).toBe(printed);
+      expect(out.text().includes("Do")).toBe(printed !== "");
     }
   });
 

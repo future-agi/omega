@@ -1,4 +1,5 @@
 import type { ModelProvider } from "@omega/core";
+import { claudeOutputLimit, setChatOutputOption } from "../connect/claude-output-limit.js";
 import { resolvePositiveIntLaunchOption } from "./atif-trajectory.js";
 
 /**
@@ -26,5 +27,43 @@ export function createLeftOutOutputLimitNote(
       return undefined;
     said = true;
     return `${setting} is not used: the model service of this chat takes no output limit.`;
+  };
+}
+
+/** The service and the model a chat is on. */
+interface InUse {
+  readonly provider: ModelProvider | undefined;
+  readonly vendor: string | undefined;
+  readonly model: string;
+}
+
+/**
+ * The output limit a person set (`--max-output-tokens`, OMEGA_MAX_OUTPUT_TOKENS, for Claude also `maxOutputTokens` in
+ * models.json) in one chat. `tokens`: what the chat's own turns carry with Claude. `note`: the line about a limit that is
+ * not used as it was set, once for each model.
+ */
+export function createChatOutputLimit(
+  args: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+): {
+  readonly tokens: (inUse: InUse) => number | undefined;
+  readonly note: (inUse: InUse) => string | undefined;
+} {
+  setChatOutputOption(resolvePositiveIntLaunchOption(args, "--max-output-tokens", {}, []));
+  const leftOut = createLeftOutOutputLimitNote(args, env);
+  const said = new Set<string>();
+  const modelOf = ({ provider, model }: InUse): string =>
+    provider?.route?.modelId ?? provider?.requestModel ?? model;
+  const claude = (inUse: InUse) =>
+    inUse.vendor === "anthropic" ? claudeOutputLimit(modelOf(inUse), env) : undefined;
+  return {
+    tokens: (inUse) => claude(inUse)?.tokens,
+    note: (inUse) => {
+      const limit = claude(inUse);
+      const model = modelOf(inUse);
+      if (limit?.lowered !== true || said.has(model)) return leftOut(inUse.provider);
+      said.add(model);
+      return `${model} writes at most ${limit.tokens.toLocaleString("en-US")} tokens in one answer; Omega uses that.`;
+    },
   };
 }

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import type { ChildProcess } from "node:child_process";
-import type { ModelRequest, ModelStreamEvent } from "@omega/core";
+import type { Message, ModelRequest, ModelStreamEvent } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { canonicalizeModelAlias } from "../connect/model-aliases.js";
 import { routeBilling } from "../providers/resolve-selection.js";
@@ -22,6 +22,7 @@ import {
 } from "./claude-code-backend.js";
 import { CLAUDE_CODE_NO_TOOLS_NOTE, ToolMarkupFilter, stripToolMarkup } from "./claude-code-tool-markup.js";
 import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
+import { settledResultsRow } from "./settled-lane-results.js";
 
 function makeRequest(
   messages: ModelRequest["messages"],
@@ -267,6 +268,29 @@ describe("parseClaudeCodeStreamLine & buildClaudeCodeTurnPrompt", () => {
     );
     expect(turn2.prompt).toBe("Follow up");
     expect(turn2.nonSystemCount).toBe(3);
+  });
+
+  it("goes on with its session before, in and after a turn that carries the results of background tasks", () => {
+    const user = (content: string): Message => ({ role: "user", content });
+    const assistant = (content: string): Message => ({ role: "assistant", content });
+    const built = (messages: readonly Message[], from?: number) =>
+      buildClaudeCodeTurnPrompt(messages, from !== undefined, from);
+    const first = [user("Hi there"), assistant("Hello!")];
+    const known = built(first).nonSystemHashes;
+    const row = settledResultsRow("Seven files.");
+    const asked = [...first, row, user("Which is the biggest?")];
+    const inTurn = built(asked).nonSystemHashes;
+    expect(inTurn.slice(0, known.length)).toEqual(known);
+    expect(built(asked, known.length).prompt).toContain("Seven files.");
+    expect(built(asked, known.length).prompt).toContain("Which is the biggest?");
+    expect(built(asked, known.length).prompt).not.toContain("Hello!");
+    // The same turn goes on behind an answer of its own.
+    const more = [...asked, assistant("I look."), user("Go on.")];
+    expect(built(more, inTurn.length + 1).prompt).toBe("Go on.");
+    // The next turn no longer has the row.
+    const next = [...first, user("Which is the biggest?"), assistant("a.txt"), user("Thanks")];
+    expect(built(next).nonSystemHashes.slice(0, inTurn.length)).toEqual(inTurn);
+    expect(built(next, inTurn.length + 1).prompt).toBe("Thanks");
   });
 });
 

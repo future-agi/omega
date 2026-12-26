@@ -62,7 +62,7 @@ Your runtime answers the bridge's two calls:
 
 The manifest is a JSON file for the CLI, or an object for `createOmegaRuntimeAdapterManifest`. [Cookbook 70](../../../../examples/cookbook/70-external-runtime-adapter/README.md)'s:
 
-<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L86-L98 -->
+<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L90-L102 -->
 ```js
 export function summarizerManifest(baseUrl) {
   return {
@@ -193,7 +193,7 @@ Dispatch and poll answer handling (`packages/core/src/runtime-adapters.ts:1050-1
 
 The CLI keeps the manifest, readiness receipts, lifecycle decisions and every call in one store. [Cookbook 70](../../../../examples/cookbook/70-external-runtime-adapter/README.md) runs the whole flow against a runtime of its own:
 
-<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L122-L141 -->
+<!-- include: examples/cookbook/70-external-runtime-adapter/index.mjs#L126-L145 -->
 ```js
 export async function runOperatorFlow({ dir, token = "demo-token-not-a-secret" }) {
   const runtime = await startSummarizerRuntime({ token });

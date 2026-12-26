@@ -78,8 +78,9 @@ The agent makes two model calls, one per platform message, and refuses a third. 
 
 <details><summary>Imports</summary>
 
-<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L18-L40 -->
+<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L18-L41 -->
 ```js
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { runAgent } from "@future-agi/omega-core";
 import {
@@ -107,7 +108,7 @@ import { liveOrScripted } from "@future-agi/omega-core/testing";
 
 </details>
 
-<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L61-L79 -->
+<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L62-L80 -->
 ```js
 export function createOnCallBrain({ model = createModel() } = {}) {
   const turns = [];
@@ -134,7 +135,7 @@ Each message is one `runAgent` call. The instructions name the platform, so the 
 
 ### 2. One registry, two platforms
 
-<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L81-L108 -->
+<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L82-L109 -->
 ```js
 // 2. One registry, two platforms. Each registration is data: the secret, how to verify a request, how
 //    to decode it, and the adapter that sends the answer. Slack adds `intercept` for its signed
@@ -188,8 +189,11 @@ Slack: the signature and its 300-second window (`packages/gateway/src/adapters/s
 
 ### 3. The server: GET is a handshake, POST is a delivery
 
-<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L110-L128 -->
+<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L111-L132 -->
 ```js
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
+
 // 3. The HTTP server: GET is a registration handshake (answered as plain text when it passes), POST is
 //    a delivery. The registry gets the RAW body, because both platforms sign the exact bytes.
 export function createWebhookServer(registry) {
@@ -221,7 +225,7 @@ export function createWebhookServer(registry) {
 
 ### 4. The outbound side, faked
 
-<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L139-L152 -->
+<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L143-L156 -->
 ```js
 // 4. Fake platform APIs: a `fetch` that answers chat.postMessage and the Graph API /messages send the
 //    way the real ones do, records every call, and refuses anything else, so nothing leaves the machine.
@@ -251,7 +255,7 @@ Slack's adapter can also edit a message (`chat.update`). If your brain reports p
 
 ### 5. Signing like the platforms do
 
-<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L154-L163 -->
+<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L158-L167 -->
 ```js
 // 5. Clients that sign the way Slack and Meta do.
 export async function postSlack(base, payload, { secret = DEMO.slack.signingSecret, timestamp = Math.floor(Date.now() / 1000) } = {}) {

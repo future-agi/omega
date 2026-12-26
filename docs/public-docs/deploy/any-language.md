@@ -140,7 +140,7 @@ Closing the transport is a cancellation signal to the process, not a way to inte
 
 - Loopback HTTP, bearer token, redirects, run stream, cancel and forget requests: `packages/studio-adapter-bridge/src/client.ts:104-577`.
 - Startup timeout and readiness/description sequence: `packages/studio-adapter-bridge/src/kind.ts:18-20`; `packages/studio-adapter-bridge/src/kind.ts:111-182`.
-- Python task cancellation and request handler: `sdks/python/omega_bridge/bootstrap.py:176-181`; `sdks/python/omega_bridge/bootstrap.py:456-498`.
+- Python task cancellation and request handler: `sdks/python/omega_bridge/bootstrap.py:176-181`; `sdks/python/omega_bridge/bootstrap.py:462-504`.
 
 </details>
 
@@ -186,7 +186,7 @@ The request mapping and stream behavior are separate from any application's data
 <summary>Source</summary>
 
 - Run-request fields: `packages/studio-adapter-bridge/src/protocol.ts:560-624`.
-- Request construction and message-text suppression: `packages/studio-adapter-bridge/src/events.ts:355-591`.
+- Request construction and message-text suppression: `packages/studio-adapter-bridge/src/events.ts:361-597`.
 
 </details>
 
@@ -212,8 +212,8 @@ The bridge entry is a one-step execution envelope, not a reconstruction of a fra
 <summary>Source</summary>
 
 - SSE event parsing and frame validation: `packages/studio-adapter-bridge/src/client.ts:603-642`; `packages/studio-adapter-bridge/src/protocol.ts:1329-1456`.
-- Frame outcomes, cancelled-frame handling and checkpoints: `packages/studio-adapter-bridge/src/events.ts:559-666`.
-- Preset, context and breakpoint checks: `packages/studio-adapter-bridge/src/events.ts:195-268`.
+- Frame outcomes, cancelled-frame handling and checkpoints: `packages/studio-adapter-bridge/src/events.ts:565-672`.
+- Preset, context and breakpoint checks: `packages/studio-adapter-bridge/src/events.ts:201-274`.
 
 </details>
 
@@ -240,7 +240,7 @@ Do not infer rollback, fork, replay-safe side effects or recovery of arbitrary a
 
 - Data roots and replay limit: `packages/studio-adapter-bridge/src/thread-state.ts:15-39`.
 - State revisions, deletion visibility, permanent fence and cleanup markers: `packages/studio-adapter-bridge/src/thread-state.ts:98-175`.
-- Successful-final writes: `packages/studio-adapter-bridge/src/events.ts:671-686`.
+- Successful-final writes: `packages/studio-adapter-bridge/src/events.ts:677-692`.
 - Startup cleanup and local-volume reuse: `packages/studio-adapter-bridge/src/kind.ts:172-180`; `packages/agent-server/src/deploy/local-docker.ts:1782-1788`.
 
 </details>
@@ -277,9 +277,9 @@ Earlier recorded served acceptance for this runtime established a ready `agent` 
 
 - Launcher environment, interpreter and child lifecycle; bundled Python runtime: `packages/studio-adapter-bridge/src/runtimes.ts:9-29`; `packages/studio-adapter-bridge/package.json:22-31`.
 - Environment cleanup, explicit entry and import failure: `sdks/python/omega_bridge/bootstrap.py:117-148`.
-- Request validation, awaitable results and terminal frames: `sdks/python/omega_bridge/bootstrap.py:218-263`; `sdks/python/omega_bridge/bootstrap.py:435-540`.
-- Transport readiness and authentication: `sdks/python/omega_bridge/bootstrap.py:547-606`.
-- Direct forget responses and scoped removal: `sdks/python/omega_bridge/bootstrap.py:1562-1598`; `sdks/python/omega_bridge/registry.py:1521-1544`.
+- Request validation, awaitable results and terminal frames: `sdks/python/omega_bridge/bootstrap.py:218-263`; `sdks/python/omega_bridge/bootstrap.py:441-546`.
+- Transport readiness and authentication: `sdks/python/omega_bridge/bootstrap.py:553-612`.
+- Direct forget responses and scoped removal: `sdks/python/omega_bridge/bootstrap.py:1568-1604`; `sdks/python/omega_bridge/registry.py:1521-1544`.
 - Earlier served-acceptance assertions and their explicit exclusions: `packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:23-24`; `packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:42-69`.
 - The bridge deletion fence and startup cleanup are bound in the preceding state section. Acceptance source defines assertions; it is not itself an execution result.
 

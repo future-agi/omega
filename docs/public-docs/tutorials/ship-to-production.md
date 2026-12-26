@@ -467,8 +467,9 @@ The variables the exporter reads, and `undefined` with no endpoint: `packages/co
 
 The desk goes behind an HTTP server: `POST /chat` for customers, `GET /health` for your platform and for the release gate. The server wires in the budget and the exporter from the steps before.
 
-<!-- include: examples/docs/tutorials/ship-to-production/server.ts#L3-L64 -->
+<!-- include: examples/docs/tutorials/ship-to-production/server.ts#L3-L68 -->
 ```ts
+import { EventEmitter } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 import { OmegaSpendBudgetExceededError } from "@omega/core";
@@ -489,6 +490,9 @@ async function readMessage(req: IncomingMessage) {
     return undefined;
   }
 }
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export function createDeskServer(env = process.env) {
   const exporter = createTraceExporter(env);

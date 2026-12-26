@@ -70,6 +70,21 @@ describe("operational recall own-field admission", () => {
     });
   });
 
+  it.each([
+    "Sandbox anti-leak policy forbids read of protected path: .env",
+    "Sandbox path escapes root: ../other.txt",
+    "view_image: Sandbox anti-leak policy forbids read of protected path: .env",
+  ])("leaves out a lesson of an earlier version about a refusal: %s", async (error) => {
+    const f = await fixture();
+    const lesson = failureMemoryFromToolResult({ id: "earlier", name: "file_read", ok: false, content: null, error })!;
+    expect(lesson.content).toMatch(/^AVOID: command `file_read` FAILED with error `(?:view_image: )?Sandbox .+ try an alternative\.$/u);
+    const { record } = await recordOperationalLesson(f.memory, {
+      content: lesson.content, importance: lesson.importance, tags: [...lesson.tags],
+      agentId: AGENT, workspaceId: WORKSPACE, metadata: { ...lesson.metadata },
+    });
+    await expectExcluded(f, record);
+  });
+
   it.each(["protocol", "polarity", "ok"] as const)("rejects inherited failure metadata.%s", async (key) => {
     const f = await fixture();
     await expectExcluded(f, { ...f.positive, metadata: onPrototype(f.metadata, key) });

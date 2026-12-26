@@ -161,7 +161,7 @@ The graph is JSON rather than `defineWorkflow` because it has two output nodes a
 
 <details><summary>Source</summary>
 
-`executeApprovalNode` is at `packages/core/src/workflow.ts:3987-4050`, and the run's output is chosen by `finalWorkflowOutput` at `packages/core/src/workflow.ts:3771-3780`. `defineWorkflow` picks the first output node at `packages/core/src/framework.ts:3904` and `packages/core/src/framework.ts:5792-5794`.
+`executeApprovalNode` is at `packages/core/src/workflow.ts:3988-4051`, and the run's output is chosen by `finalWorkflowOutput` at `packages/core/src/workflow.ts:3772-3781`. `defineWorkflow` picks the first output node at `packages/core/src/framework.ts:3904` and `packages/core/src/framework.ts:5792-5794`.
 
 </details>
 
@@ -291,7 +291,7 @@ The side effect lives in your service, not in the graph. The CLI runs the rest o
 
 <details><summary>Source</summary>
 
-An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:4000-4021`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7763-7841`.
+An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:4001-4022`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7763-7841`.
 
 </details>
 

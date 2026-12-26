@@ -22,7 +22,6 @@ function project(files: Record<string, unknown>): string {
   return folder;
 }
 const CORE = "node_modules/@omega/core/package.json";
-const ALIAS = { "@omega/core": "npm:@future-agi/omega-core@^1" };
 
 describe("the published names", () => {
   it("are the ones of the release configuration", () => {
@@ -62,7 +61,9 @@ describe("the packages a project has", () => {
 
   it.each([
     ["Omega's address", "@future-agi/omega-core/-/omega-core-1.0.0.tgz", []],
+    ["Omega's address", "@future-agi%2fomega-core/-/omega-core-1.0.0.tgz", []],
     ["another address", "@omega/core/-/core-0.0.1.tgz", ["@omega/core"]],
+    ["another address", "@omega%2Fcore/-/core-0.0.1.tgz", ["@omega/core"]],
   ])("npm wrote down %s, whatever the package calls itself", (_, file, foreign) => {
     const resolved = `https://registry.npmjs.org/${file}`;
     const root = project({
@@ -94,33 +95,20 @@ describe("the packages a project has", () => {
 });
 
 describe("the lines that start an entry", () => {
-  it("name both names when package.json does not", () => {
+  it("always say both names of each package", () => {
     const install =
       'npm install "@omega/core@npm:@future-agi/omega-core@^1" "@omega/gateway@npm:@future-agi/omega-gateway@^1"';
-    expect(startLines(project({}), ["@omega/core", "@omega/gateway"], "main.mjs")).toEqual([
+    expect(startLines(["@omega/core", "@omega/gateway"], "main.mjs")).toEqual([
       install,
       "node main.mjs",
     ]);
-    expect(
-      startLines(
-        project({ "package.json": { dependencies: { "@omega/core": "^1" } } }),
-        ["@omega/core"],
-        "main.mjs",
-      )?.[0],
-    ).toContain("npm:@future-agi/omega-core");
-  });
-
-  it("need no name when package.json has the published one, and no install without an import", () => {
-    expect(
-      startLines(project({ "package.json": { dependencies: ALIAS } }), ["@omega/core"], "main.ts"),
-    ).toEqual(["npm install", "node main.ts"]);
-    expect(startLines(project({}), [], "main.ts")).toEqual(["node main.ts"]);
+    expect(startLines([], "main.ts")).toEqual(["node main.ts"]);
   });
 
   it("are not given for a package that npm does not have, or without a file", () => {
-    expect(startLines(project({}), ["@omega/cli"], "main.mjs")).toBeUndefined();
+    expect(startLines(["@omega/cli"], "main.mjs")).toBeUndefined();
     for (const file of [null, "main $(id).mjs", "a;b.mjs", "-e.mjs"])
-      expect(startLines(project({}), ["@omega/core"], file)).toBeUndefined();
+      expect(startLines(["@omega/core"], file)).toBeUndefined();
   });
 });
 

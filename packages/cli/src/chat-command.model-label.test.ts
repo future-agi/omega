@@ -432,7 +432,9 @@ else {
 
     const plain = await ask("llama-3.3-70b-versatile");
     expect(plain.errors).not.toContain("reasoning effort");
-    expect(stable(asked.text)).toBe(stable(plain.text));
+    // The command that goes on with the chat repeats the level, for a model that takes one.
+    expect(asked.text).toContain(" --effort high");
+    expect(stable(asked.text.replaceAll(" --effort high", ""))).toBe(stable(plain.text));
 
     efforts.length = 0;
     expect((await ask("some-new-model", "--effort", "high")).errors).not.toContain("is left out");

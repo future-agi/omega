@@ -89,15 +89,14 @@ test("on an empty queue a worker exits 0, or 1 with --fail-on-idle", async () =>
   assert.equal(strict.json.exit.reason, "No run was available to drain (--fail-on-idle).");
 });
 
-test("a run whose model the worker does not serve fails, and the worker exits 2", async () => {
+test("a run whose model the worker does not serve stays queued, and the worker exits 2", async () => {
   const dir = createProject();
   const queued = await omega(dir, ["run", "--spec", "refund.agent.json", "--input", "Refund order 90.", "--durable", "--queued", "--run-store", RUN_STORE, "--json"]);
   const drained = await omega(dir, ["worker", "--run-store", RUN_STORE, "--json"]);
   assert.equal(drained.status, 2);
-  assert.deepEqual(drained.json.exit.failedRunIds, [queued.json.run.id]);
+  assert.deepEqual(drained.json.exit.waitingRunIds, [queued.json.run.id]);
   const [run] = await readRuns(dir);
-  assert.equal(run.status, "failed");
-  assert.match(run.error, /No provider is registered for model 'support-model'/);
+  assert.equal(run.status, "queued");
 });
 
 test("pause on a run a worker is running records a request, waitForInput refuses it, and the run still finishes", async () => {

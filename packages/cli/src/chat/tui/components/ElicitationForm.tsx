@@ -13,7 +13,7 @@ import {
   type ElicitationValidationError
 } from "../../elicitation.js";
 import { consentShortcutsArmed } from "../consent-gesture.js";
-import { usePromptClock } from "./use-shown-ms.js";
+import { usePromptClock } from "./use-shown-ms.js"; import { nextPressCounts, wasPressedAgain } from "../terminal-input-guard.js";
 
 /**
  * W3-02 — the native Ink form an MCP server's `elicitation/create` request renders as. Reuses the
@@ -227,7 +227,8 @@ export function ElicitationForm({ theme, request, onSubmit, onDecline, onCancel,
         return answer(onDecline);
       case "submit": {
         const validation = validateElicitationValues(fields, readValues() as ElicitationRawValues);
-        if (validation.ok && !editedRef.current && !consentShortcutsArmed({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld() })) {
+        if (validation.ok && !editedRef.current && !consentShortcutsArmed({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld(), again: wasPressedAgain() })) {
+          nextPressCounts();
           setUnread(true);
           return "drop";
         }

@@ -10,6 +10,7 @@ import type {
   ToolDefinition,
   ToolResult,
   RuntimeToolCallBudget,
+  RuntimeToolResultHandlerOutput,
   SocietyExecutorAskContext,
 } from "@omega/core";
 import { createSocietyExecutorAskTools, runWithScopedTools, societyCannotAskNote, societyExecutorAskNote } from "@omega/core";
@@ -34,7 +35,7 @@ export interface ToolCapableMemberRuntime {
         calls: readonly ToolCall[],
         context: MemberToolPlanContext,
       ) => Promise<void> | void;
-      readonly onToolResult?: (result: ToolResult, context?: MemberToolResultContext) => Promise<readonly Message[] | void> | readonly Message[] | void;
+      readonly onToolResult?: (result: ToolResult, context?: MemberToolResultContext) => Promise<RuntimeToolResultHandlerOutput> | RuntimeToolResultHandlerOutput;
       readonly toolCallBudget?: RuntimeToolCallBudget;
       readonly strictToolAllowlist?: boolean;
       readonly suppressEmbodimentEpisodeWrites?: boolean;
@@ -369,7 +370,7 @@ export function createToolCapableElasticMemberRunner(
       statefulToolOwner,
     });
     const laneToolCallBudget = options.toolCallBudgetForLane?.(input) ?? options.toolCallBudget;
-    const identities = createMemberToolIdentityTracker();
+    const identities = createMemberToolIdentityTracker(), noProgress = createNoProgressWatch(HELPER_STEPS_WITHOUT_NEWS);
     const toolResults: ToolResult[] = [];
     const runInput: RunInput = {
       input: memberRuntimePrompt(input),
@@ -417,6 +418,8 @@ export function createToolCapableElasticMemberRunner(
         toolResults.push(result);
         const identity = identities.result(result, context);
         await options.onToolResult?.({ unitId: input.unit.id, subtask: input.unit.subtask, result, ...(identity !== undefined ? { identity } : {}) });
+        // Scripts have no budget here: their helpers run as before.
+        return laneToolCallBudget === undefined ? undefined : noProgressStop(noProgress, context?.call, result, undefined, context?.runId);
       },
     });
     return {
@@ -436,7 +439,7 @@ export function createToolCapableSocietyMemberRunner(
   });
 
   return async (input) => {
-    const identities = createMemberToolIdentityTracker();
+    const identities = createMemberToolIdentityTracker(), noProgress = createNoProgressWatch(HELPER_STEPS_WITHOUT_NEWS);
     const plannedAt = new WeakMap<ToolCall, number>();
     // ask_member: the society's ask, mounted on the runtime's registry for this member's run only. A member that
     // cannot ask is told why in one line, so no ask tool is ever offered that does nothing.
@@ -513,7 +516,8 @@ export function createToolCapableSocietyMemberRunner(
           ...(identity !== undefined ? { identity } : {}),
         });
         // A steer queued for this member reaches its next model call, after this turn's tool results.
-        return input.context.takeSteers?.((context?.turn ?? 0) + 2).map((content): Message => ({ role: "user", content }));
+        const steers = input.context.takeSteers?.((context?.turn ?? 0) + 2).map((content): Message => ({ role: "user", content })), stop = options.toolCallBudget === undefined ? undefined : noProgressStop(noProgress, context?.call, result, undefined, context?.runId);
+        return stop === undefined ? steers : { ...stop, messages: [...(steers ?? []), ...stop.messages] };
       },
     }));
     return contentToText(run.content);
@@ -646,3 +650,6 @@ export interface SocietyMemberCopyTools {
   /** The folder the run's copies are made under (`--copies-dir`). Default `.omega/society-copies` in the workspace. */
   readonly copiesDirectory?: string;
 }
+
+// Imported last so the lines above keep their numbers.
+import { createNoProgressWatch, HELPER_STEPS_WITHOUT_NEWS, noProgressStop } from "../chat/no-progress.js";

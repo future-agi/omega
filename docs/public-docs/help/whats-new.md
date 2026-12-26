@@ -15,8 +15,8 @@ Source:
 
 - `packages/agent-server/src/serve/front-server.ts:280-282`
 - `packages/agent-server/src/serve/mounts/a2a-card.ts:285-319`
-- `packages/agent-server/src/serve/mounts/a2a.ts:905-906`
-- `packages/agent-server/src/serve/mounts/a2a.ts:988-998`
+- `packages/agent-server/src/serve/mounts/a2a.ts:912-913`
+- `packages/agent-server/src/serve/mounts/a2a.ts:995-1005`
 - `packages/agent-server/src/serve/mounts/a2a-rest.ts:93-93`
 - `packages/agent-server/src/serve/origin-policy.ts:24-25`
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:603-620`
-- `packages/core/src/sandbox.ts:770-780`
+- `packages/core/src/sandbox.ts:604-621`
+- `packages/core/src/sandbox.ts:771-781`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:7115-7189`
+- `packages/core/src/sandbox.ts:7116-7190`
 
 </details>
 

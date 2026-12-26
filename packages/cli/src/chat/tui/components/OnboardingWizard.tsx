@@ -8,10 +8,10 @@ import type { TuiModelOption, WithTheme } from "../types.js";
 import { ModelPickerRow } from "./ModelPicker.js";
 import { gettingStartedChecklist } from "../../getting-started-checklist.js";
 import { recommendedModelVendor } from "../../onboarding-model-picker.js";
-import { CONSENT_SHORTCUT_ARM_MS } from "../consent-gesture.js";
+import { CONSENT_SHORTCUT_ARM_MS, consentShortcutsArmed } from "../consent-gesture.js"; import { notYet } from "./approval-keys.js";
 import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
 import { splitPickerChunk } from "../picker-input.js";
-import { terminalQuietBefore } from "../terminal-input-guard.js";
+import { mayStillBeHeld, terminalQuietBefore, wasPressedAgain } from "../terminal-input-guard.js";
 import { TYPING_PAUSE_MS } from "../typing-pause.js";
 
 /** The guided-path onboarding steps, in order. */
@@ -479,6 +479,8 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
   const pastingRef = useRef(false);
   const appearedAtRef = useShownAt();
   const navigatedRef = useRef(false);
+  /** What to say of a key that came too early to choose something here. */
+  const [tooEarly, setTooEarly] = useState<string | undefined>(undefined);
   const setState = (next: WizardState): void => {
     stateRef.current = next;
     setRenderedState(next);
@@ -523,6 +525,8 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
       return;
     }
     const current = stateRef.current;
+    setTooEarly(undefined);
+    const wasTooEarly = (): void => setTooEarly(notYet(key.return ? "Enter" : "the arrow", mayStillBeHeld() ? CONSENT_SHORTCUT_ARM_MS : 0));
     // Ink reports terminal Backspace as `backspace` (and Delete as `delete`). These keys edit the
     // draft the wizard has been keeping for the composer; they are never wizard actions. Preserve
     // the typing barrier so erasing cannot turn a sentence into an accidental setup decision.
@@ -538,22 +542,22 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
       : options.some((o) => o.configured && o.vendor !== "echo");
     const pastedText = sanitizeStrayPromptText(ch);
     // A key read this soon was pressed before the guide was on screen: Enter and → decide nothing, the rest is text.
-    const early = openedItself && Date.now() - appearedAtRef.current < CONSENT_SHORTCUT_ARM_MS;
-    if (early && (key.return || key.rightArrow) && current.typed !== true) return;
+    const early = openedItself && !consentShortcutsArmed({ shownMs: Date.now() - appearedAtRef.current, keyHeld: mayStillBeHeld(), again: wasPressedAgain() });
+    if (early && (key.return || key.rightArrow) && current.typed !== true) return wasTooEarly();
     // The Enter of a sentence that began on the screen before this one decides nothing either.
-    if (openedItself && key.return && current.typed !== true && !navigatedRef.current && terminalQuietBefore() < TYPING_PAUSE_MS) return;
+    if (openedItself && key.return && current.typed !== true && !navigatedRef.current && terminalQuietBefore() < TYPING_PAUSE_MS) return wasTooEarly();
     if (!early && (key.upArrow || key.downArrow || key.leftArrow || key.rightArrow)) navigatedRef.current = true;
     const result = pastePayload
       ? pastedText !== undefined ? heard(current, (current.digit ?? "") + pastedText) : { state: { ...current, refusedEnter: false, pending: undefined } }
       : wizardAction(ch, key, early && pastedText !== undefined ? { ...current, typed: true } : current, options.length, connectors.length, providerConfigured, loginRowsRef.current);
     // A found sign-in is used only by an Enter pressed after its row was on screen long enough to be read.
-    if (result.effect?.kind === "startWithLogin" && Date.now() - (loginRowsShownAtRef.current.get(result.effect.login) ?? Number.POSITIVE_INFINITY) < CONSENT_SHORTCUT_ARM_MS) return;
+    if (result.effect?.kind === "startWithLogin" && Date.now() - (loginRowsShownAtRef.current.get(result.effect.login) ?? Number.POSITIVE_INFINITY) < CONSENT_SHORTCUT_ARM_MS) return wasTooEarly();
     if (result.effect?.kind === "startWithLogin" && messageWaits?.() === true) {
       setState({ ...result.state, messageWaits: true });
       return;
     }
     // The first row became another one just now, so this Enter was meant for the row before it.
-    if ((result.effect?.kind === "quickStart" || (currentMode === "choose" && result.effect?.kind === "login")) && Date.now() - firstRowRef.current.at < CONSENT_SHORTCUT_ARM_MS) return;
+    if ((result.effect?.kind === "quickStart" || (currentMode === "choose" && result.effect?.kind === "login")) && Date.now() - firstRowRef.current.at < CONSENT_SHORTCUT_ARM_MS) return wasTooEarly();
     const typedEnter = key.return && current.typed === true && current.pending === undefined;
     const command = typedEnter && current.strayLine?.trimStart().startsWith("/") === true && onCommand !== undefined;
     const next = result.effect?.kind === "stray"
@@ -623,7 +627,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     return <RemoteManagedOnboardingNotice theme={theme} origin={remoteOrigin} />;
   }
 
-  const barrier = wizardBarrierLine(state);
+  const barrier = tooEarly ?? wizardBarrierLine(state);
   if (mode === "choose") {
     return (
       <ChooseModeScreen

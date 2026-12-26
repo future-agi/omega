@@ -12,6 +12,7 @@ import {
   changeWords,
   elapsed,
   isLongText,
+  isPast,
   pieces,
   rowWidth,
   stepsKeyWords,
@@ -20,20 +21,22 @@ import {
   type ModelActivity,
   type Run,
   type RunState,
+  type RunningStep,
   type Sentence,
+  type WrittenCall,
 } from "./run-state.js";
 import {
-  STEP_WORDS,
   cells,
   clockTime,
   count,
+  endedWord,
   fit,
   fitSentences,
   longTime,
   oneLine,
   plainSentences,
   plural,
-  shortNames,
+  runsAgents,
   spread,
   stepTime,
 } from "./step-words.js";
@@ -51,14 +54,13 @@ const SENTENCE_MS = 5_000;
 const SECOND_ROW_MS = 1_000;
 /** What the agent said is preferred to its thoughts for this long. */
 const FRESH_MS = 30_000;
-/** After this time and more steps than that an old sentence no longer says what is being done. */
-const SENTENCE_HOLDS_MS = 60_000;
-const STEPS_OF_A_SENTENCE = 20;
 /** From then on a sentence says how old it is, and the last row that the window has to stay open. */
 const LONG_WHILE_MS = 10 * 60_000;
 const LABEL_CELLS = 10;
 /** A command that failed this often without a success in between. */
 const STUCK_AFTER = 3;
+/** Up to here the running rows say nothing of tokens or money. */
+const STEPS_OF_A_SHORT_RUN = 32;
 
 export interface RunBlock {
   readonly rows: () => readonly BlockRow[];
@@ -146,14 +148,17 @@ export function createRunBlock(
     if (run.steps > 0 || s.facts.team !== undefined)
       return [sentenceRow(run), workRow(run), soFarRow(run), needsRow(run)];
     // Before the first step one row. A remark in front of a step that waits for its turn is not taken off the screen.
-    return [
-      run.said === undefined
-        ? firstRow(
-            `${capital(modelWords(run) ?? "thinking")} · Esc stops`,
-            time(elapsed(run, now())),
-          )
-        : sentenceRow(run),
-    ];
+    const call = callBeingWritten();
+    if (run.said !== undefined)
+      return [sentenceRow(run), ...(call === undefined ? [] : [writingRow(call)])];
+    const end = " · Esc stops";
+    const right = time(elapsed(run, now()));
+    const words =
+      silentWords() ??
+      (call === undefined
+        ? modelWords(run)
+        : `writing ${callWords(call, width() - 2 - cells(`writing ${end}  ${right}`))}`);
+    return [firstRow(`${capital(words ?? "thinking")}${end}`, right)];
   };
 
   /** The card with the question stands below. In a low window it needs the rows itself, and says itself that it waits. */
@@ -235,7 +240,7 @@ export function createRunBlock(
     const newest =
       live !== ""
         ? { text: live, live: true as const, ...at }
-        : known === undefined || isPast(run, known)
+        : known === undefined || isPast(run, known, now())
           ? { text: taskWords(run), ...at }
           : known;
     const grows = headline !== undefined && newest.text.startsWith(headline.text);
@@ -251,9 +256,6 @@ export function createRunBlock(
       right,
     );
   };
-  /** Said long ago, and much was done since: then the message itself says better what it is about. */
-  const isPast = (run: Run, sentence: Sentence): boolean =>
-    now() - sentence.at >= SENTENCE_HOLDS_MS && run.steps - sentence.steps > STEPS_OF_A_SENTENCE;
   const thoughtOfNow = (run: Run): Sentence | undefined => {
     const activity = model();
     const text = activity?.tone === "working" ? oneLine(activity.summary ?? "") : "";
@@ -262,9 +264,29 @@ export function createRunBlock(
   const taskWords = (run: Run): string =>
     run.text === "" ? "Working" : `Working on "${fit(oneLine(run.text), 200)}"`;
 
+  /** The agents work, or the call that waits for them runs: the second row is theirs. After that Omega works alone. */
+  const agentsWork = (): boolean =>
+    s.facts.team !== undefined &&
+    (s.facts.team.working > 0 ||
+      s.facts.team.again !== undefined ||
+      [...s.running.values()].some((step) => step.own || runsAgents(step.row.tool ?? "")));
+
+  /** The call that is written, once that takes longer than a moment. */
+  const callBeingWritten = (): WrittenCall | undefined =>
+    s.call !== undefined && now() - s.call.since >= SECOND_ROW_MS ? s.call : undefined;
+  /** `index.html, 12,000 characters`: a long path gives way, the number does not. */
+  const callWords = ({ what, chars }: WrittenCall, room: number): string => {
+    const much = chars === 0 ? "" : `, ${plural(chars, "character")}`;
+    return fit(what, Math.max(8, room - cells(much))) + much;
+  };
+  const writingRow = (call: WrittenCall): BlockRow => {
+    const right = silentWords() ?? shortTime(now() - call.since);
+    return row("writing", callWords(call, labelledRoom() - cells(right) - 2), right);
+  };
+
   /** Row 2: what runs now, or what ran last and how it ended; for a team its numbers. */
   const workRow = (run: Run): BlockRow => {
-    if (s.facts.team !== undefined) {
+    if (s.facts.team !== undefined && agentsWork()) {
       const { working, done, failed, again: refused } = s.facts.team;
       const seconds = Math.max(1, Math.ceil(((refused?.at ?? 0) - now()) / 1000));
       const again =
@@ -286,18 +308,21 @@ export function createRunBlock(
     }
     const live = [...s.running.values()].find((step) => !step.own);
     const last = run.lastWork ?? run.lastStep;
+    const call = callBeingWritten();
     const next =
       live !== undefined
         ? {
             key: `now ${live.row.seq}`,
-            draw: () => row(live.row.word, live.row.what, shortTime(now() - live.row.at)),
+            draw: () => row(...runningWords(run, live), shortTime(now() - live.row.at)),
           }
-        : last !== undefined
-          ? {
-              key: `done ${run.steps}`,
-              draw: () => row(...doneWords(run, last), modelWords(run) ?? thinkingWords(run)),
-            }
-          : { key: "none", draw: () => lastRow([modelWords(run) ?? thinkingWords(run)]) };
+        : call !== undefined
+          ? { key: `call ${call.id}`, draw: () => writingRow(call) }
+          : last !== undefined
+            ? {
+                key: `done ${run.steps}`,
+                draw: () => row(...doneWords(run, last), modelWords(run) ?? thinkingWords(run)),
+              }
+            : { key: "none", draw: () => lastRow([modelWords(run) ?? thinkingWords(run)]) };
     if (
       secondRow === undefined ||
       secondRow.key === next.key ||
@@ -307,6 +332,11 @@ export function createRunBlock(
     }
     return secondRow.draw();
   };
+  /** `running`, `npm test`. Before the first agent works they are chosen and the work is split up, which can take minutes. */
+  const runningWords = (run: Run, { row: step }: RunningStep): readonly [string, string] =>
+    runsAgents(step.tool ?? "") && s.facts.team === undefined && !run.agentsAtWork
+      ? ["preparing", step.what.replace(/^Run agents/u, "agents")]
+      : [step.word, step.what];
   const lastWorkRow = (run: Run): readonly BlockRow[] => {
     const last = run.lastWork ?? run.lastStep;
     return last === undefined ? [] : [row(...doneWords(run, last))];
@@ -315,9 +345,10 @@ export function createRunBlock(
   const doneWords = (run: Run, done: DoneStep): readonly [string, string] => {
     const { kind, about, end } = done;
     const took = done.elapsedMs === undefined ? undefined : stepTime(done.elapsedMs);
-    if (end.state === "notRun") return ["not run", withResult(about, end.result)];
+    const word = endedWord(kind, end.state);
+    if (end.state === "notRun") return [word, withResult(about, end.result)];
     if (end.state === "failed") {
-      const times = run.failedInARow.get(about) ?? 0;
+      const times = timesInARow(run, done);
       const how = times >= STUCK_AFTER ? `failed ${count(times)} times in a row` : "failed";
       const why =
         end.result === "without output"
@@ -325,14 +356,11 @@ export function createRunBlock(
           : end.result === ""
             ? how
             : `${how}: ${end.result}`;
-      return [
-        STEP_WORDS[kind].past,
-        withResult(about, why, times >= STUCK_AFTER ? undefined : took),
-      ];
+      return [word, withResult(about, why, times >= STUCK_AFTER ? undefined : took)];
     }
-    if (kind !== "run") return [STEP_WORDS[kind].past, withResult(about, end.result)];
+    if (kind !== "run") return [word, withResult(about, end.result)];
     const lines = (end.lines ?? 0) > 0 ? plural(end.lines ?? 0, "line") : "";
-    return [STEP_WORDS[kind].past, withResult(about, lines, took)];
+    return [word, withResult(about, lines, took)];
   };
   /** A long command gives way, how it ended does not. Room for the right edge stays free. */
   const withResult = (about: string, how: string, took?: string): string => {
@@ -345,6 +373,12 @@ export function createRunBlock(
     const end = forms.find((form) => cells(form) <= allowed) ?? fit(forms.at(-1)!, allowed);
     return `${fit(about, Math.max(12, room - cells(end) - 3))} · ${end}`;
   };
+  const silentWords = (): string | undefined => {
+    const silent = /^no data for (.+)$/u.exec(model()?.notice ?? "")?.[1];
+    return silent !== undefined && s.running.size === 0
+      ? `no word from the model for ${silent}`
+      : undefined;
+  };
   /** What the model does while no step runs; undefined when it only thinks. */
   const modelWords = (run: Run): string | undefined => {
     const activity = model();
@@ -354,8 +388,8 @@ export function createRunBlock(
     if (again !== null)
       return again[1] === undefined ? "trying again now" : `trying again in ${again[1]}`;
     if (activity?.tone === "retry") return "trying again";
-    const silent = /^no data for (.+)$/u.exec(activity?.notice ?? "")?.[1];
-    if (silent !== undefined && s.running.size === 0) return `no word from the model for ${silent}`;
+    const silent = silentWords();
+    if (silent !== undefined) return silent;
     if (s.written.chars === 0) return undefined;
     const closed =
       isLongText(s.written.chars, s.written.lines) && run.longTexts >= LONG_TEXTS_IN_A_RUN;
@@ -373,22 +407,43 @@ export function createRunBlock(
         [
           plural(run.steps, "step"),
           changedSoFar(run),
+          agentsWork() ? undefined : agentsDone(),
           plan === undefined
             ? undefined
             : `part ${Math.min(plan.done + 1, plan.total)} of ${plan.total}`,
-          money === undefined ? undefined : `${dollars(money.spent)} of ${dollars(money.limit)}`,
+          money === undefined ? usedWords(run) : `${dollars(money.spent)} of ${dollars(money.limit)}`,
           helpers > 0 ? `${plural(helpers, "helper")} working` : undefined,
         ],
         labelledRoom(),
       ),
     );
   };
+  /** A run has no number of steps, so a long one says what it uses. */
+  const usedWords = (run: Run): string | undefined => {
+    const { used } = s.facts;
+    if (used === undefined || run.steps <= STEPS_OF_A_SHORT_RUN) return undefined;
+    const paid = (used.dollars ?? 0) - (run.usedBefore?.dollars ?? 0);
+    if (used.dollars !== undefined && paid >= 0.01) return `${dollars(paid)} so far`;
+    const tokens = used.tokens - (run.usedBefore?.tokens ?? 0);
+    return tokens < 1000 ? undefined : `${manyWords(tokens)} tokens`;
+  };
+  /** `6 agents done, 1 failed`, while the second row says what Omega does itself. */
+  const agentsDone = (): string | undefined => {
+    const { done = 0, failed = 0 } = s.facts.team ?? {};
+    const parts = [
+      ...(done > 0 ? [`${plural(done, "agent")} done`] : []),
+      ...(failed > 0
+        ? [done > 0 ? `${count(failed)} failed` : `${plural(failed, "agent")} failed`]
+        : []),
+    ];
+    return parts.join(", ") || undefined;
+  };
   const changedSoFar = (run: Run): string | undefined => {
-    const names = run.changed.size <= 3 ? shortNames([...run.changed.all]).join(", ") : undefined;
+    const names = run.files.size <= 3 ? run.files.names().join(", ") : undefined;
     const some =
-      names !== undefined && cells(names) + 24 <= labelledRoom()
-        ? `changed ${names}`
-        : `${run.changed.words("file")} changed`;
+      names !== undefined && cells(names) + 16 <= labelledRoom()
+        ? names
+        : run.files.counts(false).join(", ");
     return changeWords(run, { some, none: "nothing changed yet" });
   };
 
@@ -411,7 +466,7 @@ export function createRunBlock(
       );
     }
     const last = run.lastWork;
-    if (last?.end.state === "failed" && (run.failedInARow.get(last.about) ?? 0) >= STUCK_AFTER) {
+    if (last?.end.state === "failed" && timesInARow(run, last) >= STUCK_AFTER) {
       return lastRow(
         [
           `It may be stuck · Esc stops it, or write what it should do instead · ${keys}`,
@@ -459,7 +514,14 @@ export function createRunBlock(
   };
 }
 
+/** How often this command failed without a success in between. */
+function timesInARow(run: Run, done: DoneStep): number {
+  return run.failedInARow.get(done.call ?? done.about) ?? 0;
+}
+
 export function pausedWords(run: Run): string {
+  if (run.stepsWithoutNews !== undefined)
+    return `Paused: the last ${plural(run.stepsWithoutNews, "step")} brought nothing new`;
   return `Paused after ${plural(run.stepLimit ?? run.steps, "step")}, the limit for one go`;
 }
 
@@ -472,6 +534,13 @@ function cutWords(cut: { readonly about: string; readonly afterMs: number }, roo
 
 function capital(text: string): string {
   return `${text.slice(0, 1).toUpperCase()}${text.slice(1)}`;
+}
+
+/** `48,000`, `1.2 million`. */
+function manyWords(amount: number): string {
+  if (amount < 999_500) return count(Math.round(amount / 1000) * 1000);
+  const millions = amount / 1_000_000;
+  return `${millions < 10 ? millions.toFixed(1) : count(Math.round(millions))} million`;
 }
 
 function dollars(amount: number): string {

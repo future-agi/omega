@@ -13,6 +13,7 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { StudioProtocolError, STUDIO_RUN_LIST_INCLUDE_CHAT, type StudioChatSessionRunListItem, type StudioRunListItem, type StudioRunListPage } from "@omega/studio-protocol";
+import { quotedToCopy } from "../copy-line.js";
 import { decodePathSegment } from "../http/body.js";
 import { currentReplyRedactor, type StudioReply } from "../http/reply.js";
 import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
@@ -42,7 +43,7 @@ export function chatSessionRun(record: unknown): StudioChatSessionRunListItem | 
   const turns = Array.isArray(transcript) ? transcript.filter((entry) => field(entry, "role") === "user").length : 0;
   return {
     id, workflowId: "omega-chat", traceId: "", status: "succeeded", createdAt, updatedAt, lastCheckpointId: null, threadId: null, entryId: null, project: null,
-    chatSession: { kind: "chat", source: "cli", turns, command: `omega chat --session ${id}` }
+    chatSession: { kind: "chat", source: "cli", turns, command: `omega chat --session ${quotedToCopy(id) ?? "SESSION"}` }
   };
 }
 

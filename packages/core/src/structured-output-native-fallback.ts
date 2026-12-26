@@ -175,10 +175,14 @@ function bodyWithoutPromptCacheKey(body: string): string | undefined {
  * HTTP 400 or 422 naming `prompt_cache_key`, and invoke `onUnsupported` once accepted so
  * subsequent requests omit `prompt_cache_key` up front. Never retries if one-key gateway evidence
  * forbids a resend.
+ *
+ * With `unnamed`, which one provider keeps for all its calls, a refusal that names no cause is tried once more without
+ * the key too, one time in all: whatever comes of it, the next such refusal is returned as it came.
  */
 export function promptCacheKeyFallbackFetch(
   fetchImpl: typeof fetch,
-  onUnsupported?: () => void
+  onUnsupported?: () => void,
+  unnamed?: { tried: boolean }
 ): typeof fetch {
   let refused = false;
   const fallback = async (input: Parameters<typeof fetch>[0], init?: RequestInit): Promise<Response> => {
@@ -194,7 +198,9 @@ export function promptCacheKeyFallbackFetch(
     const text = canClone
       ? await response.clone().text().catch(() => "")
       : await response.text().catch(() => "");
-    if (!regExpTest(NAMES_PROMPT_CACHE_KEY, text)) {
+    const mayBeTheKey = unnamed?.tried === false && !namesACause(input, body, text);
+    if (mayBeTheKey) unnamed.tried = true;
+    if (!mayBeTheKey && !regExpTest(NAMES_PROMPT_CACHE_KEY, text)) {
       if (canClone) return response;
       const rebuilt = carrySentHeaders(response, new Response(text, { status: response.status, statusText: response.statusText, headers: response.headers }));
       const evidence = oneKeyGatewayEvidenceOf(response);
@@ -258,3 +264,17 @@ function statedOutputLimit(text: string, sent: number): number {
 import { isDefaultModelOutputAllowance } from "./default-output-allowance.js";
 import type { ModelRequest } from "./types.js";
 import { carrySentHeaders } from "./sent-key-mask.js";
+
+/** Causes the cache key has nothing to do with, and a guard that turned the answer down: then the model was paid. */
+const NAMES_ANOTHER_CAUSE = /max_(?:completion_|output_)?tokens|context|too (?:long|large)|guardrail|content.?filter|moderation|blocked|flagged|violat|polic(?:y|ies)|api.?key|unauthori[sz]ed|quota|credit|funds|billing|balance|temperature|top_p|penalty|response_format|not found|not exist/i;
+
+/**
+ * Whether a refusal says what it is about: a field of the request, or one of the causes above. OpenAI's own API takes the
+ * key and always names what it refuses. Declared last so the lines above keep their numbers (docs cite them).
+ */
+function namesACause(url: Parameters<typeof fetch>[0], body: string, text: string): boolean {
+  if (URL.parse(url instanceof Request ? url.url : String(url))?.hostname === "api.openai.com") return true;
+  if (regExpTest(NAMES_ANOTHER_CAUSE, text)) return true;
+  const words = new Set(text.toLowerCase().split(/[^a-z0-9_]+/));
+  return Object.keys(asObject(JSON.parse(body)) ?? {}).some((field) => field !== "model" && field !== "prompt_cache_key" && words.has(field.toLowerCase()));
+}

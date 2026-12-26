@@ -8,7 +8,7 @@
  */
 import type { AgentWorkflow, AgentWorkflowCondition, AgentWorkflowEdge, AgentWorkflowNode } from "./workflow.js";
 import type { ContentPart, JsonObject, JsonValue } from "./types.js";
-import { holdsField, ownField } from "./own-fields.js";
+import { holdsField, ownField } from "./own-fields.js"; import { warnConditionPath } from "./workflow-path-warnings.js";
 
 export function entryNodeIds(workflow: AgentWorkflow): string[] {
   if (workflow.entryNodeIds?.length) {
@@ -134,7 +134,7 @@ function evaluateConditionAt(condition: AgentWorkflowCondition, output: JsonValu
     return (!Array.isArray(all) || (all as unknown[]).every(part)) && (!Array.isArray(any) || (any as unknown[]).some(part));
   }
   const path = ownField(condition, "path");
-  const value = path ? selectPath({ output: jsonForWorkflowValue(output) }, path) : output;
+  const value = path ? selectPath({ output: jsonForWorkflowValue(output) }, path) : output; if (path) warnConditionPath(output, path);
   const exists = ownField(condition, "exists");
   if (exists !== undefined) {
     return exists ? value !== undefined : value === undefined;

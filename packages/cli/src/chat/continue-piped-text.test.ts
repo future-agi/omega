@@ -52,7 +52,7 @@ describe("omega chat --continue <word> in a real process with no terminal", () =
     async (input) => {
       const { code, out, err } = await launch(["--continue", "old title"], input);
       expect(code, out).toBe(1);
-      expect(err).toContain('Send it as a prompt: omega chat --continue -p "old title"');
+      expect(err).toContain('Send it as a prompt: omega chat --continue --backend echo -p "old title"');
       expect(out + err).not.toContain("resumed session");
     },
     60_000,

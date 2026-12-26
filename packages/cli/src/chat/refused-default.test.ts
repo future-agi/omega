@@ -315,6 +315,7 @@ async function chat(
   lines: readonly (string | (() => string))[],
   flags: readonly string[],
   isTty = true,
+  sessionStore = new InMemoryDurableRunStore(),
 ) {
   const [out, err]: [string[], string[]] = [[], []];
   const left = [...lines];
@@ -322,7 +323,7 @@ async function chat(
     isTty,
     workspace: path.join(home, "work"),
     memory: new InMemoryMemoryStore(),
-    sessionStore: new InMemoryDurableRunStore(),
+    sessionStore,
     env,
     sleep: async () => {},
     stdout: { write: (text: string) => (out.push(text), true) } as never,
@@ -476,4 +477,41 @@ describe("a script on a default model that the account can't use", () => {
     }
     expect(startModel("nvidia", "apiKey", env)).toBe(NVIDIA);
   }, 60_000);
+
+  const OLD = "kimi-k2-0711-preview";
+  it.each([
+    ["nvidia", [], NVIDIA, SUPER],
+    ["nvidia", ["--json"], NVIDIA, SUPER],
+    // A model that was the default once, which the script still names.
+    ["moonshot", ["--model", OLD], OLD, VENDOR_PROFILES.moonshot.defaultModel],
+  ])(
+    "the command that opens its session again goes on there: %s %j",
+    async (backend, flags, refused, next) => {
+      env[`${backend.toUpperCase()}_API_KEY`] = "fixture-key";
+      const asked = serve({ [refused]: notOpen });
+      const sessions = new InMemoryDurableRunStore();
+      const first = await chat(
+        [],
+        ["--backend", backend, ...flags, "-p", "message one"],
+        false,
+        sessions,
+      );
+      expect(first.code).not.toBe(0);
+      const command = flags.includes("--json")
+        ? (
+            JSON.parse(first.out.trim().split("\n").at(-1)!) as {
+              recovery: { session: { resume: string } };
+            }
+          ).recovery.session.resume
+        : /After the fix, `([^`]+)` reopens it/u.exec(first.out)?.[1];
+      expect(command).toMatch(/^omega chat --session chat-\S+ --backend \S+ --model \S+$/u);
+
+      const typed = command!.split(" ").slice(2);
+      const second = await chat([], [...typed, "-p", "go on"], false, sessions);
+      expect(second.code).toBe(0);
+      expect(asked).toEqual([`${refused} 1`, `${next} 1`]); // the second request holds the message that was not answered
+      expect(second.out).toContain("an answer");
+    },
+    60_000,
+  );
 });

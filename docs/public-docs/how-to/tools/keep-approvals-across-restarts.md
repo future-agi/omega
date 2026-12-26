@@ -124,7 +124,7 @@ The commands use `.omega/tool-permissions.json`; `--permission-store <file>` nam
 
 <details><summary>Source</summary>
 
-The file store re-reads the file on every call and rewrites it on every change (`packages/core/src/permissions.ts:435-454`). The approval handler asks the controller, which approves a covered call and otherwise queues a request and refuses the call (`packages/core/src/permissions.ts:826-832`, `packages/core/src/permissions.ts:762-799`); a grant is looked up by tool, agent, user and workspace (`packages/core/src/permissions.ts:744-760`), and its arguments and duration decide which later calls it covers (`packages/core/src/permissions.ts:1166-1196`). The CLI's default store and its approve and reject commands, with `--expires-at`, are in `packages/cli/src/permissions-command.ts:93-95` and `packages/cli/src/permissions-command.ts:214-249`; the grant keeps the time, and a grant past it covers nothing (`packages/core/src/permissions.ts:1068`, `packages/core/src/permissions.ts:1170-1172`).
+The file store re-reads the file on every call and rewrites it on every change (`packages/core/src/permissions.ts:435-454`). The approval handler asks the controller, which approves a covered call and otherwise queues a request and refuses the call (`packages/core/src/permissions.ts:826-832`, `packages/core/src/permissions.ts:762-799`); a grant is looked up by tool, agent, user and workspace (`packages/core/src/permissions.ts:744-760`), and its arguments and duration decide which later calls it covers (`packages/core/src/permissions.ts:1166-1196`). The CLI's default store and its approve and reject commands, with `--expires-at`, are in `packages/cli/src/permissions-command.ts:94-96` and `packages/cli/src/permissions-command.ts:217-252`; the grant keeps the time, and a grant past it covers nothing (`packages/core/src/permissions.ts:1068`, `packages/core/src/permissions.ts:1170-1172`).
 
 </details>
 
@@ -199,7 +199,7 @@ The guard queues a request and throws when no grant covers the call (`packages/c
 
 <details><summary>Source</summary>
 
-The CLI prints argument keys only (`packages/core/src/permissions.ts:948-979`), while the stored request keeps the arguments (`packages/core/src/permissions.ts:1006-1035`). Coverage compares a grant's arguments with the call's (`packages/core/src/permissions.ts:1182-1184`, `packages/core/src/permissions.ts:1521-1524`), and the CLI reads `--arguments` and `--any-arguments` before it decides anything (`packages/cli/src/permissions-command.ts:362-378`). The CLI refuses an `--expires-at` that does not parse before it decides anything (`packages/cli/src/permissions-command.ts:220-223`), and so does the controller (`packages/core/src/permissions.ts:1507-1511`). `omega permissions revoke` calls the controller's `revokeGrant` (`packages/cli/src/permissions-command.ts:251-266`, `packages/core/src/permissions.ts:737-742`).
+The CLI prints argument keys only (`packages/core/src/permissions.ts:948-979`), while the stored request keeps the arguments (`packages/core/src/permissions.ts:1006-1035`). Coverage compares a grant's arguments with the call's (`packages/core/src/permissions.ts:1182-1184`, `packages/core/src/permissions.ts:1521-1524`), and the CLI reads `--arguments` and `--any-arguments` before it decides anything (`packages/cli/src/permissions-command.ts:365-381`). The CLI refuses an `--expires-at` that does not parse before it decides anything (`packages/cli/src/permissions-command.ts:223-226`), and so does the controller (`packages/core/src/permissions.ts:1507-1511`). `omega permissions revoke` calls the controller's `revokeGrant` (`packages/cli/src/permissions-command.ts:254-269`, `packages/core/src/permissions.ts:737-742`).
 
 </details>
 
@@ -212,7 +212,7 @@ The CLI prints argument keys only (`packages/core/src/permissions.ts:948-979`), 
 
 <details><summary>Source</summary>
 
-A tool with no permissions gets the `per-call` duration (`packages/core/src/permissions.ts:1232-1237`). Deciding a resolved request throws (`packages/core/src/permissions.ts:681-685`). With no handler the runtime refuses the call (`packages/core/src/runtime.ts:11008-11024`).
+A tool with no permissions gets the `per-call` duration (`packages/core/src/permissions.ts:1232-1237`). Deciding a resolved request throws (`packages/core/src/permissions.ts:681-685`). With no handler the runtime refuses the call (`packages/core/src/runtime.ts:11038-11054`).
 
 </details>
 

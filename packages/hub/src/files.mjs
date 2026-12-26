@@ -77,6 +77,51 @@ function entryDirOf(walked, where) {
   return first ? first.abs.slice(0, first.abs.length - first.rel.length) : where;
 }
 
+const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+const SHORT_SCOPE = "@omega/";
+/** With one of these npm installs packages that nobody reads in the entry. */
+const STEERS = ["overrides", "resolutions", "workspaces", "bundleDependencies", "bundledDependencies", "pnpm", "packageManager"];
+/** What decides about the packages beside package.json, by names in small letters: a file system may not tell them apart. */
+const LOCK_FILES = new Set(["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"]);
+const MANAGER_FILES = new Set([".npmrc", ".yarnrc", ".yarnrc.yml", "pnpm-workspace.yaml", "bunfig.toml"]);
+
+/** `ship.libraries` of release/distribution.json, without the scope (rules.test.mjs compares the two). */
+const PUBLISHED = new Set((
+  "memory core sdk studio-protocol studio-ui agent-harness bench browser-tools-provider code-worker-adapter " +
+  "gateway model-provider-adapter model-chat-provider model-response-provider realtime-adapter " +
+  "realtime-room-provider realtime-web-provider realtime-telephony-provider robotics-adapter " +
+  "robotics-ros2-provider sandbox-hosted-provider workflow-runtime-adapter workflow-local-provider " +
+  "workflow-graph-provider studio-adapter-omega-agents langchain-adapter computer-use-provider hub " +
+  "bridge-runtime-node studio-adapter-bridge studio agent-server"
+).split(" "));
+
+/**
+ * R3: what a package.json asks npm for beside Omega's packages, and those of Omega by their short names alone, each with
+ * what to do. npm has them under their published names, and what it has under a short name is somebody else's.
+ */
+function strangePackages(pkg) {
+  const out = [];
+  for (const field of DEPENDENCY_FIELDS) {
+    const asked = pkg?.[field];
+    if (asked === undefined) continue;
+    // npm takes the places of any other value as names: "devDependencies": "1" installs the package named "0".
+    if (!isObject(asked)) {
+      out.push([`${field} in package.json is no list of names and versions`, `write { "<name>": "<version>" }, or remove ${field}`]);
+      continue;
+    }
+    for (const [name, spec] of Object.entries(asked)) {
+      const asks = `${field} in package.json asks for ${JSON.stringify(name)}`;
+      const short = name.slice(SHORT_SCOPE.length);
+      if (!name.startsWith(SHORT_SCOPE)) out.push([`${asks}, and an entry imports only node:* built-ins and Omega's packages`, `remove ${JSON.stringify(name)}`]);
+      else if (!PUBLISHED.has(short)) out.push([`${asks}, which npm does not have from Omega`, "remove it: Omega does not publish this package"]);
+      else if (typeof spec !== "string" || !spec.startsWith(`npm:@future-agi/omega-${short}@`)) {
+        out.push([`${asks}, and npm has a package of somebody else under this name`, `"${name}": "npm:@future-agi/omega-${short}@^1"`]);
+      }
+    }
+  }
+  return out;
+}
+
 const lineCount = (text) => (text.length === 0 ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0));
 
 /** R3: what the entry folder holds. `walked` is walk(entryDir); paths in findings are prefixed by `where`. */
@@ -90,13 +135,15 @@ export function checkFolder(manifest, walked, where, entryDir) {
   if (typeof manifest.test === "string" && !present.has(manifest.test)) fail(`\`test\` names ${manifest.test}, which is not in the entry`, `add ${manifest.test}`);
   if (!present.has("package.json")) fail("package.json is missing", 'add { "private": true, "type": "module" } so the entry runs as ES modules wherever it is copied');
   else {
-    let type;
+    let pkg;
     try {
-      type = JSON.parse(readFileSync(path.join(entryDirOf(walked, where), "package.json"), "utf8"))?.type;
+      pkg = JSON.parse(readFileSync(path.join(entryDirOf(walked, where), "package.json"), "utf8"));
     } catch {
-      type = undefined;
+      pkg = undefined;
     }
-    if (type !== "module") fail('package.json must set "type": "module"', 'add "type": "module"');
+    if (pkg?.type !== "module") fail('package.json must set "type": "module"', 'add "type": "module"');
+    for (const [message, fix] of strangePackages(pkg)) fail(message, fix, `${where}/package.json`);
+    for (const field of STEERS) if (pkg?.[field] !== undefined) fail(`${field} in package.json changes which packages npm installs`, `remove ${field}`, `${where}/package.json`);
   }
   const cast = manifest.demo?.cast;
   if (typeof cast === "string" && !present.has(cast)) fail(`${cast} is missing`, `omega hub check ${manifest.id ?? "<id>"} --record`);
@@ -109,6 +156,12 @@ export function checkFolder(manifest, walked, where, entryDir) {
     const at = `${where}/${file.rel}`;
     if (/^\.env(?:\..*)?$/.test(base) && base !== ENV_EXAMPLE_FILE) {
       fail(`${file.rel} may hold real values`, `delete it; list names only in ${ENV_EXAMPLE_FILE}`, at);
+      continue;
+    }
+    const known = base.toLowerCase();
+    if (LOCK_FILES.has(known) || MANAGER_FILES.has(known)) {
+      const kind = LOCK_FILES.has(known) ? "is a lock file" : "has settings of a package manager";
+      fail(`${file.rel} ${kind}: it decides which packages are installed, and nobody reads that in a review`, "delete it", at);
       continue;
     }
     if (isImage(file.rel) && file.bytes > LIMITS.imageBytes) fail(`${file.rel} is ${file.bytes} bytes; images are at most ${LIMITS.imageBytes}`, "shrink the image", at);

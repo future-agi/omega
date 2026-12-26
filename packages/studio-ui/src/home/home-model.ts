@@ -128,10 +128,13 @@ export function threadLook(thread: Pick<StudioThread, "status" | "lastRunStatus"
 
 const KIND_WORDS = { approval: "needs your approval", wait: "needs an answer", breakpoint: "is paused", tool: "wants to run" } as const;
 
-/** What a waiting decision asks, in words: "Review gate needs your approval", "Support tools wants to run write_file". */
-export function waitingWhat(item: StudioInterrupt, agent: string): string {
+/**
+ * What a waiting decision asks, in words: "Review gate needs your approval", "Support tools wants to run write_file". Who opened a
+ * shared link (`shared`) looks on, so there it "needs an approval".
+ */
+export function waitingWhat(item: StudioInterrupt, agent: string, shared = false): string {
   if (item.kind === "tool" && item.tool !== undefined && item.tool !== null) return `${agent} wants to run ${item.tool.toolName}`;
-  return `${agent} ${KIND_WORDS[item.kind]}`;
+  return `${agent} ${shared && item.kind === "approval" ? "needs an approval" : KIND_WORDS[item.kind]}`;
 }
 
 /** "just now", "4 min ago", "2 h ago", "3 days ago". */

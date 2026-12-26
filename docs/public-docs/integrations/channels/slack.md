@@ -164,14 +164,17 @@ The URL check is answered directly. The message gets `202 accepted` at once and 
 
 The same registration behind `node:http`, ready to deploy behind HTTPS at the request URL you gave Slack. Set `SLACK_SIGNING_SECRET` and `SLACK_BOT_TOKEN`:
 
-<!-- include: examples/docs/integrations/channels/slack-server.ts#L3-L37 -->
+<!-- include: examples/docs/integrations/channels/slack-server.ts#L3-L40 -->
 ```ts
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createServer } from "node:http";
 import { SLACK_PLATFORM } from "@omega/gateway";
 import { createSlackWebhook } from "./slack.ts";
 
 const MAX_BODY_BYTES = 1_000_000;
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export async function main(env = process.env) {
   const registry = createSlackWebhook(

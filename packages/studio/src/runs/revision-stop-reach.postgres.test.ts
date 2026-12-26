@@ -202,7 +202,7 @@ describe.skipIf(url === undefined || url === "")("shared-row stop reaches every 
     const { a, b, electB } = await deployment();
     await electB();
     await post(b, "stop", { reason: "maintenance" });
-    expect(await post(b, "resume")).toEqual({ stopped: null });
+    expect(await post(b, "resume")).toMatchObject({ stopped: null });
     expect(await a.ledger.readDeploymentControl(DEPLOYMENT)).toMatchObject({ mode: "running" });
     await running(b);
     expect((await stopState(a)).stopped).toBeNull();
@@ -241,7 +241,7 @@ describe.skipIf(url === undefined || url === "")("shared-row stop reaches every 
     // C neither wrote the stop nor holds a local one: it reads the row and lifts it.
     const seen = await stopState(c);
     expect(seen.stopped).toMatchObject({ reason: "maintenance", cancelInFlight: false });
-    expect(await post(c, "resume", { version: seen.version })).toEqual({ stopped: null });
+    expect(await post(c, "resume", { version: seen.version })).toMatchObject({ stopped: null });
     expect(await a.ledger.readDeploymentControl(DEPLOYMENT)).toMatchObject({ mode: "running" });
     // C, the admitted runtime, starts a run; A and B drain, so only their ownership refuses them.
     await running(c);

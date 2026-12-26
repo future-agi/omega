@@ -422,8 +422,12 @@ function signsOf(text: string): string[] {
 /** How long a form or a list of Omega stands before a key answers its own question (ms). */
 export const CONSENT_SHORTCUT_ARM_MS = 600;
 
-/** Whether such a question takes a key now. */
-export function consentShortcutsArmed(arm: { readonly shownMs: number; readonly keyHeld?: boolean }): boolean {
+/**
+ * Whether such a question takes a key now. `again`: the screen said that this key was not used, and it was pressed again
+ * (`wasPressedAgain`). That is meant, once the question has stood for as long as any other ({@link QUESTION_NEW_MS}).
+ */
+export function consentShortcutsArmed(arm: { readonly shownMs: number; readonly keyHeld?: boolean; readonly again?: boolean }): boolean {
+  if (arm.again === true) return arm.shownMs >= QUESTION_NEW_MS;
   return arm.shownMs >= CONSENT_SHORTCUT_ARM_MS && arm.keyHeld !== true;
 }
 

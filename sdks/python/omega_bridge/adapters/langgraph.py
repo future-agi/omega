@@ -2324,9 +2324,14 @@ def _masked_checkpoint_payload(payload):
     from omega_bridge.metadata_policy import allowed_metadata
     payload["metadata"] = allowed_metadata(payload.get("metadata"))
     if isinstance(payload.get("tasks"), list):
-        payload["tasks"] = [{**task, "state": _mask_debug_config(task["state"])} if isinstance(task, dict) and "state" in task else task
+        payload["tasks"] = [_with_clean_error({**task, "state": _mask_debug_config(task["state"])} if isinstance(task, dict) and "state" in task else task)
                             for task in payload["tasks"]]
     return payload
+
+
+def _with_clean_error(part):
+    """A task of a `tasks` or `debug` part with the text of its error cleaned (_clean_error)."""
+    return {**part, "error": _clean_error(part["error"])} if isinstance(part, dict) and part.get("error") is not None else part
 
 
 def _masked_debug_part(value):
@@ -2349,6 +2354,7 @@ def _masked_debug_part(value):
         payload = _masked_checkpoint_payload(payload)
     elif kind == "task":
         payload["metadata"] = {}
+    payload = _with_clean_error(payload)
     return {"type": kind, "step": _native_json(value["step"]), "timestamp": _native_json(value["timestamp"]),
             "payload": payload}
 
@@ -2394,13 +2400,14 @@ class _TaskStatus:
     """Turn the SDK's `tasks` (and `updates`) parts into bounded `task` frames (omega-bridge task-status-v1).
 
     Only structure leaves the process: names, ids, a per-namespace tick and a status. A task's `input` and `result`
-    never do, and its error text only on the content lane. A namespace is kept only when it is the root or every
+    never do, and its error text, cleaned (_clean_error), only on the content lane. A namespace is kept only when it is the root or every
     segment is `name:taskid` of a DRAWN group (the entry's described topology), at most 8 deep.
     """
 
-    def __init__(self, drawn, content_lane):
+    def __init__(self, drawn, content_lane, sent=()):
         self.drawn = drawn
         self.content_lane = content_lane
+        self.sent = sent     # what the caller sent with the run
         self.ticks = {}      # namespace -> {"step", "dirty", "pushes"}
         self.started = {}    # (namespace, task id) -> {"name", "step", "done"}
         self.wrote = {}      # (namespace, step, name) -> count of `updates` parts not yet consumed
@@ -2517,7 +2524,7 @@ class _TaskStatus:
         if cached:
             frame["cached"] = True
         if status == "failed" and self.content_lane:
-            text = " ".join(str(error).split())
+            text = " ".join(_clean_error(error, self.sent).split())
             text = "".join(char for char in text if char.isprintable())[:240]
             if text:
                 frame["error"] = text
@@ -3577,7 +3584,8 @@ async def _run_once(agent: object, input: object, thread_state: dict[str, object
     native_debug = native_streams and thread_state.get("nativeStreamModes") == ["debug"]
     context_options = _context_options(agent, thread_state)
     # Live task status (the host asked for `taskStatus`): the SDK's own `tasks` parts, as bounded `task` frames.
-    task_status = (_TaskStatus(_drawn_group_ids(agent, functional), thread_state["contentLane"])
+    task_status = (_TaskStatus(_drawn_group_ids(agent, functional), thread_state["contentLane"],
+                               (input, resume, thread_state.get("context"), thread_state.get("configurable")))
                    if thread_state.get("taskStatus") is True else None)
     status_modes = ["tasks"] if task_status is not None and "tasks" not in stream_modes else []
     directory = Path(thread_state["dataDir"])
@@ -3811,7 +3819,7 @@ async def _run_once(agent: object, input: object, thread_state: dict[str, object
                             value = _masked_debug_part(value)
                             if value is None:
                                 continue
-                        payload = _json_state(value)
+                        payload = _json_state(_with_clean_error(value))
                         if not native_content:
                             # Metadata-only lane: the same content-free shape as the native frames, never the SDK's payload.
                             payload = (_shape_debug_part(value) if mode == "debug" else
@@ -4429,7 +4437,7 @@ def _sdk_task_checkpoint(state):
 def _sdk_tasks(snapshot):
     """One snapshot's tasks as langgraph_sdk ThreadState rows carry them: no nested state, only the child's checkpoint config."""
     return [{"id": task.id, "name": task.name, "path": list(task.path),
-             "error": None if task.error is None else str(task.error), "interrupts": _sdk_interrupts(task.interrupts),
+             "error": None if task.error is None else _clean_error(task.error), "interrupts": _sdk_interrupts(task.interrupts),
              "checkpoint": _sdk_task_checkpoint(task.state), "state": None, "result": task.result}
             for task in snapshot.tasks]
 
@@ -4695,7 +4703,8 @@ async def replay(agent, input, thread_state, *, checkpoint_id):
             raise ValueError("LangGraph interrupts are unsupported for replay at this thread head")
         _PROOF_DEADLINE.set(None)  # The pre-run proof's budget ends here; a pause decided after the replay ran starts its own.
         identity = ["checkpoints"] if thread_state.get("checkpointIdentity") is True else []
-        task_status = (_TaskStatus(_drawn_group_ids(agent, _is_functional(agent)), thread_state["contentLane"])
+        task_status = (_TaskStatus(_drawn_group_ids(agent, _is_functional(agent)), thread_state["contentLane"],
+                                   (input, thread_state.get("context"), thread_state.get("configurable")))
                        if thread_state.get("taskStatus") is True else None)
         status_modes = ["tasks"] if task_status is not None and "tasks" not in stream_modes else []
         if "events" in stream_modes:
@@ -4730,7 +4739,7 @@ async def replay(agent, input, thread_state, *, checkpoint_id):
                         if value is None:
                             continue
                     yield {"kind": "update", "node": _update_node(namespace, "graph"), "data": {
-                        "event": "graph_debug" if mode == "debug" else "graph_task", "payload": _json_state(value)}}
+                        "event": "graph_debug" if mode == "debug" else "graph_task", "payload": _json_state(_with_clean_error(value))}}
                     continue
                 if native_streams and mode in ("values", "updates", "messages", "custom") and (
                         not namespace or _declared_message_namespace(graph, namespace)):
@@ -4855,54 +4864,19 @@ def _is_model_call_exception(error):
     return False
 
 
-_ERROR_TEXT_READ = 8_192
+_COLOUR = re.compile(r"(?:\x1b|\\x1b|\\u001b|\\033)\[[0-9;?]*[ -/]*[@-~]")  # Also as repr and JSON write it: its last letter would stand before a key.
 
 
-def _caller_strings(*values):
-    """The string values (4+ characters) the caller sent, longest first, so error text can be redacted of them."""
-    found = set()
-    stack = list(values)
-    visited = 0
-    while stack and visited < 10_000:
-        value = stack.pop()
-        visited += 1
-        if isinstance(value, str):
-            if len(value) >= 4:
-                found.add(value)
-        elif isinstance(value, dict):
-            stack.extend(value.values())
-        elif isinstance(value, (list, tuple)):
-            stack.extend(value)
-    return sorted(found, key=len, reverse=True)
+def _clean_error(error, sent=(), *, contents=True):
+    """The text of an error as one line for people and clients: without the secrets of the caller and the environment, and without
+    a key that is known by its form. "" when there is none, or when it cannot be told what must be hidden.
 
-
-def _format_langgraph_error(error, sent=(), *, contents=True):
-    """Format exception class + secret-masked message for both stderr and error frame.
-
-    `sent` are the values the caller sent with the run. With `contents` only the secrets among them and among this process's
-    environment are replaced by [REDACTED] (_secret_text.py). Without, the run's contents must not come back through an error: every
-    text of 4 or more characters that was sent goes, and every environment value of 8 or more, because a deployed variable cannot
-    be told apart by its name here (OMEGA_BRIDGE_DEPLOY_DECLARED_ENV never reaches this child).
+    `sent` are the values the caller sent with the run; `contents`: whether they may come back in an error (_secret_text.py hide_sent).
     """
-    from .._secret_text import hide_values, secrets_of_environment, secrets_sent
+    from .._secret_text import hide_secrets, hide_sent
 
-    name = type(error).__name__
-    raw = str(error).strip()
-    if not raw:
-        return name
-    if len(raw) > _ERROR_TEXT_READ:  # Far more than is shown; the last word may be cut, so it goes.
-        raw = raw[:_ERROR_TEXT_READ].rpartition(" ")[0] or raw[:_ERROR_TEXT_READ - 400]
-    if contents:
-        masked = hide_values(raw, secrets_sent(*sent, shown=raw) | secrets_of_environment(os.environ, raw))
-    else:
-        masked = raw
-        for value in sorted({*_caller_strings(*sent), *(value for value in os.environ.values() if len(value) >= 8)}, key=len, reverse=True):
-            masked = masked.replace(value, "[REDACTED]")
-    try:
-        from ..bootstrap import _sanitize_error_text
-        masked = _sanitize_error_text(masked)
-    except Exception:
-        pass
+    raw = _COLOUR.sub("", str(error)).strip()
+    masked = re.sub(r"[\x00-\x1f\x7f]", " ", " ".join(hide_sent(raw, sent, os.environ, contents).splitlines())).strip()
     for env_key, env_val in os.environ.items():
         if not env_val or len(env_val) < 4:
             continue
@@ -4910,6 +4884,14 @@ def _format_langgraph_error(error, sent=(), *, contents=True):
         if any(tok in upper for tok in ("KEY", "SECRET", "TOKEN", "PASSWORD", "CREDENTIAL", "AUTH")) or env_val in masked:
             if env_val in masked and (any(tok in upper for tok in ("KEY", "SECRET", "TOKEN", "PASSWORD", "CREDENTIAL", "AUTH")) or env_key in os.environ.get("OMEGA_DEPLOY_SECRET_NAMES", "").split(",")):
                 masked = masked.replace(env_val, "[REDACTED]")
+    return hide_secrets(masked)  # Not through bootstrap.py: that is the started program, and a second import of it fails.
+
+
+def _format_langgraph_error(error, sent=(), *, contents=True):
+    """Format exception class + secret-masked message for both stderr and error frame (_clean_error)."""
+    name, masked = type(error).__name__, _clean_error(error, sent, contents=contents)
+    if not masked:
+        return name
     if len(masked) > 400:
         masked = masked[:397] + "..."
     return f"{name}: {masked}"

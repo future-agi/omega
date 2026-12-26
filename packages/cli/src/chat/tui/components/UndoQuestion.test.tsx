@@ -100,6 +100,27 @@ describe("the question before /undo", () => {
     expect(onAnswer.mock.calls).toEqual([["anyway"]]);
   });
 
+  it.each(["yeah", "yep", "ok."])(
+    "waits for Enter behind the yes %j, which other questions take too",
+    async (word) => {
+      const { onAnswer, press, typed } = await ask(PLAN);
+      for (const key of word) await press(key);
+      expect(onAnswer).not.toHaveBeenCalled();
+      await press("\r");
+      expect(onAnswer.mock.calls).toEqual([["take"]]);
+      expect(typed).toEqual([]);
+    },
+  );
+
+  it("says why Enter and an arrow do nothing where only 2 and Esc answer", async () => {
+    const { onAnswer, press, frame } = await ask({ ...SINCE, takes: false });
+    await press("\r");
+    expect(frame()).toContain("Enter is no answer here");
+    await press("\u001b[B");
+    expect(frame()).toContain("the arrows choose nothing here");
+    expect(onAnswer).not.toHaveBeenCalled();
+  });
+
   it("does not let Enter overwrite a file that changed since", async () => {
     const { onAnswer, press, frame } = await ask({ ...SINCE, takes: false });
     expect(frame()).not.toContain("Enter");
@@ -121,7 +142,7 @@ describe("the question before /undo", () => {
       await pause(1_200);
       await press("\r");
       await pause(ALONE_MS);
-      expect(onAnswer.mock.calls).toEqual([["leave"]]);
+      expect(onAnswer.mock.calls).toEqual([["message"]]);
       expect(typed.join("")).toBe("wait");
     },
   );
@@ -136,7 +157,7 @@ describe("the question before /undo", () => {
     async (how, keys) => {
       const { onAnswer, press, typed } = await ask(SINCE);
       for (const key of keys) await press(key);
-      expect(onAnswer.mock.calls).toEqual([["leave"]]);
+      expect(onAnswer.mock.calls).toEqual([["message"]]);
       expect(typed.join("")).toBe(how === "pasted" ? "wait, y" : keys.join(""));
     },
   );

@@ -27,6 +27,7 @@
  *   replaced in one step once its copy is written, and what cannot be removed stays where it is and is named.
  */
 import { randomUUID } from "node:crypto";
+import type { Stats } from "node:fs";
 import { chmod, lstat, mkdir, readdir, readFile, readlink, rename, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -147,7 +148,7 @@ export async function restoreReadOnlyPath(root: string, target: string, copy: Sa
   const putBack = async (entry: RestoredEntry): Promise<void> => {
     const at = path.join(target, entry.relative);
     if (entry.kind !== "directory") return await putBackEntry(at, entry);
-    const now = await lstat(at).catch(() => undefined);
+    const now = await whatStandsAt(at);
     if (now?.isDirectory() !== true) {
       await removeTree(at);
       await mkdir(at, { mode: 0o700 });
@@ -174,9 +175,23 @@ export async function restoreReadOnlyPath(root: string, target: string, copy: Sa
   throw new Error(`not all of ${JSON.stringify(name)}${more} could be removed or written back, the rest is as before the command (${first.error instanceof Error ? first.error.message : String(first.error)})`);
 }
 
+/**
+ * What stands at `at`, or `undefined` when nothing does. Any other failure is thrown: a disk that does not answer is no
+ * reason to take away what may still be there.
+ */
+async function whatStandsAt(at: string): Promise<Stats | undefined> {
+  try {
+    return await lstat(at);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+    throw error;
+  }
+}
+
 /** Puts one file or link back, unless it is as it was. The copy is written beside it and then takes its place in one step. */
 async function putBackEntry(at: string, entry: RestoredEntry): Promise<void> {
-  const now = await lstat(at).catch(() => undefined);
+  const now = await whatStandsAt(at);
   if (entry.kind === "other") {
     if (now !== undefined && !now.isFile() && !now.isDirectory() && !now.isSymbolicLink()) return;
     await removeTree(at); // what took its place was not there before
@@ -224,7 +239,7 @@ async function assertRealDirectoriesBetween(root: string, directory: string): Pr
   let current = root;
   for (const part of relative.split(path.sep)) {
     current = path.join(current, part);
-    const info = await lstat(current).catch(() => undefined);
+    const info = await whatStandsAt(current);
     if (info === undefined) {
       await mkdir(current, { mode: 0o755 });
       continue;

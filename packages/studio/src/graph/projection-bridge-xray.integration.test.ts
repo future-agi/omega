@@ -25,6 +25,7 @@ def load(name, file):
     sys.modules[name] = module
     spec.loader.exec_module(module)
     return module
+sys.path.insert(0, os.path.dirname(sys.argv[1]))  # The helper imports a file beside it.
 selection = load("_xray_selection", sys.argv[1])
 topology = load("_xray_topology", sys.argv[2])
 if selection.digest(sys.argv[1]) != topology.SELECTION_SHA256:

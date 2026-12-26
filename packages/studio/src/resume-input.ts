@@ -11,6 +11,7 @@ import {
 import { listedCallIds, refuseRejectWithoutReason } from "./interrupts/decision.js";
 import { approvalListsCalls } from "./interrupts/interrupt-store.js";
 import { assertStudioResumeKeepsPreset } from "./presets/resume.js";
+import { refuseRepeatedMessage } from "./runs/answer-messages.js";
 
 const START = "__start__";
 /** The most answers a resumeRun command's resume map holds (400 beyond): as many as the nodes a goto may name. */
@@ -100,6 +101,7 @@ export function studioResumeInputs(record: WorkflowRunRecord, requests: readonly
 
 /** Validate against the claimed record, never against client-supplied graph/configuration. */
 export function studioResumeInput(stored: WorkflowRunRecord, request: StudioResumeRequest, selected: StudioSelectedApproval[] = []): AgentWorkflowRunInput {
+  refuseRepeatedMessage(stored.input.metadata, request);
   let record = withoutCommandsOf(stored);
   const checkpoint = record.run.checkpoints.at(-1);
   if (checkpoint?.id !== request.checkpointId || checkpoint.phase !== "waiting") invalid("Resume requires the current waiting checkpoint");

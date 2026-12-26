@@ -9,6 +9,7 @@ import {
   deriveRunRecord, studioShownRunStatus, type RunRecordControl, type RunRecordInterrupt, type RunRecordV1, type StudioRunListItem, type StudioRunView
 } from "@omega/studio-protocol";
 import type { StudioServerState } from "../routes/route.js";
+import { listWithoutBulk } from "../runs/event-read.js";
 import { readRunView } from "../threads/run-views.js";
 import { isToolWaitRow, readRunInterruptRows } from "../calls/tool-waits.js";
 import { publicInterruptStatus } from "../interrupts/interrupt-store.js";
@@ -17,7 +18,7 @@ import { publicInterruptStatus } from "../interrupts/interrupt-store.js";
 const LIST_READS_AT_ONCE = 8;
 
 async function eventsOf(state: StudioServerState, runId: string): Promise<ReadonlyArray<{ readonly seq: number; readonly event: JsonObject }>> {
-  const logged = await state.devStore.runStore.events.list(runId);
+  const logged = await listWithoutBulk(state.devStore.runStore.events, runId);
   if (logged.length > 0) return logged;
   const record = (await state.devStore.runs.get(runId)) ?? (await state.reads.legacy?.get(runId));
   return (record?.streamEvents ?? []).map((event, index) => ({ seq: index + 1, event }));

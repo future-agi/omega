@@ -167,7 +167,7 @@ On servers, log in with an API key or its environment variable. Without a termin
 
 <details><summary>Source</summary>
 
-Credential file modes: `packages/cli/src/connect/store.ts:142-143`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-22`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:180-211`. The refusal without a terminal: `packages/cli/src/auth-command.ts:2085-2089`.
+Credential file modes: `packages/cli/src/connect/store.ts:142-143`; the gateway files and their mode: `packages/gateway/src/fs-stores.ts:6-22`. `OMEGA_HOME` and `OMEGA_PROFILE`: `packages/cli/src/connect/store.ts:180-211`. The refusal without a terminal: `packages/cli/src/auth-command.ts:2086-2090`.
 
 </details>
 
@@ -190,7 +190,7 @@ See [Network](self-hosting-check-and-network.md#network-what-omega-contacts-on-i
 | What you see | Why | Do this |
 | --- | --- | --- |
 | `omega serve needs a bearer token. …`, exit 1 | It does not start without one | Pass `--token-file <path> --create-token-file` |
-| A worker run fails with `Agent contract blocked: $.model: No provider is registered for model '…'. Pass --provider-id … on omega worker, or queue the run with --backend <vendor> --model ….`, exit 2 | The spec's `model` is not a model this worker runs | Start the worker with `--model` equal to the spec's `model` (or pass `--provider-id` when the worker already runs that model), or queue with `--backend <vendor> --model …` |
+| `omega worker: queued run … needs model '…', and this worker has no provider for it`, exit 2 | The spec's `model` is not a model this worker runs. The run stays queued | Run the command the message prints, or queue with `--backend <vendor> --model …` |
 | `Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider.`, exit 1 | The worker has no endpoint | Set `OMEGA_MODEL_BASE_URL`, or pass `--base-url` |
 | `Refusing without acknowledgment. …`, exit 1 | A subscription login with no terminal | Use `omega login <vendor> --api-key`, or the vendor's key variable |
 

@@ -2,7 +2,7 @@
 //   GET  /      the chat page (page.html)
 //   POST /chat  { "message": "..." } -> { "reply": "...", "tools": ["menu"] }
 import { readFileSync } from "node:fs";
-import { createServer, type Server } from "node:http";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { ask, createModel, type CafeModel } from "./agent.ts";
 
 const PAGE = readFileSync(new URL("./page.html", import.meta.url), "utf8");
@@ -14,7 +14,7 @@ const MAX_BODY = 4096;
  */
 export function createCafeServer(modelFor: () => CafeModel = createModel): Server {
   const live = process.env.OMEGA_LIVE_MODEL ? modelFor() : undefined;
-  return createServer(async (request, response) => {
+  const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const send = (status: number, type: string, body: string) => {
       response.writeHead(status, { "content-type": type, "cache-control": "no-store" });
       response.end(body);
@@ -38,5 +38,13 @@ export function createCafeServer(modelFor: () => CafeModel = createModel): Serve
     } catch (error) {
       return send(502, "application/json", JSON.stringify({ error: error instanceof Error ? error.message : String(error) }));
     }
+  };
+
+  // An error in one request ends that request. Without this catch, a client that goes away in the middle ends the server.
+  return createServer((request, response) => {
+    answer(request, response).catch((error) => {
+      if (request.complete) console.error(error);
+      response.destroy();
+    });
   });
 }

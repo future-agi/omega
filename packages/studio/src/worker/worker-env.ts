@@ -53,8 +53,8 @@ function sessionModelKeys(names: readonly string[]): { readonly now: string; rea
   return replaced.size === 0 ? undefined : { now, replaced };
 }
 
-/** Sets (or, with null, removes) variables on `target`. Every name is checked first: a refused one changes nothing. `sessionKeys` admits the exact name AGENTCC_API_KEY, for a message from a session key give or forget. */
-export function applyWorkerEnvValues(values: Readonly<Record<string, string | null>>, target: NodeJS.ProcessEnv = process.env, sessionKeys = false): void {
+/** Sets (or, with null, removes) variables on `target`. Every name is checked first: a refused one changes nothing. `sessionKeys` admits the exact name AGENTCC_API_KEY, for a message from a session key give or forget; `forgotten` names those that are back as they were before a key was given. */
+export function applyWorkerEnvValues(values: Readonly<Record<string, string | null>>, target: NodeJS.ProcessEnv = process.env, sessionKeys = false, forgotten: readonly string[] = []): void {
   for (const name of Object.keys(values)) {
     const problem = workerEnvWriteProblem(name, process.platform, sessionKeys);
     if (problem !== undefined) throw new Error(`The worker refused an env message: ${problem}.`);
@@ -70,10 +70,18 @@ export function applyWorkerEnvValues(values: Readonly<Record<string, string | nu
     }
     if (value === null) delete target[name]; else target[name] = value;
     if (target === process.env) accepted.set(name, value);
+    if (session && given !== null && !forgotten.includes(name)) typed.add(name); else if (session) typed.delete(name);
   }
 }
 
 /** The writes this worker accepted so far: a string sets the name, null removes it. */
 export function workerSessionEnvironment(): Record<string, string | null> {
   return Object.fromEntries(accepted);
+}
+
+const typed = new Set<string>();
+
+/** The variables that hold a key typed into Studio now. One that was forgotten again is not among them, also when the shell's own key is back. */
+export function workerTypedKeys(): ReadonlySet<string> {
+  return typed;
 }

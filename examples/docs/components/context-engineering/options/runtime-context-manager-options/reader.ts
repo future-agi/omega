@@ -15,7 +15,7 @@ export const readPage = tool({
   description: "Read one page of the report.",
   inputSchema: { page: "number" },
   execute: ({ page }: { page: number }) => {
-    if (page < 1 || page > 4) throw new Error(`The report has no page ${page}.`);
+    if (page < 1 || page > 4) throw new Error("The report has only pages 1 to 4.");
     return { page, text: `Page ${page}: ${"revenue, costs and notes ".repeat(8)}` };
   }
 });

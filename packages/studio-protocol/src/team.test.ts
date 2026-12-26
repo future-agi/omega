@@ -15,6 +15,8 @@ describe("add an agent to an entry's team (MAQ4)", () => {
     expect(studioTeamReceipt("Reviewer", "Desk", false)).toBe("Reviewer is already on the Desk team.");
     expect(studioTeamAgentNotFoundMessage("Desk", "reviewer", "desk"))
       .toBe('Desk carries no agent "reviewer". Run omega team list --entry desk to see its agents.');
+    expect(studioTeamAgentNotFoundMessage("Desk", "reviewer", "front desk"))
+      .toBe('Desk carries no agent "reviewer". Run omega team list --entry ENTRY to see its agents.');
   });
 
   it("takes exactly { agentId }", () => {

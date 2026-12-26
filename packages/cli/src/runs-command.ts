@@ -423,7 +423,7 @@ async function chatSessionRows(storePath: string, out: (text: string) => void, e
   }
   out(`omega chat sessions in ${printable(sessions)}${path.sep} (kept apart from durable runs), newest first:\n`);
   for (const row of rows) {
-    out(`${printable(`${row.id}  saved  ${row.turns} ${row.turns === 1 ? "turn" : "turns"}  started ${row.createdAt}  last ${row.updatedAt}  open: omega chat --session ${row.id}`)}\n`);
+    out(`${printable(`${row.id}  saved  ${row.turns} ${row.turns === 1 ? "turn" : "turns"}  started ${row.createdAt}  last ${row.updatedAt}  open: omega chat --session ${chatToCopy(row.id)}`)}\n`);
   }
   if (more > 0) out(`+${more} more; /sessions inside omega chat lists them all\n`);
   const trace = path.join(folder, "trace.json");
@@ -465,6 +465,7 @@ import { readdir, readFile, stat } from "node:fs/promises";
 
 import { runControlRecord, runControlRefusal, type JsonObject, type RunControlActor, type RunControlRecord } from "@omega/core";
 import { RUN_CONTROL_SELF, runControlSummaryLine } from "./run-control-summary.js";
+import { chatToCopy } from "./chat/chat-to-copy.js";
 
 /** The controller's cancel and pause with their options argument (`{ actor }`): the run's control events name the CLI's principal. */
 type ControlWithActor = (id: string, reason?: string, metadata?: JsonObject, options?: { readonly actor?: RunControlActor }) => Promise<DurableRunRecord>;

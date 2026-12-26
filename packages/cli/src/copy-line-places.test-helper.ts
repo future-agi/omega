@@ -1,11 +1,15 @@
 import ts from "typescript";
 
-/** The programs whose name begins a command that Omega shows. */
+/**
+ * The programs whose name begins a command that Omega shows; and a value right behind a backtick with more behind it, as in
+ * `${name} ${branch}`: there the command itself is put together. And `--session` where a sentence names the option alone.
+ */
 const PROGRAM =
-  /(?:^|[\s`'"(:/])(?:omega|ollama|npm|pnpm|npx|brew|git|gh|docker|gcloud|curl|setx|export|unset|cd|chmod|sudo|source)(?= )/gu;
+  /(?:^|[\s`'"(:/])(?:omega|ollama|npm|pnpm|npx|brew|git|gh|docker|gcloud|curl|setx|export|unset|cd|chmod|sudo|source)(?= )|`\uE000(?= )|(?<=^|[\s(])--session(?= )/gu;
 /** A word that a command can have before a value: a subcommand, an option, a placeholder, plain text. */
 const COMMAND_WORD = /^(?:--?[A-Za-z][\w-]*=?|<[^>]*>|\[[^\]]*\]|[\w./:@=|-]+)$/u;
 const SAFE_CALL = new Set([
+  "chatToCopy",
   "wordToCopy",
   "variableToCopy",
   "quotedToCopy",
@@ -32,6 +36,20 @@ function pieces(node: ts.Expression): { text: string; values: ts.Expression[] } 
   const value = (side: ts.Expression) => ({ text: VALUE, values: [side] });
   const [a, b] = [left ?? value(node.left), right ?? value(node.right)];
   return { text: a.text + b.text, values: [...a.values, ...b.values] };
+}
+
+/** The text of an element as the page or the screen shows it, `<code>omega deploy --name {name}</code>`; another element inside ends it. */
+function shown(node: ts.JsxElement | ts.JsxFragment): { text: string; values: ts.Expression[] } {
+  const parts = node.children.map((child) => {
+    if (ts.isJsxText(child)) return { text: child.text.replace(/\s+/gu, " "), values: [] };
+    if (!ts.isJsxExpression(child) || child.expression === undefined)
+      return { text: "\n", values: [] };
+    return pieces(child.expression) ?? { text: VALUE, values: [child.expression] };
+  });
+  return {
+    text: parts.map(({ text }) => text).join(""),
+    values: parts.flatMap(({ values }) => values),
+  };
 }
 
 /** The words of a list that begins with a command, `["omega mcp add", name, ...flags]`, as one text. */
@@ -74,6 +92,7 @@ export function openValues(file: string, source: string): string[] {
     false,
     /x$/u.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
+  const seen = new Set<ts.Expression>();
   const look = ({ text, values }: { text: string; values: ts.Expression[] }): void => {
     for (const program of text.matchAll(PROGRAM)) {
       const start = program.index + program[0].length;
@@ -86,7 +105,7 @@ export function openValues(file: string, source: string): string[] {
         at += word.length;
         const inside = [...word].filter((c) => c === VALUE).length;
         for (const value of values.slice(first, first + inside))
-          if (!isSafe(value))
+          if (!isSafe(value) && seen.size !== seen.add(value).size)
             found.push(
               `${program[0].trim()}${text.slice(start, at)} <- ${source.slice(value.getStart(tree), value.end)}`.replace(
                 /\s+/gu,
@@ -107,6 +126,7 @@ export function openValues(file: string, source: string): string[] {
       const text = pieces(node);
       if (text !== undefined) look(text);
     }
+    if (ts.isJsxElement(node) || ts.isJsxFragment(node)) look(shown(node));
     ts.forEachChild(node, (child) =>
       visit(child, sum || (inSum && ts.isParenthesizedExpression(node))),
     );

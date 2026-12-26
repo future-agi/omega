@@ -42,12 +42,30 @@ function pnpmWaits(modules: string): boolean {
 /** Yarn 4 writes 8 or more into its lock file, Yarn 2 and 3 less, and Yarn 1 no such line. No lock file: as Yarn 4. */
 function yarnOf(root: string): OtherOwner {
   const lock = textOf(path.join(root, "yarn.lock"));
-  if (lock !== "" && !regExpTest(/^__metadata:/mu, lock))
-    return { manager: "Yarn", global: false, waits: false };
-  const made = regExpExec(/^__metadata:\r?\n(?: +.*\r?\n)*? +version: (\d+)/mu, lock);
-  return made !== null && Number(made[1]) < 8
+  const { isYarn1, version } = yarnLockVersion(lock);
+  if (isYarn1) return { manager: "Yarn", global: false, waits: false };
+  return version !== undefined && version < 8
     ? { manager: "Yarn", global: false, waits: false, yarnUp: true }
     : { manager: "Yarn", global: false, waits: true };
+}
+
+/** What the lines under `__metadata:` say. The lines are read one by one, so a very large file takes no longer than its size. */
+function yarnLockVersion(lock: string): { readonly isYarn1: boolean; readonly version?: number } {
+  let isYarn1 = lock !== "";
+  let isInMetadata = false;
+  for (let start = 0; start < lock.length; ) {
+    const end = lock.indexOf("\n", start);
+    const line = lock.slice(start, end === -1 ? lock.length : end);
+    start += line.length + 1;
+    if (line.startsWith("__metadata:")) {
+      isYarn1 = false;
+      isInMetadata = end !== -1 && (line === "__metadata:" || line === "__metadata:\r");
+    } else if (isInMetadata && line.startsWith(" ")) {
+      const version = line.includes("version: ") ? regExpExec(/^ +version: (\d+)/u, line) : null;
+      if (version !== null) return { isYarn1, version: Number(version[1]) };
+    } else isInMetadata = false;
+  }
+  return { isYarn1 };
 }
 
 /** Whether the project of `cwd`, or one above it, has exactly the copy in `packageDir`. */

@@ -145,7 +145,7 @@ Copied 9 files of cafe-chat-page to cafe-chat-page (recorded in .omega/hub.lock.
 It imports @omega/core.
 omega hub run cafe-chat-page takes that from your Omega checkout. To start it with plain Node instead:
   cd cafe-chat-page
-  npm install
+  npm install "@omega/core@npm:@future-agi/omega-core@^1"
   node main.ts
 Next: omega hub run cafe-chat-page
 $ omega hub run cafe-chat-page
@@ -189,7 +189,7 @@ CI runs `omega hub check` on every entry:
 | Rule | What it checks |
 | --- | --- |
 | R1-R2 | The manifest's shape, and that its `id` is its folder name |
-| R3-R4 | The files: sizes, no links, no `node_modules`, no `.env` with values, a `package.json` with `"type": "module"` (it also names each Omega package that the code imports, by its published name), and `.env.example` naming every key |
+| R3-R4 | The files: sizes, no links, no `node_modules`, no `.env` with values, a `package.json` with `"type": "module"` that names no other packages than Omega's, each by its published name, such as `"@omega/core": "npm:@future-agi/omega-core@^1"`, no lock files and no settings of a package manager, and `.env.example` naming every key |
 | R5-R6 | The entry imports only `node:*` built-ins and Omega workspace packages (the packages under `packages/*`); every key a model needs is documented; no file matches its credential-value patterns |
 | R7-R8 | Wording (no claims of adoption or guarantees, no exclamation marks) and the README's five sections |
 | R9-R13 | The recording, remixes, `source`, dates and the license |

@@ -117,23 +117,50 @@ export function declineTraceData(decline: ModelDecline): JsonObject {
 /** How many replies in a row may be cut at the output limit, with none of their tool calls run, before the run ends. */
 export const MAX_CUT_TOOL_TURNS = 3;
 
+/** How many replies may be cut there while no step gets anything done, when at least one reply in three is cut. */
+export const MAX_CUT_WITHOUT_STEP = 10;
+
+/**
+ * The cut replies since a step last got something done: a change, or a look at something not seen before. A model that looks
+ * at the same file after each of them is never cut three times in a row.
+ */
+export interface CutWithoutStep {
+  /** How many steps had got something done by then. */
+  readonly steps: number;
+  /** The turn of the first cut reply since. */
+  readonly from: number;
+  readonly cut: number;
+}
+
+/** Counts the reply that was cut on `turn`, when `steps` steps of the run have got something done. */
+export function cutAgainWithoutStep(before: CutWithoutStep | undefined, steps: number, turn: number): CutWithoutStep {
+  return before?.steps === steps ? { ...before, cut: before.cut + 1 } : { steps, from: turn, cut: 1 };
+}
+
+/** Whether so many of the replies up to `turn` were cut that the run should end. */
+export function cutTooOften(since: CutWithoutStep | undefined, turn: number): boolean {
+  return since !== undefined && since.cut >= MAX_CUT_WITHOUT_STEP && turn - since.from < 3 * since.cut;
+}
+
 /**
  * Ends a run whose model was stopped at its output limit {@link MAX_CUT_TOOL_TURNS} times in a row before one tool call was
- * complete. None of those calls ran. The same request would be cut again, so the error is not retried.
+ * complete, or {@link MAX_CUT_WITHOUT_STEP} times without a step between them that got anything done. None of those calls
+ * ran. The same request would be cut again, so the error is not retried.
  */
 export class OmegaOutputLimitRepeatedError extends Error {
   /** Always `OMEGA_OUTPUT_LIMIT_REPEATED`. */
   readonly code = "OMEGA_OUTPUT_LIMIT_REPEATED";
-  /** How many replies in a row were cut. */
-  readonly limit = MAX_CUT_TOOL_TURNS;
+  /** How many replies were cut: {@link MAX_CUT_TOOL_TURNS} in a row, or {@link MAX_CUT_WITHOUT_STEP}. */
+  readonly limit: number;
   /** The turn of the last cut reply. */
   readonly turn: number;
 
-  constructor(turn: number) {
+  constructor(turn: number, limit: number = MAX_CUT_TOOL_TURNS) {
     // Short enough for a list of tasks, which shows 200 characters of an error.
-    super(`The run stopped: the model's reply reached its output limit ${MAX_CUT_TOOL_TURNS} times in a row in the middle of a tool call. ` +
+    super(`The run stopped: the model's reply reached its output limit ${limit} times ${limit === MAX_CUT_TOOL_TURNS ? "in a row " : ""}in the middle of a tool call. ` +
       "Ask for smaller parts, raise the output limit (maxOutputTokens), or choose another model.");
     this.name = "OmegaOutputLimitRepeatedError";
+    this.limit = limit;
     this.turn = turn;
   }
 }

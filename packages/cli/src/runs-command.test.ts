@@ -174,6 +174,18 @@ describe("omega runs list in a folder where only omega chat ran", () => {
     });
   }
 
+  it("names a session in the command as it is, or in quotes that keep it whole", async () => {
+    const file = await chatFolder(false);
+    for (const id of ["chat-plain", "chat;odd", "chat'$odd"]) await saveChatSession(file, id, 1);
+    const seen = streams();
+    expect(await runsCommand(["list", "--run-store", file], seen.io)).toBe(0);
+    const open = (id: string) =>
+      seen.out().split("\n").find((text) => text.startsWith(`${id}  saved`))?.split("  open: ")[1];
+    expect(open("chat-plain")).toBe("omega chat --session chat-plain");
+    expect(open("chat;odd")).toBe('omega chat --session "chat;odd"');
+    expect(open("chat'$odd")).toBe("omega chat --session SESSION");
+  });
+
   it("lists the saved chat sessions on stdout, each with the command that reopens it", async () => {
     const file = await chatFolder(false);
     await saveChatSession(file, "chat-walk-one", 1);

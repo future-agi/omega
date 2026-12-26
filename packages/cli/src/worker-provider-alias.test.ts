@@ -212,9 +212,9 @@ describe("omega worker --provider chat-completions --model <id>", { timeout: 30_
     expect(model.calls()).toBeGreaterThan(0);
   });
 
-  it("prints a hint when a run's spec names a model the worker does not serve", async () => {
+  it("names the command when a run's spec names a model the worker does not serve", async () => {
     const store = await queue("other-model");
-    const { code, stdout } = await runCli([
+    const { code, stdout, stderr } = await runCli([
       "worker",
       "--run-store",
       store,
@@ -230,28 +230,41 @@ describe("omega worker --provider chat-completions --model <id>", { timeout: 30_
       "50",
     ]);
     expect(code, stdout).toBe(WORKER_EXIT_RUN_FAILED);
-    expect(stdout).toContain(
-      "Hint: no provider serves model 'other-model'. Start omega worker with --provider <kind> --model other-model, or add --provider-id other-model to serve it with this worker's provider.",
+    expect(stderr).toContain(
+      `To run it: omega worker --run-store ${store} --provider chat-completions --base-url ${model.baseUrl} --api-key-env OMEGA_WORKER_ALIAS_TEST_KEY --poll-ms 50 --model other-model\n`,
     );
     expect(model.calls()).toBe(0);
   });
 
-  it("a bare (echo) worker's hint names --provider and --model only", async () => {
+  it("a bare (echo) worker's command names --provider and --model only", async () => {
     const store = await queue("other-model");
-    const { code, stdout } = await runCli(["worker", "--run-store", store, "--poll-ms", "50"]);
+    const { code, stdout, stderr } = await runCli([
+      "worker",
+      "--run-store",
+      store,
+      "--poll-ms",
+      "50",
+    ]);
     expect(code, stdout).toBe(WORKER_EXIT_RUN_FAILED);
-    expect(stdout).toContain(
-      "Hint: no provider serves model 'other-model'. Start omega worker with --provider <kind> --model other-model.\n",
+    expect(stderr).toContain(
+      `To run it: omega worker --run-store ${store} --poll-ms 50 --provider <kind> --model other-model\n`,
     );
-    expect(stdout).not.toContain("--provider-id other-model");
+    expect(stderr).not.toContain("--provider-id other-model");
   });
 });
 
 async function runCli(
   argv: string[],
   deadlineMs = 15_000,
-): Promise<{ code: number | undefined; stdout: string; json: any }> {
+): Promise<{ code: number | undefined; stdout: string; stderr: string; json: any }> {
   let stdout = "";
+  let stderr = "";
+  const writeErr = vi
+    .spyOn(process.stderr, "write")
+    .mockImplementation((chunk: string | Uint8Array) => {
+      stderr += chunk.toString();
+      return true;
+    });
   const write = vi
     .spyOn(process.stdout, "write")
     .mockImplementation((chunk: string | Uint8Array) => {
@@ -277,10 +290,11 @@ async function runCli(
     } catch {
       json = undefined;
     }
-    return { code, stdout, json };
+    return { code, stdout, stderr, json };
   } finally {
     clearTimeout(timer);
     write.mockRestore();
+    writeErr.mockRestore();
   }
 }
 

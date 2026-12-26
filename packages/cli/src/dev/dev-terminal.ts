@@ -27,7 +27,7 @@ export async function runStudioDevInTerminal(handle: StudioDevHandle, args: Stud
   catch (error) {
     print(`Studio could not print its short start (${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}); here is the full one:`);
     printStudioDevStart(handle.server, args.storePath, print, args.tokenFile, handle.worker, {
-      key: handle.key.origin, terminal: true, ...(args.platformOrigin === undefined ? {} : { platformOrigin: args.platformOrigin })
+      key: handle.key.origin, keyNote: handle.key.note, keyShared: handle.key.shared, terminal: true, ...(args.platformOrigin === undefined ? {} : { platformOrigin: args.platformOrigin })
     });
   }
   try { await handle.wait; }
@@ -48,20 +48,24 @@ async function startInTerminal(handle: StudioDevHandle, args: StudioDevArgs, pri
     projectModelSpecs(server.project), credentialNames(process.env, declaredEnvNames(root)), inheritedModelEnv(args), server.project
   );
   const opener = studioOpener(root, server.pageUrl);
+  // The browser gets the whole link; the terminal, which masks the value of OMEGA_STUDIO_TOKEN, the plain address.
+  const keyFromVariable = handle.key.origin === "environment";
+  const shownUrl = keyFromVariable ? `${server.url}/` : server.pageUrl;
   let opened: StudioOpenResult | undefined;
   if (args.open) opened = await opener.open();
   const keys = listenForDevKeys({
-    open: () => { void opener.open().then((result) => { if (!result.opened) print(`Could not open a browser (${result.reason}); open ${server.pageUrl}`); }); },
+    open: () => { void opener.open().then((result) => { if (!result.opened) print(`Could not open a browser (${result.reason}); open ${shownUrl}`); }); },
     stop: () => { void handle.close().catch(() => undefined); }
   });
-  const platformLine = platformLinkLine(server, args.platformOrigin);
+  const platformLine = platformLinkLine(server, args.platformOrigin, !keyFromVariable);
   for (const line of studioDevHumanLines({
-    url: server.url, pageUrl: server.pageUrl, opened, project: server.project, runnable,
+    url: server.url, pageUrl: shownUrl, opened, project: server.project, runnable,
     models: modelsLine(models, info.capabilities.includes(MODEL_KEYS_CAPABILITY), projectUsesEcho(server.project)),
     ending: endingModelLines(projectModelSpecs(server.project)),
     storePath: args.storePath, root, keys: keys !== undefined, ...(platformLine === undefined ? {} : { platformLine }),
     // The key file, as the script listing names it; OMEGA_STUDIO_TOKEN's key is not saved there.
-    ...(handle.key.origin === "environment" ? {} : { keyFile: STUDIO_KEY_FILE.split("\\").join("/") })
+    ...(keyFromVariable ? { keyFromVariable } : { keyFile: STUDIO_KEY_FILE.split("\\").join("/"), keyShared: handle.key.shared === true }),
+    ...(handle.key.note === undefined ? {} : { keyNote: handle.key.note })
   })) print(line);
   if (handle.key.origin === "rotated") print("A new key: links with the old key cannot open this server. Other instances still running keep their keys.");
   return () => { keys?.close(); opener.close(); };

@@ -9,7 +9,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { isOnThisComputer } from "./disk-paths.js";
 import { regExpTest } from "./own-fields.js";
-import { gitSubcommandWritesRepository } from "./shell-line-git-writes.js";
+import { gitCleanDeletes, gitSubcommandWritesRepository } from "./shell-line-git-writes.js";
 
 /** A word as the command gets it, and as it stands in a line for a shell. */
 export interface GitWord {
@@ -21,8 +21,9 @@ export interface GitWord {
 export interface GitAct {
   /** It would put another version of files into the folder, which could write over what git ignores there. */
   readonly brings: boolean;
-  /** The one word behind `git switch` or `git checkout`, where nothing else stands there: a branch, or `-`. */
-  readonly branch?: string;
+  /** How it does that, where it can be looked at; and the branch, the commit or the stash it names. */
+  readonly way?: GitWay;
+  readonly from?: string;
   /** `git commit`; undefined for one that only reads. */
   readonly name?: string;
   /** What a person should know before a yes: what can be lost, and where it goes. Sentences without a full stop. */
@@ -45,9 +46,32 @@ export interface GitAct {
   readonly texts: readonly string[];
   /** The remote or the address that a push names. */
   readonly to?: string;
+  /** Why it does not run, whatever a person answers. */
+  readonly never?: string;
+  /** It changes nothing, and still runs with the words written here. */
+  readonly shows?: boolean;
   /** The remote that it makes or changes, and its address from then on. */
   readonly remote?: readonly [name: string, address: string];
 }
+
+/** The ways to another version of the files that somebody can look at before a yes. */
+export type GitWay =
+  /** To another branch: all its files. */
+  | "switch"
+  /** What a branch, a commit or a stash changed comes here, or the changes of a commit go. */
+  | "merge"
+  | "pick"
+  | "revert"
+  | "apply"
+  /** The files as a commit has them. `keep` stops at a file that is changed here, `hard` writes over it. */
+  | "keep"
+  | "hard"
+  | "abort"
+  | "files"
+  /** The changes here go into a stash. */
+  | "aside"
+  /** Only the branch moves, and no file. */
+  | "moves";
 
 export interface GitPlace {
   /** The top of the repository, a real path. */
@@ -105,7 +129,10 @@ const OPTIONS: Readonly<Record<string, string>> = {
   switch:
     "q|quiet f|force discard-changes c|create: C|force-create: d|detach t|track? no-track orphan: m|merge conflict: progress no-progress guess no-guess ignore-other-worktrees",
   tag: "a|annotate s|sign no-sign d|delete f|force l|list n? i|ignore-case create-reflog m|message: F|file@ u|local-user: sort: format: contains: no-contains: merged? no-merged? points-at: cleanup: color? column? no-column",
+  "clean -i": "d f|force x X q|quiet n|dry-run e|exclude: i|interactive",
 };
+/** Asked for its answers it deletes too, so `-i` counts as `-f` does. */
+const ALL_OF_CLEAN = "clean -i";
 type Kind = "" | ":" | "@" | "!" | "?";
 interface Spec {
   /** The name it is known by here: the long one where it has one. */
@@ -227,9 +254,9 @@ const ONLY_READS =
 /** Of those options, the ones that start a program or write a file. git takes the first letters of one for all of it. */
 const NOT_ONLY_READS = ["exec", "ext-diff", "textconv", "output", "filters"];
 
-const SAVED = "changes in your files that are not in a commit";
+export const SAVED = "changes in your files that are not in a commit";
 const THERE = "commits that are only on that branch";
-const lose = (...what: readonly string[]): string => `this can lose ${what.join(", and ")}`;
+export const lose = (...what: readonly string[]): string => `this can lose ${what.join(", and ")}`;
 
 export const REPLACES = lose("commits on the other side that this push replaces or deletes");
 export const OVER = lose("commits that are only on the branch it writes over");
@@ -245,20 +272,37 @@ const movesTags = ({ given, plain }: Read): readonly string[] =>
 
 interface Done {
   readonly brings?: boolean;
+  readonly way?: GitWay;
+  readonly from?: string;
   /** The plain words were taken for files, so git gets them as files: behind `--`. */
   readonly asFiles?: true;
   readonly says: readonly string[];
   readonly reads?: true;
   readonly takesAll?: boolean;
+  readonly never?: string;
+  readonly shows?: boolean;
   readonly takesKnown?: boolean;
   readonly to?: string | undefined;
   readonly remote?: GitAct["remote"];
+  /** The files it names, where they are not all of its plain words. */
+  readonly files?: readonly GitWord[];
   /** Words that have to stand right behind the command, and the plain words that are left then. */
   readonly first?: readonly string[];
   readonly plain?: readonly GitWord[];
 }
 const READS: Done = { says: [], reads: true };
 const BRINGS: Done = { says: [], brings: true };
+/** One way to another version, when no other option is there than `known`. */
+const only = (
+  { given }: Read,
+  known: readonly string[],
+  way: GitWay,
+  from = "HEAD",
+  more: Partial<Done> = {},
+): Done =>
+  [...given.keys()].every((one) => known.includes(one))
+    ? { says: [], brings: true, way, from, ...more }
+    : BRINGS;
 type Does = (found: Read, place: GitPlace) => Done | undefined;
 
 const hasOne = (given: Read["given"], ...names: readonly string[]): boolean =>
@@ -275,6 +319,13 @@ const overwrites = ({ given, plain }: Read): readonly string[] => {
 const startsHere = (given: Read["given"], plain: Read["plain"], place: GitPlace): boolean =>
   plain.every(({ text }) => /^(?:HEAD|@)$/.test(text) || isCheckedOut(text, place)) &&
   [...given.keys()].every((one) => /^(?:b|create|quiet)$/.test(one));
+
+/** The changes of one branch or commit, or the way back out of a work that is not finished. */
+const comes = (found: Read, known: readonly string[], way: GitWay): Done => {
+  const { given, plain, hasEnd } = found;
+  if (given.has("abort") && plain.length === 0) return only(found, ["abort"], "abort");
+  return plain.length === 1 && !hasEnd ? only(found, known, way, plain[0]!.text) : BRINGS;
+};
 
 const DOES: Readonly<Record<string, Does>> = {
   add: ({ given, plain }) => ({
@@ -296,14 +347,18 @@ const DOES: Readonly<Record<string, Does>> = {
     return { says: [`this ${what}`] };
   },
   // A new branch from here, or files as the index has them.
-  checkout: ({ given, plain, hasEnd, before }, place) => {
+  checkout: (found, place) => {
+    const { given, plain, hasEnd, before } = found;
     if (given.has("b") && startsHere(given, plain, place)) return { says: [] };
     const isOther = hasOne(given, "b", "B", "orphan", "detach", "track", "merge", "conflict");
     const isFiles =
       plain.length > 0 && before === 0 && (hasEnd || !isCommit(plain[0]!.text, place));
-    return isFiles && !isOther ? { says: [lose(SAVED)], takesAll: true } : BRINGS;
+    if (isFiles && !isOther) return { says: [lose(SAVED)], takesAll: true };
+    return plain.length > 1 && (before === 1 || !hasEnd)
+      ? only(found, [], "files", plain[0]!.text, { files: plain.slice(1) })
+      : BRINGS;
   },
-  "cherry-pick": () => BRINGS,
+  "cherry-pick": (found) => comes(found, ["no-edit", "x"], "pick"),
   clean: ({ given }) =>
     given.has("dry-run") ? READS : { says: [lose("files that are in no commit")], takesAll: true },
   commit: ({ given, plain }) => ({
@@ -334,11 +389,14 @@ const DOES: Readonly<Record<string, Does>> = {
       ...(hasOne(found.given, "depth", "shallow-since", "shallow-exclude")
         ? ["this can cut off the older history that is known here"]
         : []),
+      ...(hasOne(found.given, "prune")
+        ? ["this forgets the branches that the other side does not have any more"]
+        : []),
     ],
   }),
   init: ({ plain }) => (plain.every(({ text }) => text === ".") ? { says: [] } : undefined),
   "ls-remote": ({ plain }, place) => ({ ...READS, says: goesTo(plain[0]?.text, place) }),
-  merge: () => BRINGS,
+  merge: (found) => comes(found, ["no-edit", "ff", "ff-only", "no-ff", "message"], "merge"),
   mv: ({ given }) => ({ says: given.has("force") ? [lose("the file it writes over")] : [] }),
   pull: () => BRINGS,
   push: ({ given, plain }) => {
@@ -382,20 +440,42 @@ const DOES: Readonly<Record<string, Does>> = {
       : undefined;
   },
   // It takes an `add` back. A commit to go to, or `--hard`, is another matter.
-  reset: ({ given, plain, hasEnd, before }, place) => {
+  reset: (found, place) => {
+    const { given, plain, hasEnd, before } = found;
     const isFiles = (hasEnd && before === 0) || plain.every(({ text }) => !isCommit(text, place));
     const isHere = isFiles || /^(?:HEAD|@)$/.test(plain[0]!.text);
-    if (!isHere || hasOne(given, "hard", "merge", "keep", "soft")) return BRINGS;
+    if (!isHere || hasOne(given, "hard", "merge", "keep", "soft")) {
+      if (plain.length > 1 || (hasEnd && before === 0)) return BRINGS;
+      const way = given.has("hard") ? "hard" : given.has("keep") ? "keep" : "moves";
+      const known = ["quiet", way === "moves" ? "soft" : way, "mixed"];
+      return only(found, known, way, plain[0]?.text);
+    }
     return isFiles && plain.length > 0 ? { says: [], asFiles: true } : { says: [] };
   },
-  restore: ({ given }) => {
-    if (given.has("source") || (given.has("staged") && given.has("worktree"))) return BRINGS;
+  restore: (found) => {
+    const { given, plain } = found;
+    if (given.has("source") || (given.has("staged") && given.has("worktree"))) {
+      const from = given.get("source")?.at(-1);
+      return only(found, ["source", "staged", "worktree"], "files", from, { files: plain });
+    }
     return given.has("staged") ? { says: [] } : { says: [lose(SAVED)], takesAll: true };
   },
-  revert: () => BRINGS,
+  revert: (found) => comes(found, ["no-edit"], "revert"),
   rm: ({ given }) =>
     given.has("cached") ? { says: [] } : { says: [lose("the files it deletes")], takesAll: true },
-  stash: ({ plain }) => (/^(?:list|show)$/.test(plain[0]?.text ?? "") ? READS : BRINGS),
+  stash: (found) => {
+    const [action = "push", which = "0", more] = found.plain.map(({ text }) => text);
+    if (action === "list" || action === "show") return READS;
+    const order = { first: [action], plain: found.plain.slice(1) };
+    if (action === "push" && order.plain.length === 0)
+      return only(found, ["message", "include-untracked", "quiet"], "aside", "HEAD", order);
+    const name = /^(?:stash@\{)?(\d{1,4})\}?$/.exec(which)?.[1];
+    if (name === undefined || more !== undefined) return BRINGS;
+    if (action === "drop") return { says: [lose("what is in that stash")], ...order };
+    return action === "apply" || action === "pop"
+      ? only(found, ["quiet"], "apply", `stash@{${name}}`, order)
+      : BRINGS;
+  },
   switch: ({ given, plain }, place) =>
     given.has("create") && startsHere(given, plain, place) ? { says: [] } : BRINGS,
   tag: ({ given, plain }) => {
@@ -412,11 +492,51 @@ const DOES: Readonly<Record<string, Does>> = {
  */
 const withoutProtected = ({ paths, names }: GitPlace): GitWord[] =>
   [...paths, ...names, ...names.map((name) => `*/${name}`)]
-    .map((entry) =>
-      entry.replace(/[a-z]/gi, (letter) => `[${letter.toLowerCase()}${letter.toUpperCase()}]`),
-    )
+    .map(inAnyCase)
     .flatMap((entry) => [entry, `${entry}/*`])
     .map((entry) => ({ text: `:!/:${entry}`, shown: `':!/:${entry}'` }));
+const inAnyCase = (entry: string): string =>
+  entry.replace(/[a-z]/gi, (letter) => `[${letter.toLowerCase()}${letter.toUpperCase()}]`);
+/**
+ * The same for `git clean`, as patterns of what git leaves alone. Told a place, also one to leave out, it deletes whole folders
+ * without `-d`, and one that git does not know with everything in it. They stand behind those of the line: the last one counts.
+ */
+const keptByClean = ({ paths, names }: GitPlace): GitWord[] =>
+  [...paths.map((entry) => `${FROM_THE_TOP}${entry}`), ...names].flatMap((entry) => [
+    gitWord("-e"),
+    gitWord(inAnyCase(entry)),
+  ]);
+/** On Windows a shell makes the way of a file out of a word with `/` in front; there the name counts in every folder. */
+const FROM_THE_TOP = process.platform === "win32" ? "" : "/";
+/**
+ * `git clean -n` shows what the same line without it deletes, so it runs with the same words. `-X` turns the patterns round: it
+ * deletes what they name. Nobody can promise there that the protected files stay and that nothing goes which git alone leaves.
+ */
+function otherClean({ given }: Read, { paths, names }: GitPlace): Done | undefined {
+  const isShown = given.has("dry-run");
+  const turned = given.has("X")
+    ? "with -X"
+    : given.get("exclude")?.some((pattern) => pattern.startsWith("!")) === true
+      ? "with a pattern that starts with !"
+      : undefined;
+  if (turned === undefined) return isShown ? { says: [], takesAll: true, shows: true } : undefined;
+  if (isShown) return READS;
+  const kept = [...new Set([...paths, ...names])].filter((entry) => entry !== ".git").join(", ");
+  const never = `Sandbox command is refused: Omega cannot promise that git clean ${turned} leaves the protected files (${kept}) alone. Say so, and that the person can run this command in a terminal of their own.`;
+  return { says: [], takesAll: true, never };
+}
+
+/** `git clean` in `words`, whatever else they hold and also where a word is not known: whether it deletes, or only shows. */
+export function cleanOf(words: readonly (GitWord | undefined)[]): "deletes" | "shows" | undefined {
+  const texts = words.map((word) => word?.text);
+  let at = 1;
+  while (texts[at]?.startsWith("-") === true) at += regExpTest(TAKES_THE_NEXT, texts[at]!) ? 2 : 1;
+  const rest = texts.slice(at + 1);
+  if (texts[at] !== "clean" || rest.includes("-h") || rest.includes("--help")) return undefined;
+  return gitCleanDeletes(rest) ? "deletes" : "shows";
+}
+const TAKES_THE_NEXT =
+  /^(?:-[cC]|--(?:git-dir|work-tree|namespace|super-prefix|config-env|attr-source))$/;
 
 /** What `words` do, `git` first. Undefined for a command that is not known here to be harmless for what starts programs. */
 export function gitActOf(words: readonly GitWord[], place: GitPlace): GitAct | undefined {
@@ -456,39 +576,54 @@ export function gitActOf(words: readonly GitWord[], place: GitPlace): GitAct | u
     });
     return starts || writes ? undefined : reading;
   }
-  const found = read(verb, rest);
+  const found = read(verb === "clean" ? ALL_OF_CLEAN : verb, rest);
   if (found === undefined || found.plain.some(({ text }) => text.includes("::"))) return undefined;
-  const done = DOES[verb]!(found, { ...place, cwd: target });
+  const other = verb === "clean" ? otherClean(found, place) : undefined;
+  const done = other ?? DOES[verb]!(found, { ...place, cwd: target });
   if (done === undefined) return undefined;
   if (done.reads === true) return writes ? undefined : { ...reading, says: done.says };
   const takesAll = done.takesAll === true;
   const files = done.plain ?? found.plain;
   const isFiles = takesAll || done.asFiles === true;
-  const isBranch = done.brings === true && /^(?:checkout|switch)$/.test(verb) && words.length === 3;
+  const isBranch =
+    done.way === undefined &&
+    done.brings === true &&
+    /^(?:checkout|switch)$/.test(verb) &&
+    words.length === 3;
+  const from = isBranch && /^(?:-$|[^-])/.test(texts[0]!) ? texts[0]! : done.from;
   const before = isFiles ? 0 : Math.max(0, found.before - (found.plain.length - files.length));
-  const bare = [
+  const front = [
     ...words.slice(0, at),
     gitWord(verb),
     ...(done.first ?? []).map(gitWord),
     ...found.options,
+  ];
+  const back = [
     ...files.slice(0, before),
     ...(found.hasEnd || isFiles ? [gitWord("--")] : []),
     ...files.slice(before),
   ];
+  const bare = [...front, ...back];
+  const all =
+    verb === "clean"
+      ? [...front, ...keptByClean(place), ...back]
+      : [...bare, ...withoutProtected(place)];
   return {
     ...reading,
     name: `git ${verb}`,
     says: done.says,
     makes: verb === "init",
     brings: done.brings === true,
-    ...(isBranch && /^(?:-$|[^-])/.test(texts[0]!) ? { branch: texts[0]! } : {}),
+    ...(from === undefined ? {} : { way: done.way ?? "switch", from }),
     takesAll,
-    files,
+    files: done.files ?? files,
     takesKnown: done.takesKnown === true,
     texts: found.given.get("file") ?? [],
     ...(done.to === undefined ? {} : { to: done.to }),
     ...(done.remote === undefined ? {} : { remote: done.remote }),
-    words: takesAll ? [...bare, ...withoutProtected(place)] : bare,
+    ...(done.never === undefined ? {} : { never: done.never }),
+    ...(done.shows === true ? { shows: true } : {}),
+    words: takesAll ? all : bare,
     bare,
   };
 }

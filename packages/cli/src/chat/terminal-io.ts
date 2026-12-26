@@ -191,6 +191,7 @@ export function withControlPrompt<T>(
     if (liveSignal.aborted) return undefined;
     const iterator = lineSource(io, undefined, { multiline: false, deferBufferedLines: true, answersOnly: true })[Symbol.asyncIterator]();
     const read: ControlLineTransport = async (render) => {
+      (iterator as ChatPhysicalIterator).drawsAgain?.(render);
       render();
       if (liveSignal.aborted) return undefined;
       let pending: Promise<IteratorResult<string>> | undefined;
@@ -250,6 +251,8 @@ type ChatPhysicalIterator = AsyncIterator<string> & {
   begunLine?(): string;
   addToParkedLine?(text: string): void;
   cancelPendingRead?(): void;
+  /** What writes the open question once more when the process goes on after a stop. */
+  drawsAgain?(draw: () => void): void;
 };
 
 export interface ChatInputCoordinator {
@@ -374,6 +377,7 @@ export function createChatInputCoordinator(io: ChatCommandIo): ChatInputCoordina
       ticket = current;
       try {
         restoreDraft = activeIterator?.beginControlLine?.() ?? restoreDraft;
+        activeIterator?.drawsAgain?.(render);
         render();
       } catch (error) {
         current.resolve();

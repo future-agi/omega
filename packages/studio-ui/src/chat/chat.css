@@ -54,6 +54,8 @@
   white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px 14px; border-radius: var(--radius-lg); line-height: 1.55;
   background: var(--surface); border: 1px solid var(--border);
 }
+/* A reply keeps the size of the messages around it. */
+.chat-bubble .markdown { font-size: inherit; line-height: inherit; }
 .chat-user .chat-bubble { background: var(--primary-soft); border-color: var(--primary-line); }
 .chat-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 /* An answered ask's answer, one line under its row (the full answer in its title). */

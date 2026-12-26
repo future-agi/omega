@@ -70,7 +70,7 @@ export function ReceiptBlock({ theme, text, columns, fullscreen = false }: Recei
         ) : (
           <Text
             key={index}
-            color={theme.muted}
+            color={readInEveryWindow(theme.muted)}
             // Pre-wrapped rows fit by construction, so "wrap" is a no-op that degrades safely if a
             // width estimate is ever off. JSON rows stay single-line in scrollback (`wrap="end"`),
             // and wrap safely inside --fullscreen so Box overflow="hidden" does not clip them.
@@ -86,3 +86,6 @@ export function ReceiptBlock({ theme, text, columns, fullscreen = false }: Recei
     </Box>
   );
 }
+
+// Imported last (hoisted) so the lines above keep their numbers.
+import { readInEveryWindow } from "../theme.js";

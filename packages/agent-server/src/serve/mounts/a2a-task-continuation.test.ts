@@ -13,6 +13,10 @@ afterEach(async () => {
   for (const close of cleanups.splice(0).reverse()) await close();
   vi.restoreAllMocks();
 });
+/** The question whether a message has answered the run before: at no checkpoint, so Studio can only refuse it. */
+const asked = () => ({ checkpointId: "a2a:message", metadata: { studioAnswerMessages: KEPT } });
+/** What a resume keeps of its message: one hash, and the hash of what it said. */
+const KEPT = expect.toSatisfy((kept: object) => Object.entries(kept).length === 1 && /^[0-9a-f]{64} [0-9a-f]{64}$/.test(Object.entries(kept)[0]!.join(" ")));
 const methods = ["SendMessage", "message/send", "SendStreamingMessage", "message/stream"] as const;
 const isV1 = (method: string) => method.startsWith("Send");
 const isStream = (method: string) => method.includes("tream");
@@ -49,6 +53,8 @@ async function fixture(options: Partial<Pick<FrontServerOptions, "auth" | "authe
       if (path === "/studio/v1/entries/greet") return reply(200, { id: "greet", status: "ready", runnable: true });
       if (path === "/studio/v1/runs/r1") return reply(200, state.run);
       if (path === "/studio/v1/runs/r1/resume" && method === "POST") {
+        // The question whether this message has answered the run before: at no checkpoint, so it can only be refused.
+        if (text.includes('"checkpointId":"a2a:message"')) return reply(409, { error: { code: "invalid_run", message: PRIVATE } });
         await state.beforeResume();
         if (state.disconnectResume) { res.destroy(); return; }
         if (state.failResume) return reply(500, { error: { code: "internal", message: PRIVATE } });
@@ -138,7 +144,7 @@ describe("A2A same-task continuation", () => {
     expect(await taskResult(await f.rpc(method, params(method)), method)).toMatchObject({ id: "r1", contextId: "t1",
       status: { state: isV1(method) ? "TASK_STATE_WORKING" : "working" } });
     expect(f.posts()).toEqual([expect.objectContaining({ path: "/studio/v1/runs/r1/resume", prefer: "respond-async",
-      body: { checkpointId: "cp1", metadata: { workflowResumes: { answer: "Ada" } } } })]);
+      body: { checkpointId: "cp1", metadata: { workflowResumes: { answer: "Ada" }, studioAnswerMessages: KEPT } } })]);
     expect(f.seen.some((item) => item.path.endsWith("/join"))).toBe(false);
   });
 
@@ -155,7 +161,7 @@ describe("A2A same-task continuation", () => {
     const f = await fixture();
     const data = { answer: "Ada", nested: { unchanged: true } };
     expect(await taskResult(await f.rpc("SendMessage", params("SendMessage", { parts: [{ data }] })), "SendMessage")).toMatchObject({ id: "r1" });
-    expect(f.resumes()[0]?.body).toEqual({ checkpointId: "cp1", metadata: { workflowResumes: { answer: data } } });
+    expect(f.resumes()[0]?.body).toEqual({ checkpointId: "cp1", metadata: { workflowResumes: { answer: data }, studioAnswerMessages: KEPT } });
   });
 
   it("a process-interrupted task stays failed and is not continued over A2A", async () => {
@@ -165,7 +171,7 @@ describe("A2A same-task continuation", () => {
         status: { state: method === "GetTask" ? "TASK_STATE_FAILED" : "failed" } });
     }
     await fault(await f.rpc("SendMessage", params("SendMessage")), 200, -32004);
-    expect(f.posts()).toEqual([]);
+    expect(f.posts().map((post) => post.body)).toEqual([asked()]);
   });
 
   it.each(methods)("%s masks unknown, foreign-entry and mismatched-id tasks without writes", async (method) => {
@@ -196,7 +202,8 @@ describe("A2A same-task continuation", () => {
       f.state.run.status = status;
       await fault(await f.rpc(method, params(method)), 200, -32004);
     }
-    expect(f.posts()).toEqual([]);
+    // Studio is only asked whether it knows the message; no answer is dispatched.
+    expect(f.posts().map((post) => post.body)).toEqual(Array.from({ length: 3 }, asked));
   });
 
   it("a step holding several lifted waits is ambiguous and no answer is dispatched", async () => {
@@ -204,7 +211,7 @@ describe("A2A same-task continuation", () => {
     (f.state.run.steps[0]!.waiting as Record<string, unknown>).pending = [
       { kind: "wait", resumeKey: "first" }, { kind: "wait", resumeKey: "second" }];
     await fault(await f.rpc("SendMessage", params("SendMessage")), 200, -32004);
-    expect(f.resumes()).toEqual([]);
+    expect(f.resumes().map((post) => post.body)).toEqual([asked()]);
   });
 
   it("a resume-denied attempt reserves nothing, so the same messageId resumes once permission is granted", async () => {
@@ -265,10 +272,10 @@ describe("A2A same-task continuation", () => {
   it("a local wait-validation refusal leaves the same messageId available for retry", async () => {
     const f = await fixture(); f.state.run.lastCheckpointId = "stale";
     await fault(await f.rpc("SendMessage", params("SendMessage")), 200, -32004);
-    expect(f.resumes()).toEqual([]);
+    expect(f.resumes().map((post) => post.body)).toEqual([asked()]);
     f.state.run = waiting();
     expect(await taskResult(await f.rpc("SendMessage", params("SendMessage")), "SendMessage")).toMatchObject({ id: "r1" });
-    expect(f.resumes()).toHaveLength(1);
+    expect(f.resumes().slice(1).map((post) => post.body)).toMatchObject([{ checkpointId: "cp1" }]);
   });
 
   it("authorizes resume separately and honors draining begun in resume authorization", async () => {
@@ -383,9 +390,90 @@ describe("A2A same-task continuation", () => {
       if (change === "entry") f.state.resumeEntry = "other";
       await fault(await f.rpc("SendMessage", params("SendMessage")), 200,
         change === "id" || change === "entry" ? -32001 : -32004);
-      expect(f.resumes()).toHaveLength(change === "id" || change === "entry" ? 1 : 0);
+      expect(f.resumes().filter((post) => (post.body as { checkpointId: string }).checkpointId !== "a2a:message")).toHaveLength(change === "id" || change === "entry" ? 1 : 0);
     }
   });
+
+  it("a message sent again after a restart, or to another server, never answers the question after it", async () => {
+    const unavailable = () => { throw new Error("No sandbox I/O in this fixture"); };
+    const sandbox: Sandbox = { mode: "local", run: unavailable, readFile: unavailable, writeFile: unavailable, listFiles: unavailable };
+    const runtime = new OmegaRuntime({ autoTracing: false, providers: new ProviderRegistry(), sandboxFactory: () => sandbox });
+    const wait = (id: string, reason: string) => ({ id, kind: "wait" as const, config: { resumeKey: id, reason } });
+    const workflow: AgentWorkflow = { id: "greet", name: "Two questions", entryNodeIds: ["first"], outputNodeId: "final",
+      nodes: [wait("first", "Go on?"), wait("second", "Pay 500 EUR now?"), { id: "final", kind: "output" }],
+      edges: [{ id: "a", source: "first", target: "second" }, { id: "b", source: "second", target: "final" }] };
+    const store = new InMemoryWorkflowRunStore();
+    const studio = await startStudioServer({ fixture: { workflow, runnerOptions: { runtime } }, store, token: PRIVATE, port: 0 });
+    cleanups.push(() => studio.close());
+    // Each front has its own memory of messages, as a server that was started again, or a second one, has.
+    const front = () => fixture({ upstream: { host: studio.host, port: studio.port, token: PRIVATE },
+      authenticate: (request) => ({ kind: "user", id: String(request.headers["x-user"] ?? "ann"), attributes: { at: String(Math.random()) } }) });
+    const servers = [await front(), await front(), await front()] as const;
+    const initial = params("SendMessage", {}, true), { taskId: _taskId, ...message } = initial.message;
+    const say = (at: number, id: string, text: string, taskId: string, user = "ann") =>
+      servers[at]!.rpc("SendMessage", params("SendMessage", { taskId, messageId: id, parts: [{ text }] }, true), { "x-user": user });
+    const answers = async (id: string) => (await store.get(id))?.input.metadata?.workflowResumes;
+    const start = async () => (await taskResult(await servers[0].rpc("SendMessage", { ...initial, message }), "SendMessage")).id as string;
+
+    const task = await start();
+    const asks = (state: unknown) => expect(state).toMatchObject({ status: { state: "TASK_STATE_INPUT_REQUIRED", message: { parts: [{ text: "Pay 500 EUR now?" }] } } });
+    asks(await taskResult(await say(0, "m1", "yes", task), "SendMessage"));
+    for (const at of [0, 1, 2, 1]) asks(await taskResult(await say(at, "m1", "yes", task), "SendMessage"));
+    expect(await answers(task)).toEqual({ first: "yes" });
+    // The same name with other words is a mistake of the client; another name, or another person's, is an answer, whatever its words.
+    await fault(await say(2, "m1", "no", task), 200, -32602);
+    expect(await answers(task)).toEqual({ first: "yes" });
+    expect(await taskResult(await say(1, "m2", "yes", task), "SendMessage")).toMatchObject({ status: { state: "TASK_STATE_COMPLETED" } });
+    // The task has ended: a message that it knows gets the task as it is, any other is refused, and nothing starts anew.
+    for (const [at, id] of [[1, "m2"], [2, "m2"], [0, "m2"], [2, "m1"]] as const) {
+      expect(await taskResult(await say(at, id, "yes", task), "SendMessage")).toMatchObject({ id: task, status: { state: "TASK_STATE_COMPLETED" } });
+    }
+    await fault(await say(0, "m2", "no", task), 200, -32602);
+    for (const at of [0, 1, 2]) await fault(await say(at, "m3", "yes", task), 200, -32004);
+    expect(await store.list()).toHaveLength(1);
+
+    const second = await start();
+    asks(await taskResult(await say(0, "m1", "yes", second), "SendMessage"));
+    expect(await taskResult(await say(1, "m1", "yes", second, "bob"), "SendMessage")).toMatchObject({ status: { state: "TASK_STATE_COMPLETED" } });
+
+    // Two servers take the same message at the same moment: exactly one counts, and both say how the task stands.
+    for (let round = 0; round < 4; round += 1) {
+      const both = await start();
+      for (const response of await Promise.all([say(0, "m1", "yes", both), say(1, "m1", "yes", both), say(2, "m1", "yes", both)])) asks(await taskResult(response, "SendMessage"));
+      expect(await answers(both)).toEqual({ first: "yes" });
+    }
+  }, 60_000);
+
+  it("a message that is known gets the task as it is when the next question is an approval, or when the run was interrupted", async () => {
+    const unavailable = () => { throw new Error("No sandbox I/O in this fixture"); };
+    const sandbox: Sandbox = { mode: "local", run: unavailable, readFile: unavailable, writeFile: unavailable, listFiles: unavailable };
+    const runtime = new OmegaRuntime({ autoTracing: false, providers: new ProviderRegistry(), sandboxFactory: () => sandbox });
+    const workflow: AgentWorkflow = { id: "greet", name: "A question and an approval", entryNodeIds: ["first"], outputNodeId: "final",
+      nodes: [{ id: "first", kind: "wait", config: { resumeKey: "first", reason: "Go on?" } }, { id: "gate", kind: "approval", config: { reason: "Pay 500 EUR?" } }, { id: "final", kind: "output" }],
+      edges: [{ id: "a", source: "first", target: "gate" }, { id: "b", source: "gate", target: "final" }] };
+    const store = new InMemoryWorkflowRunStore();
+    const studio = await startStudioServer({ fixture: { workflow, runnerOptions: { runtime } }, store, token: PRIVATE, port: 0 });
+    cleanups.push(() => studio.close());
+    const front = () => fixture({ upstream: { host: studio.host, port: studio.port, token: PRIVATE } });
+    const servers = [await front(), await front()] as const;
+    const initial = params("SendMessage", {}, true), { taskId: _taskId, ...message } = initial.message;
+    const task = (await taskResult(await servers[0].rpc("SendMessage", { ...initial, message }), "SendMessage")).id as string;
+    const say = (at: number, id: string, text: string) => servers[at]!.rpc("SendMessage", params("SendMessage", { taskId: task, messageId: id, parts: [{ text }] }, true));
+    const gate = await taskResult(await say(0, "m1", "yes"), "SendMessage");
+    const kept = JSON.stringify(await store.get(task));
+    expect(await taskResult(await say(1, "m1", "yes"), "SendMessage")).toEqual(gate);
+    // No message answers an approval, and the same name with other words stays a mistake of the client.
+    await fault(await say(1, "m2", "yes"), 200, -32004);
+    await fault(await (await front()).rpc("SendMessage", params("SendMessage", { taskId: task, messageId: "m1", parts: [{ text: "no" }] })), 200, -32602);
+    expect(JSON.stringify(await store.get(task))).toBe(kept);
+    // The server ended in the middle of a step: the task has failed over A2A, and nothing continues it.
+    const record = (await store.get(task))!;
+    await store.save({ ...record, status: "interrupted", run: { ...record.run, status: "interrupted" } } as typeof record);
+    const third = await front(), again = (id: string) => third.rpc("SendMessage", params("SendMessage", { taskId: task, messageId: id, parts: [{ text: "yes" }] }));
+    expect(await taskResult(await again("m1"), "SendMessage")).toMatchObject({ id: task, status: { state: "TASK_STATE_FAILED" } });
+    await fault(await again("m3"), 200, -32004);
+    expect((await store.get(task))?.status).toBe("interrupted");
+  }, 60_000);
 
   it("continues a real Studio wait under one durable task and preserves the original input", async () => {
     const unavailable = () => { throw new Error("No sandbox I/O in this fixture"); };

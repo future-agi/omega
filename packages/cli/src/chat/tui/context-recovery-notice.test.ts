@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { formatContextRecoveryNotices } from "./context-recovery-notice.js";
+import {
+  formatContextRecoveryNotices,
+  ownStopInNotice,
+  ownStopWords,
+} from "./context-recovery-notice.js";
 import type { TraceEvent } from "@omega/core";
 
 function event(kind: TraceEvent["kind"], data: TraceEvent["data"]): TraceEvent {
@@ -12,6 +16,29 @@ function event(kind: TraceEvent["kind"], data: TraceEvent["data"]): TraceEvent {
     data,
   };
 }
+
+describe("a stop by Omega itself, in plain words", () => {
+  const reason =
+    "Tool 'shell:{\"command\":\"test -f ready.txt\"}' repeated 4 times; fresh-start cap exhausted (3/3) — escalating to human/parent to avoid infinite loop.";
+  const same = "the same step again and again, no progress";
+
+  it("is found in the events before the last text of the turn, and in the row the engine writes", () => {
+    const stopped = event("context.escalated", { turn: 17, reason });
+    expect(ownStopWords([event("tool.started", {}), stopped])).toBe(same);
+    expect(formatContextRecoveryNotices([stopped]).map(ownStopInNotice)).toEqual([same, undefined]);
+    expect(ownStopWords([event("context.escalated", { reason: "No CoreMemory progress" })])).toBe(
+      "no progress",
+    );
+    expect(ownStopWords([event("context.fresh_start", { attempt: 1 })])).toBeUndefined();
+  });
+
+  it("is none when the work went on after it, or when a helper gave up", () => {
+    const stopped = event("context.escalated", { turn: 17, reason });
+    expect(ownStopWords([stopped, event("tool.started", {})])).toBeUndefined();
+    expect(ownStopWords([stopped], "trace-1")).toBe(same);
+    expect(ownStopWords([stopped], "trace-of-the-answer")).toBeUndefined();
+  });
+});
 
 describe("formatContextRecoveryNotices", () => {
   it("makes every automatic fresh start visible", () => {

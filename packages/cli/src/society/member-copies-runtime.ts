@@ -51,7 +51,7 @@ export interface SocietyRunMemberCopies {
   readonly confirm: (request: ChatConfirmRequest) => Promise<boolean>;
   /** How many of the members' writes and commands were refused so far, by the user or by policy. */
   readonly refused: () => number;
-  /** How many of the members' file writes failed after they were allowed: the tool threw, or answered `ok: false`. */
+  /** How many of the members' file writes failed: the tool threw or answered `ok: false` after a yes, or the gate saw before that it cannot work. */
   readonly failedWrites: () => number;
   /** Gives the terminal back. Call it once the run has ended. */
   readonly close: () => void;
@@ -197,7 +197,7 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
     ? terminalCards(input.terminal ?? { stdin: process.stdin, stdout: process.stderr }, input.io.env) : undefined;
   const ioFor = (root: string): ChatCommandIo => cards === undefined ? input.io : { ...input.io, confirm: (request) => cards.ask(request, root) };
   const declinedWrites = new Map<string, string[]>();
-  let refused = 0;
+  let refused = 0, failedWrites = 0;
   /** The chat's gate over one member's copy: it inspects and previews there, and carries that copy's declined writes. */
   const gateFor = (root: string, signal?: AbortSignal): ToolApprovalHandler => {
     const declinedWritePaths = declinedWrites.get(root) ?? [];
@@ -211,7 +211,9 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
     }) : approveTool;
     return async (request, context) => {
       const decision = await gate(request, context);
-      if (!decision.approved) refused += 1;
+      // A write that cannot work gets the tool's error and no card: it has failed, and nobody refused it.
+      if (decision.metadata?.["posture"] === "call-error") failedWrites += 1;
+      else if (!decision.approved) refused += 1;
       return decision;
     };
   };
@@ -219,7 +221,6 @@ export function createSocietyRunMemberCopies(input: SocietyRunToolRuntimeInput &
   const workspaceGate = gateFor(workspaceRoot);
   const { runtime, tools, baseAgent } = societyRunToolRuntime(input, SOCIETY_MEMBER_COPY_TOOL_NAMES, SOCIETY_RUN_MEMBER_INSTRUCTIONS, sessionId,
     (request, context) => (memberGate.getStore() ?? workspaceGate)(request, context));
-  let failedWrites = 0;
   const copyTools = tools.map((tool): ToolDefinition => !FILE_WRITE_TOOL_NAMES.includes(tool.name) ? tool : {
     ...tool,
     execute: async (args, context) => {

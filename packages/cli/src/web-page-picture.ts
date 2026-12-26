@@ -19,6 +19,7 @@ export const WEB_PAGE_PICTURE = String.raw`
       picture.onload = function() { done(picture); }; picture.onerror = failed; picture.src = url;
     });
   }
+  let isNarrow = false; // whether the picture that was drawn last lost its small letters
   // Gives "" when it stays too large, and fails when the file is no picture that this browser knows.
   async function smallPicture(file) {
     const picture = await drawn(await blobAsDataUrl(file));
@@ -32,6 +33,8 @@ export const WEB_PAGE_PICTURE = String.raw`
       const pen = canvas.getContext("2d");
       pen.imageSmoothingQuality = "high";
       pen.drawImage(picture, 0, 0, canvas.width, canvas.height);
+      // A long page or a wide panorama: the longest side has to fit, and the other one becomes too small for letters.
+      isNarrow = scale < 0.5 && Math.min(canvas.width, canvas.height) < 600;
       // Small letters stay sharp in a PNG, and what is transparent stays so.
       const exact = isPhoto ? "" : canvas.toDataURL("image/png");
       if (exact && exact.length <= ${String(WEB_PICTURE_MAX)}) return exact;
@@ -62,6 +65,7 @@ export const WEB_PAGE_PICTURE = String.raw`
       if (mine !== picturesTaken) return false; // another one was chosen since, or this one was taken out
       preparing = null; setPicture(url);
       if (url === null) sayBelow("This browser cannot read that file as a picture. Save it as JPEG or PNG, and attach it again.");
+      if (url && isNarrow) sayBelow("That picture is very long. It was made smaller to send it, so small text in it may not be readable. Better attach only the part that matters.");
       if (url === "") sayBelow("That picture cannot be made small enough to send. Cut out the part that matters, and attach that.");
       return Boolean(url);
     });

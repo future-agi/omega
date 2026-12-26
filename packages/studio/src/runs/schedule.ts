@@ -28,6 +28,7 @@ import { changes, sqliteTransaction } from "../store/sqlite.js";
 import { endQueuedRevisionWork, recordQueuedRevisionWork, revisionOverlapEnabled, UNRECORDED_REVISION_DIGEST } from "../store/revision-work.js";
 import { studioRunOwnerAlive, studioRunOwnerLease } from "./interrupted-recovery.js";
 import type { RunRecordControl, StudioRunStatus } from "@omega/studio-protocol";
+import { endRunGoneOnFrom } from "./superseded-run.js";
 
 const PUMP_MS = 100;
 
@@ -454,7 +455,8 @@ export class StudioRunScheduler {
         if (status === "queued") this.waiting.set(run.runId, run);
         else this.failed(run, error);
       }).finally(() => this.pump());
-      await execution.started.then(() => undefined, () => undefined);
+      await execution.started.then(() => run.threadId !== null && request.input === null ? endRunGoneOnFrom(this.state, run.threadId, run.runId) : undefined)
+        .catch(() => undefined);
     } catch (error) {
       if (this.state.reads.registry.closing) return;
       const current = this.statusOf(run.runId);

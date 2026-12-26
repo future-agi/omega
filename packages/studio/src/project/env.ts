@@ -82,10 +82,10 @@ export class StudioEnvironment {
    * Holds the values for the one child that names them, and never writes the target: a process, tool or later child
    * started from the target's environment does not get them. They are declared (every redactor masks them) and
    * conflict with a different value for the same name, applied or staged, like an applied one; the shell's value
-   * wins here too, so a name the target already has is declared and not staged.
+   * wins here too, so a name the target already has is declared and not staged. An address is taken here (isAgentAddress).
    */
   stage(values: Readonly<Record<string, string>>, by: string): void {
-    this.assertNoConflict(values, by);
+    this.assertNoConflict(values, by, isAgentAddress);
     for (const [name, value] of Object.entries(values)) {
       if (this.applied.has(name) || this.stagedValues.has(name) || (Object.hasOwn(this.target, name) && typeof this.target[name] === "string")) continue;
       this.stagedValues.set(name, { value, by });
@@ -98,15 +98,15 @@ export class StudioEnvironment {
   }
 
   /** Checks every variable first: setting or staging nothing when another source set one to a different value. */
-  private assertNoConflict(values: Readonly<Record<string, string>>, by: string): void {
+  private assertNoConflict(values: Readonly<Record<string, string>>, by: string, taken: (name: string) => boolean = () => false): void {
     // Host configuration and loader names are refused before anything is declared, applied or staged; the message names the key only.
     for (const name of Object.keys(values)) {
-      const reserved = studioProjectEnvNameProblem(name);
+      const reserved = taken(name) ? undefined : studioProjectEnvNameProblem(name);
       if (reserved !== undefined) {
         throw new StudioEntryLoadFailure("env_unreadable", `${by}: ${reserved}.`, `Remove ${name} from the project env; the host sets it.`);
       }
     }
-    for (const value of Object.values(values)) this.declared.add(value);
+    for (const [name, value] of Object.entries(values)) for (const kept of [value, this.inUse(name)]) if (kept !== undefined) for (const secret of variableSecrets(name, kept)) this.declared.add(secret);
     for (const [name, value] of Object.entries(values)) if (!this.given.has(name)) this.given.set(name, value);
     for (const [name, value] of Object.entries(values)) {
       const earlier = this.applied.get(name) ?? this.stagedValues.get(name);
@@ -133,11 +133,29 @@ export class StudioEnvironment {
     return Object.assign(Object.create(null) as Record<string, string>, Object.fromEntries(this.given));
   }
 
-  /** Every value a manifest declared, applied or not: none of them may reach a browser. */
+  /** What is secret in the values a manifest declared, applied or not, and in the one in use for each name it declares: none of it may reach a browser. A provider's setting or `true` is no secret. */
   secretValues(): string[] {
     return [...this.declared];
   }
+
+  /** What the target holds for a name now: the shell's value, which wins over the project's, so it is as secret as that one. */
+  private inUse(name: string): string | undefined {
+    return Object.hasOwn(this.target, name) ? this.target[name] : undefined;
+  }
+}
+
+/**
+ * Whether the env of a langgraph.json may set `name` although this process never takes it from a project: a name that says where
+ * something is called, such as OPENAI_BASE_URL. In this process it could turn a call of Omega's, with a key of the host's, to another
+ * place. That env is given to the project's agent process alone, whose code decides itself what it calls. A name that begins like one
+ * of the host's or a loader's own (OMEGA_, FI_, AGENTCC_, PYTHON, GIT_) stays refused there too, whatever it ends with.
+ */
+export function isAgentAddress(name: string): boolean {
+  return studioHostEnvNameClass(name) === "credential redirect" && !regExpTest(/^(?:PYTHON|(?:OMEGA|FI|AGENTCC|NODE|LD|DYLD|MALLOC|GIT|OPENSSL)_)/iu, name);
 }
 
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
+import { studioHostEnvNameClass } from "@omega/studio-protocol";
+import { regExpTest } from "../own-fields.js";
 import { readProjectText } from "./project-text.js";
+import { variableSecrets } from "../boundary/provider-setting-secrets.js";

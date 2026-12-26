@@ -267,7 +267,7 @@ const BOUND = await new Promise((resolveProbe) => {
 });
 test("omega web --allow-remote on an address this host cannot bind prints the one boot warning, then exits 1 without listening", { skip: BOUND === "refused" ? false : BOUND === "bindable" ? "192.0.2.1 is bindable on this host (the test needs it to refuse the bind)" : `192.0.2.1 ${BOUND} on this host` }, () => {
   const exposed = runWeb(["--host", "192.0.2.1", "--allow-remote", "--port", "0"]);
-  assert.match(ownStderr(exposed), /^warning: --allow-remote exposes the unauthenticated web GUI \(authenticates no one\) over plain HTTP, with no TLS here: put an authenticating, TLS-terminating proxy in front of it on any network you do not fully control\.\n/);
+  assert.match(ownStderr(exposed), /^warning: --allow-remote opens omega web to the network over plain HTTP, with no TLS: whoever can read the traffic can take over the login\. Use --tls-cert and --tls-key, or put a TLS-terminating proxy in front of it\.\n/);
   assert.doesNotMatch(ownStderr(exposed).split("\n")[0], /192\.0\.2\.1/, "the warning names no address");
   assert.equal(ownStderr(exposed).split("\n").filter((line) => line.startsWith("warning:")).length, 1);
   assert.equal(exposed.status, 1);

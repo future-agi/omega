@@ -10,7 +10,7 @@ import { describeLangGraph, langGraphAuthProblems, langGraphUnsupportedKeyProble
 import { parseLangGraphHttp } from "../langgraph/http-config.js";
 import { explicitExportRequired, invalidLangGraphEnv, LangGraphRefusal, langGraphEnvInputRefusal, notRunnableModule, typeScriptInvalid, unreadableConfig, skippedConfig, skippedConfigLine, unsupportedDependencies, unsupportedNodeVersion, unsupportedSetting, noRunnableGraph, unreadableFile, unusableGraph, mixedLanguageGraphs, type UnusableGraph } from "./langgraph-refusal.js";
 import type { StudioSkippedConfig } from "@omega/studio-protocol";
-import { readLangGraphDotenv } from "./langgraph-dotenv.js";
+import { readLangGraphDotenv } from "./langgraph-dotenv.js"; import { isAgentAddress } from "./env.js";
 const relativeTo = (root: string, file: string): string => `./${path.relative(root, file).split(path.sep).join("/")}`;
 export type { ForeignGraphDescriptor } from "../langgraph/config.js";
 /** Resolved project root, parsed Studio manifest and graph descriptions read from foreign-source metadata. */
@@ -65,7 +65,7 @@ function dotenvVariables(root: string, setting: string): Readonly<Record<string,
     const problem = pythonBridgeRuntimeVariableProblem(key);
     if (problem !== undefined) throw new Error(`LangGraph env file refuses ${problem}.`);
     if (bridgeVariableProblem(key) !== undefined || /^(?:PYTHON|FI_|OMEGA_)/i.test(key)) throw new Error(`LangGraph env file line ${line} sets ${key}, which the automatic Python bridge does not accept.`);
-    const reserved = studioProjectEnvNameProblem(key);
+    const reserved = isAgentAddress(key) ? undefined : studioProjectEnvNameProblem(key);
     if (reserved !== undefined) throw new Error(`LangGraph env file refuses ${reserved}.`);
     if (value.length > 65536) throw new Error(`LangGraph env file ${key} is too long.`);
     entries.push([key, value]);
@@ -73,8 +73,13 @@ function dotenvVariables(root: string, setting: string): Readonly<Record<string,
   if (entries.length > BRIDGE_MAX_VARIABLES) throw new Error(`LangGraph env file sets more than ${BRIDGE_MAX_VARIABLES} variables.`);
   const values = Object.fromEntries(entries);
   // The same limits as the manifest's own env map.
-  try { parseStudioProjectManifest({ entries: [], env: values }); } catch { throw new Error("LangGraph env file holds a variable the manifest env rules refuse."); }
+  try { parseAsManifestEnv(values); } catch { throw new Error("LangGraph env file holds a variable the manifest env rules refuse."); }
   return Object.freeze(values);
+}
+
+/** Throws where the manifest's own env map would, but for the names of addresses, which only that map refuses (isAgentAddress). */
+function parseAsManifestEnv(env: Readonly<Record<string, unknown>>): void {
+  parseStudioProjectManifest({ entries: [], env: Object.fromEntries(Object.entries(env).map(([name, value], at) => [isAgentAddress(name) ? `ADDRESS_${at}` : name, value])) });
 }
 
 function inlineLangGraphEnv(setting: unknown): Readonly<Record<string, string>> | undefined {
@@ -84,10 +89,10 @@ function inlineLangGraphEnv(setting: unknown): Readonly<Record<string, string>> 
     const problem = pythonBridgeRuntimeVariableProblem(name);
     if (problem !== undefined) throw new Error(`LangGraph inline env refuses ${problem}.`);
     if (studioHostEnvNameClass(name) === "malformed") continue;
-    const reserved = studioProjectEnvNameProblem(name);
+    const reserved = isAgentAddress(name) ? undefined : studioProjectEnvNameProblem(name);
     if (reserved !== undefined) throw new Error(`LangGraph inline env refuses ${reserved}.`);
   }
-  try { parseStudioProjectManifest({ entries: [], env: setting }); } catch { return undefined; }
+  try { parseAsManifestEnv(setting); } catch { return undefined; }
   const values = setting as Readonly<Record<string, string>>;
   const names = Object.keys(values);
   if (names.length > BRIDGE_MAX_VARIABLES || names.some((name) => bridgeVariableProblem(name) !== undefined || /^PYTHON/i.test(name))

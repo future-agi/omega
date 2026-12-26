@@ -14,11 +14,11 @@
       "packages/core/src/workflow-runs.ts:895-898": [{ "text": "if (checkpointId === \"latest\") {", "sha": "e801f3b338e4" }],
       "packages/core/src/workflow-runs.ts:968-987": [{ "text": "/**", "sha": "0ca91124dc82" }],
       "packages/core/src/workflow.ts:1048-1050": [{ "text": "const state: WorkflowExecutionState = {", "sha": "b1ff771acadf" }],
-      "packages/core/src/workflow.ts:4462-4475": [{ "text": "function validateResumeCheckpoint(workflow: AgentWorkflow, checkpoint: AgentWorkflowCheckpoint): void {", "sha": "1c83c18c7005" }],
-      "packages/core/src/workflow.ts:4525-4535": [{ "text": "function nodeOutputsFromCheckpoint(checkpoint: AgentWorkflowCheckpoint, freeze = false): Map<string, JsonValue | ContentPart[]> {", "sha": "f896aaeeb6c0" }, { "text": "function nodeOutputsFromCheckpoint(checkpoint: AgentWorkflowCheckpoint, freeze = false): Map<string, JsonValue | ContentPart[]> {", "sha": "f896aaeeb6c0" }],
-      "packages/core/src/workflow.ts:4584-4647": [{ "text": "function stepsFromCheckpoint(checkpoint: AgentWorkflowCheckpoint): AgentWorkflowStepResult[] {", "sha": "b124902309d6" }],
-      "packages/core/src/workflow.ts:4845-4850": [{ "text": "function workflowStateRoot(state: WorkflowExecutionState): JsonObject {", "sha": "8e824aafdb15" }],
-      "packages/core/src/workflow.ts:4869-4877": [{ "text": "/**", "sha": "adbcf53491b7" }]
+      "packages/core/src/workflow.ts:4513-4526": [{ "text": "function validateResumeCheckpoint(workflow: AgentWorkflow, checkpoint: AgentWorkflowCheckpoint): void {", "sha": "1c83c18c7005" }],
+      "packages/core/src/workflow.ts:4576-4586": [{ "text": "function nodeOutputsFromCheckpoint(checkpoint: AgentWorkflowCheckpoint, freeze = false): Map<string, JsonValue | ContentPart[]> {", "sha": "f896aaeeb6c0" }, { "text": "function nodeOutputsFromCheckpoint(checkpoint: AgentWorkflowCheckpoint, freeze = false): Map<string, JsonValue | ContentPart[]> {", "sha": "f896aaeeb6c0" }],
+      "packages/core/src/workflow.ts:4635-4698": [{ "text": "function stepsFromCheckpoint(checkpoint: AgentWorkflowCheckpoint): AgentWorkflowStepResult[] {", "sha": "b124902309d6" }],
+      "packages/core/src/workflow.ts:4896-4901": [{ "text": "function workflowStateRoot(state: WorkflowExecutionState): JsonObject {", "sha": "b0ca009fbae7" }],
+      "packages/core/src/workflow.ts:4920-4928": [{ "text": "/**", "sha": "c03d00b1df09" }]
     }
   }
 }

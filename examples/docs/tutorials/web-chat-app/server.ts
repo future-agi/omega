@@ -1,5 +1,6 @@
 // The HTTP plumbing every step of "Build a web chat app" shares, on node:http alone: a route table,
 // JSON bodies, files from public/, and the server-sent event stream the page reads.
+import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -11,6 +12,9 @@ export type Handler = (req: IncomingMessage, res: ServerResponse, params: string
 
 /** `"METHOD /path"` to its handler. A `:name` segment matches one segment, passed in `params`. */
 export type Routes = Readonly<Record<string, Handler>>;
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export function createAppServer(routes: Routes): Server {
   const table = Object.entries(routes).map(([key, handler]) => {

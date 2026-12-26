@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { closeSync, constants, fchmodSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync, type Stats } from "node:fs";
 import path from "node:path";
 import { isEnvironmentName } from "./environment-name.js";
-import { checkDirectory, insideProject, localDeployKeyFile, ownedByMe } from "./local-revision-mac.js";
+import { checkDirectory, insideProject, localDeployKeyFile, ownedByMe, quoted } from "./local-revision-mac.js";
 
 /** The deployment whose kept secret values are read or written: its project folder, resource prefix and name, and the environment that names the Omega home. */
 export interface LocalDeploySecretsOptions {
@@ -21,7 +21,6 @@ export class LocalDeploySecretsRefused extends Error {
 }
 
 const missing = (error: unknown): boolean => (error as NodeJS.ErrnoException).code === "ENOENT";
-const quote = (word: string): string => /^[A-Za-z0-9_@%+=:,./-]+$/.test(word) ? word : `'${word.replace(/'/g, "'\\''")}'`;
 
 function location(options: LocalDeploySecretsOptions) {
   const { prefix, name } = options;
@@ -50,7 +49,7 @@ function checkDirectories(where: Location, create: boolean): boolean {
       if (create) mkdirSync(directory, { recursive: true, mode: 0o700 });
       const stat = lstatSync(directory);
       if (!stat.isDirectory() || stat.isSymbolicLink()) throw new LocalDeploySecretsRefused(where.file, `${directory} is not a directory or is a symbolic link`);
-      checkDirectory(directory, where.file, (reason) => new LocalDeploySecretsRefused(where.file, reason.replace(`chmod 700 ${directory}`, `chmod 700 ${quote(directory)}`)),
+      checkDirectory(directory, where.file, (reason) => new LocalDeploySecretsRefused(where.file, reason),
         create ? "tighten" : directory === where.home ? "allow-readable" : "require");
     } catch (error) {
       if (error instanceof LocalDeploySecretsRefused) throw error;
@@ -67,7 +66,7 @@ function openPrivateFile(file: string): number | undefined {
     if (!stat.isFile()) throw new LocalDeploySecretsRefused(file, "it is not a regular file");
     if (!ownedByMe(stat.uid)) throw new LocalDeploySecretsRefused(file, "it is not owned by this user");
     if (process.platform !== "win32" && (stat.mode & 0o077) !== 0) {
-      throw new LocalDeploySecretsRefused(file, `other users can access it; run chmod 600 ${quote(file)}`);
+      throw new LocalDeploySecretsRefused(file, `other users can access it; run chmod 600 ${quoted(file)}`);
     }
   };
   let fd: number | undefined;

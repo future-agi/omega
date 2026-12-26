@@ -269,6 +269,7 @@ const COLD_CLI_CORE_FILES = [
   "agent-mailbox-guards.ts",
   "agent-mailbox-policy.ts",
   "agent-communication.ts",
+  "copy-line.ts",
   "file-lines.ts",
   "file-store-lock.ts",
   "id.ts",

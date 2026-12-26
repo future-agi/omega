@@ -9,6 +9,7 @@ export const GIT_COMMANDS = "git commands";
 
 const CHANGES = "git changes this repository: ";
 const SAYS = "git: ";
+const LEAVES = "git leaves out: ";
 const OUTLINE = "git commands of the line: ";
 const BESIDE = "beside git the line runs: ";
 
@@ -18,6 +19,8 @@ export interface GitWorkOnCard {
   readonly commands: readonly string[];
   /** What a person should read before a yes: what can be lost, and where it goes. */
   readonly says: readonly string[];
+  /** What would run with them in a terminal, and does not here: the project's own checks. One yes can cover that as well. */
+  readonly leaves: readonly string[];
   /** The line with each git command by its name alone. */
   readonly outline: string;
   /** What it runs beside git. */
@@ -38,11 +41,12 @@ export function readGitWork(inspection: Inspection): {
   const [commands] = texts(CHANGES);
   if (commands === undefined) return { others: all };
   const isGits = ({ detail }: Entry): boolean =>
-    [CHANGES, SAYS, OUTLINE, BESIDE].some((start) => detail.startsWith(start));
+    [CHANGES, SAYS, LEAVES, OUTLINE, BESIDE].some((start) => detail.startsWith(start));
   return {
     git: {
       commands: commands.split(", "),
       says: texts(SAYS),
+      leaves: texts(LEAVES),
       outline: texts(OUTLINE)[0] ?? "",
       beside: texts(BESIDE)[0] ?? "",
     },
@@ -82,6 +86,15 @@ export const yesToGit = (place: string): Pick<CardYes, "again" | "brief" | "note
   note: "Covered: add and taking it back, commit, mv, a new branch, tag and fetch. A push, another branch, files that hold secrets, and whatever can lose work still ask each time.",
 });
 
+/** Everything a person should read before a yes to this line. */
+export const allSaid = ({ says, leaves }: GitWorkOnCard): string => [...says, ...leaves].join("; ");
+
+/** Whether `now` has something to read that did not stand on the card, or cannot be read any more. */
+export const saysMore = (card: GitWorkOnCard, now: GitWorkOnCard | undefined): boolean => {
+  const read = new Set([...card.says, ...card.leaves]);
+  return now === undefined || [...now.says, ...now.leaves].some((text) => !read.has(text));
+};
+
 /** `answer` for a line of git commands: when there is something to read, it is asked about each time, and a no is about this line only. */
 export function answerForGitWork(
   answer: CommandAnswer,
@@ -94,7 +107,7 @@ export function answerForGitWork(
   const { place } = answer.card;
   return {
     changes: [],
-    card: { ...(place === undefined ? {} : { place }), always: git.says.join("; ") },
+    card: { ...(place === undefined ? {} : { place }), always: allSaid(git) },
     forOnce: true,
     no,
   };

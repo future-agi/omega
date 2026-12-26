@@ -6,8 +6,8 @@ import { parseMouseEvent } from "../mouse.js";
 import { useLiveState } from "../live-state.js";
 import { isListKey, usePickerInput, type PickerKeyOutcome } from "../picker-input.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
-import { consentShortcutsArmed } from "../consent-gesture.js";
-import { asAnswerKey } from "../terminal-input-guard.js";
+import { consentShortcutsArmed } from "../consent-gesture.js"; import { notYet } from "./approval-keys.js";
+import { asAnswerKey, wasPressedAgain } from "../terminal-input-guard.js";
 import { assessModelSwitchCost, type ModelSwitchCostAssessment } from "../model-switch-action.js";
 import type { ModelRateTable, UsageVolume } from "../../model-cost.js";
 
@@ -231,6 +231,8 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
   const [modelSel, setModelSel, liveModelSel] = useLiveState(0);
   const [confirm, setConfirm, liveConfirm] = useLiveState<ExpensiveConfirm | undefined>(undefined);
   const clock = usePromptClock(confirm === undefined ? undefined : `expensive ${confirm.modelId}`);
+  /** Why the last key did not answer that question. */
+  const [tooEarly, setTooEarly] = useState<string | undefined>(undefined);
   // `/` opens a type-to-filter over the active list (undefined = not filtering), so a large catalog stays
   // reachable without scrolling through all of it. The same state is reused at both picker levels.
   const [modelFilter, setModelFilter, liveModelFilter] = useLiveState<string | undefined>(undefined);
@@ -385,8 +387,10 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
     if (confirm !== undefined && vendorForModels !== undefined) {
       // Expensive-pick confirm: Enter is explicit; one-key shortcuts wait for the card to settle so a
       // key that arrived with the picker cannot switch models accidentally.
-      const armed = consentShortcutsArmed({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld() });
+      const armed = consentShortcutsArmed({ shownMs: clock.shownMs(), keyHeld: clock.keyHeld(), again: wasPressedAgain() });
       const action = expensiveConfirmAction(ch, asAnswerKey(key, ch), armed, confirm.assessment.cheaper !== undefined);
+      const wouldCount = expensiveConfirmAction(ch, asAnswerKey(key, ch), true, confirm.assessment.cheaper !== undefined) !== "noop";
+      setTooEarly(action === "noop" && wouldCount ? notYet(asAnswerKey(key, ch).return === true ? "Enter" : ch, clock.shownMs()) : undefined);
       if (action === "cancel") { setConfirm(undefined); return; }
       if (action === "accept") {
         onSelectModel?.(vendorForModels.vendor, confirm.modelId);
@@ -500,7 +504,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, autoM
           <Text color={theme.muted}>{confirm.assessment.suggestion}</Text>
         ) : null}
         <Box marginTop={1}>
-          <Text color={theme.dim}>{`enter/y switch anyway${hasCheaper ? " · c use cheaper" : ""} · esc/n cancel`}</Text>
+          <Text color={tooEarly === undefined ? theme.dim : theme.warn}>{tooEarly ?? `enter/y switch anyway${hasCheaper ? " · c use cheaper" : ""} · esc/n cancel`}</Text>
         </Box>
       </Box>
     );

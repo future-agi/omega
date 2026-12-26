@@ -184,7 +184,7 @@ export function createTenantRouter(options: TenantRouterOptions): TenantRouter {
     try {
       body = await readBodyCapped(req, maxBodyBytes);
     } catch (error) {
-      sendRouterJson(res, 413, {
+      res.setHeader("connection", "close"); sendRouterJson(res, 413, { // the rest of the body is not read
         error: "payload_too_large",
         router: true,
         detail: error instanceof Error ? error.message : String(error)
@@ -321,5 +321,5 @@ function endFailed(res: ServerResponse, error: unknown): void {
     res.destroy();
     return;
   }
-  sendRouterJson(res, 500, { error: "router_internal", router: true, detail: error instanceof Error ? error.message : String(error) });
+  sendRouterJson(res, 500, { error: "router_internal", router: true, detail: "the request failed inside the router; its log has the reason" });
 }

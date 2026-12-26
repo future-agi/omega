@@ -1,4 +1,5 @@
 import path from "node:path";
+import { chatToCopy } from "./chat-to-copy.js";
 import {
   FilePersonalAgentProcessStore,
   latestPersonalAgentProcess,
@@ -839,7 +840,7 @@ function chatRealtimeCommands(status: ChatRealtimeStatus): ChatRealtimeCommands 
   return {
     hostedServer: "/realtime --server <url> names a hosted Omega server (part of the hosted Future AGI product, not included in the open-source packages)",
     list: `omega realtime list ${remote} --json`,
-    start: `omega realtime start ${remote} --agent-id ${status.agentId} --session-id ${status.chatSessionId}-realtime --transport realtime-room --json`,
+    start: `omega realtime start ${remote} --agent-id ${status.agentId} --session-id ${chatToCopy(`${status.chatSessionId}-realtime`)} --transport realtime-room --json`,
     get: `omega realtime get <sessionId> ${remote} --json`,
     events: `omega realtime events <sessionId> ${remote} --json`,
     replay: `omega realtime replay <sessionId> ${remote} --json`,

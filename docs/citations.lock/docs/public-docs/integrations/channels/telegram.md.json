@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/channels/telegram.md": {
       "examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-151": [{ "text": "test(\"the operator is answered, the stranger is ignored, and SIGTERM stops the bot cleanly\", async () => {", "sha": "021521022513" }],
       "packages/cli/src/chat/backend-resolution.ts:441-455": [{ "text": "const houseFallback = vertexSetUp && vertexPermitted(io.env ?? process.env);", "sha": "42021f35fcd2" }],
-      "packages/cli/src/gateway/chat-turn.ts:75": [{ "text": "onApproval: (req) => { controller.resolveApproval(req.id, \"deny\"); }, // G3: no interactive prompt in a DM", "sha": "99cd500525e4" }],
+      "packages/cli/src/gateway/chat-turn.ts:78": [{ "text": "onApproval: (req) => { controller.resolveApproval(req.id, \"deny\"); }, // G3: no interactive prompt in a DM", "sha": "99cd500525e4" }],
       "packages/cli/src/gateway/gateway-command.ts:113-142": [{ "text": "// The LOCAL brain: one chat session per conversation (a DM by chat id, a group message by chat and sender),", "sha": "0e5e4bb3f8a2" }],
       "packages/cli/src/gateway/gateway-command.ts:150-182": [{ "text": "// The SHARED runner (default-DENY via the allowlist) + the SHARED Telegram long-poll ingress.", "sha": "9e19300597a5" }],
       "packages/cli/src/gateway/gateway-command.ts:192-197": [{ "text": "await new Promise<void>((resolve) => {", "sha": "65835736883a" }],

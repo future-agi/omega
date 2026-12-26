@@ -10,12 +10,7 @@ import {
 } from "./auth-error-hint.js";
 import { isContextWindowFullError } from "./context-window-full.js";
 import type { AskedModel, RefusedModelAdvice } from "./refused-model-advice.js";
-import {
-  isRepliesCutError,
-  REPLIES_CUT_AGAIN,
-  REPLIES_CUT_CAUSE,
-  REPLIES_CUT_IN_CHAT,
-} from "./replies-cut-short.js";
+import { REPLIES_CUT_AGAIN, REPLIES_CUT_IN_CHAT, repliesCutCause } from "./replies-cut-short.js";
 
 /**
  * The cause and the one next step of a failure Omega knows, for a chat without the full screen and for a one-shot, in the
@@ -37,10 +32,9 @@ export function knownTurnCause(input: {
       again: `${set} run this command again.`,
     };
   }
-  if (isRepliesCutError(message)) {
-    const what = `${capital(REPLIES_CUT_CAUSE)}.`;
-    return { what, inChat: REPLIES_CUT_IN_CHAT, again: REPLIES_CUT_AGAIN };
-  }
+  const cut = repliesCutCause(message);
+  if (cut !== undefined)
+    return { what: `${capital(cut)}.`, inChat: REPLIES_CUT_IN_CHAT, again: REPLIES_CUT_AGAIN };
   if (isContextWindowFullError(message) || isAuthError(message)) return undefined;
   if (isEffortRefusedError(message)) {
     return {

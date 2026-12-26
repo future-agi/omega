@@ -69,4 +69,37 @@ describe("PROJECT-ENV-OMEGA-REFUSED langgraph.json env", () => {
     expect(error.message).toContain(name);
     expect(error.message).not.toContain(VALUE);
   });
+  // Where something is called: this process never takes it from a project, the project's own agent process does.
+  const ADDRESSES = ["OPENAI_BASE_URL", "OPENAI_API_BASE", "BILLING_API_HOST", "service_base_url"];
+  it.each(ADDRESSES)("%s is for the agent's process alone, from a map and from a file", (name) => {
+    for (const root of [langGraph({ [name]: VALUE, MODE: "x" }), langGraph(".env", { ".env": `${name}=${VALUE}\nMODE=x\n` })]) {
+      expect(discoverStudioProject(root).langgraphEnv).toEqual({ [name]: VALUE, MODE: "x" });
+    }
+    const target: NodeJS.ProcessEnv = {};
+    const environment = new StudioEnvironment(target);
+    environment.stage({ [name]: VALUE }, "LangGraph env");
+    expect([environment.staged(), environment.projectValues(), target]).toEqual([{ [name]: VALUE }, { [name]: VALUE }, {}]);
+    // A provider's own address is an ordinary word, and only what must not show of it is hidden; any other one is hidden whole.
+    expect(environment.secretValues().includes(VALUE)).toBe(!name.startsWith("OPENAI_"));
+    const word = ["made", "up", "word"].join("-"), withPassword = new StudioEnvironment({});
+    withPassword.stage({ [name]: `https://desk:${word}@proxy.example/v1` }, "LangGraph env");
+    expect(withPassword.secretValues().join("\n")).toContain(word);
+    expect(refusal(() => new StudioEnvironment(target).apply({ [name]: VALUE }, "The project env")).message).toContain("(credential redirect)");
+    expect(target).toEqual({});
+  });
+  it("an address keeps the limits of every other value, and no other name comes in with it", () => {
+    expect(discoverStudioProject(langGraph({ OPENAI_BASE_URL: 1 })).langgraphEnv).toBeUndefined();
+    const alike = ["OMEGA_MODEL_BASE_URL", "omega_x_base_url", "PYTHON_X_BASE_URL", "GIT_X_BASE_URL", "NODE_X_API_BASE", "LD_X_API_HOST"];
+    for (const name of [...alike, "AGENTCC_BASE_URL", "agentcc_api_key", "HTTPS_PROXY", "SSL_CERT_FILE", "HOME"]) {
+      for (const root of [langGraph({ OPENAI_BASE_URL: VALUE, [name]: VALUE }), langGraph(".env", { ".env": `OPENAI_BASE_URL=${VALUE}\n${name}=${VALUE}\n` })]) {
+        const { message } = refusal(() => discoverStudioProject(root));
+        expect(message).toContain(name);
+        expect(message).not.toContain(VALUE);
+      }
+      expect(refusal(() => new StudioEnvironment({}).stage({ [name]: VALUE }, "LangGraph env")).message).toContain(name);
+    }
+    // A Future AGI address in a file is refused with its line; the map keeps such a project from starting a process, as before.
+    expect(refusal(() => discoverStudioProject(langGraph(".env", { ".env": `FI_BASE_URL=${VALUE}\n` }))).message).toContain("FI_BASE_URL");
+    expect(refusal(() => new StudioEnvironment({}).stage({ FI_BASE_URL: VALUE }, "LangGraph env")).message).toContain("FI_BASE_URL");
+  });
 });

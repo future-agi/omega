@@ -219,7 +219,7 @@ export async function startBrowserOriginPolicyProxy(options: BrowserOriginPolicy
     ? async () => ({ kind: "open" })
     : async (host) => {
         // A cloud metadata name is refused before DNS: no lookup says whether it exists.
-        if (METADATA_NAMES.has(host.toLowerCase().replace(/\.+$/u, ""))) return { kind: "refused" };
+        if (METADATA_NAMES.has(host.toLowerCase().replace(/(?<!\.)\.+$/u, ""))) return { kind: "refused" };
         let addresses: readonly string[];
         try {
           addresses = isIP(host) !== 0 ? [host] : await lookup(host);

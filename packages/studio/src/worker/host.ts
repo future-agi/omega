@@ -116,7 +116,7 @@ export class StudioWorkerHost implements StudioDevControl {
   private readonly attempts: StudioRemoteAttempts;
   private readonly generationFingerprints = new Map<number, ReadonlyMap<string, string | null>>();
   /** Model keys given this session, as variables (null: removed); every worker gets them. */
-  private readonly sessionEnv = new Map<string, string | null>();
+  private readonly sessionEnv = new Map<string, string | null>(); private readonly forgottenKeys = new Set<string>(); // names in it that are back as they were before a key was given
   private sessionRevision = 0;
   /** The project's promoted context repair policies named for every worker; empty when there is nothing to add. */
   private readonly projectPolicyEnv: Readonly<Record<string, string>>;
@@ -198,7 +198,7 @@ export class StudioWorkerHost implements StudioDevControl {
 
   /** Sets (or, with null, removes) variables for the worker running now and every worker started later. */
   async applySessionEnv(values: Readonly<Record<string, string | null>>, options: { readonly sessionKeys?: boolean } = {}): Promise<void> {
-    const sessionKeys = options.sessionKeys === true;
+    const sessionKeys = options.sessionKeys === true, forgotten = (options as { readonly forgotten?: boolean }).forgotten === true;
     // Learn before applying: replacement and null deletion must not forget earlier values.
     this.learnSecrets(Object.values(values).filter((value): value is string => value !== null));
     // Ledger L10 seam: a stopped host commits nothing. The complete proposed environment is checked (startup profile,
@@ -208,10 +208,10 @@ export class StudioWorkerHost implements StudioDevControl {
     for (const [name, value] of Object.entries(values)) proposed.set(name, value);
     const inherited = this.baseEnv() ?? process.env;
     validateStudioSessionEnvRevision({ inherited, patch: values, effective: withSessionEnv(inherited, proposed), sessionKeys });
-    for (const [name, value] of Object.entries(values)) this.sessionEnv.set(name, value);
+    for (const [name, value] of Object.entries(values)) { this.sessionEnv.set(name, value); if (forgotten) this.forgottenKeys.add(name); else this.forgottenKeys.delete(name); }
     this.sessionRevision += 1;
     const current = this.current;
-    if (current !== undefined) await current.ipc.call("env", { values, sessionKeys });
+    if (current !== undefined) await current.ipc.call("env", { values, sessionKeys, ...(forgotten ? { forgotten: Object.keys(values) } : {}) });
   }
 
   /** A steer for a run the worker executes: the worker's core queues it and answers when it is folded in or the run settles. */
@@ -380,7 +380,7 @@ export class StudioWorkerHost implements StudioDevControl {
             revision = this.sessionRevision;
             const exact = this.secrets.exactValues();
             await ipc.call("maskingHistory", { values: this.secrets.values(), ...(exact.length === 0 ? {} : { exactValues: exact }) });
-            if (this.sessionEnv.size > 0) await ipc.call("env", { values: Object.fromEntries(this.sessionEnv), sessionKeys: true });
+            if (this.sessionEnv.size > 0) await ipc.call("env", { values: Object.fromEntries(this.sessionEnv), sessionKeys: true, ...(this.forgottenKeys.size === 0 ? {} : { forgotten: [...this.forgottenKeys] }) });
           } while (revision !== this.sessionRevision);
           return null;
         });
@@ -413,7 +413,7 @@ export class StudioWorkerHost implements StudioDevControl {
     // In observation mode, a crash during the awaited session update must close the pending IPC call.
     if (current.observation !== undefined) void ended(spawned.child).then(({ code, signal }) => this.exited(current, code, signal));
     // A key given while this worker was starting reached the environment after it was forked: send it now.
-    if (this.sessionEnv.size > 0) await current.ipc.call("env", { values: Object.fromEntries(this.sessionEnv), sessionKeys: true }).catch(() => undefined);
+    if (this.sessionEnv.size > 0) await current.ipc.call("env", { values: Object.fromEntries(this.sessionEnv), sessionKeys: true, ...(this.forgottenKeys.size === 0 ? {} : { forgotten: [...this.forgottenKeys] }) }).catch(() => undefined);
     // Generative UI components are built here, beside the server that serves them, never in the worker.
     const entryUi = await projectEntryUi(spawned.project.root);
     // Ledger L10 seam: a default-mode close during that send revoked this start. closeDefault stops this Current; publish nothing.

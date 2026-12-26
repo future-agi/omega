@@ -66,7 +66,7 @@ import { parseLaneTranscript, type ChatBackgroundLaneTranscript } from "./lane-t
 import { parseBackgroundScriptLaneRef, type ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
 import { zeroChatSessionUsage, type ChatSessionUsageBreakdown } from "./turn-cost.js";
 import type { ChatBackgroundRecoveryPatch } from "./background-worktrees.js";
-import type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
+import type { ChatFailedTurnRecord } from "./turn-checkpoint.js"; import { goOnCommand, onNextLine } from "./go-on-command.js";
 export type { ChatFailedTurnRecord } from "./turn-checkpoint.js";
 
 /** The metadata key under which a chat session's `--session <id>` is stamped on its durable record. */
@@ -1937,7 +1937,7 @@ export function formatForkReceipt(
   };
   if (json) {
     return `${JSON.stringify({ fork: receipt })}\n`;
-  }
+  } const goOn = goOnCommand({ session: result.sessionId });
   if (!result.ok) {
     return [
       "",
@@ -1952,7 +1952,7 @@ export function formatForkReceipt(
       `  ⑂ forked into ${result.sessionId} and switched · lineage recorded (from ${result.forkedFrom} @ turn ${result.turns})`,
       `  Forked ${result.turns} turn(s); new turns save in ${result.sessionId}.`,
       ...(options.workflow !== undefined ? [`  Workflow: ${formatWorkflowCockpitSummary(options.workflow)}`] : []),
-      `  Resume with: omega chat --session ${result.sessionId}`,
+      `  Resume with: ${goOn.command}${onNextLine(goOn.note, "  ")}`,
       ""
     ].join("\n");
   }
@@ -1960,7 +1960,7 @@ export function formatForkReceipt(
     "",
     `  Forked ${result.turns} turn(s) from ${result.forkedFrom} into ${result.sessionId}.`,
     ...(options.workflow !== undefined ? [`  Workflow: ${formatWorkflowCockpitSummary(options.workflow)}`] : []),
-    `  Resume with: omega chat --session ${result.sessionId}`,
+    `  Resume with: ${goOn.command}${onNextLine(goOn.note, "  ")}`,
     ""
   ].join("\n");
 }

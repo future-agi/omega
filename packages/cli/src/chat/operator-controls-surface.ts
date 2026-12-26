@@ -375,14 +375,15 @@ function formatOperatorControlReceipt(
   payload: Record<string, unknown>,
   json: boolean
 ): string {
+  const { chatAnswers: _, ...shown } = payload; // for a person: `approvedCommands` names the same answers
   const workflow = operatorWorkflowCockpit(input).workflow;
   if (workflow === undefined) {
-    return formatControlReceipt(command, json ? protocolOperatorControlPayload(payload) : payload, json);
+    return formatControlReceipt(command, json ? protocolOperatorControlPayload(payload) : shown, json);
   }
   if (json) {
     return `${JSON.stringify({ [command]: { ...protocolOperatorControlPayload(payload), workflow } })}\n`;
   }
-  return `${formatControlReceipt(command, payload, false).trimEnd()}\n  workflow: ${formatWorkflowCockpitSummary(workflow)}\n`;
+  return `${formatControlReceipt(command, shown, false).trimEnd()}\n  workflow: ${formatWorkflowCockpitSummary(workflow)}\n`;
 }
 
 function formatSideNoteCommand(

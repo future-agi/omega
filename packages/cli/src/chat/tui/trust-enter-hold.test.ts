@@ -22,7 +22,7 @@ describe("the Enter that answered the trust card", () => {
   it("does not send it while held, however long, and the next press does", () => {
     const hold = createTrustEnterHold();
     hold.answered("!touch RAN");
-    pass(600);
+    pass(TRUST_ENTER_HOLD_MS - 50); // a key that starts to repeat later is held back by terminal-input-guard.ts
     for (let repeat = 0; repeat < 200; repeat += 1) {
       expect(hold.holds("!touch RAN")).toBe(true);
       pass(33);
@@ -40,6 +40,19 @@ describe("the Enter that answered the trust card", () => {
       pass(50);
       expect(hold.holds("!touch RAN")).toBe(true);
     }
+  });
+
+  it("knows of the Enters that the guard kept back, also when the process was busy after them", () => {
+    const hold = createTrustEnterHold();
+    hold.dropped();
+    expect(vi.getTimerCount()).toBe(0);
+    hold.answered("!touch RAN");
+    pass(TRUST_ENTER_HOLD_MS + 200);
+    hold.dropped();
+    vi.setSystemTime(Date.now() + 5_000);
+    expect(hold.holds("!touch RAN")).toBe(true);
+    pass(TRUST_ENTER_REPEAT_MS + 100);
+    expect(hold.holds("!touch RAN")).toBe(false);
   });
 
   it("keeps text that comes back to the composer while Enter is held", () => {

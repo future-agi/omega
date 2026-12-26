@@ -110,7 +110,8 @@ const K_PLAIN = [
   "  status: turn=6 | status=ready | model=fixture-capture | session=amber-k | project=amber-ws | ctx=12msg/0pin | tok=167108 | cost=n/a | bg=0",
   "",
   "session amber-k ended (6 turns).",
-  "session saved — resume: omega chat --continue (or --session amber-k)",
+  "session saved — resume: omega chat --continue --model fixture-capture (or --session amber-k)",
+  "Keep OMEGA_HOME set as now.",
   ""
 ].join("\n");
 
@@ -152,7 +153,7 @@ describe("chatCommand line mode with automatic folds opted out (CTX-2)", () => {
 
   it.each([["flag", false], ["flag", true], ["stored", false], ["stored", true]] as const)(
     "%s opt-out, json=%s: stdout is byte-identical to K", async (policy, json) => {
-      expect(await run(policy, json)).toBe(json ? K_JSON : K_PLAIN);
+      expect(await run(policy, json)).toBe(json ? K_JSON : policy === "flag" ? K_PLAIN.replace(" (or", " --no-auto-compact (or") : K_PLAIN);
     });
 
   it("the same scenario reaches both thresholds when automatic folds are on", async () => {

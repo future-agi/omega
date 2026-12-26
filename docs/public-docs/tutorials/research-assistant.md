@@ -154,7 +154,7 @@ The model asked for both searches in one turn. They are read-only, so with `tool
 
 <details><summary>Source</summary>
 
-`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:1171-1182`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1616-1633`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:599-604`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8729-8750`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2419`).
+`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:1171-1182`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1616-1633`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:599-604`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8754-8775`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2419`).
 
 </details>
 
@@ -260,7 +260,7 @@ Each researcher is its own agent run, with its part in its instructions and the 
 
 <details><summary>Source</summary>
 
-`runWorkflow` runs with the tools of the workflow's agents, registers on the app the names it lacks, and throws on a different tool under a name from the app's `tools` or an agent's (`packages/core/src/framework.ts:2423-2425`, `packages/core/src/framework.ts:2094-2109`). A node with several incoming edges receives `{ inputs: [...] }` in edge order (`packages/core/src/workflow.ts:3619-3650`).
+`runWorkflow` runs with the tools of the workflow's agents, registers on the app the names it lacks, and throws on a different tool under a name from the app's `tools` or an agent's (`packages/core/src/framework.ts:2423-2425`, `packages/core/src/framework.ts:2094-2109`). A node with several incoming edges receives `{ inputs: [...] }` in edge order (`packages/core/src/workflow.ts:3620-3651`).
 
 </details>
 
@@ -794,7 +794,7 @@ The test answers once with an approval and once with a decline. Approved, both r
 
 <details><summary>Source</summary>
 
-An approval step waits while its decision is missing; a decision, approved or declined, becomes the step's output with its reason, and a declined required one stops the run unless the workflow branches on the decision (`packages/core/src/workflow.ts:3987-4050`). An edge with a condition is taken only when its condition holds on the step's output (`packages/core/src/workflow-scheduling.ts:90-111`). A runner knows the agents passed to it, and an agent node whose agent it does not know throws (`packages/core/src/workflow.ts:901-903`, `packages/core/src/workflow.ts:3175-3182`).
+An approval step waits while its decision is missing; a decision, approved or declined, becomes the step's output with its reason, and a declined required one stops the run unless the workflow branches on the decision (`packages/core/src/workflow.ts:3988-4051`). An edge with a condition is taken only when its condition holds on the step's output (`packages/core/src/workflow-scheduling.ts:90-111`). A runner knows the agents passed to it, and an agent node whose agent it does not know throws (`packages/core/src/workflow.ts:901-903`, `packages/core/src/workflow.ts:3176-3183`).
 
 </details>
 

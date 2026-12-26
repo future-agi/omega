@@ -32,9 +32,12 @@ function isFields(value: unknown): value is Fields {
   return prototype === Object.prototype || prototype === null;
 }
 
-/** The object's own value of `key`: never an inherited one (a step may be named `constructor` or `__proto__`). */
+/**
+ * The object's own value of `key`: never an inherited one (a step may be named `constructor` or `__proto__`). It is read, not taken
+ * from the property's descriptor: core makes a checkpoint's steps when they are read.
+ */
 function valueOf(fields: Fields, key: string): unknown {
-  return Object.getOwnPropertyDescriptor(fields, key)?.value;
+  return Object.hasOwn(fields, key) ? fields[key] : undefined;
 }
 
 /** Whether two JSON values have the same JSON text: the same values, and the same keys in the same order. */

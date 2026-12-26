@@ -426,9 +426,10 @@ export function createSetupSlashCommand<Ctx>(
           const answerSource: AsyncIterator<string> = {
             async next() {
               if (ended || session === undefined) return { done: true, value: undefined };
+              const asked = prompt;
+              prompt = "";
               const answer = await session.readLine((origin) => {
-                writeOut(input.io, `\n  Setup · ${sanitizeExternalTerminalText(origin)}\n${prompt}`);
-                prompt = "";
+                writeOut(input.io, `\n  Setup · ${sanitizeExternalTerminalText(origin)}\n${asked}`);
               });
               if (answer !== undefined && !session.signal.aborted) return { done: false, value: answer };
               ended = true;

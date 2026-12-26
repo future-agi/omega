@@ -7,7 +7,7 @@ import { managedRefusalAdvice } from "./managed-settings.js";
 import { isModelUnavailableError } from "./model-unavailable-error.js";
 import { saysKeyRefused } from "./key-refused-words.js";
 import { waitInWords } from "./asked-wait.js";
-import { withoutStreamCounts } from "./stream-counts.js"; import { isRepliesCutError, REPLIES_CUT_CAUSE, REPLIES_CUT_IN_CHAT } from "./replies-cut-short.js";
+import { withoutStreamCounts } from "./stream-counts.js"; import { REPLIES_CUT_IN_CHAT, TEN_REPLIES_CUT, THREE_REPLIES_CUT, repliesCutCause } from "./replies-cut-short.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
 
 export { isModelUnavailableError };
@@ -34,7 +34,7 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   format: "Message failed: Claude's reply did not match the required format, so nothing in it was used.",
   copilot: "Message failed: GitHub gives this account no access to Copilot.",
   forbidden: "Message failed: the AI provider refused the key or the model, without a reason.",
-  timeLimit: "Message failed: the model call took longer than its time limit.", repliesCut: `Message failed: ${REPLIES_CUT_CAUSE}.`
+  timeLimit: "Message failed: the model call took longer than its time limit.", repliesCut: `Message failed: ${THREE_REPLIES_CUT}.`, repliesCutOften: `Message failed: ${TEN_REPLIES_CUT}.`
 } as const);
 
 export type ClassifiedTurnFailureHeadline = (typeof CLASSIFIED_TURN_FAILURE_HEADLINES)[keyof typeof CLASSIFIED_TURN_FAILURE_HEADLINES];
@@ -700,7 +700,7 @@ function withDetails(lines: readonly string[], message?: string, status?: Provid
  */
 export function decorateTurnError(message: string, metadata?: ProviderUsageStatus, reply: string = message): string {
   const status = mergeProviderUsage(metadata, providerUsageStatusFromError(message));
-  if (isRepliesCutError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.repliesCut, `Fix: ${REPLIES_CUT_IN_CHAT}`], undefined, status);
+  const cut = repliesCutCause(message); if (cut !== undefined) return withDetails([`Message failed: ${cut}.`, `Fix: ${REPLIES_CUT_IN_CHAT}`], undefined, status);
   if (isContextWindowFullError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.window, `Fix: ${CONTEXT_WINDOW_FULL_FIX}`], undefined, status);
   const managedAdvice = managedRefusalAdvice(message);
   if (managedAdvice !== undefined) {

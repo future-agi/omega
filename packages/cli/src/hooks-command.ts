@@ -1,3 +1,4 @@
+import { noAnswerAfterStop } from "./after-stop.js";
 import { randomUUID } from "node:crypto";
 import {
   lstatSync,
@@ -478,7 +479,7 @@ function unknownImportFlags(args: readonly string[]): string[] {
 async function confirmImport(io: HooksCommandIo, question: string): Promise<boolean> {
   if (io.confirm !== undefined) return io.confirm(question);
   if (io.isTty === false || !process.stdin.isTTY) return false;
-  const readline = createInterface({ input: process.stdin, output: process.stdout });
+  const readline = noAnswerAfterStop(createInterface({ input: process.stdin, output: process.stdout }));
   try {
     const answer = await readline.question(`${question} [y/N] `);
     return answer.trim().toLowerCase() === "y" || answer.trim().toLowerCase() === "yes";

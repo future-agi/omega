@@ -159,7 +159,7 @@ export function isGoogleGeminiOpenAiCompatibleUrl(url: string): boolean {
 
 /**
  * Omit `prompt_cache_key` on Chat Completions endpoints known or learned to reject the field
- * (Google Gemini / Vertex OpenAPI), while preserving sticky `prompt_cache_key` on OpenAI,
+ * (Google Gemini / Vertex OpenAPI, NVIDIA), while preserving sticky `prompt_cache_key` on OpenAI,
  * OpenRouter, gateways, and compatible backends.
  */
 export function chatCompletionsPromptCacheKeyField(
@@ -167,11 +167,19 @@ export function chatCompletionsPromptCacheKeyField(
   request: ModelRequest,
   promptCacheKeyUnsupported = false
 ): JsonObject {
-  if (promptCacheKeyUnsupported || isGoogleGeminiOpenAiCompatibleUrl(postUrl)) return {};
+  if (promptCacheKeyUnsupported || isGoogleGeminiOpenAiCompatibleUrl(postUrl) || refusesUnknownFields(postUrl)) return {};
   return promptCacheKeyField(request);
 }
 
 // Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * NVIDIA's hosted models are served by different engines behind one address. Some refuse a field they don't know with a 422
+ * that names no field ("input rejected by content safety screening"), so nothing tells which one it was.
+ */
+function refusesUnknownFields(postUrl: string): boolean {
+  return URL.parse(postUrl)?.hostname.toLowerCase() === "integrate.api.nvidia.com";
+}
+
 /**
  * The breakpoints a request that names none gets from a provider built for the OpenRouter Anthropic default (the caller's
  * `anthropicDefault`) when every model on the wire is `anthropic/*`: the native provider's default, the last system

@@ -67,7 +67,8 @@ type Step =
   | "half-then-hang"
   | "start-then-cut"
   | "usage-then-cut"
-  | "refuse";
+  | "refuse"
+  | "refuse-unnamed";
 
 const data = (value: unknown, event?: string): string =>
   `${event === undefined ? "" : `event: ${event}\n`}data: ${typeof value === "string" ? value : JSON.stringify(value)}\n\n`;
@@ -422,9 +423,10 @@ class Vendor {
     }
     const step = this.steps[this.requests] ?? this.steps.at(-1)!;
     this.requests += 1;
-    if (step === "refuse") {
+    if (step === "refuse" || step === "refuse-unnamed") {
+      const message = step === "refuse" ? "messages: bad field" : "bad field";
       return new Response(
-        JSON.stringify({ error: { type: "invalid_request_error", message: "bad field" } }),
+        JSON.stringify({ error: { type: "invalid_request_error", message } }),
         {
           status: 400,
           headers: { "content-type": "application/json" },
@@ -786,6 +788,25 @@ describe.each(WIRES)("what a turn is counted at: $name", (wire) => {
 
 const ANTHROPIC = WIRES[0]!;
 const CHAT = WIRES.find((wire) => wire.name === "Chat Completions")!;
+const OPENROUTER = WIRES.find((wire) => wire.model.startsWith("openrouter:"))!;
+
+// Both get a `prompt_cache_key`. A server may refuse it without naming it, so one refused request goes out again without it.
+describe.each([CHAT, OPENROUTER])("a refusal that names no cause: $name", (wire) => {
+  it("is sent once more, one time in all, and neither refusal is counted", async () => {
+    const t = await chat(wire, ["tool", "refuse-unnamed"]);
+    await t.turn("read note.txt and tell me what it says");
+    expect(t.vendor.requests).toBe(3);
+    expect(t.vendor.billed).toHaveLength(1);
+    await expectBilled(t);
+    const usage = (await t.read("/usage --json", '"calls"')).usage as {
+      calls: { lead: { requests: number } };
+    };
+    expect(usage.calls.lead.requests).toBe(1);
+    await t.turn("go on");
+    expect(t.vendor.requests).toBe(4);
+    await expectBilled(t);
+  }, 90_000);
+});
 
 describe.each([ANTHROPIC, CHAT])("calls outside the reply are counted too: $name", (wire) => {
   it("the check after a file edit", async () => {

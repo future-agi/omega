@@ -1,0 +1,225 @@
+import { spawnSync } from "node:child_process";
+import { randomBytes, randomInt, randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { KEY_STARTS, WRITTEN_SIGN } from "./secret-key-starts.js";
+import {
+  redactSecretsInText,
+  redactSecretValuesInText,
+  SECRET_VALUE_PATTERNS,
+} from "./secret-redaction.js";
+
+const small = "abcdefghijklmnopqrstuvwxyz";
+const capital = small.toUpperCase();
+const digit = "0123456789";
+const letters = small + capital + digit;
+const web = `${letters}-_`;
+const hex = `${digit}abcdef`;
+const some = (from: string, length: number): string =>
+  Array.from({ length }, () => from[randomInt(from.length)]).join("");
+
+/** How each provider writes its keys. The keys are made here, at random, so none stands in this file. */
+const MADE_UP: Readonly<Record<string, () => string>> = {
+  "LangSmith, a person's": () => `lsv2_pt_${some(hex, 32)}_${some(hex, 10)}`,
+  "LangSmith, a service's": () => `lsv2_sk_${some(hex, 32)}_${some(hex, 10)}`,
+  Anthropic: () => `sk-${"ant"}-api03-${some(web, 93)}AA`,
+  "OpenAI, a project's": () => `sk-${"proj"}-${some(web, 156)}`,
+  "OpenAI, a service's": () => `sk-${"svcacct"}-${some(web, 156)}`,
+  "OpenAI, an administrator's": () => `sk-${"admin"}-${some(web, 156)}`,
+  OpenRouter: () => `sk-${"or"}-v1-${some(hex, 64)}`,
+  Langfuse: () => `sk-${"lf"}-${randomUUID()}`,
+  "LangSmith, an older one": () => `ls__${some(hex, 32)}`,
+  Jina: () => `jina_${some(web, 60)}`,
+  LlamaCloud: () => `llx-${some(letters, 48)}`,
+  Mem0: () => `m0-${some(letters, 40)}`,
+  Perplexity: () => `pplx-${some(letters, 48)}`,
+  NVIDIA: () => `nvapi-${some(web, 64)}`,
+  Cerebras: () => `csk-${some(small + digit, 48)}`,
+  Replicate: () => `r8_${some(letters, 37)}`,
+  Firecrawl: () => `fc-${some(hex, 32)}`,
+  ElevenLabs: () => `sk_${some(hex, 48)}`,
+  "GitLab, a person's": () => `glpat-${some(web, 20)}`,
+  "GitLab, a longer one": () => `glpat-${some(web, 40)}.01.${some(small + digit, 9)}`,
+  "GitLab, a deployment's": () => `gldt-${some(web, 20)}`,
+  "GitLab, a runner's": () => `glrt-${some(web, 20)}`,
+  "GitLab, a trigger's": () => `glptt-${some(hex, 40)}`,
+  "GitLab, a job's": () => `glcbt-${some(hex, 2)}_${some(web, 20)}`,
+  "GitLab, an app's": () => `gloas-${some(hex, 64)}`,
+  npm: () => `npm_${some(letters, 36)}`,
+  PyPI: () => `pypi-AgEIcHlwaS5vcmc${some(web, 140)}`,
+  "PyPI, for tests": () => `pypi-AgENdGVzdC5weXBpLm9yZw${some(web, 140)}`,
+  "Docker, a person's": () => `dckr_pat_${some(web, 27)}`,
+  "Docker, an organisation's": () => `dckr_oat_${some(web, 32)}`,
+  Terraform: () => `${some(letters, 14)}.atlasv1.${some(web, 67)}`,
+  Heroku: () => `HRKU-AA${some(web, 58)}`,
+  "Fly, an older one": () => `fo1_${some(web, 43)}`,
+  Fly: () => `fm2_${some(`${letters}+/`, 400)}==`,
+  "Fly, for an app": () => `fm1a_${some(`${letters}+/`, 300)}`,
+  "Fly, for a read": () => `fm1r_${some(`${letters}+/`, 300)}`,
+  "DigitalOcean, a person's": () => `dop_v1_${some(hex, 64)}`,
+  "DigitalOcean, an app's": () => `doo_v1_${some(hex, 64)}`,
+  "DigitalOcean, what renews it": () => `dor_v1_${some(hex, 64)}`,
+  Vault: () => `hvs.${some(web, 95)}`,
+  "Vault, root": () => `hvs.${some(letters, 24)}`,
+  "Vault, a batch": () => `hvb.${some(web, 150)}`,
+  "Doppler, a person's": () => `dp.pt.${some(letters, 43)}`,
+  "Doppler, a service's": () => `dp.st.dev_personal.${some(letters, 43)}`,
+  "Doppler, a service's without a name": () => `dp.st.${some(letters, 43)}`,
+  Tailscale: () => `tskey-auth-${some(letters, 11)}CNTRL-${some(letters, 32)}`,
+  age: () => `AGE-SECRET-KEY-1${some(capital + digit, 58)}`,
+  "1Password": () => `ops_eyJ${some(letters, 300)}=`,
+  "Google, an app's": () => `GOCSPX-${some(web, 28)}`,
+  "Google, a sign-in": () => `ya29.${some(web, 160)}`,
+  "Google, a service account's sign-in": () => `ya29.c.b0${some(web, 200)}`,
+  "Google, what renews it": () => `1//0${some(web, 99)}`,
+  "Google, Gemini's newer one": () => `AQ.Ab${some(web, 48)}`,
+  Linear: () => `lin_api_${some(letters, 40)}`,
+  Notion: () => `ntn_${some(digit, 11)}${some(letters, 35)}`,
+  "Notion, an older one": () => `secret_${some(letters, 43)}`,
+  Airtable: () => `pat${some(letters, 14)}.${some(hex, 64)}`,
+  Atlassian: () => `ATATT3${some(web, 178)}=${some(`${digit}ABCDEF`, 8)}`,
+  Bitbucket: () => `ATCTT3${some(web, 180)}=${some(`${digit}ABCDEF`, 8)}`,
+  Apify: () => `apify_api_${some(letters, 36)}`,
+  "Slack, what renews it": () => `xoxe-1-${some(letters, 146)}`,
+  "Slack, an app's": () =>
+    `xapp-1-A${some(capital + digit, 10)}-${some(digit, 13)}-${some(hex, 64)}`,
+  Telegram: () => `${some("123456789", 1)}${some(digit, 9)}:AA${some(web, 33)}`,
+  Figma: () => `figd_${some(web, 40)}`,
+  Postman: () => `PMAK-${some(hex, 24)}-${some(hex, 34)}`,
+  Shopify: () => `shpat_${some(hex, 32)}`,
+  Square: () => `sq0csp-${some(web, 43)}`,
+  SendGrid: () => `SG.${some(web, 22)}.${some(web, 43)}`,
+  Resend: () => `re_${some(letters, 8)}_${some(letters, 24)}`,
+  "Supabase, a person's": () => `sbp_${some(hex, 40)}`,
+  "Supabase, a project's": () => `sb_secret_${some(web, 31)}`,
+  Databricks: () => `dapi${some(hex, 32)}`,
+  PostHog: () => `phx_${some(letters, 43)}`,
+  "Sentry, an organisation's": () => `sntrys_eyJ${some(letters, 90)}=_${some(letters, 43)}`,
+  "Sentry, a person's": () => `sntryu_${some(hex, 64)}`,
+  "Grafana, a service's": () => `glsa_${some(letters, 32)}_${some(hex, 8)}`,
+  "Grafana Cloud": () => `glc_eyJ${some(letters, 90)}==`,
+  // Known before, but one of 64 ends in "-" and was shown.
+  "Google, a key": () => `AIza${some(web, 35)}`,
+};
+
+/** The places a key stands in when no name says that it is one. */
+const PLACES: readonly ((key: string) => string)[] = [
+  (key) => `I use ${key} for the calls`,
+  (key) => `the server answered 401 to ${key}.`,
+  (key) => `["${key}","next"]`,
+  (key) => `https://example.test/hook/${key}/run`,
+  (key) => `${key}\n`,
+  // Behind a sign written with letters: a line break in a JSON text, a "=" in an address, a colour of the terminal.
+  (key) => JSON.stringify({ out: `my key:\n${key}\nthat is all` }),
+  (key) => `GET /run?token%3D${key}%26x`,
+  (key) => `\u001b[1;32m${key}\u001b[0m`,
+];
+
+/** What of the key is still there, without its beginning. */
+const shown = (key: string, text: string): boolean => {
+  const secret = key.slice(-24);
+  return text.includes(secret) || text.includes(secret.slice(0, 12));
+};
+
+describe("a key without a name before it", () => {
+  it.each(Object.entries(MADE_UP))("%s is hidden, 300 made-up ones of 300", (_name, make) => {
+    for (let round = 0; round < 300; round += 1) {
+      const key = make();
+      const line = PLACES[round % PLACES.length]!(key);
+      expect(shown(key, redactSecretsInText(line)), line.length.toString()).toBe(false);
+    }
+  });
+
+  it("has a row for each made-up key, and each row a made-up key", () => {
+    for (const { start, pattern } of KEY_STARTS) {
+      const key = Object.values(MADE_UP)
+        .map((make) => make())
+        .find((made) => made.includes(start) && new RegExp(pattern).test(made));
+      expect(key, pattern).toBeDefined();
+    }
+    for (const { pattern } of KEY_STARTS)
+      expect(SECRET_VALUE_PATTERNS.map(({ source }) => source)).toContain(
+        new RegExp(pattern).source,
+      );
+  });
+});
+
+describe("ordinary text stays as it is", () => {
+  const same = (text: string): void => {
+    expect(redactSecretValuesInText(text)).toBe(text);
+    expect(redactSecretsInText(text)).toBe(text);
+  };
+
+  it("ids, sums and pictures", () => {
+    const ids = Array.from({ length: 2_000 }, () => [
+      randomBytes(20).toString("hex"),
+      randomBytes(4).toString("hex"),
+      randomUUID(),
+      `sha256:${randomBytes(32).toString("hex")}`,
+      `integrity sha512-${randomBytes(64).toString("base64")}`,
+      `${some(digit, 10)}:${some(digit, 4)}`,
+    ]).flat();
+    expect(redactSecretValuesInText(ids.join("\n"))).toBe(ids.join("\n"));
+    const picture = `data:image/png;base64,${randomBytes(1_000_000).toString("base64")}`;
+    expect(redactSecretValuesInText(picture) === picture).toBe(true);
+  });
+
+  it("names that begin alike", () => {
+    for (const text of [
+      "npm_config_registry=https://registry.npmjs.org npm_lifecycle_event=build npm_package_json=/work/package.json",
+      "npm_config_user_agent and npm_package_devDependencies_typescript are set by npm",
+      "pypi-attestations 0.0.27, pypi-AgE is how such a token begins",
+      "GitLab's tokens begin with glpat-, a deployment's with gldt-; write glpat-<your token>",
+      `export the token as glpat-${"your-personal"}-access-token-here`,
+      "A sign-in of Google begins with ya29. and lives for an hour. See ya29.example",
+      "The library r8_optimizer_rules_for_android_release_builds shrinks the app",
+      "fc-list, fc-cache and fc-match belong to fontconfig",
+      "sk_buff and sk_wmem_alloc in the kernel, sk_live_ and sk_test_ at Stripe",
+      "re_compile_pattern_with_flags, re_match_object, re_sub",
+      "patch.0123 and pat.com, path/to/pattern.test.ts",
+      "lin_reg_coefficients = lin_api_client.fit(x)",
+      "the class dapiConnectionPool, hvs.getAuthenticationTokenOfTheUserThatIsSignedIn()",
+      "dp.st.example is a host; SG.UU is a singular noun",
+      "Bot 123456789:AA is no token, and 10:AAA neither",
+      "csk-learn, pplx-api, nvapi-client, xapp-1, figd_, PMAK-, HRKU-",
+      "sb_secret_your-secret-key-goes-in-here-please",
+      "see https://example.test/1//0/index.html",
+      "sk-or-something, sk-lf-... of Langfuse, sk-proj-... of OpenAI",
+      "secret_access_key_of_the_account, secret_value_from_the_store",
+      "m0-model, llx-client, jina_embeddings_v3_base_en, ls__init, fm2_radio",
+      "C:\\new\\glpat-notes, 100%25glpat-tokens, \\nsk-learn and \\tnpm_config_user_agent",
+    ])
+      same(text);
+  });
+});
+
+it("memory and the Python bridge have the same rows", () => {
+  const here = readFileSync(new URL("./secret-key-starts.ts", import.meta.url), "utf8");
+  const inMemory = new URL("../../memory/src/guards/secret-key-starts.ts", import.meta.url);
+  expect(readFileSync(inMemory, "utf8")).toBe(here);
+  const sdk = fileURLToPath(new URL("../../../sdks/python", import.meta.url));
+  const code = `import json, sys
+sys.path.insert(0, sys.argv[1])
+from omega_bridge._secret_text import _KEY_STARTS, _WRITTEN_SIGN
+print(json.dumps([_KEY_STARTS, _WRITTEN_SIGN.pattern]))`;
+  const read = spawnSync("python3", ["-I", "-B", "-c", code, sdk], { encoding: "utf8" });
+  expect(read.status, read.stderr).toBe(0);
+  const [rows, sign] = JSON.parse(read.stdout) as [unknown, string];
+  expect(rows).toEqual(KEY_STARTS.map(({ start, pattern }) => [start, pattern]));
+  expect(sign.replaceAll("\\-", "-")).toBe(WRITTEN_SIGN.source.replaceAll("\\/", "/"));
+});
+
+it("a long text takes no longer than its length, whatever is in it", () => {
+  const long = (piece: string): string => piece.repeat(Math.ceil(300_000 / piece.length));
+  const texts = [
+    ...KEY_STARTS.map(({ start }) => long(start)),
+    long(KEY_STARTS.map(({ start }) => start).join("")),
+    long(KEY_STARTS.map(({ start }) => `${start}aaaaaaaaaaaa `).join("")),
+    long("tskey-a-aaaaaaaaaaaa"),
+    long("xapp-1-AAAAAAAAAAAA-"),
+  ];
+  const began = performance.now();
+  for (const text of texts) redactSecretValuesInText(text);
+  expect(performance.now() - began).toBeLessThan(5_000);
+});

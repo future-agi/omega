@@ -3,6 +3,7 @@ import { realpathSync } from "node:fs";
 import path from "node:path";
 import type { DurableRunRecord, DurableRunStore, ToolCall, ToolResult } from "@omega/core";
 import { ownField } from "../own-fields.js";
+import { restAfterWrite } from "./save-pace.js";
 import { liveChatSessionRef } from "./session-switch.js";
 
 /** An explicit --workspace is the file tools' root, even when launched elsewhere. */
@@ -29,6 +30,9 @@ export class InstructionFileEvents {
   private readonly records = new Map<string, string>();
   private readonly persisted = new Map<string, Set<string>>();
   private touchPrefix = "";
+  /** What the last write took; files that come while the writes rest wait here and go into one write. */
+  private lastWriteMs = 0;
+  private resting: { readonly id: string; readonly saved: Set<string>; readonly files: Set<string> } | undefined;
 
   restore(sessionId: string, record: DurableRunRecord, store: DurableRunStore, workspaceRoot: string): void {
     this.store = store;
@@ -53,12 +57,28 @@ export class InstructionFileEvents {
     const id = this.records.get(sessionId);
     const saved = this.persisted.get(sessionId);
     if (id && this.store && saved && !saved.has(file)) {
-      try {
-        // Metadata patches merge keys. Distinct touches never replace a concurrent client's set.
-        await this.store.update(id, { metadata: { [this.touchPrefix + file]: true } });
-        saved.add(file);
-      } catch { /* Ephemeral sessions still retain touches in memory. */ }
+      const rest = restAfterWrite(this.lastWriteMs);
+      if (this.resting?.id === id) this.resting.files.add(file);
+      else if (rest === 0 || this.resting !== undefined) await this.write(id, saved, [file]);
+      else {
+        const resting = { id, saved, files: new Set([file]) };
+        this.resting = resting;
+        setTimeout(() => {
+          this.resting = undefined;
+          void this.write(id, saved, [...resting.files]);
+        }, rest).unref?.();
+      }
     }
+  }
+
+  private async write(id: string, saved: Set<string>, files: readonly string[]): Promise<void> {
+    const started = Date.now();
+    try {
+      // Metadata patches merge keys. Distinct touches never replace a concurrent client's set.
+      await this.store?.update(id, { metadata: Object.fromEntries(files.map((file) => [this.touchPrefix + file, true])) });
+      for (const file of files) saved.add(file);
+    } catch { /* Ephemeral sessions still retain touches in memory. */ }
+    this.lastWriteMs = Date.now() - started;
   }
 
   async beginTurn(sessionId: string): Promise<boolean> {

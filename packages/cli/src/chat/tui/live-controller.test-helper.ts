@@ -3033,13 +3033,19 @@ export class RedGreenFixProvider implements ModelProvider {
    * `tamper`: after the fix, also weaken the test before the passing rerun — `calc.test.js` (a test
    * file red→green recognises and withdraws on) or `calc.check.js` (one it does not). `skeptic`:
    * whether the skeptic agrees, objects, hands back its own instructions (`withhold`: no judgement,
-   * an abstention) or its call throws (`throw`). `commit`: commit the work (`git add -A && git
+   * an abstention) or its call throws (`throw`, `throw once`). `commit`: commit the work (`git add -A && git
    * commit`) after the edits and before the passing rerun.
    */
   constructor(
     private readonly reproduceFirst: boolean,
     private readonly tamper: false | "calc.test.js" | "calc.check.js" = false,
-    private readonly skeptic: "agree" | "object" | "object once" | "withhold" | "throw" = "agree",
+    private readonly skeptic:
+      | "agree"
+      | "object"
+      | "object once"
+      | "withhold"
+      | "throw"
+      | "throw once" = "agree",
     private readonly commit = false,
   ) {}
 
@@ -3060,7 +3066,8 @@ export class RedGreenFixProvider implements ModelProvider {
         request.messages.map((message) => String(message.content)).join("\n"),
       );
       if (transcript.includes("dg-write")) this.delegateSkepticCalls += 1;
-      if (this.skeptic === "throw") throw new Error("skeptic model unavailable");
+      if (this.skeptic === "throw" || (this.skeptic === "throw once" && this.skepticCalls === 1))
+        throw new Error("skeptic model unavailable");
       if (this.skeptic === "withhold") {
         return {
           content:

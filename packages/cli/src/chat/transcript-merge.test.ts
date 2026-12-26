@@ -1,7 +1,7 @@
 import { chmodSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { type Message, withFileStoreLock } from "@omega/core";
+import { type JsonValue, type Message, withFileStoreLock } from "@omega/core";
 import { foldSteeringInput } from "../chat-steering.js";
 import { liveSessionsDir } from "./live-sessions.js";
 import { COMPACT_SUMMARY_HEADER } from "./auto-compaction.js";
@@ -951,6 +951,59 @@ describe("one session open in two windows", () => {
     }
   });
 
+  it("two saves of one window in the same moment repeat nothing", async () => {
+    const { store, record, history, user, answer, texts } = await held();
+    const saves = ["one", "two", "three"].map((name) => {
+      history.push(user(name), answer(`to ${name}`));
+      return persistTranscriptToRecord(store, record.id, history);
+    });
+    await Promise.all(saves);
+    expect(await texts()).toEqual(history.map((row) => row.content));
+  });
+
+  it("the message that is about to be sent stays when the rest was deleted in the other window", async () => {
+    const { store, record, history, user, deleteElsewhere } = await held();
+    await deleteElsewhere();
+    const asked = user("hello");
+    history.push(asked);
+    await dropWhatWasDeleted(store, record.id, asked);
+    expect(history).toEqual([asked]);
+  });
+
+  it("saved messages that cannot be read stay where they are kept, once, however often both windows save", async () => {
+    const { store, record, history, user, answer, texts, openStore } = await held();
+    const saved = (await store.get(record.id))!.metadata!;
+    const damaged = { role: "user", content: { from: "a later version" } };
+    await openStore().update(record.id, {
+      metadata: { transcript: [damaged, ...(saved.transcript as JsonValue[])] },
+    });
+    for (const name of ["one", "two"]) {
+      history.push(user(name), answer(`to ${name}`));
+      await persistTranscriptToRecord(store, record.id, history);
+    }
+    expect(await texts()).toEqual(history.map((row) => row.content));
+    expect((await store.get(record.id))!.metadata).toMatchObject({ unreadMessages: [damaged] });
+    expect(JSON.stringify(await store.get(record.id)).split("a later version")).toHaveLength(2);
+  });
+
+  it("line mode says once that another window is saving too", async () => {
+    const workspace = sessionWorkspace();
+    await runLineChat(workspace, echo(), ["seed", "/exit"], ["--session", "shared"]);
+    const lines = async function* () {
+      yield "one\n";
+      const saved = () => savedTexts(workspace, "shared");
+      await vi.waitFor(() => expect(saved()).toContain("reply to one"), 20_000);
+      await runLineChat(workspace, echo(), ["next door", "/exit"], ["--session", "shared"]);
+      yield "two\n";
+      await vi.waitFor(() => expect(seen).toContain("Another window is also saving"), 20_000);
+      yield "/exit\n";
+    };
+    let seen = "";
+    const stdout = { write: (text: string) => ((seen += text), true) };
+    await runLineChat(workspace, echo(), lines(), ["--session", "shared"], undefined, { stdout });
+    expect(seen.split("Another window is also saving to this session.")).toHaveLength(2);
+  }, 40_000);
+
   it("a masked value in a saved message does not repeat the message", async () => {
     const workspace = sessionWorkspace();
     const key = `sk-${"a1B2c3D4".repeat(5)}`;
@@ -999,17 +1052,13 @@ describe("one session open in two windows", () => {
     chmodSync(file, 0o600);
     const line = await runLineChat(workspace, echo(), ["/exit"], ["--session", "shared"]);
     expect(line.out).toContain(
-      `This session is also open in another window (process ${process.ppid}).`,
+      "This chat is also open in another window. What you write in one does not show in the other. /resume shared brings it in, /fork <name> goes on here alone.",
     );
     // The notice about the folder is for a chat with another session (another-chat.pty.test.ts).
     expect(line.out).not.toContain("Another chat is open");
     const window = await openWindow(workspace, echo(), ["--session", "shared"]);
-    expect(printed(window.seen)).toContain(
-      `This session is also open in another window (process ${process.ppid}).`,
-    );
+    expect(printed(window.seen)).toContain("This chat is also open in another window.");
     const other = await runLineChat(workspace, echo(), ["/resume shared", "/exit"]);
-    expect(other.out).toContain(
-      `This session is also open in another window (process ${process.ppid}).`,
-    );
+    expect(other.out).toContain("This chat is also open in another window.");
   });
 });

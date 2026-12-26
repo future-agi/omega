@@ -7805,7 +7805,7 @@ const DENIED_ORIGIN_INVALID = "Browser denied origins must be exact credential-f
 
 /** The host of a URL without the trailing dots that name the same host (`example.com.`). */
 function hostWithoutTrailingDot(hostname: string): string {
-  return hostname.replace(/\.+$/u, "");
+  return hostname.replace(/(?<!\.)\.+$/u, "");
 }
 
 /** The origin of an http(s) URL with its host free of trailing dots; undefined for any other scheme. */
@@ -11064,3 +11064,12 @@ export function browserToolsReadiness(options: BrowserToolsReadinessOptions = {}
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { playwrightAsPublished } from "./playwright-as-published.js";
 import { playwrightChromiumInstalled, playwrightChromiumProgram } from "./playwright-chromium-installed.js";
+
+// The chat's own look at a page Omega made (packages/cli/src/chat/page-look.ts) works on the browser page itself. Only a browser
+// with `allowedOrigins` hands it out, so what is opened there reaches no more than it was given. No method, so no public name.
+Object.defineProperty(OmegaPlaywrightBrowserToolsProvider.prototype, Symbol.for("omega.browser-tools.closed-page"), {
+  value: async function (this: OmegaPlaywrightBrowserToolsProvider): Promise<Page> {
+    if (this["allowedOrigins"] === undefined) throw new Error("The page is handed out only with allowedOrigins.");
+    return await this["getPage"]();
+  }
+});

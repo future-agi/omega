@@ -47,7 +47,7 @@ describe("omega hub add hub: from an installed CLI (no Omega checkout)", () => {
     const add = io();
     expect(await hubCommand(["add", "hub:future-agi/first-agent@1.0.0"], add.io)).toBe(0);
     expect(add.text()).toContain("Verified hub:future-agi/first-agent@1.0.0");
-    expect(add.text()).toContain("It imports @omega/core.\nNext, to start it with plain Node:\n  cd first-agent\n  npm install\n  node main.mjs\n");
+    expect(add.text()).toContain("It imports @omega/core.\nNext, to start it with plain Node:\n  cd first-agent\n  npm install \"@omega/core@npm:@future-agi/omega-core@^1\"\n  node main.mjs\n");
     expect(existsSync(path.join(hub.work, "first-agent", "main.mjs"))).toBe(true);
     const lock = JSON.parse(readFileSync(path.join(hub.work, ".omega", "hub.lock.json"), "utf8")).entries["first-agent"];
     expect(lock).toMatchObject({ source: "hub:future-agi/first-agent@1.0.0", registry: env.OMEGA_HUB_REGISTRY, version: "1.0.0", digest: approved["first-agent"]?.digest, bundleSha256: approved["first-agent"]?.bundleSha256, tier: "official" });

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { regExpExec } from "../own-fields.js";
+import { regExpExec, regExpTest } from "../own-fields.js";
 
 /** The sandbox's refusal of a protected path, up to the path it names (packages/core/src/sandbox.ts). */
 export const PROTECTED_PATH_REFUSAL =
@@ -44,8 +44,8 @@ const GIT_FORMS: readonly (readonly [RegExp, (why: string, named?: string) => st
     (why) => `${why} You can type it in a terminal of your own.`,
   ],
   [
-    // The command is named only when its branch can be typed as it stands: every shell takes such a name as one plain word.
-    /^(.+)\. Say so, and that the person can type it in a terminal of their own: (?:(`git (?:switch|checkout) [A-Za-z0-9][A-Za-z0-9_./-]*`)|.*)$/u,
+    // The command is named only when it can be typed as it stands: every shell takes each of its words as one plain word.
+    /^(.+)\. Say so, and that the person can type it in a terminal of their own: (?:(`git (?:switch [A-Za-z0-9][A-Za-z0-9_./-]*|(?:checkout|cherry-pick|merge|reset|restore|revert|stash)(?: (?:--|--?[a-z][a-z-]*|[A-Za-z0-9][A-Za-z0-9_./~-]*))+)`)|.*)$/u,
     (why, command) =>
       `${why}. You can type it in a terminal of your own${command === undefined ? "." : `: ${command}`}`,
   ],
@@ -53,7 +53,39 @@ const GIT_FORMS: readonly (readonly [RegExp, (why: string, named?: string) => st
     /^(there is no branch .+)\. (`git branch --all`) lists the names\.?$/u,
     (why, list) => `${why}. ${list} lists the names.`,
   ],
+  [
+    // What helps is something to do first. The model reads what, and can do it.
+    /^(git would (?:stop here, because .+|write over .+, which it was told not to look at)|there is (?:no such stash|nothing to end here))\. What works is .+$/u,
+    (why) => `${why}.`,
+  ],
+  [
+    /^(git [a-z-]+ runs only in a call of its own here, and this line does more)\. What works .+$/u,
+    (why) => `${why}. Omega can run its commands one after the other.`,
+  ],
 ];
+
+/** The beginning of the sentence about a protected file that a file tool does not change. */
+const DID_NOT_CHANGE = "Omega did not change it: ";
+const WHY_PROTECTED: Readonly<Record<string, string>> = {
+  ".env": ".env is protected here, because it usually holds keys",
+  secrets: "what lies in the folder secrets is protected here",
+  ".git": "git keeps its own data in .git, and that is protected here",
+};
+
+/** What a person reads when a file tool does not change a protected file of the project: why, and that they can do it. */
+export function protectedFileSentence(error: string): string | undefined {
+  const named = regExpExec(
+    /^Sandbox anti-leak policy forbids write of protected path: (\.env|secrets|(?:[^\n]*[\\/])?\.git)(?: — [^\n]*)?$/u,
+    error,
+  )?.[1];
+  if (named === undefined) return undefined;
+  const why = WHY_PROTECTED[Object.hasOwn(WHY_PROTECTED, named) ? named : ".git"]!;
+  return `${DID_NOT_CHANGE}${why}. You can change it yourself.`;
+}
+
+/** The sentence about a command that would write outside the open folder (refused-anyway.ts). It is the whole text. */
+export const COMMAND_KEPT_INSIDE =
+  /^[^\n]+ lies outside the folder that is open here \([^\n]+\), and a command cannot write there, so Omega did not ask\. You can type the command in a terminal of your own\.$/u;
 
 /** The whole sentence of such a refusal, from the text or the card it stands in. */
 export function outsideFolderSentence(text: string): string | undefined {
@@ -63,16 +95,30 @@ export function outsideFolderSentence(text: string): string | undefined {
       (line) =>
         line.includes(LIES_OUTSIDE) ||
         line.startsWith(ONE_FOLDER_ONLY) ||
-        line.startsWith(DID_NOT_RUN),
+        line.startsWith(DID_NOT_RUN) ||
+        line.startsWith(DID_NOT_CHANGE),
     );
 }
+
+const SHORT: readonly (readonly [RegExp, string])[] = [
+  [/^there is no branch /u, "no such branch"],
+  [/^there is no such stash\./u, "no such stash"],
+  [/^there is nothing to end here\./u, "nothing to end"],
+  [/^git would stop here, because .+ in no commit\.$/u, "your changes are in the way"],
+  [/^git would write over .+, which it was told not to look at\.$/u, "your changes are in the way"],
+  [/^git would stop here, /u, "git would stop"],
+  [/^git [a-z-]+ runs only in a call of its own here, /u, "one at a time"],
+];
 
 /** The few words for the row of such a call. */
 export function outsideFolderWords(text: string): string | undefined {
   const sentence = outsideFolderSentence(text);
   if (sentence === undefined) return undefined;
-  if (sentence.startsWith(`${DID_NOT_RUN}there is no branch `)) return "no such branch";
+  const why = sentence.startsWith(DID_NOT_RUN) ? sentence.slice(DID_NOT_RUN.length) : "";
+  const known = SHORT.find(([form]) => regExpTest(form, why));
+  if (known !== undefined) return known[1];
   if (sentence.startsWith(DID_NOT_RUN)) return "type it yourself";
+  if (sentence.startsWith(DID_NOT_CHANGE)) return "change it yourself";
   return sentence.startsWith(ONE_FOLDER_ONLY) ? "between two folders" : "outside the open folder";
 }
 

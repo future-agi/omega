@@ -40,7 +40,7 @@ export interface ElasticChatTurnInput {
   readonly provider: SocietyChatTurnInput["provider"];
   /** Prior conversation turns (oldest→newest, excluding this request) — same context a normal turn gets. */
   readonly history?: SocietyChatTurnInput["history"];
-  /** Why the last turn's FORGED_TOOL markers were refused; every member reads it with the shared context. */ readonly forgeFeedback?: string;
+  /** Why the last turn's FORGED_TOOL markers were refused; every member reads it with the shared context. */ readonly forgeFeedback?: string; /** What background work reported since the last message, for the members beside the request. Nothing learned from the turn holds it. */ readonly reported?: string;
   /** Same shared brain used by the fixed society path: recall before fork, contribute after join. */
   readonly brain?: SocietyChatTurnInput["brain"];
   /** Session id for contribution provenance. */
@@ -430,7 +430,7 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
   let priorKnowledge: string | undefined;
   if (input.brain !== undefined) priorKnowledge = formatRecall(await bound.run(() => input.brain!.recall({ text: input.text })));
   // Why the last turn's FORGED_TOOL markers were refused reaches the members with the shared context.
-  if (input.forgeFeedback !== undefined && input.forgeFeedback.trim().length > 0) priorKnowledge = [priorKnowledge, input.forgeFeedback].filter((b) => b !== undefined).join("\n\n");
+  if (input.reported !== undefined) priorKnowledge = priorKnowledge === undefined ? input.reported : `${priorKnowledge}\n\n${input.reported}`; if (input.forgeFeedback !== undefined && input.forgeFeedback.trim().length > 0) priorKnowledge = [priorKnowledge, input.forgeFeedback].filter((b) => b !== undefined).join("\n\n");
 
   const emit = (event: SocietyEvent): void => {
     fold.apply(event);

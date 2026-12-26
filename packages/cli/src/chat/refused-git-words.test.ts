@@ -1,6 +1,6 @@
 /** A call that the chat does not run and the person can do: they read that it did not run, why, and what to do, in both chats. */
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -34,11 +34,13 @@ beforeEach(() => {
   git("commit", "-q", "-m", "one");
   git("branch", "other");
   git("switch", "-q", "-c", "rules");
-  writeFileSync(path.join(root, "AGENTS.md"), "Say hello first.\n");
-  git("add", "AGENTS.md");
+  mkdirSync(path.join(root, ".omega"));
+  writeFileSync(path.join(root, ".omega", "hooks.json"), "{}\n");
+  git("add", ".omega");
   git("commit", "-q", "-m", "two");
   git("switch", "-q", "main");
   for (const name of ["a;b", "a`b"]) git("update-ref", `refs/remotes/origin/${name}`, "other");
+  git("branch", "c;d", "rules");
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -115,7 +117,7 @@ function inTheLineChat(name: string, error: string): string {
 /** The words of rows without their frame. */
 const words = (rows: string): string => rows.replace(/[│↳]/gu, " ").replace(/\s+/gu, " ").trim();
 
-const LINES = ["git merge other", "git rebase other", "git stash", "git pull"];
+const LINES = ["git merge --no-commit other", "git rebase other", "git stash -p", "git pull"];
 const TYPE_IT = "You can type it in a terminal of your own.";
 const FORMS = [
   ["git switch --detach other", `that is not in the chat yet. ${TYPE_IT}`],
@@ -124,6 +126,8 @@ const FORMS = [
   ["git checkout rules", "You can type it in a terminal of your own: `git checkout rules`"],
   ["git switch 'a;b'", `only the other side has this branch. ${TYPE_IT}`],
   ["git switch 'a`b'", `only the other side has this branch. ${TYPE_IT}`],
+  ["git merge rules", "You can type it in a terminal of your own: `git merge rules`"],
+  ["git merge 'c;d'", `they can start programs or allow more. ${TYPE_IT}`],
   ...LINES.map((line) => [line, TYPE_IT] as const),
 ] as const;
 it.each([
@@ -153,6 +157,43 @@ it.each([
   expect(words(written)).toBe(`Not run (type it yourself) ${sentence}`);
   expect(written).not.toMatch(/failed|…/u);
   for (const row of written.split("\n")) expect(row.length).toBeLessThanOrEqual(100);
+});
+
+it.each([
+  [
+    "git switch rules",
+    "your changes are in the way",
+    /^Omega did not run it: git would stop here, because "a\.txt" has changes that are in no commit\.$/u,
+  ],
+  [
+    "git stash && git switch other",
+    "one at a time",
+    /^Omega did not run it: git stash runs only .+ Omega can run its commands one after the other\.$/u,
+  ],
+  ["git stash pop", "no such stash", /^Omega did not run it: there is no such stash\.$/u],
+  [
+    "git merge --abort",
+    "nothing to end",
+    /^Omega did not run it: there is nothing to end here\.$/u,
+  ],
+  ["git merge x", "no such branch", / there is no branch or commit x\. `git branch --all` lists/u],
+] as const)("%s: what stands in the way, in a few words", async (line, few, whole) => {
+  execFileSync("git", ["-C", root, "branch", "-f", "rules", "main"]);
+  const commit = ["-c", "user.name=a", "-c", "user.email=a@example.com", "commit", "-qam", "three"];
+  execFileSync("git", ["-C", root, "switch", "-q", "rules"]);
+  writeFileSync(path.join(root, "a.txt"), "three\n");
+  execFileSync("git", ["-C", root, ...commit]);
+  execFileSync("git", ["-C", root, "switch", "-q", "main"]);
+  writeFileSync(path.join(root, "a.txt"), "mine\n");
+  const sandbox = new ReadRootSandbox({
+    primaryRoot: root,
+    policyOptions: { confineShell: "off" },
+  });
+  const card = formatTuiToolNotRun("shell", await reasonOfTheGate(sandbox, line))!;
+  await sandbox.dispose();
+  expect(whyToolDidNotRun(card)).toBe(few);
+  expect(outsideFolderSentence(card)).toMatch(whole);
+  expect(card).not.toMatch(/What works|the person|Say so/u);
 });
 
 it.each([
@@ -211,7 +252,7 @@ it("a script reads the whole reason as before", async () => {
     primaryRoot: root,
     policyOptions: { confineShell: "off" },
   });
-  const error = await reasonOfTheGate(sandbox, "git stash");
+  const error = await reasonOfTheGate(sandbox, "git rebase other");
   await sandbox.dispose();
   const written = renderToolResultCard({
     id: "1",

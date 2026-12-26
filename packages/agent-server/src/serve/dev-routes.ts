@@ -25,7 +25,7 @@ export interface ServeDevRoutesOptions {
   readonly env?: NodeJS.ProcessEnv;
   /** The cron loop's clock and how often it reads the crons (tests set them), as omega serve takes them. */
   readonly crons?: { readonly clock?: () => number; readonly tickMs?: number };
-  /** Told about a firing the loop could not start. */
+  /** Told about a firing the loop could not start, and, as an error named `CronSkipped`, about times it skipped because they were late. */
   readonly onError?: (error: unknown) => void;
 }
 
@@ -53,7 +53,7 @@ export function serveDevRoutes(options: ServeDevRoutesOptions): ServeDevRoutes {
     devStore: options.devStore, project: options.project, tokenDigest: serveTokenDigest(options.studio.token),
     // omega dev sends no run events, so a cron naming a webhook is refused with serve's own sentence.
     runEvents: false, upstream: options.studio, checkRun: env.OMEGA_RUN_SOURCE === "check",
-    ...(options.onError === undefined ? {} : { onError: options.onError }),
+    ...(options.onError === undefined ? {} : { onError: options.onError, onSkipped: (message: string) => options.onError!(Object.assign(new Error(message), { name: "CronSkipped" })) }),
     ...(clock === undefined ? {} : { clock }), ...(tickMs === undefined ? {} : { tickMs })
   });
   // No OMEGA_STORE_EMBEDDER here: it would load project code into the process that holds the dev key, which omega dev

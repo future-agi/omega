@@ -84,6 +84,19 @@ it("a message typed at the question goes to the message box", async () => {
   expect(undoEdits).not.toHaveBeenCalled();
 });
 
+it("a message that comes in one read goes to the message box, and Enter right behind it sends it", async () => {
+  const { controller, undoEdits, stdin, frame, shows } = await chat(PLAN);
+  await shows(PLAN.question);
+  await readable();
+  stdin.write("what is this");
+  await shows("Nothing was taken back. What you type is your next message, and Enter sends it.");
+  await shows("what is this");
+  stdin.write("\r");
+  await vi.waitFor(() => expect(controller.submitted.mock.calls.flat()).toContain("what is this"));
+  expect(frame()).not.toContain("press Enter again");
+  expect(undoEdits).not.toHaveBeenCalled();
+});
+
 it("says no when a turn began while the question was open", async () => {
   const { controller, undoEdits, stdin, shows } = await chat(PLAN);
   await shows(PLAN.question);

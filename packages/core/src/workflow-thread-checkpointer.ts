@@ -106,13 +106,13 @@ export interface WorkflowThreadStateHistoryOptions extends WorkflowThreadStateOp
 /** Why a thread cannot run now. */
 export type WorkflowThreadBusyReason = "run_in_progress" | "run_taken_over";
 
-/** Thrown when a thread's newest run is still running in this process, or another caller took it over first. */
+/** Thrown when a thread's newest run, once it has saved a checkpoint, is still running here or in another live process of this host, or another caller took it over first. */
 export class WorkflowThreadBusyError extends Error {
   readonly code = "workflow_thread_busy";
 
   constructor(readonly reason: WorkflowThreadBusyReason) {
     super(reason === "run_in_progress"
-      ? "The thread's newest run is still running in this process; call again once it returns."
+      ? "The thread's newest run is still running; call again once it ends."
       : "Another caller resumed the thread's newest run first; read the thread again.");
     this.name = "WorkflowThreadBusyError";
   }
@@ -352,7 +352,7 @@ async function execute(
   start: (runner: AgentWorkflowRunner) => Promise<AgentWorkflowRunOutput>
 ): Promise<{ readonly run: AgentWorkflowRunOutput; readonly createdAt: string | undefined }> {
   const { checkpointer, book, threadId, workflow } = context;
-  const token = createId("workflow_checkpoint_run");
+  const token = (durable === undefined ? undefined : runningTokenOf(durable.metadata)) ?? newRunningToken(checkpointer.store, threadId !== undefined);
   const seen: AgentWorkflowCheckpoint[] = [];
   let rootRunId: string | undefined;
   let recordId: string | undefined;
@@ -421,10 +421,10 @@ async function execute(
     createdAt ??= saved.createdAt;
     rememberThreadRun(book, threadId, saved.id);
   };
-  const runner = context.runner({ onEvent, onCheckpoint, durability: checkpointer.durability });
   try {
+    const runner = context.runner({ onEvent, onCheckpoint, durability: checkpointer.durability }); // throws for an option it refuses
     return { run: await context.scoped(() => start(runner)), createdAt };
-  } finally {
+  } catch (error) { await letGo(checkpointer.store, recordId ?? durable?.id, token, createdAt !== undefined); throw error; } finally {
     if (recordId !== undefined) book.live.delete(recordId);
   }
 }
@@ -468,7 +468,7 @@ async function resumeWaitingRun(context: RunContext, head: WorkflowRunRecord, in
 /** Resume a run whose process stopped between rounds, from its last saved checkpoint, with the input it started with. */
 async function resumeStoppedRun(context: RunContext, head: WorkflowRunRecord, input: AgentWorkflowRunInput): Promise<AgentWorkflowRunOutput> {
   const { checkpointer, book } = context;
-  if (book.live.has(head.id)) throw new WorkflowThreadBusyError("run_in_progress");
+  if (book.live.has(head.id) || runningInAnotherProcess(runningToken(head))) throw new WorkflowThreadBusyError("run_in_progress"); workflowRunCheckpoint(head, "latest"); // a run with nothing to go on from is refused before it is marked
   const record = await takeOver(checkpointer.store, head);
   const checkpoint = workflowRunCheckpoint(record, "latest");
   const previousCheckpoints = workflowRunCheckpointsThrough(record, checkpoint);
@@ -488,11 +488,11 @@ async function resumeStoppedRun(context: RunContext, head: WorkflowRunRecord, in
 async function takeOver(store: WorkflowRunStore, head: WorkflowRunRecord): Promise<WorkflowRunRecord> {
   const saveIf = ownField(store, "saveIf");
   if (typeof saveIf !== "function") return head;
-  const read = runningToken(head);
-  const token = createId("workflow_checkpoint_run");
-  const taken = await (saveIf as NonNullable<WorkflowRunStore["saveIf"]>).call(store, head.id, (current) => current === undefined || runningToken(current) !== read
+  const read = runningToken(head), token = newRunningToken(store, true);
+  const mark = async () => (saveIf as NonNullable<WorkflowRunStore["saveIf"]>).call(store, head.id, (current) => current === undefined || runningToken(current) !== read
     ? undefined
     : recordCreate(current, { ...current.metadata, [WORKFLOW_CHECKPOINT_RUNNING_METADATA_KEY]: token }));
+  const taken = await mark().catch(async (error: unknown) => { await letGo(store, head.id, token, true); throw error; }); // it may have saved all the same
   if (taken === undefined) throw new WorkflowThreadBusyError("run_taken_over");
   return taken;
 }
@@ -582,8 +582,8 @@ function seedResume(workflow: AgentWorkflow, input: AgentWorkflowRunInput, state
 }
 
 function runningToken(record: WorkflowRunRecord): string | undefined {
-  const token = record.metadata === undefined ? undefined : ownField(record.metadata, WORKFLOW_CHECKPOINT_RUNNING_METADATA_KEY);
-  return typeof token === "string" ? token : undefined;
+  const { metadata } = record;
+  return runningTokenOf(metadata);
 }
 
 function withoutRunning(metadata: JsonObject | undefined): JsonObject {
@@ -707,5 +707,91 @@ export async function runWorkflowOnThread(
   }
 }
 
+function runningTokenOf(metadata: JsonObject | undefined): string | undefined {
+  const token = metadata === undefined ? undefined : ownField(metadata, WORKFLOW_CHECKPOINT_RUNNING_METADATA_KEY);
+  return typeof token === "string" ? token : undefined;
+}
+
+/**
+ * A new running token. It names this process on a thread only, since no call is refused for a run without one, and only
+ * when the store has `saveIf`, without which the name could not be taken back.
+ */
+function newRunningToken(store: WorkflowRunStore, onThread: boolean): string {
+  const id = createId("workflow_checkpoint_run");
+  return onThread && typeof ownField(store, "saveIf") === "function" ? ownedRunningToken(id) : id;
+}
+
+/**
+ * A call that throws (a refused resume, a store that failed) leaves no run behind, but its process lives on: the token
+ * still on the record then stops naming the process, so the thread's next caller, in any process, goes on from the last
+ * saved round. When the store fails here too, it is asked again in the background for about a day; so is one that does not
+ * have a record that was `saved` in it, as a file store answers while its disk is unmounted.
+ */
+async function letGo(store: WorkflowRunStore, id: string | undefined, token: string, saved: boolean): Promise<void> {
+  const saveIf = ownField(store, "saveIf");
+  const released = releasedRunningToken(token);
+  if (id === undefined || released === token || typeof saveIf !== "function") return;
+  const release = async (): Promise<boolean> => {
+    let missing = false;
+    await (saveIf as NonNullable<WorkflowRunStore["saveIf"]>).call(store, id, (current) => {
+      missing = saved && current === undefined;
+      return current === undefined || runningToken(current) !== token
+        ? undefined
+        : recordCreate(current, { ...current.metadata, [WORKFLOW_CHECKPOINT_RUNNING_METADATA_KEY]: released });
+    });
+    return !missing;
+  };
+  if (await release().catch(() => false)) return;
+  // The call's own error is the one to report, and does not wait for these reads.
+  void mayCarry(store, id, token, saved).then((held) => {
+    // Read before each later try: a save would make the folder of a store that is away anew.
+    if (held) releaseLater(store, async () => !(saved && (await store.get(id)) === undefined) && release());
+  });
+}
+
+/**
+ * False only when the store can be read and has nothing to give back: on a full disk, for one, a call that saved nothing
+ * must not push a thread that has out of the list below. A `saved` record that is not found may come back with its disk.
+ */
+async function mayCarry(store: WorkflowRunStore, id: string, token: string, saved: boolean): Promise<boolean> {
+  try {
+    const record = await store.get(id);
+    return record === undefined ? saved : runningToken(record) === token;
+  } catch {
+    return true;
+  }
+}
+
+// Bounded: at most 1000 releases per store, the oldest dropped first, and 1500 tries (about a day) after the newest one.
+const LATE_RELEASES_KEPT = 1000;
+const LATE_RELEASE_TRIES = 1500;
+const lateReleases = new WeakMap<WorkflowRunStore, { readonly waiting: Array<() => Promise<boolean>>; tries: number }>();
+
+/** Asks the store again, one release at a time, after 250 ms and then ever later, at most once a minute. Keeps no process alive. */
+function releaseLater(store: WorkflowRunStore, release: () => Promise<boolean>): void {
+  const known = lateReleases.get(store);
+  const late = known ?? { waiting: [], tries: 0 };
+  late.waiting.push(release);
+  late.tries = 0;
+  if (late.waiting.length > LATE_RELEASES_KEPT) late.waiting.shift();
+  if (known !== undefined) return;
+  lateReleases.set(store, late);
+  const again = (waitMs: number): void => {
+    setTimeout(async () => {
+      for (let left = late.waiting.length; left > 0; left -= 1) {
+        const next = late.waiting.shift()!;
+        const done = await next().catch(() => undefined);
+        if (done !== true) late.waiting.push(next); // at the end: a record that cannot be saved does not hold up the others
+        if (done === undefined) break; // the store is away; when only a record is missing, the others are still asked for
+      }
+      late.tries += 1;
+      if (late.waiting.length > 0 && late.tries < LATE_RELEASE_TRIES) return again(Math.min(waitMs * 2, 60_000));
+      lateReleases.delete(store);
+    }, waitMs).unref?.();
+  };
+  again(250);
+}
+
 // Imported here, at the end, so that no line above moves (the docs cite this file by line number).
 import { graphFingerprintField } from "./workflow-graph-fingerprint.js";
+import { ownedRunningToken, releasedRunningToken, runningInAnotherProcess } from "./workflow-run-owner.js";

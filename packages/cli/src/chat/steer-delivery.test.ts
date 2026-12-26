@@ -8,6 +8,8 @@ import {
   formatSteerDeliveredReceipt,
   formatSteerIdleNotice,
   composeSteerFlushText,
+  frameLaneSteer,
+  typedWords,
   type SteerTarget,
 } from "./steer-delivery.js";
 
@@ -146,6 +148,16 @@ describe("steer-delivery — frames", () => {
     expect(frame).toContain("mid-turn steer");
     expect(frame).toContain("course-correction");
     expect(frame.endsWith("stop refactoring, just add the test")).toBe(true);
+  });
+
+  it("a person's words come out of a saved chat without what stood in front of them", () => {
+    const words = "use blue\n\n[steering] is a word I typed";
+    const old =
+      "[steering] The user sent this WHILE you were working (a mid-turn steer, not a new unrelated request). It is a deliberate course-correction — re-evaluate your current approach against it, keep the work that is still right, and change course where the user is redirecting you.";
+    for (const row of [`${old}\n\n${words}`, frameTurnSteer(words), frameSocietySteer("writer", words)])
+      expect(typedWords(row)).toBe(words);
+    for (const row of [words, "[steering] wheel is broken\n\nfix it", frameLaneSteer("bg-1", words, "chat-agent")])
+      expect(typedWords(row)).toBe(row);
   });
 
   it("the society frame names the role and keeps one-answer semantics", () => {

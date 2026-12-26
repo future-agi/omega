@@ -11,9 +11,10 @@ import type {
   GoalLoopStopReceipt
 } from "./goal-loop.js";
 
-/** `3100 → "3.1k"`, `900 → "900"`, `0 → "0"`. */
+/** `3100 → "3.1k"`, `8_200_000 → "8.2M"`, `900 → "900"`, `0 → "0"`. */
 export function formatGoalTokens(n: number): string {
   const v = Math.max(0, Math.round(n));
+  if (v >= 999_950) return `${(v / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
   return v < 1000 ? String(v) : `${(v / 1000).toFixed(1).replace(/\.0$/, "")}k`;
 }
 
@@ -31,13 +32,14 @@ const STOP_REASON_PHRASE: Record<GoalLoopStopReason, string> = {
 
 export function formatGoalLoopStart(receipt: GoalLoopStartReceipt): string {
   const b = receipt.budget;
-  const iters = b.maxIterationsDefaulted
-    ? `up to ${b.maxIterations} iterations (default — name your own with --max-iterations N)`
-    : `up to ${b.maxIterations} iterations`;
+  const iters = b.maxIterations === undefined ? "no number of iterations" : `up to ${b.maxIterations} iterations`;
   const tokens = b.maxTokens !== undefined ? `≤ ${formatGoalTokens(b.maxTokens)} tokens` : `no token cap`;
+  const isOpen = b.maxIterations === undefined && b.maxTokens === undefined;
   return [
     `▶ goal loop started — "${receipt.objective}"`,
-    `  budget: ${iters} · ${tokens}`,
+    isOpen
+      ? "  it goes on until the goal is met; --max-iterations N or --max-tokens T sets a limit"
+      : `  budget: ${iters} · ${tokens}`,
     `  each iteration runs a real turn · stop anytime with /goal stop (or Esc)`
   ].join("\n");
 }
@@ -48,7 +50,8 @@ export function formatGoalLoopIteration(receipt: GoalLoopIterationReceipt): stri
       ? `${formatGoalTokens(receipt.tokensSpent)}/${formatGoalTokens(receipt.maxTokens)} tokens`
       : `${formatGoalTokens(receipt.tokensSpent)} tokens total`;
   const tail = receipt.decision === "continue" ? "continuing" : `stopping — ${STOP_REASON_PHRASE[receipt.stopReason ?? "stopped"]}`;
-  return `◈ goal iteration ${receipt.iteration}/${receipt.maxIterations} · ${formatGoalTokens(receipt.tokensThisIteration)} tokens this turn · ${total} · ${tail}`;
+  const iteration = `${receipt.iteration}${receipt.maxIterations === undefined ? "" : `/${receipt.maxIterations}`}`;
+  return `◈ goal iteration ${iteration} · ${formatGoalTokens(receipt.tokensThisIteration)} tokens this turn · ${total} · ${tail}`;
 }
 
 export function formatGoalLoopStop(receipt: GoalLoopStopReceipt): string {
@@ -65,7 +68,7 @@ export function formatGoalLoopNotRunning(): string {
 export function formatGoalLoopStatus(snapshot: GoalLoopSnapshot): string {
   return [
     `▶ goal loop running — "${snapshot.objective}"`,
-    `  ${snapshot.iterationsCompleted}/${snapshot.budget.maxIterations} iterations done · ${formatGoalTokens(snapshot.tokensSpent)} tokens spent`,
+    `  ${snapshot.iterationsCompleted}${snapshot.budget.maxIterations === undefined ? "" : `/${snapshot.budget.maxIterations}`} iterations done · ${formatGoalTokens(snapshot.tokensSpent)} tokens spent`,
     `  stop anytime with /goal stop (or Esc)`
   ].join("\n");
 }

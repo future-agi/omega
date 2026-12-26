@@ -2327,7 +2327,7 @@ describe("runSociety — maxConcurrentSubtasks (bounded wave worker pool)", () =
     // The lane is keyed by the tree run, never by the bare task id another run of the same society shares.
     await expect(steerRun(memberB.taskId, { message: note })).resolves.toMatchObject({ status: "not_running" });
     const laneId = societyMemberSteerRunId(memberB.runId, memberB.taskId);
-    const steer = steerRun(laneId, { message: note, from: "user:ada" });
+    const steer = steerRun(laneId, { message: note, from: "agent:planner" });
     releaseB();
 
     await expect(steer).resolves.toMatchObject({ status: "delivered", runId: laneId });
@@ -2336,7 +2336,7 @@ describe("runSociety — maxConcurrentSubtasks (bounded wave worker pool)", () =
     const memberBRequests = requests.filter((request) => requestText(request).includes("lane B"));
     const memberARequests = requests.filter((request) => requestText(request).includes("lane A"));
     expect(memberBRequests.map(requestText).join("\n")).toContain("[untrusted society steer]");
-    expect(memberBRequests.map(requestText).join("\n")).toContain("from: user:ada");
+    expect(memberBRequests.map(requestText).join("\n")).toContain("from: agent:planner");
     expect(memberBRequests.map(requestText).join("\n")).toContain("Prioritize the evidence table.");
     expect(memberARequests.map(requestText).join("\n")).not.toContain("Prioritize the evidence table.");
     expect(mcpDecisions.filter((decision) => decision.steered).map((decision) => decision.approved)).toEqual([true]);
@@ -2352,7 +2352,7 @@ describe("runSociety — maxConcurrentSubtasks (bounded wave worker pool)", () =
     expect(control).toMatchObject({
       control: {
         action: "steered",
-        actor: "user:ada",
+        actor: "agent:planner",
         taskId: memberB.taskId,
         scope: "member",
         receipt: {

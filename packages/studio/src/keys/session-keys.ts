@@ -92,7 +92,9 @@ export class StudioSessionKeys {
     if (provider.id === ONE_KEY_PROVIDER_ID) this.catalogue = undefined;
     if (given.before === undefined) delete this.env[given.variable];
     else this.env[given.variable] = given.before;
-    await this.apply?.({ [given.variable]: given.before ?? null }, { sessionKeys: true });
+    // The value that comes back is not one of this session's keys, and only this side can tell.
+    const back = { sessionKeys: true, forgotten: true };
+    await this.apply?.({ [given.variable]: given.before ?? null }, back);
   }
 
   has(providerId: string): boolean { return this.given.has(providerId); }

@@ -202,8 +202,8 @@ describe("AgentWorkflowRunner", () => {
     expect(fast.output).toEqual(slow.output);
     expect(fast.output).toEqual(suffix === "" ? input : input.content);
     expect(copiesPerStep).toHaveLength(length);
-    // The legacy root copies the input, every prior output, and each prior step's input/output.
-    expect(copiesPerStep.every((count, index) => count >= 1 + 3 * index)).toBe(true);
+    // The root copies the input and every prior output; a finished step was copied once, for the first checkpoint after it.
+    expect(copiesPerStep.every((count, index) => count >= 1 + index && count <= 8 + index)).toBe(true);
     expect(checkpointCopies.at(-1)).toBeGreaterThan(length);
     expect(Object.keys(fast.checkpoints.at(-1)!.state.nodes!)).toHaveLength(length);
     const previous = fast.steps.at(-2)!.output as typeof input;

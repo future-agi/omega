@@ -23,7 +23,7 @@ omega permissions trust-directory status [<dir>] [--json]
 
 <details><summary>Source</summary>
 
-Dispatch and the default store path: `packages/cli/src/permissions-command.ts:32-64`. The store key rules: `packages/core/src/store-encryption.ts:25-28`, `packages/core/src/store-encryption.ts:256-266`.
+Dispatch and the default store path: `packages/cli/src/permissions-command.ts:33-65`. The store key rules: `packages/core/src/store-encryption.ts:25-28`, `packages/core/src/store-encryption.ts:256-266`.
 
 </details>
 
@@ -94,7 +94,7 @@ The list is read by the discovery code each loader runs, so a file or folder a l
 
 <details><summary>Source</summary>
 
-`list` and its expiry view: `packages/cli/src/permissions-command.ts:66-81` (the window is applied to the printed copy only), the window option: `packages/cli/src/permissions-command.ts:391-402`, the status filter: `packages/cli/src/permissions-command.ts:404-413`. `grants` lists active grants only: `packages/cli/src/permissions-command.ts:83-92`. The decision, its default reasons and the argument options: `packages/cli/src/permissions-command.ts:183-218`, `packages/cli/src/permissions-command.ts:322-387`. The refusal of a decided request: `packages/core/src/permissions.ts:679-685`. The stale-request sweep a decision runs first: `packages/core/src/permissions.ts:723-734`. `revoke`: `packages/cli/src/permissions-command.ts:220-235`. `watch`: `packages/cli/src/permissions-command.ts:94-181`, and `trust-directory`: `packages/cli/src/permissions-command.ts:53-54`.
+`list` and its expiry view: `packages/cli/src/permissions-command.ts:67-82` (the window is applied to the printed copy only), the window option: `packages/cli/src/permissions-command.ts:394-405`, the status filter: `packages/cli/src/permissions-command.ts:407-416`. `grants` lists active grants only: `packages/cli/src/permissions-command.ts:84-93`. The decision, its default reasons and the argument options: `packages/cli/src/permissions-command.ts:185-221`, `packages/cli/src/permissions-command.ts:325-390`. The refusal of a decided request: `packages/core/src/permissions.ts:679-685`. The stale-request sweep a decision runs first: `packages/core/src/permissions.ts:723-734`. `revoke`: `packages/cli/src/permissions-command.ts:223-238`. `watch`: `packages/cli/src/permissions-command.ts:95-183`, and `trust-directory`: `packages/cli/src/permissions-command.ts:54-55`.
 
 </details>
 
@@ -217,7 +217,7 @@ A request has `id`, `status`, `toolName`, `callId`, `runId`, `traceId`, `agentId
 
 <details><summary>Source</summary>
 
-The JSON writers: `packages/cli/src/permissions-command.ts:237-261`, and `writeJson` at `packages/cli/src/permissions-command.ts:487-489`. The record fields come from `summarizePermissionRequest` and `summarizePermissionGrant`, which the command imports from `@omega/core`.
+The JSON writers: `packages/cli/src/permissions-command.ts:240-264`, and `writeJson` at `packages/cli/src/permissions-command.ts:493-495`. The record fields come from `summarizePermissionRequest` and `summarizePermissionGrant`, which the command imports from `@omega/core`.
 
 </details>
 

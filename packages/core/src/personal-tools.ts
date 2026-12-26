@@ -1,4 +1,5 @@
 import path from "node:path";
+import { sandboxRefusal } from "./sandbox-refusal.js";
 import {
   MemoryIngestError,
   pdfConnector,
@@ -1022,10 +1023,10 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           }
           const detail = error instanceof Error ? error.message : "";
           if (detail.includes("Sandbox anti-leak policy forbids")) {
-            throw new Error(`view_image: ${detail}`);
+            throw sandboxRefusal(`view_image: ${detail}`, error);
           }
           if (detail.includes("Sandbox path escapes root")) {
-            throw new Error(
+            throw sandboxRefusal(
               `view_image: ${detail}. Copy or save the image inside the active workspace or allowed scratch directory and retry.`
             );
           }

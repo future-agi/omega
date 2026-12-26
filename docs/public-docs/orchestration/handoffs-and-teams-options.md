@@ -1270,7 +1270,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-Which fields feed which judge (`packages/core/src/workflow-optimization.ts:952-1233`), and what each judge checks (`packages/core/src/workflow-evals.ts:678-1134`). The communication-policy fields are passed through in `communicationPolicyParams` (`packages/core/src/workflow-optimization.ts:1633-1644`). A team's edges record the messages, tasks and leases in `recordWorkflowInteraction` (`packages/core/src/workflow.ts:3220-3327`).
+Which fields feed which judge (`packages/core/src/workflow-optimization.ts:952-1233`), and what each judge checks (`packages/core/src/workflow-evals.ts:678-1134`). The communication-policy fields are passed through in `communicationPolicyParams` (`packages/core/src/workflow-optimization.ts:1633-1644`). A team's edges record the messages, tasks and leases in `recordWorkflowInteraction` (`packages/core/src/workflow.ts:3221-3328`).
 
 </details>
 

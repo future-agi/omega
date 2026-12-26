@@ -147,8 +147,8 @@ export interface MonitorThresholds {
    */
   readonly consolidateAtEpisodicPressure: number;
   /**
-   * How many identical tool calls in a row (same tool, same arguments) count as stuck (for example 3);
-   * the monitor then asks for a fresh start.
+   * How many identical tool calls in a row (same tool, same arguments, same outcome) count as stuck (for
+   * example 3); the monitor then asks for a fresh start.
    */
   readonly stuckRepeatCount: number;
   /**
@@ -157,8 +157,8 @@ export interface MonitorThresholds {
    */
   readonly stallTurns: number;
   /**
-   * How many fresh starts a run may make before the monitor escalates instead (for example 3), so
-   * recovery cannot loop forever.
+   * How many fresh starts a run may make, since its last new result, before the monitor escalates instead
+   * (for example 3), so recovery cannot loop forever.
    */
   readonly maxFreshStarts: number;
   /**

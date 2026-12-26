@@ -9,10 +9,11 @@
  * `model.adversarial_verify.refuted` event says whether the agent goes back (`exhausted: false`) or this very answer is
  * delivered. So the answer waits here for that event and is never shown twice.
  */
-import type { Message, TraceEvent, TraceSink } from "@omega/core";
+import type { Message, ModelStreamEvent, TraceEvent, TraceSink } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { isTaskTreeReminder } from "./task-tree-reminder.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
+import { contentToText } from "./utils.js";
 
 export interface RefusedAnswer {
   readonly answer: string;
@@ -40,7 +41,14 @@ export function sendBackWords(flaw: string): string {
 
 /** The line below a refused answer. The words of the second model are masked and bounded like every other model text in a system line. */
 export const refusedAnswerLine = (flaw: string): string =>
-  `↻ A second look found: ${withStop(safeTuiDetailText(flaw))} Omega works on it; its last answer follows.`;
+  `↻ A second look found: ${withStop(safeTuiDetailText(flaw))} Omega works on it.`;
+
+/** Stands in place of a last answer that is word for word the refused one above it. */
+export const SAME_ANSWER_LINE = "Omega stays with this answer.";
+
+/** Whether the last answer is the one that the person has just read. A changed number or line makes it another one. */
+export const isSameAnswer = (last: string, shown: string | undefined): boolean =>
+  shown !== undefined && last.trim() !== "" && last.trim() === shown.trim();
 
 const withStop = (text: string): string =>
   /[.!?…]$/u.test(text.trim()) ? text.trim() : `${text.trim()}.`;
@@ -58,14 +66,52 @@ export interface RefusedAnswers {
    * writes it before the turn's last answer, however the turn ends: what stands on the screen, the model knows too. Once.
    */
   takeRows(): Message[];
+  /** The last refused answer of this turn that was shown whole. */
+  onScreen(): string | undefined;
   /** A new turn: nothing waits, and the same answer may be shown again. */
   newTurn(): void;
+}
+
+/**
+ * For a chat that prints an answer as it comes, and cannot take back what it printed. The words of a last answer are kept
+ * back for as long as they could be the refused one again. The first other word brings them all. An answer that is the same
+ * to its end never reaches `handle`: the end of the turn says that Omega stays with it.
+ */
+export function withoutSameAnswer<Context>(
+  shown: () => string | undefined,
+  handle: (event: ModelStreamEvent, context?: Context) => void,
+): (event: ModelStreamEvent, context?: Context) => void {
+  let kept = "";
+  let isOther = false;
+  const bring = (context: Context | undefined): void => {
+    const words = kept;
+    kept = "";
+    if (words !== "") handle({ kind: "model.stream.delta", content: words }, context);
+  };
+  return (event, context) => {
+    const before = shown()?.trim();
+    if (event.kind === "model.stream.started" || event.kind === "model.stream.retracted") {
+      kept = "";
+      isOther = false;
+    } else if (event.kind === "model.stream.delta" && before !== undefined && !isOther) {
+      kept += contentToText(event.content);
+      if (before.startsWith(kept.trim())) return;
+      isOther = true;
+      return bring(context);
+    } else if (event.kind === "model.stream.completed" || event.kind === "model.stream.tool_call") {
+      if (isSameAnswer(kept, before)) kept = "";
+      bring(context);
+      isOther = false;
+    }
+    handle(event, context);
+  };
 }
 
 export function createRefusedAnswers(show: (refused: RefusedAnswer) => void): RefusedAnswers {
   let waiting: RefusedAnswer | undefined;
   const shown = new Set<string>();
   let rows: Message[] = [];
+  let onScreen: string | undefined;
   const observe = (event: TraceEvent): boolean => {
     // The flaw names the check: a member's own check in between has another one.
     if (
@@ -81,6 +127,7 @@ export function createRefusedAnswers(show: (refused: RefusedAnswer) => void): Re
       shown.add(refused.answer);
       try {
         show(refused);
+        onScreen = refused.answer;
         rows.push({
           role: "assistant",
           content: `${refused.answer.trimEnd()}\n\n[a check found something in this answer: ${withStop(safeTuiDetailText(refused.flaw))} Omega went on working after it]`,
@@ -110,8 +157,9 @@ export function createRefusedAnswers(show: (refused: RefusedAnswer) => void): Re
       rows = [];
       return taken;
     },
+    onScreen: () => onScreen,
     newTurn() {
-      waiting = undefined;
+      waiting = onScreen = undefined;
       rows = [];
       shown.clear();
     },

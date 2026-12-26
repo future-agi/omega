@@ -28,6 +28,23 @@ describe("resumed transcript repaint", () => {
     ]);
   });
 
+  it("shows what a person typed while Omega worked, without the note that stood in front of it", () => {
+    const history: Message[] = [
+      { role: "user", content: "write the files" },
+      {
+        role: "user",
+        content:
+          "[steering] The user sent this WHILE you were working (a mid-turn steer, not a new unrelated request). It is a deliberate course-correction — re-evaluate your current approach against it, keep the work that is still right, and change course where the user is redirecting you.\n\nuse blue, not red",
+      },
+      { role: "assistant", content: "They are blue." },
+    ];
+    expect(resumedConversationMessages(history).map(({ role, text }) => `${role}:${text}`)).toEqual([
+      "user:write the files",
+      "user:use blue, not red",
+      "assistant:They are blue.",
+    ]);
+  });
+
   it("recognizes every notice the real implementation progress guard writes", () => {
     const guard = createImplementationProgressGuard("fix the bug in calc.js so the failing test passes");
     const notices = [];

@@ -3,6 +3,8 @@
 // person can act on: delivered at a step, or not delivered because the agent finished first, with the exact
 // command that sends it again.
 
+import { wordToCopy } from "./word-to-copy.js";
+
 /** The longest steer message the route accepts, in characters. */
 export const STUDIO_RUN_STEER_MAX_CHARS = 2_000;
 
@@ -78,14 +80,18 @@ export function studioSteerQueuedReceipt(agentName: string | undefined): string 
   return `Steer queued for ${agentName ?? "the agent"}; it lands at the next step.`;
 }
 
-/** Quote a message for a POSIX shell: single quotes, with each embedded quote closed, escaped and reopened. */
+/** Quote a message for a POSIX shell: single quotes, with each embedded quote closed, escaped and reopened. A shell can read `!` between double quotes. */
 function shellQuote(text: string): string {
-  return /^[A-Za-z0-9 _.,:;!?@%+=/-]*$/.test(text) ? `"${text}"` : `'${text.replaceAll("'", "'\\''")}'`;
+  return /^[A-Za-z0-9 _.,:;?@%+=/-]*$/.test(text) ? `"${text}"` : `'${text.replaceAll("'", "'\\''")}'`;
 }
+
+/** An origin: a plain word, or in quotes with the brackets of an IPv6 address. */
+const originToCopy = (origin: string): string =>
+  /^https?:\/\/\[[0-9a-fA-F:.]+\](?::\d+)?$/.test(origin) ? `"${origin}"` : wordToCopy(origin, "URL");
 
 /** The exact CLI command that sends a steer again: `omega runs steer <runId> "<message>" --server <origin>`. */
 export function studioSteerResendCommand(runId: string, message: string, server?: string): string {
-  return `omega runs steer ${runId} ${shellQuote(message)}${server === undefined ? "" : ` --server ${server}`}`;
+  return `omega runs steer ${wordToCopy(runId, "RUN")} ${shellQuote(message)}${server === undefined ? "" : ` --server ${originToCopy(server)}`}`;
 }
 
 /** The protocol tag every `studio.run.steer` event carries. */
@@ -146,7 +152,7 @@ export type StudioRunSteerTraceRecord =
 
 /** A durable resend command template that omits the user message text: `omega runs steer <runId> "<message>"`. */
 export function studioSteerResendTemplate(runId: string): string {
-  return `omega runs steer ${runId} "<message>"`;
+  return `omega runs steer ${wordToCopy(runId, "RUN")} "<message>"`;
 }
 
 function ownField(value: Record<string, unknown>, key: string): unknown {

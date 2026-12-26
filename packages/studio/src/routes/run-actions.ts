@@ -10,9 +10,10 @@ import { runRow } from "../runs/run-row.js";
 import { controlAnswer, controlRefusal, keepRunControl, liftPendingPause, parsedControlBody, pauseStudioRun, readRunControlBody, runScopeRecord, studioRunControlActorOf } from "../runs/run-control.js";
 import { busyRunsOf } from "../runs/multitask.js";
 import { parseJsonBody, readBody } from "../http/body.js";
-import { keepReplicaIncarnation, resumeApprovalChecks, startStudioExecution, type StudioExecution, type StudioExecutionContext, type StudioExecutionRequest } from "../run-execution.js";
+import { forkUnderNewGraph, keepReplicaIncarnation, resumeApprovalChecks, startStudioExecution, type StudioExecution, type StudioExecutionContext, type StudioExecutionRequest } from "../run-execution.js";
 import { assertNativeHeadForContinue, assertNativeHeadForResume, assertResumeAnswers, continueAnswerAsResume, sameStudioContinuationWorkflow } from "../runs/continue.js";
 import { refuseOlderRun } from "../runs/newest-run.js";
+import { refuseRepeatedMessage } from "../runs/answer-messages.js";
 import { clientGone, joinStudioRun } from "../threads/run-join.js";
 import { prefersAsync, waitingRequest } from "../threads/run-start.js";
 import { assertRunPresetCurrent } from "../presets/incarnation.js";
@@ -72,7 +73,7 @@ export async function contextForRun(state: StudioServerState, runId: string): Pr
     const own = linked === null || linked === undefined ? undefined : state.executions.get(linked);
     if (own !== undefined && sameStudioContinuationWorkflow(workflow, own.fixture.workflow)) return admitted(own);
     for (const context of state.executions.values()) if (sameStudioContinuationWorkflow(workflow, context.fixture.workflow)) return admitted(context);
-    throw new StudioProtocolError("invalid_run", `Run ${runId} ran a graph no entry of this project declares any more`, 409, { runId });
+    throw new StudioProtocolError("invalid_run", `Run ${runId} ran a graph no entry of this project declares any more. ${linked == null || own !== undefined ? forkUnderNewGraph(runId) : `Its entry ${linked} is gone: add it to the project again to go on with the run.`}`, 409, { runId });
   }
   throw new StudioProtocolError("not_found", `run ${runId} was not found`, 404);
 }
@@ -177,6 +178,8 @@ async function execute(context: StudioRouteContext, runId: string, kind: "resume
   continued: ReturnType<typeof parseStudioContinueRequest> | undefined, control?: () => RunControlRecord): Promise<void> {
     const { req, reply, state } = context;
     const background = prefersAsync(req);
+    // Before the admission: a message that has answered this run hears so in whatever state the run is now. The claimed record is asked again (resume-input.ts).
+    if (what.kind === "resume") refuseRepeatedMessage((await state.devStore.runStore.index.get(runId))?.input.metadata, what.request);
     // A request that waits follows the run from its first new event (an onDisconnect: cancel run counts it).
     const waiting = background ? undefined : waitingRequest(context);
     try {

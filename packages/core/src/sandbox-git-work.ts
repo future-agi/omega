@@ -10,22 +10,28 @@
 import {
   accessSync,
   constants,
+  copyFileSync,
   existsSync,
   lstatSync,
+  mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   statSync,
 } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { isOnThisComputer } from "./disk-paths.js";
 import {
+  cleanOf,
   type GitAct,
   gitActOf,
+  type GitWay,
   type GitWord,
   gitWord,
   LEFT,
+  lose,
   OVER,
   REPLACES,
   TAGS,
@@ -58,6 +64,8 @@ const GIT_READS: unique symbol = Symbol.for("omega.sandbox.git-reads");
 export const GIT_CHANGES = "git changes this repository: ";
 /** Before each sentence that a person should read before a yes. */
 export const GIT_SAYS = "git: ";
+/** Before each sentence about what git leaves out here: a person has to read it once. */
+export const GIT_LEAVES = "git leaves out: ";
 /** Before the line in short, each git command by its name alone; and before what stands in it beside git and `cd`. */
 export const GIT_OUTLINE = "git commands of the line: ";
 export const GIT_BESIDE = "beside git the line runs: ";
@@ -76,10 +84,13 @@ export interface GitWorkPart {
   /** The commands in it that take files into git. */
   readonly takes: readonly GitAct[];
 }
-/** A branch of this computer, and the commit it stood at when somebody looked. */
-export interface GitBranch {
+/** What somebody saw before a command that puts another version of files into the folder. */
+export interface GitLook {
+  readonly act: GitAct;
+  /** The branch, the commit or the stash, and the commit it stood at. */
   readonly name: string;
   readonly commit: string;
+  readonly says: readonly string[];
 }
 /** A command whose words take every file but the protected ones: the folder it runs in, from the root, and what it names. */
 export interface GitAdd {
@@ -94,14 +105,16 @@ export interface GitWork {
   readonly commands: readonly string[];
   /** What can be lost, and where it goes. Sentences without a full stop. */
   readonly says: readonly string[];
+  /** What does not run here: the hooks of the project, for these commands or for all that one yes covers. */
+  readonly leaves: readonly string[];
   /** The files that hold secrets and that the person was told about. */
   readonly secrets: readonly string[];
   /** What the result should say when it worked. */
   readonly notes: readonly string[];
   /** The line makes the repository first. */
   readonly makes: boolean;
-  /** The branch that it goes to. */
-  readonly branch?: GitBranch;
+  /** What was seen before the one command that brings another version. */
+  readonly look?: GitLook;
   /** Each command of the line that leaves the protected files out. */
   readonly adds: readonly GitAdd[];
   /**
@@ -314,7 +327,7 @@ export interface Protected {
   /** Whether another file, by its way from the top, holds secrets too. */
   readonly holds: (file: string) => boolean;
   /** The files that are read without a question. Undefined, or an answer of undefined, when nobody can say which these are. */
-  readonly reads?: () => ((file: string) => boolean) | undefined;
+  readonly reads?: () => ((file: string) => "starts" | "tells" | undefined) | undefined;
 }
 const NOTHING_PROTECTED: Protected = { paths: [], names: [], holds: () => false };
 
@@ -326,9 +339,62 @@ interface Part {
 
 /**
  * The git commands of `argv` that write the repository in `root`, and what runs beside them. Undefined when there are none, or
- * when the line cannot be read so; a text when it could, but something in the project speaks against it.
+ * when the line cannot be read so; a text when it could, but something in the project speaks against it. A `git clean` never
+ * goes the way of any other line: there nothing would keep it from the protected files.
  */
 export function gitWorkOf(
+  argv: readonly string[],
+  root: string,
+  cwd: string,
+  secret: Protected = NOTHING_PROTECTED,
+): GitWork | string | undefined {
+  const work = workOfLine(argv, root, cwd, secret);
+  if (work !== undefined && typeof work !== "string") return work;
+  const cleans = cleansIn(argv, root, cwd);
+  if (cleans === "shows") return undefined;
+  return work ?? (cleans === "deletes" ? CLEAN_BY_ITSELF : undefined);
+}
+const CLEAN_BY_ITSELF =
+  "Sandbox command is refused: Omega cannot promise that git clean leaves the protected files alone in this line. What works after one yes is `git clean` with -f, -d, -x, -i, -e and the names of files, each word written out, in a call of its own. For everything else say so, and that the person can run this command in a terminal of their own.";
+/** Whether a `git clean` for the repository in `root` stands in the line, by its words; `shows` when the line asks git for nothing else. */
+function cleansIn(argv: readonly string[], root: string, cwd: string): ReturnType<typeof cleanOf> {
+  if (!argv.some((text) => /\bclean\b/.test(text))) return undefined;
+  const top = real(root);
+  const start = real(cwd);
+  if (top === undefined || start === undefined || !isFolder(path.join(top, ".git")))
+    return undefined;
+  const direct = newStep(";");
+  direct.commands[0]!.words.push(...argv.map(gitWord));
+  const shell = argv[0]?.split(/[\\/]/).at(-1) ?? "";
+  const isLine = argv.length === 3 && regExpTest(SHELL, shell) && /^-l?c$/.test(argv[1]!);
+  const steps = isLine ? stepsOf(argv[2]!) : [direct];
+  let dir: string | null = start;
+  let onlyShows: "shows" | undefined;
+  let hasMore = false;
+  for (const step of steps ?? []) {
+    const moved: string | null | undefined = dir === null ? undefined : folderAfter(step, dir, top);
+    if (moved !== undefined) {
+      dir = moved;
+      continue;
+    }
+    for (const { words } of step.commands) {
+      if (!regExpTest(GIT, words[0]?.text ?? "") || namesAnotherComputer(words, start)) continue;
+      const kind = cleanOf(words);
+      if (kind === "shows") onlyShows = kind;
+      else if (kind === undefined) hasMore = true;
+      else {
+        const act: GitAct | undefined =
+          dir === null || words.includes(undefined)
+            ? undefined
+            : gitActOf(words as GitWord[], { root: top, cwd: dir, paths: [], names: [] });
+        if (act === undefined || repositoryOf(top, real(act.target) ?? act.target) === top)
+          return kind;
+      }
+    }
+  }
+  return hasMore ? undefined : onlyShows;
+}
+function workOfLine(
   argv: readonly string[],
   root: string,
   cwd: string,
@@ -398,37 +464,39 @@ export function gitWorkOf(
       waiting = [];
     }
   }
-  const commands = [...new Set(acts.flatMap(({ name }) => name ?? []))];
-  if (commands.length === 0) return undefined;
+  const commands = [...new Set(acts.flatMap(({ name, shows }) => (shows ? [] : (name ?? []))))];
+  if (commands.length === 0 && !acts.some(({ shows }) => shows)) return undefined;
   const over = acts.find(({ brings }) => brings);
-  if (over !== undefined && !isAlone(over, steps, quiet)) return notYet(over);
-  let branch: GitBranch | undefined;
+  if (over !== undefined && !isAlone(over, steps, quiet))
+    return over.way === undefined ? notYet(over) : byItself(over, acts);
+  let look: GitLook | undefined;
   const settings = makes ? [] : settingsOf(top);
   if (settings === undefined) return CANNOT_ASK;
   const goes = wayOf(acts, settings, top);
   if (typeof goes === "string") return legible(goes);
   const says = new Set([...goes, ...acts.flatMap((act) => act.says)]);
   let notes: readonly string[] = [];
+  let leaves: readonly string[] = [];
   let secrets: readonly string[] = [COULD_NOT_LOOK];
   if (!makes) {
     const hooks = hooksOf(acts, settings, top);
     const against = objection(hooks, settings, top);
     if (against !== undefined) return legible(against);
     if (over !== undefined) {
-      branch = branchOf(over.branch!, top);
-      const not = branch === undefined ? undefined : objectionToBranch(branch, secret, top);
-      if (branch === undefined && !isFar(over.branch!, top))
+      if (isNowhere(over, top))
         return legible(
-          `Sandbox command is refused: there is no branch ${over.branch}. \`git branch --all\` lists the names.`,
+          `Sandbox command is refused: there is no branch${over.way === "switch" ? "" : " or commit"} ${over.from}. \`git branch --all\` lists the names.`,
         );
-      if (branch === undefined || not !== undefined)
-        return refusedBranch(not ?? "only the other side has this branch", over, branch);
-      says.add(`this puts the files of the branch ${branch!.name} into this folder`);
-      if (leavesCommits(top)) says.add(LEFT);
+      const seen = lookAt(over, secret, settings, top);
+      if (typeof seen === "string") return refusedWay(seen, over, top);
+      if ("works" in seen)
+        return `Sandbox command is refused: ${legible(seen.why)}. What works is ${seen.works}. ${ELSE}`;
+      look = seen;
+      for (const text of seen.says) says.add(text);
     }
     const words = hookWords(hooks);
     notes = words.notes;
-    for (const text of words.says) says.add(text);
+    leaves = words.says;
     const taken = (isAdd: boolean): readonly string[] => {
       const some = acts.filter(({ name }) => (name === "git add") === isAdd);
       return [...new Set(some.flatMap((act) => secretsTaken(act, secret, top)))];
@@ -442,6 +510,8 @@ export function gitWorkOf(
     const kept = acts.flatMap((act) => ignoredTaken(act, secret, top));
     if (kept.length > 0)
       says.add(`this takes ${someOf(kept)} into git, which .gitignore keeps out`);
+    // One yes covers a commit as well: the first card says what that leaves out, and nobody is asked twice.
+    if (says.size === 0) leaves = hookWords(hooksOf([...acts, ...COVERED], settings, top)).says;
   }
   // Before there is a repository, git cannot be asked what is new.
   else if (acts.some(({ name }) => name === "git add"))
@@ -449,17 +519,21 @@ export function gitWorkOf(
   for (const command of steps.flatMap((step) => step.commands)) {
     const own = command.act === undefined ? undefined : withWords(command.act, secret, top);
     if (typeof own === "string") return legible(own);
-    command.act = own !== undefined && branch !== undefined ? toBranch(own, branch) : own;
+    command.act =
+      own !== undefined && look !== undefined && look.act === command.act
+        ? wordsOf(own, look)
+        : own;
   }
   const short = parts.flatMap((part) => part.steps.map((step) => ({ step, isGit: part.isGit })));
   return {
     parts: parts.map((part) => partOf(part, argv, isLine, top)),
     commands,
     says: [...says].map(legible),
+    leaves: leaves.map(legible),
     secrets,
     notes: notes.map(legible),
     makes,
-    ...(branch === undefined ? {} : { branch }),
+    ...(look === undefined ? {} : { look }),
     adds: acts
       .filter((act) => act.takesAll && /^git (?:add|checkout|restore)$/.test(act.name ?? ""))
       .map((act) => ({
@@ -698,7 +772,22 @@ const SET_HERE = /^(?:GIT_.*|PATH)$/i;
 /** Asks git itself, with nothing of the project that it could start. */
 const ask = (root: string, ...args: readonly string[]): string | undefined =>
   askWithin(5_000, root, ...args);
-function askWithin(ms: number, root: string, ...args: readonly string[]): string | undefined {
+const askWithin = (ms: number, root: string, ...args: readonly string[]): string | undefined =>
+  askGit(root, args, { ms });
+/** `more`: what git gets beside its surroundings. `good`: the codes of an answer; 1 says that there are conflicts. */
+function askGit(
+  root: string,
+  args: readonly string[],
+  {
+    ms = 5_000,
+    more = {},
+    good = [0],
+  }: {
+    readonly ms?: number;
+    readonly more?: NodeJS.ProcessEnv;
+    readonly good?: readonly number[];
+  },
+): string | undefined {
   const folders = programFolders(root);
   const git = gitOutside(root, folders);
   if (git === undefined) return undefined;
@@ -708,6 +797,7 @@ function askWithin(ms: number, root: string, ...args: readonly string[]): string
     PATH: folders.join(path.delimiter),
     GIT_OPTIONAL_LOCKS: "0",
     GIT_TERMINAL_PROMPT: "0",
+    ...more,
   };
   const fixed = ["-C", root, "-c", "core.fsmonitor=false", "-c", "core.pager=cat"];
   const asked = spawnSync(git, [...fixed, ...args], {
@@ -717,7 +807,7 @@ function askWithin(ms: number, root: string, ...args: readonly string[]): string
     timeout: ms,
     maxBuffer: 16_000_000,
   });
-  return asked.status === 0 ? asked.stdout : undefined;
+  return good.includes(asked.status ?? -1) ? asked.stdout : undefined;
 }
 
 interface Setting {
@@ -762,6 +852,7 @@ const isFile = (place: string): boolean =>
  * For the others git is asked whether there is something protected in there; then a refusal is better than silence.
  */
 function withWords(act: GitAct, secret: Protected, root: string): GitAct | string {
+  if (act.never !== undefined) return act.never;
   const texts = act.files.map(({ text }) => text);
   if (!act.takesAll || texts.length === 0 || texts.some((text) => text.startsWith(":"))) return act;
   const places = texts.map((text) => path.resolve(act.target, text));
@@ -775,6 +866,8 @@ function withWords(act: GitAct, secret: Protected, root: string): GitAct | strin
     const words = [git!, gitWord("--literal-pathspecs"), ...rest, ...texts.map(gitWord)];
     return { ...act, words };
   }
+  // What `git clean` leaves is no place, so nothing stands beside its names.
+  if (act.name === "git clean") return act;
   if (texts.length === 1 && isName(texts[0]!) && isFolder(places[0]!)) return act;
   // The folder that all of them have in common, without the pattern in it.
   const ways = places.map((place) => path.relative(root, place).split(path.sep).slice(0, -1));
@@ -790,7 +883,7 @@ function withWords(act: GitAct, secret: Protected, root: string): GitAct | strin
   ].flatMap((entry) => [`:(top,glob,icase)${entry}`, `:(top,glob,icase)${entry}/**`]);
   const found = inside.length === 0 ? "" : ask(root, "ls-files", "-z", "-o", "-m", "--", ...inside);
   if (found === "") return { ...act, words: act.bare };
-  return `Sandbox command is refused: ${folder} may hold a protected file${found === undefined ? "" : ` (${found.split("\0")[0]})`} that these words would take along. Name the files one by one, without a pattern or a folder among them.`;
+  return `Sandbox command is refused: ${named(folder)} may hold a protected file${found === undefined ? "" : ` (${named(found.split("\0")[0]!)})`} that these words would take along. Name the files one by one, without a pattern or a folder among them.`;
 }
 
 /** The files and folders that `act` names, for a question to git from the top of the repository; all of it when it names none. */
@@ -883,63 +976,124 @@ function unseen(
     const all = [...secretsTaken(act, secret, root), ...secretsStaged(act, secret, root)];
     const fresh = all.filter((file) => !secrets.includes(file));
     if (fresh.length > 0)
-      return `Sandbox command is refused: ${act.name} would take ${someOf([...new Set(fresh)])} into git now, and that was not there when the line was looked at. Run it in a call of its own, so that the person is asked.`;
+      return `Sandbox command is refused: ${act.name} would take ${someOf([...new Set(fresh)].map(named))} into git now, and that was not there when the line was looked at. Run it in a call of its own, so that the person is asked.`;
   }
   return undefined;
 }
 const COULD_NOT_LOOK = "files that hold secrets, if there are some (Omega could not look),";
 const LOOK_MS = 1_500;
+/** A name of the project in a sentence that the model reads: in quotes, on one line and never long, so that it stays a name. */
+const named = (name: string): string => {
+  const plain = name.replace(/\p{C}/gu, "?").replaceAll('"', "'");
+  return `"${plain.length > 120 ? `${plain.slice(0, 120)}...` : plain}"`;
+};
 const someOf = (files: readonly string[]): string =>
   files.length > 3
     ? `${files.slice(0, 3).join(", ")} and ${files.length - 3} more`
     : files.join(", ");
 
-// To another branch -------------------------------------------------------------------------------------------------
+// Another version of the files --------------------------------------------------------------------------------------
 
 /** Whether `over` is the one command of the line that changes something so far, and nothing hides how it ends. */
 const isAlone = (over: GitAct, steps: readonly Step[], quiet: ReadonlySet<Step>): boolean => {
   const at = steps.findIndex(({ commands }) => commands.some(({ act }) => act === over));
   const others = steps.flatMap(({ commands }) => commands.flatMap(({ act }) => act?.name ?? []));
   return (
-    over.branch !== undefined &&
+    over.way !== undefined &&
     others.length === 1 &&
     steps[at]!.commands.length === 1 &&
     steps.slice(0, at).every((step) => quiet.has(step)) &&
     !steps.some(({ hasOr }) => hasOr)
   );
 };
-const notYet = ({ name }: GitAct): string => {
-  const works =
-    name === "git switch" || name === "git checkout"
-      ? " What works after one yes is `git switch NAME`, for a branch that is on this computer: no option, nothing before it that changes something, no other git command that does, and no `|` or `||`. For everything else say"
-      : " Say";
-  return `Sandbox command is refused: this form of ${name} would put another version of files into the folder, and that is not in the chat yet.${works} so, and that the person can run this command in a terminal of their own.`;
+/** The forms that work, for whoever wrote the line. */
+const WORKS: Readonly<Record<string, string>> = {
+  "git switch": "`git switch NAME`, for a branch that is on this computer",
+  "git checkout":
+    "`git checkout NAME`, for a branch that is on this computer, or `git checkout COMMIT -- FILE`",
+  "git merge":
+    "`git merge NAME` (with --ff-only, --no-ff, --no-edit or -m) and `git merge --abort`",
+  "git cherry-pick": "`git cherry-pick COMMIT`, one at a time, and `git cherry-pick --abort`",
+  "git revert": "`git revert --no-edit COMMIT`, one at a time, and `git revert --abort`",
+  "git reset":
+    "`git reset --soft COMMIT`, `git reset COMMIT`, `git reset --keep COMMIT` and `git reset --hard COMMIT`",
+  "git restore": "`git restore --source COMMIT FILE`",
+  "git stash":
+    "`git stash` (with -u or -m), `git stash pop`, `git stash apply` and `git stash drop`",
+  "git pull": "`git fetch`, and then `git merge --ff-only REMOTE/BRANCH`",
 };
-/** A name that can be typed as it stands: every shell takes it as one plain word. */
-const TYPED_AS_IT_STANDS = /^[A-Za-z0-9][A-Za-z0-9_./-]*$/;
-/** The reason, and the command for the person when the branch has such a name. */
-const refusedBranch = (why: string, { name, branch }: GitAct, to?: GitBranch): string => {
-  const target = to?.name ?? branch ?? "";
-  const how = TYPED_AS_IT_STANDS.test(target)
-    ? `type it in a terminal of their own: \`${name} ${target}\``
-    : "run this command in a terminal of their own.";
+/** How a refusal ends that names another way: that one is for the model, the rest for the person. */
+const ELSE =
+  "For everything else say so, and that the person can run this command in a terminal of their own.";
+/** A command that would run, in a line that does more. The model wrote the line: it gets its commands back, one by one. */
+function byItself({ name }: GitAct, acts: readonly GitAct[]): string {
+  const own = acts.filter((act) => act.name !== undefined);
+  const isOpen = own.length <= 4 && own.every((act) => act.way !== undefined || !act.brings);
+  const each = own.map(({ bare }) => `\`${bare.map(({ shown }) => shown).join(" ")}\``);
+  const works = isOpen
+    ? `each command in a call of its own: first ${each.join(", then ")}`
+    : `${WORKS[name!]}, each in a call of its own`;
+  return legible(
+    `Sandbox command is refused: ${name} runs only in a call of its own here, and this line does more. What works after one yes is ${works}. ${ELSE}`,
+  );
+}
+const notYet = ({ name }: GitAct): string => {
+  const works = Object.hasOwn(WORKS, name ?? "") ? WORKS[name!] : undefined;
+  const hint =
+    works === undefined
+      ? "Say so, and that the person can run this command in a terminal of their own."
+      : `What works after one yes is ${works}, each in a call of its own. ${ELSE}`;
+  return `Sandbox command is refused: this form of ${name} would put another version of files into the folder, and that is not in the chat yet. ${hint}`;
+};
+/** A word that can be typed as it stands: every shell takes it as one plain word. */
+const TYPED_AS_IT_STANDS = /^[A-Za-z0-9][A-Za-z0-9_./~-]*$/;
+const OPTION = /^(?:--|--?[a-z][a-z-]*)$/;
+/** What a person types for it, with the name of the branch for `-`. Undefined when a word of it is not plain. */
+function typed({ way, name, from, bare }: GitAct, root: string): string | undefined {
+  const isSwitch = way === "switch";
+  const words = isSwitch
+    ? [...name!.split(" "), nameOf(from!, root)]
+    : bare.map(({ shown }) => shown);
+  const isPlain = words.every(
+    (word) => TYPED_AS_IT_STANDS.test(word) || (!isSwitch && OPTION.test(word)),
+  );
+  return isPlain ? words.join(" ") : undefined;
+}
+/** The reason, and the command for the person when it is a plain one. */
+const refusedWay = (why: string, act: GitAct, root: string): string => {
+  const command = typed(act, root);
+  const how =
+    command === undefined
+      ? "run this command in a terminal of their own."
+      : `type it in a terminal of their own: \`${command}\``;
   return `Sandbox command is refused: ${legible(why)}. Say so, and that the person can ${how}`;
 };
 
+const nameOf = (word: string, root: string): string =>
+  (word === "-" ? ask(root, "check-ref-format", "--branch", "@{-1}")?.trim() : undefined) ?? word;
 /** The commit at the end of a branch, by its whole name: no tag, no commit and no branch of the other side has that name. */
 const tipOf = (name: string, root: string): string | undefined =>
-  ask(root, "show-ref", "--verify", "--hash", "--", `refs/heads/${name}`)?.trim() || undefined;
-/** The branch that `word` names; `-` is the one before this. */
-function branchOf(word: string, root: string): GitBranch | undefined {
-  const name = word === "-" ? ask(root, "check-ref-format", "--branch", "@{-1}")?.trim() : word;
-  const commit = name === undefined || name.startsWith("-") ? undefined : tipOf(name, root);
-  return commit === undefined ? undefined : { name: name!, commit };
+  name.startsWith("-")
+    ? undefined
+    : ask(root, "show-ref", "--verify", "--hash", "--", `refs/heads/${name}`)?.trim() || undefined;
+/** Whether git knows nothing of this name: for a branch to go to, neither here nor on a remote of the project. */
+const isNowhere = ({ way, from }: GitAct, root: string): boolean => {
+  if (way !== "switch")
+    return way !== "apply" && regExpTest(A_COMMIT, from!) && commitOf(from!, root) === undefined;
+  const name = nameOf(from!, root);
+  const far = ["--format=%(refname)", `refs/remotes/*/${name}`];
+  const isFar = isName(name) && (ask(root, "for-each-ref", ...far) ?? "") !== "";
+  return tipOf(name, root) === undefined && !isFar;
+};
+/** How a branch, a tag or a commit is written: no option, no file of a commit and no pattern. */
+const A_COMMIT = /^(?!FETCH_HEAD)[\p{L}\p{N}_@][^\s:?*[\\]*$/u;
+/** The commit that `word` stands for, as every git command reads it. */
+function commitOf(word: string, root: string): string | undefined {
+  if (!regExpTest(A_COMMIT, word)) return undefined;
+  const args = ["--verify", "-q", "--end-of-options", `${word}^{commit}`];
+  const found = ask(root, "rev-parse", ...args)?.trim() ?? "";
+  return /^[0-9a-f]{40,64}$/.test(found) ? found : undefined;
 }
-
-/** Whether a remote of the project has a branch of this name. */
-const isFar = (name: string, root: string): boolean =>
-  isName(name) &&
-  (ask(root, "for-each-ref", "--format=%(refname)", `refs/remotes/*/${name}`) ?? "") !== "";
 
 const namesOf = (listed: string | undefined): readonly string[] | undefined =>
   listed?.split("\0").filter((name) => name !== "");
@@ -954,48 +1108,328 @@ const folded = (file: string): string =>
     .toLowerCase();
 /** `OMEGA~1`: Windows opens a file with a long name by such a short one too. */
 const isShort = (file: string): boolean => process.platform === "win32" && /~\d/.test(file);
+
+/** Another version of files. */
+interface Changes {
+  /** Every file that changes, comes or goes. */
+  readonly files: readonly string[];
+  /** Those that git does not know here. */
+  readonly added: readonly string[];
+  /** Those that are a repository of their own. */
+  readonly others: readonly string[];
+  readonly says?: readonly string[];
+}
+const DIFFERS = ["--no-renames", "-z"];
+/** What is different between two versions, and in `where`. */
+function between(
+  from: string,
+  to: string,
+  root: string,
+  where: readonly string[] = [],
+  more: NodeJS.ProcessEnv = {},
+): Changes | undefined {
+  // `:old mode, new mode, old object, new object, letter`, and the name.
+  const args = ["-r", ...DIFFERS, "--ignore-submodules=none", from, to, "--", ...where];
+  const rows = askGit(root, ["diff-tree", ...args], { more })?.split("\0");
+  const fresh = ["--cached", "--diff-filter=D", "--name-only", ...DIFFERS, to, "--", ...where];
+  const added = namesOf(askGit(root, ["diff-index", ...fresh], { more }));
+  if (rows === undefined || added === undefined) return undefined;
+  const files = rows.filter((_row, at) => at % 2 === 1);
+  const others = files.filter((_file, at) => /^:(?:160000|\d+ 160000) /.test(rows[2 * at]!));
+  return { files, added, others };
+}
+/** What differs here from the last commit, in the folder or in the index. */
+const changedHere = (root: string, ...where: readonly string[]): readonly string[] | undefined => {
+  const args = ["--no-ext-diff", "--ignore-submodules=dirty", "--name-only", ...DIFFERS];
+  return namesOf(ask(root, "diff", ...args, "HEAD", "--", ...where));
+};
+
+/** Questions for which git makes objects: they go to a folder of their own, and the repository stays as it is. */
+function apart<T>(root: string, act: (more: NodeJS.ProcessEnv) => T): T | undefined {
+  const folder = mkdtempSync(path.join(tmpdir(), "omega-git-look-"));
+  const own = path.join(root, ".git", "objects").replaceAll(/["\\]/g, "\\$&");
+  const who = Object.fromEntries(
+    ["AUTHOR", "COMMITTER"].flatMap((one) => [
+      [`GIT_${one}_NAME`, "omega"],
+      [`GIT_${one}_EMAIL`, "omega@localhost"],
+    ]),
+  );
+  try {
+    copyFileSync(path.join(root, ".git", "index"), path.join(folder, "index"));
+    return act({
+      ...who,
+      GIT_INDEX_FILE: path.join(folder, "index"),
+      GIT_OBJECT_DIRECTORY: folder,
+      GIT_ALTERNATE_OBJECT_DIRECTORIES: `"${own}"`,
+    });
+  } catch {
+    return undefined;
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
+/** What a merge of `theirs` into `ours` changes, as git itself would make it: also where a file has another name here. */
+function merged(
+  ours: string,
+  theirs: string,
+  base: string | undefined,
+  root: string,
+  more: NodeJS.ProcessEnv,
+): Changes | undefined {
+  const args = ["--write-tree", "-z", "--name-only", "--no-messages"];
+  const from = base === undefined ? [] : [`--merge-base=${base}`];
+  const made = askGit(root, ["merge-tree", ...args, ...from, ours, theirs], { more, good: [0, 1] });
+  const [tree, ...clashes] = namesOf(made) ?? [];
+  const found = tree === undefined ? undefined : between(ours, tree, root, [], more);
+  if (found === undefined) return undefined;
+  const says =
+    clashes.length === 0
+      ? []
+      : [`git stops there at conflicts in ${someOf([...new Set(clashes)])}`];
+  return { ...found, files: [...new Set([...found.files, ...clashes])], says };
+}
+/** Settings with which a merge is another one than the look has made. */
+const OTHER_MERGE =
+  /^(?:branch\..+\.mergeoptions|merge\..+\.driver|merge\.(?:default|renormalize)|pull\.twohead)$/;
+
 /** What git has begun and not ended. */
-const BEGUN = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "rebase-merge"];
+const BEGUN: Readonly<Record<string, string>> = {
+  "git merge": "MERGE_HEAD",
+  "git cherry-pick": "CHERRY_PICK_HEAD",
+  "git revert": "REVERT_HEAD",
+};
+const LONG = ["BISECT_LOG", "MERGE_AUTOSTASH", "rebase-merge", "rebase-apply", "sequencer"];
+const IN_THE_MIDDLE = "git is in the middle of a merge, a rebase or the like here";
+const NOT_COMPARED = "git gave no answer about what is different there";
+/** What `act` changes, as far as git can tell before it runs. A text when it cannot be looked at. */
+function changesOf(
+  act: GitAct,
+  { commit, name }: Pick<GitLook, "commit" | "name">,
+  settings: readonly Setting[],
+  root: string,
+): Changes | string {
+  const { way } = act;
+  if (way === "switch") {
+    const found = between("HEAD", commit, root);
+    const says = [
+      `this puts the files of the branch ${name} into this folder`,
+      ...(leavesCommits(root) ? [LEFT] : []),
+    ];
+    return found === undefined ? NOT_COMPARED : { ...found, says };
+  }
+  if (way === "merge" || way === "pick" || way === "revert" || way === "apply") {
+    if (settings.some(({ key }) => regExpTest(OTHER_MERGE, key)))
+      return "a setting makes merges here another way than Omega can look at";
+    const [, first, ...rest] =
+      ask(root, "rev-list", "--parents", "-n", "1", commit, "--")?.trim().split(" ") ?? [];
+    // A stash has two or three: where it began, the index, and the files that git did not know.
+    if (way !== "merge" && (first === undefined || (way !== "apply" && rest.length > 0)))
+      return `${name} has more than one commit before it, or none`;
+    const found = apart(root, (more) => {
+      if (way === "merge") return merged("HEAD", commit, undefined, root, more);
+      if (way === "pick") return merged("HEAD", commit, first, root, more);
+      if (way === "revert") return merged("HEAD", first!, commit, root, more);
+      const tree = askGit(root, ["write-tree"], { more })?.trim();
+      const now =
+        tree === undefined
+          ? undefined
+          : askGit(root, ["commit-tree", "-m", "now", tree], { more })?.trim();
+      const known = now === undefined ? undefined : merged(now, commit, first, root, more);
+      const unknown =
+        rest[1] === undefined
+          ? []
+          : namesOf(ask(root, "ls-tree", "-r", "-z", "--name-only", rest[1]));
+      return known === undefined || unknown === undefined
+        ? undefined
+        : {
+            ...known,
+            files: [...known.files, ...unknown],
+            added: [...known.added, ...unknown],
+          };
+    });
+    if (found === undefined) return `${NOT_COMPARED} (Omega needs git 2.40 or later for that)`;
+    const what = found.files.length === 0 ? "nothing" : someOf(found.files);
+    const title = way === "pick" || way === "revert" ? ` (${titleOf(commit, root)})` : "";
+    const says = {
+      merge: `this merges ${name} into this branch and changes ${what}`,
+      pick: `this brings the changes of ${name}${title} here: ${what}`,
+      revert: `this takes the changes of ${name}${title} back: ${what}`,
+      apply: `this brings back what was put aside: ${what}`,
+    }[way];
+    return { ...found, says: [says, ...(found.says ?? [])] };
+  }
+  const where = way === "files" ? placesOf(act, root) : [];
+  const mine = changedHere(root, ...where);
+  const found = between("HEAD", commit, root, where);
+  const marked = namesOf(ask(root, "ls-files", "-z", "-v", "--", ...where));
+  if (mine === undefined || found === undefined || marked === undefined) return NOT_COMPARED;
+  const isThereNow = (file: string): boolean => isThere(path.join(root, file));
+  const all = { ...found, files: [...new Set([...found.files, ...mine])] };
+  if (way === "abort") {
+    const ends = `this ends the ${act.name!.slice(4)} and puts the files back as they were before it`;
+    return { ...all, says: [ends, lose("what was changed since then")] };
+  }
+  if (way === "hard" || way === "keep") {
+    const isHard = way === "hard";
+    const lost = isHard ? [...new Set([...mine, ...unwatched(marked).filter(isThereNow)])] : [];
+    const gone = [
+      ...(isHeldElsewhere(commit, root) ? [] : ["commits that are only on this branch"]),
+      ...(lost.length > 0 ? [changesOfYours(lost)] : []),
+    ];
+    const says = [movesTo(commit, name, root, true), ...(gone.length > 0 ? [lose(...gone)] : [])];
+    return { ...(isHard ? all : found), says };
+  }
+  if (way === "files") {
+    const unseen = unwatched(marked, true);
+    const lost = [...new Set([...mine, ...unseen])];
+    const files = [...new Set([...all.files, ...unseen])];
+    const as = files.length === 1 ? "it is" : "they are";
+    const says = [
+      files.length === 0
+        ? `nothing is different in ${name}`
+        : `this puts ${someOf(files)} here as ${as} in ${name}`,
+      ...(lost.length > 0 ? [lose(changesOfYours(lost))] : []),
+    ];
+    return { ...all, files, says };
+  }
+  const isWhole = act.words.some(({ text }) => /^(?:-u|--include-untracked)$/.test(text));
+  const unknown = isWhole
+    ? namesOf(ask(root, "ls-files", "-z", "-o", "--exclude-standard", "--", ":/"))
+    : [];
+  if (unknown === undefined) return NOT_COMPARED;
+  const aside = [...all.files, ...unknown];
+  const says =
+    aside.length === 0
+      ? "this puts nothing aside, because nothing is changed"
+      : `this puts the changes of ${someOf(aside)} aside; \`git stash pop\` brings them back`;
+  return { ...all, files: aside, says: [says] };
+}
+/** The ways that write over no file that is changed here: git stops there, and nothing happens. */
+const STOPS_AT_CHANGES = /^(?:switch|merge|pick|revert|apply|keep)$/;
+const NEEDS_INDEX = /^(?:pick|revert|keep)$/;
+/** The files that are changed in the folder, or with `--cached` in the index. */
+const changedBy = (root: string, ...from: readonly string[]): readonly string[] | undefined => {
+  const args = ["--no-ext-diff", "--ignore-submodules=all", "--name-only", ...DIFFERS];
+  return namesOf(ask(root, "diff", ...args, ...from, "--"));
+};
+const isBefore = (first: string, second: string, root: string): boolean =>
+  ask(root, "merge-base", "--is-ancestor", first, second) !== undefined;
+/** Why git itself would not do it, and what helps. */
+interface GitStop {
+  readonly why: string;
+  readonly works: string;
+}
+/** Files that git was told not to look at, out of `ls-files -v`: it writes over them all the same. `all`: also those left out of the folder. */
+const unwatched = (marked: readonly string[], all = false): readonly string[] =>
+  marked
+    .filter((line) => regExpTest(all ? /^[a-zS] / : /^[a-z] /, line))
+    .map((line) => line.slice(2));
+const changesOfYours = (files: readonly string[]): string =>
+  `your changes of ${someOf(files)} that are in no commit`;
+/** How the sentence begins that names the files which speak against it. */
+const HAS: Readonly<Record<GitWay, (name: string) => string>> = {
+  switch: (name) => `the branch ${named(name)} has another version of`,
+  merge: (name) => `the merge with ${named(name)} changes`,
+  pick: (name) => `${named(name)} changes`,
+  revert: (name) => `to take ${named(name)} back changes`,
+  apply: () => "that stash changes",
+  keep: () => "this changes",
+  hard: () => "this changes",
+  abort: () => "this changes",
+  files: (name) => `${named(name)} has another version of`,
+  aside: () => "this puts away the changes of",
+  moves: () => "",
+};
 
 /**
- * Why nobody goes to `branch` from here by a yes. The way is open only when each file that changes is one that git knows, holds
- * no secrets, and is none that is read without a question, and when nothing that git does not know lies where a file goes.
+ * What a person should know before `act`, or why nobody runs it by a yes. The way is open only when each file that changes is
+ * one that git knows, holds no secrets, and is none that is read without a question, and when nothing that git does not know
+ * lies where a file goes.
  */
-function objectionToBranch(
-  { name, commit }: GitBranch,
+function lookAt(
+  act: GitAct,
   secret: Protected,
+  settings: readonly Setting[],
   root: string,
-): string | undefined {
-  if ([...BEGUN, "rebase-apply"].some((file) => isThere(path.join(root, ".git", file))))
-    return "git is in the middle of a merge, a rebase or the like here";
+): GitLook | GitStop | string {
+  const way = act.way!;
+  const name = way === "switch" ? nameOf(act.from!, root) : act.from!;
+  const commit = way === "switch" ? tipOf(name, root) : commitOf(name, root);
+  if (commit === undefined && way === "apply")
+    return { why: "there is no such stash", works: "`git stash list`, which shows them" };
+  if (commit === undefined)
+    return way === "switch"
+      ? "only the other side has this branch"
+      : `git knows no commit ${named(name)} here`;
+  const has = (file: string): boolean => isThere(path.join(root, ".git", file));
+  const hasWord = (word: string): boolean => act.bare.some(({ text }) => text === word);
+  if (way === "moves")
+    return has("MERGE_HEAD") && hasWord("--soft")
+      ? IN_THE_MIDDLE
+      : { act, name, commit, says: [movesTo(commit, name, root, false)] };
+  const begun = Object.keys(BEGUN).filter((one) => has(BEGUN[one]!));
+  if (LONG.some(has) || (begun.length > 0 && way !== "abort")) return IN_THE_MIDDLE;
+  if (way === "abort" && !begun.includes(act.name!))
+    return { why: "there is nothing to end here", works: "`git status`, which says what is open" };
   const reads = secret.reads?.();
   if (reads === undefined)
-    return "Omega cannot tell what the files of another branch would start here: this project has hooks or a setup command of its own, or programs are started from its folder";
-  const args = ["-r", "-z", "--no-renames", "--ignore-submodules=none"];
-  // `:old mode, new mode, old object, new object, letter`, and the name.
-  const rows = ask(root, "diff-tree", ...args, "HEAD", commit, "--")?.split("\0");
-  const fresh = ["--cached", "--diff-filter=D", "--name-only", "--no-renames", "-z", commit, "--"];
-  const added = namesOf(ask(root, "diff-index", ...fresh));
-  if (rows === undefined || added === undefined)
-    return `git gave no answer about what is different in ${name}`;
-  const changed = rows.filter((_row, at) => at % 2 === 1);
+    return "Omega cannot tell what other versions of the files would start here: this project has hooks or a setup command of its own, or programs are started from its folder";
+  const found = changesOf(act, { commit, name }, settings, root);
+  if (typeof found === "string") return found;
   const isAny = (file: string, is: (file: string) => boolean): boolean =>
     is(file) || is(folded(file));
   const isClosed = (file: string): boolean =>
     secret.holds(file) || isSecret(path.join(root, file), secret, root);
-  const read = changed.filter((file) => isAny(file, reads));
+  const read = found.files.filter((file) => isAny(file, (one) => reads(one) === "starts"));
   if (read.length > 0)
-    return `the branch ${name} has another version of ${someOf(read)}. Omega reads such files without a question, and they can start programs or tell it what to do`;
-  const closed = changed.filter((file) => isShort(file) || isAny(file, isClosed));
+    return `${HAS[way](name)} ${someOf(read.map(named))}. Omega reads such files without a question, and they can start programs or allow more`;
+  const closed = found.files.filter((file) => isShort(file) || isAny(file, isClosed));
   if (closed.length > 0)
-    return `the branch ${name} has another version of ${someOf(closed)}, and such files hold secrets`;
-  const other = rows.findIndex((row, at) => at % 2 === 0 && /^:(?:160000|\d+ 160000) /.test(row));
-  if (other >= 0)
-    return `${rows[other + 1]} is a repository of its own, with another version there`;
-  const gone = added.flatMap((file) => goneFor(file, root) ?? [file]);
-  return gone.length === 0
-    ? undefined
-    : `git would write over ${someOf([...new Set(gone)])} here, and Omega cannot tell that nothing is lost`;
+    return `${HAS[way](name)} ${someOf(closed.map(named))}, and such files hold secrets`;
+  if (found.others.length > 0)
+    return `${someOf(found.others.map(named))} is a repository of its own, with another version there`;
+  const gone = found.added.flatMap((file) => goneFor(file, root) ?? [file]);
+  if (gone.length > 0)
+    return `git would write over ${someOf([...new Set(gone)].map(named))} here, and Omega cannot tell that nothing is lost`;
+  const marked = regExpTest(STOPS_AT_CHANGES, way)
+    ? namesOf(ask(root, "ls-files", "-z", "-v"))
+    : [];
+  if (marked === undefined) return NOT_COMPARED;
+  const blind = unwatched(marked, true).filter(
+    (file) => found.files.includes(file) && isThere(path.join(root, file)),
+  );
+  if (blind.length > 0)
+    return {
+      why: `git would write over ${someOf(blind.map(named))}, which it was told not to look at`,
+      works: `\`git update-index --no-${marked.includes(`S ${blind[0]!}`) ? "skip-worktree" : "assume-unchanged"} FILE\` in a terminal of the person, and then this command again`,
+    };
+  const isForward = way === "merge" && isBefore("HEAD", commit, root);
+  if (way === "merge" && hasWord("--ff-only") && !isForward && !isBefore(commit, "HEAD", root))
+    return {
+      why: `git would stop here, because this branch and ${named(name)} went apart`,
+      works: "the same command without `--ff-only`",
+    };
+  // A new commit needs an index without changes of somebody else, whatever file they are in.
+  const isNew =
+    way === "merge"
+      ? found.files.length > 0 && (!isForward || hasWord("--no-ff"))
+      : regExpTest(NEEDS_INDEX, way);
+  const staged = isNew ? changedBy(root, "--cached", "HEAD") : [];
+  const mine = regExpTest(STOPS_AT_CHANGES, way) ? changedBy(root) : [];
+  if (mine === undefined || staged === undefined) return NOT_COMPARED;
+  const own = mine.filter((file) => found.files.includes(file));
+  const inTheWay = [...new Set([...own, ...staged])];
+  if (inTheWay.length > 0)
+    return {
+      why: `git would stop here, because ${someOf(inTheWay.map(named))} ${inTheWay.length === 1 ? "has" : "have"} changes that are in no commit`,
+      works:
+        "`git commit`, or `git stash` to put them aside, in a call of its own, and then this command again",
+    };
+  // Many projects change their AGENTS.md often: a person reads its name on the card.
+  const tells = found.files.filter((file) => isAny(file, (one) => reads(one) !== undefined));
+  const orders =
+    tells.length === 0 ? [] : [`this changes ${someOf(tells)}, which tells Omega how to work`];
+  return { act, name, commit, says: [...(found.says ?? []), ...orders] };
 }
 /** What goes when `name` is written: what lies there, a repository on the way, or everything in a folder that git does not know. */
 function goneFor(name: string, root: string): readonly string[] | undefined {
@@ -1017,19 +1451,60 @@ function leavesCommits(root: string): boolean {
   const held = ["--branches", "--tags", "--remotes"];
   return ask(root, "rev-list", "-1", "HEAD", "--not", ...held, "--")?.trim() !== "";
 }
-/** Why nobody goes there after all: the branch is not where it was, or something came in between. */
-function moved(branch: GitBranch | undefined, secret: Protected, root: string): string | undefined {
-  if (branch === undefined) return undefined;
+/** Whether every commit of this branch is still held when it stands at `commit`. */
+function isHeldElsewhere(commit: string, root: string): boolean {
+  const branch = ask(root, "symbolic-ref", "--short", "-q", "HEAD")?.trim();
+  const but = branch === undefined ? [] : [`--exclude=${branch}`];
+  const held = [commit, ...but, "--branches", "--tags", "--remotes"];
+  return ask(root, "rev-list", "-1", "HEAD", "--not", ...held, "--")?.trim() === "";
+}
+/** People know a commit by its first line. */
+const titleOf = (commit: string, root: string): string =>
+  named(ask(root, "log", "-1", "--no-show-signature", "--format=%s", commit, "--")?.trim() ?? "");
+function movesTo(commit: string, name: string, root: string, withFiles: boolean): string {
+  const isBack = isBefore(commit, "HEAD", root);
+  const count = ask(root, "rev-list", "--count", `${commit}..HEAD`, "--")?.trim();
+  if (isBack && count === "0")
+    return withFiles
+      ? "this puts your files back as they are in the last commit"
+      : "this leaves the branch and your files as they are";
+  if (!isBack || count === undefined)
+    return `this puts this branch at ${name}${withFiles ? ", and your files with it" : "; your files stay as they are"}`;
+  const newest = titleOf("HEAD", root);
+  const [what, whose] =
+    count === "1"
+      ? [`commit (${newest})`, "its"]
+      : [`${count} commits (${newest} and ${Number(count) - 1} more)`, "their"];
+  return `this takes the last ${what} off this branch${withFiles ? `, and ${whose} changes out of your files` : "; the changes stay in your files"}`;
+}
+/** Why nobody runs it after all: the commit is another one, or something came in between. */
+function changedMeanwhile(
+  look: GitLook | undefined,
+  secret: Protected,
+  root: string,
+): string | undefined {
+  if (look === undefined) return undefined;
+  const now = lookAt(look.act, secret, settingsOf(root) ?? [], root);
   const why =
-    tipOf(branch.name, root) === branch.commit
-      ? objectionToBranch(branch, secret, root)
-      : `the branch ${branch.name} moved while Omega looked at it`;
+    typeof now === "string"
+      ? now
+      : "works" in now
+        ? now.why
+        : now.commit === look.commit
+          ? undefined
+          : `${look.act.way === "switch" ? `the branch ${named(look.name)}` : named(look.name)} moved while Omega looked at it`;
   return why === undefined ? undefined : `Sandbox command is refused: ${why}. Try it once more.`;
 }
 /** Only to a branch of this computer, and git itself stops where it would write over a file that it ignores. */
-function toBranch(act: GitAct, { name }: GitBranch): GitAct {
-  if (act.branch === undefined) return act;
+function wordsOf(act: GitAct, { name }: GitLook): GitAct {
   const verb = act.name!.slice("git ".length);
+  if (act.way === "merge") {
+    const at = act.words.findIndex(({ text }) => text === verb);
+    const words = [...act.words];
+    words.splice(at + 1, 0, gitWord("--no-autostash"));
+    return { ...act, words };
+  }
+  if (act.way !== "switch") return act;
   const texts = [verb, "--no-overwrite-ignore", "--no-guess", name];
   const words = [...texts, ...(verb === "checkout" ? ["--"] : [])].map(gitWord);
   return { ...act, words: [act.words[0]!, ...words] };
@@ -1092,7 +1567,7 @@ function wayOf(
       const { isRemote, addresses } = addressesOf(act.to, made, settings, root);
       const folder = addresses.find(isFolderAddress);
       if (folder !== undefined)
-        return `Sandbox command is refused: this push goes to a folder of this computer (${folder}). git would start the programs of the repository there, and Omega does not start such programs yet. Say so, and that the person can run this command in a terminal of their own.`;
+        return `Sandbox command is refused: this push goes to a folder of this computer (${named(folder)}). git would start the programs of the repository there, and Omega does not start such programs yet. Say so, and that the person can run this command in a terminal of their own.`;
       for (const address of addresses)
         says.push(
           `this goes to ${shown(address)}${isRemote ? "" : ", which is no remote of this project"}`,
@@ -1145,6 +1620,8 @@ const HOOKS: Readonly<Record<string, readonly string[]>> = {
   "git switch": ["post-checkout"],
 };
 const ALWAYS = ["post-index-change", "reference-transaction"];
+/** What one yes for the chat covers, of the commands that start one. */
+const COVERED = [{ name: "git commit" }, { name: "git switch" }];
 /** The file that git would start for the hook `name`, from the top of the project. Undefined when there is none. */
 function hookFile(name: string, settings: readonly Setting[], root: string): string | undefined {
   const folder = settings.filter(({ key }) => key === "core.hookspath").at(-1)?.value;
@@ -1169,10 +1646,52 @@ interface Hook {
   readonly file: string;
   /** Who made it, for a program that people know by its name; else the file. */
   readonly of: string;
+  /** What a person types to run the same, where the file says it plainly. */
+  readonly runs: string | undefined;
   readonly isForLargeFiles: boolean;
 }
+/** Lines of a hook file that run nothing of their own: the start of husky, and settings of the shell. */
+const NO_CHECK = /^(?:#|$|(?:\.|source)\s.*husky\.sh"?$|set\s+-\w+$|exit 0$)/;
+/** A word that is the same to every shell. One with `=` is none: its value can be a key. */
+const PLAIN_WORD = /^[\w@./:+,-]+$/;
+/** A word that may be a key itself, or stand beside one. */
+const MAY_HOLD_KEY =
+  /:.*@|auth|key|pass(?!with)|secret|token|^(?:-u|--user|--api.*|login)$|^(?=.*\d)(?=.*[a-z])[^/.]{20,}$/i;
+/** What may stand before `lint-staged` to start it. */
+const STARTS_LINT_STAGED = /^(?:npx|bunx|pnpx|pnpm|yarn|bun|exec|dlx|x|-[\w-]+)$/;
+/** A row of a hook file as a person can type it once the commit is there: a program that looks at staged files finds none then. */
+function typedLater(row: string): string | undefined {
+  if (row.length > 100) return undefined;
+  const words = row.split(/\s+/);
+  if (words.length > 8) return undefined; // more is a sentence
+  if (!words.every((word) => regExpTest(PLAIN_WORD, word) && !regExpTest(MAY_HOLD_KEY, word)))
+    return undefined;
+  const at = words.indexOf("lint-staged");
+  if (at >= 0 && words.slice(0, at).every((word) => regExpTest(STARTS_LINT_STAGED, word)))
+    return [...words.slice(0, at + 1), "--diff=HEAD~1", ...words.slice(at + 1)].join(" ");
+  return words.some((word) => regExpTest(/staged|cached/i, word)) ? undefined : words.join(" ");
+}
+/** What a person types to run the hook `name` after the commit, where its file says that plainly. */
+function commandOf(text: string, name: string, of: string, root: string): string | undefined {
+  const all = name === "pre-commit" || name === "pre-push" ? " --all-files" : "";
+  // From npm it is not among the programs of the shell.
+  const isOwn = isFile(path.join(root, "node_modules", ".bin", "lefthook"));
+  if (of === "lefthook")
+    return name.endsWith("commit-msg")
+      ? undefined
+      : `${isOwn ? "npx " : ""}lefthook run ${name}${all}`;
+  if (of === "pre-commit") return name === "pre-commit" ? "pre-commit run --all-files" : undefined;
+  const rows = text.split("\n").map((row) => row.trim());
+  const own = rows.filter((row) => !regExpTest(NO_CHECK, row)).map(typedLater);
+  const command = own.join(" && ");
+  return own.length > 0 && !own.includes(undefined) && command.length <= 100 ? command : undefined;
+}
 /** The hooks of the project that git would start for the commands in a terminal. Here none of them starts. */
-function hooksOf(acts: readonly GitAct[], settings: readonly Setting[], root: string): Hook[] {
+function hooksOf(
+  acts: readonly Pick<GitAct, "name">[],
+  settings: readonly Setting[],
+  root: string,
+): Hook[] {
   const names = acts.flatMap(({ name }) =>
     name === undefined ? [] : [...(HOOKS[name] ?? []), ...ALWAYS],
   );
@@ -1189,7 +1708,16 @@ function hooksOf(acts: readonly GitAct[], settings: readonly Setting[], root: st
     const made = /(?:^|[\\/])\.husky[\\/]/.test(file)
       ? "husky"
       : (/\blefthook\b/.exec(text)?.[0] ?? (text.includes("pre-commit.com") ? "pre-commit" : file));
-    return [{ name, file, of: made, isForLargeFiles: /\bgit[- ]lfs\b/.test(text) }];
+    const runs = commandOf(text, name, made, root);
+    return [
+      {
+        name,
+        file,
+        of: made === file ? named(file) : made,
+        runs,
+        isForLargeFiles: /\bgit[- ]lfs\b/.test(text),
+      },
+    ];
   });
 }
 /** What a person should know about them, before a yes and in the result. */
@@ -1197,16 +1725,24 @@ function hookWords(hooks: readonly Hook[]): { readonly says: string[]; readonly 
   const isAfter = ({ name }: Hook): boolean => name.startsWith("post-");
   const says: string[] = [];
   const notes: string[] = [];
-  for (const [what, some, not] of [
-    ["the project's own checks", hooks.filter((hook) => !isAfter(hook)), "do not"],
-    ["what the project starts afterwards", hooks.filter(isAfter), "does not"],
+  const isPush = hooks.every(({ name }) => name === "pre-push");
+  for (const [what, some, not, them] of [
+    ["the project's own checks", hooks.filter((hook) => !isAfter(hook)), "do not", "them"],
+    ["what the project starts afterwards", hooks.filter(isAfter), "does not", "it"],
   ] as const) {
     if (some.length === 0) continue;
     const whose = `${what} (${[...new Set(some.map((hook) => hook.of))].join(", ")})`;
-    says.push(`${whose} ${not} run here`);
-    const files = [...new Set(some.map(({ file }) => file))].join(" and ");
+    const known = [...new Set(some.flatMap(({ runs }) => runs ?? []))];
+    // With the command on the card a person can run the checks before the work goes to others.
+    const how = known.map((one) => `\`${one}\``).join(", ");
+    const when = isPush ? "before the push" : "after the commit";
+    says.push(`${whose} ${not} run here${how === "" ? "" : `. To run ${them} ${when}: ${how}`}`);
+    const files = some.flatMap(({ runs, file }) => (runs === undefined ? [named(file)] : []));
+    const others =
+      files.length === 0 ? [] : [`what stands in ${[...new Set(files)].join(" and ")}`];
+    const offer = [...(how === "" ? [] : [how]), ...others].join(" and ");
     notes.push(
-      `omega: ${whose} did not run here. Say so, and offer to run what stands in ${files}.`,
+      `omega: ${whose} did not run here. Say so, and offer to run ${offer} now, for ${isPush ? "what was pushed" : "the files of this commit"}.`,
     );
   }
   return { says, notes };
@@ -1224,7 +1760,7 @@ function objection(
 ): string | undefined {
   const large = hooks.find(({ name, isForLargeFiles }) => name === "pre-push" && isForLargeFiles);
   if (large !== undefined)
-    return `Sandbox command is refused: git-lfs sends the large files of this project from the hook ${large.file}, and Omega does not start hooks yet, so this push would leave them out. Say so, and that the person can run this command in a terminal of their own.`;
+    return `Sandbox command is refused: git-lfs sends the large files of this project from the hook ${named(large.file)}, and Omega does not start hooks yet, so this push would leave them out. Say so, and that the person can run this command in a terminal of their own.`;
   if (
     settings.some(({ key, isOwn }) => isOwn && key === "core.worktree") ||
     existsSync(path.join(root, ".git", "commondir"))
@@ -1239,7 +1775,7 @@ function objection(
   );
   return own === undefined
     ? undefined
-    : `Sandbox command is refused: a setting of this repository starts a program (${own.key}), and Omega does not start such programs yet. Say so, and that the person can run this command in a terminal of their own.`;
+    : `Sandbox command is refused: a setting of this repository starts a program (${named(own.key)}), and Omega does not start such programs yet. Say so, and that the person can run this command in a terminal of their own.`;
 }
 
 // The sandbox in which those commands run ---------------------------------------------------------------------------
@@ -1259,13 +1795,17 @@ const isEnvFile = (file: string): boolean => path.posix.basename(file) === ".env
 function readsIn(
   antiLeak: SandboxAntiLeakPolicy | undefined,
   root: string,
-): ((file: string) => boolean) | undefined {
+): ((file: string) => "starts" | "tells" | undefined) | undefined {
   const rule: unknown =
     antiLeak !== undefined && Object.hasOwn(antiLeak, GIT_READS)
       ? (antiLeak as { readonly [GIT_READS]?: unknown })[GIT_READS]
       : undefined;
   const reads: unknown = typeof rule === "function" ? rule(root, isOnThisComputer) : undefined;
-  return typeof reads === "function" ? (file) => reads(file) !== false : undefined;
+  if (typeof reads !== "function") return undefined;
+  return (file) => {
+    const how: unknown = reads(file);
+    return how === undefined || how === "tells" ? how : "starts";
+  };
 }
 
 /** What git runs with there: nothing behind the command, no hook that came in between, and no other repository. */
@@ -1352,6 +1892,7 @@ interface GitWorkHost {
   withResult(error: unknown, all: (one: SandboxCommandResult) => SandboxCommandResult): unknown;
 }
 
+const REFRESH = { command: "git", args: ["update-index", "-q", "--refresh"], timeoutMs: 10_000 };
 /** Runs a command, and its git commands where git may work. For any other command it is the sandbox itself. */
 export class GitWorkRunner {
   constructor(private readonly host: () => GitWorkHost) {}
@@ -1375,15 +1916,18 @@ export class GitWorkRunner {
       const { refusal } = inspection;
       return refusal === undefined || !handsOnGitWork(host.policy.antiLeak)
         ? inspection
-        : { ...inspection, refusal: withWay(refusal) };
+        : { ...inspection, refusal: withWay(refusal, command) };
     }
     const found: SandboxCommandUnresolved[] = [
       entry(`${GIT_CHANGES}${work.commands.join(", ")}`),
       entry(`${GIT_OUTLINE}${work.outline}`),
       ...(work.beside === "" ? [] : [entry(`${GIT_BESIDE}${work.beside}`)]),
       ...work.says.map((text) => entry(`${GIT_SAYS}${text}`)),
+      ...work.leaves.map((text) => entry(`${GIT_LEAVES}${text}`)),
     ];
     const box = host.sandbox(policyForGitWork(host.policy, host.root, pushes(work)));
+    // What only shows something is a line like any other for a person.
+    if (work.commands.length === 0) found.length = 0;
     let requiresApproval: string | undefined;
     try {
       // The whole line first, as it was written: one part could read back what another one wrote, a name in a message or a file.
@@ -1393,7 +1937,7 @@ export class GitWorkRunner {
         const one = ofPart(command, part, true, undefined, 0);
         const inspection = part.isGit ? await box.inspectCommand(one) : await itself(one);
         if (inspection.refusal !== undefined)
-          return { ...inspection, refusal: withWay(inspection.refusal) };
+          return { ...inspection, refusal: withWay(inspection.refusal, command) };
         found.push(
           ...inspection.unresolved.filter(({ detail }) => !part.isGit || !isKnownText(detail)),
         );
@@ -1430,7 +1974,7 @@ export class GitWorkRunner {
         const root = real(host.root) ?? host.root;
         const secret = protectedBy(host.policy, host.root);
         const found =
-          moved(work.branch, secret, root) ??
+          changedMeanwhile(work.look, secret, root) ??
           (before === undefined ? undefined : unseen(part.takes, work, secret, root));
         if (found !== undefined) {
           if (before === undefined) throw new Error(legible(found));
@@ -1438,6 +1982,9 @@ export class GitWorkRunner {
           return { ...before, exitCode: 1, stderr: `${before.stderr}${line}${legible(found)}\n` };
         }
       }
+      // These do not look at the files anew: git would take one for changed that was only saved again, or, in isolation, all.
+      if (part.isGit && regExpTest(/^(?:abort|hard|keep)$/, work.look?.act.way ?? ""))
+        await this.withGit(host, work, (box) => box.run({ ...one, ...REFRESH }));
       try {
         const result = part.isGit
           ? await this.withGit(host, work, (box) => box.run(one))
@@ -1457,7 +2004,7 @@ export class GitWorkRunner {
       if (left.length > 0)
         notes.push(
           isAdd
-            ? `omega: ${left.join(", ")} stays out of git here, because it is protected. Put it into .gitignore, or add it in a terminal of your own.`
+            ? `omega: ${left.map(named).join(", ")} stays out of git here, because it is protected. Put it into .gitignore, or add it in a terminal of your own.`
             : `omega: ${left.join(", ")} was left as it is, because it is protected.`,
         );
     }
@@ -1508,10 +2055,11 @@ const isKnownText = (detail: string): boolean =>
   detail.startsWith("quoted text holds a command") ||
   detail.startsWith("git -c sets configuration");
 
-const withWay = (refusal: string): string =>
-  refusal.endsWith("writes .git, which this sandbox protects)")
-    ? `${refusal}. ${GIT_ALONE}`
-    : refusal;
+const withWay = (refusal: string, { command, args = [] }: SandboxRunCommand): string => {
+  if (!refusal.endsWith("writes .git, which this sandbox protects)")) return refusal;
+  const isPull = regExpTest(/\bgit pull\b/, [command, ...args].join(" "));
+  return `${refusal}. ${GIT_ALONE}${isPull ? ` \`git pull\` itself does not run here: use ${WORKS["git pull"]}, each in a call of its own.` : ""}`;
+};
 
 const entry = (detail: string): SandboxCommandUnresolved => ({
   factor: "unresolvable_path_shape",

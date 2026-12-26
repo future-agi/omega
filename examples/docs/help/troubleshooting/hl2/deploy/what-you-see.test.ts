@@ -14,12 +14,11 @@ test("omega serve refuses to start without a bearer token, and each worker misco
   assert.ok(baseUrl.transcript.includes("Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider."));
   const providerId = await main("provider-id");
   assert.deepEqual(providerId.statuses, [0, 2]);
-  assert.ok(providerId.transcript.includes("failed (Agent contract blocked:\n$.model: No provider is registered for model 'digest-model'. Pass --provider-id digest-model on omega worker, or queue the run with --backend <vendor> --model digest-model.)"));
-  assert.ok(providerId.transcript.includes("Hint: no provider serves model 'digest-model'. Start omega worker with --provider <kind> --model digest-model, or add --provider-id digest-model to serve it with this worker's provider."));
-  assert.ok(!providerId.transcript.includes("createOmega") && !providerId.transcript.includes("registry.register"));
+  assert.ok(providerId.transcript.includes("needs model 'digest-model', and this worker has no provider for it (it serves omega-gateway, local-model). The run stays queued."));
+  assert.ok(providerId.transcript.includes("To run it: omega worker --run-store .omega/runs.sqlite --provider chat-completions --max-runs 1 --model digest-model"));
   const fixed = await main("fix-provider-id");
-  // Same store: queue, fail, corrected worker is idle, resubmit, corrected worker succeeds.
-  assert.deepEqual(fixed.statuses, [0, 2, 0, 0, 0]);
+  // Same store: queue, left waiting, the corrected worker takes it.
+  assert.deepEqual(fixed.statuses, [0, 2, 0]);
   assert.ok(fixed.transcript.includes("- durable_run_<id>: succeeded"));
   const unreachable = await main("server-unreachable");
   assert.deepEqual(unreachable.statuses, [1]);

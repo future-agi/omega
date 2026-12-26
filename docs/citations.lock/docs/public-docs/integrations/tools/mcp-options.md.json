@@ -7,7 +7,7 @@
       "packages/cli/src/chat/private-file-write.ts:216-218": [{ "text": "temporaryFd = openSync(candidate, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);", "sha": "c9504ecac9a3" }],
       "packages/cli/src/chat/windows-access-rights.ts:68-99": [{ "text": "export function onlyThisPerson(sddl: string, sid: string): boolean {", "sha": "3298d81819f3" }],
       "packages/cli/src/chat/windows-encryption.ts:55-59": [{ "text": "export function sealOnWindows(bytes: Uint8Array): Buffer | undefined {", "sha": "1a61be2ccebb" }],
-      "packages/cli/src/mcp-command.ts:607-678": [{ "text": "// W3-01 — `omega mcp login <name>`: run the server's OAuth 2.1 flow (PKCE loopback, or `--paste` for", "sha": "dc1cffb7243c" }],
+      "packages/cli/src/mcp-command.ts:608-679": [{ "text": "// W3-01 — `omega mcp login <name>`: run the server's OAuth 2.1 flow (PKCE loopback, or `--paste` for", "sha": "dc1cffb7243c" }],
       "packages/core/src/built-in-tool-identity.ts:56-76": [{ "text": "export const RESERVED_BUILT_IN_TOOL_NAMES: ReadonlySet<string> = new Set([", "sha": "66ee65d66f97" }],
       "packages/core/src/mcp-registry.ts:128-174": [{ "text": "export interface ConnectAndRegisterOptions {", "sha": "5dd833d109ef" }],
       "packages/core/src/mcp-registry.ts:196-208": [{ "text": "export class McpServerNotAllowedError extends Error {", "sha": "35a1bbc48406" }],

@@ -1,11 +1,14 @@
 // The Telegram webhook bot as a server you can deploy. Give setWebhook the URL
 // https://<your host>/gateway/telegram/webhook and the same secret token.
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { createServer } from "node:http";
 import { TELEGRAM_PLATFORM } from "@omega/gateway";
 import { createTelegramWebhook } from "./telegram.ts";
 
 const MAX_BODY_BYTES = 1_000_000;
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export async function main(env = process.env) {
   const registry = createTelegramWebhook(

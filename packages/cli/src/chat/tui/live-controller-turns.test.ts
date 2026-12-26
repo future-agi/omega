@@ -1,7 +1,7 @@
 /** The turns of the full-screen chat, on a real runtime: the second half. */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createVertexGeminiStreamingProvider, markModelTransportFinal } from "@omega/core";
-import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
+import { describe, expect, it, beforeEach, afterEach, onTestFinished, vi } from "vitest";
 import { chmod, mkdtemp, rm, readFile, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -4692,6 +4692,10 @@ describe("live TUI controller — conversation order (UXC-8)", () => {
 
 describe("live TUI controller — narration ids across a failed turn", () => {
   it("keeps the failed turn's narration when the next turn narrates before its tool", async () => {
+    // A folder of its own: the model here answers by the words of the request, and a shared folder has the requests of earlier
+    // runs, which are given to it as earlier work.
+    const workspace = await mkdtemp(path.join(tmpdir(), "omega-failed-narration-"));
+    onTestFinished(() => rm(workspace, { recursive: true, force: true, maxRetries: 5 }));
     const events: TuiEvent[] = [];
     let controller: ReturnType<typeof createLiveTuiController>;
     const handlers: TuiEventHandlers = {
@@ -4709,10 +4713,10 @@ describe("live TUI controller — narration ids across a failed turn", () => {
       io: {
         provider: new NarrateToolThenFailProvider(),
         memory: new InMemoryMemoryStore(),
-        workspace: process.cwd(),
+        workspace,
       },
       args: ["--model", "fixture", "--max-retries", "0", "--no-society-auto"],
-      workspaceRoot: process.cwd(),
+      workspaceRoot: workspace,
     });
     await controller.start(handlers);
     controller.setWorkflowMode?.("direct");

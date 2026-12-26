@@ -10,7 +10,7 @@ import {
 } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { SPAWN_OBSERVER, type ObservedCommand } from "../second-signal.js";
-import { keepingResult } from "./kept-result.js"; import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
+import { keepingResult } from "./kept-result.js"; import { withWordsForModel } from "./refusal-words.js"; import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 import { startToolWait } from "./tool-wait.js";
 import { withChangedRun } from "./changed-run.js";
 import { hasYesToLine, withYesToLine } from "./unfinished-line.js";
@@ -280,6 +280,14 @@ export class ReadRootSandbox extends LocalSandbox {
    * dir is searched as `file_read` reads it, under that dir's own rules. A search never leaves the primary root.
    */
   override async searchProtection(searchPath: string): Promise<SandboxSearchProtection | undefined> {
+    return this.protectionOfSearch(searchPath).catch(throwWithWayToRead);
+  }
+
+  override async realPath(filePath: string): Promise<string> {
+    return super.realPath(filePath).catch(throwWithWayToRead);
+  }
+
+  private async protectionOfSearch(searchPath: string): Promise<SandboxSearchProtection | undefined> {
     const allowed = await this.allowedInsideWorkspace();
     if (allowed.length === 0) return super.searchProtection(searchPath);
     const allowedPath = async (filePath: string): Promise<boolean> => {
@@ -387,7 +395,7 @@ function withWayToRead(refusal: string): string {
 
 function throwWithWayToRead(error: unknown): never {
   if (error instanceof Error) error.message = withWayToRead(error.message);
-  throw error;
+  throw withWordsForModel(error);
 }
 
 function maskSecretValues(text: string, values: readonly string[]): string {

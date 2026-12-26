@@ -607,7 +607,7 @@ describe("society tree member control", () => {
   });
 
   it("delivers a steer to a member run by a workerExecutor, next to a workerProvider, through context.takeSteers", async () => {
-    const control = createSocietyTreeControl({ actor: "user:ada" });
+    const control = createSocietyTreeControl({ actor: "agent:planner" });
     const taken: string[] = [];
     const contexts: boolean[] = [];
     let markStarted!: () => void;
@@ -663,7 +663,7 @@ describe("society tree member control", () => {
     const result = await pending;
     expect(contexts).toEqual([true, true]);
     expect(taken).toHaveLength(1);
-    expect(taken[0]).toMatch(/^\[untrusted society steer\]\nfrom: user:ada\n/u);
+    expect(taken[0]).toMatch(/^\[untrusted society steer\]\nfrom: agent:planner\n/u);
     expect(taken[0]).toContain("Look at the tests first.");
     expect(taken[0]?.split("[/untrusted society steer]")).toHaveLength(2);
     expect(

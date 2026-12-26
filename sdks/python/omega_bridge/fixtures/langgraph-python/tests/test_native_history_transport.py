@@ -171,15 +171,21 @@ def case_hook_shapes(ctx):
 
 
 @contextmanager
-def held_sdk_close(*, fail=False):
-    """Pause inside the SDK saver context's exit, not after native_history returns."""
+def held_sdk_close(*, fail=False, first_only=False):
+    """Pause inside the SDK saver context's exit, not after native_history returns. With first_only, later savers
+    are the SDK's own, so other work on the thread can finish while the first one is held."""
     from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
 
     entered, release, settled = threading.Event(), threading.Event(), threading.Event()
-    original = AsyncSqliteSaver.from_conn_string
+    original, opened = AsyncSqliteSaver.from_conn_string, []
 
     @asynccontextmanager
     async def held(*args, **kwargs):
+        if first_only and opened:
+            async with original(*args, **kwargs) as saver:
+                yield saver
+            return
+        opened.append(True)
         try:
             async with original(*args, **kwargs) as saver:
                 try:
@@ -207,13 +213,25 @@ def wait_entered(entered, pending):
         expect(time.monotonic() < deadline, "history_sdk_barrier_timeout")
 
 
-def assert_history_blocks(child):
+def assert_history_blocks(child, checkpoint):
+    """A read in flight holds the thread against forget, copy and replay; another read and a run go ahead."""
     busy = (409, {"error": "thread_busy"})
-    expect(history(child) == busy, "history_overlap_admitted")
-    expect(child.run("must-not-run", thread="source") == busy, "history_run_overlap_admitted")
     expect(transport.forget(child, "source") == busy, "history_forget_overlap_admitted")
     for source, target in (("source", "target"), ("target", "source")):
         expect(transport.copy(child, source, target) == busy, "history_copy_overlap_admitted")
+    expect(child.request("POST", "threads/source/replay", {
+        "entryId": p4b.ENTRY, "runId": "replay-during-read", "checkpointId": checkpoint,
+        "traceparent": "", "contentLane": True}) == busy, "history_replay_overlap_admitted")
+    status, body = history(child)
+    expect(status == 200, "history_refused_during_read")
+    before = {row["checkpoint_id"] for row in body["checkpoints"]}
+    status, frames = child.run("during-read", thread="source")
+    expect(status == 200, "history_run_refused_during_read")
+    p4b.terminal(frames)
+    status, body = history(child)
+    check(status == 200 and before < {row["checkpoint_id"] for row in body["checkpoints"]})
+    with child.control["CONTROL"]:  # The later reads gave back only their own share of the reservation.
+        check(child.control["READING"] == {(p4b.ENTRY, "source"): 1})
     check(child.get("health")[0] == 200)  # CONTROL is not held during SDK cleanup.
 
 
@@ -253,13 +271,14 @@ def case_reserves(ctx):
             finally:
                 release.set()
             check(pending.result(timeout=10)[0] == 200)
+        checkpoint = history(child)[1]["checkpoints"][0]["checkpoint_id"]
         for fail in (False, True):
-            with held_sdk_close(fail=fail) as (entered, release, settled):
+            with held_sdk_close(fail=fail, first_only=True) as (entered, release, settled):
                 with ThreadPoolExecutor(max_workers=1) as pool:
                     pending = pool.submit(history, child)
                     try:
                         wait_entered(entered, pending)
-                        assert_history_blocks(child)
+                        assert_history_blocks(child, checkpoint)
                         check(not pending.done() and not settled.is_set())
                     finally:
                         release.set()
@@ -268,7 +287,7 @@ def case_reserves(ctx):
                     check(result == (500, {"error": "checkpoint_history_failed"}) if fail
                           else result[0] == 200)
             check(history(child)[0] == 200)
-        with held_sdk_close() as (entered, release, settled):
+        with held_sdk_close(first_only=True) as (entered, release, settled):
             try:
                 with socket.create_connection(("127.0.0.1", child.port), timeout=10) as connection:
                     body = json.dumps({"entryId": p4b.ENTRY, "limit": 2}).encode()
@@ -277,7 +296,7 @@ def case_reserves(ctx):
                             f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n").encode()
                     connection.sendall(head + body)
                     check(entered.wait(10))
-                assert_history_blocks(child)
+                assert_history_blocks(child, checkpoint)
                 check(not settled.is_set())
             finally:
                 release.set()
@@ -397,6 +416,21 @@ def case_copy_still_routes(ctx):
         p4b.assert_output(p4b.terminal(frames)["output"], "transport-source", 2, ctx.seam)
 
 
+# What the bridge itself advertises for a LangGraph graph without subgraphs. An entry's own claim never counts.
+LANGGRAPH_CAPABILITIES = {
+    "threadCopy": transport.CAPABILITY,
+    "threadFork": "idle-root-checkpoint-v1",
+    "checkpointReplay": "idle-root-sdk-v1",
+    "stateEdit": "native-update-only-v1",
+    "stateEditContinue": "idle-root-sdk-v1",
+    "pendingInterrupts": "head-v1",
+    "pauseMarker": "marked-pause-v1",
+    "commandInput": "send-pairs-v1",
+    "nativeStreamModes": "debug-v1",
+    "taskStatus": "task-status-v1",
+}
+
+
 def case_describe_unchanged(ctx):
     with transport.server(ctx) as child:
         status, body = child.get("describe")
@@ -404,12 +438,9 @@ def case_describe_unchanged(ctx):
         expected = []
         for entry, adapter, agent in child.control["catalog"].values():
             described = {key: value for key, value in entry.items()
-                         if key not in ("threadCopy", "checkpointReplay", "stateEditContinue", "stateEdit")}
+                         if key not in LANGGRAPH_CAPABILITIES}
             if adapter is child.adapter:
-                described["threadCopy"] = transport.CAPABILITY
-                described["checkpointReplay"] = "idle-root-sdk-v1"
-                described["stateEditContinue"] = "idle-root-sdk-v1"
-                described["stateEdit"] = "native-update-only-v1"
+                described.update(LANGGRAPH_CAPABILITIES)
             expected.append(described)
         check(body["entries"] == expected)
         check(all(not {"nativeReplay", "nativeHistory", "supports_native_replay"}
@@ -428,12 +459,18 @@ def case_state_edit_capability(ctx):
                "state_edit_capability_missing")
         check("stateEdit" not in entries["unsupported"])
         entry, adapter, graph = child.control["catalog"][p4b.ENTRY]
-        # A declaration alone, another framework, or a caller-owned saver cannot opt into the owned update-only path.
+        from langgraph.checkpoint.memory import InMemorySaver
+
+        # The graph's own saver is replaced by the bridge's, as on LangGraph Platform, so the edit path stays the owned one.
+        with patch.dict(child.control["catalog"], {
+                p4b.ENTRY: (entry, adapter, graph.copy(update={"checkpointer": InMemorySaver()}))}):
+            check(described()[p4b.ENTRY].get("stateEdit") == "native-update-only-v1")
+        # A declaration alone, another framework, or a graph that refuses persistence cannot opt into that path.
         for changed_entry, changed_adapter, changed_graph in (
                 ({**entry, "stateEdit": "native-update-only-v1"}, None, graph),
                 ({**entry, "framework": "other"}, adapter, graph),
                 ({**entry, "state": "save"}, adapter, graph),
-                (entry, adapter, graph.copy(update={"checkpointer": __import__("langgraph.checkpoint.memory", fromlist=["InMemorySaver"]).InMemorySaver()}))):
+                (entry, adapter, graph.copy(update={"checkpointer": False}))):
             with patch.dict(child.control["catalog"], {
                     p4b.ENTRY: (changed_entry, changed_adapter, changed_graph)}):
                 check("stateEdit" not in described()[p4b.ENTRY])

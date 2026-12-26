@@ -105,9 +105,14 @@ export function createDirectoryTrustLineCommand<Ctx>(input: DirectoryTrustLineCo
           env,
           ...(gitRoot !== undefined ? { gitRoot } : {}),
           write,
-          readAnswer: async (question) => {
+          readAnswer: async (question, card) => {
+            let isDrawnAgain = false; // after a stop of the process
             try {
-              return await session.readLine(() => write(question));
+              return await session.readLine(() => {
+                if (isDrawnAgain) card();
+                isDrawnAgain = true;
+                write(question);
+              });
             } catch {
               return undefined;
             }

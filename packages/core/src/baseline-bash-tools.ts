@@ -23,7 +23,7 @@ import { createCorePersonalTools, FILE_READ_MAX_BYTES, type CorePersonalToolOpti
 import { COMMAND_OUTPUT_DEFAULT_CHARS, COMMAND_OUTPUT_SANDBOX_KEEP_BYTES, COMMAND_STDERR_DEFAULT_CHARS, spillCommandOutput } from "./command-output-spill.js";
 import { secretAround } from "./runtime-tool-result-screen.js";
 import { unifiedDiff } from "./unified-diff.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
-import { applyFileEdits, type FileEditRequest } from "./file-edit-apply.js"; import { sha256Hex } from "./file-write-replaced.js";
+import { sandboxRefusal } from "./sandbox-refusal.js"; import { applyFileEdits, type FileEditRequest } from "./file-edit-apply.js"; import { sha256Hex } from "./file-write-replaced.js";
 import { fileMutationKey, withFileMutationLock, withSandboxFileLock } from "./file-mutation-queue.js";
 import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
 import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js"; import { allowedGrepOutput, findStart, firstAllowed, posixGrepExitCode, protectedGrepOptions, PROTECTED_POSIX_GREP, protectedFindTests, ProtectedPathsSkipped, protectedRipgrepGlobs, searchPathArgument, searchPathFromRoot, unprotectedFindTests } from "./protected-search.js";
@@ -152,7 +152,7 @@ async function confineSearchPath(context: ToolExecutionContext, searchPath: stri
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     if (/escapes root/u.test(message)) {
-      throw new Error(`Sandbox path escapes root: ${searchPath}. Search inside the workspace (omit path to search all of it).`);
+      throw sandboxRefusal(`Sandbox path escapes root: ${searchPath}. Search inside the workspace (omit path to search all of it).`, error);
     }
     if (/ENOENT|no such file/iu.test(message)) throw new Error(`No such file or directory in the workspace: ${searchPath}`);
     throw error;

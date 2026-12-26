@@ -8,14 +8,25 @@ import type { TuiMessage } from "./types.js";
  * - `always`   the person's messages, the answer, a message that failed
  * - `account`  who pays, budgets, access, sign-in: each different text once in a run, up to a bound
  * - `between`  what the agent says between two steps
- * - `note`     only in the list
+ * - `note`     only in the list; never a text that warns, refuses or asks
  * - `secret`   the first one of a run, the others are notes
  * - `block`    not a row: the running rows or the closing row say it
  * - `checked`  a doubt about the finished work: only when the work is finished
+ * - `after`    it asks for the next message: below the answer
+ * - `replaced` a newer version of a file was written over: the first ones by name, all of them counted at the end
  * - `other`    everything else, up to a bound
  */
 export type RowPlace =
-  "always" | "account" | "between" | "note" | "secret" | "block" | "checked" | "other";
+  | "always"
+  | "account"
+  | "between"
+  | "note"
+  | "secret"
+  | "block"
+  | "checked"
+  | "after"
+  | "replaced"
+  | "other";
 
 /** The longest beginning that fits decides. */
 const PLACES: readonly (readonly [string, RowPlace])[] = [
@@ -43,24 +54,28 @@ const PLACES: readonly (readonly [string, RowPlace])[] = [
   ["soc-end-", "note"],
   ["soc-rollup-", "note"],
   ["progress-label-", "note"],
-  ["context-recovery-", "note"],
   ["provider-recovery-", "note"],
   ["provider-recovery-failed-", "other"],
-  ["autocompact-", "note"],
-  ["autocompact-failed-", "other"],
-  ["autocompact-stopped-", "other"],
+  // The others ask, refuse a message or answer Esc.
+  ["autocompact-forecast-", "note"],
+  ["autocompact-plan-", "note"],
+  ["autocompact-start-", "note"],
+  ["autocompact-receipt-", "note"],
   ["completion-file-check-", "note"],
+  // A guess from the words of the message; the closing row says which steps ran.
   ["evidence-", "note"],
   ["evidence-finalization-", "other"],
   ["goal-iter-", "note"],
-  ["replaced-change-", "note"],
-  ["normal-turn-goal-open-", "note"],
+  ["replaced-change-", "replaced"],
+  ["normal-turn-goal-open-", "after"],
   ["normal-turn-goal-continuation-", "note"],
   ["normal-turn-goal-continuation-failed-", "other"],
 
   ["tool-secret-", "secret"],
 
+  ["context-recovery-", "block"],
   ["tool-call-cap-", "block"],
+  ["no-progress-", "block"],
   ["interrupt-", "block"],
   ["interrupt-left-", "other"], // programs that still run after Esc
   ["resume-", "block"],

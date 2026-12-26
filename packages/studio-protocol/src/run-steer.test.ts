@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { StudioClient } from "./client/client.js";
 import {
-  parseStudioRunSteerRequest, studioSteerDeliveredReceipt, studioSteerNotDeliveredReceipt, studioSteerResendCommand
+  parseStudioRunSteerRequest, studioSteerDeliveredReceipt, studioSteerNotDeliveredReceipt, studioSteerResendCommand, studioSteerResendTemplate
 } from "./index.js";
 
 describe("steer a running agent turn (step 4)", () => {
@@ -18,6 +18,11 @@ describe("steer a running agent turn (step 4)", () => {
     expect(studioSteerResendCommand("run_1", "Check the totals", "http://127.0.0.1:8800"))
       .toBe('omega runs steer run_1 "Check the totals" --server http://127.0.0.1:8800');
     expect(studioSteerResendCommand("run_1", "it's \"late\"")).toBe(`omega runs steer run_1 'it'\\''s "late"'`);
+    expect(studioSteerResendCommand("run_1", "Stop!")).toBe("omega runs steer run_1 'Stop!'");
+    expect(studioSteerResendCommand("run_1", "Go on", "http://[::1]:8800")).toBe('omega runs steer run_1 "Go on" --server "http://[::1]:8800"');
+    // Neither the id nor the address of a server stands there when a shell could read a part of it as something else.
+    expect(studioSteerResendCommand("run;1", "Go on", "http://a;b")).toBe('omega runs steer RUN "Go on" --server URL');
+    expect(studioSteerResendTemplate("run;1")).toBe('omega runs steer RUN "<message>"');
     for (const line of [studioSteerDeliveredReceipt("Reviewer", 12), studioSteerNotDeliveredReceipt("Reviewer")]) {
       expect(line.length).toBeLessThanOrEqual(80);
     }

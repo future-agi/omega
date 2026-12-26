@@ -43,12 +43,13 @@
 // Unknown/non-reasoning undeclared routes retain the fallback; no model-name heuristic opts them in.
 // Declared-limit derivation still applies to ordinary answers too, not just reasoning routes.
 
+import { outputReserveTokens } from "./output-reserve-window.js";
 import type { ModelProvider } from "./types.js";
 
 /**
  * The flat allowance used when the route declares nothing. Unchanged from the value that has always been
  * `spend-budget.ts`'s fallback, and kept as the FLOOR of every derivation so no route can be given less than
- * it has today.
+ * it has today, unless a quarter of its whole window is less ({@link deriveOutputReserveTokens}).
  */
 export const DEFAULT_OUTPUT_RESERVE_TOKENS = 1024;
 
@@ -68,11 +69,9 @@ export const MAX_DERIVED_OUTPUT_RESERVE_TOKENS = 8192;
  *
  * Total and side-effect free: a malformed or non-positive declared limit is treated as no declaration at
  * all, because an allowance derived from a nonsense number is worse than the flat default.
+ *
+ * Never more than a quarter of a declared window, which question and answer share (`output-reserve-window.ts`).
  */
 export function deriveOutputReserveTokens(provider: ModelProvider): number | undefined {
-  const declared = provider.limits?.outputTokens?.value;
-  if (declared === undefined || !Number.isSafeInteger(declared) || declared <= 0) {
-    return provider.capabilities?.reasoning?.value === "yes" ? MAX_DERIVED_OUTPUT_RESERVE_TOKENS : undefined;
-  }
-  return Math.max(DEFAULT_OUTPUT_RESERVE_TOKENS, Math.min(declared, MAX_DERIVED_OUTPUT_RESERVE_TOKENS));
+  return outputReserveTokens(provider, false, DEFAULT_OUTPUT_RESERVE_TOKENS, MAX_DERIVED_OUTPUT_RESERVE_TOKENS);
 }

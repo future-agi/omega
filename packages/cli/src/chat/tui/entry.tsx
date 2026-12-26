@@ -47,7 +47,7 @@ import {
   registeredTerminalBackground, resolveTerminalBackground, shouldQueryTerminalBackground,
   terminalProfileKey,
 } from "./terminal-background.js";
-import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground, setTuiColourDepth } from "./theme.js"; import { drawnColourDepth } from "./drawn-colour-depth.js";
+import { DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground, setTuiColourDepth } from "./theme.js"; import { answerFor, drawnColourDepth } from "./drawn-colour-depth.js";
 import { configureInstalledThemes } from "./themes.js";
 import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
 import { loadTuiLaunchPrerequisites } from "./startup-prerequisites.js";
@@ -854,13 +854,15 @@ export async function prepareChatTuiLaunch(
       env,
       isTTY: process.stdin.isTTY === true && process.stdout.isTTY === true,
     });
-    const resolved = await resolveTerminalBackground({
+    // fast-boot.tsx asked already and waits for nothing: its answer when it is there, and nobody asks twice.
+    const answer = hooks?.skipOsc11Probe ? answerFor(preferences.theme) : undefined;
+    const resolved = answer !== undefined ? { ...answer, source: "osc11" as const } : await resolveTerminalBackground({
       env,
       ...(preferences.backgrounds !== undefined ? { profiles: preferences.backgrounds } : {}),
       ...(wantsOsc11 ? { io: nodeTerminalBackgroundIo(process.stdin, process.stdout) } : {}),
     });
     setAutoThemeBackground(registeredTerminalBackground(resolved), resolved.colour, resolved.source === "profile");
-    if (resolved.source === "osc11") {
+    if (resolved.source === "osc11" && answer === undefined) { // an ordinary start writes nothing
       // Only a REAL measurement is worth caching. Fail-soft: a failed save costs the next launch's
       // instant seed, never this session.
       persistTerminalBackgroundProfile(preferencesStore, terminalProfileKey(env), resolved.background);
@@ -1024,7 +1026,7 @@ export function trackTuiLiveSession(controller: ChatTuiController, workspaceRoot
     if (controller.submitExternal?.(text).accepted !== true) controller.submit(text);
   });
   tuiLiveSession = live;
-  const otherChat = sayOtherChat ? anotherChatNotice(workspaceRoot, { env }) : undefined;
+  const otherChat = sayOtherChat ? anotherChatNotice(workspaceRoot, { env, ownSession: controller.currentSessionId?.() }) : undefined; // the same chat in two windows has a notice of its own
   const operatorChannel: OperatorChannel | undefined = controller.submitExternal === undefined
     ? undefined
     : createOperatorChannel({

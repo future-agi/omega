@@ -32,6 +32,7 @@ describe("a line of git commands on the card", () => {
       git: {
         commands: ["git commit", "git tag"],
         says: [],
+        leaves: [],
         outline: "git commit && npm test && git tag",
         beside: "npm test",
       },
@@ -62,6 +63,19 @@ describe("a line of git commands on the card", () => {
       card: { again: "x" },
       no: { keys: ["key"] },
     });
+  });
+
+  it("takes along what git leaves out, and offers the answer all the same", () => {
+    const checks = "the project's own checks (husky) do not run here";
+    const told = readGitWork({ unresolved: [...LINE, entry(`git leaves out: ${checks}`)] }).git!;
+    expect(told).toMatchObject({ says: [], leaves: [checks] });
+    expect(answerForGitWork(covers, told, "git commit", "key")).toMatchObject({
+      card: { again: "x" },
+    });
+    const says = ["this writes your last commit anew"];
+    expect(answerForGitWork(covers, { ...told, says }, "git commit", "key").card.always).toBe(
+      `${says[0]}; ${checks}`,
+    );
   });
 
   it("knows what can lose work from what only says more", () => {

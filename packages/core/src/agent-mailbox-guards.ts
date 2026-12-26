@@ -6,6 +6,7 @@ import type {
   CreateAgentMailboxAcknowledgementInput
 } from "./agent-mailbox.js";
 import type { JsonObject } from "./types.js";
+import { wordToCopy } from "./copy-line.js";
 
 /**
  * Write admission for the agent mailbox.
@@ -73,7 +74,7 @@ export function assertAgentMailboxSessionAcceptsDeliveries(session: AgentMailbox
     : "agent_mailbox_session_closed";
   throw new AgentMailboxGuardError(
     code,
-    `Agent mailbox session ${session.id} is ${session.status} and accepts no new deliveries. Reopen it with omega agent-mailbox close ${session.id} --status open before sending.`,
+    `Agent mailbox session ${session.id} is ${session.status} and accepts no new deliveries. Reopen it with omega agent-mailbox close ${wordToCopy(session.id, "SESSION")} --status open before sending.`,
     { sessionId: session.id, sessionStatus: session.status }
   );
 }

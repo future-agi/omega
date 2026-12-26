@@ -1,3 +1,4 @@
+import { goOnAfterStop } from "../after-stop.js";
 import { randomInt } from "node:crypto";
 import { writeSync } from "node:fs";
 import type { Interface, Key } from "node:readline";
@@ -302,6 +303,7 @@ export function attachPasteInput(rl: Interface, handlers: PasteHandlers): PasteI
     }
   };
   rl.on("SIGCONT", mode.refresh);
+  goOnAfterStop(rl);
   rl.once("close", () => {
     stopWaiting();
     if (state.block?.marked !== true || state.block.ended) state.block = undefined;

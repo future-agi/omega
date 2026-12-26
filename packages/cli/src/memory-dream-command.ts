@@ -59,7 +59,7 @@ function formatReceiptSummary(receipt: DreamReceipt): string {
     `  Budget:   $${m.costUsd.toFixed(6)} / $${receipt.budget.maxCostUsd.toFixed(4)} (${m.tokensUsed} / ${receipt.budget.maxTokens} tokens${receipt.budget.exhausted ? ", CAPPED" : ""})`
   ];
   if (receipt.reversible) {
-    lines.push(`  Rollback: omega memory dream rollback ${receipt.dreamId}`);
+    lines.push(`  Rollback: omega memory dream rollback ${wordToCopy(receipt.dreamId, "DREAM")}`);
   } else if (!receipt.dryRun) lines.push(`  ${NO_UNDO_LINE}`);
   return `${lines.join("\n")}\n`;
 }
@@ -233,3 +233,4 @@ export async function memoryDreamCommand(
 
   throw new Error(`Unknown memory dream subcommand: ${subcommand}. Expected one of: run, schedule, status, history, rollback.`);
 }
+import { wordToCopy } from "./copy-line.js";

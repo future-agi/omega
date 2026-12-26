@@ -100,11 +100,19 @@ export function createWebPageText(show: (text: string) => void): WebPageText {
 const here = new AsyncLocalStorage<{
   readonly needed: Set<string>;
   readonly refused: RefusedAnswers;
+  readonly onChecking: (isChecking: boolean) => void;
 }>();
 
 /** For the check of one server (`onRefused` of buildLocalSurfaceOrgans): a page shows a refused answer, a script does not. */
 export const pageShowsRefused = (refused: RefusedAnswer): boolean =>
   here.getStore()?.refused.refused(refused) === true;
+
+/** For the same check (`onCheck`): the page says while it goes on, and what this returns ends that. */
+export const pageSaysCheck = (): (() => void) | undefined => {
+  const turn = here.getStore();
+  turn?.onChecking(true);
+  return turn === undefined ? undefined : () => turn.onChecking(false);
+};
 
 /** Each turn of a page hears from the trace of its own run whether the agent went back to work. */
 export function listenForRefused(trace: Pick<TraceSink, "record">): void {
@@ -138,6 +146,8 @@ export interface WebPageTurnListener {
   readonly onRefused: (refused: RefusedAnswer) => void;
   /** The refused answers that were shown, for the model's next turn. */
   readonly onShown: (rows: readonly Message[]) => void;
+  /** The finished answer is being checked, or no longer. */
+  readonly onChecking?: (isChecking: boolean) => void;
 }
 
 /** Runs a turn of a page. The note and the shown answers come at its end, however it ends. */
@@ -145,7 +155,11 @@ export async function inPageTurn<T>(
   listener: WebPageTurnListener,
   run: () => Promise<T>,
 ): Promise<T> {
-  const turn = { needed: new Set<string>(), refused: createRefusedAnswers(listener.onRefused) };
+  const turn = {
+    needed: new Set<string>(),
+    refused: createRefusedAnswers(listener.onRefused),
+    onChecking: (isChecking: boolean): void => listener.onChecking?.(isChecking),
+  };
   try {
     return await here.run(turn, run);
   } finally {

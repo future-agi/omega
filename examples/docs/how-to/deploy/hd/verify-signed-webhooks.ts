@@ -1,5 +1,6 @@
 // The code behind "Verify signed webhooks": an agent behind an HTTP endpoint that answers only
 // requests signed with a shared secret, over the exact bytes of the body, from senders you allow.
+import { EventEmitter } from "node:events";
 import { createServer, type Server } from "node:http";
 import { agent, runAgent } from "@omega/core";
 import {
@@ -45,6 +46,9 @@ export function createWebhook(secret: string, allowedUsers: ReadonlySet<string>)
 
 // Step 3: hand the registry the raw body, byte for byte.
 const MAX_BODY_BYTES = 64 * 1024;
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export function createWebhookServer(registry: GatewayWebhookRegistry): Server {
   return createServer(async (req, res) => {

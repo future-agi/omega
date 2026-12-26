@@ -66,7 +66,7 @@ Only the in-process agent changes: its answer comes from the live model. Its run
 
 <details><summary>Source</summary>
 
-The live model is capped at three calls at `examples/cookbook/40-background-job-queue/index.mjs:157`, and the runtime gets `maxTurns: 1` at `examples/cookbook/40-background-job-queue/index.mjs:166`. The answer-turn retry is at `packages/core/src/runtime.ts:6165-6177`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7923-7999`.
+The live model is capped at three calls at `examples/cookbook/40-background-job-queue/index.mjs:157`, and the runtime gets `maxTurns: 1` at `examples/cookbook/40-background-job-queue/index.mjs:166`. The answer-turn retry is at `packages/core/src/runtime.ts:6169-6181`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7923-7999`.
 
 </details>
 
@@ -161,7 +161,7 @@ The exit code tells a scheduler what happened, and `--json` prints the same verd
 
 - **0**: every drained run succeeded, or nothing was queued.
 - **1**: nothing was queued, and `--fail-on-idle` was passed.
-- **2**: a drained run failed. `failedRunIds` names it.
+- **2**: a drained run failed (`failedRunIds` names it), or a queued run waits for a worker that serves its model (`waitingRunIds`).
 
 With `--server <url>` instead of a run store, `omega worker` claims runs from an Omega server, which is part of the hosted Future AGI product, not included in the open-source packages. The `--run-store` worker shown here is open source.
 
@@ -293,7 +293,7 @@ The CLI's declared-tool stubs are described at `packages/core/src/project-capabi
 - after the `SIGKILL`, the run is `running` and assigned to `worker-a`, and a worker without the flag drains nothing and exits 0. A worker with `--recover-stale-after-ms 500` drains it to `succeeded`, with the recovery checkpoint and `recoveredByWorkerId: "worker-c"`. The model endpoint received two requests for that one run;
 - the in-process worker ran the queued run with `lookup_order` and its real result, the model was shown the ticket and the tool, and its second call had tools switched off;
 - a worker on an empty queue exits 0, or 1 with `--fail-on-idle`;
-- a run whose model the worker does not serve ends `failed` with `No provider is registered for model 'support-model'`, and the worker exits 2 with that run's id in `failedRunIds`;
+- a run whose model the worker does not serve stays `queued`, and the worker exits 2 with that run's id in `waitingRunIds`;
 - `pause` on a run whose model call is in flight records a request and leaves it `running`, `waitForInput` is refused, and the run still ends `succeeded` with its answer;
 - `node examples/cookbook/40-background-job-queue/index.mjs` exits 0 and prints the summary.
 
@@ -303,7 +303,7 @@ The CLI's declared-tool stubs are described at `packages/core/src/project-capabi
 > **Limits.**
 > - Recovery runs the agent again after its latest saved tool turn, so the model is called again and tools with side effects after that turn fire again ([details](../../../docs/public-docs/help/known-issues.md#stale-run-recovery-restarts-from-scratch)). For steps that must not repeat, journal them and make the external write idempotent (for example, pass the step's `idempotencyKey` to the system that takes the write), as in [42 · Payment saga](../42-payment-saga/README.md). A step interrupted mid-call runs again on re-drive after `claimLeaseMs`.
 > - Set `--recover-stale-after-ms` well above your longest run. A shorter threshold can take over a run that is still alive once its latest valid `updatedAt` or `startedAt` is that old, so it runs twice.
-> - `omega worker` serves one provider, `echo` unless you pass `--provider`. It still claims a run for another model, which then fails with `No provider is registered for model '…'`, and the worker exits 2. `omega run --backend <name>` queues the run with that backend's model id, and `omega worker` has no `--backend` flag.
+> - `omega worker` serves one provider, `echo` unless you pass `--provider`. It leaves a run for another model in the queue, names the command that serves it on stderr, and exits 2. `omega run --backend <name>` queues the run with that backend's model id, and `omega worker` has no `--backend` flag.
 > - `omega worker` sets no deadline on a run. From code, give the controller `maxRunDurationMs` or a run `maxDurationMs`. `waitForInput` refuses a running run. `pause` records a request that a run honours at its next committed tool turn, so a run like these that answers first finishes anyway. The request belongs to that claim: if stale recovery or retry requeues the run first, the next claim ignores it ([details](../../../docs/public-docs/help/known-issues.md#a-running-run-pauses-only-in-an-epoch-the-controller-runs)). `cancel` aborts it instead: at once in the process running it, at that worker's next heartbeat from another ([details](../../../docs/public-docs/orchestration/durable-runs.md#durable-runs-and-workers)).
 > - `--idle-timeout-ms` counts from when the worker started, not from its last run. With `--watch` and no timeout, a worker never stops on its own.
 > - The run store keeps each ticket and answer as plain text ([details](../../../docs/public-docs/help/known-issues.md#plain-text-run-stores)).

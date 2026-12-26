@@ -31,8 +31,9 @@ The live test serves the page's SSE writer and runs its `ask()` and `readEvents(
 <!-- steps -->
 ### Open an event stream
 
-<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L3-L27 -->
+<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L3-L28 -->
 ```ts
+import { EventEmitter } from "node:events";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -66,7 +67,7 @@ export function openEventStream(res: ServerResponse): Send {
 
 ### Run the agent and forward what it does
 
-<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L29-L58 -->
+<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L30-L59 -->
 ```ts
 // Step 2: run the agent and forward what it does.
 const getWeather = tool({
@@ -108,7 +109,7 @@ export async function streamAnswer(message: string, send: Send, signal: AbortSig
 
 ### Serve it
 
-<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L60-L105 -->
+<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L61-L109 -->
 ```ts
 // Step 3: serve it.
 async function readMessage(req: IncomingMessage): Promise<string | undefined> {
@@ -129,6 +130,9 @@ async function readMessage(req: IncomingMessage): Promise<string | undefined> {
 }
 
 export const PAGE_ORIGINS = ["http://127.0.0.1:3000", "http://localhost:3000"]; // where your page is served from
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export function createStreamingServer(): Server {
   return createServer(async (req, res) => {
@@ -166,7 +170,7 @@ export async function main(port = 3000) {
 
 ### Read the stream in the page
 
-<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L107-L133 -->
+<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L111-L137 -->
 ```ts
 // Step 4: read the stream in the browser. This runs in a browser and in Node alike.
 export async function* readEvents(response: Response) {
@@ -205,7 +209,7 @@ export async function ask(url: string, message: string, onEvent: Send) {
 
 <details><summary>Source</summary>
 
-Live provider events: `packages/core/src/runtime.ts:9677-9709`. Hold selection and terminal publication: `packages/core/src/runtime.ts:5623-5626`, `packages/core/src/runtime.ts:9794-9796`. Request cancellation: `packages/core/src/runtime.ts:1442`, `packages/core/src/runtime.ts:2771-2772`. Stream summaries retain argument keys and content summaries (`packages/core/src/streaming.ts:399-450`, `packages/core/src/streaming.ts:493-506`). See [Publication after checks](../../components/streaming.md#publication-after-checks).
+Live provider events: `packages/core/src/runtime.ts:9706-9738`. Hold selection and terminal publication: `packages/core/src/runtime.ts:5627-5630`, `packages/core/src/runtime.ts:9824-9826`. Request cancellation: `packages/core/src/runtime.ts:1442`, `packages/core/src/runtime.ts:2771-2772`. Stream summaries retain argument keys and content summaries (`packages/core/src/streaming.ts:399-450`, `packages/core/src/streaming.ts:493-506`). See [Publication after checks](../../components/streaming.md#publication-after-checks).
 
 </details>
 
@@ -234,7 +238,7 @@ The `tool` event comes from the first model call; the second call streams the an
 <!-- tab: Stream a workflow -->
 A workflow run reports steps, not text. Pass `onEvent` to `app.runWorkflow`, and send each event as JSON:
 
-<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L135-L162 -->
+<!-- include: examples/docs/how-to/deploy/hd/stream-events-to-a-browser.ts#L139-L166 -->
 ```ts
 // Variation: stream a workflow run instead of one agent.
 const writer = {
@@ -275,7 +279,7 @@ The page receives `workflow.started` first and `workflow.finished` last, then yo
 
 <details><summary>Source</summary>
 
-`onEvent` is awaited: `packages/core/src/framework.ts:769-773`. Agent steps emit their model events as `workflow.model.stream` with a summary: `packages/core/src/workflow.ts:2610-2644`. `agentWorkflowStreamEventToJson`: `packages/core/src/workflow.ts:3391-3428`.
+`onEvent` is awaited: `packages/core/src/framework.ts:769-773`. Agent steps emit their model events as `workflow.model.stream` with a summary: `packages/core/src/workflow.ts:2610-2644`. `agentWorkflowStreamEventToJson`: `packages/core/src/workflow.ts:3392-3429`.
 
 </details>
 

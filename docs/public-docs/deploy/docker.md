@@ -539,7 +539,7 @@ docker run --rm -e NODE_NO_WARNINGS=1 -p 127.0.0.1:8787:8787 \
 
 <details><summary>Source</summary>
 
-The bind default and the warning: `packages/cli/src/web-command.ts:405`, `packages/cli/src/web-command.ts:1866-1881`. The signal handler: `packages/cli/src/web-command.ts:1930-1949`; the close: `packages/cli/src/web-command.ts:665`.
+The bind default and the warning: `packages/cli/src/web-command.ts:405`, `packages/cli/src/web-command.ts:1869-1884`. The signal handler: `packages/cli/src/web-command.ts:1933-1952`; the close: `packages/cli/src/web-command.ts:665`.
 
 </details>
 

@@ -957,6 +957,10 @@ describe("request paths in the source", () => {
       "${sessionId}#${encodeURIComponent(workflowId)}/${encodeURIComponent(scope)}",
     ],
     "workflow-node-cache.ts": ["encodeURIComponent(text)"],
+    "workflow-run-owner.ts": [
+      "${id}@${process.pid}/${start}/${encodeURIComponent(hostname())}",
+      "encodeURIComponent(hostname",
+    ],
     "workflow.ts": ['${stepJournal.journal.epochId ?? "runtime"}/workflow/${scope}'],
   };
   /**

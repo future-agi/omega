@@ -5,7 +5,7 @@ import { keyRuns, type KeyRun, type KeyRuns } from "../held-key.js";
 import { CONSENT_SHORTCUT_ARM_MS, TYPING_STOPS_MS } from "../consent-gesture.js";
 import { createReadingClock, type ReadingClock } from "../reading-clock.js";
 import { msSince } from "../typing-pause.js";
-import { answeredWithKey, questionOnScreen, questionTookKey, typedElsewhereAt } from "../terminal-input-guard.js";
+import { answeredWithKey, mayStillBeHeld, questionOnScreen, questionTookKey, typedElsewhereAt } from "../terminal-input-guard.js";
 
 /**
  * Writes the frame at once when `says` changes, instead of at its turn on a slow screen. `says` names what the next
@@ -107,7 +107,7 @@ export function usePromptClock(
     unchangedMs: () => Math.min(handle.current!.shownMs(), msSince(at.changedAt, latest.current.now())),
     keyHeld: () => {
       const run = at.runs?.current();
-      return run !== undefined && (run.repeat || run === at.early);
+      return mayStillBeHeld() || (run !== undefined && (run.repeat || run === at.early));
     },
     restart: () => {
       at.drawnAt = latest.current.now();

@@ -385,7 +385,7 @@ describe("an answer that the check refused, in the line chat", () => {
       const out = capture();
       renderRefusedAnswer({ stdout: out.stdout, color: false }, { answer: "Made index.html.\u001b[2J\nOpen it in a browser.\n", flaw: "no sound yet" }, turnRich);
       const text = out.text();
-      expect(text).toMatch(/Made index\.html\.[\s\S]*Open it in a browser\.\n\n {2}↻ A second look found: no sound yet\. Omega works on it; its last answer follows\.\n$/u);
+      expect(text).toMatch(/Made index\.html\.[\s\S]*Open it in a browser\.\n\n {2}↻ A second look found: no sound yet\. Omega works on it\.\n$/u);
       expect(text).not.toContain("\u001b[2J");
     }
   });

@@ -32,8 +32,9 @@ The keyless check runs the server against stand-ins for Slack's and Meta's APIs.
 <!-- steps -->
 ### Write the brain
 
-<!-- include: examples/docs/how-to/deploy/hd/put-an-agent-in-slack-or-whatsapp.ts#L4-L37 -->
+<!-- include: examples/docs/how-to/deploy/hd/put-an-agent-in-slack-or-whatsapp.ts#L4-L38 -->
 ```ts
+import { EventEmitter } from "node:events";
 import { createServer, type Server } from "node:http";
 import { agent, runAgent } from "@omega/core";
 import {
@@ -75,7 +76,7 @@ export const brain: GatewayBrain = {
 
 ### Register both platforms
 
-<!-- include: examples/docs/how-to/deploy/hd/put-an-agent-in-slack-or-whatsapp.ts#L39-L69 -->
+<!-- include: examples/docs/how-to/deploy/hd/put-an-agent-in-slack-or-whatsapp.ts#L40-L70 -->
 ```ts
 // Step 2: register both platforms, each with its own secret, check, decoder and sender.
 export function createChannels(
@@ -119,8 +120,11 @@ Each registration also answers its platform's setup handshake: Slack's through `
 
 ### Serve both from one route
 
-<!-- include: examples/docs/how-to/deploy/hd/put-an-agent-in-slack-or-whatsapp.ts#L71-L101 -->
+<!-- include: examples/docs/how-to/deploy/hd/put-an-agent-in-slack-or-whatsapp.ts#L72-L105 -->
 ```ts
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
+
 // Step 3: serve both from one route: GET is a setup handshake, POST a delivery.
 export function createChannelServer(registry: GatewayWebhookRegistry): Server {
   return createServer(async (req, res) => {

@@ -13,6 +13,7 @@
  *
  *     node examples/cookbook/62-signed-webhook-agent/index.mjs
  */
+import { EventEmitter } from "node:events";
 import { createServer } from "node:http";
 import { agent, createOmega } from "@future-agi/omega-core";
 import {
@@ -81,6 +82,9 @@ export function createGateway({ brain, secret = DEMO_SECRET, allowed = ALLOWED_U
   registry.register({ platform: ECHO_PLATFORM, secret, decode: decodeEchoBody });
   return registry;
 }
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 // 3. The HTTP server. It hands the registry the RAW body, byte for byte, because the signature is
 //    over those bytes, and a header reader. The registry answers every refusal with a status and a

@@ -95,6 +95,15 @@ function testFailureSummary(text: string): string {
   return failures.length ? failures.join("\n") : tail(text);
 }
 
+/**
+ * A finding with what a run printed below its message, on lines of their own as it printed them. `finding` writes out every
+ * sign of a name that a terminal obeys, line breaks too, so the output goes in after it, each line made safe by itself.
+ */
+function withOutput(found: HubFinding, output: string): HubFinding {
+  const lines = output.split(/\r?\n/).map((line) => sanitizedTerminalText(line));
+  return { ...found, message: `${found.message}:\n${lines.join("\n")}` };
+}
+
 /** The output of a keyless run, scrubbed and redacted the way a recording is. */
 async function keylessOutput(manifest: HubManifest, entryDir: string, filesRoot: string, checkout: HubCheckout, env: NodeJS.ProcessEnv, timeoutMs: number) {
   const filesEnv: Record<string, string> = filesRoot !== entryDir ? { OMEGA_HUB_FILES: filesRoot } : {};
@@ -115,7 +124,7 @@ async function checkEntryRuns(id: string, manifest: HubManifest, entryDir: strin
   if (options.record) {
     const fresh = await keylessOutput(manifest, entryDir, filesRoot, checkout, env, limitMs);
     if (fresh.run.code !== 0 || fresh.run.timedOut) {
-      report.findings.push(finding("R15", `${where}/${manifest.demo.cast}`, `the keyless run ${fresh.run.timedOut ? "timed out" : `exited with code ${fresh.run.code}`}; nothing was recorded:\n${tail(fresh.output)}`, `make \`${manifest.run.keyless.join(" ")}\` exit 0 with no key`));
+      report.findings.push(withOutput(finding("R15", `${where}/${manifest.demo.cast}`, `the keyless run ${fresh.run.timedOut ? "timed out" : `exited with code ${fresh.run.code}`}; nothing was recorded`, `make \`${manifest.run.keyless.join(" ")}\` exit 0 with no key`), tail(fresh.output)));
     } else {
       const text = writeCast({ id, chunks: fresh.chunks });
       const problems = checkCast(text, `${where}/${manifest.demo.cast}`);
@@ -131,7 +140,7 @@ async function checkEntryRuns(id: string, manifest: HubManifest, entryDir: strin
     const filesEnv: Record<string, string> = filesRoot !== entryDir ? { OMEGA_HUB_FILES: filesRoot } : {};
     const run = await spawnCapture(testArgv(manifest.test, checkout), { cwd: entryDir, env: keylessEnv(env, filesEnv, checkout, keyNamesOf(manifest)), timeoutMs: limitMs });
     if (run.code !== 0 || run.timedOut) {
-      report.findings.push(finding("R14", `${where}/${manifest.test}`, `the keyless test ${run.timedOut ? `took longer than ${limitMs / 1000} s` : "failed"}:\n${testFailureSummary(run.output)}`, `run it: omega hub check ${id} (it adds the runner preload that plain node --test lacks)`));
+      report.findings.push(withOutput(finding("R14", `${where}/${manifest.test}`, `the keyless test ${run.timedOut ? `took longer than ${limitMs / 1000} s` : "failed"}`, `run it: omega hub check ${id} (it adds the runner preload that plain node --test lacks)`), testFailureSummary(run.output)));
     } else {
       const skipped = skippedTests(run.output);
       if (skipped.length) report.skipped = skipped;
@@ -146,7 +155,7 @@ async function checkEntryRuns(id: string, manifest: HubManifest, entryDir: strin
     }
     const fresh = await keylessOutput(manifest, entryDir, filesRoot, checkout, env, limitMs);
     if (fresh.run.code !== 0 || fresh.run.timedOut) {
-      report.findings.push(finding("R15", `${where}/${manifest.demo.cast}`, `the keyless run ${fresh.run.timedOut ? "timed out" : `exited with code ${fresh.run.code}`}:\n${tail(fresh.output)}`, `make \`${manifest.run.keyless.join(" ")}\` exit 0 with no key`));
+      report.findings.push(withOutput(finding("R15", `${where}/${manifest.demo.cast}`, `the keyless run ${fresh.run.timedOut ? "timed out" : `exited with code ${fresh.run.code}`}`, `make \`${manifest.run.keyless.join(" ")}\` exit 0 with no key`), tail(fresh.output)));
       return;
     }
     const diff = compareOutputs(redactText(recorded, manifest.demo.redact ?? []), fresh.output);

@@ -1,5 +1,6 @@
 // Signed webhooks: the gateway's webhook registry behind a node:http server. Only requests signed
 // with the shared secret, over a fresh timestamp and the exact bytes of the body, reach the agent.
+import { EventEmitter } from "node:events";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -13,6 +14,9 @@ import {
 import { createSupportBrain } from "./support-desk.ts";
 
 const MAX_BODY_BYTES = 64 * 1024;
+
+// A request that fails, say because its caller hangs up, gets 500 and the server goes on. Node logs no reason: catch and log what you need.
+EventEmitter.captureRejections = true;
 
 export function createWebhookServer(registry: GatewayWebhookRegistry): Server {
   return createServer(async (req, res) => {

@@ -25,7 +25,7 @@ from unittest.mock import patch
 
 import _pg_reads as P
 
-STATE_EDIT_SHA256 = "cc5847c2f6e7ef71c1a04942f12fbf9184269342836e41d27c405eddc13158dd"
+STATE_EDIT_SHA256 = "09c2530ab5c980aa040a0b9745f42f2c38981bb6073a3105e78c693063ba71bd"
 E = S = None
 EDIT = {"note": "edited"}  # Changed channels only: never a copied node output/state.
 

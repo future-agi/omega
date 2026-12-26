@@ -15,6 +15,7 @@
  * refused anonymous read is asked again with your Hub token, and only ever to the registry this
  * command was pointed at (registry/client.ts, registry/config.ts resolveToken).
  */
+import { goOnAfterStop } from "../after-stop.js";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
@@ -63,7 +64,7 @@ async function readAll(): Promise<string> {
 async function promptHidden(question: string): Promise<string> {
   process.stdout.write(question);
   const muted = new Writable({ write: (_chunk, _encoding, done) => done() });
-  const rl = createInterface({ input: process.stdin, output: muted, terminal: true });
+  const rl = goOnAfterStop(createInterface({ input: process.stdin, output: muted, terminal: true }));
   try {
     return await rl.question("");
   } finally {

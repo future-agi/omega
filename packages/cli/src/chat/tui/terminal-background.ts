@@ -20,7 +20,7 @@
  * One concern: background detection + its per-profile persistence contract. The `auto` theme
  * resolution itself lives in theme.ts (`setAutoThemeBackground`); the raw-tty wiring lives in
  * entry.tsx, which runs the query BEFORE Ink attaches to stdin, so an answer that arrives in time is
- * read here and never reaches Ink as keystrokes.
+ * read here and never reaches Ink as keystrokes. The ordinary start asks too, but waits for nothing: background-question.ts.
  */
 
 export type TerminalBackground = "light" | "dark";
@@ -224,10 +224,7 @@ export function queryTerminalBackground(
       if (settled) return;
       buffer += chunk;
       const sentinel = findDa1Response(buffer);
-      const reply = parseOsc11Response(sentinel >= 0 ? buffer.slice(0, sentinel) : buffer);
-      if (reply !== undefined) {
-        measured = { background: reply.luma > LIGHT_LUMA_THRESHOLD ? "light" : "dark", ...reply };
-      }
+      measured = measuredBackground(sentinel >= 0 ? buffer.slice(0, sentinel) : buffer) ?? measured;
       if (sentinel >= 0) {
         finish(measured); // DA1 answered: whatever OSC 11 had to say has been said
       } else if (buffer.length > 4096) {
@@ -359,6 +356,12 @@ export interface MeasuredBackground {
   readonly background: TerminalBackground;
   readonly luma: number;
   readonly colour: string;
+}
+
+/** The background a complete OSC-11 reply in `buffer` says, or `undefined` while there is none. */
+export function measuredBackground(buffer: string): MeasuredBackground | undefined {
+  const reply = parseOsc11Response(buffer);
+  return reply === undefined ? undefined : { background: reply.luma > LIGHT_LUMA_THRESHOLD ? "light" : "dark", ...reply };
 }
 
 /** The cascade without the question, for the first screen, which does not wait for an answer: the override, `COLORFGBG`, the last measurement. */

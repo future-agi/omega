@@ -310,7 +310,7 @@ export async function studioDevCommand(args: readonly string[]): Promise<void> {
     // A person at a terminal gets the four lines, the browser and the o and q keys; a script gets the full listing.
     if (process.stdout.isTTY === true) { await runStudioDevInTerminal(handle, parsed, print); return; }
     printStudioDevStart(handle.server, parsed.storePath, print, parsed.tokenFile, handle.worker, {
-      key: handle.key.origin,
+      key: handle.key.origin, keyNote: handle.key.note, keyShared: handle.key.shared,
       ...(parsed.platformOrigin === undefined ? {} : { platformOrigin: parsed.platformOrigin })
     });
     await handle.wait;
@@ -365,7 +365,7 @@ async function observedDevCommand(args: readonly string[]): Promise<void> {
     await withDevTunnel(parsed, print, async (started) => {
       handle = started;
       printStudioDevStart(started.server, parsed.storePath, print, parsed.tokenFile, started.worker, {
-        key: started.key.origin,
+        key: started.key.origin, keyNote: started.key.note, keyShared: started.key.shared,
         ...(parsed.platformOrigin === undefined ? {} : { platformOrigin: parsed.platformOrigin })
       });
       await started.wait;

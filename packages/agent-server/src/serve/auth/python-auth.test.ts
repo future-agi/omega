@@ -402,8 +402,9 @@ def start(send):
       const init = { method, headers: { authorization: `Bearer ${TOKEN}`, ...extra } };
       const [fromPython, fromJs] = await Promise.all([fetch(python + pathname, init), fetch(native + pathname, init)]);
       expect([fromPython.status, fromJs.status]).toEqual([status, status]);
-      const body = await fromPython.text();
-      expect(body).toBe(await fromJs.text());
+      // Each 500 names its own line of the log.
+      const [body, jsBody] = (await Promise.all([fromPython.text(), fromJs.text()])).map((text) => text.replace(/under [0-9a-f]{8}\b/, "under REF"));
+      expect(body).toBe(jsBody);
       expect(body).not.toContain(SECRET);
     }
   }, 30_000);
