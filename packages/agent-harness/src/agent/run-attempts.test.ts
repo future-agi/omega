@@ -42,6 +42,8 @@ interface Script {
   /** After the steps: answer "done", or keep calling `echo` until stopped. */
   readonly then?: "done" | "loop";
   readonly delayMs?: number;
+  /** Each reply waits until this holds. */
+  readonly until?: () => boolean;
   readonly costUsd?: number;
   /** What each reply's usage reports beside its tokens. */
   readonly usage?: ModelResponse["usage"];
@@ -63,6 +65,7 @@ function scripted(script: Script, log: { starts: number[] }): ModelProvider {
       // A looping script ends by itself after 60 calls, so a run nothing stops still finishes.
       const step = script.steps[call] ?? (script.then === "loop" && call < 60 ? shell(`loop-${call}`, "echo again") : { content: "done" });
       call += 1;
+      while (script.until?.() === false) await new Promise((done) => setTimeout(done, 2));
       if (script.delayMs !== undefined) await new Promise((done) => setTimeout(done, script.delayMs));
       const tokens = Math.round((script.costUsd ?? 0.001) * 1_000_000);
       return { ...step, usage: { inputTokens: tokens, outputTokens: 0, totalTokens: tokens, ...script.usage } };
@@ -214,9 +217,12 @@ describe("runAttempts", () => {
   it("stops every attempt once the dollar budget is crossed: no call starts after it, the best so far is kept", async () => {
     const workdir = workdirWith();
     const logs: { starts: number[] }[] = [];
-    const looping = (first: ModelResponse, delayMs: number): Script => ({ steps: [first], then: "loop", costUsd: 0.3, delayMs });
+    // The first attempt asks again once its file is written. The others answer from then on, so they never cross the budget before it.
+    const written = (): boolean => (logs[0]?.starts.length ?? 0) > 1;
+    const looping = (first: ModelResponse, delayMs: number, until?: () => boolean): Script =>
+      ({ steps: [first], then: "loop", costUsd: 0.3, delayMs, ...(until === undefined ? {} : { until }) });
     const { result, attempts } = await runAttempts(
-      factoryOf([looping(shell("a", "printf partial > partial.txt"), 1), looping(shell("b", "echo b"), 10), looping(shell("c", "echo c"), 10)], [], logs),
+      factoryOf([looping(shell("a", "printf partial > partial.txt"), 1), looping(shell("b", "echo b"), 10, written), looping(shell("c", "echo c"), 10, written)], [], logs),
       { taskId: "t", goal: "g", workdir }, { attempts: 3, budgetUsd: 1, budgetMs: 60_000, priceTable: PRICES, graderPaths: [] });
     // Replies cost 0.3 each: the fourth settled reply crosses 1.0, so at most four replies settled and the calls still in flight are cut.
     const calls = logs.reduce((sum, log) => sum + log.starts.length, 0);
