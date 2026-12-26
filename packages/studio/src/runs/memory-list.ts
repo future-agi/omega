@@ -5,6 +5,9 @@ import type { StudioWorkflowFixture } from "../server.js";
 // A leaf module: the worker imports it without loading Studio's chat code.
 export const MEMORY_UNAVAILABLE: StudioRunMemory = { available: false, reason: "This entry does not expose its memory store here." };
 
+/** The run was made by code that is not loaded any more. Its memory is there, but it is read through the code of its own run only. */
+export const MEMORY_OF_EARLIER_CODE: StudioRunMemory = { available: false, reason: "Your code was loaded again since this answer. Ask once more in this chat to see its memory here." };
+
 /** Optional search parameters forwarded into `listRuntimeMemory`. */
 export interface StudioRunMemorySearch {
   readonly q?: string;

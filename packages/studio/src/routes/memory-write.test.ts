@@ -105,6 +105,27 @@ describe("POST run memory through the in-process Studio server", () => {
     }
   });
 
+  it("keeps what is added for the user, the workspace or the agent for later conversations, and only the conversation's own in it", async () => {
+    const { client, memory } = await start(true);
+    const first = await run(client), later = await run(client);
+    const added = new Map<string, string>();
+    for (const scope of ["session", "user", "workspace", "agent"] as const) {
+      const { record } = await client.createRunMemory(first.id, { content: `Known at scope ${scope}`, scope });
+      added.set(scope, record.id);
+      expect((await memory.list()).find((item) => item.id === record.id)?.sessionId, scope).toBe(scope === "session" ? first.threadId : undefined);
+    }
+    const listed = async (id: string) => {
+      const answer = await client.getRunMemory(id);
+      return [...added].filter(([, recordId]) => answer.available && answer.records.some((item) => item.id === recordId)).map(([scope]) => scope);
+    };
+    expect(await listed(first.id)).toEqual(["session", "user", "workspace", "agent"]);
+    expect(await listed(later.id)).toEqual(["user", "workspace", "agent"]);
+    // Whoever added one can still change and delete it, also from the later conversation.
+    const changed = await client.updateRunMemory(later.id, added.get("agent")!, { content: "Known to the agent" });
+    expect(changed.record.content).toBe("Known to the agent");
+    await expect(client.deleteRunMemory(later.id, added.get("user")!)).resolves.toBeDefined();
+  });
+
   it("replays creation once with one receipt and refuses a conflicting key", async () => {
     const { client, call, memory } = await start();
     const selected = await run(client), url = `/studio/v1/runs/${selected.id}/memory`;
