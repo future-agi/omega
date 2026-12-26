@@ -2942,7 +2942,7 @@ Fields: `endpoint`, `apiKey`, `secretKey`, `fetch`, `serviceName`, `projectName 
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/futureagi-tracing.ts`; reached from `FutureAgiTraceSink(options)`.
 
-Fields: `apiKey`, `secretKey`, `url`, `retry`, `requestTimeoutMs`, `flushIntervalMs`, `maxQueue`, `flushOnExit`, `fetch`, `sleep`, `projectName (from FutureAgiSpanOptions)`, `captureContent (from FutureAgiSpanOptions)`, `secretValues (from FutureAgiSpanOptions)`, `maxValueChars (from FutureAgiSpanOptions)`, `maxBodyBytes (from FutureAgiSpanOptions)`, `serviceVersion (from FutureAgiSpanOptions)`, `deployment (from FutureAgiSpanOptions)`.
+Fields: `apiKey`, `secretKey`, `url`, `retry`, `requestTimeoutMs`, `flushIntervalMs`, `maxQueue`, `flushOnExit`, `fetch`, `sleep`, `excludeKinds (from FutureAgiTraceSinkOptions)`, `projectName (from FutureAgiSpanOptions)`, `captureContent (from FutureAgiSpanOptions)`, `secretValues (from FutureAgiSpanOptions)`, `maxValueChars (from FutureAgiSpanOptions)`, `maxBodyBytes (from FutureAgiSpanOptions)`, `serviceVersion (from FutureAgiSpanOptions)`, `deployment (from FutureAgiSpanOptions)`.
 
 ## GatewayHandleOptions
 
