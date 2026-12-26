@@ -1,7 +1,7 @@
 {
   "version": 1,
   "registry": "https://registry.npmjs.org/",
-  "latestRelease": "1.14.0",
+  "latestRelease": "1.14.1",
   "excludedNonReleaseVersions": [
     "0.0.0",
     "0.0.0-stage"
@@ -10,609 +10,609 @@
     {
       "package": "@future-agi/omega",
       "workspacePackage": "@omega/cli",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T09:00:26.779Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-xEwTO4t57XiEwi3O9pfWKoz07euc5U2mVhULiwFsx9AGZqBfsTIIccrKitrMJfFY+RmdFREIKUU9uWhJeev9jQ==",
-      "shasum": "2ce569bb3d47e61f65e03cdfe6ffaa695fb66295",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega/-/omega-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:58:54.653Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-BO5ky5/3EmfqbTPtlg5k7RUKo4Pa9fOW9EeSxXJ6MiCouAiEzZfYY2KVp29mVRUFb0O6sgU4vvCU99m7WBx5Aw==",
+      "shasum": "9727f049f345296f7063cdebd6e6daec485c7a8b",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega/-/omega-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-memory",
       "workspacePackage": "@omega/memory",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:09:05.362Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-iTUP+BNnfGGFKulQ6gCqt+vL41x9qIlxt+abL3HrFHdHsO3Q8e/nBAR6Xnaj2hsVumJx2THCxO68QY8695s4RQ==",
-      "shasum": "3d78645ade8c00b39fc07baff5c5ed8cae357863",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-memory/-/omega-memory-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:37:33.592Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-Z649fjfRVo7yeqZ/8hhS0JYRkBmEmJW8WN6TxNAbqiBHAEOsOzrN3OZJy6UT8+p2ufBjbA/I1elLK6Q7Cm+6/w==",
+      "shasum": "1427d61969c12b652397775352cae1bf5e5c8626",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-memory/-/omega-memory-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-memory@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-memory@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-core",
       "workspacePackage": "@omega/core",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:12:14.654Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-seWJI/+vdA2Re2DmSZaaHSHqiu1FXIqwbiWF9KtWwc6O7GdkrZcIaX3WfMKaf9Z+vrHlaZM3rP5vt6OLot1noQ==",
-      "shasum": "06dd79d1a26d1fec1b1e5e32aa04bc82a71fbd4b",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-core/-/omega-core-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:42:43.267Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-cER8Eh6h62cshq7HfcYsCHpQfq+pW3v8LLR432B4yJYIsf1c7Ges/Y5glgmYB7BEnuOsp2vOUWgDEtCoal7gLw==",
+      "shasum": "6bcfbe78265b04a273238b1e63f2f583f1008783",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-core/-/omega-core-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-core@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-core@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-sdk",
       "workspacePackage": "@omega/sdk",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:15:09.907Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-IaqKc8UXOe7RZWaFEWhxFsAxwWVp6QyuuMp+NU9DFx0ygp0hB9MOaqXPamM3DkKjUYAj/YHlgI01LMI6a7a1Xw==",
-      "shasum": "fd803f72c7648b61473a1f58ca4bf2cc80c53a85",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-sdk/-/omega-sdk-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:46:00.464Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-xYwmhMTEdbgnNvupvuLCWNpCMfDXeEzCQDTmMHzdrVpmflVRQqaYa9d+rMB1EAg1Jyh2+YSeh9gjOmIk8MfYuA==",
+      "shasum": "c17175b1a643c821358139f5b027016031083065",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-sdk/-/omega-sdk-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-sdk@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-sdk@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-studio-protocol",
       "workspacePackage": "@omega/studio-protocol",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:15:20.247Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-4WCh5psybQu0UjMNJ9rvaR/IqXBAdmIUtTz1j5/yrfhV9aPk7c+Ui2Sxjfn50CK0D7VR+joG0VZKFz/ulfpbcg==",
-      "shasum": "0a24b1060e6f1acb282dc64e538797e60c5e47ab",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-protocol/-/omega-studio-protocol-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:47:22.274Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-OdcHX3HNtIzKUMJWqWp7ULharUjwhRnuo2Tya56shd/HCEzZU8y9E57IN7oZLPJEK8jXOBG1b9E2CCweU7opGA==",
+      "shasum": "fd0d4c249a7838a13e0f0c0813b7f5ec745211c6",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-protocol/-/omega-studio-protocol-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-protocol@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-protocol@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-studio-ui",
       "workspacePackage": "@omega/studio-ui",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:08:34.267Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-M/WMWUBl1AL2Eqt4rsfBtmv/p6hm2EsIZHepzAe5P/lUa+JqOvOe1GZxN7fiYAJRMYTlfu/cVba7CvITqAgJtg==",
-      "shasum": "eff4c5ce1cceea9517143e57ae1c5b6f6e72d6f2",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-ui/-/omega-studio-ui-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:37:01.136Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-mPqmLS3ZB1OwUnMPypMbIxxDKWyJk7XnzTY/1tEPxQ6CdrP18CeN5XOHrX+5Jcw8A63S8fgZziSMyHeZTtSF3A==",
+      "shasum": "780252be5dfb79c6deb66fb61871343db0e443fa",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-ui/-/omega-studio-ui-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-ui@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-ui@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-agent-harness",
       "workspacePackage": "@omega/agent-harness",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:15:16.576Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-ORXv9P2FuhuvqVhkTs3pntd7FPfzqhY39SnwesSv5845CnLKgb9glNyup1qda3nQWp3Dr8XPfEGzaxXLjnhu2g==",
-      "shasum": "2c039708e87a545cfaa736340827d5bb3ae2ca92",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-agent-harness/-/omega-agent-harness-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:45:48.033Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-/GLSVIkUbJgLwvPZqZBos1q/U2q7wYx1uz8Ctx/5H8tcdFkUMJ1aTXWo+1lQ+vccb1BCsDD77s0FCSqq/v5lpg==",
+      "shasum": "c7a52fda5288edbf1a7ac04d1df87a0c15847426",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-agent-harness/-/omega-agent-harness-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-agent-harness@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-agent-harness@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-bench",
       "workspacePackage": "@omega/bench",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:16:38.485Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-MB9QTBhKt96sXdRW3GixIX2sY/Oagq81TQ+/YDeGbfqtdnAE7wagTY4AgMRHACy/rrMZfEOiBpBOQMqcbVRRFw==",
-      "shasum": "3527c664b4f4b40287b030657b4b5a4ca625bed0",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-bench/-/omega-bench-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:48:09.446Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-X4DzykC8ttI0Hra/zuouvK8LOhHGWoshMAhfeMRCqZrXcwlNAFg/RXgD2KHAfA+DbuME3orqdEqMSFRcMa/ETg==",
+      "shasum": "2e309783716c0055cdb566ff7c944fb317b6a96f",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-bench/-/omega-bench-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-bench@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-bench@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-browser-tools-provider",
       "workspacePackage": "@omega/browser-tools-provider",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:13:51.131Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-6+I6PccfcbZ9eCEkd5FEfSuUJa9XFu7mqOoHK6Z3Z7QeHDoYFleLf0F+pidBVIz2IIMkD4EQvoHqPbE+tNJRLA==",
-      "shasum": "da7c8ebbf4cc6f7d8c01e12e733f38f835ebbde2",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-browser-tools-provider/-/omega-browser-tools-provider-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:44:21.443Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-hkNvj0W3ZZZsN9+ffxcLH2sq/IoLCnPxy+Or6xiNpeeRjAwetp/eYHiMRMSrHKhYJHDVzHDHRp/1zDEWvX6Tlg==",
+      "shasum": "efaa4a7eedb79d629db78d6940cb91db030a709d",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-browser-tools-provider/-/omega-browser-tools-provider-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-browser-tools-provider@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-browser-tools-provider@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-code-worker-adapter",
       "workspacePackage": "@omega/code-worker-adapter",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:14:19.759Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-88GLfau5kSOXX6X5AD+OKa/mELzleC9Mn5c19VgVmGk7CkYSwntP7C7rVmS2gs4ZLuweidXHJQ4RCzylfWdKRA==",
-      "shasum": "d68db9ebcb0dc5f5112983b5a53953a93d8cef8d",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-code-worker-adapter/-/omega-code-worker-adapter-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:44:50.380Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-Xkwz1stmH44yYAJ0wgywR975sqsnsIF/LZD50ROSMFqs9sEjV4pd81MvjB0B4ioaUzVa5Udu9Bn66cgD+f2Ypg==",
+      "shasum": "715433622d4ffb76fec86fbb52bbca380aa6e3a2",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-code-worker-adapter/-/omega-code-worker-adapter-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-code-worker-adapter@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-code-worker-adapter@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-gateway",
       "workspacePackage": "@omega/gateway",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:06:33.085Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-V9XJGBwN2Y2CkUD1Rk//2j3J4VQPURX6yHLgBSSSkJoFnTscmMx0uhWXswAutsOouloVuK8Ae3hnFeisqRkY6A==",
-      "shasum": "971a07818a47c54c39369af34a6a4e881e9477a5",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-gateway/-/omega-gateway-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:35:00.237Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-Leb1x66rU5MPCy9Z+Hnvs41JmDA4nmvFTCDjpcZ9xMP5gTAUDNL5ZdFDG5OB/cjuVTf4tdtc6sP55XVhSYnp4A==",
+      "shasum": "e0ef0069e41f860197eb2951588ce8207fb7f241",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-gateway/-/omega-gateway-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-gateway@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-gateway@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-model-provider-adapter",
       "workspacePackage": "@omega/model-provider-adapter",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:14:30.817Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-vjUFeKclo1w8FCTMP4+VnpwB/gt2pt4hrQVPHy+8RZDAX8YItKSFUKLZxA3WkJ25Km/aWxx4YRTMnVbY7Sjijg==",
-      "shasum": "d85d43642c7677772d0518612d3212fd6cba9081",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-model-provider-adapter/-/omega-model-provider-adapter-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:46:22.792Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-MYa9ZjuBiDreXP28I7ixc0jx+GGBWM68nR1D0ytrXR4ki7VjAkHvlhfJ94xpUixXDTT8spJI3HSmy0Y1DQxfYA==",
+      "shasum": "9455dee362ee6c002a271ca1fbf9ef8498ce84bd",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-model-provider-adapter/-/omega-model-provider-adapter-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-model-provider-adapter@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-model-provider-adapter@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-model-chat-provider",
       "workspacePackage": "@omega/model-chat-provider",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:14:55.479Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-ugcSsx/AVqE8kyegMwX4yGxSK0OTRpuKiPakwSAwSYJxtiExiq0B1wMMtEwAQzEG+XleDFX/kTjgTzLBUpa9Tw==",
-      "shasum": "24d42a283a67f8bf1a7112a53f6d2a95fe61cef8",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-model-chat-provider/-/omega-model-chat-provider-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:45:05.368Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-E3TDSYL0zXjBxhLxwTK92CGjXXEdD8nHac2w2Gn1fmoJV3989OBAsVy8poadgEkipxt18ot+mUnAJgryQhuvaQ==",
+      "shasum": "e01af655dee2ab0b220772e72272dc271211c0c7",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-model-chat-provider/-/omega-model-chat-provider-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-model-chat-provider@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-model-chat-provider@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-model-response-provider",
       "workspacePackage": "@omega/model-response-provider",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:15:29.407Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-WCM/ksak9gh/IzWv4ReKW/WY/iwYP4nAtvpzItkUQTOpfbmQCEuBZcXxg/44QJ0S5br/v4A2+JziQZPo4yeTTg==",
-      "shasum": "75cc5105009f2172a98c54317eaf771b9bae2fab",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-model-response-provider/-/omega-model-response-provider-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:45:29.521Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-FhR/IbpVzkVpL3T8B7GK5O0Rsj+7jX3UIZyzloZFGRKet0RG1C7R/acAbW5z+0GBXVnHdHNoA+f3Otoc2sIZrg==",
+      "shasum": "8f5316ff631d308bd2fd4dd0c61884ba80ad97ef",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-model-response-provider/-/omega-model-response-provider-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-model-response-provider@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-model-response-provider@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-realtime-adapter",
       "workspacePackage": "@omega/realtime-adapter",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:14:42.308Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-pAnT4NIBFGcoR1teEhTwRZPgcgA2L8sJhmFbq3vwfh74ZmyShC9XTh0wc2hqqE2vte0W+adAAeGwuxflDBovaw==",
-      "shasum": "6c167cd89cf057b23b0ec38f479d185b38c11c71",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-adapter/-/omega-realtime-adapter-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:48:05.438Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-lrVH/vHN3bsaCX4CTWcwCFGJoxGj18jaxUOA2UOn+1zzoYgUENLjkkeCEcTHYNM+82FRTFF8SNiJNqmPgdgLGQ==",
+      "shasum": "22245a4d572b84a2b1c151ad996120835d2c63b0",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-adapter/-/omega-realtime-adapter-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-adapter@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-adapter@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-realtime-room-provider",
       "workspacePackage": "@omega/realtime-room-provider",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:15:37.786Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-mj3feujNtdMwFuZdo31a0mrUELBWLFd4rDecJHIrZb1Rh1irpUjk5NuKMhynBbcBDAcKXQy1ovVfWkwbR7vmZQ==",
-      "shasum": "694c285d4a81d07147370641b67c57ca7cc8fc89",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-room-provider/-/omega-realtime-room-provider-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:45:37.436Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-OUvB/WATVYhEYwDz6Z4um2U/wrOh2RxeZaGegnNdykRgItqKHoQGCRtZ72uPiTP24+pXvW5jTEZmz7RpObORAg==",
+      "shasum": "88cc4e447adf480e860c93b273fc95d8f25aa44b",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-room-provider/-/omega-realtime-room-provider-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-room-provider@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-room-provider@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-realtime-web-provider",
       "workspacePackage": "@omega/realtime-web-provider",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:14:53.135Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-s2BzmllwXVbP1Uir3EA9Qm6zCXHlPkwJbBhVLqdIJ2Tlr5Qa7mQ5JmCdjRGNQmCwbiuEluyUaLCHPNQHYf08vA==",
-      "shasum": "2bae9534ed75fc701db4618e262c6f1f5cd135b1",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-web-provider/-/omega-realtime-web-provider-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:46:15.020Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-5SAqOBeAsiU+48UrUk+r+ryP+iN+3eJ5zhKXSVipGFpyk2thmVFl/pucDDQiGDe5ZLj6hQkeM91cUdEp8BqA0Q==",
+      "shasum": "1bd9c25b8e065e3529f3b29540fcf4341887d2c8",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-web-provider/-/omega-realtime-web-provider-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-web-provider@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-web-provider@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-realtime-telephony-provider",
       "workspacePackage": "@omega/realtime-telephony-provider",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:14:50.257Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-D68pUDHjmgyE8flM3NkIXnHXRDQUhNNyfZBg+/D1BRnetvstwN1W+2s4jaZCwAcFG6Hm4cmM0fZKsBrlHOJ4GA==",
-      "shasum": "f5f1fde324155369e7a14144fd8bffdb42019bd3",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-telephony-provider/-/omega-realtime-telephony-provider-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:45:20.250Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-v06e3YmiPa75c48iz7n8fD7S0qrvGtTRSynhTYYS5tge1uOiHA2OolCyZ0O0EDpAlfj2ICRNrg+Dpap6YLCi+w==",
+      "shasum": "fa88e0181f0909325977a9e5e96634051393e00e",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-telephony-provider/-/omega-realtime-telephony-provider-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-telephony-provider@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-telephony-provider@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-robotics-adapter",
       "workspacePackage": "@omega/robotics-adapter",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:15:17.487Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-EgnbfsPo6QC7clsWK0eu5sciQLBH3B9xwYioKwouMZI2e2YBGF7iJaHTB/kYxuAUHbNai1c5iwgpMK0X5PXA0Q==",
-      "shasum": "d1147e819285944c604fef306648d006e88d2f46",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-robotics-adapter/-/omega-robotics-adapter-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:45:28.039Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-Uchm7A9cN7FQbalzNRTP4zmYv8ydj8gSBb3cl7Gn1ZjRUgpjw4j5IL6kTFHcHaAE06tIxoxSxaCEf+Rmjt01fA==",
+      "shasum": "d300fcf6b71dd22730576d8b38b0187d0d94b2d0",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-robotics-adapter/-/omega-robotics-adapter-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-robotics-adapter@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-robotics-adapter@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-robotics-ros2-provider",
       "workspacePackage": "@omega/robotics-ros2-provider",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:15:00.308Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-9RysOjrKBrmWzaPzyW/UbuGQA3ja9CCTkcBKdLFJ4OalEYwm1gkIVbtejLtnRMJmNMjWp4isZ/XmR67fKEdcLQ==",
-      "shasum": "bb5ed8ba25872da5ccae4c25d9d5f386a67b6027",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-robotics-ros2-provider/-/omega-robotics-ros2-provider-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:46:52.167Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-5SSmSwbLyZzJ+24nvauKi30F00c5xhVcYe3kbUX2ntKwPXcdYPDVg2UEEXLYrGxxR40UVhmZINvXmSTJ72t1pg==",
+      "shasum": "ffa9ef51642cf2dba8cdfb40f8b069f22580ec4d",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-robotics-ros2-provider/-/omega-robotics-ros2-provider-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-robotics-ros2-provider@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-robotics-ros2-provider@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-sandbox-hosted-provider",
       "workspacePackage": "@omega/sandbox-hosted-provider",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:15:05.034Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-UU3asJ1X4PHEYh7X1S7b0cj0zbzOOUgcmWeCUfV7Qhu109vL+qZ/P8nYNFWhYqG2msuqmC/pOvqJn+K6PsBcPw==",
-      "shasum": "2d05f4e5995cf70158bf5cebe5bee6304136d558",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-sandbox-hosted-provider/-/omega-sandbox-hosted-provider-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:45:36.379Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-OfOXDpMAYJn5XpvPdgW5V57QtQIoICmCdqonqaNQwPmcNeqxCXCYVJowtzifzK4VviBXgVnFiQPv94dibKub9w==",
+      "shasum": "a62ca72a2fda8a35e9ab67c30e5b417e5e229586",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-sandbox-hosted-provider/-/omega-sandbox-hosted-provider-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-sandbox-hosted-provider@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-sandbox-hosted-provider@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-workflow-runtime-adapter",
       "workspacePackage": "@omega/workflow-runtime-adapter",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:15:12.981Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-gDTRV8F+F2nKmE9OOMP+ZWYpxwPIPyhylrTznjrljoVCaJtvepJ/IphKx5UZc3XxzdsJnkEzwr1uXeeTeOQD5A==",
-      "shasum": "a8810e76496be44f4575ce541bd58882a7dc320b",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-workflow-runtime-adapter/-/omega-workflow-runtime-adapter-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:45:44.362Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-LL5ZzeM4f3i/Fkx76NGqHq/hoRxmYvXHBsnvACSRq0vvV7MOCSUFWuXUr/L/Y+zYzySGbhKc5S2Q5aPOCD/MEw==",
+      "shasum": "d98de354d0580305c0f5650b14f848b735fba705",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-workflow-runtime-adapter/-/omega-workflow-runtime-adapter-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-workflow-runtime-adapter@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-workflow-runtime-adapter@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-workflow-local-provider",
       "workspacePackage": "@omega/workflow-local-provider",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:15:36.488Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-XH3z1LE0q+6Ar2oEpv9njhWdMoSbQHiR10I983U0YzHFAa1I5QoaZFsw5nbXy8+D3DrTV3q7NxAgWxt9aK0wCA==",
-      "shasum": "6fac052cc5e66864ac1052605d198aa4c319d143",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-workflow-local-provider/-/omega-workflow-local-provider-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:46:08.474Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-VOQ4hghU64I8tTUaeT6XD5Lq4X8wjgeIp+a6GGPF1DRhqW0WgUohYp0LHbqjYXIC4DMhmkJxTo0HABqbTTfiYQ==",
+      "shasum": "3b022003b503a891c1002eacf4d7cf269e7cb30b",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-workflow-local-provider/-/omega-workflow-local-provider-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-workflow-local-provider@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-workflow-local-provider@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-workflow-graph-provider",
       "workspacePackage": "@omega/workflow-graph-provider",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:15:19.914Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-SPjVb6MeAOn4XRvQ2+efMF6HhoaLHDpVF9KsFAxjmMis0n/bRTs5LPlBd9uUOlQ1tj7gy8wFuYsxp8uzpb7rZA==",
-      "shasum": "55c3fed863b0146cc98af5b9621b9cd67dfeb85f",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-workflow-graph-provider/-/omega-workflow-graph-provider-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:46:43.515Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-2ns2fICzFUkqHYFSuSpi9q3xGN/tSK6YuU7LwGcMzDrrCsxVNaY07DJsYZNM6GahnHybHBH6hMgn3lFbgkCpMQ==",
+      "shasum": "08b18a883dec527b64e6281c39ce02cdcd205538",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-workflow-graph-provider/-/omega-workflow-graph-provider-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-workflow-graph-provider@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-workflow-graph-provider@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-studio-adapter-omega-agents",
       "workspacePackage": "@omega/studio-adapter-omega-agents",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:16:59.249Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-9rza6SbJbXbyJOjCiTwZKHzAUIJ0h238zMmsPKD6yJnuAHXsqQ5FpJmPeSaMXvMuzk9QDbA2rNHvSuj58DxjzA==",
-      "shasum": "2ed1de7447292fedb9c708c82f7f3d697b69d05f",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-adapter-omega-agents/-/omega-studio-adapter-omega-agents-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:44:38.278Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-1mu/lbM3FxQHZKpR31mmTQM+S0WTr9zWYpwT0Sit2xNGwrjrUnzeYrFYwjwr+KLIR8f2Avl15c3L/ufePjf9dA==",
+      "shasum": "5b1414e2d5f5df1e6500c4910dc4594b5dba6608",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-adapter-omega-agents/-/omega-studio-adapter-omega-agents-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-adapter-omega-agents@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-adapter-omega-agents@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-langchain-adapter",
       "workspacePackage": "@omega/langchain-adapter",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:15:17.784Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-ijfkNn6Hzp1fb3rJWpCuqO5koNsjAzJkj4dsdEQ9dBv9RnPce4C8ksMMPmPROAn1ZV/+Ys6IaDZej4CyfmITZw==",
-      "shasum": "bae42f3c2bd4e6f56bd9121ee40400fd328ba0d8",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-langchain-adapter/-/omega-langchain-adapter-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:44:58.563Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-YJF1rX6jMCgDv7LIiPCycm7vLgyYrcJXPOgNigcEc0QcWbmH9GpwwEb637dXeguHBiKjlKiKsT3xhVfMbMGAiQ==",
+      "shasum": "9bb726e0852e09425192a522d1539a22a17b20c5",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-langchain-adapter/-/omega-langchain-adapter-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-langchain-adapter@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-langchain-adapter@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-computer-use-provider",
       "workspacePackage": "@omega/computer-use-provider",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:14:45.218Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-tl712zKWz/CkMyCgbh3g9RFqASx64ps88Tmw11MqFFp5G1l1FNcKdJeJtEhXrmb0pQ02sNMRhiZKX/Q3UMX/1g==",
-      "shasum": "b1c65eefa2806b60ea9e928cb4102eca581d82ff",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-computer-use-provider/-/omega-computer-use-provider-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:45:45.605Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-gEN8QKpYKwryHVIWGb7A7/Q0rplThkTIXiG1n8IASzPZ6xmCAyBy2uhBZPIlGrGm/CYbeXL1KOK4Qr7tblZHdw==",
+      "shasum": "e137cef67fe1499d3204edc5f27760b97f18c1eb",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-computer-use-provider/-/omega-computer-use-provider-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-computer-use-provider@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-computer-use-provider@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-hub",
       "workspacePackage": "@omega/hub",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:06:36.432Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-BKUWTFqE3Mb8GEnyAqTLUhLEQuaknDZhzn4ZIur9HvIo1rc/OFr9rOMfbAiGe2+cRCIH3C9DTH9B7BIkie/8Nw==",
-      "shasum": "0e4911e296f97fa950e2428c1cfa12e42c1e8c4e",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-hub/-/omega-hub-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:36:26.621Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-n6IKX1srDvRz960gI0NUlbGVythSZkmZkPRFr2awOeiIerwb5YOu3kpOVtRCtdVlLYFOJtbHMFJ2JnjY8E2FtQ==",
+      "shasum": "bcc501f1804eca7e12fe1d7553d2c7597f6cf973",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-hub/-/omega-hub-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-hub@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-hub@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-bridge-runtime-node",
       "workspacePackage": "@omega/bridge-runtime-node",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:06:28.999Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-sQaMv0KzZRc+5H7MCT0DopOdEpTT79pMnrfexclzhh3OVLjvMzTE+ak0zeWVoWNGZl0DG/99hadRetgmk5EdCA==",
-      "shasum": "96f00dc1129ba9fbb82ecedbe8d93a675304a6b6",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-bridge-runtime-node/-/omega-bridge-runtime-node-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:34:56.325Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-i6qtNVOmOEBQy6VFXCi1QlNor2ia3MMMUSaE8CX/LpBdxP5Eby8PGHSyFdmkDRPomkn/Rk2p3F36iMlQbP5hZQ==",
+      "shasum": "a026207fd5fd6ee39f60eeae2301677a6f3f5c35",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-bridge-runtime-node/-/omega-bridge-runtime-node-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-bridge-runtime-node@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-bridge-runtime-node@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-studio-adapter-bridge",
       "workspacePackage": "@omega/studio-adapter-bridge",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:18:55.477Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-+LIHlY2p+M6xHmRZfrXIOqz3ZeKOkq7hQBLgLp8ZABY9W5SS0VvlEFMYxBurxLW+aNBFi1cIXLHFc+MfmNFMLg==",
-      "shasum": "50bf62a875e77c280a7556208b0709a8471368df",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-adapter-bridge/-/omega-studio-adapter-bridge-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:45:26.148Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-XyUFDTP1lnt1M4MoRC1UVE4OpBctPjmHfrjEF9omznWMy9RBjRdehfUBC37IFLPYZReuU7jLlp+jJdL+lOGjTQ==",
+      "shasum": "78a2137692c5ab3cf83d24a973d2ba81afcf039c",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-adapter-bridge/-/omega-studio-adapter-bridge-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-adapter-bridge@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-adapter-bridge@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-studio",
       "workspacePackage": "@omega/studio",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:17:04.867Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-J21E8UTnSZVhHQElP0Klzz1ihzJkoJr4D0SKTSyoE9EfojMJLLhhtKrd3KP5xoR7ePkH5xhq5rLDbVnDZQninw==",
-      "shasum": "1bc0f7a914f4ca3bc858dc6e635a36906ff66c67",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-studio/-/omega-studio-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:47:34.597Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-b/T1FsGY0L76wuTC1NPik2ubLgq5oAQxqA/K1FSz4/I4sJ6fCYhRAkboyDeRWdYtcrH4sotG3SGBkuW44UT1Kw==",
+      "shasum": "440ae1265db6ea51d7602e8e0336edb464d7a87e",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-studio/-/omega-studio-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     },
     {
       "package": "@future-agi/omega-agent-server",
       "workspacePackage": "@omega/agent-server",
-      "version": "1.14.0",
+      "version": "1.14.1",
       "registry": "https://registry.npmjs.org/",
-      "publishedAt": "2026-12-26T08:17:08.388Z",
-      "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
-      "integrity": "sha512-2+9mRU7OWfNLi2vYJxngN4GDFJPmGRXCCmSb5ONzZydYID6YDR7l8FMNB9WejWFHdWVQ1hAlGdj8Nl10np7f+Q==",
-      "shasum": "1706f7b2ff71a5c0296d2b4558ecffd410e7c798",
-      "tarball": "https://registry.npmjs.org/@future-agi/omega-agent-server/-/omega-agent-server-1.14.0.tgz",
+      "publishedAt": "2026-12-26T11:46:38.786Z",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "integrity": "sha512-3fWEJ51c5OJVbFRA4Wphxgq1YKQi+rEjdAvNNLIzJgmncV/BsfUbq+j8IgXiI62QAfS/LG2ypZcrJ0+NNGwmgQ==",
+      "shasum": "d4abd24522be32a6070919bd01a134cde418ae21",
+      "tarball": "https://registry.npmjs.org/@future-agi/omega-agent-server/-/omega-agent-server-1.14.1.tgz",
       "distTag": "latest",
       "attestation": {
         "status": "attested",
-        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-agent-server@1.14.0",
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-agent-server@1.14.1",
         "predicateType": "https://slsa.dev/provenance/v1",
         "workflow": ".github/workflows/publish.yml",
-        "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+        "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
       }
     }
   ],
@@ -14648,7 +14648,6 @@
       "tag": "v1.14.0",
       "gitHead": "ea1c5fd1b99da978794ebfafbf217b33cdb41b12",
       "githubRelease": "https://github.com/future-agi/omega/releases/tag/v1.14.0",
-      "distTag": "latest",
       "receipts": [
         {
           "package": "@future-agi/omega",
@@ -14660,7 +14659,6 @@
           "integrity": "sha512-xEwTO4t57XiEwi3O9pfWKoz07euc5U2mVhULiwFsx9AGZqBfsTIIccrKitrMJfFY+RmdFREIKUU9uWhJeev9jQ==",
           "shasum": "2ce569bb3d47e61f65e03cdfe6ffaa695fb66295",
           "tarball": "https://registry.npmjs.org/@future-agi/omega/-/omega-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega@1.14.0",
@@ -14679,7 +14677,6 @@
           "integrity": "sha512-iTUP+BNnfGGFKulQ6gCqt+vL41x9qIlxt+abL3HrFHdHsO3Q8e/nBAR6Xnaj2hsVumJx2THCxO68QY8695s4RQ==",
           "shasum": "3d78645ade8c00b39fc07baff5c5ed8cae357863",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-memory/-/omega-memory-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-memory@1.14.0",
@@ -14698,7 +14695,6 @@
           "integrity": "sha512-seWJI/+vdA2Re2DmSZaaHSHqiu1FXIqwbiWF9KtWwc6O7GdkrZcIaX3WfMKaf9Z+vrHlaZM3rP5vt6OLot1noQ==",
           "shasum": "06dd79d1a26d1fec1b1e5e32aa04bc82a71fbd4b",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-core/-/omega-core-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-core@1.14.0",
@@ -14717,7 +14713,6 @@
           "integrity": "sha512-IaqKc8UXOe7RZWaFEWhxFsAxwWVp6QyuuMp+NU9DFx0ygp0hB9MOaqXPamM3DkKjUYAj/YHlgI01LMI6a7a1Xw==",
           "shasum": "fd803f72c7648b61473a1f58ca4bf2cc80c53a85",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-sdk/-/omega-sdk-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-sdk@1.14.0",
@@ -14736,7 +14731,6 @@
           "integrity": "sha512-4WCh5psybQu0UjMNJ9rvaR/IqXBAdmIUtTz1j5/yrfhV9aPk7c+Ui2Sxjfn50CK0D7VR+joG0VZKFz/ulfpbcg==",
           "shasum": "0a24b1060e6f1acb282dc64e538797e60c5e47ab",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-protocol/-/omega-studio-protocol-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-protocol@1.14.0",
@@ -14755,7 +14749,6 @@
           "integrity": "sha512-M/WMWUBl1AL2Eqt4rsfBtmv/p6hm2EsIZHepzAe5P/lUa+JqOvOe1GZxN7fiYAJRMYTlfu/cVba7CvITqAgJtg==",
           "shasum": "eff4c5ce1cceea9517143e57ae1c5b6f6e72d6f2",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-ui/-/omega-studio-ui-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-ui@1.14.0",
@@ -14774,7 +14767,6 @@
           "integrity": "sha512-ORXv9P2FuhuvqVhkTs3pntd7FPfzqhY39SnwesSv5845CnLKgb9glNyup1qda3nQWp3Dr8XPfEGzaxXLjnhu2g==",
           "shasum": "2c039708e87a545cfaa736340827d5bb3ae2ca92",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-agent-harness/-/omega-agent-harness-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-agent-harness@1.14.0",
@@ -14793,7 +14785,6 @@
           "integrity": "sha512-MB9QTBhKt96sXdRW3GixIX2sY/Oagq81TQ+/YDeGbfqtdnAE7wagTY4AgMRHACy/rrMZfEOiBpBOQMqcbVRRFw==",
           "shasum": "3527c664b4f4b40287b030657b4b5a4ca625bed0",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-bench/-/omega-bench-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-bench@1.14.0",
@@ -14812,7 +14803,6 @@
           "integrity": "sha512-6+I6PccfcbZ9eCEkd5FEfSuUJa9XFu7mqOoHK6Z3Z7QeHDoYFleLf0F+pidBVIz2IIMkD4EQvoHqPbE+tNJRLA==",
           "shasum": "da7c8ebbf4cc6f7d8c01e12e733f38f835ebbde2",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-browser-tools-provider/-/omega-browser-tools-provider-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-browser-tools-provider@1.14.0",
@@ -14831,7 +14821,6 @@
           "integrity": "sha512-88GLfau5kSOXX6X5AD+OKa/mELzleC9Mn5c19VgVmGk7CkYSwntP7C7rVmS2gs4ZLuweidXHJQ4RCzylfWdKRA==",
           "shasum": "d68db9ebcb0dc5f5112983b5a53953a93d8cef8d",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-code-worker-adapter/-/omega-code-worker-adapter-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-code-worker-adapter@1.14.0",
@@ -14850,7 +14839,6 @@
           "integrity": "sha512-V9XJGBwN2Y2CkUD1Rk//2j3J4VQPURX6yHLgBSSSkJoFnTscmMx0uhWXswAutsOouloVuK8Ae3hnFeisqRkY6A==",
           "shasum": "971a07818a47c54c39369af34a6a4e881e9477a5",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-gateway/-/omega-gateway-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-gateway@1.14.0",
@@ -14869,7 +14857,6 @@
           "integrity": "sha512-vjUFeKclo1w8FCTMP4+VnpwB/gt2pt4hrQVPHy+8RZDAX8YItKSFUKLZxA3WkJ25Km/aWxx4YRTMnVbY7Sjijg==",
           "shasum": "d85d43642c7677772d0518612d3212fd6cba9081",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-model-provider-adapter/-/omega-model-provider-adapter-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-model-provider-adapter@1.14.0",
@@ -14888,7 +14875,6 @@
           "integrity": "sha512-ugcSsx/AVqE8kyegMwX4yGxSK0OTRpuKiPakwSAwSYJxtiExiq0B1wMMtEwAQzEG+XleDFX/kTjgTzLBUpa9Tw==",
           "shasum": "24d42a283a67f8bf1a7112a53f6d2a95fe61cef8",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-model-chat-provider/-/omega-model-chat-provider-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-model-chat-provider@1.14.0",
@@ -14907,7 +14893,6 @@
           "integrity": "sha512-WCM/ksak9gh/IzWv4ReKW/WY/iwYP4nAtvpzItkUQTOpfbmQCEuBZcXxg/44QJ0S5br/v4A2+JziQZPo4yeTTg==",
           "shasum": "75cc5105009f2172a98c54317eaf771b9bae2fab",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-model-response-provider/-/omega-model-response-provider-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-model-response-provider@1.14.0",
@@ -14926,7 +14911,6 @@
           "integrity": "sha512-pAnT4NIBFGcoR1teEhTwRZPgcgA2L8sJhmFbq3vwfh74ZmyShC9XTh0wc2hqqE2vte0W+adAAeGwuxflDBovaw==",
           "shasum": "6c167cd89cf057b23b0ec38f479d185b38c11c71",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-adapter/-/omega-realtime-adapter-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-adapter@1.14.0",
@@ -14945,7 +14929,6 @@
           "integrity": "sha512-mj3feujNtdMwFuZdo31a0mrUELBWLFd4rDecJHIrZb1Rh1irpUjk5NuKMhynBbcBDAcKXQy1ovVfWkwbR7vmZQ==",
           "shasum": "694c285d4a81d07147370641b67c57ca7cc8fc89",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-room-provider/-/omega-realtime-room-provider-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-room-provider@1.14.0",
@@ -14964,7 +14947,6 @@
           "integrity": "sha512-s2BzmllwXVbP1Uir3EA9Qm6zCXHlPkwJbBhVLqdIJ2Tlr5Qa7mQ5JmCdjRGNQmCwbiuEluyUaLCHPNQHYf08vA==",
           "shasum": "2bae9534ed75fc701db4618e262c6f1f5cd135b1",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-web-provider/-/omega-realtime-web-provider-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-web-provider@1.14.0",
@@ -14983,7 +14965,6 @@
           "integrity": "sha512-D68pUDHjmgyE8flM3NkIXnHXRDQUhNNyfZBg+/D1BRnetvstwN1W+2s4jaZCwAcFG6Hm4cmM0fZKsBrlHOJ4GA==",
           "shasum": "f5f1fde324155369e7a14144fd8bffdb42019bd3",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-telephony-provider/-/omega-realtime-telephony-provider-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-telephony-provider@1.14.0",
@@ -15002,7 +14983,6 @@
           "integrity": "sha512-EgnbfsPo6QC7clsWK0eu5sciQLBH3B9xwYioKwouMZI2e2YBGF7iJaHTB/kYxuAUHbNai1c5iwgpMK0X5PXA0Q==",
           "shasum": "d1147e819285944c604fef306648d006e88d2f46",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-robotics-adapter/-/omega-robotics-adapter-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-robotics-adapter@1.14.0",
@@ -15021,7 +15001,6 @@
           "integrity": "sha512-9RysOjrKBrmWzaPzyW/UbuGQA3ja9CCTkcBKdLFJ4OalEYwm1gkIVbtejLtnRMJmNMjWp4isZ/XmR67fKEdcLQ==",
           "shasum": "bb5ed8ba25872da5ccae4c25d9d5f386a67b6027",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-robotics-ros2-provider/-/omega-robotics-ros2-provider-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-robotics-ros2-provider@1.14.0",
@@ -15040,7 +15019,6 @@
           "integrity": "sha512-UU3asJ1X4PHEYh7X1S7b0cj0zbzOOUgcmWeCUfV7Qhu109vL+qZ/P8nYNFWhYqG2msuqmC/pOvqJn+K6PsBcPw==",
           "shasum": "2d05f4e5995cf70158bf5cebe5bee6304136d558",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-sandbox-hosted-provider/-/omega-sandbox-hosted-provider-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-sandbox-hosted-provider@1.14.0",
@@ -15059,7 +15037,6 @@
           "integrity": "sha512-gDTRV8F+F2nKmE9OOMP+ZWYpxwPIPyhylrTznjrljoVCaJtvepJ/IphKx5UZc3XxzdsJnkEzwr1uXeeTeOQD5A==",
           "shasum": "a8810e76496be44f4575ce541bd58882a7dc320b",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-workflow-runtime-adapter/-/omega-workflow-runtime-adapter-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-workflow-runtime-adapter@1.14.0",
@@ -15078,7 +15055,6 @@
           "integrity": "sha512-XH3z1LE0q+6Ar2oEpv9njhWdMoSbQHiR10I983U0YzHFAa1I5QoaZFsw5nbXy8+D3DrTV3q7NxAgWxt9aK0wCA==",
           "shasum": "6fac052cc5e66864ac1052605d198aa4c319d143",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-workflow-local-provider/-/omega-workflow-local-provider-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-workflow-local-provider@1.14.0",
@@ -15097,7 +15073,6 @@
           "integrity": "sha512-SPjVb6MeAOn4XRvQ2+efMF6HhoaLHDpVF9KsFAxjmMis0n/bRTs5LPlBd9uUOlQ1tj7gy8wFuYsxp8uzpb7rZA==",
           "shasum": "55c3fed863b0146cc98af5b9621b9cd67dfeb85f",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-workflow-graph-provider/-/omega-workflow-graph-provider-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-workflow-graph-provider@1.14.0",
@@ -15116,7 +15091,6 @@
           "integrity": "sha512-9rza6SbJbXbyJOjCiTwZKHzAUIJ0h238zMmsPKD6yJnuAHXsqQ5FpJmPeSaMXvMuzk9QDbA2rNHvSuj58DxjzA==",
           "shasum": "2ed1de7447292fedb9c708c82f7f3d697b69d05f",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-adapter-omega-agents/-/omega-studio-adapter-omega-agents-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-adapter-omega-agents@1.14.0",
@@ -15135,7 +15109,6 @@
           "integrity": "sha512-ijfkNn6Hzp1fb3rJWpCuqO5koNsjAzJkj4dsdEQ9dBv9RnPce4C8ksMMPmPROAn1ZV/+Ys6IaDZej4CyfmITZw==",
           "shasum": "bae42f3c2bd4e6f56bd9121ee40400fd328ba0d8",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-langchain-adapter/-/omega-langchain-adapter-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-langchain-adapter@1.14.0",
@@ -15154,7 +15127,6 @@
           "integrity": "sha512-tl712zKWz/CkMyCgbh3g9RFqASx64ps88Tmw11MqFFp5G1l1FNcKdJeJtEhXrmb0pQ02sNMRhiZKX/Q3UMX/1g==",
           "shasum": "b1c65eefa2806b60ea9e928cb4102eca581d82ff",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-computer-use-provider/-/omega-computer-use-provider-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-computer-use-provider@1.14.0",
@@ -15173,7 +15145,6 @@
           "integrity": "sha512-BKUWTFqE3Mb8GEnyAqTLUhLEQuaknDZhzn4ZIur9HvIo1rc/OFr9rOMfbAiGe2+cRCIH3C9DTH9B7BIkie/8Nw==",
           "shasum": "0e4911e296f97fa950e2428c1cfa12e42c1e8c4e",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-hub/-/omega-hub-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-hub@1.14.0",
@@ -15192,7 +15163,6 @@
           "integrity": "sha512-sQaMv0KzZRc+5H7MCT0DopOdEpTT79pMnrfexclzhh3OVLjvMzTE+ak0zeWVoWNGZl0DG/99hadRetgmk5EdCA==",
           "shasum": "96f00dc1129ba9fbb82ecedbe8d93a675304a6b6",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-bridge-runtime-node/-/omega-bridge-runtime-node-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-bridge-runtime-node@1.14.0",
@@ -15211,7 +15181,6 @@
           "integrity": "sha512-+LIHlY2p+M6xHmRZfrXIOqz3ZeKOkq7hQBLgLp8ZABY9W5SS0VvlEFMYxBurxLW+aNBFi1cIXLHFc+MfmNFMLg==",
           "shasum": "50bf62a875e77c280a7556208b0709a8471368df",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-adapter-bridge/-/omega-studio-adapter-bridge-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-adapter-bridge@1.14.0",
@@ -15230,7 +15199,6 @@
           "integrity": "sha512-J21E8UTnSZVhHQElP0Klzz1ihzJkoJr4D0SKTSyoE9EfojMJLLhhtKrd3KP5xoR7ePkH5xhq5rLDbVnDZQninw==",
           "shasum": "1bc0f7a914f4ca3bc858dc6e635a36906ff66c67",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-studio/-/omega-studio-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio@1.14.0",
@@ -15249,13 +15217,629 @@
           "integrity": "sha512-2+9mRU7OWfNLi2vYJxngN4GDFJPmGRXCCmSb5ONzZydYID6YDR7l8FMNB9WejWFHdWVQ1hAlGdj8Nl10np7f+Q==",
           "shasum": "1706f7b2ff71a5c0296d2b4558ecffd410e7c798",
           "tarball": "https://registry.npmjs.org/@future-agi/omega-agent-server/-/omega-agent-server-1.14.0.tgz",
-          "distTag": "latest",
           "attestation": {
             "status": "attested",
             "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-agent-server@1.14.0",
             "predicateType": "https://slsa.dev/provenance/v1",
             "workflow": ".github/workflows/publish.yml",
             "invocationId": "https://github.com/future-agi/omega/actions/runs/51918075573/attempts/1"
+          }
+        }
+      ]
+    },
+    {
+      "version": "1.14.1",
+      "tag": "v1.14.1",
+      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "githubRelease": "https://github.com/future-agi/omega/releases/tag/v1.14.1",
+      "distTag": "latest",
+      "receipts": [
+        {
+          "package": "@future-agi/omega",
+          "workspacePackage": "@omega/cli",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:58:54.653Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-BO5ky5/3EmfqbTPtlg5k7RUKo4Pa9fOW9EeSxXJ6MiCouAiEzZfYY2KVp29mVRUFb0O6sgU4vvCU99m7WBx5Aw==",
+          "shasum": "9727f049f345296f7063cdebd6e6daec485c7a8b",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega/-/omega-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-memory",
+          "workspacePackage": "@omega/memory",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:37:33.592Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-Z649fjfRVo7yeqZ/8hhS0JYRkBmEmJW8WN6TxNAbqiBHAEOsOzrN3OZJy6UT8+p2ufBjbA/I1elLK6Q7Cm+6/w==",
+          "shasum": "1427d61969c12b652397775352cae1bf5e5c8626",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-memory/-/omega-memory-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-memory@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-core",
+          "workspacePackage": "@omega/core",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:42:43.267Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-cER8Eh6h62cshq7HfcYsCHpQfq+pW3v8LLR432B4yJYIsf1c7Ges/Y5glgmYB7BEnuOsp2vOUWgDEtCoal7gLw==",
+          "shasum": "6bcfbe78265b04a273238b1e63f2f583f1008783",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-core/-/omega-core-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-core@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-sdk",
+          "workspacePackage": "@omega/sdk",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:46:00.464Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-xYwmhMTEdbgnNvupvuLCWNpCMfDXeEzCQDTmMHzdrVpmflVRQqaYa9d+rMB1EAg1Jyh2+YSeh9gjOmIk8MfYuA==",
+          "shasum": "c17175b1a643c821358139f5b027016031083065",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-sdk/-/omega-sdk-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-sdk@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-studio-protocol",
+          "workspacePackage": "@omega/studio-protocol",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:47:22.274Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-OdcHX3HNtIzKUMJWqWp7ULharUjwhRnuo2Tya56shd/HCEzZU8y9E57IN7oZLPJEK8jXOBG1b9E2CCweU7opGA==",
+          "shasum": "fd0d4c249a7838a13e0f0c0813b7f5ec745211c6",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-protocol/-/omega-studio-protocol-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-protocol@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-studio-ui",
+          "workspacePackage": "@omega/studio-ui",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:37:01.136Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-mPqmLS3ZB1OwUnMPypMbIxxDKWyJk7XnzTY/1tEPxQ6CdrP18CeN5XOHrX+5Jcw8A63S8fgZziSMyHeZTtSF3A==",
+          "shasum": "780252be5dfb79c6deb66fb61871343db0e443fa",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-ui/-/omega-studio-ui-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-ui@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-agent-harness",
+          "workspacePackage": "@omega/agent-harness",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:45:48.033Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-/GLSVIkUbJgLwvPZqZBos1q/U2q7wYx1uz8Ctx/5H8tcdFkUMJ1aTXWo+1lQ+vccb1BCsDD77s0FCSqq/v5lpg==",
+          "shasum": "c7a52fda5288edbf1a7ac04d1df87a0c15847426",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-agent-harness/-/omega-agent-harness-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-agent-harness@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-bench",
+          "workspacePackage": "@omega/bench",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:48:09.446Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-X4DzykC8ttI0Hra/zuouvK8LOhHGWoshMAhfeMRCqZrXcwlNAFg/RXgD2KHAfA+DbuME3orqdEqMSFRcMa/ETg==",
+          "shasum": "2e309783716c0055cdb566ff7c944fb317b6a96f",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-bench/-/omega-bench-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-bench@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-browser-tools-provider",
+          "workspacePackage": "@omega/browser-tools-provider",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:44:21.443Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-hkNvj0W3ZZZsN9+ffxcLH2sq/IoLCnPxy+Or6xiNpeeRjAwetp/eYHiMRMSrHKhYJHDVzHDHRp/1zDEWvX6Tlg==",
+          "shasum": "efaa4a7eedb79d629db78d6940cb91db030a709d",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-browser-tools-provider/-/omega-browser-tools-provider-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-browser-tools-provider@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-code-worker-adapter",
+          "workspacePackage": "@omega/code-worker-adapter",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:44:50.380Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-Xkwz1stmH44yYAJ0wgywR975sqsnsIF/LZD50ROSMFqs9sEjV4pd81MvjB0B4ioaUzVa5Udu9Bn66cgD+f2Ypg==",
+          "shasum": "715433622d4ffb76fec86fbb52bbca380aa6e3a2",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-code-worker-adapter/-/omega-code-worker-adapter-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-code-worker-adapter@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-gateway",
+          "workspacePackage": "@omega/gateway",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:35:00.237Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-Leb1x66rU5MPCy9Z+Hnvs41JmDA4nmvFTCDjpcZ9xMP5gTAUDNL5ZdFDG5OB/cjuVTf4tdtc6sP55XVhSYnp4A==",
+          "shasum": "e0ef0069e41f860197eb2951588ce8207fb7f241",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-gateway/-/omega-gateway-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-gateway@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-model-provider-adapter",
+          "workspacePackage": "@omega/model-provider-adapter",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:46:22.792Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-MYa9ZjuBiDreXP28I7ixc0jx+GGBWM68nR1D0ytrXR4ki7VjAkHvlhfJ94xpUixXDTT8spJI3HSmy0Y1DQxfYA==",
+          "shasum": "9455dee362ee6c002a271ca1fbf9ef8498ce84bd",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-model-provider-adapter/-/omega-model-provider-adapter-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-model-provider-adapter@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-model-chat-provider",
+          "workspacePackage": "@omega/model-chat-provider",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:45:05.368Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-E3TDSYL0zXjBxhLxwTK92CGjXXEdD8nHac2w2Gn1fmoJV3989OBAsVy8poadgEkipxt18ot+mUnAJgryQhuvaQ==",
+          "shasum": "e01af655dee2ab0b220772e72272dc271211c0c7",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-model-chat-provider/-/omega-model-chat-provider-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-model-chat-provider@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-model-response-provider",
+          "workspacePackage": "@omega/model-response-provider",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:45:29.521Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-FhR/IbpVzkVpL3T8B7GK5O0Rsj+7jX3UIZyzloZFGRKet0RG1C7R/acAbW5z+0GBXVnHdHNoA+f3Otoc2sIZrg==",
+          "shasum": "8f5316ff631d308bd2fd4dd0c61884ba80ad97ef",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-model-response-provider/-/omega-model-response-provider-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-model-response-provider@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-realtime-adapter",
+          "workspacePackage": "@omega/realtime-adapter",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:48:05.438Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-lrVH/vHN3bsaCX4CTWcwCFGJoxGj18jaxUOA2UOn+1zzoYgUENLjkkeCEcTHYNM+82FRTFF8SNiJNqmPgdgLGQ==",
+          "shasum": "22245a4d572b84a2b1c151ad996120835d2c63b0",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-adapter/-/omega-realtime-adapter-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-adapter@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-realtime-room-provider",
+          "workspacePackage": "@omega/realtime-room-provider",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:45:37.436Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-OUvB/WATVYhEYwDz6Z4um2U/wrOh2RxeZaGegnNdykRgItqKHoQGCRtZ72uPiTP24+pXvW5jTEZmz7RpObORAg==",
+          "shasum": "88cc4e447adf480e860c93b273fc95d8f25aa44b",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-room-provider/-/omega-realtime-room-provider-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-room-provider@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-realtime-web-provider",
+          "workspacePackage": "@omega/realtime-web-provider",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:46:15.020Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-5SAqOBeAsiU+48UrUk+r+ryP+iN+3eJ5zhKXSVipGFpyk2thmVFl/pucDDQiGDe5ZLj6hQkeM91cUdEp8BqA0Q==",
+          "shasum": "1bd9c25b8e065e3529f3b29540fcf4341887d2c8",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-web-provider/-/omega-realtime-web-provider-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-web-provider@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-realtime-telephony-provider",
+          "workspacePackage": "@omega/realtime-telephony-provider",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:45:20.250Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-v06e3YmiPa75c48iz7n8fD7S0qrvGtTRSynhTYYS5tge1uOiHA2OolCyZ0O0EDpAlfj2ICRNrg+Dpap6YLCi+w==",
+          "shasum": "fa88e0181f0909325977a9e5e96634051393e00e",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-realtime-telephony-provider/-/omega-realtime-telephony-provider-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-realtime-telephony-provider@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-robotics-adapter",
+          "workspacePackage": "@omega/robotics-adapter",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:45:28.039Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-Uchm7A9cN7FQbalzNRTP4zmYv8ydj8gSBb3cl7Gn1ZjRUgpjw4j5IL6kTFHcHaAE06tIxoxSxaCEf+Rmjt01fA==",
+          "shasum": "d300fcf6b71dd22730576d8b38b0187d0d94b2d0",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-robotics-adapter/-/omega-robotics-adapter-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-robotics-adapter@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-robotics-ros2-provider",
+          "workspacePackage": "@omega/robotics-ros2-provider",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:46:52.167Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-5SSmSwbLyZzJ+24nvauKi30F00c5xhVcYe3kbUX2ntKwPXcdYPDVg2UEEXLYrGxxR40UVhmZINvXmSTJ72t1pg==",
+          "shasum": "ffa9ef51642cf2dba8cdfb40f8b069f22580ec4d",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-robotics-ros2-provider/-/omega-robotics-ros2-provider-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-robotics-ros2-provider@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-sandbox-hosted-provider",
+          "workspacePackage": "@omega/sandbox-hosted-provider",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:45:36.379Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-OfOXDpMAYJn5XpvPdgW5V57QtQIoICmCdqonqaNQwPmcNeqxCXCYVJowtzifzK4VviBXgVnFiQPv94dibKub9w==",
+          "shasum": "a62ca72a2fda8a35e9ab67c30e5b417e5e229586",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-sandbox-hosted-provider/-/omega-sandbox-hosted-provider-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-sandbox-hosted-provider@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-workflow-runtime-adapter",
+          "workspacePackage": "@omega/workflow-runtime-adapter",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:45:44.362Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-LL5ZzeM4f3i/Fkx76NGqHq/hoRxmYvXHBsnvACSRq0vvV7MOCSUFWuXUr/L/Y+zYzySGbhKc5S2Q5aPOCD/MEw==",
+          "shasum": "d98de354d0580305c0f5650b14f848b735fba705",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-workflow-runtime-adapter/-/omega-workflow-runtime-adapter-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-workflow-runtime-adapter@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-workflow-local-provider",
+          "workspacePackage": "@omega/workflow-local-provider",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:46:08.474Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-VOQ4hghU64I8tTUaeT6XD5Lq4X8wjgeIp+a6GGPF1DRhqW0WgUohYp0LHbqjYXIC4DMhmkJxTo0HABqbTTfiYQ==",
+          "shasum": "3b022003b503a891c1002eacf4d7cf269e7cb30b",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-workflow-local-provider/-/omega-workflow-local-provider-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-workflow-local-provider@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-workflow-graph-provider",
+          "workspacePackage": "@omega/workflow-graph-provider",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:46:43.515Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-2ns2fICzFUkqHYFSuSpi9q3xGN/tSK6YuU7LwGcMzDrrCsxVNaY07DJsYZNM6GahnHybHBH6hMgn3lFbgkCpMQ==",
+          "shasum": "08b18a883dec527b64e6281c39ce02cdcd205538",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-workflow-graph-provider/-/omega-workflow-graph-provider-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-workflow-graph-provider@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-studio-adapter-omega-agents",
+          "workspacePackage": "@omega/studio-adapter-omega-agents",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:44:38.278Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-1mu/lbM3FxQHZKpR31mmTQM+S0WTr9zWYpwT0Sit2xNGwrjrUnzeYrFYwjwr+KLIR8f2Avl15c3L/ufePjf9dA==",
+          "shasum": "5b1414e2d5f5df1e6500c4910dc4594b5dba6608",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-adapter-omega-agents/-/omega-studio-adapter-omega-agents-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-adapter-omega-agents@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-langchain-adapter",
+          "workspacePackage": "@omega/langchain-adapter",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:44:58.563Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-YJF1rX6jMCgDv7LIiPCycm7vLgyYrcJXPOgNigcEc0QcWbmH9GpwwEb637dXeguHBiKjlKiKsT3xhVfMbMGAiQ==",
+          "shasum": "9bb726e0852e09425192a522d1539a22a17b20c5",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-langchain-adapter/-/omega-langchain-adapter-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-langchain-adapter@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-computer-use-provider",
+          "workspacePackage": "@omega/computer-use-provider",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:45:45.605Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-gEN8QKpYKwryHVIWGb7A7/Q0rplThkTIXiG1n8IASzPZ6xmCAyBy2uhBZPIlGrGm/CYbeXL1KOK4Qr7tblZHdw==",
+          "shasum": "e137cef67fe1499d3204edc5f27760b97f18c1eb",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-computer-use-provider/-/omega-computer-use-provider-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-computer-use-provider@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-hub",
+          "workspacePackage": "@omega/hub",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:36:26.621Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-n6IKX1srDvRz960gI0NUlbGVythSZkmZkPRFr2awOeiIerwb5YOu3kpOVtRCtdVlLYFOJtbHMFJ2JnjY8E2FtQ==",
+          "shasum": "bcc501f1804eca7e12fe1d7553d2c7597f6cf973",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-hub/-/omega-hub-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-hub@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-bridge-runtime-node",
+          "workspacePackage": "@omega/bridge-runtime-node",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:34:56.325Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-i6qtNVOmOEBQy6VFXCi1QlNor2ia3MMMUSaE8CX/LpBdxP5Eby8PGHSyFdmkDRPomkn/Rk2p3F36iMlQbP5hZQ==",
+          "shasum": "a026207fd5fd6ee39f60eeae2301677a6f3f5c35",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-bridge-runtime-node/-/omega-bridge-runtime-node-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-bridge-runtime-node@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-studio-adapter-bridge",
+          "workspacePackage": "@omega/studio-adapter-bridge",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:45:26.148Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-XyUFDTP1lnt1M4MoRC1UVE4OpBctPjmHfrjEF9omznWMy9RBjRdehfUBC37IFLPYZReuU7jLlp+jJdL+lOGjTQ==",
+          "shasum": "78a2137692c5ab3cf83d24a973d2ba81afcf039c",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-studio-adapter-bridge/-/omega-studio-adapter-bridge-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio-adapter-bridge@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-studio",
+          "workspacePackage": "@omega/studio",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:47:34.597Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-b/T1FsGY0L76wuTC1NPik2ubLgq5oAQxqA/K1FSz4/I4sJ6fCYhRAkboyDeRWdYtcrH4sotG3SGBkuW44UT1Kw==",
+          "shasum": "440ae1265db6ea51d7602e8e0336edb464d7a87e",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-studio/-/omega-studio-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-studio@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
+          }
+        },
+        {
+          "package": "@future-agi/omega-agent-server",
+          "workspacePackage": "@omega/agent-server",
+          "version": "1.14.1",
+          "registry": "https://registry.npmjs.org/",
+          "publishedAt": "2026-12-26T11:46:38.786Z",
+          "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+          "integrity": "sha512-3fWEJ51c5OJVbFRA4Wphxgq1YKQi+rEjdAvNNLIzJgmncV/BsfUbq+j8IgXiI62QAfS/LG2ypZcrJ0+NNGwmgQ==",
+          "shasum": "d4abd24522be32a6070919bd01a134cde418ae21",
+          "tarball": "https://registry.npmjs.org/@future-agi/omega-agent-server/-/omega-agent-server-1.14.1.tgz",
+          "distTag": "latest",
+          "attestation": {
+            "status": "attested",
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@future-agi%2fomega-agent-server@1.14.1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "workflow": ".github/workflows/publish.yml",
+            "invocationId": "https://github.com/future-agi/omega/actions/runs/51940665144/attempts/1"
           }
         }
       ]
@@ -15281,9 +15865,9 @@
       "reason": "Recorded in release/version-policy.json and tagged on GitHub, but never published to registry.npmjs.org."
     },
     {
-      "version": "1.14.1",
-      "tag": "v1.14.1",
-      "gitHead": "a243e0b65a47b3966e801e2cd15edf5beb86122d",
+      "version": "1.14.2",
+      "tag": "v1.14.2",
+      "gitHead": "cc5721ba324842bbde621516c0fb0833bf90d5dc",
       "reason": "Recorded in release/version-policy.json and tagged on GitHub; npm does not show all of its 32 packages yet."
     }
   ],
