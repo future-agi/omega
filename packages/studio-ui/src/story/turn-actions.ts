@@ -74,7 +74,13 @@ export function exportText(view: unknown): string {
 /** Offers the export to the browser as a download; false when there is nothing to export. */
 export function downloadTurn(name: string, view: unknown): boolean {
   if (view === undefined) return false;
-  const url = URL.createObjectURL(new Blob([exportText(view)], { type: "application/json" }));
+  downloadText(name, exportText(view));
+  return true;
+}
+
+/** Hands `text`, which is JSON, to the browser as a file named `name`. */
+export function downloadText(name: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
@@ -83,5 +89,4 @@ export function downloadTurn(name: string, view: unknown): boolean {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1_000);
-  return true;
 }

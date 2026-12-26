@@ -71,8 +71,8 @@ export const CALLER_CONTROLS: readonly CallerControl[] = [
   // (ForkActions.tsx): a fork or a replay starts a run, POST .../fork (its Preview the same request with ?dryRun=1), decided as runs:create;
   // the fork panel says a refusal of it in the run ability's words, so the list must allow both.
   { action: "Fork a run from a step or replay it", abilities: ["run", "runs:create"], controls: ["node-fork-edit", "node-fork-replay", "step-fork-replay", "step-fork-edit"] },
-  // Open a deployment chat here (threads:create and runs:create, "thread-import-open") has no row while the rail does not offer it
-  // (ImportThreadAction.tsx DEPLOYMENT_CHAT_OPENS).
+  // The rail's Open a saved chat: the server's import makes a chat and carries its runs (ImportThreadAction.tsx).
+  { action: "Open a saved chat here", abilities: ["threads:create", "runs:create"], controls: ["thread-import-open"] },
   // A turn's Share… and the share sheet's Create link: making, replacing and revoking a link are one decision on the server.
   { action: "Share a run", abilities: ["shares:create"], controls: ["turn-action-share", "share-create"] },
   { action: "Rate a run", abilities: ["feedback:create"], controls: ["run-feedback-up", "run-feedback-down"] },

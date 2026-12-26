@@ -20,7 +20,7 @@ export interface Density {
 /** The resting budget (rule 14), and the budget while a turn runs. */
 export const AT_REST_BUDGET = 14;
 export const RUNNING_BUDGET = 10;
-/** The chats list's own budget once a person opened it (its chats are rows): its menu, Hide chats, the search, Filter and Open a deployment chat. */
+/** The chats list's own budget once a person opened it (its chats are rows): its menu, Hide chats, the search, Filter and Open a saved chat. */
 export const CHATS_LIST_BUDGET = 5;
 
 /**

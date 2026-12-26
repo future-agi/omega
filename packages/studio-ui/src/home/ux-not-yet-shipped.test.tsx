@@ -1,5 +1,5 @@
 // The empty project's "What Studio can't do yet" names only what Studio can't do: the header's Deploy button and the
-// rail's "Open a deployment thread…" ship, so neither is listed as missing.
+// rail's "Open a saved chat…" ship, so neither is listed as missing.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { EmptyProject, NOT_YET } from "./EmptyProject.js";
@@ -11,7 +11,7 @@ describe("what Studio can't do yet", () => {
   it("does not list deploying from Studio, which the header's Deploy button does", () => {
     expect(NOT_YET.map(([what]) => what)).not.toContain("Deploying from Studio");
   });
-  it("does not list bringing a production conversation here, which Open a deployment thread… does", () => {
+  it("does not list bringing a production conversation here, which Open a saved chat… does", () => {
     expect(NOT_YET.map(([what]) => what)).not.toContain("Bringing a production conversation here");
   });
   it("shows neither shipped feature on the empty project's first screen", () => {

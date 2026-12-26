@@ -28,6 +28,17 @@ The graph declares an agent as one card, so the map draws the tools its step cal
 
 The lane shows only while a turn is shown, and only on an agent that ran by the step selected; a step reused from the run a fork came from shows no lane. The graph outline reads the same calls after the agent's status, for example `assist, agent, Done, called write_file (Done)`.
 
+## Take a chat to another Studio
+
+A chat goes from one Studio to another as a file, for example from a deployment to `omega dev` on your machine. The two need the same agent, by its id.
+
+1. In the **Chats** list, open the chat's **⋯** menu and choose **Save as a file**. It is off while a turn has not ended, and for an agent that keeps its chats in its own program, such as a Python graph.
+2. In the other Studio, choose **Open a saved chat…** under the **Chats** list, choose the file, and then **Open in this project** (under `omega serve`, **Open in this deployment**).
+
+The copy is a new chat and opens on its **Graph**, where each turn shows what it had saved. **Chat** does not show the turns of a chat that came from a file. The chat you saved is not changed.
+
+The file holds the whole chat: every turn's saved values, the agent's id, and the address of the Studio it was saved in. It holds no key. Give it only to people who may read the chat. A file holds at most 100 turns, 1,000 checkpoints and 2 MB, and a Studio opens only the files of its own form: when it says that the file is from a newer Studio, update Omega there.
+
 ## Stop or resume from the thread header
 
 With `omega serve`, click **Stop** in the thread header on desktop or mobile. `Stop or resume <project>` offers **Stop new work** and **Emergency stop** while the deployment runs, and **Resume deployment** while it is stopped; after **Stop new work** it also keeps **Emergency stop**. When `omega serve` runs for a project, the sheet is `Stop or resume this server` and its buttons read **Stop this server**, **Emergency stop this server** and **Resume this server**: they act on that serve process, not on the project's local deployments. The **Deploy** dialog keeps its own stop and resume, without an emergency stop. This **Stop** button is absent under `omega dev`.

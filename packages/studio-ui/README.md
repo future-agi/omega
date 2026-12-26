@@ -15,10 +15,12 @@ React 18 and the CLI only copies the built page (`dist/app`).
   server refuses keeps the current key, and the page says the link's key was not accepted. A tab whose own key
   `omega dev` answered 401 for holds no key, so it takes a link carrying `omega dev`'s key shape without asking. A
   copied link (Copy link to this turn, a conversation's or a subagent's Copy link) carries a key only for `omega dev`'s
-  own key on a page `omega dev` answered; an app key or `omega serve`'s token copies the route alone. So "Open a
-  deployment thread…" in the rail takes the thread's link and, in its own field, the deployment's key. Behind a caller's list
-  (`caller.may`) that link follows `threads:create` and `runs:create` (the import makes a conversation and carries its runs): a
-  refused one is off with its reason on the line under it, and a 403 on the import reads in the role's words. A gate (no key, key not
+  own key on a page `omega dev` answered; an app key or `omega serve`'s token copies the route alone. A chat goes
+  to another Studio as a file, since the page may ask its own server only (`connect-src 'self'`): "Save as a file" in the
+  chat's ⋯ menu writes it (`src/threads/chat-file.ts` says what it holds; never a key), and "Open a saved chat…" in the
+  other Studio's rail opens it as a new chat. Behind a caller's list (`caller.may`) that link follows `threads:create` and
+  `runs:create` (the import makes a conversation and carries its runs): a refused one is off with its reason on the line
+  under it, and a 403 on the import reads in the role's words. A gate (no key, key not
   accepted, `omega dev` not reachable, protocol mismatch) appears only after a real request failed that way. When the
   browser says the network went, a ready page asks `omega dev` at once (one on this machine usually still answers,
   and nothing changes); a page that could not reach it asks again by itself when the browser says the network is back
@@ -677,7 +679,7 @@ and records each file as `initial` in `asset-manifest.json`:
 
 An agent's workspace (`src/app/entry-screen-chunk.tsx`: the map, the chat, the panels and their menus) is its
 own chunk, loaded the first time an agent is opened; while it loads, the page shows "Opening the agent…" in the
-workspace's place, the line the workspace shows while it reads the agent. The "Open a deployment chat" sheet's chunk, which Home's
+workspace's place, the line the workspace shows while it reads the agent. The "Open a saved chat" sheet's chunk, which Home's
 modules start loading as they load, is preloaded by index.html and counted as initial.
 `e2e/r3-home-initial.spec.ts` checks that a cold load of Home requests no JS or CSS outside the initial files.
 

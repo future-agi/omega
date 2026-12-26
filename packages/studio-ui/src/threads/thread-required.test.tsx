@@ -1,6 +1,6 @@
-// The forms of the conversations list mark the fields they need: the rename field and the deployment thread link say
-// "required" where a person reads them and carry aria-required. Real components in the Node-only host, local
-// dependencies mocked. Unit evidence only.
+// The forms of the conversations list mark the fields they need: the rename field says "required" where a person reads it and
+// carries aria-required; the saved chat's file field is named and says how the file is made. Real components in the Node-only
+// host, local dependencies mocked. Unit evidence only.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioInfo, StudioThread } from "@omega/studio-protocol/client";
@@ -55,12 +55,13 @@ describe("required fields of the conversations list", () => {
     expect(String(field.props.title)).toContain("(required)");
   });
 
-  it("the deployment thread link says required beside its label and carries aria-required", async () => {
+  it("the saved chat's file field has a name, and is described by the line that says how the file is made", async () => {
     host = new ActionHost(() => <ImportThreadAction navigate={vi.fn()} />); await host.settle();
     click(host, "thread-import-open"); await host.settle();
-    const link = controls(host.tree, "import-thread-link");
-    expect(link).toHaveLength(1);
-    expect((link[0]!.props as Record<string, unknown>)["aria-required"]).toBe(true);
-    expect(html()).toMatch(/<label[^>]*for="import-thread-link"[^>]*>[^<]*<span[^>]*class="field-required"[^>]*> \(required\)<\/span><\/label>/);
+    const file = controls(host.tree, "import-thread-file");
+    expect(file).toHaveLength(1);
+    const how = String((file[0]!.props as Record<string, unknown>)["aria-describedby"]);
+    expect(html()).toMatch(/<label[^>]*for="import-thread-file"[^>]*>Saved chat<\/label>/);
+    expect(html()).toMatch(new RegExp(`<p[^>]*id="${how}"[^>]*>[^<]*“Save as a file”[^<]*</p>`));
   });
 });
