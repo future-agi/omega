@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { chmod, cp, mkdir, mkdtemp, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -78,7 +78,7 @@ describe("bundleProject", () => {
     const out = path.join(dir, "out");
     await mkdir(out);
     execFileSync("tar", ["-xzf", archive, "-C", out]);
-    expect(execFileSync("cat", [path.join(out, "entries", "greet.ts")], { encoding: "utf8" })).toContain("Hello, ");
+    expect(await readFile(path.join(out, "entries", "greet.ts"), "utf8")).toContain("Hello, ");
   });
 
   it("does not carry private host modes into the project image's ADD archive", async () => {
