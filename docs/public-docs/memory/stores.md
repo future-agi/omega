@@ -494,6 +494,81 @@ export async function main(databasePath = ".omega/memory.db") {
 2. The second run recalls the first turn from the database.
 3. `close()` releases the handle.
 
+### `SqliteWorkflowRunStoreOptions`
+
+`openSqliteWorkflowRunStore(databasePath, options?)` opens the same `SqliteWorkflowRunStore` as `SqliteWorkflowRunStore.open`, and also takes `workflowCheckpointEncoding`. It is `"full"` unless you set it, so a store opened without it writes the same rows as before.
+
+<!-- fields: SqliteWorkflowRunStoreOptions -->
+
+| Name | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `workflowCheckpointEncoding` | `"full"` \| `"delta"` | No | `"full"` | How `save`, `saveIf` and `saveIfOwned` write a run's checkpoints into its row. `"full"` writes every checkpoint whole, as `SqliteWorkflowRunStore.open` does. `"delta"` writes the first checkpoint whole and each later one as its change from the one before, the encoding the file and Postgres workflow run stores already use: each step is stored once and a node's output only when it changes, but other state, such as state channels, is copied whole into every checkpoint. A run whose state is mostly node outputs and steps gets a row many times smaller and a save many times faster. Reads decode both forms, so one file can hold both, and switching back needs no migration. Turn on `"delta"` only when every process that opens the file runs a release that has this option: older releases can misread delta rows without an error. The earliest core releases do not decode them on read, and Studio servers released before this option copy and trim the stored checkpoints without decoding them. Studio and the CLI open their stores with the default, so they write full rows. Any other value throws a `RangeError`. |
+| `timeoutMs` | `number` | No | `5000` | How long a statement waits for a lock held by another connection, in milliseconds, before it fails with "database is locked" (SQLite's busy timeout). |
+| `workflowRunOwnershipGuard` | `(db, id, expectedOwner) => …` | No | — | Synchronous ownership check on the workflow-run store's connection, inside its write transaction; must throw to refuse and return undefined. |
+
+<!-- /fields -->
+
+Every checkpoint holds the run's state so far, which is why a full row grows with the square of the run's length. `FileWorkflowRunStore` and `PostgresWorkflowRunStore` already store checkpoints as deltas. With either encoding, `get`, `list`, `listByThread`, `findByMetadata`, the `saveIf` builder and the thread checkpointer see full checkpoints:
+
+<!-- include: examples/docs/memory/stores/options/sqlite-workflow-run-store-options/delta-checkpoints.ts#L14-L55 -->
+```ts
+export async function main(databasePath = ".omega/workflow-runs.db") {
+  const store = await openSqliteWorkflowRunStore(databasePath, {
+    workflowCheckpointEncoding: "delta",
+  }); // (1)
+  try {
+    const fetchPage = (name: string) =>
+      tool({
+        name: `fetch_${name}`,
+        description: `Fetch the ${name} page of a site.`,
+        inputSchema: { site: "string" },
+        execute: ({ site }: { site: string }) => ({
+          page: `${site}/${name}`,
+          text: `${name} page text. `.repeat(200),
+        }),
+      });
+    const site = { arguments: { site: "{{input.site}}" } };
+    const crawl = defineWorkflow({
+      name: "Crawl",
+      steps: [
+        inputStep(),
+        toolStep("home", fetchPage("home"), site),
+        toolStep("docs", fetchPage("docs"), site),
+        toolStep("blog", fetchPage("blog"), site),
+        outputStep("final", { inputFrom: "nodes.blog.content" }),
+      ],
+    });
+    const checkpointer = createWorkflowCheckpointer({ store }); // (2)
+    const run = await createOmega().runWorkflow(
+      crawl,
+      { site: "example.com" },
+      { threadId: "crawl-1", checkpointer },
+    );
+    const saved = await store.get(run.id); // (3)
+    return {
+      status: run.status,
+      checkpoints: run.checkpoints,
+      saved: saved?.run.checkpoints ?? [],
+    };
+  } finally {
+    store.close();
+  }
+}
+```
+
+<!-- annotations -->
+1. Opens the store with delta checkpoints. Without the option, the same call writes full rows, as `SqliteWorkflowRunStore.open` does.
+2. The thread checkpointer saves through the store: one row per checkpoint while the run goes, then the run's record when it ends, with its checkpoints as deltas.
+3. `get` returns every kept checkpoint whole, equal to `run.checkpoints`. A store opened without the option reads the same checkpoints from the row.
+
+Turn on `"delta"` only when every process that opens the file runs a release that has this option. Older releases misread delta rows without an error. Core in Omega 1.0.0 and 1.0.1 does not decode them. Studio servers released before this option copy core's checkpoints into their run index, and trim them on a thread prune, without decoding them. Studio opens core's store with the default, so a Studio dev store writes full rows.
+
+<details><summary>Source</summary>
+
+The options, `openSqliteWorkflowRunStore` and the encoding of the written copy are at `packages/core/src/sqlite.ts:4947-4993`.
+
+</details>
+
 ### `SqliteMemoryStoreOptions`
 
 The options `SqliteMemoryStore.open` takes: `timeoutMs` from [`SqliteStoreOptions`](#sqlitestoreoptions), two of the retrieval options the other stores take, `recallCandidateLimit`, and `tenancy`, which every store takes. Both retrieval options are off unless you set them, so a store opened without them ranks as before.
