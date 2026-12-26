@@ -85,6 +85,9 @@ afterEach(() => {
   h.shownContinue.mockReset();
 });
 
+/** A paused run goes on without a question (run/ContinueAgain.tsx): these cases are about the requests. */
+const PAUSED = { status: "paused" } as StudioRunView;
+
 describe("EntryView continueRun for non-shown runs", () => {
   it("sends one continueRun request for two same-tick presses on another run, and sends again after it resolves", async () => {
     const first = deferred<StudioRunView>();
@@ -92,15 +95,15 @@ describe("EntryView continueRun for non-shown runs", () => {
     h.continueRun.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
     mount("shown_run");
 
-    story.onContinue("other_run");
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
+    story.onContinue("other_run", PAUSED);
     expect(h.continueRun).toHaveBeenCalledTimes(1);
     expect(h.continueRun).toHaveBeenCalledWith("other_run", {}, { background: true });
     expect(h.shownContinue).not.toHaveBeenCalled();
 
     // A re-render while the request is in flight keeps the guard active.
     host!.render();
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
     expect(h.continueRun).toHaveBeenCalledTimes(1);
 
     first.resolve(runView("other_run", "running"));
@@ -108,7 +111,7 @@ describe("EntryView continueRun for non-shown runs", () => {
     await new Promise((done) => setTimeout(done, SETTLE_MS + 100));
     host!.render();
 
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
     expect(h.continueRun).toHaveBeenCalledTimes(2);
     expect(h.continueRun).toHaveBeenNthCalledWith(2, "other_run", {}, { background: true });
 
@@ -122,8 +125,8 @@ describe("EntryView continueRun for non-shown runs", () => {
     h.continueRun.mockReturnValueOnce(failed.promise).mockReturnValueOnce(retry.promise);
     mount("shown_run");
 
-    story.onContinue("other_run");
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
+    story.onContinue("other_run", PAUSED);
     expect(h.continueRun).toHaveBeenCalledTimes(1);
 
     failed.reject(new Error("temporary"));
@@ -131,7 +134,7 @@ describe("EntryView continueRun for non-shown runs", () => {
     await new Promise((done) => setTimeout(done, SETTLE_MS + 100));
     host!.render();
 
-    story.onContinue("other_run");
+    story.onContinue("other_run", PAUSED);
     expect(h.continueRun).toHaveBeenCalledTimes(2);
 
     retry.resolve(runView("other_run", "running"));
@@ -144,14 +147,14 @@ describe("EntryView continueRun for non-shown runs", () => {
     h.continueRun.mockReturnValueOnce(pendingA.promise).mockReturnValueOnce(pendingB.promise);
     mount("shown_run");
 
-    story.onContinue("other_a");
-    story.onContinue("other_b");
-    story.onContinue("other_a");
+    story.onContinue("other_a", PAUSED);
+    story.onContinue("other_b", PAUSED);
+    story.onContinue("other_a", PAUSED);
     expect(h.continueRun).toHaveBeenCalledTimes(2);
     expect(h.continueRun).toHaveBeenNthCalledWith(1, "other_a", {}, { background: true });
     expect(h.continueRun).toHaveBeenNthCalledWith(2, "other_b", {}, { background: true });
 
-    story.onContinue("shown_run");
+    story.onContinue("shown_run", PAUSED);
     expect(h.shownContinue).toHaveBeenCalledTimes(1);
     expect(h.continueRun).toHaveBeenCalledTimes(2);
 
@@ -159,7 +162,7 @@ describe("EntryView continueRun for non-shown runs", () => {
     await host!.settle();
 
     // Resolving other_a leaves other_b guarded.
-    story.onContinue("other_b");
+    story.onContinue("other_b", PAUSED);
     expect(h.continueRun).toHaveBeenCalledTimes(2);
 
     pendingB.resolve(runView("other_b", "running"));

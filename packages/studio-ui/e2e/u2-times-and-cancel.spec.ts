@@ -149,6 +149,7 @@ describe.each(e2eEngines())("U2 times after a Continue add up, and ⌘. cancels,
       writeFileSync(file, `${source}\n// saved while write_file waits ${Date.now()}\n`);
       await page.waitForSelector(`[data-testid="turn"][data-run-id="${runId}"][data-status="interrupted"]`, { timeout: 45_000 });
       await page.locator('.composer [data-testid="run-action"]').click();
+      await page.getByTestId("continue-again-confirm").click(); // the step that was at work runs again (run/ContinueAgain.tsx)
       await page.locator('[data-testid="decision"][data-kind="tool"]').waitFor({ timeout: 30_000 });
       // A destructive tool card: `a` does nothing there (item 438), so Approve is focused and takes Enter.
       await page.locator('[data-testid="decision"]').last().locator('[data-testid="decision-approve"]').focus();

@@ -60,7 +60,7 @@ describe("a paused forked run on its turn", () => {
     expect(html()).toContain("Continue from here");
     expect(controls(host.tree, "run-action")).toHaveLength(1);
     click(host, "run-action");
-    expect(proceed).toHaveBeenCalledExactlyOnceWith("child");
+    expect(proceed.mock.calls.map(([id]) => id)).toEqual(["child"]);
   });
 
   it("offers nothing where the agent cannot run", () => {

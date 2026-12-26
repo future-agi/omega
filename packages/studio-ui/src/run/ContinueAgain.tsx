@@ -1,0 +1,169 @@
+// Asked before a cut-off run goes on (one concern): Continue starts the step that was at work again from its beginning, so
+// a payment or a mail it had already sent goes out twice. Every Continue of a run passes here, the keyboard's too. Where a
+// journal of the calls is kept (cut-off.ts keepsCalls), an agent's step is not asked about: the run stops at a call whose
+// outcome is not known.
+
+import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
+import type { StudioGraphDocument, StudioRunView } from "@omega/studio-protocol/client";
+import { useModalFocus } from "../app/useModalFocus.js";
+import { useConnection } from "../connection/ConnectionProvider.js";
+import { cutOffSteps, keepsCalls, stepNames, type CutOffStep } from "./cut-off.js";
+import type { RunPhase } from "./status.js";
+
+/** What Continue does to the steps that were at work: the sentence omega dev says in the terminal too. */
+export function againWords(steps: readonly Pick<CutOffStep, "name">[]): string {
+  const names = stepNames(steps);
+  return steps.length > 1
+    ? `The steps ${names} start again from their beginning; what they already did outside the graph can happen a second time.`
+    : `The step ${names === "" ? "that was at work" : names} starts again from its beginning; what it already did outside the graph can happen a second time.`;
+}
+
+export function ContinueAgainSheet({
+  steps,
+  confirm,
+  close,
+  look,
+}: {
+  /** The steps that run again; none when the run could not be read. */
+  readonly steps: readonly CutOffStep[];
+  readonly confirm: () => void;
+  readonly close: () => void;
+  /** Shows one step, so that a person can look first. */
+  readonly look?: ((id: string) => void) | undefined;
+}): ReactElement {
+  const root = useRef<HTMLDivElement>(null);
+  useModalFocus(root, close, "#continue-again-keep");
+  const names = stepNames(steps),
+    one = steps.length === 1;
+  return (
+    <div className="sheet-backdrop" onClick={close} data-testid="continue-again-backdrop">
+      <div
+        ref={root}
+        className="sheet"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="continue-again-title"
+        aria-describedby="continue-again-text"
+        onClick={(event) => event.stopPropagation()}
+        data-testid="continue-again"
+      >
+        <h2 id="continue-again-title" className="sheet-title">
+          {names === "" ? "Continue this run?" : `Run ${names} again?`}
+        </h2>
+        <p id="continue-again-text" className="sheet-text">
+          {againWords(steps)} That can be a payment or a mail. Every finished step is kept.
+        </p>
+        <div className="sheet-actions deploy-actions">
+          <button
+            type="button"
+            className="button"
+            data-variant="primary"
+            onClick={confirm}
+            data-testid="continue-again-confirm"
+          >
+            {names === "" ? "Continue" : one ? "Run it again" : "Run them again"}
+          </button>
+          {look !== undefined && one && (
+            <button
+              type="button"
+              className="button"
+              data-variant="secondary"
+              onClick={() => {
+                close();
+                look(steps[0]!.id);
+              }}
+              data-testid="continue-again-look"
+            >
+              Look at it first
+            </button>
+          )}
+          <button
+            type="button"
+            id="continue-again-keep"
+            className="button"
+            data-variant="secondary"
+            onClick={close}
+            data-testid="continue-again-keep"
+          >
+            Not now
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export interface ContinueGuard {
+  /** Continues `runId`, after the question when a step that can act outside runs again; `view` is that run as the page read it. */
+  readonly ask: (runId: string, view?: StudioRunView | undefined) => void;
+  readonly sheet: ReactElement | null;
+}
+
+/**
+ * `go` continues a run; `ask` puts the question before it. `shown` is the run on screen, whose view is taken when `ask` gets
+ * none. A run that is not read yet is asked about in general words.
+ */
+export function useContinueGuard({
+  shown,
+  entry,
+  graph,
+  go,
+  look,
+}: {
+  readonly shown:
+    | {
+        readonly runId: string;
+        readonly status: RunPhase;
+        readonly view: StudioRunView | undefined;
+      }
+    | undefined;
+  /** The entry the runs are of, as the server lists it. */
+  readonly entry: object | undefined;
+  readonly graph: StudioGraphDocument | undefined;
+  readonly go: (runId: string) => void;
+  readonly look?: ((id: string) => void) | undefined;
+}): ContinueGuard {
+  const { connection } = useConnection();
+  const [asked, setAsked] = useState<
+    { readonly runId: string; readonly steps: readonly CutOffStep[] } | undefined
+  >();
+  const latest = useRef({ shown, entry, graph, go });
+  latest.current = { shown, entry, graph, go };
+  // Another turn on screen (the Back button): the question about the one before goes.
+  const shownId = shown?.runId;
+  useEffect(() => {
+    setAsked(undefined);
+  }, [shownId]);
+  const ask = useCallback(
+    (runId: string, given?: StudioRunView | undefined) => {
+      const now = latest.current;
+      const here = now.shown?.runId === runId ? now.shown : undefined;
+      const view = given ?? here?.view;
+      const kept = keepsCalls(now.entry, connection.info?.server?.name);
+      const steps = cutOffSteps(view, now.graph).filter(
+        (step) => step.acts && !(kept && step.agent),
+      );
+      const again =
+        view !== undefined ? steps.length > 0 : here === undefined || here.status === "interrupted";
+      if (again) setAsked({ runId, steps });
+      else now.go(runId);
+    },
+    [connection],
+  );
+  const close = useCallback(() => setAsked(undefined), []);
+  return {
+    ask,
+    sheet:
+      asked === undefined ? null : (
+        <ContinueAgainSheet
+          steps={asked.steps}
+          close={close}
+          confirm={() => {
+            close();
+            latest.current.go(asked.runId);
+          }}
+          look={look}
+        />
+      ),
+  };
+}

@@ -8,7 +8,7 @@
 
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject, type ReactElement, type ReactNode } from "react";
 import { keysReach } from "../app/modal-stack.js";
-import type { StudioCheckpoint, StudioGraphDocument, StudioInterrupt } from "@omega/studio-protocol/client";
+import type { StudioCheckpoint, StudioGraphDocument, StudioInterrupt, StudioRunView } from "@omega/studio-protocol/client";
 import { useMediaQuery } from "../app/hooks.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { useDevState } from "../drift/DevEvents.js";
@@ -28,6 +28,7 @@ import { occurrenceStep, recordOccurrence } from "../node-panel/node-record.js";
 import { routeHash, STEP_TABS, type GraphRoute } from "../router/routes.js";
 import { stepCheckpoints, type RunModel } from "../run/run-model.js";
 import { awaitsBridgeAnswer, isRunExecuting } from "../run/status.js";
+import { cutOffSteps, stepNames } from "../run/cut-off.js";
 import { bridgedPause, pausedWhere } from "../interrupts/paused-nodes.js";
 import type { Json } from "../state/json-patch.js";
 import { pageStatusRunId } from "./page-status.js";
@@ -98,7 +99,7 @@ export interface StoryColumnProps {
   readonly onCancel: (runId: string) => void;
   /** Stops a running native LangGraph thread turn and deletes it (Stop and undo); absent where it cannot. */
   readonly onStopAndUndo?: ((runId: string) => void | Promise<void>) | undefined;
-  readonly onContinue: (runId: string) => void; readonly continuingRuns?: ReadonlySet<string> | undefined; readonly isContinuing?: ((runId: string) => boolean) | undefined;
+  readonly onContinue: (runId: string, view?: StudioRunView | undefined) => void; readonly continuingRuns?: ReadonlySet<string> | undefined; readonly isContinuing?: ((runId: string) => boolean) | undefined;
   /**
    * Continues a waiting run paused at a bridged LangGraph static breakpoint by deciding that breakpoint's row (the bar's
    * Continue there): the run's own continue route refuses a waiting run.
@@ -205,10 +206,9 @@ export function movedStep(count: number, at: number | undefined, move: StepMove)
   return Math.max(0, Math.min(count - 1, next));
 }
 
-/** The step an interrupted turn was running: the one its last checkpoint was about to run. */
-function interruptedDuring(record: ConversationRunRecord, title: (nodeId: string) => string): string | undefined {
-  const next = record.view?.checkpoints.at(-1)?.nextNodeIds[0];
-  return next === undefined ? undefined : title(next);
+/** The steps an interrupted turn was at (run/cut-off.ts): what the server closed as interrupted, or its last checkpoint was about to run. */
+function interruptedDuring(record: ConversationRunRecord, graph: StudioGraphDocument | undefined): string | undefined {
+  return stepNames(cutOffSteps(record.view, graph)) || undefined;
 }
 
 /** Where a paused turn stopped: the run's own pause record, else (before it is read) the step its last checkpoint was about to run. */
@@ -293,7 +293,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
             // Cut off before it saved a checkpoint (Run options: saved only when a run stops), it has nothing to continue
             // from: the turn says so, and the composer sends again.
             : lastRecord.status === "interrupted" && !noCheckpointsSaved(lastRecord.view)
-              ? { kind: "interrupted", during: interruptedDuring(lastRecord, title), cause: causeOf(lastRecord),
+              ? { kind: "interrupted", during: interruptedDuring(lastRecord, graph), cause: causeOf(lastRecord),
                 ...(awaitsBridgeAnswer(lastRecord.view) ? { answerPending: true } : {}) }
               : { kind: "idle" };
   const barRunId = canRun && phase.kind === "paused" ? last?.version.runId : undefined;
@@ -566,7 +566,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
           onEditStateAndFork={props.onEditStateAndFork === undefined || last === undefined ? undefined : () => props.onEditStateAndFork?.(last.version.runId)}
           onContinue={() => {
             if (last === undefined) return;
-            if (bridged !== undefined) props.onContinueBreakpoint?.(last.version.runId, bridged.id); else props.onContinue(last.version.runId);
+            if (bridged !== undefined) props.onContinueBreakpoint?.(last.version.runId, bridged.id); else props.onContinue(last.version.runId, lastRecord?.view);
           }} />
       )}
     </section>
