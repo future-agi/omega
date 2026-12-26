@@ -50,7 +50,7 @@
       "packages/core/src/futureagi-content.ts:47-52": [{ "text": "constructor(options: Pick<FutureAgiSpanOptions, \"captureContent\" | \"secretValues\" | \"maxValueChars\">) {", "sha": "2cdb3f131396" }],
       "packages/core/src/futureagi-tracing.ts:146-158": [{ "text": "const DEFAULT_RETRY: OtelEgressRetryPolicy = { maxAttempts: 3, backoffMs: 250, maxBackoffMs: 1_000, retryOn: \"transient\" };", "sha": "9d4df5ad9d8f" }],
       "packages/core/src/futureagi-tracing.ts:150-158": [{ "text": "* A `TraceSink` that sends each finished trace to Future AGI in the background.", "sha": "b3991fe8d183" }],
-      "packages/core/src/futureagi-tracing.ts:183-216": [{ "text": "this.egress = new OtelEgressSink({", "sha": "85800a3aa3e8" }],
+      "packages/core/src/futureagi-tracing.ts:183-216": [{ "text": "this.egress = new OtelEgressSink({", "sha": "f8a624a99acf" }],
       "packages/core/src/futureagi-tracing.ts:242-245": [{ "text": "/** Counters: recorded, exported, dropped by reason, failed posts, queued. */", "sha": "adf2cfaf8523" }],
       "packages/core/src/futureagi-tracing.ts:329-336": [{ "text": "export function attachFutureAgiTracing(sink: TraceSink, env: Env = process.env): TraceSink {", "sha": "e117da906d54" }],
       "packages/core/src/futureagi-tracing.ts:58-82": [{ "text": "const OFF_VALUES = new Set([\"off\", \"false\", \"0\", \"no\", \"disabled\"]);", "sha": "1c95bf84f355" }],

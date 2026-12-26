@@ -233,7 +233,7 @@ export async function main(collector = "http://localhost:4318", sampleRatio = 0.
 
 Event kinds the exporter drops before sampling, each counted as `kind_excluded`. The default, `DEFAULT_OTEL_EXCLUDED_KINDS`, holds the token-level stream events `model.stream.delta`, `model.stream.token` and `model.stream.chunk`. A list you pass replaces the default, so start from it: an empty list sends every stream delta.
 
-Other events of a run, including `model.stream.raw`, reach the root span as span events with their attributes filtered. Add a kind here when those events are noise in your collector.
+Other events of a run, including `model.stream.raw`, reach the root span as span events with their attributes filtered. Add a kind here when those events are noise in your collector. Without code, `OMEGA_OTEL_EXCLUDE_KINDS=model.stream.raw` does the same for the exporter built from the environment; unlike this option, the variable adds to the default list and never replaces it.
 
 <!-- include: examples/docs/production/observability/options/otel-egress-options/exclude-kinds.ts#L17-L25 -->
 ```ts
@@ -434,6 +434,7 @@ An idle sweep returns held events to the buffer before another run event can arr
 | `OMEGA_OTEL_FLUSH_MS` | `flushIntervalMs` | `5000` |
 | `OMEGA_OTEL_MAX_TRACE_AGE_MS` | `maxTraceAgeMs` | `300000` |
 | `OMEGA_OTEL_BATCH_SIZE` | `batchSize`, the most spans per POST | `128` |
+| `OMEGA_OTEL_EXCLUDE_KINDS` | `excludeKinds`: comma-separated kinds added to `DEFAULT_OTEL_EXCLUDED_KINDS`, never replacing it | unset: the default list |
 | `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, else `OTEL_EXPORTER_OTLP_TIMEOUT` | `requestTimeoutMs`, in milliseconds | `10000` |
 | `OMEGA_TRACE_FILE` | a `FileTraceSink` at that path; requires `OMEGA_TRACE_EXPORT_MODE` unset | unset: no file |
 

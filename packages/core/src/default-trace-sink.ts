@@ -207,7 +207,7 @@ function egressCacheKey(env: Readonly<Record<string, string | undefined>>): stri
     env.OMEGA_OTEL_MAX_QUEUE ?? "",
     env.OMEGA_OTEL_BATCH_SIZE ?? "",
     env.OMEGA_OTEL_FLUSH_MS ?? "",
-    env.OMEGA_OTEL_MAX_TRACE_AGE_MS ?? "",
+    env.OMEGA_OTEL_MAX_TRACE_AGE_MS ?? "", env.OMEGA_OTEL_EXCLUDE_KINDS ?? "",
     env.OTEL_TRACES_SAMPLER_ARG ?? "",
     // Content capture is set when the sink is built, so the switch is part of its identity.
     env.OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT === "true" ? "content" : "",

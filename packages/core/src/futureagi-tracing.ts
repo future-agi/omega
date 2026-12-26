@@ -210,7 +210,7 @@ export class FutureAgiTraceSink implements TraceSink {
       requestTimeoutMs: options.requestTimeoutMs ?? 5_000,
       flushOnExit: options.flushOnExit ?? true,
       ...(options.flushIntervalMs !== undefined ? { flushIntervalMs: options.flushIntervalMs } : {}),
-      ...(options.maxQueue !== undefined ? { maxQueue: options.maxQueue } : {}),
+      ...(options.maxQueue !== undefined ? { maxQueue: options.maxQueue } : {}), ...(options.excludeKinds !== undefined ? { excludeKinds: withDefaultExcludedKinds(options.excludeKinds) } : {}),
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       ...(options.sleep !== undefined ? { sleep: options.sleep } : {})
     });
@@ -649,3 +649,21 @@ function compareNanos(a: string, b: string): number {
 import type { OtlpSpan, OtlpSpanEvent } from "./otel-export.js";
 import { traceRunSpanId } from "./otel-genai-spans.js";
 import { leavesRun, openOtherRunStarts, otherRunOperation, startsRun } from "./trace-call-lifecycle.js";
+
+// Declared last so the lines above keep their numbers (docs cite them). Declared here, by interface merging.
+export interface FutureAgiTraceSinkOptions {
+  /**
+   * Event kinds never sent, added to `DEFAULT_OTEL_EXCLUDED_KINDS` (the token-level stream events), for example
+   * `["model.stream.raw"]` to keep the one root-span event per provider stream frame out of the timeline. Unlike
+   * `OtelEgressOptions.excludeKinds`, which replaces the list, this can only narrow what is sent: it never re-enables
+   * the token-level events. Absent or `[]` is today's default. Excluded events count as `kind_excluded`.
+   */
+  readonly excludeKinds?: readonly string[];
+}
+
+/** The default excluded kinds plus the caller's, without duplicates. */
+function withDefaultExcludedKinds(kinds: readonly string[]): readonly string[] {
+  return [...new Set([...DEFAULT_OTEL_EXCLUDED_KINDS, ...kinds])];
+}
+
+import { DEFAULT_OTEL_EXCLUDED_KINDS } from "./otel-egress.js";

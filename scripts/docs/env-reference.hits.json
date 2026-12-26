@@ -3,14 +3,14 @@
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
     "filesScanned": 5642,
-    "variables": 713,
-    "documented": 534,
+    "variables": 714,
+    "documented": 535,
     "undocumented": 179,
     "namedOnly": 303,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 147,
-    "readSites": 862,
+    "readSites": 864,
     "namedSites": 922
   },
   "describedButNotFound": [
@@ -6636,6 +6636,19 @@
       "reads": [
         "packages/core/src/default-trace-sink.ts:208",
         "packages/core/src/otel-egress.ts:1121"
+      ],
+      "named": [],
+      "literals": []
+    },
+    "OMEGA_OTEL_EXCLUDE_KINDS": {
+      "group": "Tracing",
+      "documented": true,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [
+        "packages/core/src/default-trace-sink.ts:210",
+        "packages/core/src/otel-egress.ts:1160"
       ],
       "named": [],
       "literals": []
