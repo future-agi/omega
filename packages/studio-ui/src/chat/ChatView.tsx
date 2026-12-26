@@ -260,6 +260,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
             <ChatSubagents drawers={drawers} shown={shownRun} messages={messages} ask={ask} statuses={runStatuses} open={openConversationSubagents} />
             {openConversationSubagents !== undefined && <SubagentsRunningReader runIds={readRuns} statuses={runStatuses} onCount={setSubagentsRunning} />}
             <ChatMenu showTools={showTools} toggleTools={toggleTools} onSubagents={openConversationSubagents} subagentsRunning={subagentsRunning} onHistory={openHistory}
+              onOutput={capabilities?.includes("dev-output") === true ? () => drawers.openDrawer("output") : undefined}
               runSettings={moreOffered ? { shown: runSettingsShown, toggle: () => setRunSettingsShown((shown) => !shown) } : undefined} />
             {appendOnly ? <button type="button" onClick={onGraph}>Observed execution</button> : <ModeToggle mode="chat" onToggle={onGraph} />}
           </div>

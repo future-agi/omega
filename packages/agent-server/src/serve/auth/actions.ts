@@ -50,7 +50,7 @@ export const SERVE_ACTION_TABLE: Readonly<Record<string, ServeOperationRow>> = {
   startDeploy: { resource: "dev", action: "create", operatorOnly: true },
   // Worker lifecycle only (pid, exit code or signal, and the failure text GET /info reports too); omega serve runs
   // its worker with --reload=off, so no file-change event carries a path. No source, environment or prompt.
-  streamDev: { resource: "dev", action: "stream" },
+  streamDev: { resource: "dev", action: "stream" }, streamDevOutput: { resource: "dev", action: "stream", operatorOnly: true }, // what the project prints: kept under omega dev only, 409 here
   streamChanges: { resource: "runs", action: "stream" },
   getPrices: { resource: "server", action: "read" },
   setPrice: { resource: "prices", action: "write" },

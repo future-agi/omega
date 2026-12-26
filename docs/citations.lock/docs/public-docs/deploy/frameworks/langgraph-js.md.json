@@ -44,7 +44,7 @@
       "packages/cli/src/serve-command.ts:213-221": [{ "text": "let parsed: ServeArgs;", "sha": "30f03bd6bd65" }],
       "packages/cli/src/serve-command.ts:80-81": [{ "text": "{ names: [\"--token-file\"], value: \"<path>\", help: `read the bearer token from this file (else ${SERVE_TOKEN_ENV})`, apply: (d, v) => { d.tokenFile = v; } },", "sha": "8954100ca3f9" }],
       "packages/studio-adapter-bridge/src/process.ts:1002-1019": [{ "text": "* are set, then each declared name with the SERVER's value when the operator allows it (no limit, or the name is on the allowlist) and", "sha": "90b36a6caf75" }],
-      "packages/studio/src/boundary/protected-project-loader.ts:478-490": [{ "text": "outputSecrets.add([...environment.secretValues(), ...command.env.flatMap((name) => {", "sha": "a97bd1f7021d" }],
+      "packages/studio/src/boundary/protected-project-loader.ts:478-490": [{ "text": "outputSecrets.add([...environment.secretValues(), ...command.env.flatMap((name) => {", "sha": "760de5cef2ad" }],
       "packages/studio/src/langgraph/config.ts:267-285": [{ "text": "return Object.entries(graphs).map(([id, spec]): ForeignGraphDescriptor => {", "sha": "6fc072050011" }],
       "packages/studio/src/project/foreign-sources.ts:264-277": [{ "text": "return undefined;", "sha": "2e32b771c517" }],
       "packages/studio/src/project/foreign-sources.ts:351-387": [{ "text": "function nodeLangGraphSelections(", "sha": "de780fe8f41f" }],

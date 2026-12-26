@@ -25,10 +25,10 @@ type Seam = (capability: never, env: Env) => ReturnType<typeof loaderModule.crea
 const seam = (): Seam | undefined => (loaderModule as unknown as { createProtectedProjectLoaderForTest?: Seam }).createProtectedProjectLoaderForTest;
 const NAME = "SYNTHETIC_BOOT_NAME";
 const roots: string[] = [];
-let stderr: string[] = [];
+let printed: string[] = [];
 beforeEach(() => {
-  stderr = [];
-  vi.spyOn(process.stderr, "write").mockImplementation(((text: string | Uint8Array) => { stderr.push(String(text)); return true; }) as never);
+  printed = [];
+  for (const pipe of [process.stdout, process.stderr]) vi.spyOn(pipe, "write").mockImplementation(((text: string | Uint8Array) => { printed.push(String(text)); return true; }) as never);
   vi.stubEnv(NAME, "server-value");
 });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -53,12 +53,12 @@ function mockStart(emit?: string): void {
     };
   });
 }
-async function started(make: () => ReturnType<typeof loaderModule.createProtectedProjectLoader>, emit?: string): Promise<{ options: StartOptions; stderr: string }> {
+async function started(make: () => ReturnType<typeof loaderModule.createProtectedProjectLoader>, emit?: string): Promise<{ options: StartOptions; printed: string }> {
   mockStart(emit);
-  stderr = [];
+  printed = [];
   await make().load({} as never, project(), { beforeImport: async () => undefined });
   expect(ports.start).toHaveBeenCalledTimes(1);
-  return { options: ports.start.mock.calls[0]![0] as StartOptions, stderr: stderr.join("") };
+  return { options: ports.start.mock.calls[0]![0] as StartOptions, printed: printed.join("") };
 }
 const base: Env = { ...process.env, OMEGA_BRIDGE_ENV_PASSTHROUGH: undefined, OMEGA_BRIDGE_CHILD_UID: undefined, OMEGA_BRIDGE_CHILD_GID: undefined, OMEGA_DEPLOY_NAME: undefined, HTTPS_PROXY: undefined };
 const envA = (): Env => ({ ...base, [NAME]: "server-value", OMEGA_BRIDGE_CHILD_UID: "2001", OMEGA_BRIDGE_CHILD_GID: "2002", HTTPS_PROXY: "http://user:alpha-secret@proxy-a:3128", OMEGA_DEPLOY_NAME: "", OMEGA_BRIDGE_ENV_PASSTHROUGH: NAME });
@@ -79,9 +79,9 @@ describe("RSI-BOOT-SEAM-RECOMPUTES-FROM-GIVEN-ENV", () => {
     expect(b.options.relayEnvironment).toMatchObject({ OMEGA_BRIDGE_CHILD_UID: "3001", HTTPS_PROXY: "http://user:beta-secret@proxy-b:3128" });
     expect(a.options.environment[NAME]).toBe("server-value");
     expect(Object.hasOwn(b.options.environment, NAME)).toBe(false);
-    expect(a.stderr).not.toContain("alpha-secret");
-    expect(a.stderr).toContain("echo");
-    expect(b.stderr).not.toContain("beta-secret");
+    expect(a.printed).not.toContain("alpha-secret");
+    expect(a.printed).toContain("echo");
+    expect(b.printed).not.toContain("beta-secret");
   });
   it("a half-set child id pair throws from the seam as it does at module load", () => {
     expect(seam()).toBeTypeOf("function");

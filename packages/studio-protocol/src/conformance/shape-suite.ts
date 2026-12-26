@@ -266,6 +266,9 @@ export async function runStudioShapeSuite(options: StudioShapeSuiteOptions): Pro
   if (identity.mode === "serve") notApplicable.push(...await exerciseLocalDeployments(call));
   // The dev loop: the worker event stream (replayed, then open), and a run's drift (and a missing run's 404).
   await get("/studio/v1/dev/stream");
+  // What the project's code prints (replayed, then open), a query it does not take, and the 409 of a server that keeps none.
+  await get("/studio/v1/dev/output"); await get("/studio/v1/dev/output?run=any");
+  notApplicable.push(capabilities.includes("dev-output") ? "streamDevOutput 409" : "streamDevOutput 200");
   // The project change stream: the whole project, then open.
   await get("/studio/v1/changes/stream");
   if (samples?.runId !== undefined) await get(`/studio/v1/runs/${encodeURIComponent(samples.runId)}/drift`);

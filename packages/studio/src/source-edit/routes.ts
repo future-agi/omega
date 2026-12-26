@@ -17,6 +17,7 @@ import {
   type StudioNodeSource, type StudioSourceSaved
 } from "@omega/studio-protocol";
 import { parseJsonBody, readBody } from "../http/body.js";
+import { assertStudioOwnPage } from "../http/own-page.js";
 import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
 import { assertStudioSourceWritable, guardStudioSource, studioSourceFailure } from "./guard.js";
 import { placeAfterSave, studioNodeCodeMemory } from "./memory.js";
@@ -25,18 +26,10 @@ import { readStudioSource, studioSourceHash, studioSourceTurn, studioSourceUndo,
 
 /** A save carries the whole file as a JSON string (escaping can double it), so its body may be larger than other writes'. */
 const SAVE_BODY_BYTES = 2 * STUDIO_SOURCE_LIMIT_BYTES + 4_096;
-const LOOPBACK = /^(127\.\d{1,3}\.\d{1,3}\.\d{1,3}|::1|::ffff:127\.\d{1,3}\.\d{1,3}\.\d{1,3})$/;
 
 /** Throws unless the request comes from this machine and from Studio's own page (checked before anything is read). */
 export function assertStudioSourceRequest(context: StudioRouteContext): void {
-  const { req } = context;
-  const remote = req.socket?.remoteAddress ?? "";
-  if (!LOOPBACK.test(remote)) throw new StudioProtocolError("host_forbidden", "Code is edited only from this machine.", 403);
-  const origin = typeof req.headers.origin === "string" ? req.headers.origin : undefined;
-  const own = Object.hasOwn(req.headers, "host") && typeof req.headers.host === "string" ? `http://${req.headers.host}` : undefined;
-  if (origin !== undefined && origin !== own) {
-    throw new StudioProtocolError("origin_forbidden", "Code is edited only from Studio's own page, never from a page that frames it.", 403);
-  }
+  assertStudioOwnPage(context, "Code is edited");
 }
 
 async function getSource(context: StudioRouteContext): Promise<void> {

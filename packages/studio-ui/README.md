@@ -375,6 +375,12 @@ own.
   that was not stored is said not to be kept, and why. Studio does not see the model calls of such a process: the run line
   says "model calls not counted". A LangGraph graph in TypeScript tells the server no steps of its own yet, so it still
   shows one step.
+- Program output (`src/output/`): the answer's ⋯ > Program output, or Chat's ⋯, opens what the project printed in a
+  drawer (`OutputDrawer.tsx`), where the server has the capability `dev-output`. `useProgramOutput.ts` follows
+  `GET /studio/v1/dev/output` only while the drawer is open and draws the lines that came together once a frame;
+  `output-lines.ts` keeps the newest 2,000 and says where some are missing. "While this turn ran" is a time: a line of
+  a moment with several runs says "2 runs", and no line is said to belong to a run. The list follows the newest line
+  until a person scrolls up. Save writes the lines on the screen to a text file.
 - Chat shows one live ask headline. It names the sending call and, for an open ask after a timeout, says
   **stopped waiting, answer can be collected later**. The collapsed sending row can preview a matching answer
   collected in the same reply. For a later reply, read the collect row. **Open Travel Desk's run** appears when

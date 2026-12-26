@@ -820,6 +820,13 @@ export class StudioClient {
     });
   }
 
+  /** What the project's code prints under omega dev: the kept lines (after `lastEventId`), `studio.replayed`, then each new one. */
+  streamDevOutput(handlers: StudioStreamHandlers): StudioEventStream {
+    return openStudioEventStream({
+      ...handlers, url: `${this.base}/studio/v1/dev/output`, token: this.options.token, fetch: this.doFetch, isTerminal: () => false
+    });
+  }
+
   /** The project's local Docker deployments (omega serve), by name, each with its recorded status; `source` narrows to one source. */
   async listLocalDeployments(query: StudioLocalDeploymentListQuery = {}): Promise<StudioLocalDeployment[]> {
     const source = Object.hasOwn(query, "source") ? query.source : undefined;

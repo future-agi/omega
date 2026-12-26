@@ -59,3 +59,23 @@ describe("PROXY-VALUE-REDACTED-IN-STREAM", () => {
     expect(output).not.toContain("proxysecretpw");
   });
 });
+
+describe("the output of a project in a process of its own", () => {
+  it("leaves by the pipe it came on, so an ordinary line is not taken for an error", async () => {
+    vi.stubEnv("OMEGA_DEPLOY_NAME", "");
+    const written = { stdout: "", stderr: "" };
+    for (const pipe of ["stdout", "stderr"] as const)
+      vi.spyOn(process[pipe], "write").mockImplementation(((chunk: string | Uint8Array) => { written[pipe] += String(chunk); return true; }) as typeof process.stdout.write);
+    const root = await mkdtemp(path.join(tmpdir(), "studio-child-pipes-"));
+    roots.push(root);
+    await writeFile(path.join(root, "omega.studio.json"), JSON.stringify({ name: "bridged", entries: [], bridge: {
+      command: [process.execPath, "-e", "process.stdout.write('packing order 7\\n'); process.stderr.write('shelf 7 is empty\\n'); process.exitCode = 1"]
+    } }));
+    const loader = createProtectedProjectLoaderForTest({} as never, { ...process.env });
+    await loader.load({} as never, discoverStudioProject(root), { beforeImport: async () => undefined });
+    expect(written.stdout).toContain("packing order 7");
+    expect(written.stdout).not.toContain("shelf 7 is empty");
+    expect(written.stderr).toContain("shelf 7 is empty");
+    expect(written.stderr).not.toContain("packing order 7");
+  });
+});

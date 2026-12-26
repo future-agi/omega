@@ -480,7 +480,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
           return typeof value === "string" ? [value] : [];
         })], exactValues);
         const output = { stdout: new StudioStreamRedactor(outputSecrets), stderr: new StudioStreamRedactor(outputSecrets) };
-        const write = (text: string): void => { if (text !== "") process.stderr.write(text); };
+        const write = (text: string, pipe: "stdout" | "stderr"): void => { if (text !== "") process[pipe].write(text); };
         // Under an operator limit, a declared name takes the server's value only when the operator lists it, else the project's own value.
         const limited = OPERATOR_PASSTHROUGH === undefined ? undefined
           : projectChildEnvironment({ base: SERVER_ENVIRONMENT, declared: command.env, project: projectOwn, server: SERVER_ENVIRONMENT, passthrough: OPERATOR_PASSTHROUGH, refused: refusedChildName });
@@ -499,8 +499,8 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
           source: command, root: source.root, dataRoot: bridgeDataRoot(source.root, BOOT_DATA_ROOT_ENVIRONMENT), environment: handed, relayEnvironment: BOOT_LAUNCH_ENVIRONMENT,
           hostConfiguration: HOST_CONFIGURATION,
           ...(debug === undefined ? {} : { debug }),
-          output: (text, pipe = "stdout") => write(output[pipe].push(text)),
-          outputClosed: () => { write(output.stdout.flush()); write(output.stderr.flush()); }
+          output: (text, pipe = "stdout") => write(output[pipe].push(text), pipe),
+          outputClosed: () => { write(output.stdout.flush(), "stdout"); write(output.stderr.flush(), "stderr"); }
         }).then((result) => {
           if (result.ok) {
             liveBridges.add(result.process);

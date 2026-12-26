@@ -101,7 +101,7 @@ describe("the serve OpenAPI document and the action table agree on operator-only
     const operations = Object.values(paths).flatMap((methods) => Object.values(methods));
     const marked = operations.filter((operation) => operation["x-omega-serve-operator-only"] === true).map((operation) => String(operation.operationId)).sort();
     const rows = Object.entries(SERVE_ACTION_TABLE).filter(([, row]) => (row as { operatorOnly?: boolean }).operatorOnly === true).map(([id]) => id).sort();
-    expect(rows).toEqual([...ALL.map((operation) => operation.id), ...DEPLOYMENT_CONTROL, ...PROJECT_MEMORY, "getChatSessionTranscript"].sort());
+    expect(rows).toEqual([...ALL.map((operation) => operation.id), ...DEPLOYMENT_CONTROL, ...PROJECT_MEMORY, "getChatSessionTranscript", "streamDevOutput"].sort());
     expect(marked).toEqual(rows);
     for (const operation of operations.filter((item) => rows.includes(String(item.operationId)))) {
       expect(operation["x-omega-serve-refused"], String(operation.operationId)).toBeUndefined();

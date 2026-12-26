@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { firstOwnFile, forkOwnScript } from "../module-scope.js";
 import { StudioIpc, type StudioIpcChannel, type StudioWorkerLoadStartup, type StudioWorkerStartup } from "./ipc.js";
 import type { StudioParentIpc } from "./attempts.js";
+import type { StudioOutputTap } from "./output-log.js";
 import type { StudioWorkerProject, StudioWorkerReady, StudioWorkerTarget } from "./messages.js";
 import type { StudioTypeScriptChoice } from "./typescript.js";
 import type { StudioSpawnObservationOptions, StudioObservationSession } from "./observation-carrier.js";
@@ -145,6 +146,8 @@ export interface StudioWorkerSpawnOptions {
   readonly timeoutMs: number;
   /** Operator-owned qualification only. Never enabled by an environment variable. */
   readonly observation?: StudioSpawnObservationOptions;
+  /** Also gets what the worker prints, after the terminal has it (output-log.ts). */
+  readonly output?: StudioOutputTap;
 }
 
 /** Ledger L10a: the host's live generation for this start. Required: there is no default, never-revoked signal. */
@@ -302,11 +305,14 @@ export async function spawnStudioWorker(options: CancellableStudioWorkerSpawnOpt
   child.stdin?.on("error", () => undefined);
   child.stdin?.end();
   let stderr = "";
-  child.stdout?.on("data", (chunk: Buffer) => { process.stdout.write(chunk); });
+  child.stdout?.on("data", (chunk: Buffer) => { process.stdout.write(chunk); options.output?.write("stdout", chunk); });
   child.stderr?.on("data", (chunk: Buffer) => {
     process.stderr.write(chunk);
     stderr = textEnd(stderr + chunk.toString("utf8"), 2_000);
+    options.output?.write("stderr", chunk);
   });
+  // `close`, not `exit`: the last pieces can come after the exit.
+  child.once("close", () => options.output?.end());
   let onAbort: (() => void) | undefined;
   const aborted = new Promise<never>((_, reject) => {
     onAbort = () => reject(revoked(host.stage));

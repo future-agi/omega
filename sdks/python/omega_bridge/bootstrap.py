@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, unquote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from omega_bridge._parent_watch import watch_parent
-watch_parent()
+watch_parent(); sys.stdout.reconfigure(line_buffering=True)  # Each line that the project prints comes at once, not when the process ends.
 from omega_bridge._orjson_compat import ensure_orjson
 ensure_orjson()
 from omega_bridge.store_migrate import migrate as migrate_legacy_stores, project_store

@@ -12,7 +12,7 @@ def bridge_env(name):
     return value
 
 
-port = int(bridge_env("OMEGA_BRIDGE_PORT"))
+port = int(bridge_env("OMEGA_BRIDGE_PORT")); sys.stdout.reconfigure(line_buffering=True)  # Each line that the project prints comes at once.
 token = bridge_env("OMEGA_BRIDGE_TOKEN").encode()
 for name in list(os.environ):
     if name.startswith("OMEGA_BRIDGE_"):

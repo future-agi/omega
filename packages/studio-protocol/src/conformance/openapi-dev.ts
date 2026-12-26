@@ -42,6 +42,18 @@ export const STUDIO_DEV_OPERATIONS: readonly StudioOperation[] = [
     responses: { 200: { description: "The event stream.", body: "events" }, ...guarded }
   },
   {
+    operationId: "streamDevOutput", method: "get", path: "/studio/v1/dev/output", tag: "Server",
+    summary: "What the project's code prints, line by line: `studio.output` for each line, with the runs that were going on " +
+      "when it came (a time, not an origin), and `studio.output.dropped` where lines are missing. The kept lines are replayed " +
+      "first, then `studio.replayed`; the stream stays open. Secret values are replaced before a line is kept; lines are kept in " +
+      "memory only. Only Studio's own page on this machine gets it, and a deployment keeps none.",
+    parameters: [{ name: "Last-Event-ID", in: "header", description: "Replay only lines after this id.", schema: { type: "string" } }],
+    responses: { 200: { description: "The event stream.", body: "events" }, ...guarded,
+      400: error("The route takes no query parameter."),
+      403: error("The request does not come from Studio's own page on this machine."),
+      409: error("Nothing is kept here: content capture is off, or this server keeps no program's output.") }
+  },
+  {
     operationId: "getRunDrift", method: "get", path: "/studio/v1/runs/{runId}/drift", tag: "Runs",
     summary: "Whether the run ran on the graph its entry declares now (and which nodes changed since), and for each of its " +
       "checkpoints whether a run could be forked from it: `ok`, `warn` (code changed) or `blocked` (with the reason).",

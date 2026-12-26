@@ -223,6 +223,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `STUDIO_OPENAPI_MODULES` | const | — | `packages/studio-protocol/src/conformance/openapi-modules.ts` |
 | `STUDIO_OPENAPI_PATH` | const | — | `packages/studio-protocol/src/info.ts` |
 | `STUDIO_OPERATIONS` | const | Every operation: the core ones here, then each module's from the module index (openapi-modules.ts). | `packages/studio-protocol/src/conformance/openapi.ts` |
+| `STUDIO_OUTPUT_LIMITS` | const | What Studio keeps of a program's output: characters of one line, lines and bytes in all, and how many runs one line names. | `packages/studio-protocol/src/dev.ts` |
 | `STUDIO_PICO_PER_USD` | const | Picodollars in one dollar. | `packages/studio-protocol/src/prices.ts` |
 | `STUDIO_PLATFORM_PATH` | const | Where a host app (Future AGI) shows a local Studio. | `packages/studio-protocol/src/auth.ts` |
 | `STUDIO_PRESETS_PROTOCOL` | const | — | `packages/studio-protocol/src/presets.ts` |

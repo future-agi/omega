@@ -54,7 +54,7 @@ run's status, tool wait, attempt and last checkpoint), the `studio.snapshot` fra
 what the server reads; a reconnect gets a fresh snapshot. The shape suite reads it (it stays open: the suite stops at
 `studio.replayed`).
 
-The dev loop: `dev.ts` (`StudioWorkerInfo`, reported as `info.worker`, and the `studio.worker.*` events of `GET /studio/v1/dev/stream`) and `drift.ts` (`StudioRunDrift` from `GET /studio/v1/runs/{id}/drift`: whether a run ran on an older graph, which nodes changed, and each checkpoint's forkability `ok`, `warn` or `blocked` with its reason). The shape suite reads the dev stream (it stays open: the suite stops at `studio.replayed`) and a run's drift, and a missing run's `404`.
+The dev loop: `dev.ts` (`StudioWorkerInfo`, reported as `info.worker`, the `studio.worker.*` events of `GET /studio/v1/dev/stream`, and `StudioOutputEvent` and `StudioOutputDroppedEvent` of `GET /studio/v1/dev/output`, what the project's code prints, within `STUDIO_OUTPUT_LIMITS`) and `drift.ts` (`StudioRunDrift` from `GET /studio/v1/runs/{id}/drift`: whether a run ran on an older graph, which nodes changed, and each checkpoint's forkability `ok`, `warn` or `blocked` with its reason). The shape suite reads the dev stream (it stays open: the suite stops at `studio.replayed`) and a run's drift, and a missing run's `404`.
 
 Run inspection (`GET /studio/v1/runs/{id}` and `/join`) can include `StudioRunView.askCalls`:
 `{ callId, toolName, ask, result? }` rows from the run's own finished ask tool calls. The `ask` field uses the same
