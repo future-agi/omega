@@ -454,5 +454,5 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
       expect(result.status, scenario).not.toBe(0);
       expect(result.stderr, scenario).toContain("fixture-unhandled-rejection");
     }
-  });
+  }, 90_000); // four programs, one after the other, each with 20 seconds of its own
 });

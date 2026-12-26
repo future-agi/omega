@@ -443,7 +443,7 @@ describe.skipIf(process.platform === "win32").each(["git", "plain"])(
           expect(w.files()).toEqual({ "a.txt": "one\n", "b.txt": "two\n" });
         }
       }
-    });
+    }, 30_000); // four cases with git
 
     it.each([
       ["mv a.txt c.txt; mv n.txt a.txt", "b.txt", "n.txt"],
