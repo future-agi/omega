@@ -166,6 +166,7 @@ describe("SwarmMcpServer — 31-tool bidirectional JSON-RPC 2.0 control surface"
       taskId: "task-1",
       authorId: "w1",
       verifierId: "v1",
+      checks: [{ checkName: "unit-tests", passed: true, strong: true, summary: "green" }],
     });
     const proofId = String(proof["proofId"]);
     const proofRead = await call("swarm_proof_pack", { swarmId, proofId });
@@ -358,6 +359,19 @@ describe("MCP Transports (stdio + Streamable HTTP/SSE) and Client Config Generat
       expect(ok.status).toBe(200);
       expect(ok.headers.get("mcp-session-id")).toBeTruthy();
 
+      const badUrl = await fetch(`${http.url.replace(/\/mcp$/, "")}//`);
+      expect(badUrl.status).toBe(400);
+
+      const badContentType = await fetch(http.url, {
+        method: "POST",
+        headers: {
+          "content-type": "text/plain",
+          authorization: "Bearer secret-mcp-token",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 99, method: "ping" }),
+      });
+      expect(badContentType.status).toBe(415);
+
       const sseReply = await fetch(http.url, {
         method: "POST",
         headers: {
@@ -511,5 +525,85 @@ describe("VirtualConnectorBridge, AGENTS.md PR Review, Autofix FSM, and CLI", ()
     const bad = await capture(["__omega_bin_invalid_command__"]);
     expect(bad.code).toBe(1);
     expect(bad.err).toContain("Unknown command");
+
+    // P1-26: fail-closed CLI flag parsing (--token followed by another flag, invalid --budget).
+    const badTokenFlag = await capture(["serve", "--token", "--allow-exec"]);
+    expect(badTokenFlag.code).toBe(1);
+    expect(badTokenFlag.err).toContain("Missing value for flag --token");
+
+    const badBudgetFlag = await capture(["org", "launch", "--budget", "2.50"]);
+    expect(badBudgetFlag.code).toBe(1);
+    expect(badBudgetFlag.err).toContain("Invalid integer value for --budget");
+
+    // P0-2: refuse unauthenticated non-loopback or --allow-exec node join without --token.
+    const unauthNode = await capture(["node", "join", "--host", "0.0.0.0", "--allow-exec"]);
+    expect(unauthNode.code).toBe(1);
+    expect(unauthNode.err).toContain("--token");
+  });
+
+  it("enforces fail-closed MCP verification, empty Merkle proofs, and allowExec gating", async () => {
+    const { server } = createSwarmMcpServer({ allowExec: false });
+    const callRaw = async (name: string, args: Record<string, unknown>) => {
+      const res = await server.handleMessage({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: { name, arguments: args },
+      });
+      return asRecord(res?.result);
+    };
+
+    const created = asRecord(
+      JSON.parse(
+        String(
+          asRecord(
+            ((await callRaw("swarm_create", { name: "strict-swarm" }))["content"] as unknown[])[0],
+          )["text"],
+        ),
+      ),
+    );
+    const swarmId = String(created["swarmId"]);
+
+    // Empty swarm MUST NOT fabricate a passing Merkle proof card.
+    const emptyMerkle = asRecord(
+      JSON.parse(
+        String(
+          asRecord(
+            ((await callRaw("swarm_merkle_proof", { swarmId }))["content"] as unknown[])[0],
+          )["text"],
+        ),
+      ),
+    );
+    expect(emptyMerkle["leafCount"]).toBe(0);
+    expect(emptyMerkle["acceptedForMerge"]).toBe(false);
+    expect(emptyMerkle["merkleRoot"]).toBeNull();
+
+    // swarm_verify rejects omitted checks and checks missing explicit boolean passed.
+    const missingChecks = await callRaw("swarm_verify", {
+      swarmId,
+      taskId: "t1",
+      authorId: "w1",
+      verifierId: "v1",
+    });
+    expect(missingChecks["isError"]).toBe(true);
+
+    const omittedPassed = await callRaw("swarm_verify", {
+      swarmId,
+      taskId: "t1",
+      authorId: "w1",
+      verifierId: "v1",
+      checks: [{ checkName: "unit-tests" }],
+    });
+    expect(omittedPassed["isError"]).toBe(true);
+
+    // swarm_race_speculative refuses real command execution when allowExec is false.
+    const deniedRace = await callRaw("swarm_race_speculative", {
+      swarmId,
+      taskId: "r1",
+      repoPath: "/tmp",
+      verifyCommand: { command: process.execPath, args: ["-e", "process.exit(0)"] },
+      candidates: [{ command: { command: process.execPath, args: ["-e", "process.exit(0)"] } }],
+    });
+    expect(deniedRace["isError"]).toBe(true);
   });
 });

@@ -993,6 +993,7 @@ describe("Real-Work E2E Proof Suite (zero mocks — real git, real subprocesses,
         taskId: "live-task-1",
         authorId: "w1",
         verifierId: "v1",
+        checks: [{ checkName: "live-e2e-suite", passed: true, strong: true, summary: "green" }],
       });
       const proofId = String(verified["proofId"]);
 

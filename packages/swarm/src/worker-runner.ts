@@ -808,6 +808,10 @@ export class SwarmWorkerRunner {
           `Blind verifier violation: candidate ${candidate.nodeId} cannot equal verifierNodeId`,
         );
       }
+      const estCost = ownField(candidate, "estimatedCostMicroUsd") ?? 25_000n;
+      if (estCost < 0n) {
+        throw new RangeError(`Negative estimatedCostMicroUsd for ${candidate.candidateId}`);
+      }
     }
 
     const controllers = new Map<string, AbortController>();
@@ -861,9 +865,6 @@ export class SwarmWorkerRunner {
 
       // Atomically reserve candidate budget when an account exists on candidate.nodeId or root.
       const estCost = ownField(candidate, "estimatedCostMicroUsd") ?? 25_000n;
-      if (estCost < 0n) {
-        throw new RangeError(`Negative estimatedCostMicroUsd for ${candidate.candidateId}`);
-      }
       const hasRootAcct =
         swarmRec !== undefined && this.engine.budget.getAccount(swarmRec.rootNodeId) !== undefined;
       const budgetTarget =

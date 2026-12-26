@@ -795,7 +795,16 @@ async function runSuite6(): Promise<Suite6McpControlReport> {
       name: "swarm_lease_acquire",
       args: { swarmId, holderId: "w1", paths: ["packages/swarm/src/mcp/server.ts"] },
     },
-    { name: "swarm_verify", args: { swarmId, taskId: "t1", authorId: "w1", verifierId: "v1" } },
+    {
+      name: "swarm_verify",
+      args: {
+        swarmId,
+        taskId: "t1",
+        authorId: "w1",
+        verifierId: "v1",
+        checks: [{ checkName: "bench-suite", passed: true, strong: true, summary: "green" }],
+      },
+    },
     { name: "swarm_proof_pack", args: { swarmId } },
     {
       name: "swarm_pr_review",

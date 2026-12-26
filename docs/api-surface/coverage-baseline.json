@@ -41,7 +41,6 @@
     "typescript:omega-studio-adapter-omega-agents": 5,
     "typescript:omega-studio-protocol": 225,
     "typescript:omega-studio-ui": 5,
-    "typescript:omega-swarm": 171,
     "typescript:omega-workflow-graph-provider": 17,
     "typescript:omega-workflow-local-provider": 12,
     "typescript:omega-workflow-runtime-adapter": 41

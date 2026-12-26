@@ -167,6 +167,7 @@ describe("LiveSwarmServeDaemon + FileSwarmStateStore Zero-Mock E2E", () => {
       expect(cockpitHtml).toContain("Omega Swarm Fabric");
       expect(cockpitHtml).toContain("EventSource");
       expect(cockpitHtml).not.toMatch(/<script[^>]+src=["']https?:/iu);
+      expect(cockpitHtml).not.toContain("onclick=");
 
       // 3. Connect real streaming SSE reader on /workspace/swarms/fabric/stream.
       sse = createSseCollector(`${firstRun.fabricUrl}/stream`);
@@ -351,7 +352,7 @@ describe("LiveSwarmServeDaemon + FileSwarmStateStore Zero-Mock E2E", () => {
         await fetch(`${secondRun.fabricUrl}/swarms/${encodeURIComponent(swarmId)}/merkle-proof`)
       ).json()) as { readonly merkleRoot: string; readonly leafCount: number };
       expect(postProof.leafCount).toBe(preProof.leafCount);
-      expect(postProof.merkleRoot.length).toBe(64);
+      expect(postProof.merkleRoot).toBe(preProof.merkleRoot);
 
       // Verify live MCP swarm_federation_status returns real federation cluster metrics.
       const fedStatusRes = await mcpPost(secondRun.mcpUrl, {
@@ -368,13 +369,60 @@ describe("LiveSwarmServeDaemon + FileSwarmStateStore Zero-Mock E2E", () => {
       expect(fedStatus["clusterId"]).toBe("e2e-live-cluster");
       expect(Number(fedStatus["totalNodes"])).toBeGreaterThanOrEqual(preNodeCount);
 
-      // Verify POST /nodes/:id/exec fails closed (403) unless allowExec is opted in.
+      // Verify POST /nodes/:id/exec AND POST /swarms/:id/race fail closed (403) without allowExec.
       const deniedExec = await fetch(`${secondRun.fabricUrl}/nodes/node-arm64-local/exec`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ command: process.execPath, args: ["-e", "console.log('hi')"] }),
       });
       expect(deniedExec.status).toBe(403);
+
+      const deniedRace = await fetch(
+        `${secondRun.fabricUrl}/swarms/${encodeURIComponent(swarmId)}/race`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            repoPath: stateDir,
+            verifyCommand: { command: process.execPath, args: ["-e", "process.exit(0)"] },
+            candidates: [
+              { command: { command: process.execPath, args: ["-e", "process.exit(0)"] } },
+            ],
+          }),
+        },
+      );
+      expect(deniedRace.status).toBe(403);
+
+      // Verify P0-1/P0-3 security guards: GET // -> 400 (no crash), foreign Origin -> 403, non-JSON -> 415.
+      const badUrlRes = await fetch(`${secondRun.url}//`);
+      expect(badUrlRes.status).toBe(400);
+
+      const badOriginRes = await fetch(`${secondRun.fabricUrl}/swarms`, {
+        headers: { origin: "https://evil.example" },
+      });
+      expect(badOriginRes.status).toBe(403);
+
+      const badCtRes = await fetch(`${secondRun.fabricUrl}/swarms`, {
+        method: "POST",
+        headers: { "content-type": "text/plain" },
+        body: JSON.stringify({ name: "csrf-swarm" }),
+      });
+      expect(badCtRes.status).toBe(415);
+
+      // Verify TUI wire endpoints (/orgs, /mcp/configs, dryRun scale) work cleanly.
+      const orgsRes = await fetch(`${secondRun.fabricUrl}/orgs`);
+      expect(orgsRes.status).toBe(200);
+      const configsRes = await fetch(`${secondRun.fabricUrl}/mcp/configs`);
+      expect(configsRes.status).toBe(200);
+      const dryScale = (await (
+        await fetch(`${secondRun.fabricUrl}/swarms/${encodeURIComponent(swarmId)}/scale`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ targetAgents: 99, dryRun: true }),
+        })
+      ).json()) as { readonly dryRun: boolean; readonly targetNodes: number };
+      expect(dryScale.dryRun).toBe(true);
+      expect(dryScale.targetNodes).toBe(99);
     } finally {
       sse?.close();
       if (firstRun !== undefined) await firstRun.daemon.stop();
@@ -452,7 +500,7 @@ describe("LiveSwarmServeDaemon + FileSwarmStateStore Zero-Mock E2E", () => {
       await execFileAsync("git", ["add", "target.txt"], { cwd: repoDir });
       await execFileAsync("git", ["commit", "-q", "-m", "init"], { cwd: repoDir });
 
-      const { adapter } = createSwarmMcpServer({ engine: run.daemon.engine });
+      const { adapter } = createSwarmMcpServer({ engine: run.daemon.engine, allowExec: true });
       const raceOut = (await adapter.raceSpeculative({
         swarmId: launched.swarmId,
         taskId: "c3-real-race",
@@ -497,11 +545,82 @@ describe("LiveSwarmServeDaemon + FileSwarmStateStore Zero-Mock E2E", () => {
       expect(raceOut.winner).toBe("fast-winner");
       expect(raceOut.abortedCandidateIds).toContain("slow-loser");
       expect(raceOut.merkleRoot?.length).toBe(64);
+      const releaseWinner = (raceOut as { readonly releaseWinner?: () => Promise<void> })
+        .releaseWinner;
+      if (releaseWinner !== undefined) await releaseWinner();
     } finally {
       if (nodeDaemon !== undefined) await nodeDaemon.stop();
       if (run !== undefined) await run.daemon.stop();
       await rm(stateDir, { recursive: true, force: true });
       await rm(repoDir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("supports token cookie login and persists MCP batch mutations across restart", async () => {
+    const stateDir = await mkdtemp(join(tmpdir(), "omega-live-serve-auth-"));
+    const token = "serve-secret-cookie-token-32bytes";
+    let first: Awaited<ReturnType<typeof startLiveSwarmServer>> | undefined;
+    let second: Awaited<ReturnType<typeof startLiveSwarmServer>> | undefined;
+
+    try {
+      first = await startLiveSwarmServer({
+        host: "127.0.0.1",
+        port: 0,
+        stateDir,
+        authToken: token,
+      });
+
+      const unauthSwarms = await fetch(`${first.fabricUrl}/swarms`);
+      expect(unauthSwarms.status).toBe(401);
+
+      const loginRes = await fetch(`${first.fabricUrl}/auth/session`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token }),
+      });
+      expect(loginRes.status).toBe(200);
+      const setCookie = loginRes.headers.get("set-cookie") ?? "";
+      expect(setCookie).toContain("omega_swarm_session=");
+      expect(setCookie).toContain("HttpOnly");
+      const cookiePair = setCookie.split(";")[0] ?? "";
+
+      const authedSwarms = await fetch(`${first.fabricUrl}/swarms`, {
+        headers: { cookie: cookiePair },
+      });
+      expect(authedSwarms.status).toBe(200);
+
+      // Batch MCP mutation must persist across restart.
+      const batchRes = await fetch(first.mcpUrl, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify([
+          {
+            jsonrpc: "2.0",
+            id: 1,
+            method: "tools/call",
+            params: { name: "swarm_create", arguments: { name: "batched-swarm" } },
+          },
+        ]),
+      });
+      expect(batchRes.status).toBe(200);
+
+      await first.daemon.stop();
+      first = undefined;
+
+      second = await startLiveSwarmServer({
+        host: "127.0.0.1",
+        port: 0,
+        stateDir,
+        authToken: token,
+      });
+      expect(second.restoredSwarms).toBe(1);
+    } finally {
+      if (first !== undefined) await first.daemon.stop();
+      if (second !== undefined) await second.daemon.stop();
+      await rm(stateDir, { recursive: true, force: true });
     }
   }, 30_000);
 });

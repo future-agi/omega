@@ -1,7 +1,7 @@
 /**
  * Full Bidirectional JSON-RPC 2.0 MCP Server for `@omega/swarm`.
  * Supports MCP protocol revisions `2025-03-26`, `2025-06-18`, and `2024-11-05`
- * with zero external dependencies, 31 full-control swarm/invention/connector tools,
+ * with zero external dependencies, 35 full-control swarm/invention/connector tools,
  * live MCP resources, and strict schema validation.
  */
 
@@ -352,11 +352,17 @@ function buildToolCatalog(): readonly SwarmMcpToolSchema[] {
         type: "object",
         properties: {
           nodeId: { type: "string" },
+          label: { type: "string" },
           provider: { type: "string" },
           arch: { type: "string" },
           os: { type: "string" },
           sharing: { type: "string" },
           capacity: { type: "integer", minimum: 1 },
+          maxSlots: { type: "integer", minimum: 1 },
+          cpuCores: { type: "integer", minimum: 1 },
+          memoryMb: { type: "integer", minimum: 128 },
+          endpointUrl: { type: "string" },
+          hasGpu: { type: "boolean" },
           labels: { type: "object" },
         },
         required: ["provider", "arch", "os"],
@@ -560,7 +566,7 @@ function buildToolCatalog(): readonly SwarmMcpToolSchema[] {
         },
         required: ["swarmId"],
       },
-      annotations: { readOnlyHint: true, idempotentHint: true },
+      annotations: { readOnlyHint: false, idempotentHint: false },
     },
     {
       name: "swarm_semantic_leases",

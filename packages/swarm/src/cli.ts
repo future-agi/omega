@@ -5,6 +5,7 @@
  */
 
 import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,9 +39,9 @@ const HELP_TEXT = [
   "Usage:",
   "  omega-swarm serve [--repo <dir>] [--port 4319] [--host 127.0.0.1]",
   "                    [--state-dir <dir>] [--token <secret>] [--allow-exec]",
-  "  omega-swarm mcp --stdio [--state-dir <dir>]",
+  "  omega-swarm mcp --stdio [--state-dir <dir>] [--allow-exec]",
   "  omega-swarm mcp --http [--host 127.0.0.1] [--port 0] [--path /mcp]",
-  "                  [--token <secret>] [--state-dir <dir>]",
+  "                  [--token <secret>] [--state-dir <dir>] [--allow-exec]",
   "  omega-swarm mcp configs [--client <id>] [--transport stdio|http] [--url <url>]",
   "  omega-swarm node join [--host 127.0.0.1] [--port 0] [--node-id <id>]",
   "                        [--sharing shared-pool|dedicated|shared-with-parent]",
@@ -55,6 +56,15 @@ const HELP_TEXT = [
   "",
 ].join("\n");
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
+
+function isLoopbackHost(host: string): boolean {
+  const lower = host.trim().toLowerCase();
+  const unwrapped =
+    lower.startsWith("[") && lower.endsWith("]") ? lower.slice(1, -1) : lower;
+  return LOOPBACK_HOSTS.has(unwrapped);
+}
+
 export interface SwarmCliOptions {
   readonly stdout?: NodeJS.WritableStream | undefined;
   readonly stderr?: NodeJS.WritableStream | undefined;
@@ -63,11 +73,22 @@ export interface SwarmCliOptions {
 function readFlag(args: readonly string[], name: string): string | undefined {
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
-    if (arg === name && i + 1 < args.length) {
-      return args[i + 1];
+    if (arg === name) {
+      if (i + 1 >= args.length) {
+        throw new Error(`Missing value for flag ${name}`);
+      }
+      const next = args[i + 1];
+      if (next === undefined || next.startsWith("--") || next.trim().length === 0) {
+        throw new Error(`Missing value for flag ${name}`);
+      }
+      return next;
     }
     if (arg !== undefined && arg.startsWith(`${name}=`)) {
-      return arg.slice(name.length + 1);
+      const value = arg.slice(name.length + 1);
+      if (value.trim().length === 0) {
+        throw new Error(`Empty value for flag ${name}`);
+      }
+      return value;
     }
   }
   return undefined;
@@ -121,8 +142,10 @@ async function handleServeCommand(
   const host = readFlag(subArgs, "--host") ?? "127.0.0.1";
   const port = parseIntFlag(subArgs, "--port", 4319);
   const stateDir = readFlag(subArgs, "--state-dir");
-  const authToken = readFlag(subArgs, "--token");
+  const explicitToken = readFlag(subArgs, "--token");
   const allowExec = hasFlag(subArgs, "--allow-exec");
+  const needsAutoToken = (allowExec || !isLoopbackHost(host)) && explicitToken === undefined;
+  const authToken = needsAutoToken ? randomBytes(32).toString("hex") : explicitToken;
 
   const started = await startLiveSwarmServer({
     host,
@@ -144,6 +167,7 @@ async function handleServeCommand(
       federationUrl: started.federationUrl,
       restoredSwarms: started.restoredSwarms,
       allowExec,
+      ...(needsAutoToken && authToken !== undefined ? { authToken } : {}),
     }),
   );
   await waitForShutdownSignal();
@@ -183,14 +207,26 @@ async function handleMcpCommand(
   }
 
   const stateDir = readFlag(subArgs, "--state-dir");
+  const allowExec = hasFlag(subArgs, "--allow-exec");
   let server: ReturnType<typeof createSwarmMcpServer>["server"];
   if (stateDir !== undefined) {
     const engine = new FractalSwarmEngine();
     const stateStore = new FileSwarmStateStore(stateDir);
-    await stateStore.restoreIntoEngine(engine);
-    server = createSwarmMcpServer({ engine, stateStore }).server;
+    const signingKey = stateStore.getOrCreateSigningKey();
+    const restored = await stateStore.restoreIntoEngine(engine, signingKey);
+    server = createSwarmMcpServer({
+      engine,
+      stateStore,
+      signingSecret: signingKey,
+      allowExec,
+      verifierLeavesBySwarm: restored.verifierLeavesBySwarm,
+      memoryLessons: restored.memoryLessons,
+      timeMachineEvents: restored.timeMachineEvents,
+      ...(restored.genome !== undefined ? { genome: restored.genome } : {}),
+      timeMachine: restored.timeMachine,
+    }).server;
   } else {
-    server = createSwarmMcpServer().server;
+    server = createSwarmMcpServer({ allowExec }).server;
   }
   if (hasFlag(subArgs, "--http")) {
     const host = readFlag(subArgs, "--host") ?? "127.0.0.1";
@@ -244,6 +280,13 @@ async function handleNodeCommand(
   const maxSlots = parseIntFlag(subArgs, "--capacity", 8);
   const authSecret = readFlag(subArgs, "--token");
   const allowExec = hasFlag(subArgs, "--allow-exec");
+  if ((allowExec || !isLoopbackHost(host)) && authSecret === undefined) {
+    writeOut(
+      stderr,
+      "Refusing to start omega-node without --token when --allow-exec or a non-loopback host is used.",
+    );
+    return 1;
+  }
   const joinFabricUrl = readFlag(subArgs, "--join");
   const joinToken = readFlag(subArgs, "--join-token");
   const rawHeartbeatMs = readFlag(subArgs, "--heartbeat-ms");
@@ -254,10 +297,14 @@ async function handleNodeCommand(
     ...(nodeId !== undefined ? { nodeId } : {}),
     sharing,
     maxSlots,
+    allowExec,
     ...(authSecret !== undefined ? { authSecret } : {}),
     ...(joinFabricUrl !== undefined ? { joinFabricUrl } : {}),
     ...(joinToken !== undefined ? { joinToken } : {}),
     ...(heartbeatIntervalMs !== undefined ? { heartbeatIntervalMs } : {}),
+    onJoinError(phase, err) {
+      writeOut(stderr, `omega-node ${phase} warning: ${err.message}`);
+    },
     ...(allowExec
       ? {
           async onExec(payload) {
@@ -325,9 +372,12 @@ async function handleOrgCommand(
   const stateDir = readFlag(subArgs, "--state-dir");
   const engine = new FractalSwarmEngine();
   let stateStore: FileSwarmStateStore | undefined;
+  let restoredExtras: Awaited<ReturnType<FileSwarmStateStore["restoreIntoEngine"]>> | undefined;
+  let signingKey: string | undefined;
   if (stateDir !== undefined) {
     stateStore = new FileSwarmStateStore(stateDir);
-    await stateStore.restoreIntoEngine(engine);
+    signingKey = stateStore.getOrCreateSigningKey();
+    restoredExtras = await stateStore.restoreIntoEngine(engine, signingKey);
   }
   const blueprint = engine.blueprints.get(templateId);
   if (blueprint === undefined) {
@@ -340,8 +390,13 @@ async function handleOrgCommand(
     );
     return 1;
   }
-  const budgetCapMicroUsd =
-    rawBudget !== undefined && /^\d+$/.test(rawBudget) ? BigInt(rawBudget) : undefined;
+  let budgetCapMicroUsd: bigint | undefined;
+  if (rawBudget !== undefined) {
+    if (!/^\d+$/.test(rawBudget)) {
+      throw new Error(`Invalid integer value for --budget: "${rawBudget}"`);
+    }
+    budgetCapMicroUsd = BigInt(rawBudget);
+  }
   const launched = engine.createFromBlueprint(blueprint, {
     ...(objective !== undefined ? { objective } : {}),
     ...(budgetCapMicroUsd !== undefined ? { budgetCapMicroUsd } : {}),
@@ -353,7 +408,18 @@ async function handleOrgCommand(
       { templateId: blueprint.blueprintId, label: launched.swarm.label },
       launched.swarm.id,
     );
-    stateStore.saveSnapshot({ engine });
+    stateStore.saveSnapshot({
+      engine,
+      ...(restoredExtras?.genome !== undefined ? { genome: restoredExtras.genome } : {}),
+      ...(restoredExtras !== undefined
+        ? {
+            verifierLeavesBySwarm: restoredExtras.verifierLeavesBySwarm,
+            memoryLessons: restoredExtras.memoryLessons,
+            timeMachineEvents: restoredExtras.timeMachineEvents,
+          }
+        : {}),
+      ...(signingKey !== undefined ? { signingKey } : {}),
+    });
   }
 
   const payload = {

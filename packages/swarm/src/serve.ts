@@ -6,13 +6,12 @@
  * All 5 planes share the exact same disk-persisted `FractalSwarmEngine` and live SSE event bus.
  */
 
-import { execFile } from "node:child_process";
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
+import { executeBoundedCommand, RemoteNodeProvider } from "./compute/providers.js";
 import { FractalSwarmEngine } from "./fractal-engine.js";
 import {
   createFederationSecret,
@@ -23,6 +22,7 @@ import {
   type VerifierLeafReceipt,
 } from "./inventions/index.js";
 import { ownField } from "./internal/own.js";
+import { generateAllMcpClientConfigs } from "./mcp/client-configs.js";
 import { createSwarmMcpServer, type SwarmMcpRuntimeAdapter } from "./mcp/runtime-adapter.js";
 import type { SwarmMcpServer } from "./mcp/server.js";
 import type { JsonRpcResponse } from "./mcp/stdio.js";
@@ -35,14 +35,32 @@ import { SwarmProjectionEngine } from "./projection.js";
 import type { BoardMessage, SwarmNodeState } from "./types.js";
 import { SwarmWorkerRunner } from "./worker-runner.js";
 
-const execFileAsync = promisify(execFile);
-
 export const SWARM_FABRIC_PROTOCOL = "omega-swarm-fabric/v1" as const;
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 4319;
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
+const MAX_SSE_SUBSCRIBERS = 100;
+const MAX_SSE_BUFFERED_BYTES = 512 * 1024;
+const MAX_MCP_SESSIONS = 200;
+const MCP_SESSION_IDLE_TTL_MS = 30 * 60 * 1000;
+const MAX_MCP_BATCH_SIZE = 50;
+const MAX_SCALE_TARGET_NODES = 1_000_000;
 const MCP_PROTOCOL_VERSION = "2025-03-26";
+const SESSION_COOKIE_NAME = "omega_swarm_session";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
+const READ_ONLY_MCP_TOOLS = new Set([
+  "swarm_tree",
+  "swarm_status",
+  "swarm_board_read",
+  "swarm_nodes",
+  "swarm_drive_read",
+  "swarm_drive_list",
+  "swarm_proof_pack",
+  "swarm_connectors_list",
+  "swarm_cross_repo_plan",
+  "swarm_cross_repo_verify_bundle",
+  "swarm_federation_status",
+]);
 
 export interface LiveSwarmServeOptions {
   readonly host?: string;
@@ -53,6 +71,8 @@ export interface LiveSwarmServeOptions {
   readonly allowExec?: boolean;
   readonly clusterId?: string;
   readonly federationPort?: number;
+  readonly federationToken?: string;
+  readonly federationHmacSecret?: string;
   readonly signingSecret?: string;
 }
 
@@ -135,12 +155,63 @@ function sendJson(
 }
 
 function sendHtml(res: ServerResponse, html: string): void {
+  const csp =
+    "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
+    "connect-src 'self'; frame-ancestors 'none'";
   res.writeHead(200, {
     "content-type": "text/html; charset=utf-8",
     "content-length": String(Buffer.byteLength(html, "utf8")),
     "cache-control": "no-store",
+    "content-security-policy": csp,
+    "x-content-type-options": "nosniff",
   });
   res.end(html);
+}
+
+function statusCodeForError(err: unknown): number {
+  if (err !== null && typeof err === "object" && Object.hasOwn(err, "statusCode")) {
+    const code = (err as { readonly statusCode?: unknown }).statusCode;
+    if (typeof code === "number" && code >= 400 && code <= 599) return code;
+  }
+  if (err instanceof RangeError || err instanceof TypeError) return 400;
+  if (err instanceof Error) {
+    const msg = err.message.toLowerCase();
+    if (msg.includes("disabled") || msg.includes("outside the allowed")) return 403;
+    if (msg.includes("not found") || msg.includes("unknown")) return 404;
+    if (msg.includes("halted") || msg.includes("already") || msg.includes("locked")) return 409;
+    if (msg.includes("required") || msg.includes("invalid") || msg.includes("exceeds")) return 400;
+  }
+  return 500;
+}
+
+function safeErrorLabel(statusCode: number): string {
+  if (statusCode === 400) return "Invalid request";
+  if (statusCode === 401) return "Unauthorized";
+  if (statusCode === 403) return "Forbidden";
+  if (statusCode === 404) return "Not found";
+  if (statusCode === 409) return "Conflict";
+  if (statusCode === 413) return "Payload too large";
+  if (statusCode === 415) return "Unsupported media type";
+  return "Internal server error";
+}
+
+function extractCookieValue(cookieHeader: string | undefined, name: string): string | undefined {
+  if (cookieHeader === undefined) return undefined;
+  for (const part of cookieHeader.split(";")) {
+    const eqIdx = part.indexOf("=");
+    if (eqIdx === -1) continue;
+    const key = part.slice(0, eqIdx).trim();
+    if (key === name) {
+      return part.slice(eqIdx + 1).trim();
+    }
+  }
+  return undefined;
+}
+
+function isRpcResponseOk(resp: JsonRpcResponse): boolean {
+  if (resp.error !== undefined) return false;
+  if (isPlainRecord(resp.result) && resp.result["isError"] === true) return false;
+  return true;
 }
 
 type BodyReadOutcome =
@@ -193,9 +264,17 @@ function parseJsonObject(text: string): Record<string, unknown> | null {
   }
 }
 
-function renderConsoleCockpitHtml(clusterId: string, repoDir: string): string {
-  const safeCluster = clusterId.replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-  const safeRepo = repoDir.replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+function renderConsoleCockpitHtml(
+  clusterId: string,
+  repoDir: string,
+  requiresAuth: boolean,
+): string {
+  const safeCluster = requiresAuth
+    ? "authenticated-cluster"
+    : clusterId.replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  const safeRepo = requiresAuth
+    ? "(sign in to view)"
+    : repoDir.replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   return [
     "<!doctype html>",
     '<html lang="en">',
@@ -207,7 +286,7 @@ function renderConsoleCockpitHtml(clusterId: string, repoDir: string): string {
     ":root {",
     "  --bg: #f8f8f7; --surface: #ffffff; --surface-muted: #f2f2f0;",
     "  --border: #e5e5e2; --text: #171717; --text-muted: #666662;",
-    "  --accent: #1d4ed8; --accent-soft: #eff6ff; --ok: #15803d;",
+    "  --accent: #6144dc; --accent-soft: #f3f0ff; --ok: #15803d;",
     "  --warn: #b45309; --err: #b91c1c; --mono: ui-monospace, SFMono-Regular, Menlo, monospace;",
     "  --sans: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;",
     "}",
@@ -215,7 +294,7 @@ function renderConsoleCockpitHtml(clusterId: string, repoDir: string): string {
     "  :root {",
     "    --bg: #111112; --surface: #18181b; --surface-muted: #202024;",
     "    --border: #2c2c31; --text: #f4f4f5; --text-muted: #a1a1aa;",
-    "    --accent: #60a5fa; --accent-soft: #172554; --ok: #4ade80;",
+    "    --accent: #a792fd; --accent-soft: #1f1b33; --ok: #4ade80;",
     "    --warn: #fbbf24; --err: #f87171;",
     "  }",
     "}",
@@ -241,8 +320,9 @@ function renderConsoleCockpitHtml(clusterId: string, repoDir: string): string {
     "  padding: 14px; display: flex; flex-direction: column; gap: 10px; }",
     ".card h2 { margin: 0; font-size: 13px; font-weight: 600; text-transform: uppercase;",
     "  letter-spacing: 0.04em; color: var(--text-muted); }",
-    ".row { display: flex; justify-content: space-between; align-items: center; gap: 8px;",
-    "  padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }",
+    ".row { width: 100%; text-align: left; display: flex; justify-content: space-between;",
+    "  align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border);",
+    "  border-radius: 6px; cursor: pointer; background: var(--surface); }",
     ".row.active { background: var(--accent-soft); border-color: var(--accent); }",
     ".pill { font-family: var(--mono); font-size: 11px; padding: 2px 6px; border-radius: 4px;",
     "  border: 1px solid var(--border); background: var(--surface-muted); }",
@@ -255,6 +335,9 @@ function renderConsoleCockpitHtml(clusterId: string, repoDir: string): string {
     ".stat { padding: 10px; border: 1px solid var(--border); border-radius: 6px; }",
     ".stat .k { font-size: 11px; color: var(--text-muted); }",
     ".stat .v { font-size: 16px; font-weight: 600; font-family: var(--mono); margin-top: 2px; }",
+    ".auth-bar { display: none; gap: 8px; align-items: center; padding: 10px 20px;",
+    "  background: var(--surface-muted); border-bottom: 1px solid var(--border); }",
+    ".auth-bar.visible { display: flex; }",
     "</style>",
     "</head>",
     "<body>",
@@ -271,6 +354,11 @@ function renderConsoleCockpitHtml(clusterId: string, repoDir: string): string {
     '    <button id="btn-halt" class="danger">Halt</button>',
     "  </div>",
     "</header>",
+    '<div id="auth-bar" class="auth-bar">',
+    '  <span class="meta">Daemon token required:</span>',
+    '  <input id="auth-token-input" type="password" placeholder="Paste bearer token" />',
+    '  <button id="btn-auth-login" class="primary">Sign In</button>',
+    "</div>",
     "<main>",
     '  <section class="card">',
     "    <h2>Active Swarms</h2>",
@@ -299,29 +387,72 @@ function renderConsoleCockpitHtml(clusterId: string, repoDir: string): string {
     "<script>",
     "const API = '/workspace/swarms/fabric';",
     "let selectedSwarmId = null;",
+    "let es = null;",
     "const mcpEvents = [];",
-    "const esc = (s) => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');",
+    "function el(tag, cls, text) {",
+    "  const node = document.createElement(tag);",
+    "  if (cls) node.className = cls;",
+    "  if (text !== undefined) node.textContent = String(text);",
+    "  return node;",
+    "}",
+    "function clearNode(node) { while (node.firstChild) node.removeChild(node.firstChild); }",
+    "function showAuthBar(show) {",
+    "  const bar = document.getElementById('auth-bar');",
+    "  bar.className = show ? 'auth-bar visible' : 'auth-bar';",
+    "}",
     "async function api(path, opts) {",
-    "  const r = await fetch(API + path, opts);",
+    "  const r = await fetch(API + path, { credentials: 'same-origin', ...(opts || {}) });",
+    "  if (r.status === 401) { showAuthBar(true); return null; }",
+    "  showAuthBar(false);",
     "  return r.json();",
+    "}",
+    "function connectSse() {",
+    "  if (es) es.close();",
+    "  es = new EventSource(API + '/stream');",
+    "  es.addEventListener('ready', () => {",
+    "    const pill = document.getElementById('sse-pill');",
+    "    pill.textContent = 'SSE live'; pill.className = 'pill ok';",
+    "  });",
+    "  for (const ev of ['projection', 'board', 'node.update', 'mcp.activity', 'halt']) {",
+    "    es.addEventListener(ev, () => { void refreshAll(); });",
+    "  }",
     "}",
     "async function refreshAll() {",
     "  const [swarmsRes, nodesRes, mcpRes] = await Promise.all([",
     "    api('/swarms'), api('/nodes'), api('/mcp/sessions')",
     "  ]);",
+    "  if (!swarmsRes || !nodesRes || !mcpRes) return;",
     "  const swarms = swarmsRes.swarms || [];",
     "  if (!selectedSwarmId && swarms.length > 0) selectedSwarmId = swarms[0].id;",
-    "  document.getElementById('swarm-list').innerHTML = swarms.map((s) =>",
-    "    `<div class=\"row ${s.id === selectedSwarmId ? 'active' : ''}\"` +",
-    "    ` onclick=\"selectSwarm('${esc(s.id)}')\">` +",
-    '    `<span><strong>${esc(s.label)}</strong><div class="meta">${esc(s.id)}</div></span>` +',
-    '    `<span class="pill">${esc(s.state)}</span></div>`',
-    "  ).join('') || '<div class=\"meta\">No swarms yet. Click + New Mission.</div>';",
+    "  const swarmList = document.getElementById('swarm-list');",
+    "  clearNode(swarmList);",
+    "  if (swarms.length === 0) {",
+    "    swarmList.appendChild(el('div', 'meta', 'No swarms yet. Click + New Mission.'));",
+    "  } else {",
+    "    for (const s of swarms) {",
+    "      const btn = el('button', 'row' + (s.id === selectedSwarmId ? ' active' : ''));",
+    "      btn.type = 'button';",
+    "      btn.dataset.swarmId = String(s.id);",
+    "      const left = el('span');",
+    "      left.appendChild(el('strong', '', s.label));",
+    "      left.appendChild(el('div', 'meta', s.id));",
+    "      btn.appendChild(left);",
+    "      btn.appendChild(el('span', 'pill', s.state));",
+    "      btn.addEventListener('click', () => { selectedSwarmId = s.id; void refreshAll(); });",
+    "      swarmList.appendChild(btn);",
+    "    }",
+    "  }",
+    "  const nodeList = document.getElementById('node-list');",
+    "  clearNode(nodeList);",
     "  const nodes = nodesRes.nodes || [];",
-    "  document.getElementById('node-list').innerHTML = nodes.map((n) =>",
-    '    `<div class="msg mono">${esc(n.label)} (${esc(n.arch)}/${esc(n.os)})` +',
-    "    ` · ${esc(n.provider)}</div>`",
-    "  ).join('') || '<div class=\"meta\">No remote nodes registered.</div>';",
+    "  if (nodes.length === 0) {",
+    "    nodeList.appendChild(el('div', 'meta', 'No remote nodes registered.'));",
+    "  } else {",
+    "    for (const n of nodes) {",
+    "      nodeList.appendChild(el('div', 'msg mono',",
+    "        n.label + ' (' + n.arch + '/' + n.os + ') · ' + n.provider));",
+    "    }",
+    "  }",
     "  if (selectedSwarmId) await refreshSelected(selectedSwarmId);",
     "  renderMcp(mcpRes.recentActivity || mcpEvents);",
     "}",
@@ -331,64 +462,104 @@ function renderConsoleCockpitHtml(clusterId: string, repoDir: string): string {
     "    api('/swarms/' + encodeURIComponent(id) + '/board'),",
     "    api('/swarms/' + encodeURIComponent(id) + '/merkle-proof')",
     "  ]);",
+    "  if (!treeRes || !boardRes || !proofRes) return;",
     "  const sum = treeRes.summary || {};",
-    "  document.getElementById('zoom0-stats').innerHTML = [",
+    "  const statsBox = document.getElementById('zoom0-stats');",
+    "  clearNode(statsBox);",
+    "  const entries = [",
     "    ['Nodes', sum.totalNodes ?? 0],",
     "    ['Active', sum.activeNodes ?? 0],",
     "    ['Proof %', Math.round((sum.proofPassRate ?? 1) * 100) + '%'],",
     "    ['Spent $', (Number(sum.budgetSpentMicroUsd || 0) / 1e6).toFixed(4)]",
-    "  ].map(([k,v]) =>",
-    '    `<div class="stat"><div class="k">${k}</div><div class="v">${esc(v)}</div></div>`',
-    "  ).join('');",
+    "  ];",
+    "  for (const [k, v] of entries) {",
+    "    const st = el('div', 'stat');",
+    "    st.appendChild(el('div', 'k', k));",
+    "    st.appendChild(el('div', 'v', v));",
+    "    statsBox.appendChild(st);",
+    "  }",
+    "  const treeList = document.getElementById('tree-list');",
+    "  clearNode(treeList);",
     "  const items = treeRes.items || [];",
-    "  document.getElementById('tree-list').innerHTML = items.map((n) =>",
-    '    `<div class="row"><span>${esc(n.label)}` +',
-    '    ` <span class="meta">(${esc(n.role)})</span></span>` +',
-    '    `<span class="pill">${esc(n.state)}</span></div>`',
-    "  ).join('') || '<div class=\"meta\">Root node has no expanded children yet.</div>';",
-    "  const msgs = boardRes.messages || [];",
-    "  document.getElementById('board-feed').innerHTML = msgs.slice(-20).map((m) =>",
-    '    `<div class="msg"><strong>#${esc(m.seq)} ${esc(m.authorNodeId)}</strong>:` +',
-    "    ` ${esc(m.text)}</div>`",
-    "  ).join('') || '<div class=\"meta\">Board is quiet.</div>';",
+    "  if (items.length === 0) {",
+    "    treeList.appendChild(el('div', 'meta', 'Root node has no expanded children yet.'));",
+    "  } else {",
+    "    for (const n of items) {",
+    "      const row = el('div', 'row');",
+    "      const left = el('span', '', n.label + ' ');",
+    "      left.appendChild(el('span', 'meta', '(' + n.role + ')'));",
+    "      row.appendChild(left);",
+    "      row.appendChild(el('span', 'pill', n.state));",
+    "      treeList.appendChild(row);",
+    "    }",
+    "  }",
+    "  const boardFeed = document.getElementById('board-feed');",
+    "  clearNode(boardFeed);",
+    "  const msgs = (boardRes.messages || []).slice(-20);",
+    "  if (msgs.length === 0) {",
+    "    boardFeed.appendChild(el('div', 'meta', 'Board is quiet.'));",
+    "  } else {",
+    "    for (const m of msgs) {",
+    "      const box = el('div', 'msg');",
+    "      box.appendChild(el('strong', '', '#' + m.seq + ' ' + m.authorNodeId + ': '));",
+    "      box.appendChild(document.createTextNode(String(m.text || '')));",
+    "      boardFeed.appendChild(box);",
+    "    }",
+    "  }",
     "  document.getElementById('merkle-box').textContent =",
     "    'root=' + (proofRes.merkleRoot || 'none') + ' leaves=' + (proofRes.leafCount ?? 0);",
     "}",
     "function renderMcp(list) {",
+    "  const feed = document.getElementById('mcp-feed');",
+    "  clearNode(feed);",
     "  const recent = (list || []).slice(-12).reverse();",
-    "  document.getElementById('mcp-feed').innerHTML = recent.map((a) =>",
-    '    `<div class="msg mono">${esc(a.toolName || a.method)}` +',
-    "    ` · ${a.ok ? 'OK' : 'ERR'} · ${esc(a.durationMs)}ms</div>`",
-    "  ).join('') || '<div class=\"meta\">Waiting for MCP clients...</div>';",
+    "  if (recent.length === 0) {",
+    "    feed.appendChild(el('div', 'meta', 'Waiting for MCP clients...'));",
+    "    return;",
+    "  }",
+    "  for (const a of recent) {",
+    "    feed.appendChild(el('div', 'msg mono',",
+    "      (a.toolName || a.method) + ' · ' + (a.ok ? 'OK' : 'ERR') + ' · ' + a.durationMs + 'ms'));",
+    "  }",
     "}",
-    "window.selectSwarm = (id) => { selectedSwarmId = id; void refreshAll(); };",
-    "document.getElementById('btn-new-mission').onclick = async () => {",
+    "document.getElementById('btn-auth-login').addEventListener('click', async () => {",
+    "  const input = document.getElementById('auth-token-input');",
+    "  const token = input.value.trim();",
+    "  if (!token) return;",
+    "  const r = await fetch(API + '/auth/session', {",
+    "    method: 'POST', credentials: 'same-origin',",
+    "    headers: { 'content-type': 'application/json' },",
+    "    body: JSON.stringify({ token })",
+    "  });",
+    "  if (r.ok) { input.value = ''; showAuthBar(false); connectSse(); await refreshAll(); }",
+    "});",
+    "document.getElementById('btn-new-mission').addEventListener('click', async () => {",
     "  const name = document.getElementById('mission-name').value || 'engineering-mission';",
     "  const hdrs = { 'content-type': 'application/json' };",
     "  const res = await api('/swarms', {",
     "    method: 'POST', headers: hdrs,",
     "    body: JSON.stringify({ name, objective: 'Run ' + name, initialWorkers: 4 })",
     "  });",
-    "  if (res.swarmId) selectedSwarmId = res.swarmId;",
+    "  if (res && res.swarmId) selectedSwarmId = res.swarmId;",
     "  await refreshAll();",
-    "};",
-    "document.getElementById('btn-scale').onclick = async () => {",
+    "});",
+    "document.getElementById('btn-scale').addEventListener('click', async () => {",
     "  if (!selectedSwarmId) return;",
     "  const hdrs = { 'content-type': 'application/json' };",
     "  await api('/swarms/' + encodeURIComponent(selectedSwarmId) + '/scale', {",
     "    method: 'POST', headers: hdrs, body: JSON.stringify({ delta: 8 })",
     "  });",
     "  await refreshAll();",
-    "};",
-    "document.getElementById('btn-halt').onclick = async () => {",
+    "});",
+    "document.getElementById('btn-halt').addEventListener('click', async () => {",
     "  if (!selectedSwarmId) return;",
     "  const hdrs = { 'content-type': 'application/json' };",
     "  await api('/swarms/' + encodeURIComponent(selectedSwarmId) + '/halt', {",
     "    method: 'POST', headers: hdrs, body: JSON.stringify({ reason: 'cockpit halt' })",
     "  });",
     "  await refreshAll();",
-    "};",
-    "document.getElementById('btn-steer').onclick = async () => {",
+    "});",
+    "document.getElementById('btn-steer').addEventListener('click', async () => {",
     "  if (!selectedSwarmId) return;",
     "  const input = document.getElementById('steer-input');",
     "  if (!input.value.trim()) return;",
@@ -397,15 +568,8 @@ function renderConsoleCockpitHtml(clusterId: string, repoDir: string): string {
     "    body: JSON.stringify({ message: input.value.trim() }) });",
     "  input.value = '';",
     "  await refreshAll();",
-    "};",
-    "const es = new EventSource(API + '/stream');",
-    "es.addEventListener('ready', () => {",
-    "  const pill = document.getElementById('sse-pill');",
-    "  pill.textContent = 'SSE live'; pill.className = 'pill ok';",
     "});",
-    "for (const ev of ['projection', 'board', 'node.update', 'mcp.activity', 'halt']) {",
-    "  es.addEventListener(ev, () => { void refreshAll(); });",
-    "}",
+    "connectSse();",
     "void refreshAll();",
     "</script>",
     "</body>",
@@ -434,6 +598,8 @@ export class LiveSwarmServeDaemon {
   private readonly bearerCredential?: string;
   private readonly allowExec: boolean;
   private readonly signingSecret: string;
+  private readonly sessionCookieSecret: string;
+  private readonly remoteNodeProvider: RemoteNodeProvider;
   private readonly sseSubscribers = new Map<string, SseSubscriber>();
   private readonly mcpSessions = new Map<string, LiveMcpSessionInfo>();
   private readonly recentMcpActivity: LiveMcpActivityEvent[] = [];
@@ -466,15 +632,18 @@ export class LiveSwarmServeDaemon {
       throw new TypeError(`Non-loopback host "${this.host}" requires a non-empty authToken`);
     }
 
-    this.signingSecret = ownField(options, "signingSecret") ?? `omega-serve-secret-${randomUUID()}`;
     this.allowExec = ownField(options, "allowExec") === true;
     this.stateStore = new FileSwarmStateStore(this.stateDir);
+    this.signingSecret = this.stateStore.getOrCreateSigningKey(ownField(options, "signingSecret"));
+    this.sessionCookieSecret = createFederationSecret();
     this.engine = new FractalSwarmEngine();
     this.projection = new SwarmProjectionEngine(this.engine);
+    this.remoteNodeProvider = new RemoteNodeProvider();
     const semanticLeases = new SemanticLeaseGraph();
     this.workerRunner = new SwarmWorkerRunner({
       engine: this.engine,
       semanticLeaseGraph: semanticLeases,
+      remoteProvider: this.remoteNodeProvider,
       defaultRepoPath: this.repoDir,
     });
 
@@ -486,18 +655,25 @@ export class LiveSwarmServeDaemon {
       autoPersist: false,
       workerRunner: this.workerRunner,
       signingSecret: this.signingSecret,
+      allowExec: this.allowExec,
+      allowedRepoRoots: [this.repoDir],
+      verifierLeavesBySwarm: this.verifierLeavesBySwarm,
+      memoryLessons: this.persistedMemoryLessons,
+      timeMachineEvents: this.persistedTimeMachineEvents,
     });
     this.mcpServer = server;
     this.mcpAdapter = adapter;
 
-    const fedSecret = this.bearerCredential ?? createFederationSecret();
+    const fedBearer = ownField(options, "federationToken") ?? createFederationSecret();
+    const fedHmac = ownField(options, "federationHmacSecret") ?? createFederationSecret();
     this.federationNode = new LiveSwarmFederationNode({
       clusterId: this.clusterId,
       region: "local",
       arch: process.arch,
       host: this.host,
       port: ownField(options, "federationPort") ?? 0,
-      bearerToken: fedSecret,
+      bearerToken: fedBearer,
+      hmacSecret: fedHmac,
       capabilityBroker: this.mcpAdapter.capabilityBroker,
       getLocalMetrics: (): LocalClusterMetrics => this.collectLocalClusterMetrics(),
       onLocalHalt: (reason: string) => {
@@ -560,32 +736,58 @@ export class LiveSwarmServeDaemon {
     }
     this.persistedMemoryLessons.push(...restored.memoryLessons);
     this.persistedTimeMachineEvents.push(...restored.timeMachineEvents);
+    if (restored.genome !== undefined) {
+      this.mcpAdapter.setGenome(restored.genome);
+    }
+    this.mcpAdapter.setTimeMachine(restored.timeMachine);
+    for (const node of this.engine.compute.listNodes()) {
+      const ep = ownField(node, "endpointUrl");
+      if (ep !== undefined) {
+        this.remoteNodeProvider.setNodeEndpoint(node.nodeId, ep);
+      }
+    }
 
     // Push every scoped board message live onto SSE subscribers.
     this.unsubscribeBoard = this.engine.board.subscribeAll((message: BoardMessage) => {
       this.emitSse("board", message, message.swarmId);
     });
 
-    this.federationUrl = await this.federationNode.start();
+    try {
+      this.federationUrl = await this.federationNode.start();
 
-    const srv = createServer((req, res) => {
-      void this.handleRequest(req, res);
-    });
-    await new Promise<void>((resolve, reject) => {
-      srv.once("error", reject);
-      srv.listen(this.requestedPort, this.host, () => {
-        srv.off("error", reject);
-        resolve();
+      const srv = createServer((req, res) => {
+        this.handleRequest(req, res).catch((err) => {
+          const status = statusCodeForError(err);
+          if (!res.headersSent) {
+            sendJson(res, status, { error: safeErrorLabel(status) });
+          } else if (!res.writableEnded) {
+            res.destroy();
+          }
+        });
       });
-    });
+      await new Promise<void>((resolve, reject) => {
+        srv.once("error", reject);
+        srv.listen(this.requestedPort, this.host, () => {
+          srv.off("error", reject);
+          resolve();
+        });
+      });
 
-    const addr = srv.address() as AddressInfo | null;
-    if (addr === null) {
-      throw new Error("failed to resolve LiveSwarmServeDaemon bound address");
+      const addr = srv.address() as AddressInfo | null;
+      if (addr === null) {
+        srv.close();
+        throw new Error("failed to resolve LiveSwarmServeDaemon bound address");
+      }
+      this.server = srv;
+      this.boundPort = addr.port;
+      const formattedHost = this.host.includes(":") ? `[${this.host}]` : this.host;
+      this.boundUrl = `http://${formattedHost}:${addr.port}`;
+    } catch (err) {
+      this.unsubscribeBoard?.();
+      this.unsubscribeBoard = undefined;
+      await this.federationNode.stop().catch(() => {});
+      throw err;
     }
-    this.server = srv;
-    this.boundPort = addr.port;
-    this.boundUrl = `http://${this.host}:${addr.port}`;
 
     return {
       url: this.boundUrl,
@@ -601,27 +803,30 @@ export class LiveSwarmServeDaemon {
    * Flush an atomic state snapshot to disk, close all SSE streams, stop federation, and stop HTTP.
    */
   async stop(): Promise<void> {
-    this.saveStateSnapshot();
-    this.unsubscribeBoard?.();
-    this.unsubscribeBoard = undefined;
+    try {
+      this.saveStateSnapshot();
+    } finally {
+      this.unsubscribeBoard?.();
+      this.unsubscribeBoard = undefined;
 
-    for (const sub of this.sseSubscribers.values()) {
-      if (!sub.res.writableEnded) {
-        sub.res.end();
+      for (const sub of this.sseSubscribers.values()) {
+        if (!sub.res.writableEnded) {
+          sub.res.end();
+        }
       }
-    }
-    this.sseSubscribers.clear();
+      this.sseSubscribers.clear();
 
-    await this.federationNode.stop();
+      await this.federationNode.stop().catch(() => {});
 
-    const srv = this.server;
-    this.server = undefined;
-    this.boundUrl = undefined;
-    this.boundPort = 0;
-    if (srv !== undefined) {
-      await new Promise<void>((resolve) => {
-        srv.close(() => resolve());
-      });
+      const srv = this.server;
+      this.server = undefined;
+      this.boundUrl = undefined;
+      this.boundPort = 0;
+      if (srv !== undefined) {
+        await new Promise<void>((resolve) => {
+          srv.close(() => resolve());
+        });
+      }
     }
   }
 
@@ -701,6 +906,7 @@ export class LiveSwarmServeDaemon {
       verifierLeavesBySwarm: this.verifierLeavesBySwarm,
       memoryLessons: this.persistedMemoryLessons,
       timeMachineEvents: this.persistedTimeMachineEvents,
+      signingKey: this.signingSecret,
     });
   }
 
@@ -719,8 +925,9 @@ export class LiveSwarmServeDaemon {
       if (sub.swarmId !== null && swarmId !== undefined && sub.swarmId !== swarmId) {
         continue;
       }
-      if (sub.res.writableEnded) {
+      if (sub.res.writableEnded || sub.res.writableLength > MAX_SSE_BUFFERED_BYTES) {
         this.sseSubscribers.delete(subId);
+        if (!sub.res.writableEnded) sub.res.destroy();
         continue;
       }
       try {
@@ -737,23 +944,108 @@ export class LiveSwarmServeDaemon {
     this.emitSse("projection", zoom0, swarmId);
   }
 
-  private checkAuth(req: IncomingMessage, res: ServerResponse): boolean {
-    if (this.bearerCredential === undefined) return true;
-    const authHeader = firstHeader(req, "authorization") ?? "";
-    const prefix = "Bearer ";
-    if (!authHeader.startsWith(prefix)) {
-      sendJson(res, 401, { error: "Unauthorized" });
-      return false;
+  private expectedSessionCookie(): string {
+    return createHmac("sha256", this.sessionCookieSecret)
+      .update(this.bearerCredential ?? "loopback", "utf8")
+      .digest("hex");
+  }
+
+  private checkHostAndOrigin(req: IncomingMessage, res: ServerResponse): boolean {
+    const hostHeader = firstHeader(req, "host");
+    if (hostHeader !== undefined) {
+      const trimmed = hostHeader.trim().toLowerCase();
+      let parsedHost: URL;
+      try {
+        parsedHost = new URL(`http://${trimmed}`);
+      } catch {
+        sendJson(res, 400, { error: "Invalid Host header" });
+        return false;
+      }
+      const reqHost =
+        parsedHost.hostname.startsWith("[") && parsedHost.hostname.endsWith("]")
+          ? parsedHost.hostname.slice(1, -1)
+          : parsedHost.hostname;
+      const bindHost = this.host.toLowerCase();
+      const allowedHost = LOOPBACK_HOSTS.has(bindHost)
+        ? LOOPBACK_HOSTS.has(reqHost)
+        : reqHost === bindHost || bindHost === "0.0.0.0" || bindHost === "::";
+      if (!allowedHost) {
+        sendJson(res, 403, { error: "Host not allowed" });
+        return false;
+      }
+      if (
+        this.boundPort > 0 &&
+        parsedHost.port.length > 0 &&
+        Number(parsedHost.port) !== this.boundPort
+      ) {
+        sendJson(res, 403, { error: "Host port mismatch" });
+        return false;
+      }
     }
-    const candidate = authHeader.slice(prefix.length);
-    if (!constantTimeEquals(candidate, this.bearerCredential)) {
-      sendJson(res, 401, { error: "Unauthorized" });
+
+    const originHeader = firstHeader(req, "origin");
+    if (originHeader !== undefined) {
+      let parsedOrigin: URL;
+      try {
+        parsedOrigin = new URL(originHeader);
+      } catch {
+        sendJson(res, 403, { error: "Origin not allowed" });
+        return false;
+      }
+      const originHost =
+        parsedOrigin.hostname.startsWith("[") && parsedOrigin.hostname.endsWith("]")
+          ? parsedOrigin.hostname.slice(1, -1).toLowerCase()
+          : parsedOrigin.hostname.toLowerCase();
+      const bindHost = this.host.toLowerCase();
+      const originHostAllowed = LOOPBACK_HOSTS.has(bindHost)
+        ? LOOPBACK_HOSTS.has(originHost)
+        : originHost === bindHost || bindHost === "0.0.0.0" || bindHost === "::";
+      const originPort =
+        parsedOrigin.port.length > 0
+          ? Number(parsedOrigin.port)
+          : parsedOrigin.protocol === "https:"
+            ? 443
+            : 80;
+      if (!originHostAllowed || (this.boundPort > 0 && originPort !== this.boundPort)) {
+        sendJson(res, 403, { error: "Origin not allowed" });
+        return false;
+      }
+    }
+    return true;
+  }
+
+  private checkJsonContentType(req: IncomingMessage, res: ServerResponse): boolean {
+    const contentType = (firstHeader(req, "content-type") ?? "").toLowerCase();
+    if (!contentType.startsWith("application/json")) {
+      sendJson(res, 415, { error: "Content-Type must be application/json" });
       return false;
     }
     return true;
   }
 
+  private checkAuth(req: IncomingMessage, res: ServerResponse): boolean {
+    if (this.bearerCredential === undefined) return true;
+    const authHeader = firstHeader(req, "authorization") ?? "";
+    const prefix = "Bearer ";
+    if (authHeader.startsWith(prefix)) {
+      const candidate = authHeader.slice(prefix.length);
+      if (constantTimeEquals(candidate, this.bearerCredential)) {
+        return true;
+      }
+    }
+    const cookieVal = extractCookieValue(firstHeader(req, "cookie"), SESSION_COOKIE_NAME);
+    if (cookieVal !== undefined && constantTimeEquals(cookieVal, this.expectedSessionCookie())) {
+      return true;
+    }
+    sendJson(res, 401, { error: "Unauthorized" });
+    return false;
+  }
+
   private openSseStream(req: IncomingMessage, res: ServerResponse, swarmId: string | null): void {
+    if (this.sseSubscribers.size >= MAX_SSE_SUBSCRIBERS) {
+      sendJson(res, 503, { error: "Too many active SSE subscribers" });
+      return;
+    }
     const subId = `sse_${randomUUID()}`;
     res.writeHead(200, {
       "content-type": "text/event-stream; charset=utf-8",
@@ -774,8 +1066,39 @@ export class LiveSwarmServeDaemon {
       res.write(`event: projection\ndata: ${safeJson(z0)}\n\n`);
     }
     this.sseSubscribers.set(subId, { id: subId, swarmId, res });
-    req.on("close", () => {
+    res.once("close", () => {
       this.sseSubscribers.delete(subId);
+    });
+  }
+
+  private touchMcpSession(sessionId: string, rpcMethod: string, toolName?: string): void {
+    const now = Date.now();
+    for (const [id, info] of this.mcpSessions.entries()) {
+      if (now - info.lastActivityMs > MCP_SESSION_IDLE_TTL_MS) {
+        this.mcpSessions.delete(id);
+      }
+    }
+    const existingSession = this.mcpSessions.get(sessionId);
+    if (existingSession !== undefined) {
+      existingSession.lastActivityMs = now;
+      existingSession.requestCount += 1;
+      existingSession.lastMethod = rpcMethod;
+      if (toolName !== undefined) existingSession.lastTool = toolName;
+      return;
+    }
+    if (this.mcpSessions.size >= MAX_MCP_SESSIONS) {
+      const oldest = this.mcpSessions.keys().next().value;
+      if (typeof oldest === "string") {
+        this.mcpSessions.delete(oldest);
+      }
+    }
+    this.mcpSessions.set(sessionId, {
+      sessionId,
+      connectedAtMs: now,
+      lastActivityMs: now,
+      requestCount: 1,
+      lastMethod: rpcMethod,
+      ...(toolName !== undefined ? { lastTool: toolName } : {}),
     });
   }
 
@@ -804,9 +1127,11 @@ export class LiveSwarmServeDaemon {
       return;
     }
 
+    if (!this.checkJsonContentType(req, res)) return;
+
     const bodyRes = await readRequestBody(req, MAX_BODY_BYTES);
     if (!bodyRes.ok) {
-      sendJson(res, bodyRes.code, { error: "Request body rejected" });
+      sendJson(res, bodyRes.code, { error: safeErrorLabel(bodyRes.code) });
       return;
     }
 
@@ -822,10 +1147,19 @@ export class LiveSwarmServeDaemon {
       return;
     }
 
+    if (Array.isArray(parsed) && parsed.length > MAX_MCP_BATCH_SIZE) {
+      sendJson(res, 400, {
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32600, message: `Batch size exceeds limit (${MAX_MCP_BATCH_SIZE})` },
+      });
+      return;
+    }
+
     const sessionId = firstHeader(req, "mcp-session-id") ?? `mcp_${randomUUID()}`;
     const rpcMethod =
       isPlainRecord(parsed) && typeof parsed["method"] === "string" ? parsed["method"] : "batch";
-    const toolName =
+    const singleToolName =
       isPlainRecord(parsed) &&
       rpcMethod === "tools/call" &&
       isPlainRecord(parsed["params"]) &&
@@ -833,30 +1167,14 @@ export class LiveSwarmServeDaemon {
         ? parsed["params"]["name"]
         : undefined;
 
-    const now = Date.now();
-    const existingSession = this.mcpSessions.get(sessionId);
-    if (existingSession !== undefined) {
-      existingSession.lastActivityMs = now;
-      existingSession.requestCount += 1;
-      existingSession.lastMethod = rpcMethod;
-      if (toolName !== undefined) existingSession.lastTool = toolName;
-    } else {
-      this.mcpSessions.set(sessionId, {
-        sessionId,
-        connectedAtMs: now,
-        lastActivityMs: now,
-        requestCount: 1,
-        lastMethod: rpcMethod,
-        ...(toolName !== undefined ? { lastTool: toolName } : {}),
-      });
-    }
+    this.touchMcpSession(sessionId, rpcMethod, singleToolName);
 
     // Support both `swarm_spawn` / `swarm_post_message` aliases and canonical tool names cleanly.
     const normalizedRpc = this.normalizeMcpMessage(parsed);
     const t0 = performance.now();
     const controller = new AbortController();
-    req.on("close", () => {
-      if (!res.writableEnded) controller.abort();
+    res.once("close", () => {
+      if (!res.writableFinished) controller.abort();
     });
 
     const rpcResponse = await this.handleNormalizedRpc(normalizedRpc, controller.signal);
@@ -864,14 +1182,46 @@ export class LiveSwarmServeDaemon {
     const ok =
       rpcResponse === null ||
       (isRpcResponseList(rpcResponse)
-        ? rpcResponse.every((r) => r.error === undefined)
-        : rpcResponse.error === undefined);
+        ? rpcResponse.every((r) => isRpcResponseOk(r))
+        : isRpcResponseOk(rpcResponse));
 
+    // Collect every called tool and touched swarm across single requests and JSON-RPC batches.
+    const rpcItems: readonly unknown[] = Array.isArray(normalizedRpc)
+      ? normalizedRpc
+      : [normalizedRpc];
+    const respItems: readonly (JsonRpcResponse | null)[] =
+      rpcResponse === null ? [] : isRpcResponseList(rpcResponse) ? rpcResponse : [rpcResponse];
+    const mutatingTools: string[] = [];
+    const touchedSwarmIds = new Set<string>();
+    const haltedSwarmIds = new Set<string>();
+
+    for (let i = 0; i < rpcItems.length; i += 1) {
+      const item = rpcItems[i];
+      const itemResp = respItems[i] ?? null;
+      const itemTool =
+        isPlainRecord(item) &&
+        item["method"] === "tools/call" &&
+        isPlainRecord(item["params"]) &&
+        typeof item["params"]["name"] === "string"
+          ? item["params"]["name"]
+          : undefined;
+      const sid = this.extractTouchedSwarmId(item, itemResp);
+      if (sid !== undefined) touchedSwarmIds.add(sid);
+      if (itemTool !== undefined && !READ_ONLY_MCP_TOOLS.has(itemTool)) {
+        mutatingTools.push(itemTool);
+        if (itemTool === "swarm_halt" && sid !== undefined) {
+          haltedSwarmIds.add(sid);
+        }
+      }
+    }
+
+    const firstToolName = singleToolName ?? mutatingTools[0];
+    const firstTouched = touchedSwarmIds.values().next().value;
     const activity: LiveMcpActivityEvent = {
       activityId: `act_${randomUUID()}`,
       sessionId,
       method: rpcMethod,
-      ...(toolName !== undefined ? { toolName } : {}),
+      ...(firstToolName !== undefined ? { toolName: firstToolName } : {}),
       ok,
       durationMs,
       timestampMs: Date.now(),
@@ -881,21 +1231,30 @@ export class LiveSwarmServeDaemon {
       this.recentMcpActivity.shift();
     }
 
-    const touchedSwarmId = this.extractTouchedSwarmId(normalizedRpc, rpcResponse);
-    if (toolName !== undefined) {
-      this.persistMutation("mcp.tool_call", { toolName, sessionId, ok }, touchedSwarmId);
-      if (touchedSwarmId !== undefined) {
-        this.emitProjection(touchedSwarmId);
+    if (mutatingTools.length > 0) {
+      this.persistMutation(
+        "mcp.tool_call",
+        { tools: mutatingTools, sessionId, ok },
+        typeof firstTouched === "string" ? firstTouched : undefined,
+      );
+      if (touchedSwarmIds.size > 0) {
+        for (const sid of touchedSwarmIds) {
+          this.emitProjection(sid);
+        }
       } else {
         for (const s of this.engine.listSwarms()) {
           this.emitProjection(s.id);
         }
       }
-      if (toolName === "swarm_halt" && touchedSwarmId !== undefined) {
-        this.emitSse("halt", { swarmId: touchedSwarmId, source: "mcp" }, touchedSwarmId);
+      for (const sid of haltedSwarmIds) {
+        this.emitSse("halt", { swarmId: sid, source: "mcp" }, sid);
       }
     }
-    this.emitSse("mcp.activity", activity, touchedSwarmId);
+    this.emitSse(
+      "mcp.activity",
+      activity,
+      typeof firstTouched === "string" ? firstTouched : undefined,
+    );
 
     const headers: Record<string, string> = {
       "mcp-session-id": sessionId,
@@ -1055,12 +1414,32 @@ export class LiveSwarmServeDaemon {
 
   private async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const method = (req.method ?? "GET").toUpperCase();
-    const requestUrl = new URL(ownField(req, "url") ?? "/", "http://127.0.0.1");
+    const rawUrl = ownField(req, "url") ?? "/";
+    if (rawUrl.startsWith("//")) {
+      sendJson(res, 400, { error: "Invalid request URL" });
+      return;
+    }
+    let requestUrl: URL;
+    try {
+      requestUrl = new URL(rawUrl, "http://127.0.0.1");
+    } catch {
+      sendJson(res, 400, { error: "Invalid request URL" });
+      return;
+    }
     const pathname = requestUrl.pathname;
+
+    if (!this.checkHostAndOrigin(req, res)) return;
 
     // 1. Live Omega Console-Styled Cockpit UI.
     if (method === "GET" && (pathname === "/" || pathname === "/cockpit")) {
-      sendHtml(res, renderConsoleCockpitHtml(this.clusterId, this.repoDir));
+      sendHtml(
+        res,
+        renderConsoleCockpitHtml(
+          this.clusterId,
+          this.repoDir,
+          this.bearerCredential !== undefined,
+        ),
+      );
       return;
     }
 
@@ -1069,16 +1448,44 @@ export class LiveSwarmServeDaemon {
       method === "GET" &&
       (pathname === "/health" || pathname === "/workspace/swarms/fabric/health")
     ) {
-      const fleet = this.engine.compute.getFleetSummary();
       sendJson(res, 200, {
         protocol: SWARM_FABRIC_PROTOCOL,
         ok: true,
-        clusterId: this.clusterId,
-        swarmCount: this.engine.listSwarms().length,
-        computeNodes: fleet.totalNodes,
-        sseSubscribers: this.sseSubscribers.size,
-        mcpSessions: this.mcpSessions.size,
       });
+      return;
+    }
+
+    // 2b. Session cookie login for token-authenticated Cockpit UI.
+    if (method === "POST" && pathname === "/workspace/swarms/fabric/auth/session") {
+      if (!this.checkJsonContentType(req, res)) return;
+      const bodyRes = await readRequestBody(req, MAX_BODY_BYTES);
+      if (!bodyRes.ok) {
+        sendJson(res, bodyRes.code, { error: safeErrorLabel(bodyRes.code) });
+        return;
+      }
+      const body = parseJsonObject(bodyRes.text);
+      if (body === null) {
+        sendJson(res, 400, { error: "Invalid JSON body" });
+        return;
+      }
+      const presented = readStr(body, "token") ?? "";
+      if (
+        this.bearerCredential !== undefined &&
+        !constantTimeEquals(presented, this.bearerCredential)
+      ) {
+        sendJson(res, 401, { error: "Unauthorized" });
+        return;
+      }
+      sendJson(
+        res,
+        200,
+        { ok: true },
+        {
+          "set-cookie":
+            `${SESSION_COOKIE_NAME}=${this.expectedSessionCookie()}; ` +
+            "HttpOnly; SameSite=Strict; Path=/",
+        },
+      );
       return;
     }
 
@@ -1097,18 +1504,40 @@ export class LiveSwarmServeDaemon {
     }
     const subPath = pathname.slice(fabricPrefix.length) || "/";
 
+    if (method === "POST" && !this.checkJsonContentType(req, res)) return;
+
     // 4. Global SSE stream.
     if (method === "GET" && subPath === "/stream") {
       this.openSseStream(req, res, null);
       return;
     }
 
-    // 5. MCP sessions & live activity feed.
+    // 5. MCP sessions, configs & live activity feed.
     if (method === "GET" && subPath === "/mcp/sessions") {
       sendJson(res, 200, {
         protocol: SWARM_FABRIC_PROTOCOL,
         sessions: [...this.mcpSessions.values()],
         recentActivity: [...this.recentMcpActivity],
+      });
+      return;
+    }
+
+    if (method === "GET" && subPath === "/mcp/configs") {
+      const baseUrl = this.boundUrl ?? `http://${this.host}:${this.boundPort}`;
+      sendJson(res, 200, {
+        protocol: SWARM_FABRIC_PROTOCOL,
+        configs: generateAllMcpClientConfigs({
+          transport: "http",
+          httpUrl: `${baseUrl}/mcp`,
+        }),
+      });
+      return;
+    }
+
+    if (method === "GET" && subPath === "/orgs") {
+      sendJson(res, 200, {
+        protocol: SWARM_FABRIC_PROTOCOL,
+        ...(this.mcpAdapter.listOrgBlueprints() as Readonly<Record<string, unknown>>),
       });
       return;
     }
@@ -1136,12 +1565,23 @@ export class LiveSwarmServeDaemon {
 
     if (subPath === "/nodes/register" && method === "POST") {
       const bodyRes = await readRequestBody(req, MAX_BODY_BYTES);
-      const body = bodyRes.ok ? parseJsonObject(bodyRes.text) : null;
+      if (!bodyRes.ok) {
+        sendJson(res, bodyRes.code, { error: safeErrorLabel(bodyRes.code) });
+        return;
+      }
+      const body = parseJsonObject(bodyRes.text);
       if (body === null) {
         sendJson(res, 400, { error: "Invalid JSON body" });
         return;
       }
-      const registered = this.mcpAdapter.registerNode(body);
+      const registered = this.mcpAdapter.registerNode(body) as {
+        readonly nodeId: string;
+        readonly endpointUrl?: string;
+      };
+      const ep = ownField(registered, "endpointUrl");
+      if (ep !== undefined) {
+        this.remoteNodeProvider.setNodeEndpoint(registered.nodeId, ep);
+      }
       this.persistMutation("node.registered", { node: registered });
       this.emitSse("node.update", { action: "registered", node: registered });
       sendJson(res, 201, { protocol: SWARM_FABRIC_PROTOCOL, node: registered });
@@ -1173,8 +1613,17 @@ export class LiveSwarmServeDaemon {
           });
           return;
         }
+        const registeredNode = this.engine.compute.listNodes().find((n) => n.nodeId === nodeId);
+        if (registeredNode === undefined && nodeId !== "local-host") {
+          sendJson(res, 404, { error: "Compute node not found" });
+          return;
+        }
         const bodyRes = await readRequestBody(req, MAX_BODY_BYTES);
-        const body = bodyRes.ok ? parseJsonObject(bodyRes.text) : null;
+        if (!bodyRes.ok) {
+          sendJson(res, bodyRes.code, { error: safeErrorLabel(bodyRes.code) });
+          return;
+        }
+        const body = parseJsonObject(bodyRes.text);
         if (body === null) {
           sendJson(res, 400, { error: "Invalid JSON body" });
           return;
@@ -1188,30 +1637,61 @@ export class LiveSwarmServeDaemon {
           Object.hasOwn(body, "args") && Array.isArray(body["args"]) ? body["args"] : [];
         const args = rawArgs.filter((a): a is string => typeof a === "string");
         const timeoutMs = Math.min(30_000, Math.max(500, readNum(body, "timeoutMs") ?? 10_000));
-        const t0 = performance.now();
-        try {
-          const out = await execFileAsync(command, args, { cwd: this.repoDir, timeout: timeoutMs });
+        const controller = new AbortController();
+        res.once("close", () => {
+          if (!res.writableFinished) controller.abort();
+        });
+        const remoteEndpoint =
+          registeredNode !== undefined ? ownField(registeredNode, "endpointUrl") : undefined;
+        if (remoteEndpoint !== undefined) {
+          this.remoteNodeProvider.setNodeEndpoint(nodeId, remoteEndpoint);
+          const remoteRes = await this.remoteNodeProvider.execute(
+            {
+              assignmentId: `exec_${randomUUID()}`,
+              swarmNodeId: nodeId,
+              computeNodeId: nodeId,
+              provider: "remote-node",
+              arch: registeredNode?.arch ?? "arm64",
+              os: registeredNode?.os ?? "linux",
+              sharing: registeredNode?.sharing ?? "shared-pool",
+              worktree: "shared-readonly",
+              assignedAtMs: Date.now(),
+            },
+            {
+              assignmentId: `exec_${randomUUID()}`,
+              command,
+              args,
+              timeoutMs,
+              signal: controller.signal,
+            },
+          );
           const result = {
             nodeId,
-            exitCode: 0,
-            stdout: out.stdout,
-            stderr: out.stderr,
-            durationMs: Number((performance.now() - t0).toFixed(2)),
+            exitCode: remoteRes.exitCode,
+            stdout: remoteRes.stdout,
+            stderr: remoteRes.stderr,
+            durationMs: remoteRes.durationMs,
           };
-          this.emitSse("node.update", { action: "exec", nodeId, exitCode: 0 });
+          this.emitSse("node.update", { action: "exec", nodeId, exitCode: remoteRes.exitCode });
           sendJson(res, 200, { protocol: SWARM_FABRIC_PROTOCOL, result });
-        } catch {
-          sendJson(res, 200, {
-            protocol: SWARM_FABRIC_PROTOCOL,
-            result: {
-              nodeId,
-              exitCode: 1,
-              stdout: "",
-              stderr: "command execution failed",
-              durationMs: Number((performance.now() - t0).toFixed(2)),
-            },
-          });
+          return;
         }
+        const localRes = await executeBoundedCommand({
+          command,
+          args,
+          cwd: this.repoDir,
+          timeoutMs,
+          signal: controller.signal,
+        });
+        const result = {
+          nodeId,
+          exitCode: localRes.exitCode,
+          stdout: localRes.stdout,
+          stderr: localRes.stderr,
+          durationMs: localRes.durationMs,
+        };
+        this.emitSse("node.update", { action: "exec", nodeId, exitCode: localRes.exitCode });
+        sendJson(res, 200, { protocol: SWARM_FABRIC_PROTOCOL, result });
         return;
       }
     }
@@ -1228,7 +1708,11 @@ export class LiveSwarmServeDaemon {
         return;
       }
       const bodyRes = await readRequestBody(req, MAX_BODY_BYTES);
-      const body = bodyRes.ok ? parseJsonObject(bodyRes.text) : null;
+      if (!bodyRes.ok) {
+        sendJson(res, bodyRes.code, { error: safeErrorLabel(bodyRes.code) });
+        return;
+      }
+      const body = parseJsonObject(bodyRes.text);
       if (body === null) {
         sendJson(res, 400, { error: "Invalid JSON body" });
         return;
@@ -1252,6 +1736,7 @@ export class LiveSwarmServeDaemon {
         protocol: SWARM_FABRIC_PROTOCOL,
         swarms: this.engine.listSwarms().map((s) => ({
           ...s,
+          swarmId: s.id,
           nodeCount: this.engine.getNodeCount(s.id),
           merkleRoot: this.getOrComputeMerkleRoot(s.id).merkleRoot,
         })),
@@ -1261,7 +1746,11 @@ export class LiveSwarmServeDaemon {
 
     if (subPath === "/swarms" && method === "POST") {
       const bodyRes = await readRequestBody(req, MAX_BODY_BYTES);
-      const body = bodyRes.ok ? parseJsonObject(bodyRes.text) : null;
+      if (!bodyRes.ok) {
+        sendJson(res, bodyRes.code, { error: safeErrorLabel(bodyRes.code) });
+        return;
+      }
+      const body = parseJsonObject(bodyRes.text);
       if (body === null) {
         sendJson(res, 400, { error: "Invalid JSON body" });
         return;
@@ -1336,7 +1825,11 @@ export class LiveSwarmServeDaemon {
 
       if ((action === "board" || action === "messages") && method === "POST") {
         const bodyRes = await readRequestBody(req, MAX_BODY_BYTES);
-        const body = bodyRes.ok ? parseJsonObject(bodyRes.text) : null;
+        if (!bodyRes.ok) {
+          sendJson(res, bodyRes.code, { error: safeErrorLabel(bodyRes.code) });
+          return;
+        }
+        const body = parseJsonObject(bodyRes.text);
         if (body === null) {
           sendJson(res, 400, { error: "Invalid JSON body" });
           return;
@@ -1369,7 +1862,11 @@ export class LiveSwarmServeDaemon {
 
       if (method === "POST" && action !== undefined) {
         const bodyRes = await readRequestBody(req, MAX_BODY_BYTES);
-        const body = bodyRes.ok ? parseJsonObject(bodyRes.text) : null;
+        if (!bodyRes.ok) {
+          sendJson(res, bodyRes.code, { error: safeErrorLabel(bodyRes.code) });
+          return;
+        }
+        const body = parseJsonObject(bodyRes.text);
         if (body === null) {
           sendJson(res, 400, { error: "Invalid JSON body" });
           return;
@@ -1390,8 +1887,24 @@ export class LiveSwarmServeDaemon {
   ): Promise<void> {
     if (action === "scale") {
       const current = this.engine.getNodeCount(swarmId);
-      const targetNodes =
-        readNum(body, "targetNodes") ?? current + Math.max(1, readNum(body, "delta") ?? 4);
+      const requested =
+        readNum(body, "targetNodes") ??
+        readNum(body, "targetAgents") ??
+        current + Math.max(1, readNum(body, "delta") ?? 4);
+      const targetNodes = Math.max(1, Math.floor(requested));
+      if (targetNodes > MAX_SCALE_TARGET_NODES) {
+        sendJson(res, 400, { error: "Requested target node count exceeds ceiling" });
+        return;
+      }
+      if (ownField(body, "dryRun") === true) {
+        sendJson(res, 200, {
+          protocol: SWARM_FABRIC_PROTOCOL,
+          dryRun: true,
+          previousNodes: current,
+          targetNodes,
+        });
+        return;
+      }
       const scaled = this.mcpAdapter.scaleSwarm({ swarmId, targetNodes });
       this.persistMutation("swarm.scaled", { targetNodes }, swarmId);
       this.emitProjection(swarmId);

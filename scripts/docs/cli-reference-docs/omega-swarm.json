@@ -21,6 +21,7 @@
       "--out": "Output directory where omega-swarm-demo.html is written."
     },
     "mcp": {
+      "--allow-exec": "Opt in to enabling real command execution in MCP `swarm_race_speculative` (disabled by default).",
       "--client": "Generate setup config for one MCP client id (claude-code, cursor, codex, antigravity, windsurf, vscode).",
       "--host": "Bind address for Streamable HTTP MCP transport (default 127.0.0.1).",
       "--http": "Serve the MCP server over Streamable HTTP and SSE.",

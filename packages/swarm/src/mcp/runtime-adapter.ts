@@ -5,6 +5,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { resolve, sep } from "node:path";
 import { createBuiltinComputeProviders } from "../compute/providers.js";
 import { buildHostedCiDemoReport, runInteractiveSwarmDemo } from "../demo.js";
 import { FractalSwarmEngine } from "../fractal-engine.js";
@@ -29,7 +30,11 @@ import {
   type VerifierLeafReceipt,
 } from "../inventions/index.js";
 import { ownCopy, ownField } from "../internal/own.js";
-import type { FileSwarmStateStore } from "../persistence/file-state-store.js";
+import type {
+  FileSwarmStateStore,
+  PersistedMemoryLesson,
+  PersistedTimeMachineEvent,
+} from "../persistence/file-state-store.js";
 import { SwarmProjectionEngine } from "../projection.js";
 import type {
   BoardBadge,
@@ -61,6 +66,25 @@ export interface SwarmMcpRuntimeAdapterOptions {
   readonly autoPersist?: boolean | undefined;
   readonly federationNode?: LiveSwarmFederationNode | undefined;
   readonly workerRunner?: SwarmWorkerRunner | undefined;
+  readonly allowExec?: boolean | undefined;
+  readonly allowedRepoRoots?: readonly string[] | undefined;
+  readonly verifierLeavesBySwarm?: Map<string, VerifierLeafReceipt[]> | undefined;
+  readonly memoryLessons?: PersistedMemoryLesson[] | undefined;
+  readonly timeMachineEvents?: PersistedTimeMachineEvent[] | undefined;
+}
+
+const MAX_SWARM_NODES = 1_000_000;
+const MAX_RACE_CANDIDATES = 8;
+
+function isWithinAllowedRoot(candidatePath: string, roots: readonly string[]): boolean {
+  const resolvedCandidate = resolve(candidatePath);
+  for (const root of roots) {
+    const resolvedRoot = resolve(root);
+    if (resolvedCandidate === resolvedRoot || resolvedCandidate.startsWith(`${resolvedRoot}${sep}`)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -289,15 +313,20 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
   readonly projection: SwarmProjectionEngine;
   readonly arena: SpeculativeArena;
   readonly semanticLeases: SemanticLeaseGraph;
-  readonly genome: OrgGenomeEngine;
-  readonly timeMachine: SwarmTimeMachine;
+  genome: OrgGenomeEngine;
+  timeMachine: SwarmTimeMachine;
   readonly capabilityBroker: CapabilityTokenBroker;
   readonly stateStore?: FileSwarmStateStore | undefined;
   readonly workerRunner?: SwarmWorkerRunner | undefined;
   private readonly autoPersist: boolean;
   private readonly signingSecret: string;
+  private readonly allowExec: boolean;
+  private readonly allowedRepoRoots?: readonly string[] | undefined;
   private federationNode?: LiveSwarmFederationNode | undefined;
-  private readonly verifierLeavesBySwarm = new Map<string, VerifierLeafReceipt[]>();
+  private readonly verifierLeavesBySwarm: Map<string, VerifierLeafReceipt[]>;
+  private readonly timeMachinesBySwarm = new Map<string, SwarmTimeMachine>();
+  private readonly memoryLessons: PersistedMemoryLesson[];
+  private readonly timeMachineEvents: PersistedTimeMachineEvent[];
 
   constructor(options?: SwarmMcpRuntimeAdapterOptions) {
     this.engine = ownField(options, "engine") ?? new FractalSwarmEngine();
@@ -352,11 +381,40 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     this.autoPersist = ownField(options, "autoPersist") !== false;
     this.federationNode = ownField(options, "federationNode");
     this.workerRunner = ownField(options, "workerRunner");
+    this.allowExec = ownField(options, "allowExec") === true;
+    this.allowedRepoRoots = ownField(options, "allowedRepoRoots");
+    this.verifierLeavesBySwarm = ownField(options, "verifierLeavesBySwarm") ?? new Map();
+    this.memoryLessons = ownField(options, "memoryLessons") ?? [];
+    this.timeMachineEvents = ownField(options, "timeMachineEvents") ?? [];
   }
 
   /** Attach or replace the live federation node backing `swarm_federation_status`. */
   attachFederationNode(node: LiveSwarmFederationNode): void {
     this.federationNode = node;
+  }
+
+  /** Replace active `OrgGenomeEngine` after restoring persisted state from disk. */
+  setGenome(genome: OrgGenomeEngine): void {
+    this.genome = genome;
+  }
+
+  /** Replace default `SwarmTimeMachine` after restoring persisted state from disk. */
+  setTimeMachine(timeMachine: SwarmTimeMachine): void {
+    this.timeMachine = timeMachine;
+  }
+
+  /** Return the shared verifier leaves map backing Merkle proof assembly and snapshots. */
+  getVerifierLeavesMap(): Map<string, VerifierLeafReceipt[]> {
+    return this.verifierLeavesBySwarm;
+  }
+
+  private timeMachineFor(swarmId: string): SwarmTimeMachine {
+    let tm = this.timeMachinesBySwarm.get(swarmId);
+    if (tm === undefined) {
+      tm = new SwarmTimeMachine();
+      this.timeMachinesBySwarm.set(swarmId, tm);
+    }
+    return tm;
   }
 
   private persistMutation(
@@ -370,6 +428,9 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       engine: this.engine,
       genome: this.genome,
       verifierLeavesBySwarm: this.verifierLeavesBySwarm,
+      memoryLessons: this.memoryLessons,
+      timeMachineEvents: this.timeMachineEvents,
+      signingKey: this.signingSecret,
     });
   }
 
@@ -389,6 +450,10 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     const budgetCapMicroUsd = readBigInt(input, "budgetCapMicroUsd", 50_000_000n);
     const initialWorkers = readNum(input, "initialWorkers");
 
+    if (initialWorkers !== undefined && initialWorkers > MAX_SWARM_NODES) {
+      throw new RangeError(`initialWorkers exceeds ceiling (${MAX_SWARM_NODES})`);
+    }
+
     const record = this.engine.createSwarm({
       label,
       objective,
@@ -401,16 +466,28 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       this.engine.expand(record.id, { targetTotalNodes: initialWorkers });
     }
 
+    const spawnPayload = {
+      role: "root",
+      instruction: objective,
+      model: "balanced",
+      placement: "cloud-arm64",
+      budgetCapMicroUsd: budgetCapMicroUsd.toString(),
+    };
     this.timeMachine.append({
       kind: "node.spawn",
       nodeId: record.rootNodeId,
-      payload: {
-        role: "root",
-        instruction: objective,
-        model: "balanced",
-        placement: "cloud-arm64",
-        budgetCapMicroUsd: budgetCapMicroUsd.toString(),
-      },
+      payload: spawnPayload,
+    });
+    this.timeMachineFor(record.id).append({
+      kind: "node.spawn",
+      nodeId: record.rootNodeId,
+      payload: spawnPayload,
+    });
+    this.timeMachineEvents.push({
+      nodeId: record.rootNodeId,
+      kind: "node.spawn",
+      payload: spawnPayload,
+      timestampMs: Date.now(),
     });
 
     const out = {
@@ -460,8 +537,12 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     const modelTier = readStr(input, "modelTier");
     const parentNodeId = readStr(input, "parentNodeId");
     const currentCount = this.engine.getNodeCount(swarmId);
+    const targetTotalNodes = currentCount + Math.max(1, Math.floor(count));
+    if (targetTotalNodes > MAX_SWARM_NODES) {
+      throw new RangeError(`Target node count exceeds ceiling (${MAX_SWARM_NODES})`);
+    }
     const expanded = this.engine.expand(swarmId, {
-      targetTotalNodes: currentCount + Math.max(1, Math.floor(count)),
+      targetTotalNodes,
       ...(role !== undefined ? { workerRole: role } : {}),
       ...(modelTier !== undefined ? { modelTier: asModelTier(modelTier) } : {}),
       ...(parentNodeId !== undefined ? { parentNodeId } : {}),
@@ -583,12 +664,19 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
 
   scaleSwarm(input: Readonly<Record<string, unknown>>): unknown {
     const swarmId = readStr(input, "swarmId");
-    const targetNodes = readNum(input, "targetNodes") ?? readNum(input, "targetTotalNodes");
+    const targetNodes =
+      readNum(input, "targetNodes") ??
+      readNum(input, "targetTotalNodes") ??
+      readNum(input, "targetAgents");
     if (swarmId === undefined || targetNodes === undefined) {
       throw new Error("swarmId and targetNodes are required.");
     }
-    const res = this.engine.scale(swarmId, Math.max(1, Math.floor(targetNodes)));
-    this.persistMutation("swarm.scaled", { targetNodes }, swarmId);
+    const boundedTarget = Math.max(1, Math.floor(targetNodes));
+    if (boundedTarget > MAX_SWARM_NODES) {
+      throw new RangeError(`targetNodes exceeds ceiling (${MAX_SWARM_NODES})`);
+    }
+    const res = this.engine.scale(swarmId, boundedTarget);
+    this.persistMutation("swarm.scaled", { targetNodes: boundedTarget }, swarmId);
     return res;
   }
 
@@ -622,6 +710,9 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     if (swarmId === undefined) throw new Error("swarmId is required.");
     const swarm = this.ensureSwarm(swarmId);
     const nodeId = readStr(input, "nodeId") ?? swarm.rootNodeId;
+    if (this.engine.getNode(swarmId, nodeId, false) === undefined) {
+      throw new Error(`Node ${nodeId} not found in swarm ${swarmId}.`);
+    }
     const action = readStr(input, "action") ?? "inspect";
     const amount = readBigInt(input, "amountMicroUsd", 0n);
 
@@ -752,6 +843,7 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     ) {
       throw new Error("swarmId, path, content, and author are required.");
     }
+    this.ensureSwarm(swarmId);
     const expectedVersion = readNum(input, "expectedVersion");
     const written = this.engine.getDrive(swarmId).write(filePath, content, {
       updatedBy: author,
@@ -778,6 +870,7 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     if (swarmId === undefined || holderId === undefined || paths.length === 0) {
       throw new Error("swarmId, holderId, and non-empty paths are required.");
     }
+    this.ensureSwarm(swarmId);
     const ttlMs = readNum(input, "ttlMs");
     const results = paths.map((pathPattern) =>
       this.engine.leases.acquire({
@@ -821,28 +914,26 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     }
     const artifactSha = readStr(input, "artifactSha256") ?? sha256Hex(`${swarmId}:${taskId}`);
     const rawChecks = Object.hasOwn(input, "checks") ? input["checks"] : undefined;
-    const checks: VerificationCheckReceipt[] = Array.isArray(rawChecks)
-      ? rawChecks
-          .filter((item): item is Record<string, unknown> => isRecord(item))
-          .map((item) => {
-            const own = ownCopy(item);
-            return {
-              checkName: readStr(own, "checkName") ?? readStr(own, "name") ?? "unit-tests",
-              passed: own["passed"] !== false,
-              strong: own["strong"] !== false,
-              durationMs: readNum(own, "durationMs") ?? 10,
-              summary: readStr(own, "summary") ?? readStr(own, "detail") ?? "passed",
-            };
-          })
-      : [
-          {
-            checkName: "blind-verification",
-            passed: true,
-            strong: true,
-            durationMs: 12,
-            summary: "All verification assertions passed.",
-          },
-        ];
+    if (!Array.isArray(rawChecks) || rawChecks.length === 0) {
+      throw new Error("checks must be a non-empty array with explicit boolean passed results.");
+    }
+    const checks: VerificationCheckReceipt[] = [];
+    for (const item of rawChecks) {
+      if (!isRecord(item)) {
+        throw new Error("Each verification check must be an object.");
+      }
+      const own = ownCopy(item);
+      if (typeof own["passed"] !== "boolean") {
+        throw new Error("Each verification check must include an explicit boolean passed field.");
+      }
+      checks.push({
+        checkName: readStr(own, "checkName") ?? readStr(own, "name") ?? "unit-tests",
+        passed: own["passed"],
+        strong: own["strong"] === true,
+        durationMs: readNum(own, "durationMs") ?? 10,
+        summary: readStr(own, "summary") ?? readStr(own, "detail") ?? "recorded",
+      });
+    }
 
     const proof = this.engine.verifier.sealProofPack({
       swarmId,
@@ -903,21 +994,61 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     const repoPath = readStr(input, "repoPath");
     const rawVerify = Object.hasOwn(input, "verifyCommand") ? input["verifyCommand"] : undefined;
     const verifyCommand = parseCommandSpec(rawVerify);
-
-    if (
-      repoPath !== undefined &&
-      verifyCommand !== undefined &&
+    const hasCandidateCommand =
       Array.isArray(rawCandidates) &&
-      rawCandidates.length > 0
-    ) {
+      rawCandidates.some((entry) => isRecord(entry) && Object.hasOwn(entry, "command"));
+    const wantsRealExec =
+      repoPath !== undefined || rawVerify !== undefined || hasCandidateCommand;
+
+    if (wantsRealExec) {
+      if (!this.allowExec) {
+        const err = new Error("Command execution disabled. Restart with --allow-exec to enable.");
+        (err as Error & { statusCode?: number }).statusCode = 403;
+        throw err;
+      }
+      if (
+        repoPath === undefined ||
+        verifyCommand === undefined ||
+        !Array.isArray(rawCandidates) ||
+        rawCandidates.length === 0
+      ) {
+        const err = new Error(
+          "Real worktree race requires repoPath, verifyCommand, and non-empty candidates.",
+        );
+        (err as Error & { statusCode?: number }).statusCode = 400;
+        throw err;
+      }
+      if (rawCandidates.length > MAX_RACE_CANDIDATES) {
+        const err = new RangeError(`Too many race candidates (max ${MAX_RACE_CANDIDATES}).`);
+        (err as Error & { statusCode?: number }).statusCode = 400;
+        throw err;
+      }
+      if (
+        this.allowedRepoRoots !== undefined &&
+        this.allowedRepoRoots.length > 0 &&
+        !isWithinAllowedRoot(repoPath, this.allowedRepoRoots)
+      ) {
+        const err = new Error("repoPath is outside the allowed workspace roots.");
+        (err as Error & { statusCode?: number }).statusCode = 403;
+        throw err;
+      }
+
       const worktreeCandidates: SpeculativeWorktreeCandidateSpec[] = [];
       for (let idx = 0; idx < rawCandidates.length; idx += 1) {
         const entry = rawCandidates[idx];
-        if (!isRecord(entry)) continue;
+        if (!isRecord(entry)) {
+          const err = new Error(`Candidate at index ${idx} must be an object.`);
+          (err as Error & { statusCode?: number }).statusCode = 400;
+          throw err;
+        }
         const own = ownCopy(entry);
         const rawCmd = Object.hasOwn(own, "command") ? own["command"] : undefined;
         const cmd = parseCommandSpec(rawCmd);
-        if (cmd === undefined) continue;
+        if (cmd === undefined) {
+          const err = new Error(`Candidate at index ${idx} requires a valid command object.`);
+          (err as Error & { statusCode?: number }).statusCode = 400;
+          throw err;
+        }
         const branchName = readStr(own, "branchName");
         const estCost = Object.hasOwn(own, "estimatedCostMicroUsd")
           ? readBigInt(own, "estimatedCostMicroUsd", 25_000n)
@@ -933,66 +1064,65 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
         });
       }
 
-      if (worktreeCandidates.length === rawCandidates.length && worktreeCandidates.length > 0) {
-        if (this.engine.getSwarm(swarmId) === undefined) {
-          this.engine.createSwarm({
-            swarmId,
-            label: swarmId,
-            objective: readStr(input, "objective") ?? `Speculative race ${taskId}`,
-            budgetCapMicroUsd: 50_000_000n,
-          });
-        }
-        const verifierNodeId = readStr(input, "verifierNodeId") ?? `blind-verifier-${swarmId}`;
-        const runner =
-          this.workerRunner ??
-          new SwarmWorkerRunner({
-            engine: this.engine,
-            semanticLeaseGraph: this.semanticLeases,
-            defaultRepoPath: repoPath,
-          });
-        const raceResult = await runner.runSpeculativeWorktreeRace({
+      if (this.engine.getSwarm(swarmId) === undefined) {
+        this.engine.createSwarm({
           swarmId,
-          taskId,
+          label: swarmId,
           objective: readStr(input, "objective") ?? `Speculative race ${taskId}`,
-          repoPath,
-          verifierNodeId,
-          verifyCommand,
-          candidates: worktreeCandidates,
-          signingKey: this.signingSecret,
+          budgetCapMicroUsd: 50_000_000n,
         });
-        if (raceResult.proofPack !== undefined) {
-          const leaves = this.verifierLeavesBySwarm.get(swarmId) ?? [];
-          leaves.push({
-            receiptId: raceResult.proofPack.proofId,
-            nodeId: raceResult.proofPack.writerNodeId,
-            authorId: raceResult.proofPack.writerNodeId,
-            verifierId: raceResult.proofPack.verifierNodeId,
-            passed: raceResult.proofPack.acceptance.accept,
-            strongVerified: true,
-            strongChecksExpected: true,
-            diffDigest: raceResult.proofPack.sealSha256,
-            testDigest: raceResult.proofPack.sealSha256,
-            costMicroUsd: 25_000n,
-            summary: `speculative worktree winner ${raceResult.winnerCandidateId ?? "none"}`,
-          });
-          this.verifierLeavesBySwarm.set(swarmId, leaves);
-        }
-        this.persistMutation(
-          "swarm.raced",
-          { taskId, mode: "real-worktree", winner: raceResult.winnerCandidateId ?? null },
-          swarmId,
-        );
-        return {
-          ...raceResult,
-          mode: "real-worktree",
-          winner: raceResult.winnerCandidateId ?? null,
-        };
       }
+      const verifierNodeId = readStr(input, "verifierNodeId") ?? `blind-verifier-${swarmId}`;
+      const runner =
+        this.workerRunner ??
+        new SwarmWorkerRunner({
+          engine: this.engine,
+          semanticLeaseGraph: this.semanticLeases,
+          defaultRepoPath: repoPath,
+        });
+      const raceResult = await runner.runSpeculativeWorktreeRace({
+        swarmId,
+        taskId,
+        objective: readStr(input, "objective") ?? `Speculative race ${taskId}`,
+        repoPath,
+        verifierNodeId,
+        verifyCommand,
+        candidates: worktreeCandidates,
+        signingKey: this.signingSecret,
+      });
+      if (raceResult.proofPack !== undefined) {
+        const leaves = this.verifierLeavesBySwarm.get(swarmId) ?? [];
+        leaves.push({
+          receiptId: raceResult.proofPack.proofId,
+          nodeId: raceResult.proofPack.writerNodeId,
+          authorId: raceResult.proofPack.writerNodeId,
+          verifierId: raceResult.proofPack.verifierNodeId,
+          passed: raceResult.proofPack.acceptance.accept,
+          strongVerified: true,
+          strongChecksExpected: true,
+          diffDigest: raceResult.proofPack.sealSha256,
+          testDigest: raceResult.proofPack.sealSha256,
+          costMicroUsd: 25_000n,
+          summary: `speculative worktree winner ${raceResult.winnerCandidateId ?? "none"}`,
+        });
+        this.verifierLeavesBySwarm.set(swarmId, leaves);
+      }
+      this.persistMutation(
+        "swarm.raced",
+        { taskId, mode: "real-worktree", winner: raceResult.winnerCandidateId ?? null },
+        swarmId,
+      );
+      return {
+        ...raceResult,
+        mode: "real-worktree",
+        simulated: false,
+        winner: raceResult.winnerCandidateId ?? null,
+      };
     }
 
     const names =
       Array.isArray(rawCandidates) && rawCandidates.length > 0
-        ? rawCandidates.map((entry, idx) =>
+        ? rawCandidates.slice(0, MAX_RACE_CANDIDATES).map((entry, idx) =>
             isRecord(entry)
               ? (readStr(ownCopy(entry), "model") ?? `candidate-${idx + 1}`)
               : `candidate-${idx + 1}`,
@@ -1045,18 +1175,21 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       },
     );
     const winner = result.winnerRunnerId ?? result.fusedBundle?.productionSourceRunnerId ?? null;
-    this.persistMutation("swarm.raced", { taskId, mode: "arena", winner }, swarmId);
+    this.persistMutation("swarm.raced", { taskId, mode: "simulated", winner }, swarmId);
     return {
       ...result,
+      mode: "simulated",
+      simulated: true,
       winner,
     };
   }
 
   forkAt(input: Readonly<Record<string, unknown>>): unknown {
     const swarmId = readStr(input, "swarmId") ?? "default";
-    const seq = Math.max(0, Math.floor(readNum(input, "seq") ?? this.timeMachine.headSeq()));
-    if (this.timeMachine.headSeq() === 0) {
-      this.timeMachine.append({
+    const tm = this.timeMachineFor(swarmId);
+    const seq = Math.max(0, Math.floor(readNum(input, "seq") ?? tm.headSeq()));
+    if (tm.headSeq() === 0) {
+      tm.append({
         kind: "node.spawn",
         nodeId: `${swarmId}-root`,
         payload: {
@@ -1068,8 +1201,8 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
         },
       });
     }
-    const targetSeq = Math.min(seq === 0 ? 1 : seq, this.timeMachine.headSeq());
-    const scrubbed = this.timeMachine.scrubTo(targetSeq);
+    const targetSeq = Math.min(seq === 0 ? 1 : seq, tm.headSeq());
+    const scrubbed = tm.scrubTo(targetSeq);
     const firstNodeId = [...scrubbed.nodes.keys()][0] ?? `${swarmId}-root`;
     const rawMutation = Object.hasOwn(input, "mutation") ? input["mutation"] : undefined;
     const ownMut = isRecord(rawMutation) ? ownCopy(rawMutation) : {};
@@ -1099,7 +1232,8 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       };
     }
 
-    const result = this.timeMachine.forkAt(targetSeq, mutation);
+    const result = tm.forkAt(targetSeq, mutation);
+    this.persistMutation("swarm.forked", { branchId: result.branchId, forkSeq: targetSeq }, swarmId);
     return {
       branchId: result.branchId,
       parentBranchId: result.parentBranchId,
@@ -1181,21 +1315,34 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       };
     }
 
-    const leaves = this.verifierLeavesBySwarm.get(swarmId) ?? [
-      {
-        receiptId: `rcpt-${swarmId}-0`,
-        nodeId: "node-0",
-        authorId: "worker-0",
-        verifierId: "verifier-0",
-        passed: true,
-        strongVerified: true,
-        strongChecksExpected: true,
-        diffDigest: sha256Hex(`${swarmId}:diff:0`),
-        testDigest: sha256Hex(`${swarmId}:test:0`),
-        costMicroUsd: 10_000n,
-        summary: "Verified leaf 0",
-      },
-    ];
+    const existingLeaves = this.verifierLeavesBySwarm.get(swarmId);
+    let leaves: readonly VerifierLeafReceipt[] = existingLeaves ?? [];
+    if (leaves.length === 0) {
+      const proofs = this.engine.verifier.listProofs(swarmId, 1_000);
+      leaves = proofs.map((pack) => ({
+        receiptId: pack.proofId,
+        nodeId: pack.taskId,
+        authorId: pack.writerNodeId,
+        verifierId: pack.verifierNodeId,
+        passed: pack.checks.length > 0 && pack.checks.every((c) => c.passed),
+        strongVerified: pack.checks.some((c) => c.strong && c.passed),
+        strongChecksExpected: pack.checks.some((c) => c.strong),
+        diffDigest: pack.sealSha256,
+        testDigest: pack.sealSha256,
+        costMicroUsd: 0n,
+        summary: `proof ${pack.proofId}`,
+      }));
+    }
+    if (leaves.length === 0) {
+      return {
+        swarmId,
+        merkleRoot: null,
+        leafCount: 0,
+        inclusionVerified: false,
+        acceptedForMerge: false,
+        proofCard: null,
+      };
+    }
     const envelope = MerkleProofEnvelope.build(swarmId, leaves);
     const leafIndex = Math.min(
       Math.max(0, Math.floor(readNum(input, "leafIndex") ?? 0)),
@@ -1206,13 +1353,14 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     const verified =
       targetLeaf !== undefined && inclusion !== null
         ? MerkleProofEnvelope.verifyInclusionProof(targetLeaf, inclusion, envelope.merkleRoot)
-        : true;
+        : false;
     const card = envelope.sealProofCard({ signingKey: this.signingSecret });
     return {
       swarmId,
       merkleRoot: envelope.merkleRoot,
       leafCount: leaves.length,
       inclusionVerified: verified,
+      acceptedForMerge: card.acceptedForMerge,
       proofCard: card,
     };
   }
@@ -1221,6 +1369,16 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
     const action = readStr(input, "action") ?? "conflicts";
     const holderId = readStr(input, "holderId") ?? "worker-1";
     const rawSymbols = Object.hasOwn(input, "symbols") ? input["symbols"] : undefined;
+
+    if (action === "release") {
+      const leaseId = readStr(input, "leaseId");
+      if (leaseId === undefined) throw new Error("leaseId is required for release.");
+      return {
+        leaseId,
+        released: this.semanticLeases.releaseSymbolLease(leaseId, holderId),
+        activeLeases: this.semanticLeases.listActiveLeases().length,
+      };
+    }
 
     if (action === "acquire" && Array.isArray(rawSymbols)) {
       const outcomes = rawSymbols
@@ -1307,10 +1465,14 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
   }
 
   async verifyCrossRepoBundle(input: Readonly<Record<string, unknown>>): Promise<unknown> {
-    const rawBundle = Object.hasOwn(input, "bundle") ? input["bundle"] : undefined;
-    if (isRecord(rawBundle)) {
+    const hasBundle = Object.hasOwn(input, "bundle") && input["bundle"] !== undefined;
+    const rawBundle = hasBundle ? input["bundle"] : undefined;
+    if (hasBundle) {
+      if (!isRecord(rawBundle)) {
+        throw new Error("bundle must be a JSON object.");
+      }
       const bundle = rawBundle as unknown as CrossRepoMerkleBundle;
-      const valid = verifyCrossRepoMerkleBundle(bundle);
+      const valid = verifyCrossRepoMerkleBundle(bundle, this.signingSecret);
       return { valid, merkleRoot: bundle.merkleRoot, leafCount: bundle.leafCount };
     }
 
@@ -1355,7 +1517,9 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
       makeParticipant("api-sdk", []),
       makeParticipant("backend-svc", ["api-sdk"]),
     ]);
-    const valid = saga.merkleBundle !== undefined && verifyCrossRepoMerkleBundle(saga.merkleBundle);
+    const valid =
+      saga.merkleBundle !== undefined &&
+      verifyCrossRepoMerkleBundle(saga.merkleBundle, this.signingSecret);
     return {
       valid,
       outcome: saga.outcome,
@@ -1430,7 +1594,7 @@ export class SwarmMcpRuntimeAdapter implements SwarmMcpBackend {
   }
 }
 
-/** Convenience factory creating a ready-to-serve 31-tool `SwarmMcpServer` backed by `@omega/swarm`. */
+/** Convenience factory creating a ready-to-serve 35-tool `SwarmMcpServer` backed by `@omega/swarm`. */
 export function createSwarmMcpServer(
   options?: Partial<SwarmMcpServerOptions> & SwarmMcpRuntimeAdapterOptions,
 ): { readonly server: SwarmMcpServer; readonly adapter: SwarmMcpRuntimeAdapter } {

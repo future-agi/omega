@@ -33,6 +33,11 @@ const DEFAULT_PORT = 0;
 const DEFAULT_PATH = "/mcp";
 const DEFAULT_MAX_REQUEST_BYTES = 4 * 1024 * 1024;
 const DEFAULT_PROTOCOL_VERSION = "2025-03-26";
+const MAX_SESSIONS = 200;
+const MAX_SSE_CLIENTS = 100;
+const MAX_BATCH_SIZE = 50;
+const SESSION_IDLE_TTL_MS = 30 * 60 * 1000;
+const MAX_SSE_BUFFERED_BYTES = 512 * 1024;
 const CORS_ALLOWED_HEADERS =
   "content-type, authorization, accept, mcp-protocol-version, mcp-session-id";
 const CORS_ALLOWED_METHODS = "GET, POST, DELETE, OPTIONS";
@@ -149,8 +154,65 @@ export async function serveSwarmMcpHttp(
   }
 
   const allowedOriginSet = new Set(allowedOrigins);
-  const sessions = new Set<string>();
+  const sessions = new Map<string, number>();
   const sseClients = new Map<string, ServerResponse>();
+  let boundPort = 0;
+
+  const touchSession = (sessionId: string): boolean => {
+    const now = Date.now();
+    for (const [id, lastSeen] of sessions.entries()) {
+      if (now - lastSeen > SESSION_IDLE_TTL_MS) {
+        sessions.delete(id);
+        const staleStream = sseClients.get(id);
+        if (staleStream !== undefined) {
+          sseClients.delete(id);
+          if (!staleStream.writableEnded) staleStream.end();
+        }
+      }
+    }
+    if (!sessions.has(sessionId) && sessions.size >= MAX_SESSIONS) {
+      const oldest = sessions.keys().next().value;
+      if (typeof oldest === "string") {
+        sessions.delete(oldest);
+      }
+    }
+    sessions.set(sessionId, now);
+    return true;
+  };
+
+  const checkHost = (req: IncomingMessage, res: ServerResponse): boolean => {
+    const hostHeader = firstHeader(req, "host");
+    if (hostHeader === undefined) return true;
+    const trimmed = hostHeader.trim().toLowerCase();
+    if (trimmed.length === 0) {
+      sendJson(res, 400, { error: "Invalid Host header" });
+      return false;
+    }
+    let parsedHost: URL;
+    try {
+      parsedHost = new URL(`http://${trimmed}`);
+    } catch {
+      sendJson(res, 400, { error: "Invalid Host header" });
+      return false;
+    }
+    const reqHost =
+      parsedHost.hostname.startsWith("[") && parsedHost.hostname.endsWith("]")
+        ? parsedHost.hostname.slice(1, -1)
+        : parsedHost.hostname;
+    const normalizedBind = host.toLowerCase();
+    const hostAllowed = LOOPBACK_HOSTS.has(normalizedBind)
+      ? LOOPBACK_HOSTS.has(reqHost)
+      : reqHost === normalizedBind || normalizedBind === "0.0.0.0" || normalizedBind === "::";
+    if (!hostAllowed) {
+      sendJson(res, 403, { error: "Host not allowed" });
+      return false;
+    }
+    if (boundPort > 0 && parsedHost.port.length > 0 && Number(parsedHost.port) !== boundPort) {
+      sendJson(res, 403, { error: "Host port mismatch" });
+      return false;
+    }
+    return true;
+  };
 
   const applyCors = (req: IncomingMessage, res: ServerResponse): boolean => {
     const origin = firstHeader(req, "origin");
@@ -183,156 +245,201 @@ export async function serveSwarmMcpHttp(
     return true;
   };
 
-  const server = createServer((req, res) => {
-    void (async () => {
-      const requestUrl = new URL(ownField(req, "url") ?? "/", "http://127.0.0.1");
-      const pathname = requestUrl.pathname;
-      const method = (req.method ?? "GET").toUpperCase();
+  const handleHttp = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
+    const rawUrl = ownField(req, "url") ?? "/";
+    if (rawUrl.startsWith("//")) {
+      sendJson(res, 400, { error: "Invalid request URL" });
+      return;
+    }
+    let requestUrl: URL;
+    try {
+      requestUrl = new URL(rawUrl, "http://127.0.0.1");
+    } catch {
+      sendJson(res, 400, { error: "Invalid request URL" });
+      return;
+    }
+    const pathname = requestUrl.pathname;
+    const method = (req.method ?? "GET").toUpperCase();
 
-      if (pathname === "/health" && method === "GET") {
-        sendJson(res, 200, {
-          ok: true,
-          transport: "streamable-http",
-          protocolVersion,
-          activeSessions: sessions.size,
-          activeSseStreams: sseClients.size,
-        });
-        return;
-      }
+    if (!checkHost(req, res)) return;
 
-      if (pathname !== endpointPath) {
-        sendJson(res, 404, { error: "Not found" });
-        return;
-      }
+    if (pathname === "/health" && method === "GET") {
+      sendJson(res, 200, {
+        ok: true,
+        transport: "streamable-http",
+        protocolVersion,
+      });
+      return;
+    }
 
-      if (!applyCors(req, res)) return;
+    if (pathname !== endpointPath) {
+      sendJson(res, 404, { error: "Not found" });
+      return;
+    }
 
-      if (method === "OPTIONS") {
-        res.writeHead(204);
-        res.end();
-        return;
-      }
+    if (!applyCors(req, res)) return;
 
-      if (!checkAuth(req, res)) return;
+    if (method === "OPTIONS") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
 
-      if (method === "DELETE") {
-        const sessionId = firstHeader(req, "mcp-session-id");
-        if (sessionId !== undefined) {
-          sessions.delete(sessionId);
-          const stream = sseClients.get(sessionId);
-          if (stream !== undefined) {
-            sseClients.delete(sessionId);
-            stream.end();
-          }
+    if (!checkAuth(req, res)) return;
+
+    if (method === "DELETE") {
+      const sessionId = firstHeader(req, "mcp-session-id");
+      if (sessionId !== undefined) {
+        sessions.delete(sessionId);
+        const stream = sseClients.get(sessionId);
+        if (stream !== undefined) {
+          sseClients.delete(sessionId);
+          if (!stream.writableEnded) stream.end();
         }
-        res.writeHead(204);
-        res.end();
+      }
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    if (method === "GET") {
+      const accept = firstHeader(req, "accept") ?? "";
+      if (!accept.includes("text/event-stream")) {
+        sendJson(res, 406, { error: "Accept header must include text/event-stream" });
         return;
       }
-
-      if (method === "GET") {
-        const accept = firstHeader(req, "accept") ?? "";
-        if (!accept.includes("text/event-stream")) {
-          sendJson(res, 406, { error: "Accept header must include text/event-stream" });
-          return;
+      const sessionId = firstHeader(req, "mcp-session-id") ?? randomUUID();
+      const existingStream = sseClients.get(sessionId);
+      if (existingStream !== undefined) {
+        sseClients.delete(sessionId);
+        if (!existingStream.writableEnded) existingStream.end();
+      } else if (sseClients.size >= MAX_SSE_CLIENTS) {
+        sendJson(res, 503, { error: "Too many active SSE streams" });
+        return;
+      }
+      touchSession(sessionId);
+      res.writeHead(200, {
+        "content-type": "text/event-stream; charset=utf-8",
+        "cache-control": "no-cache, no-transform",
+        connection: "keep-alive",
+        "mcp-session-id": sessionId,
+        "mcp-protocol-version": protocolVersion,
+      });
+      res.write(`event: ready\ndata: ${JSON.stringify({ sessionId, protocolVersion })}\n\n`);
+      sseClients.set(sessionId, res);
+      res.once("close", () => {
+        if (sseClients.get(sessionId) === res) {
+          sseClients.delete(sessionId);
         }
-        const sessionId = firstHeader(req, "mcp-session-id") ?? randomUUID();
-        sessions.add(sessionId);
+      });
+      return;
+    }
+
+    if (method !== "POST") {
+      sendJson(res, 405, { error: "Method not allowed" }, { allow: CORS_ALLOWED_METHODS });
+      return;
+    }
+
+    const contentType = (firstHeader(req, "content-type") ?? "").toLowerCase();
+    if (!contentType.startsWith("application/json")) {
+      sendJson(res, 415, { error: "Content-Type must be application/json" });
+      return;
+    }
+
+    const body = await readBodyWithLimit(req, maxRequestBytes);
+    if (!body.ok) {
+      sendJson(res, body.code, {
+        error: body.code === 413 ? "Request body too large" : "Invalid request body",
+      });
+      return;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(body.text);
+    } catch {
+      sendJson(res, 400, PARSE_ERROR);
+      return;
+    }
+
+    const incomingSessionId = firstHeader(req, "mcp-session-id");
+    const sessionId = incomingSessionId ?? randomUUID();
+    touchSession(sessionId);
+
+    const controller = new AbortController();
+    res.once("close", () => {
+      if (!res.writableFinished) controller.abort();
+    });
+
+    const responseHeaders: Record<string, string> = {
+      "mcp-session-id": sessionId,
+      "mcp-protocol-version": protocolVersion,
+    };
+
+    const accept = firstHeader(req, "accept") ?? "";
+    const prefersSse = accept.includes("text/event-stream") && !accept.includes("application/json");
+
+    const sendRpcResult = (payload: JsonRpcResponse | readonly JsonRpcResponse[]): void => {
+      if (prefersSse) {
         res.writeHead(200, {
           "content-type": "text/event-stream; charset=utf-8",
           "cache-control": "no-cache, no-transform",
-          connection: "keep-alive",
-          "mcp-session-id": sessionId,
-          "mcp-protocol-version": protocolVersion,
+          ...responseHeaders,
         });
-        res.write(`event: ready\ndata: ${JSON.stringify({ sessionId, protocolVersion })}\n\n`);
-        sseClients.set(sessionId, res);
-        req.on("close", () => {
-          if (sseClients.get(sessionId) === res) {
-            sseClients.delete(sessionId);
-          }
-        });
+        res.write(`event: message\ndata: ${JSON.stringify(payload)}\n\n`);
+        res.end();
         return;
       }
+      sendJson(res, 200, payload, responseHeaders);
+    };
 
-      if (method !== "POST") {
-        sendJson(res, 405, { error: "Method not allowed" }, { allow: CORS_ALLOWED_METHODS });
+    if (Array.isArray(parsed)) {
+      if (parsed.length === 0) {
+        sendJson(res, 400, EMPTY_BATCH_ERROR, responseHeaders);
         return;
       }
-
-      const body = await readBodyWithLimit(req, maxRequestBytes);
-      if (!body.ok) {
-        sendJson(res, body.code, {
-          error: body.code === 413 ? "Request body too large" : "Invalid request body",
-        });
+      if (parsed.length > MAX_BATCH_SIZE) {
+        sendJson(
+          res,
+          400,
+          {
+            jsonrpc: "2.0",
+            id: null,
+            error: { code: -32600, message: `Batch size exceeds limit (${MAX_BATCH_SIZE})` },
+          },
+          responseHeaders,
+        );
         return;
       }
-
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(body.text);
-      } catch {
-        sendJson(res, 400, PARSE_ERROR);
-        return;
-      }
-
-      const incomingSessionId = firstHeader(req, "mcp-session-id");
-      const sessionId = incomingSessionId ?? randomUUID();
-      sessions.add(sessionId);
-
-      const controller = new AbortController();
-      req.on("close", () => {
-        if (!res.writableEnded) controller.abort();
-      });
-
-      const responseHeaders: Record<string, string> = {
-        "mcp-session-id": sessionId,
-        "mcp-protocol-version": protocolVersion,
-      };
-
-      const accept = firstHeader(req, "accept") ?? "";
-      const prefersSse =
-        accept.includes("text/event-stream") && !accept.includes("application/json");
-
-      const sendRpcResult = (payload: JsonRpcResponse | readonly JsonRpcResponse[]): void => {
-        if (prefersSse) {
-          res.writeHead(200, {
-            "content-type": "text/event-stream; charset=utf-8",
-            "cache-control": "no-cache, no-transform",
-            ...responseHeaders,
-          });
-          res.write(`event: message\ndata: ${JSON.stringify(payload)}\n\n`);
-          res.end();
-          return;
-        }
-        sendJson(res, 200, payload, responseHeaders);
-      };
-
-      if (Array.isArray(parsed)) {
-        if (parsed.length === 0) {
-          sendJson(res, 400, EMPTY_BATCH_ERROR, responseHeaders);
-          return;
-        }
-        const replies = (
-          await Promise.all(parsed.map((item) => handler.handleMessage(item, controller.signal)))
-        ).filter((item): item is JsonRpcResponse => item !== null);
-        if (replies.length === 0) {
-          res.writeHead(202, responseHeaders);
-          res.end();
-          return;
-        }
-        sendRpcResult(replies);
-        return;
-      }
-
-      const reply = await handler.handleMessage(parsed, controller.signal);
-      if (reply === null) {
+      const replies = (
+        await Promise.all(parsed.map((item) => handler.handleMessage(item, controller.signal)))
+      ).filter((item): item is JsonRpcResponse => item !== null);
+      if (replies.length === 0) {
         res.writeHead(202, responseHeaders);
         res.end();
         return;
       }
-      sendRpcResult(reply);
-    })();
+      sendRpcResult(replies);
+      return;
+    }
+
+    const reply = await handler.handleMessage(parsed, controller.signal);
+    if (reply === null) {
+      res.writeHead(202, responseHeaders);
+      res.end();
+      return;
+    }
+    sendRpcResult(reply);
+  };
+
+  const server = createServer((req, res) => {
+    handleHttp(req, res).catch(() => {
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: "Internal server error" });
+      } else if (!res.writableEnded) {
+        res.destroy();
+      }
+    });
   });
 
   await new Promise<void>((resolve, reject) => {
@@ -344,7 +451,7 @@ export async function serveSwarmMcpHttp(
   });
 
   const address = server.address() as AddressInfo;
-  const boundPort = address.port;
+  boundPort = address.port;
   const formattedHost = host.includes(":") ? `[${host}]` : host;
   const baseUrl = `http://${formattedHost}:${boundPort}`;
 
@@ -357,8 +464,9 @@ export async function serveSwarmMcpHttp(
       const frame = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
       let delivered = 0;
       for (const [sessionId, stream] of sseClients) {
-        if (stream.writableEnded) {
+        if (stream.writableEnded || stream.writableLength > MAX_SSE_BUFFERED_BYTES) {
           sseClients.delete(sessionId);
+          if (!stream.writableEnded) stream.destroy();
           continue;
         }
         stream.write(frame);
