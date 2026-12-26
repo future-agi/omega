@@ -15,7 +15,7 @@ const SHAPES: Readonly<Record<SecretShapeClass, { readonly what: string; readonl
   "aws-access-key-id": { what: "an AWS access key id", prefix: "AKIA" },
   "huggingface-token": { what: "a Hugging Face token", prefix: "hf_" },
   "slack-token": { what: "a Slack token", prefix: "xoxb-" },
-  "google-api-key": { what: "a Google API key", prefix: "AIza" },
+  "google-api-key": { what: "a Google API key", prefix: "AIza… or AQ." },
   "groq-key": { what: "a Groq API key", prefix: "gsk_" },
   "xai-key": { what: "an xAI API key", prefix: "xai-" },
   "fireworks-key": { what: "a Fireworks API key", prefix: "fw_" },

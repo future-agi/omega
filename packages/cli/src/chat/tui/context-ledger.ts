@@ -117,6 +117,8 @@ export interface ContextLedgerCharCounts {
   readonly recalledMemory?: number;
   /** Full skill bodies returned by `load_skill` and carried by the current run's tool history. */
   readonly loadedSkills?: number;
+  /** Of `toolSchemas` those that a request takes along now. */
+  readonly sentToolSchemas?: number;
 }
 
 /** Per-segment token counts. `estimated` is true until provider usage confirms (→ `~` labels). */
@@ -128,6 +130,11 @@ export interface ContextLedgerComposition {
   readonly recalledMemory?: number;
   readonly loadedSkills?: number;
   readonly estimated: boolean;
+  /**
+   * For a window of unknown size: what the newest request takes along, until a whole turn is counted: the provider's count, or an estimate of what is
+   * really sent. The parts hold every tool, also those that are only found by a search.
+   */
+  readonly request?: { readonly tokens: number; readonly isCounted: boolean };
   /** False when nothing says how large the model's window is: `max` is then only a cautious guess. */
   readonly windowKnown?: boolean;
 }
@@ -200,6 +207,17 @@ export function createContextLedger(): ContextLedger {
     estimateTokensFromChars(counts.recalledMemory ?? 0) +
     estimateTokensFromChars(counts.loadedSkills ?? 0);
 
+  const requestNow = (): { readonly tokens: number; readonly isCounted: boolean } =>
+    turnPromptTokensFloor > 0
+      ? { tokens: turnPromptTokensFloor, isCounted: true }
+      : {
+          tokens:
+            rawEstimate() -
+            estimateTokensFromChars(counts.toolSchemas) +
+            estimateTokensFromChars(counts.sentToolSchemas ?? counts.toolSchemas),
+          isCounted: false,
+        };
+
   /**
    * How much of the estimate each kind of part holds. What people and the model wrote is about four characters a token.
    * When a provider counted less than the estimate, it is the tools and the instructions that were estimated too large:
@@ -227,6 +245,7 @@ export function createContextLedger(): ContextLedger {
       ...(recalledMemory === undefined ? {} : { recalledMemory }),
       ...(loadedSkills === undefined ? {} : { loadedSkills }),
       estimated: !confirmed,
+      ...(confirmed || windowKnown ? {} : { request: requestNow() }),
       ...(windowKnown ? {} : { windowKnown }),
     };
     const estimatedUsed = composition.system + composition.pins + composition.history + composition.toolSchemas

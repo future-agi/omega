@@ -1,7 +1,9 @@
 import { approvalFollowUpsOf } from "./approval-follow-up.js";
 import { replayedReasoningChars, withoutChatCompletionsReasoning } from "./chat-completions-reasoning.js";
+import { viewCommandOutput } from "./command-output-view.js";
 import { estimateContextTokens, estimateMessageTokens, estimatePromptOverheadTokens } from "./context-budget.js";
-import { answeredCall, describeToolAction, droppedActionsDigest } from "./context-dropped-digest.js";
+import { answeredCall, describeToolAction, droppedActionsDigest, workedThrough } from "./context-dropped-digest.js";
+import { carriesFinishedCalls, onlyReads } from "./context-dropped-digest.js";
 import { contextOverflowRejection } from "./context-overflow-rejection.js";
 import { ModelProviderHttpError } from "./model-provider-http-error.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
@@ -31,21 +33,27 @@ import { estimateRequestBodyBytes, messageBodyBytes, ModelRequestTooLargeError, 
  * Only the run's own work is cut: the messages the run added to its transcript after its input, which the runtime
  * names with each request (`run`). The system prompt, the history and the input are never cut, nor anything from the
  * newest assistant turn on, whose results the model has not read yet: nothing is cut until a request holds two of the
- * run's turns, so a fresh run's first two requests go as built. What a cut removed stays removed on later turns, as the
+ * run's turns, so a fresh run's first two requests go as built. Only where that newest turn cannot fit by itself, one
+ * long file or many results at once, its results keep just their beginning and their end. What a cut removed stays removed on later turns, as the
  * same messages, so the request's prefix changes only when the guard cuts again. The guard knows the run's messages by
  * the transcript's own message objects and their order, never by tool call id: a route that omits call ids gets the
  * same id for every call.
  *
  * Token counts are chars/4 estimates (context-budget.ts) scaled by what the provider counted for the last request,
  * never by less than 1: on that GLM-5 run the provider counted about 10% more tokens than chars/4.
+ * The tools of a request count in full until the provider counts a request below its estimate. A route can leave tools
+ * out (a chat names most of its tools only when they are searched for), so from then on they count as what its count
+ * left for them beside the messages.
  */
 export class ContextOverflowGuard {
   /** Windows providers stated when they refused a request of this run, by provider id. */
   private readonly learned = new Map<string, number>();
   /** Provider-counted tokens per estimated token, from the last request the provider counted. */
   private factor = 1;
-  /** The estimate of the request `fit` returned last: the one sent. */
-  private lastEstimate: number | undefined;
+  /** The share of the tools' estimate that the provider counted, from the last request it counted: less than 1 when the route left tools out. */
+  private toolShare = 1;
+  /** The estimate of the request `fit` returned last, the one sent: its messages, and all its tools. */
+  private lastEstimate: SentEstimate | undefined;
   /** The run's own messages, numbered in transcript order the first time a request names them. */
   private readonly ordinals = new WeakMap<Message, number>();
   private nextOrdinal = 0;
@@ -53,9 +61,17 @@ export class ContextOverflowGuard {
   private readonly receipts = new Map<number, Message>();
   /** Older assistant messages whose replayed Chat Completions reasoning was stripped to fit the window. */
   private readonly strippedReasoning = new Map<number, Message>();
+  /** The results of a turn that was too long for the window by itself, with their beginning and their end, by the result's number. */
+  private readonly shortened = new Map<number, Message>();
   /** The number of the last message the drop step removed, and the digest that stands in for the dropped turns. */
   private dropThrough: number | undefined;
   private dropDigest: Message | undefined;
+  /** The numbers of the messages that stay although the turns around them were dropped: results that the run still works through, with their calls. */
+  private readonly kept = new Set<number>();
+  /** Set while a request is cut that is sent once more only when it is within the budget. */
+  private mustFit = false;
+  /** What the finished steps in the digest may take, in tokens. */
+  private dropRoom = 0;
   private droppedTotal = 0;
   /** Request-body limits learned from a 413 of this run, and windows learned from a context-length refusal that states none, by provider id. */
   private readonly learnedBytes = new Map<string, number>();
@@ -104,13 +120,14 @@ export class ContextOverflowGuard {
       return this.cut(request);
     } catch {
       // A request the estimator cannot measure (a content part that does not serialize) is sent as built.
+      this.lastEstimate = undefined;
       this.lastBytes = undefined;
       return { messages: request.messages };
     }
   }
 
   private cut(request: ContextOverflowRequest): ContextOverflowFit {
-    const original = request.messages;
+    const whole = request.messages;
     const window = this.window(request.providerId, request.limits);
     const limitBytes = this.byteLimit(request.providerId, request.limitBytes);
     const undeclaredByteLimit = window === undefined && limitBytes === undefined ? this.defaultUndeclaredWindowBytes : undefined;
@@ -123,18 +140,22 @@ export class ContextOverflowGuard {
     const effectiveByteLimit = baseByteLimit !== undefined && undeclaredByteLimit !== undefined
       ? Math.min(baseByteLimit, undeclaredByteLimit)
       : baseByteLimit ?? undeclaredByteLimit;
-    const hasPriorCuts = this.receipts.size > 0 || this.strippedReasoning.size > 0 || this.dropThrough !== undefined;
+    const hasPriorCuts = this.receipts.size > 0 || this.shortened.size > 0 || this.strippedReasoning.size > 0 || this.dropThrough !== undefined;
     if (window === undefined && limitBytes === undefined && !hasPriorCuts) {
-      const fitsMessages = undeclaredMaxMessages === undefined || original.length <= undeclaredMaxMessages;
-      if (fitsMessages && (effectiveByteLimit === undefined || estimateWireBytes(original, request.tools) <= effectiveByteLimit)) {
+      const fitsMessages = undeclaredMaxMessages === undefined || whole.length <= undeclaredMaxMessages;
+      if (fitsMessages && (effectiveByteLimit === undefined || estimateWireBytes(whole, request.tools) <= effectiveByteLimit)) {
         // No window or body limit is known, message count & wire payload fit, and nothing was cut: the request goes as built.
-        this.lastEstimate = undefined;
+        // It is measured all the same: when a later one is refused, the count of this one says what the tools take.
+        this.lastEstimate = sentEstimate(whole, request.tools);
         this.lastBytes = undefined;
-        return { messages: original };
+        return { messages: whole };
       }
     }
     this.register(request.run);
-    const overhead = estimatePromptOverheadTokens({ tools: request.tools });
+    const allTools = estimatePromptOverheadTokens({ tools: request.tools });
+    const overhead = this.countedTools(allTools);
+    const short = this.shortResults(whole, overhead, window);
+    const original = short.messages;
     const span = this.span(original);
     // What earlier turns cut is cut again, as the same messages.
     const receipts = new Map<number, Message>();
@@ -154,28 +175,69 @@ export class ContextOverflowGuard {
     const overBytes = effectiveByteLimit !== undefined && wireBytes > effectiveByteLimit;
     const overMessages = undeclaredMaxMessages !== undefined && messages.length > undeclaredMaxMessages;
     if (!overTokens && !overBytes && !overMessages) {
-      this.lastEstimate = raw;
+      this.lastEstimate = { messages: raw - overhead, tools: allTools };
       this.lastBytes = limitBytes !== undefined ? wireBytes : estimateRequestBodyBytes(messages, request.tools);
-      return { messages };
+      if (short.count === 0 || window === undefined) return { messages };
+      return {
+        messages,
+        removedToolCallIds: short.reads,
+        trim: {
+          limitTokens: window.tokens,
+          limitSource: window.source,
+          budgetTokens: window.budget,
+          estimatedTokens: this.tokens(raw + short.saved),
+          estimatedTokensAfter: this.tokens(raw),
+          receipted: short.count,
+          receiptedTotal: this.receipts.size + this.shortened.size,
+          dropped: 0,
+          droppedTotal: this.droppedTotal,
+          fits: true,
+          ...(window.source === "provider_refusal" ? { cause: "context_length" as const } : {})
+        }
+      };
     }
 
-    const before = this.tokens(raw);
+    const before = this.tokens(raw + short.saved);
     const bytesBefore = wireBytes;
     let remainingMessages = messages.length;
-    const tokenTarget = overTokens ? Math.floor(window!.budget * this.refillFraction) : undefined;
+    // What no cut touches, the system prompt, the conversation, the tools and the newest step, can be more than that share
+    // by itself in a small window: then every step would go each time. So the steps keep a third of the room beside it.
+    // Not after a refusal without a number: how much is too much is not known then, and there is one try.
+    const untouchedTokens = this.tokens(overhead + estimateContextTokens([...original.slice(0, span.start), ...original.slice(span.end)]));
+    const least = !overTokens || window!.source === "provider_refusal" ? 0 : untouchedTokens + (window!.budget - untouchedTokens) / 3;
+    const tokenTarget = overTokens ? Math.floor(Math.max(window!.budget * this.refillFraction, least)) : undefined;
     const byteTarget = overBytes ? Math.floor(effectiveByteLimit! * this.refillFraction) : undefined;
     const messageTarget = overMessages ? Math.floor(undeclaredMaxMessages! * this.refillFraction) : undefined;
+    const budget = Math.min(window === undefined ? Infinity : window.budget / this.factor, (effectiveByteLimit ?? Infinity) / 4);
+    const stepsRoom = Math.max(0, budget - untouchedTokens / this.factor);
+    // The finished steps take an eighth of it in the note, or what about forty names need, and only what the cut leaves free.
+    const share = Math.max(stepsRoom / 8, Math.min(stepsRoom / 3, NAMES_TOKENS));
+    // After a refusal nobody knows how much is too much: there the note counts before it is written.
+    const noted = this.mustFit ? share : 0;
     const needsSizeTrim = (): boolean =>
-      (tokenTarget !== undefined && this.tokens(raw) > tokenTarget) ||
-      (byteTarget !== undefined && wireBytes > byteTarget);
+      (tokenTarget !== undefined && this.tokens(raw + noted) > tokenTarget) ||
+      (byteTarget !== undefined && wireBytes + noted * 4 > byteTarget);
     const needsTrim = (): boolean =>
       needsSizeTrim() ||
       (messageTarget !== undefined && remainingMessages > messageTarget);
-    const removed: string[] = [];
+    const removed: string[] = [...short.reads];
     let strippedCount = 0;
-    let receipted = 0;
+    let receipted = short.count;
     const msgBytes = (m: Message): number => limitBytes !== undefined ? messageBodyBytes(m) : messageWireBytes(m);
     let firstCut: number | undefined;
+    // What the run still works through goes last: a list of customers is worth more than the letters that were written from it.
+    const sources = this.sources(whole, span, stepsRoom / 4);
+    const leave = (i: number): void => {
+      const message = original[i]!;
+      const sent = stripped.get(i) ?? message;
+      raw -= estimateMessageTokens(sent);
+      if (byteTarget !== undefined) wireBytes -= msgBytes(sent);
+      if (message.role === "tool" && message.toolCallId !== undefined) removed.push(message.toolCallId);
+      this.kept.delete(this.ordinals.get(message) ?? -1);
+      remainingMessages -= 1;
+    };
+    let dropped = 0;
+    for (let i = span.start; i < dropEnd; i += 1) if (this.stays(original[i]!) && !sources.has(i)) { leave(i); dropped += 1; }
     for (let i = dropEnd; i < span.end && needsSizeTrim(); i += 1) {
       const message = original[i]!;
       const ordinal = this.ordinals.get(message);
@@ -192,8 +254,8 @@ export class ContextOverflowGuard {
     const receiptAt = (i: number): void => {
       const message = original[i]!;
       const ordinal = this.ordinals.get(message);
-      if (ordinal === undefined || receipts.has(i) || !receiptable(message)) return;
-      const receipt = receiptFor(message, answeredCall(original, i));
+      if (ordinal === undefined || receipts.has(i) || sources.has(i) || !receiptable(message)) return;
+      const receipt = receiptFor(whole[i]!, answeredCall(whole, i));
       raw -= estimateMessageTokens(message) - estimateMessageTokens(receipt);
       if (byteTarget !== undefined) wireBytes -= msgBytes(message) - msgBytes(receipt);
       receipts.set(i, receipt);
@@ -204,11 +266,17 @@ export class ContextOverflowGuard {
     };
     if (this.cacheSafe) for (let i = span.end - 1; i >= dropEnd && needsSizeTrim(); i -= 1) receiptAt(i);
     else for (let i = dropEnd; i < span.end && needsSizeTrim(); i += 1) receiptAt(i);
-    let dropped = 0;
-    if (needsTrim() && dropEnd < span.end) {
+    const replaced = dropEnd > span.start ? this.dropDigest : undefined;
+    // With nothing left to drop, the names in the note give way before the run does.
+    const shorten = this.mustFit && replaced !== undefined && dropEnd === span.end && dropped === 0 && needsTrim();
+    if (dropped > 0 || shorten || (needsTrim() && dropEnd < span.end)) {
       let end = dropEnd;
       while (end < span.end && needsTrim()) {
         const next = nextTurn(original, end, span.end);
+        if (sources.has(end)) {
+          for (; end < next; end += 1) this.kept.add(this.ordinals.get(original[end]!) ?? -1);
+          continue;
+        }
         for (let i = end; i < next; i += 1) {
           const message = original[i]!;
           const effective = receipts.get(i) ?? stripped.get(i) ?? message;
@@ -217,33 +285,52 @@ export class ContextOverflowGuard {
           if (message.role === "tool" && message.toolCallId !== undefined && !receipts.has(i)) removed.push(message.toolCallId);
         }
         remainingMessages -= next - end;
+        dropped += next - end;
         end = next;
       }
-      dropped = end - dropEnd;
+      // Nothing else is left to drop: the oldest of them goes too when it does not fit beside the names, and after a refusal, when nobody knows what fits.
+      const tooFull = (): boolean =>
+        (window !== undefined && this.tokens(raw + share - (replaced === undefined ? 0 : estimateMessageTokens(replaced))) > window.budget) ||
+        (byteTarget !== undefined && wireBytes + share * 4 - (replaced === undefined ? 0 : msgBytes(replaced)) > effectiveByteLimit!) ||
+        (messageTarget !== undefined && remainingMessages > messageTarget);
+      for (let i = span.start; i < end && (this.mustFit ? needsTrim() : tooFull()); i = nextTurn(original, i, end)) {
+        if (!this.stays(original[i]!)) continue;
+        for (let k = i; k < nextTurn(original, i, end); k += 1) leave(k);
+        dropped += nextTurn(original, i, end) - i;
+      }
       dropEnd = end;
       this.dropThrough = this.newestOrdinal(original, span.start, end);
-      const prevDigest = this.dropDigest;
-      this.dropDigest = droppedActionsDigest(original.slice(span.start, end));
-      this.dropDigest = mergeDroppedDigest(prevDigest, this.dropDigest);
+      const left = whole.slice(span.start, end).filter((message) => !this.stays(message));
+      // The note takes room before it names a step.
+      const smallest = droppedActionsDigest(left, 0, whole);
+      const more = (size: (message: Message) => number): number => (smallest === undefined ? 0 : size(smallest)) - (replaced === undefined ? 0 : size(replaced));
+      const taken = raw + more(estimateMessageTokens);
+      this.dropRoom = Math.max(0, Math.min(share, budget - Math.max(taken, byteTarget === undefined ? 0 : (wireBytes + more(msgBytes)) / 4)));
+      // Little is free where the tools and the newest turn fill the budget (a chat in a small window). An eighth of what is kept for the answer still names the newest steps.
+      if (window !== undefined && !this.mustFit) this.dropRoom = Math.max(this.dropRoom, Math.min((window.tokens - window.budget) / 8, window.tokens - this.tokens(taken)) / this.factor);
+      this.dropDigest = droppedActionsDigest(left, this.dropRoom, whole);
       this.droppedTotal += dropped;
       if (this.dropThrough !== undefined) {
         for (const key of this.receipts.keys()) {
           if (key <= this.dropThrough) this.receipts.delete(key);
         }
         for (const key of this.strippedReasoning.keys()) {
-          if (key <= this.dropThrough) this.strippedReasoning.delete(key);
+          if (key <= this.dropThrough && !this.kept.has(key)) this.strippedReasoning.delete(key);
+        }
+        for (const key of this.shortened.keys()) {
+          if (key <= this.dropThrough && !this.kept.has(key)) this.shortened.delete(key);
         }
       }
     }
     messages = this.assemble(original, span, dropEnd, receipts, stripped);
-    this.lastEstimate = estimateContextTokens(messages) + overhead;
-    const after = this.tokens(this.lastEstimate);
+    this.lastEstimate = { messages: estimateContextTokens(messages), tools: allTools };
+    const after = this.sentTokens(this.lastEstimate);
     const bytesAfter = estimateRequestBodyBytes(messages, request.tools);
     this.lastBytes = bytesAfter;
     const tooLarge = limitBytes !== undefined && bytesAfter > limitBytes
       ? new ModelRequestTooLargeError({ providerId: request.providerId, reason: "body_too_large", bytes: bytesAfter, limitBytes, tokens: after, ...(window !== undefined ? { limitTokens: window.tokens } : {}) })
       : undefined;
-    if (strippedCount === 0 && receipted === 0 && dropped === 0) return { messages, ...(tooLarge !== undefined ? { tooLarge } : {}) };
+    if (strippedCount === 0 && receipted === 0 && dropped === 0 && !shorten) return { messages, ...(tooLarge !== undefined ? { tooLarge } : {}) };
     const wireBytesAfter = effectiveByteLimit === undefined ? 0 : (limitBytes !== undefined ? bytesAfter : estimateWireBytes(messages, request.tools));
     const fitsTokens = window === undefined || after <= window.budget;
     const fitsBytes = effectiveByteLimit === undefined || wireBytesAfter <= effectiveByteLimit;
@@ -263,7 +350,7 @@ export class ContextOverflowGuard {
         estimatedTokens: before,
         estimatedTokensAfter: after,
         receipted,
-        receiptedTotal: this.receipts.size,
+        receiptedTotal: this.receipts.size + this.shortened.size,
         dropped,
         droppedTotal: this.droppedTotal,
         ...(strippedCount > 0 ? { reasoningStripped: strippedCount } : {}),
@@ -305,7 +392,7 @@ export class ContextOverflowGuard {
       if (!isPayloadTooLargeOverflowError(error)) return undefined;
       let sent: number;
       try {
-        sent = this.tokens(this.lastEstimate ?? estimateContextTokens(request.messages) + estimatePromptOverheadTokens({ tools: request.tools }));
+        sent = this.sentTokens(this.lastEstimate ?? sentEstimate(request.messages, request.tools));
       } catch {
         return undefined;
       }
@@ -313,15 +400,15 @@ export class ContextOverflowGuard {
       const known = this.learned.get(request.providerId);
       this.learned.set(request.providerId, known === undefined ? targetLimit : Math.min(known, targetLimit));
       const fitted = this.fit(request);
-      return fitted.trim !== undefined && fitted.trim.estimatedTokensAfter < sent ? fitted : undefined;
+      // The cause goes along: when this one is refused too, the run ends with what was too large and not with the provider's page.
+      return fitted.trim !== undefined && fitted.trim.estimatedTokensAfter < sent ? { ...fitted, trim: { ...fitted.trim, cause: "body_too_large" } } : undefined;
     }
     const known = this.learned.get(request.providerId);
     this.learned.set(request.providerId, known === undefined ? rejection.limitTokens : Math.min(known, rejection.limitTokens));
     if (rejection.inputTokens !== undefined) {
       try {
         // The refused request is the one `fit` measured last or, when it went unmeasured, the request as built.
-        const sent = this.lastEstimate ?? estimateContextTokens(request.messages) + estimatePromptOverheadTokens({ tools: request.tools });
-        this.calibrate(rejection.inputTokens, sent);
+        this.calibrate(rejection.inputTokens, this.lastEstimate ?? sentEstimate(request.messages, request.tools));
       } catch {
         // Unmeasurable: the cut below is made without calibration.
       }
@@ -337,7 +424,7 @@ export class ContextOverflowGuard {
     let tokens: number;
     try {
       bytes = this.lastBytes ?? estimateRequestBodyBytes(request.messages, request.tools);
-      tokens = this.tokens(this.lastEstimate ?? estimateContextTokens(request.messages) + estimatePromptOverheadTokens({ tools: request.tools }));
+      tokens = this.sentTokens(this.lastEstimate ?? sentEstimate(request.messages, request.tools));
     } catch {
       return undefined;
     }
@@ -346,7 +433,9 @@ export class ContextOverflowGuard {
     const known = learned.get(request.providerId);
     learned.set(request.providerId, known === undefined ? limit : Math.min(known, limit));
     this.lastRefusal = { ...refusal, providerId: request.providerId, bytes, tokens, ...(request.limitBytes !== undefined ? { declaredBytes: request.limitBytes } : {}), limits: request.limits };
+    this.mustFit = true;
     const fitted = this.fit(request);
+    this.mustFit = false;
     if (fitted.trim === undefined || fitted.tooLarge !== undefined || !fitted.trim.fits) return undefined;
     return {
       ...fitted,
@@ -366,7 +455,7 @@ export class ContextOverflowGuard {
       reason: refusal.cause,
       bytes: this.lastBytes ?? last.bytes,
       ...(limitBytes !== undefined ? { limitBytes } : {}),
-      tokens: this.lastEstimate !== undefined ? this.tokens(this.lastEstimate) : last.tokens,
+      tokens: this.lastEstimate !== undefined ? this.sentTokens(this.lastEstimate) : last.tokens,
       ...(window !== undefined ? { limitTokens: window.tokens } : {}),
       ...(refusal.status !== undefined ? { status: refusal.status } : {})
     }, { cause: error });
@@ -378,9 +467,26 @@ export class ContextOverflowGuard {
     return learned === undefined ? declared : Math.min(declared, learned);
   }
 
-  private calibrate(counted: number, estimated: number): void {
+  private calibrate(counted: number, sent: SentEstimate): void {
+    const estimated = sent.messages + sent.tools;
     if (!Number.isFinite(counted) || counted <= 0 || estimated <= 0) return;
     this.factor = Math.min(MAX_TOKEN_FACTOR, Math.max(1, counted / estimated));
+    // A count at or below the messages alone says nothing about the tools: what was known of them stays.
+    if (sent.tools > 0 && counted > sent.messages) this.toolShare = Math.min(1, (counted - sent.messages) / sent.tools);
+  }
+
+  /** The estimated tokens `tools` take in a request of this run: all of them, until the provider counted fewer. */
+  toolTokens(tools: readonly unknown[]): number {
+    return this.countedTools(estimatePromptOverheadTokens({ tools }));
+  }
+
+  /** What tools estimated at `all` tokens count as. */
+  private countedTools(all: number): number {
+    return Math.ceil(all * this.toolShare);
+  }
+
+  private sentTokens(sent: SentEstimate): number {
+    return this.tokens(sent.messages + this.countedTools(sent.tools));
   }
 
   private tokens(estimate: number): number {
@@ -454,7 +560,91 @@ export class ContextOverflowGuard {
     // nothing is dropped until the guard cuts again.
     this.dropThrough = undefined;
     this.dropDigest = undefined;
+    this.kept.clear();
     return span.start;
+  }
+
+  /** Whether the model gets a note or a part in place of this result. */
+  private isCut(message: Message): boolean {
+    const ordinal = this.ordinals.get(message) ?? -1;
+    return this.receipts.has(ordinal) || this.shortened.has(ordinal);
+  }
+
+  /**
+   * The messages with the results of the newest turn cut where they are too long for the window by themselves. No other
+   * cut touches that turn, so the run would end there. What a call that did something answered gives way before a text
+   * that was read, and of those the longest first; each keeps its beginning and its end. A result that was cut once is
+   * sent like that from then on.
+   */
+  private shortResults(
+    whole: readonly Message[],
+    overhead: number,
+    window: ContextWindow | undefined
+  ): { readonly messages: readonly Message[]; readonly count: number; readonly saved: number; readonly reads: readonly string[] } {
+    const messages = this.shortened.size === 0 ? whole : whole.map((message) => this.shortened.get(this.ordinals.get(message) ?? -1) ?? message);
+    const none = { messages, count: 0, saved: 0, reads: [] };
+    if (window === undefined) return none;
+    const { start, end } = this.span(messages);
+    const untouched = overhead + estimateContextTokens([...messages.slice(0, start), ...messages.slice(end)]);
+    const budget = window.budget / this.factor;
+    if (untouched <= budget) return none;
+    const sizes = messages.map((message, index) => (index > end && this.ordinals.has(message) && resultText(message) !== undefined ? estimateMessageTokens(message) : 0));
+    const results = sizes.flatMap((size, index) => (size > 0 ? [index] : [])).sort((a, b) => sizes[a]! - sizes[b]!);
+    const sum = (of: readonly number[], most = Infinity): number => of.reduce((total, index) => total + Math.min(sizes[index]!, most), 0);
+    // The steps before it keep a third of the room, as after any other cut.
+    const room = ((budget - untouched + sum(results)) * 2) / 3;
+    if (room < results.length * MIN_SHORT_RESULT_TOKENS) return none;
+    const read = results.filter((index) => onlyReads(whole[index]!));
+    const done = results.filter((index) => !onlyReads(whole[index]!));
+    const forRead = Math.min(sum(read), room - sum(done, MIN_RECEIPT_TOKENS));
+    const groups: readonly (readonly [readonly number[], number])[] =
+      forRead < read.length * MIN_SHORT_RESULT_TOKENS ? [[results, room]] : [[done, room - forRead], [read, forRead]];
+    const cut = new Map<number, Message>();
+    for (const [group, ofGroup] of groups) {
+      let left = ofGroup;
+      for (const [place, index] of group.entries()) {
+        const share = left / (group.length - place);
+        left -= Math.min(sizes[index]!, share);
+        const result = sizes[index]! <= share ? undefined : shortResult(whole[index]!, share);
+        if (result !== undefined && estimateMessageTokens(result) < sizes[index]!) cut.set(index, result);
+      }
+    }
+    let saved = 0;
+    for (const [index, result] of cut) {
+      const ordinal = this.ordinals.get(whole[index]!)!;
+      this.ordinals.set(result, ordinal);
+      this.shortened.set(ordinal, result);
+      saved += sizes[index]! - estimateMessageTokens(result);
+    }
+    return {
+      messages: cut.size === 0 ? messages : messages.map((message, index) => cut.get(index) ?? message),
+      count: cut.size,
+      saved,
+      reads: [...cut.keys()].map((index) => whole[index]!).flatMap((message) => (onlyReads(message) && message.toolCallId !== undefined ? [message.toolCallId] : []))
+    };
+  }
+
+  /** Whether a message stays although the turns around it were dropped. */
+  private stays(message: Message): boolean {
+    return this.kept.has(this.ordinals.get(message) ?? -1);
+  }
+
+  /** Where the turns in `span` stand whose results the run still works through: the newest ones first, as many as `room` tokens hold. */
+  private sources(messages: readonly Message[], span: RunSpan, room: number): ReadonlySet<number> {
+    const used = workedThrough(messages, span.start, span.end);
+    const found = new Set<number>();
+    if (used.size === 0) return found;
+    const turns: number[][] = [];
+    for (let i = span.start; i < span.end; i = nextTurn(messages, i, span.end)) turns.push(Array.from({ length: nextTurn(messages, i, span.end) - i }, (_, k) => i + k));
+    let left = room;
+    for (const turn of turns.reverse()) {
+      if (messages[turn[0]!]!.role !== "assistant" || !turn.some((i) => used.has(messages[i]!)) || turn.some((i) => this.isCut(messages[i]!))) continue; // one that a note replaced is gone, one that was cut is not the whole
+      const cost = turn.reduce((sum, i) => sum + estimateMessageTokens(messages[i]!), 0);
+      if (cost > left) continue;
+      left -= cost;
+      for (const i of turn) found.add(i);
+    }
+    return found;
   }
 
   private newestOrdinal(messages: readonly Message[], start: number, end: number): number | undefined {
@@ -476,6 +666,7 @@ export class ContextOverflowGuard {
     if (receipts.size === 0 && stripped.size === 0 && dropEnd === span.start) return messages;
     const out = messages.slice(0, span.start);
     if (dropEnd > span.start && this.dropDigest !== undefined) out.push(this.dropDigest);
+    for (let i = span.start; i < dropEnd; i += 1) if (this.stays(messages[i]!)) out.push(stripped.get(i) ?? messages[i]!);
     for (let i = dropEnd; i < messages.length; i += 1) out.push(receipts.get(i) ?? stripped.get(i) ?? messages[i]!);
     return out;
   }
@@ -495,8 +686,21 @@ export class ContextOverflowGuard {
     }
     const droppedCount = dropEnd - start;
     if (droppedCount <= 0) return 0;
-    transcript.splice(start, droppedCount);
-    return droppedCount;
+    const whole = [...transcript];
+    const front = transcript.splice(start, droppedCount);
+    const stay = front.filter((message) => this.stays(message));
+    const dropped = front.filter((message) => !this.stays(message));
+    transcript.splice(start, 0, ...stay);
+    if (this.dropDigest === undefined) return dropped.length;
+    // The digest stays in the transcript in their place, as the newest dropped message: later cuts and rewrites read the finished steps from it.
+    if (!carriesFinishedCalls(this.dropDigest)) {
+      const carrying = droppedActionsDigest(dropped, this.dropRoom, whole, true);
+      if (carrying !== undefined && carriesFinishedCalls(carrying)) this.dropDigest = carrying;
+    }
+    transcript.splice(start, 0, this.dropDigest);
+    // A number of its own, just below: the newest message of that part can be a result that stays, and would leave with the note.
+    this.ordinals.set(this.dropDigest, this.dropThrough - 0.5);
+    return dropped.length;
   }
 }
 
@@ -546,7 +750,7 @@ export interface ContextOverflowTrim {
   /** The request's estimated input tokens before and after the cut. */
   readonly estimatedTokens: number;
   readonly estimatedTokensAfter: number;
-  /** Tool results this cut replaced with receipts, and all receipted in the run so far. */
+  /** Tool results this cut replaced with receipts or shortened, and all in the run so far. */
   readonly receipted: number;
   readonly receiptedTotal: number;
   /** Messages this cut dropped for the digest, and all dropped in the run so far. */
@@ -590,8 +794,12 @@ export function checkRefillFraction(value: unknown): number {
 }
 /** The most room kept for the answer when a window counts input and output together. */
 const MAX_OUTPUT_RESERVE_TOKENS = 32_000;
+/** What the names of about forty finished steps take. */
+const NAMES_TOKENS = 600;
 /** A tool result estimated below this many tokens is kept: its receipt would save little. */
 const MIN_RECEIPT_TOKENS = 250;
+/** Less than this of a result is not worth sending: then the request goes as it is. */
+const MIN_SHORT_RESULT_TOKENS = 100;
 /** The most provider tokens per estimated token the guard believes (about one character per token). */
 const MAX_TOKEN_FACTOR = 4;
 /** A smaller number is not a context window the guard can budget in. */
@@ -619,24 +827,22 @@ export function resolveDefaultUndeclaredWindowBytes(env: Readonly<Record<string,
   return Math.max(MIN_MAX_REQUEST_BYTES, Math.floor(parsed * 4));
 }
 
-function mergeDroppedDigest(previous: Message | undefined, incoming: Message | undefined): Message | undefined {
-  if (incoming === undefined) return previous;
-  if (previous === undefined || typeof previous.content !== "string" || typeof incoming.content !== "string") {
-    return incoming;
-  }
-  const prevLines = previous.content.split("\n").filter((line) => line.startsWith("- "));
-  const nextLines = incoming.content.split("\n").filter((line) => line.startsWith("- "));
-  const header = incoming.content.split("\n")[0] ?? "Earlier turns were compacted:";
-  const combined = [...prevLines, ...nextLines];
-  const kept = combined.length > 24 ? [`- (${combined.length - 24} earlier actions omitted)`, ...combined.slice(-24)] : combined;
-  return { ...incoming, content: [header, ...kept].join("\n") };
-}
 /** Minimum configurable proactive wire-payload ceiling in bytes. */
 const MIN_MAX_REQUEST_BYTES = 4_096;
 /** Per-message JSON envelope overhead in bytes. */
 const MESSAGE_WIRE_OVERHEAD_BYTES = 48;
 /** Marks a receipt, so a message that already is one is never receipted again. */
 const RECEIPT_METADATA_KEY = "omegaContextOverflowReceipt";
+
+/** The estimated tokens of a request, its tools apart. */
+interface SentEstimate {
+  readonly messages: number;
+  readonly tools: number;
+}
+
+function sentEstimate(messages: readonly Message[], tools: readonly unknown[]): SentEstimate {
+  return { messages: estimateContextTokens(messages), tools: estimatePromptOverheadTokens({ tools }) };
+}
 
 interface ContextWindow {
   readonly tokens: number;
@@ -671,9 +877,29 @@ function receiptFor(message: Message, call: ToolCall | undefined): Message {
   const action = call !== undefined ? describeToolAction(call, message.content) : `${message.name ?? "tool"} result`;
   return {
     ...message,
-    content: `[Result removed to fit the context window: ${action}, ${text.length} characters. The call already ran; repeat it only if you need its output and it is safe to run again.]`,
+    content: `[Result removed to fit the context window: ${action}, ${text.length} characters. ${onlyReads(message) ? "Its output is gone: call it again before you use it or say that all is done." : "The call already ran; repeat it only if you need its output and it is safe to run again."}]`,
     metadata: { ...(message.metadata ?? {}), [RECEIPT_METADATA_KEY]: true }
   };
+}
+
+/** The text of a tool result; undefined for one that holds a picture or another part that cannot be cut. */
+function resultText(message: Message): string | undefined {
+  if (message.role !== "tool") return undefined;
+  if (typeof message.content === "string") return message.content;
+  const texts = message.content.map((part) => (part.type === "text" ? part.text : undefined));
+  return texts.includes(undefined) ? undefined : texts.join("\n");
+}
+
+/** `message` with the beginning and the end of its result, in about `tokens`; undefined when that is hardly shorter. */
+function shortResult(message: Message, tokens: number): Message | undefined {
+  const text = resultText(message) ?? "";
+  const said = (left: number): string =>
+    `\n[${left} characters are left out here, the whole is too long for the model's context window${onlyReads(message) ? ": read it in smaller parts before you go on or say that all is done." : ". The call ran: do not run it again to see them."}]\n`;
+  const view = viewCommandOutput(text, (text.length * tokens) / estimateMessageTokens(message) - said(text.length).length);
+  // A cut between the two halves of a character leaves none of them.
+  const head = view?.head.replace(/[\uD800-\uDBFF]$/, "");
+  const tail = view?.tail.replace(/^[\uDC00-\uDFFF]/, "");
+  return head === undefined || tail === undefined ? undefined : { ...message, content: `${head}${said(text.length - head.length - tail.length)}${tail}` };
 }
 
 function isPayloadTooLargeOverflowError(error: unknown): boolean {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { classifyGitRunFailure, formatReviewDiffFailure } from "./git-diff-failure.js";
 import { computeReviewDiff, parseReviewScope, type GitRunner } from "./git-diff.js";
+import { onlyInProject } from "../own-programs.js";
 
 /** A runner that fails `git diff` and answers the probes however the test asks. */
 function runner(options: {
@@ -35,6 +36,14 @@ describe("git diff failure classification (OMEGA-QA-008)", () => {
     expect(await said("closed")).toMatch(/until you trust it[^]*\/trust changes that/);
     expect(await said("looking")).toContain("Try again in a moment");
     expect(`${await said("closed")}${await said("looking")}`).not.toMatch(/install/i);
+  });
+
+  it("names /trust where the only git is one of the project's own environment", async () => {
+    const said = () => formatReviewDiffFailure({ ok: false, cause: "git-unavailable" } as never, "/tmp/repo");
+    expect(said()).toContain("Install git");
+    onlyInProject.set("git", { place: "/tmp/repo/env/bin/git", because: "not trusted" });
+    expect(said()).toMatch(/once you trust this folder[^]*\/trust changes that/);
+    onlyInProject.clear();
   });
 
   it("surfaces the cause through computeReviewDiff instead of one lumped reason", async () => {

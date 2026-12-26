@@ -1,6 +1,7 @@
 import { Box } from "ink";
 import { cleanup, render } from "ink-testing-library";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { formatMcpReauthNote } from "../mcp-oauth.js";
 import { ChatApp } from "./App.js";
 import { createMockTuiController } from "./mock-controller.js";
 import type { RunningProcess } from "../process-registry.js";
@@ -53,8 +54,14 @@ async function open(processes: RunningProcess[]) {
   const answers: string[] = [];
   const sent: string[] = [];
   const killed: string[] = [];
+  const signedIn: string[] = [];
+  let signIn = { ok: true, note: "Signed in." };
   const controller: ChatTuiController = {
     ...createMockTuiController({ schedule: () => {} }),
+    reauthMcp: async (name) => {
+      signedIn.push(name);
+      return signIn;
+    },
     start(h) {
       handlers = h;
       h.onStatus({ statusLabel: "ready", busy: false, bgTasks: 1 });
@@ -91,7 +98,8 @@ async function open(processes: RunningProcess[]) {
   };
   await vi.waitFor(() => expect(screen()).toContain("62% context left"));
   const write = (read: string): void => view.stdin.write(read);
-  return { screen, press, write, slash, killed, answers, sent, handlers: () => handlers! };
+  const signInAnswers = (next: typeof signIn): void => void (signIn = next);
+  return { screen, press, write, slash, killed, answers, sent, signedIn, signInAnswers, handlers: () => handlers! };
 }
 
 const server = (): RunningProcess => ({
@@ -114,6 +122,57 @@ describe("Down from the message", () => {
     expect(screen()).toMatch(
       /asks first · npm run dev, 12m · 62% context left\n {2}shop, main · Opus 5\.6/u,
     );
+  });
+
+  it("begins with the connected tool that wants a new sign-in, and Enter opens the browser", async () => {
+    const { screen, press, signedIn, signInAnswers, handlers } = await open([server()]);
+    const text = formatMcpReauthNote("jira");
+    handlers().onMessage({ id: "mcp-reauth-jira-1", role: "system", text, signInAgain: "jira" });
+    await vi.waitFor(() => expect(screen()).toContain("Jira wants you to sign in again. Press Down, then Enter: your browser opens."));
+    signInAnswers({ ok: false, note: "The sign-in was not finished." });
+    await press(DOWN);
+    await vi.waitFor(() => expect(screen()).toMatch(/❯ Sign in to jira again\n {4}npm run dev · 12m\n/u));
+    await press(ENTER);
+    await vi.waitFor(() => expect(screen()).toContain("The sign-in was not finished."));
+    expect(screen()).toContain("Your browser opens. Sign in to jira there.");
+    signInAnswers({ ok: true, note: "Signed in." });
+    await press(DOWN); // it is still there, for another try
+    await vi.waitFor(() => expect(screen()).toContain("❯ Sign in to jira again"));
+    await press(ENTER);
+    await vi.waitFor(() => expect(screen()).toContain("Signed in."));
+    expect(signedIn).toEqual(["jira", "jira"]);
+    await press(DOWN);
+    await vi.waitFor(() => expect(screen()).toContain("❯ npm run dev"));
+    expect(screen()).not.toContain("Sign in to jira again");
+  });
+
+  it("says it when the answer is finished: before that a card can come, and Down and Enter would be its keys", async () => {
+    const { screen, press, handlers } = await open([]);
+    const says = "Jira wants you to sign in again.";
+    handlers().onStatus({ busy: true, statusLabel: "Thinking" });
+    handlers().onMessage({ id: "mcp-reauth-jira-1", role: "system", text: formatMcpReauthNote("jira"), signInAgain: "jira" });
+    handlers().onMessage({ id: "a-1", role: "system", text: "Something else is said." });
+    await vi.waitFor(() => expect(screen()).toContain("Something else is said."));
+    expect(screen()).not.toContain(says);
+    await press(DOWN); // the list has it at once
+    await vi.waitFor(() => expect(screen()).toContain("❯ Sign in to jira again"));
+    await press("\u001b");
+    handlers().onStatus({ busy: false, statusLabel: "ready" });
+    await vi.waitFor(() => expect(screen()).toContain(says));
+  });
+
+  it("signs in when the answer is finished, if somebody asks for it before", async () => {
+    const { screen, press, signedIn, handlers } = await open([]);
+    handlers().onStatus({ busy: true, statusLabel: "Thinking" });
+    handlers().onMessage({ id: "mcp-reauth-jira-1", role: "system", text: formatMcpReauthNote("jira"), signInAgain: "jira" });
+    await press(DOWN);
+    await vi.waitFor(() => expect(screen()).toContain("❯ Sign in to jira again"));
+    await press(ENTER);
+    await vi.waitFor(() => expect(screen()).toContain("Your browser opens for jira when this answer is finished."));
+    expect(signedIn).toEqual([]);
+    handlers().onStatus({ busy: false, statusLabel: "ready" });
+    await vi.waitFor(() => expect(signedIn).toEqual(["jira"]));
+    expect(screen()).not.toContain("wants you to sign in again");
   });
 
   it("is named in the row while the message is empty, and no longer once the person has opened it three times", async () => {

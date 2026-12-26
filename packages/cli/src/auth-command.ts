@@ -2084,11 +2084,12 @@ async function checkedApiKey(
     writeErr(io, `${incomplete} Nothing stored.\n`);
     return undefined;
   }
-  const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
+  const waits = io.isTty ?? Boolean(process.stdin.isTTY); // a script gets its answer at once
+  const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(waits ? { whileNew: { say: (line: string) => { closeInteractivePrompt(); writeErr(io, `${line}\n`); } } } : {}) });
   if (verification.status === "rejected") {
     onFailureReason?.("refused_by_vendor");
     const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
-    writeErr(io, `Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n`);
+    writeErr(io, `Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n${verification.sentence === undefined ? "" : `${verification.sentence}\n`}`);
     return undefined;
   }
   return { key, verification };
@@ -2155,8 +2156,11 @@ async function storeApiKey(
     vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
   // For a person who pasted the key at the terminal. A script gets the one request that checks the key, as before. The newest model is
   // remembered in place of Omega's default and not saved as a choice of the person, so that a later default can take its place.
-  if (resolved.ok && atTerminal && again !== undefined && process.stdin.isTTY === true)
-    await (await import("./chat/newest-model-of-key.js")).beginWithNewest({ vendor, key, env, fetch: io.fetch });
+  let price: string | undefined;
+  if (resolved.ok && atTerminal && again !== undefined && process.stdin.isTTY === true) {
+    const { beginWithNewest, priceOfNewest } = await import("./chat/newest-model-of-key.js");
+    price = priceOfNewest(vendor, await beginWithNewest({ vendor, key, env, fetch: io.fetch }), env);
+  }
   const defaultUpdated = persistDefaultUserChatBackend(
     chatConfigHome(store.dir, env),
     vendor,
@@ -2169,6 +2173,7 @@ async function storeApiKey(
     writeOut(io, `Note: ${vendor} API key saved unverified (${verification.reason}). Run \`omega doctor --online\` to test.\n`);
   } else {
     writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${defaultAtStart(vendor, resolved.model, env)}).\n` : `Note: ${resolved.reason}\n`);
+    if (price !== undefined) writeOut(io, `${price}\n`);
     if (verification.status === "verified") {
       writeOut(io, `API key verified with ${vendor}.\n`);
     } else if (verification.status === "unsupported" && verification.note !== undefined) writeOut(io, `${verification.note}\n`);

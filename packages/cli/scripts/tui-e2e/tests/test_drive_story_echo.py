@@ -29,7 +29,7 @@ class DriveStoryEchoTests(unittest.TestCase):
     def test_trust_request_and_card_echo_does_not_count_as_response(self) -> None:
         raw = (
             "Do you trust the folder ws?\n"
-            "Not now, ask me before every step\n"
+            "Not now, allow nothing more\n"
             f"{STORY_PROMPT}\n"
         )
         results = {item.id: item.status for item in classify_story_transcript(raw)}
@@ -52,7 +52,7 @@ class DriveStoryEchoTests(unittest.TestCase):
     def test_classify_scores_a_synthetic_successful_transcript(self) -> None:
         raw = (
             "Do you trust the folder ws?\n"
-            "Not now, ask me before every step\n"
+            "Not now, allow nothing more\n"
             f"{STORY_TRUST_RESPONSE}\n"
             f"{STORY_PROMPT}\n"
             f"Echo: {STORY_PROMPT}\n"

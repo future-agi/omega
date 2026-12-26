@@ -52,6 +52,7 @@ import type { ReadingLevel } from "./reading-level.js";
 import type { ConversationRunRecord } from "./useConversation.js";
 import type { StudioCaller } from "@omega/studio-protocol/client";
 import { StartedByLine, starterWho } from "../run/StartedBy.js";
+import { stopHeldKey } from "../input/held-key.js";
 
 export interface TurnViewProps {
   readonly turn: Turn;
@@ -365,7 +366,7 @@ function Decisions({ decisions, view, title, onDecided, onSelectNode, canOpenRec
           <button type="button" className="text-button" data-testid="decision-choice" data-interrupt-id={item.id} onClick={() => onChoose(item.id)}>Decide</button>
         </p>
       ))}
-      <div className="decisions-send">
+      <div className="decisions-send" onKeyDown={stopHeldKey}>
         <WaitingLine open={shown.filter(isOpenDecision)} nameOf={(item) => decisionTitle(item, title(item.nodeId))} />
         {batch.length > 1 && <ApproveAll batch={batch} onDecided={onDecided} card={shown.some((item) => isOpenDecision(item) && item.id === active) ? active : undefined} />}
       </div>

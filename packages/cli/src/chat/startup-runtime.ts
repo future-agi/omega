@@ -459,7 +459,7 @@ export function chatWorkspaceRoot(args: readonly string[], io: Pick<ChatCommandI
 
 export async function resolveChatStartupRuntime(
   args: readonly string[],
-  io: ChatCommandIo, options: { readonly keylessScriptRefusal?: boolean; readonly asksForModel?: boolean; readonly onNotice?: (line: string) => void } = {} // keylessScriptRefusal: only chat-command's entry, never the TUI; asksForModel: only the TUI; onNotice: an interactive chat
+  io: ChatCommandIo, options: { readonly keylessScriptRefusal?: boolean; readonly modelTyped?: boolean; readonly asksForModel?: boolean; readonly onNotice?: (line: string) => void } = {} // keylessScriptRefusal: only chat-command's entry, never the TUI; asksForModel: only the TUI; onNotice: an interactive chat
 ): Promise<ChatStartupRuntimeResolution> {
   const json = hasFlag(args, "--json");
   const workspaceRoot = chatWorkspaceRoot(args, io);
@@ -478,7 +478,7 @@ export async function resolveChatStartupRuntime(
   if (piped && storedChoice === undefined && endpoint !== undefined) (io.stderr ?? process.stderr).write(`omega: no backend was named, so the offline echo answers these lines, not ${endpoint.vendor}, the endpoint you added. To use it: omega chat --backend ${endpoint.vendor}\n`);
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(sessionIo, json);
   const usingReadline = sessionIo.stdin === undefined && Boolean(process.stdin.isTTY);
-  const resolve = (): ReturnType<typeof resolveChatBackend> => resolveChatBackend(sessionIo, cfgArgs, { config, chatTurns: true, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}), ...(options.onNotice !== undefined ? { onNotice: options.onNotice } : {}) });
+  const resolve = (): ReturnType<typeof resolveChatBackend> => resolveChatBackend(sessionIo, cfgArgs, { config, chatTurns: true, ...(options.modelTyped === true ? { modelTyped: true } : {}), ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}), ...(options.onNotice !== undefined ? { onNotice: options.onNotice } : {}) });
   let backend = await resolve(), unlisted: UnlistedService | undefined, addedLine: string | undefined;
   if (io.provider === undefined && (!piped || options.asksForModel === true) && (backend.ok ? backend.keylessFallback === true : MISSING_MODEL_DETAIL.test(backend.message) || backend.message === KEYLESS_FALLBACK_SCRIPT_NOTICE)) {
     const { modelForUnlisted } = await import("./unlisted-service.js");

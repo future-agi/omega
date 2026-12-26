@@ -4,6 +4,8 @@ import path from "node:path";
 import { cleanup, render } from "ink-testing-library";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { ChatSessionSummary } from "../session-controls.js";
+import { registerLiveSession } from "../live-sessions.js";
+import { bindLiveChatSession, switchLiveChatSession } from "../session-switch.js";
 import { ChatApp } from "./App.js";
 import { createMockTuiController } from "./mock-controller.js";
 import type { TuiEventHandlers, TuiMessage } from "./types.js";
@@ -50,7 +52,9 @@ function chat(
     />,
   );
   return {
+    home,
     controller,
+    stdin: ui.stdin,
     say: (message: TuiMessage) => handlers!.onMessage(message),
     rows: () => (ui.lastFrame() ?? "").split("\n").map((row) => row.trimEnd()),
   };
@@ -68,6 +72,126 @@ describe("a new chat in a folder with an earlier one", () => {
     say({ id: "u-1", role: "user", text: "hello" });
     await vi.waitFor(() => expect(rows()).toContain("❯ hello"));
     expect(rows()).not.toContain(ROW);
+  });
+
+  const LEFT = "Not finished: make a quiz page · Enter opens it";
+  const OPEN = "Not finished: make a quiz page · Enter goes on";
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const leftInTheMiddle = (props: Parameters<typeof chat>[0] = {}) => {
+    const store = {};
+    bindLiveChatSession(store, { sessionId: "now", recordId: "r-now" });
+    const cut = { ...EARLIER, lastMessage: "now please make a quiz page", wasCutOff: true as const };
+    const made = chat(props, { listSessions: async () => [cut] });
+    const opened: string[] = [];
+    const resumeInterrupted = vi.fn(() => true);
+    Object.assign(made.controller, {
+      resumeInterrupted,
+      loadSessionTranscript: async () => [{ id: "o1", role: "user", text: cut.lastMessage }],
+      dispatchSlash: async (line: string) => {
+        opened.push(line);
+        switchLiveChatSession(store, { sessionId: "chat-1", recordId: "r-1" });
+      },
+    });
+    return { ...made, opened, resumeInterrupted };
+  };
+
+  it("opens the chat that was left in the middle with the first Enter, and only a second one goes on there", async () => {
+    const { rows, say, stdin, opened, resumeInterrupted } = leftInTheMiddle();
+    await vi.waitFor(() => expect(box(rows())).toBeGreaterThan(0));
+    say(SAFETY);
+    await vi.waitFor(() => expect(rows()).toContain(LEFT));
+    stdin.write("\r"); // typed ahead: nobody has read the row yet
+    await wait(100);
+    expect(opened).toEqual([]);
+    await wait(1_200);
+    // People press it twice. The chat is open then, and nothing that costs money has begun.
+    stdin.write("\r");
+    await wait(30);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(rows()).toContain(OPEN));
+    stdin.write("\r");
+    await wait(100);
+    expect(rows()).toContain("❯ now please make a quiz page");
+    expect(rows()).not.toContain(LEFT);
+    expect(opened).toEqual(["/resume chat-1"]);
+    expect(resumeInterrupted).not.toHaveBeenCalled();
+    await wait(1_200);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(resumeInterrupted).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(rows()).not.toContain(OPEN));
+    expect(opened).toEqual(["/resume chat-1"]);
+  });
+
+  it("does nothing while Enter is held, however long", async () => {
+    const { rows, say, stdin, opened, resumeInterrupted } = leftInTheMiddle();
+    await vi.waitFor(() => expect(box(rows())).toBeGreaterThan(0));
+    const holds = setInterval(() => stdin.write("\r"), 100);
+    say(SAFETY);
+    await vi.waitFor(() => expect(rows()).toContain(LEFT));
+    await wait(2_000);
+    clearInterval(holds);
+    expect(opened).toEqual([]);
+    await wait(900);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(rows()).toContain(OPEN));
+    const again = setInterval(() => stdin.write("\r"), 100);
+    await wait(2_000);
+    clearInterval(again);
+    expect(resumeInterrupted).not.toHaveBeenCalled();
+    expect(rows()).toContain(OPEN);
+  }, 20_000);
+
+  it("takes the row away when something else is said in that chat", async () => {
+    const { rows, say, stdin, resumeInterrupted } = leftInTheMiddle();
+    await vi.waitFor(() => expect(box(rows())).toBeGreaterThan(0));
+    say(SAFETY);
+    await vi.waitFor(() => expect(rows()).toContain(LEFT));
+    await wait(1_300);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(rows()).toContain(OPEN));
+    say({ id: "u-2", role: "user", text: "something else" });
+    await vi.waitFor(() => expect(rows()).toContain("❯ something else"));
+    expect(rows()).not.toContain(OPEN);
+    await wait(1_300);
+    stdin.write("\r");
+    await wait(100);
+    expect(resumeInterrupted).not.toHaveBeenCalled();
+  });
+
+  it("does not go on with a chat that another window has open: it is at work there", async () => {
+    const { home, rows, say, stdin, opened, resumeInterrupted } = leftInTheMiddle();
+    await vi.waitFor(() => expect(box(rows())).toBeGreaterThan(0));
+    say(SAFETY);
+    await vi.waitFor(() => expect(rows()).toContain(LEFT));
+    const other = registerLiveSession({
+      sessionId: "chat-1",
+      workspace: home,
+      surface: "fullscreen",
+      pid: process.ppid,
+      env: { OMEGA_HOME: home, HOME: home },
+    });
+    onTestFinished(() => void other.close());
+    await wait(1_300);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(opened).toEqual(["/resume chat-1"]));
+    await vi.waitFor(() => expect(rows()).toContain("❯ now please make a quiz page"));
+    await wait(1_500);
+    expect(rows()).not.toContain(OPEN);
+    stdin.write("\r");
+    await wait(100);
+    expect(resumeInterrupted).not.toHaveBeenCalled();
+  }, 20_000);
+
+  it("does nothing on an Enter where the window is too low for the row", async () => {
+    const { rows, say, stdin, opened, controller } = leftInTheMiddle({ rows: 14 });
+    await vi.waitFor(() => expect(box(rows())).toBeGreaterThan(0));
+    say(SAFETY);
+    await vi.waitFor(() => expect(controller.listSessions).toHaveBeenCalled());
+    await wait(1_400);
+    stdin.write("\r");
+    await wait(100);
+    expect(rows().join("\n")).not.toContain("Not finished");
+    expect(opened).toEqual([]);
   });
 
   it("says nothing, and moves nothing, when there is none, when the list fails, and when the start names a chat", async () => {

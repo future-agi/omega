@@ -8,7 +8,7 @@
  *   shop, main · Opus 5.6 · $1.84
  */
 import { LEVEL_NAMES } from "../plain-mode-words.js";
-import { cellWidth, headOf } from "../cell-width.js";
+import { cellWidth, cutToCells } from "../cell-width.js";
 import { formatActivityElapsed } from "./live-activity.js";
 import { contextLeft, contextShare } from "../context-left.js";
 import type { TrayEntry, TrayState } from "./background-tray.js";
@@ -42,6 +42,11 @@ export const LIST_BELOW: BottomPart = {
   tone: "quiet",
   forms: [["Down: more", 0]],
 };
+/** The same when the first line of the list opens what the last answer is about: a file by its name. */
+export const opensBelow = (file: string): BottomPart => ({
+  ...LIST_BELOW,
+  forms: [[`Down: open ${oneLine(file, 24)}`, 5], ...LIST_BELOW.forms],
+});
 /** Who opened the list this often knows it, and the words go for good. */
 export const LIST_KNOWN_AFTER = 3;
 
@@ -107,10 +112,42 @@ export function levelWords(mode: string): string {
 
 /** Said when the level was changed. The highest one names what goes without a question: a file can be gone by it. */
 export const levelChanged = (mode: string): string =>
-  `Omega now ${levelWords(mode)}${mode === "full-access" ? ": it changes, runs and deletes without a question" : ""}.`;
+  `Omega now ${levelWords(mode)}${mode === "full-access" ? ": it changes files and runs nearly every command without a question. Files can be lost that way" : ""}.`;
 
 /** `ended`: the chat could not start. Otherwise what a start that takes long waits for. */
-export type StartState = "ended" | { readonly waitsFor: string };
+export type StartState = "ended" | { readonly waitsFor: string } | LongLoad;
+
+/** The chat's code has been loading for so many seconds. */
+export interface LongLoad {
+  readonly loadsFor: number;
+  /** The first start of a newly installed version on Windows, whose virus scanner looks at each new file once. */
+  readonly checksNewFiles: boolean;
+}
+
+/** Without `checksNewFiles` it is said only when the loading takes this long. */
+const LONG_FROM_S = 3;
+/** How long the look at the new files takes at most, as far as it was seen. */
+const CHECK_AT_MOST_S = 30;
+
+/** Why the first screen stands there and nothing happens; undefined as long as that is no question. */
+export function longLoadWords({ loadsFor, checksNewFiles }: LongLoad): string | undefined {
+  if (!checksNewFiles) return loadsFor < LONG_FROM_S ? undefined : `still loading, ${loadsFor} s`;
+  const time = loadsFor === 0 ? `up to ${CHECK_AT_MOST_S} s` : loadsFor > CHECK_AT_MOST_S ? `${loadsFor} s` : `${loadsFor} s of up to ${CHECK_AT_MOST_S}`;
+  return `First start: Windows checks the new files, ${time}`;
+}
+
+/** The same for the row under the box: in a narrow window the reason and the seconds stay longer than the rest. */
+function longLoadForms(load: LongLoad): BottomPart["forms"] {
+  const words = longLoadWords(load), seconds = load.loadsFor === 0 ? "" : `, ${load.loadsFor} s`;
+  if (words === undefined) return [["reading your settings", 60], ["starting", STAYS]];
+  if (!load.checksNewFiles) return [[words, STAYS]];
+  return [
+    [words, 60],
+    [`First start: Windows checks new files${seconds}`, 61],
+    [`Windows checks new files${seconds}`, 62],
+    [`still loading${seconds}`, STAYS],
+  ];
+}
 
 export interface LevelFacts {
   readonly start?: StartState | undefined;
@@ -169,6 +206,8 @@ export function levelPart({
               ["not started, / and Enter choose a model", 60],
               ["not started", STAYS],
             ]
+          : "loadsFor" in start
+          ? longLoadForms(start)
           : [
               [`still starting, waits for ${start.waitsFor}`, 60],
               ["still starting", STAYS],
@@ -307,7 +346,7 @@ const oneLine = (label: string, longest = LONGEST_LABEL): string => {
     .replace(/\s+/gu, " ")
     .trim()
     .replace(/^(?:ba|z|da)?sh -l?c /u, "");
-  return cellWidth(words) <= longest ? words : `${headOf(words, longest - 1)}…`;
+  return cutToCells(words, longest);
 };
 
 /** `12s`, `12m`, `3h 05m`: how long something runs, as long as a person cares about. */
@@ -388,6 +427,8 @@ type ContextStatus = Pick<
 export interface ContextNow {
   /** `62% context left`, or why there is no number. */
   readonly words: string;
+  /** The same with fewer words, for a row that has no room for all of them. */
+  readonly brief?: string;
   readonly short: string;
   readonly spent: number;
   readonly max: number;
@@ -439,20 +480,23 @@ export function contextOnScreen(status: ContextStatus): ContextNow | undefined {
   const now = contextNow(status);
   const { contextMax: max = 0, contextSegments: parts, contextUsed: used = 0 } = status;
   if (now === undefined || (max > 0 && parts?.windowKnown !== false)) return now;
-  // As in contextNow: before the provider has counted, only what the person and Omega said.
-  const spent = parts?.estimated === true ? parts.history : used;
-  if (spent <= 0) return undefined;
+  // What the newest request took along: as the provider counted it, or else by its length.
+  const isCounted = parts?.request?.isCounted ?? parts?.estimated !== true;
+  const spent = parts?.request?.tokens ?? used;
+  if (spent <= 0 || (!isCounted && parts?.history === 0)) return undefined;
+  const count = `${isCounted ? "" : "~"}${shortCount(spent)}`;
   return {
     ...now,
-    words: `${shortCount(spent)} context used`,
-    short: `${shortCount(spent)} used`,
+    words: `${count} tokens of context used`,
+    brief: `${count} context used`,
+    short: `${count} used`,
     spent,
   };
 }
 
 /** The same for the row; `figures` with `/verbose`. */
 export function contextPart(now: ContextNow, figures: boolean): BottomPart {
-  const { words, short, spent, max, counted } = now;
+  const { words, brief, short, spent, max, counted } = now;
   return {
     id: "context",
     tone: "context",
@@ -465,7 +509,8 @@ export function contextPart(now: ContextNow, figures: boolean): BottomPart {
             ] as const,
           ]
         : []),
-      [words, 62],
+      // Its longer words go before everything else in the row, `Down: more` too.
+      ...(brief === undefined ? [[words, 62] as const] : [[words, -1] as const, [brief, 62] as const]),
       [short, STAYS],
     ],
   };

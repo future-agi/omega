@@ -11,7 +11,7 @@
       "packages/core/src/mcp.ts:1053-1107": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "e629410dc8d7" }],
       "packages/core/src/mcp.ts:1653-1662": [{ "text": "async close(): Promise<void> {", "sha": "183ce6959b3b" }],
       "packages/core/src/mcp.ts:4577-4585": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "f76b7ed8c292" }],
-      "packages/core/src/runtime.ts:11080-11096": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }]
+      "packages/core/src/runtime.ts:11081-11097": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }]
     }
   }
 }

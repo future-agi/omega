@@ -26,7 +26,7 @@
  *   everything inside it stays writable.
  * - System-control programs from the denylist (`sudo`, `shutdown`, `reboot`, `mkfs*`): never exec'd.
  */
-import { spawnSync } from "./own-programs.js";
+import { programFile, spawnSync } from "./own-programs.js";
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 
@@ -378,7 +378,7 @@ function gitTrackedUnder(
     "--no-optional-locks",
     "ls-files", "-z", "--stage", "--", ...specs.map((s) => s.rel)
   ];
-  const wrapped = confine !== undefined ? confine("git", args) : { command: "git", args };
+  const wrapped = confine !== undefined ? confine(programFile("git") ?? "git", args) : { command: "git", args };
   const result = spawnSync(wrapped.command, [...wrapped.args], {
     encoding: "utf8",
     timeout: 5_000,

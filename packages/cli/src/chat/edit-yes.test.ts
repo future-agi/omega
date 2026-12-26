@@ -115,6 +115,9 @@ it.each([
   ["package.json", false, true],
   ["tools/package.json", false, true],
   ["vite.config.ts", false, true],
+  ["Dockerfile", false, false],
+  ["tools/deploy.sh", false, false],
+  ["tsconfig.json", false, false],
   [".vscode/tasks.json", true, false],
   [".github/workflows/x.yml", true, false],
 ])("says on the card of %s what its text has to be read for", async (file, always, loaded) => {
@@ -143,11 +146,12 @@ describe("a change whose beginning is enough for a yes (takesBack)", () => {
       },
       change,
     )?.card;
+    // Wherever that is so the card begins with the yes for all edits of the chat.
+    if (card?.takesBack === true) expect([change, card.chatFirst]).toEqual([change, true]);
     return { takesBack: card?.takesBack === true, loadedAlone: card?.loadedAlone === true };
   };
   const ENOUGH = { takesBack: true, loadedAlone: false };
   const NOT_ENOUGH = { takesBack: false, loadedAlone: false };
-  const READ = { takesBack: false, loadedAlone: true };
   beforeEach(() => answers.nextMessage("add a search"));
 
   it("stands on the card that the gate makes, for a file that is there and for a new one", async () => {
@@ -167,6 +171,42 @@ describe("a change whose beginning is enough for a yes (takesBack)", () => {
     const asks = gate(shop(), "once");
     expect(await asks("file_write", { path: "src/a.js", content: "y" })).toBe(true);
     expect(cards.at(-1)!.yes?.takesBack).toBeUndefined();
+  });
+
+  /** Commands are held in the folder here, as on most computers; `freeCommands` where nothing holds them. */
+  const order = (freeCommands = false): readonly unknown[] => {
+    const card = answerToEdit(
+      {
+        root: shop(),
+        answers,
+        standing: { trustedFolder: true, fenced: true },
+        freeCommands,
+        undoKeeps: (file) => undoKeepsChange(shop(), file),
+      },
+      { write: "src/a.js" },
+    )?.card;
+    return [card?.chatFirst, card?.takesBack, card?.brief];
+  };
+
+  it("the yes for all edits stays first until text from the internet comes in", () => {
+    expect(order()).toEqual([true, true, "all edits in shop"]);
+    answers.facts.noteOutside();
+    expect(order()).toEqual([true, undefined, "all edits in shop"]);
+    answers.facts.noteFromTheNet();
+    expect(order()).toEqual([undefined, undefined, "all edits in shop"]);
+  });
+
+  it("the plain yes stands first where the other one allows more than edits, and the card says so", () => {
+    expect(order(true)).toEqual([undefined, true, "all edits in shop"]);
+  });
+
+  it("a yes for all edits covers a file that programs load, also once text from the internet stands in the chat", async () => {
+    state.trusted = true;
+    put("package.json");
+    const asks = gate(shop(), "session");
+    expect(await asks("file_write", { path: "src/a.js", content: "y" })).toBe(true);
+    answers.facts.noteFromTheNet();
+    expect(await asks("file_write", { path: "package.json", content: '{"scripts":{"test":"x"}}' })).toBe(false);
   });
 
   it("not once somebody else's text has come in, also not after the next message", async () => {
@@ -244,9 +284,9 @@ describe("a change whose beginning is enough for a yes (takesBack)", () => {
     "docs/SKILL.md",
     ".eslintrc.cjs",
   ])("never for %s, which something runs or obeys by itself", (file) => {
-    expect(says({ write: file }), "new").toEqual(READ);
+    expect(says({ write: file }).takesBack, "new").toBe(false);
     put(file);
-    expect(says({ write: file }), "there").toEqual(READ);
+    expect(says({ write: file }).takesBack, "there").toBe(false);
   });
 
   it.each(["src/build.ts", "builder.py", "lockfile.md", "module.ts", "src/service.ts", "README.md", "styles.css", "config.json", "index.html"])(
@@ -260,7 +300,7 @@ describe("a change whose beginning is enough for a yes (takesBack)", () => {
 
   it.skipIf(process.platform === "win32")("never for a file with the right to be run", () => {
     put("tools/release", 0o755);
-    expect(says({ write: "tools/release" })).toEqual(READ);
+    expect(says({ write: "tools/release" })).toEqual(NOT_ENOUGH);
     chmodSync(path.join(shop(), "tools/release"), 0o644);
     expect(says({ write: "tools/release" })).toEqual(ENOUGH);
   });

@@ -15,10 +15,10 @@ import {
   resolveGitRoot,
 } from "./directory-trust.js";
 import { applyDirectoryTrustArgv, trustsByArgv } from "./directory-trust-argv.js";
-import { lineModeTrustAnswerReader, lineModeTrustCardAsks } from "./directory-trust-line-card.js";
+import { lineModeTrustAnswerReader, lineModeTrustCardAsks } from "./line-answer.js";
 import { printableName } from "./directory-trust-preview.js";
 import { followedLinksIn } from "./far-start.js";
-import { placeElsewhere } from "./other-computer.js";
+import { lookForFarPlaces } from "./this-computer.js";
 import { chatHelpRequested, chatWorkspaceRoot } from "./startup-runtime.js";
 import type { ChatCommandIo } from "./types.js";
 import { hasFlag } from "./utils.js";
@@ -35,7 +35,8 @@ export interface FarName {
 /** The links in `folder` that Omega would follow to another computer while a chat starts there. */
 export function farNamesOf(folder: string): readonly FarName[] {
   if (process.platform !== "win32") return [];
-  const placeOf = (at: string): string | undefined => placeElsewhere(at, [folder]);
+  const farPlaceOf = lookForFarPlaces();
+  const placeOf = (at: string): string | undefined => farPlaceOf(at, [folder]);
   return followedLinksIn(folder, (at) => placeOf(at) === undefined).flatMap(({ name, at }) => {
     const place = placeOf(at);
     return place === undefined ? [] : [{ name, place }];

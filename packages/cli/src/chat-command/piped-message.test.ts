@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   asksForPipe,
   chatPromptArgument,
+  EMPTY_PROMPT,
   hasEmptyChatPromptArgument,
   NO_MESSAGE,
   withAskWord,
@@ -14,13 +15,31 @@ import {
 import { readPipedMessage } from "./piped-message.js";
 import { launchRefusalSentence } from "./tui-routing.js";
 
+/** Runs a program whose stderr is a terminal and whose stdout is none. Gives its code, its stdout and its stderr. */
+const AT_A_TERMINAL = `
+import json, os, pty, select, subprocess, sys
+own, theirs = pty.openpty()
+run = subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=theirs)
+err = b""
+while True:
+    ended = run.poll() is not None
+    if select.select([own], [], [], 0.2)[0]:
+        err += os.read(own, 65536)
+    elif ended:
+        break
+print(json.dumps([run.returncode, run.stdout.read().decode(), err.decode()]))
+`;
+
 const said: string[] = [];
 const roots: string[] = [];
 afterEach(() => {
   said.length = 0;
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
-const read = (write: (pipe: PassThrough) => void, waits = { sayMs: 40, endMs: 160 }) => {
+const read = (
+  write: (pipe: PassThrough) => void,
+  waits = { sayMs: 40, endMs: 160, openMs: 5_000 },
+) => {
   const pipe = new PassThrough();
   write(pipe);
   return readPipedMessage(pipe, (line) => said.push(line), waits);
@@ -60,6 +79,70 @@ describe("a message from a pipe", () => {
     ["a pipe that stays open and silent", () => undefined],
   ])("is missing: %s", async (_name, write) => {
     expect(await read(write)).toEqual({ problem: NO_MESSAGE });
+  });
+
+  it("says once that a pipe is still open, and sends all of it at its end", async () => {
+    const message = await read(
+      (pipe) => {
+        pipe.write("one ");
+        setTimeout(() => pipe.write("two "), 150);
+        setTimeout(() => pipe.end("three"), 300);
+      },
+      { sayMs: 40, endMs: 60, openMs: 50 },
+    );
+    expect(message).toEqual({ text: "one two three" });
+    expect(said).toEqual(["The pipe is still open. The message goes out when it ends.\n"]);
+  });
+
+  it.each([
+    "サーバーの設定を確認してください。",
+    "请检查 config.json 的设置",
+    "百慕大",
+    "一　二",
+    "설정을 확인하세요 😀",
+    "Проверь настройки",
+    "Έλεγξε",
+    "בדוק את ההגדרות",
+    "تحقق من الإعدادات",
+  ])("reads UTF-16 without a mark in every script: %s", async (words) => {
+    const text = `${words}\r\n`; // PowerShell ends each line so
+    expect(await read((pipe) => pipe.end(Buffer.from(text, "utf16le")))).toEqual({ text });
+    expect(await read((pipe) => pipe.end(text))).toEqual({ text });
+    expect(said).toEqual([]);
+  });
+
+  it.each<[string, string]>([
+    ["code page 437", "15 20 64 65 75 78 20 82 6c 8a 76 65"], // § deux élève
+    ["code page 850", "67 72 81 6e"], // grün
+    ["a list with zeros", Buffer.from("./a.txt\0./notes/b.txt\0").toString("hex")],
+  ])("takes no other text for Chinese: %s", async (_name, hex) => {
+    const message = await read((pipe) => pipe.end(Buffer.from(hex.replaceAll(" ", ""), "hex")));
+    expect(message.text).not.toMatch(/\p{sc=Han}/u);
+    expect(message.text).toMatch(/deux|gr|notes/u);
+  });
+
+  it.each([
+    "报告.docx\0照片/北京.jpg\0说明.md\0",
+    "Ποια είναι παλιά;\n./αναφορά.txt\0./φωτογραφία.jpg\0",
+    "größe\0übung\0",
+    "Fix the start\n\nIt was late.\n\0Add a test\n\0", // git log -z --format=%B
+    "修复启动问题\n\0Größe der Übung\n\0",
+    "wip\n\0fix\n\0v1.2.3\n\0",
+    "lint\n\0",
+  ])("reads a list with zeros as UTF-8, whatever its length: %j", async (list) => {
+    for (const text of [list, `x${list}`]) // each byte once at an even and once at an odd place
+      expect(await read((pipe) => pipe.end(text))).toEqual({ text });
+    expect(said).toEqual([]);
+  });
+
+  it.each<[string, Buffer]>([
+    ["code page 850, as cmd.exe sends it", Buffer.from([0x67, 0x72, 0x81, 0xe1, 0x65])],
+    ["Latin-1", Buffer.from("grüße", "latin1")],
+    ["a letter cut in two", Buffer.from("grüße").subarray(0, 3)],
+  ])("says that letters were replaced: %s", async (_name, bytes) => {
+    const message = await read((pipe) => pipe.end(bytes));
+    expect(message.text).toMatch(/^gr\uFFFD/u);
+    expect(said).toEqual([expect.stringContaining("are replaced by \uFFFD")]);
   });
 
   it("is asked for by -p without words, and by nothing else", () => {
@@ -126,6 +209,7 @@ describe("omega chat without a terminal", () => {
     args: string[],
     input: string | undefined,
     files: Readonly<Record<string, string>> = {},
+    isRead = false,
   ): Promise<{ code: number | null; out: string; err: string }> => {
     const root = mkdtempSync(path.join(tmpdir(), "omega-piped-"));
     roots.push(root);
@@ -140,15 +224,16 @@ describe("omega chat without a terminal", () => {
       OMEGA_NO_UPDATE_CHECK: "1",
     };
     const bin = path.resolve(import.meta.dirname, "../../dist/index.js");
-    const child = spawn(process.execPath, [bin, "chat", "--backend", "echo", ...args], {
-      cwd: root,
-      env,
-    });
+    const backend = args.includes("--backend") ? [] : ["--backend", "echo"];
+    const chat = [process.execPath, bin, "chat", ...backend, ...args];
+    const [program, ...rest] = isRead ? ["python3", "-I", "-c", AT_A_TERMINAL, ...chat] : chat;
+    const child = spawn(program!, rest, { cwd: root, env });
     let [out, err] = ["", ""];
     child.stdout.on("data", (part) => (out += String(part)));
     child.stderr.on("data", (part) => (err += String(part)));
     child.stdin.end(input);
-    const code = await new Promise<number | null>((resolve) => child.once("close", resolve));
+    let code = await new Promise<number | null>((resolve) => child.once("close", resolve));
+    if (isRead) [code, out, err] = JSON.parse(out) as [number, string, string];
     return { code, out, err };
   };
 
@@ -171,25 +256,44 @@ describe("omega chat without a terminal", () => {
     expect(out).toContain("turn=1");
   }, 60_000);
 
-  it.each<[string, string[], string | undefined, number]>([
-    ["-p and an empty pipe", ["-p"], "", 2],
-    ["-p with empty words", ["-p", ""], "", 2],
-    ["nothing at all: a script that runs today still ends well", [], "", 0],
+  // A job can take any new line on stderr for a failure: it finds there what 1.14.2 wrote, and a person reads the reason.
+  it.each<[string, string[], number, string, string]>([
+    ["-p and an empty pipe", ["-p"], 2, NO_MESSAGE, `${EMPTY_PROMPT}\n`],
+    ["-p with empty words", ["-p", ""], 2, NO_MESSAGE, `${EMPTY_PROMPT}\n`],
+    ["an option it does not know", ["--nope", "hi"], 1, "did not start: unknown flag --nope.", ""],
+    ["an option without its value", ["--model"], 1, "did not start: --model needs a value.", ""],
+    [
+      "a backend it does not know",
+      ["--backend", "opneai", "hi"],
+      2,
+      'omega chat: no backend named "opneai". The message was not sent.',
+      "",
+    ],
   ])(
-    "says that a message is missing: %s",
-    async (_name, args, input, code) => {
-      const run = await start(args, input);
-      expect([run.code, run.err]).toEqual([code, expect.stringContaining(NO_MESSAGE)]);
+    "says why nothing was sent where a person reads stderr: %s",
+    async (_name, args, code, reason, before) => {
+      const job = await start(args, "");
+      expect([job.code, job.err]).toEqual([code, before]);
+      if (process.platform === "win32") return; // no Python there
+      const person = await start(args, "", {}, true);
+      expect([person.code, person.err]).toEqual([code, expect.stringContaining(reason)]);
     },
     60_000,
   );
 
-  it("names an unknown option on stderr too, and does not wait for the pipe", async () => {
+  it("ends well without a message, and says so only to a person", async () => {
+    const job = await start([], "");
+    expect([job.code, job.err]).toEqual([0, expect.not.stringContaining(NO_MESSAGE)]);
+    const json = await start(["-p", "--json"], "");
+    expect([json.code, JSON.parse(json.out)]).toEqual([2, { ok: false, error: EMPTY_PROMPT }]);
+    if (process.platform === "win32") return;
+    const person = await start([], "", {}, true);
+    expect([person.code, person.err]).toEqual([0, expect.stringContaining(NO_MESSAGE)]);
+  }, 60_000);
+
+  it("does not wait for the pipe when an option is unknown", async () => {
     const run = await start(["--nonsense", "-p"], undefined);
-    expect([run.code, run.err.trim()]).toEqual([
-      1,
-      "omega chat did not start: unknown flag --nonsense.",
-    ]);
+    expect([run.code, run.err]).toEqual([1, ""]);
     expect(run.out).toContain("Supported flags:");
   }, 60_000);
 

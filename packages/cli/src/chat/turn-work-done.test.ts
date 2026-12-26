@@ -6,8 +6,22 @@ import {
   type TurnWorkInput,
   turnWork,
 } from "./turn-checkpoint.js";
-import { TURN_STOPPED, WORK_DONE_MAX_CHARS } from "./turn-work-done.js";
+import {
+  cutText,
+  endOfTurn,
+  saysTurnEnded,
+  TURN_LOST,
+  TURN_STOPPED,
+  withoutWorkList,
+  WORK_DONE_MAX_CHARS,
+} from "./turn-work-done.js";
 import { toToolCallRecord } from "./stream-records.js";
+import {
+  countTranscriptTurns,
+  openAgainLine,
+  resumedTranscriptMessages,
+  resumedTurnCount,
+} from "./transcript-turns.js";
 
 const stopped = (...work: TurnWorkInput) => turnWork(TURN_STOPPED, ...work);
 const call = (id: string, name: string, args: Record<string, string>) =>
@@ -17,6 +31,53 @@ const ran = (id: string, stdout: string, exitCode = 0) => ({
   name: "shell",
   ok: true,
   content: { exitCode, stdout, stderr: "" },
+});
+
+describe("a text that was cut because the chat ended", () => {
+  it("says so to the model, and to the person in plain words behind the text", () => {
+    const row = cutText("1. One\n2. Tw\n");
+    expect(row).toBe(`1. One\n2. Tw\n\n${TURN_LOST}`);
+    expect(endOfTurn(row, false)).toEqual({
+      said: "1. One\n2. Tw",
+      line: "The chat ended here, in the middle of the answer.",
+    });
+    expect(withoutWorkList(row, false)).toBe(
+      "1. One\n2. Tw\n\nThe chat ended here, in the middle of the answer.",
+    );
+    // It has no steps, so nothing runs again for it: the next message goes on.
+    expect(saysTurnEnded(row)).toBe(false);
+  });
+
+  it("does not count as an answered message when the chat is opened again", () => {
+    const said = (...contents: readonly string[]) =>
+      contents.map((content, at) => ({
+        role: at % 2 === 0 ? ("user" as const) : ("assistant" as const),
+        content,
+      }));
+    const line = (...contents: readonly string[]) => {
+      const rows = said(...contents);
+      const both = [
+        openAgainLine(countTranscriptTurns(rows)),
+        openAgainLine(resumedTurnCount(resumedTranscriptMessages(rows))),
+      ];
+      expect(both[1]).toBe(both[0]);
+      return both[0];
+    };
+    expect(line("a game", "Here it is.", "a list", cutText("1. One"))).toBe(
+      "Your chat is open again: 1 message answered.",
+    );
+    expect(line("a list", cutText("1. One"))).toBe("Your chat is open again.");
+    expect(line("a list", cutText("1. One"), "go on", "2. Two")).toBe(
+      "Your chat is open again: 1 message answered.",
+    );
+    expect(line("a list", "1. One")).toBe("Your chat is open again: 1 message answered.");
+  });
+
+  it("leaves a text alone that only speaks of the mark", () => {
+    const text = `The row says ${TURN_LOST}`;
+    expect(endOfTurn(text, false)).toBeUndefined();
+    expect(withoutWorkList(text, false)).toBe(text);
+  });
 });
 
 describe("what a turn that did not end had done", () => {

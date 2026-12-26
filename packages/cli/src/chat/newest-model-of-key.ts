@@ -7,7 +7,9 @@
 import { modelsForKey } from "../connect/model-list-refresh.js";
 import type { ConnectCredential, ConnectVendor } from "../connect/store.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
+import { asksOwnServer } from "./config.js";
 import { rememberInsteadOfDefault } from "./default-model-notice.js";
+import { usualCostsLess } from "./other-models.js";
 import { isAllowed } from "./start-default-model.js";
 import { bestModel, newestFor } from "./tui/model-order.js";
 
@@ -44,6 +46,34 @@ export async function beginSignInWithNewest(
   return newest;
 }
 
+/** The list that {@link beginWithNewest} chose from. */
+let lastList: { readonly vendor: ConnectVendor; readonly models: readonly string[] } | undefined;
+
+/**
+ * What a person is told once about the price of `newest`, the model their new key begins with (other-models.ts). Only where the list of this
+ * very key has Omega's usual model too, and nothing newer than `newest`.
+ */
+export function priceOfNewest(
+  vendor: ConnectVendor,
+  newest: string | undefined,
+  env: NodeJS.ProcessEnv,
+  listed = lastList?.vendor === vendor ? lastList.models : undefined,
+): string | undefined {
+  const usual = VENDOR_PROFILES[vendor].defaultModel;
+  if (newest === undefined || asksOwnServer(vendor, env)) return undefined;
+  if (listed?.includes(usual) !== true || newestFor(listed, usual) !== newest) return undefined;
+  return usualCostsLess(vendor, newest, usual, env);
+}
+
+let untilTheScreen: string | undefined;
+/** Keeps that line for the full screen, which wipes what stood before it. */
+export const sayOnTheScreen = (line: string): void => void (untilTheScreen = line);
+export function lineForTheScreen(): string | undefined {
+  const line = untilTheScreen;
+  untilTheScreen = undefined;
+  return line;
+}
+
 /** Undefined when a variable names the model, the company gives no list in time, or the rules of the organization do not allow that model. */
 export async function beginWithNewest({
   vendor,
@@ -62,6 +92,7 @@ export async function beginWithNewest({
     }),
   ]);
   clearTimeout(timer);
+  lastList = listed === undefined ? undefined : { vendor, models: listed };
   const newest = listed === undefined ? undefined : newestFor(listed, defaultModel);
   if (newest === undefined || !isAllowed(vendor, newest, env)) return undefined;
   rememberInsteadOfDefault(vendor, defaultModel, newest, env);

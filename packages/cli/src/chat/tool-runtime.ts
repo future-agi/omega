@@ -125,7 +125,7 @@ export interface ChatBrowserProviderHandle {
   answers?(withinMs: number): Promise<boolean>;
   lockAgentInput(): void;
   unlockAgentInput(): void;
-  isAgentInputLocked(): boolean;
+  isAgentInputLocked(): boolean; /** Where it is; empty when none is open. */ currentUrl?(): string;
 }
 
 export interface CreateChatToolRuntimeOptions {

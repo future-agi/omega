@@ -28,6 +28,7 @@ interface Look extends FileLink {
   readonly real: string;
   readonly isFolder: boolean;
   readonly showsItself: boolean;
+  readonly isToLookAt: boolean;
 }
 
 /** Signs that nobody sees, that move the cursor or that turn the direction of a name. */
@@ -154,6 +155,8 @@ export interface FileOfChat {
   readonly path: string;
   /** It opens with the program of the computer. Everything else is only shown in its folder. */
   readonly showsItself: boolean;
+  /** A page, a picture, a table, a document or a recording in a folder of the chat: a person wants to see it, not its text. */
+  readonly isToLookAt?: boolean;
   /** What Omega did with it: "new", "changed, +12 −3", "only read". */
   readonly word?: string;
   /** The lines that Omega changed in it, as far as they are kept. Missing for a file that Omega did not change. */
@@ -222,6 +225,7 @@ export function filesOfChat(
         name: name.replace(LINE, ""),
         path: look.real,
         showsItself: look.showsItself,
+        isToLookAt: look.isToLookAt,
       });
     }
   }
@@ -236,7 +240,19 @@ export function fileNow(
   const look = places && lookAt(file.path, places, true);
   return look === undefined || look.isFolder
     ? undefined
-    : { ...file, path: look.real, showsItself: look.showsItself };
+    : { ...file, path: look.real, showsItself: look.showsItself, isToLookAt: look.isToLookAt };
+}
+
+/** The folder of the chat that a file lies in, and its name below it. `file` is a real path. */
+export function placeInFolder(
+  file: string,
+  places: FilePlaces | undefined = chatPlaces,
+): { readonly root: string; readonly name: string } | undefined {
+  for (const root of (places?.folders?.() ?? []).flatMap(bothNames)) {
+    const name = wayFrom(root, file);
+    if (name !== undefined && name !== "") return { root, name };
+  }
+  return undefined;
 }
 
 /** The names of files in an answer: behind its links, as code, and among its words. */
@@ -331,6 +347,7 @@ function lookAt(name: string, places: FilePlaces, isOwn = false): Look | undefin
       const isPlain = found.isFile() && (found.mode & 0o111) === 0;
       const opens = whatOpens(real, isPlain, found.isDirectory(), where);
       const href = opens === undefined ? undefined : pathToFileURL(opens).href;
+      const showsItself = opens === real && !found.isDirectory();
       const isLink =
         href?.startsWith("file:///") === true &&
         href.length <= 2_048 &&
@@ -340,7 +357,8 @@ function lookAt(name: string, places: FilePlaces, isOwn = false): Look | undefin
         ...(isLink ? { href } : {}),
         real,
         isFolder: found.isDirectory(),
-        showsItself: opens === real && !found.isDirectory(),
+        showsItself,
+        isToLookAt: showsItself && LOOKED_AT.has(endingOf(real)) && isIn(where.folders, real),
       };
     } catch {
       // It is not there, or nobody may look.
@@ -388,6 +406,7 @@ function mayLook(file: string, { folders, home, temporary }: Where): boolean {
 }
 
 const endings = (names: string): ReadonlySet<string> => new Set(names.split(" "));
+const endingOf = (file: string): string => path.extname(file).slice(1).toLowerCase();
 /** What a click only shows, on every system. No script language, nothing that can carry a program, no archive, mail or playlist. */
 const SHOWS_ITSELF = endings(
   "txt md markdown pdf docx xlsx pptx odt ods odp csv tsv json jsonl log " +
@@ -396,6 +415,12 @@ const SHOWS_ITSELF = endings(
 );
 /** A page runs in the browser and can send out what stands in it: by itself only out of a folder of the chat, where people build pages. */
 const PAGES = endings("html htm svg");
+/** Of both, what a person looks at. The others are read as text. */
+const LOOKED_AT = endings(
+  "html htm svg pdf docx xlsx pptx odt ods odp csv tsv " +
+    "png jpg jpeg gif webp bmp tif tiff heic mp3 wav m4a ogg flac mp4 mov webm mkv",
+);
+export const isPage = (file: string): boolean => /^html?$/u.test(endingOf(file));
 /** Pages from the web that Omega kept. */
 const KEPT_PAGES = `${path.sep}.omega-artifacts${path.sep}`;
 
@@ -405,7 +430,7 @@ function whatOpens(
   isFolder: boolean,
   where: Where,
 ): string | undefined {
-  const ending = path.extname(real).slice(1).toLowerCase();
+  const ending = endingOf(real);
   if (isPlain && SHOWS_ITSELF.has(ending)) return real;
   if (isPlain && PAGES.has(ending) && isIn(where.folders, real) && !real.includes(KEPT_PAGES))
     return real;

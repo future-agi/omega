@@ -71,7 +71,7 @@ Inside a source checkout (`integrations/acp`), see `omega ide acp [--echo-test]`
 | `omega.acp.command` | empty | An executable to start instead of the bundled ACP server. Set it in your user or remote settings. A value in a project's `.vscode/settings.json` is ignored. |
 | `omega.acp.args` | `[]` | Arguments for `omega.acp.command`. Set it in the same place. |
 | `omega.acp.mode` | `default` | The permission mode for new sessions: `default`, `auto-edit`, `plan`, `read-only` or `full-access`. Set it in your user or remote settings. From a project's `.vscode/settings.json` only `read-only` is used. |
-| `omega.telemetry.enabled` | `true` | Anonymous usage analytics and scrubbed crash reports. VS Code's telemetry setting, `OMEGA_TELEMETRY=0` and `DO_NOT_TRACK=1` also turn it off. |
+| `omega.telemetry.enabled` | `true` | Usage analytics and scrubbed crash reports. VS Code's telemetry setting, `OMEGA_TELEMETRY=0` and `DO_NOT_TRACK=1` also turn it off. |
 | `omega.ideBridge.enabled` | `true` | The loopback bridge that `omega ide` uses to read the active file and open diff previews. |
 
 A project can make new sessions stricter, not looser: `read-only` in its `.vscode/settings.json` wins over your user setting, and any other value there is ignored. The extension sends the mode to the server it starts:

@@ -98,7 +98,7 @@ On Linux the first of these runs the namespace probe and, where it fails, `docke
 
 <details><summary>Source</summary>
 
-The denied programs and protected paths: `packages/cli/src/chat/sandbox-policy.ts:19-76`. The launch line and the project check: `packages/cli/src/chat/sandbox-start-line.ts`; `omega doctor sandbox`: `packages/cli/src/doctor/sandbox-command.ts`. The network-"none" report and the earlier first-run note (`chatNetworkNoneNotice`, which only its test calls): `packages/cli/src/chat/sandbox-policy.ts:273-383` and, for the note without the kernel setting, `packages/cli/src/chat/sandbox-policy.ts:357-369`, with Docker's check, `userns-remap` and rootless included, at `packages/core/src/sandbox-network-host.ts:154-209` and the fix at `packages/core/src/sandbox-network-fix.ts:213-224`, and the launch check at `packages/cli/src/chat-command.ts:1902-1906` and, in the full-screen interface, at `packages/cli/src/chat/tui/live-controller.ts:8551-8556`. Confinement and `rm`: `packages/cli/src/chat/sandbox-policy.ts:416-433`; the platform check, `packages/core/src/sandbox-shell-confinement.ts:447-458`. `/sandbox off` is refused at `packages/cli/src/chat/config-surface.ts:1056-1065`, which `trust.test.ts` pins.
+The denied programs and protected paths: `packages/cli/src/chat/sandbox-policy.ts:19-76`. The launch line and the project check: `packages/cli/src/chat/sandbox-start-line.ts`; `omega doctor sandbox`: `packages/cli/src/doctor/sandbox-command.ts`. The network-"none" report and the earlier first-run note (`chatNetworkNoneNotice`, which only its test calls): `packages/cli/src/chat/sandbox-policy.ts:273-383` and, for the note without the kernel setting, `packages/cli/src/chat/sandbox-policy.ts:357-369`, with Docker's check, `userns-remap` and rootless included, at `packages/core/src/sandbox-network-host.ts:157-212` and the fix at `packages/core/src/sandbox-network-fix.ts:213-224`, and the launch check at `packages/cli/src/chat-command.ts:1908-1912` and, in the full-screen interface, at `packages/cli/src/chat/tui/live-controller.ts:8583-8588`. Confinement and `rm`: `packages/cli/src/chat/sandbox-policy.ts:416-433`; the platform check, `packages/core/src/sandbox-shell-confinement.ts:447-458`. `/sandbox off` is refused at `packages/cli/src/chat/config-surface.ts:1056-1065`, which `trust.test.ts` pins.
 
 The wording of the earlier first-run note, which `chatNetworkNoneNotice` builds and a test calls, and a launch does not print. It names code scripts and, with Docker:
 
@@ -130,7 +130,7 @@ Budgets in chat warn, and they bind the work of a society route or task-tree tea
 
 A society checks them before each member call.
 
-Past a budget, it starts no further member and returns its members' finished work with the budget named (`session token budget`).
+Past a budget, it starts no further one and returns the finished work with the budget named (`session token budget`).
 
 `/cost` and `/usage` report spend so far, with society, task-tree, lane and delegated calls included.
 
@@ -138,7 +138,7 @@ See [Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-
 
 The hard `--spend-*` flags are refused at launch with a pointer to `omega code-worker`, where they block calls beforehand.
 
-The CLI sends anonymous product analytics and scrubbed crash reports by default, never in CI or test environments. It never asks: the first run prints a one-time notice that says how to turn it off. The transcript above was taken with telemetry off (`telemetry=false`). Studio and the agent server that `omega serve` starts have their own setting ([Telemetry reference](../reference/telemetry.md)); `omega telemetry off` turns both off. Turn it off any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, or `telemetry: false` in config; see [Telemetry and crash reporting](telemetry.md) for the exact allow-listed events, scrubbing rules, and self-hosting options. The CLI also makes three automatic network requests, each with an opt-out:
+The CLI sends product analytics and scrubbed crash reports by default, never in CI or test environments. It never asks: a one-time notice, in a chat on its first screen, says how to turn it off, and the CLI sends neither before that. The transcript above was taken with telemetry off (`telemetry=false`). Studio and the agent server that `omega serve` starts have their own setting ([Telemetry reference](../reference/telemetry.md)); `omega telemetry off` turns both off. Turn it off any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, or `telemetry: false` in config; see [Telemetry and crash reporting](telemetry.md) for the exact events, the scrubbing and self-hosting. There are also three automatic network requests, each with an opt-out:
 
 - an update check, for a Homebrew or npm install at each start and once an hour in an open chat, for the others at most once a day: `OMEGA_NO_UPDATE_CHECK=1` turns it off, and so does `"telemetry": false` in `~/.omega/config.json`, unless `"autoUpdate": true` stands there too;
 - a model list refresh in the full-screen interface, at most every 6 hours (models.dev and each connected provider's own model list; a key goes only to its own provider): `OMEGA_OFFLINE=1` turns it off;
@@ -148,7 +148,7 @@ With `FI_API_KEY` and `FI_SECRET_KEY` set, each chat turn's trace also goes to [
 
 <details><summary>Source</summary>
 
-The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:590-602`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:17-54`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:150-160`).
+The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:592-604`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:17-54`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:150-160`).
 
 </details>
 
@@ -158,11 +158,11 @@ The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`,
 - **A protected path** is refused by the sandbox in every mode, `full-access` included, and no approval can let it through. Project searches and `/review` leave it out and say so. The exception is a line too long or nested too deeply to check fully, or with a file name pattern like `!(a)` that may find a protected path. Its card says deny rules and protected paths were not applied; a yes runs it once. Omega refuses it when nobody can answer, under a managed policy, or when the permission profile has a command deny rule.
 - **A refused prompt or message:** [why](sessions-and-context-details.md#send-a-prompt-to-an-open-chat).
 - **A tampered rules file or trust log** fails keyed verification and is not honored. The next save moves it aside to `*.corrupt-<time>`.
-- **A full-screen card left open** waits for you. An unattended run sets an auto-deny timeout with `OMEGA_TUI_APPROVAL_TIMEOUT_MS`; a card that times out denies.
+- **A full-screen card left open** waits for you. For an unattended run, `OMEGA_TUI_APPROVAL_TIMEOUT_MS` sets the time after which it denies.
 
 <details><summary>Source</summary>
 
-Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:267-276`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1265-1274`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:21-31`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:141-194`.
+Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:267-276`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1287-1296`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:20-25` and `packages/cli/src/chat/directory-trust.ts:21-31`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:141-194`.
 
 </details>
 
@@ -185,7 +185,7 @@ Headless decisions: `packages/cli/src/chat/reduced-run-stop.ts:113-133` and `:26
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:416-433`. Lines that match no pattern, `npm test` among them: `packages/cli/src/chat/approval-gate.ts:1083-1088`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:415-421`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:185-230` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:416-433`. Lines that match no pattern, `npm test` among them: `packages/cli/src/chat/approval-gate.ts:1095-1100`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:415-421`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:185-230` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 

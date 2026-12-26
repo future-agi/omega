@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryMemoryStore, type ModelProvider, type ModelRequest, type ModelStreamEvent } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
-import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./types.js";
+import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
 import { holdDirectoryTrustForSession, recordDirectoryTrustDecision } from "../directory-trust.js";
 
 const MARKER = "PINEAPPLE-RULE";
@@ -55,7 +55,7 @@ afterEach(async () => {
 });
 
 async function startController(decide?: (workspaceRoot: string, env: NodeJS.ProcessEnv) => void): Promise<{
-  controller: ChatTuiController; messages: TuiMessage[]; provider: RecordingProvider; workspaceRoot: string; env: NodeJS.ProcessEnv;
+  controller: ChatTuiController; messages: TuiMessage[]; statuses: Partial<TuiStatus>[]; provider: RecordingProvider; workspaceRoot: string; env: NodeJS.ProcessEnv;
 }> {
   const workspaceRoot = await mkdtemp(path.join(tmpdir(), "omega-tui-trust-ws-"));
   const home = await mkdtemp(path.join(tmpdir(), "omega-tui-trust-home-"));
@@ -64,13 +64,14 @@ async function startController(decide?: (workspaceRoot: string, env: NodeJS.Proc
   const env = { ...process.env, OMEGA_HOME: home } as NodeJS.ProcessEnv;
   decide?.(workspaceRoot, env);
   const messages: TuiMessage[] = [];
+  const statuses: Partial<TuiStatus>[] = [];
   const handlers: TuiEventHandlers = {
     onMessage: (m) => messages.push(m),
     onStreamDelta: () => {},
     onStreamEnd: () => {},
     onTool: () => {},
     onThinking: () => {},
-    onStatus: () => {},
+    onStatus: (status) => void statuses.push(status),
     onApproval: () => {},
     onModelOptions: () => {},
     onExit: () => {}
@@ -83,7 +84,7 @@ async function startController(decide?: (workspaceRoot: string, env: NodeJS.Proc
   });
   started.push({ controller, dirs: [workspaceRoot, home] });
   await controller.start(handlers);
-  return { controller, messages, provider, workspaceRoot, env };
+  return { controller, messages, statuses, provider, workspaceRoot, env };
 }
 
 async function nextRequest(controller: ChatTuiController, provider: RecordingProvider, text: string): Promise<string> {
@@ -113,19 +114,24 @@ describe("live controller — directory trust applies to the running session (TU
 
   it("a decision made AFTER startup applies to the very next request: reduced drops AGENTS.md, trust brings it back", async () => {
     // Starts trusted: an undecided directory is reduced, so the first request would carry no AGENTS.md to drop.
-    const { controller, messages, provider, workspaceRoot, env } = await startController((root, decideEnv) => {
+    const { controller, messages, statuses, provider, workspaceRoot, env } = await startController((root, decideEnv) => {
       recordDirectoryTrustDecision({ workspaceRoot: root, decision: "trusted", sessionId: "first-chat", env: decideEnv });
     });
     expect(await nextRequest(controller, provider, "first")).toContain(MARKER);
 
+    expect(statuses.filter((status) => status.folderTrusted !== undefined).at(-1)?.folderTrusted).toBe(true);
+
     holdDirectoryTrustForSession({ workspaceRoot, decision: "reduced", env });
     expect(controller.applyDirectoryTrust?.()).toEqual(["AGENTS.md"]);
-    expect(systemLines(messages)).toContain("AGENTS.md not loaded (directory not trusted) · /trust");
+    // The level at the bottom follows at once, without a message in between.
+    expect(statuses.at(-1)?.folderTrusted).toBe(false);
+    expect(systemLines(messages)).toContain("AGENTS.md is not used until you trust this folder: /trust");
     expect(await nextRequest(controller, provider, "second")).not.toContain(MARKER);
 
     holdDirectoryTrustForSession({ workspaceRoot, decision: "trusted", env, now: () => new Date(Date.now() + 1_000) });
     expect(controller.applyDirectoryTrust?.()).toEqual([]);
-    expect(systemLines(messages)).toContain("AGENTS.md loaded (directory trusted) · applies from your next message");
+    expect(statuses.at(-1)?.folderTrusted).toBe(true);
+    expect(systemLines(messages)).toContain("AGENTS.md is used from your next message on.");
     expect(await nextRequest(controller, provider, "third")).toContain(MARKER);
   }, 90_000);
 

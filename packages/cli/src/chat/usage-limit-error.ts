@@ -69,10 +69,18 @@ const BY_A_LONGER_TIME = /per[ _-]?(?:hour|day|week|month)|\b[RT]P[HD]\b/iu;
 export const countsByTheMinute = (message: string): boolean =>
   BY_THE_MINUTE.test(message) && !BY_A_LONGER_TIME.test(message);
 
-/** The message of a refusal for a limit; undefined for every other error. */
+/**
+ * Whether a refusal for a limit says that the limit is zero: the plan of this key does not have the model at all. So Google answers a key
+ * of the free plan for the models which its price page calls "not available on the Free tier". It names a time to try again as well, and
+ * at that time the answer is the same.
+ */
+export const isNotInPlan = (message: string): boolean =>
+  /\bquota\b[^]{0,600}?\blimit: 0\b(?!\.\d)/iu.test(message);
+
+/** The message of a refusal for a limit that passes; undefined for every other error. */
 function refusalText(entry: object): string | undefined {
   const message = ownField(entry, "message"), status = ownField(entry, "status");
-  return typeof message === "string" && isLimitRefusal(message, status) ? message : undefined;
+  return typeof message === "string" && isLimitRefusal(message, status) && !isNotInPlan(message) ? message : undefined;
 }
 
 /** Set by @omega/core (model-provider-http-error.ts): how much the clock of the server that answered is ahead of this computer's. */
@@ -170,11 +178,12 @@ const UNIT_MS: Readonly<Record<string, number>> = {
 };
 
 /**
- * `Please try again in 7m12s`: the end in the provider's own words, which are about the limit that refused. Only one that is
+ * `Please try again in 7m12s`, Google's `Please retry in 9h54m3.2s`: the end in the provider's own words, which are about the limit that refused. Only one that is
  * further away than a retry waits: a shorter one needs no words.
  */
 export function endInWords(message: string, now: number): number | undefined {
-  const said = /\btry again in ((?:\s*(?:and )?\d+(?:\.\d+)?\s?[a-z]+){1,5})/iu.exec(message)?.[1];
+  if (isNotInPlan(message)) return undefined;
+  const [, verb, said] = /\b(try again|retry) in ((?:\s*(?:and )?\d+(?:\.\d+)?\s?[a-z]+){1,5})/iu.exec(message) ?? [];
   if (said === undefined) return undefined;
   let wait = 0;
   for (const [, count, unit] of said.matchAll(/(\d+(?:\.\d+)?)\s?([a-z]+)/giu)) {
@@ -188,7 +197,9 @@ export function endInWords(message: string, now: number): number | undefined {
       return undefined;
     wait += Number(count) * ms;
   }
-  return wait > LONGEST_NAMED_WAIT_MS && wait <= LONGEST_LIMIT_MS ? now + wait : undefined;
+  // Google names the wait for a limit of the minute as well, and that one can be a little longer than a minute.
+  const least = verb?.toLowerCase() === "retry" ? RATE_LIMIT_WAIT_MS : LONGEST_NAMED_WAIT_MS;
+  return wait > least && wait <= LONGEST_LIMIT_MS ? now + wait : undefined;
 }
 
 /** Unix seconds or milliseconds; a smaller number names no moment. */

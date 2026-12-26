@@ -173,19 +173,19 @@ A push with a deployment secret value or one of these shapes in any text it carr
 
 | Class | Refused | Minimum |
 | --- | --- | --- |
-| `openai-key` | `sk-`, then any number of segments of letters and digits that each end in `-`, then a last segment of letters, digits and `_`. `sk-proj-` keys are in this class. | Last segment: 20 characters |
+| `openai-key` | `sk-`, then any number of segments of letters and digits that each end in `-`, then a last segment of letters, digits and `_`. `sk-proj-`, `sk-svcacct-`, `sk-admin-`, `sk-or-` and `sk-lf-` keys are in this class, also with a `-` near their end. | Last segment: 20 characters |
 | `anthropic-key` | The `openai-key` form that starts with `sk-ant-`. | Last segment: 20 characters |
-| `github-token` | `ghp_`, `gho_`, `ghu_`, `ghs_` or `ghr_` plus letters and digits; or `github_pat_` plus letters, digits and `_` | 30 and 40 characters |
+| `github-token` | `ghp_`, `gho_`, `ghu_`, `ghs_` or `ghr_` plus letters and digits; `github_pat_` plus letters, digits and `_`; or `ghs_` plus the number of an app, `_` and a JSON Web Token | 30 characters, 40 characters, the whole token |
 | `stripe-key` | `sk_live_` or `rk_live_` plus letters and digits; or `whsec_` plus letters and digits | 16 and 24 characters |
 | `aws-access-key-id` | `AKIA` or `ASIA` plus capital letters and digits | Exactly 16 characters |
 | `huggingface-token` | `hf_` plus letters and digits | 30 characters |
-| `slack-token` | `xoxa-`, `xoxb-`, `xoxp-`, `xoxo-`, `xoxs-` or `xoxr-` plus letters, digits and `-` | 10 characters |
-| `google-api-key` | `AIza` plus letters, digits, `_` and `-` | Exactly 35 characters |
+| `slack-token` | `xoxa-`, `xoxb-`, `xoxp-`, `xoxo-`, `xoxs-` or `xoxr-` plus letters, digits and `-`; or a whole `xapp-` or `xoxe-` token | 10 characters |
+| `google-api-key` | `AIza` plus letters, digits, `_` and `-`; or `AQ.` plus the same, with a digit among the first 41 | Exactly 35 characters; 40 characters |
 | `groq-key` | `gsk_` plus letters and digits | 40 characters |
 | `xai-key` | `xai-` plus letters and digits | 40 characters |
 | `fireworks-key` | `fw_` plus letters and digits, with at least one capital letter or digit | 20 characters |
 | `together-key` | `tgp_v1_` plus letters, digits, `_` and `-` | 20 characters |
-| `bedrock-key` | `ABSK` plus letters, digits, `+` and `/` | 40 characters |
+| `bedrock-key` | `ABSK` or `bedrock-api-key-` plus letters, digits, `+` and `/` | 40 and 100 characters |
 | `tavily-key` | `tvly-` plus letters, digits and `-` | 20 characters |
 | `pinecone-key` | `pcsk_` plus letters, digits and `_` | 20 characters |
 | `e2b-key` | `e2b_` plus lowercase hex digits | 20 characters |

@@ -22,6 +22,7 @@ import {
   isTrustedSinceEarlierVersion,
   resolveDirectoryKey,
   sealOfThisComputer,
+  yesCoversWhatCameLater,
 } from "./directory-trust.js";
 import { withFileLock } from "./directory-trust-lock.js";
 
@@ -62,6 +63,8 @@ export interface FolderReview {
   readonly asks: boolean;
   /** The yes is from an earlier version, and what was there at the first start of this one was taken as known. */
   readonly isTakenOver?: true;
+  /** Nobody can be asked in this run, so what would ask goes on: these run, and those are missed by no step. A line names them. */
+  readonly unasked?: Pick<FolderReview, "waiting" | "missing">;
 }
 
 /** So many forms of one thing stay known: going to another branch and back asks nothing. */
@@ -149,15 +152,33 @@ export function reviewFolderThings(input: {
       ? missingGuards(kept, inForce)
       : // The answers are gone, so nobody knows which of these the person counted on.
         waiting.filter(({ guards }) => guards === true).map(plainThing);
+  const isAnswered = kept.refusedGuards.includes(formsOf(inForce));
+  const takenOver = kept.isTakenOver ? { isTakenOver: true as const } : {};
+  if (yesCoversWhatCameLater()) {
+    // What the person left out in a chat stays out. For a missing check their answer was "ask me before every step": here the checks that are there run.
+    const asksInstead = isAnswered && missing.length > 0;
+    const isOut = ({ refused, guards }: WaitingFolderThing): boolean =>
+      refused === true && !(asksInstead && guards === true);
+    const run = waiting.filter((one) => !isOut(one));
+    const gone = missing.filter(({ id }) => !run.some((one) => one.id === id));
+    const unasked = { waiting: run, missing: gone };
+    return {
+      things,
+      waiting: waiting.filter(isOut),
+      missing: [],
+      asks: false,
+      ...(unasked.waiting.length + unasked.missing.length > 0 ? { unasked } : {}),
+      ...takenOver,
+    };
+  }
   const asks =
-    waiting.some(({ refused }) => refused !== true) ||
-    (missing.length > 0 && !kept.refusedGuards.includes(formsOf(inForce)));
+    waiting.some(({ refused }) => refused !== true) || (missing.length > 0 && !isAnswered);
   return {
     things,
     waiting,
     missing,
     asks,
-    ...(kept.isTakenOver ? { isTakenOver: true as const } : {}),
+    ...takenOver,
   };
 }
 

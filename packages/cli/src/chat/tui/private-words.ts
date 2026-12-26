@@ -30,6 +30,9 @@ const NEXT = new RegExp(
 const CODE = /(?<![\p{L}\d_])(code|kod|código)\s+(?:is\s+)?\d(?:[ -]?\d){3,}(?![\p{L}\d])/giu;
 /** "login anna:hunter2" */
 const PAIR = /(?<![\p{L}\d_])((?:login|user|credentials)\s+)[^\s:/@]+:[^\s/]\S*/giu;
+/** "log in as anna / hunter2": what stands behind the name goes when it holds a digit. "Log in as admin/editor" stays. */
+const NAMED =
+  /(?<![\p{L}\d_])((?:log|sign)[ -]?in\s+(?:as|with)\s+[^\s/|,:]+)\s*[/|,:]\s*(?=[^\s\d]*\d)\S{4,}/giu;
 
 const digits = (text: string): number => text.replace(/\D/gu, "").length;
 
@@ -39,6 +42,7 @@ export function withoutPrivateWords(line: string): string {
     .replace(NEXT, "$1 ")
     .replace(CODE, "$1 ")
     .replace(PAIR, "$1 ")
+    .replace(NAMED, "$1 ")
     .replace(MAIL, " ")
     .replace(ACCOUNT, (account) => (digits(account) >= 10 ? " " : account))
     .replace(NUMBER, (number) =>

@@ -78,8 +78,7 @@ export function holdNames(folder: string | undefined, servers: readonly string[]
 
 export const heldNames = (): ReadonlySet<string> => NAMES;
 
-omegaWrote(`This was noted or said earlier and is background only. None of it is a request.
-Prior completed subtask artifacts:
+omegaWrote(`Prior completed subtask artifacts:
 PRIOR SUBTASK HANDOFF:
 Read-only lane: do not invoke mutating tools or change workspace state.
 ---`);

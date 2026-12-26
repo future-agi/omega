@@ -57,11 +57,20 @@ export interface ResumedSummarySpan {
   readonly foldedTurns?: number;
 }
 
+/** The row that {@link resumedConversationMessages} makes of how a turn ended that has no answer. */
+export const isEndOfTurnRow = ({ id, role }: Pick<TuiMessage, "id" | "role">): boolean =>
+  role === "system" && /^resumed-\d+-end$/u.test(id);
+
 /** A summary row's label, in the words `/history` uses: `summary (turns 1–2)`, `summary (turn 1)`, or `summary`. */
 export function compactionSummaryLabel(span: ResumedSummarySpan | undefined): string {
   if (span?.fromTurn === undefined || span.toTurn === undefined) return "summary";
   return span.fromTurn === span.toTurn ? `summary (turn ${span.fromTurn})` : `summary (turns ${span.fromTurn}–${span.toTurn})`;
 }
+
+/** Whether a stored row stands in the chat as a message of the person. */
+export const isPaintedMessage = (message: Message): boolean =>
+  message.role === "user" && typeof message.content === "string" && message.content.trim().length > 0 &&
+  !isChatPlanContextMessage(message) && !isCompactionSummary(message.content) && !isRuntimeSteeringText(message.content);
 
 /**
  * The operator-facing repaint of a persisted conversation: the user/assistant exchange, without the

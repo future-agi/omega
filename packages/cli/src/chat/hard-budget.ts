@@ -2,7 +2,16 @@ import type { ModelProvider } from "@omega/core";
 import { andThen, goOnCommand } from "./go-on-command.js";
 import type { ModelCallRecord } from "./model-call-account.js";
 import { createModelCallMeter, type ModelCallContext, type ModelCallPricing } from "./model-call-meter.js";
-import { priceChatTurn, type TurnUsageTokens } from "./turn-cost.js";
+import { wordToCopy } from "../copy-line.js";
+import {
+  CHAT_GATEWAY_NO_COST_REASON,
+  CHAT_LOCAL_REASON,
+  CHAT_NO_LIST_PRICE_REASON,
+  CHAT_PLAN_BILLED_REASON,
+  CHAT_PRICE_OF_ZERO_REASON,
+  priceChatTurn,
+  type TurnUsageTokens,
+} from "./turn-cost.js";
 
 /** Dedicated non-zero exit code when `--max-budget-usd` stops a chat session (matches society run budget exit). */
 export const CHAT_HARD_BUDGET_EXIT_CODE = 3;
@@ -41,9 +50,14 @@ function limitReached(
 }
 
 /** How a saved chat goes on after its limit. A person's chat is the newest one; a script names its session and its next message. */
-export function goOnWithNewLimit(limitUsd: number, scriptSession?: string): string {
+export function goOnWithNewLimit(
+  limitUsd: number,
+  scriptSession?: string,
+  /** What the chat runs on, where it is not what its start had asked for. */
+  route?: { readonly backend: string; readonly model: string },
+): string {
   const script = scriptSession === undefined ? {} : { session: scriptSession, message: true };
-  const { command, note } = goOnCommand({ limitUsd, ...script });
+  const { command, note } = goOnCommand({ limitUsd, ...script, ...(route === undefined ? {} : { route }) });
   return `${SAVED}${andThen(note)} To go on with it, start again with a new limit, which counts from zero: ${command}`;
 }
 
@@ -130,6 +144,55 @@ export function parseMaxBudgetUsdFlag(args: readonly string[]): {
 
 const ONLY_WARNS = "--token-budget <n> warns at a number of tokens, but does not stop the chat.";
 
+/** Why a limit cannot hold for a model, and what a person can do about it. */
+export interface LimitWithoutPrice {
+  readonly sentence: string;
+  /** The command that gives the model a price, where one would count. */
+  readonly priceCommand?: string | undefined;
+}
+
+const WHY_NO_PRICE: ReadonlyMap<string, (model: string) => string> = new Map([
+  [
+    CHAT_PLAN_BILLED_REASON,
+    (model) => `${model} is paid by your plan and not by the token, so a cost limit cannot hold.`,
+  ],
+  [
+    CHAT_LOCAL_REASON,
+    (model) => `Nobody bills ${model} by the token here, so a cost limit has nothing to count.`,
+  ],
+  [
+    CHAT_GATEWAY_NO_COST_REASON,
+    () => "The gateway tells the price of a call only after it, so a cost limit cannot hold.",
+  ],
+  [
+    CHAT_PRICE_OF_ZERO_REASON,
+    (model) => `The price you gave for ${model} is 0, so a cost limit would never be reached.`,
+  ],
+]);
+
+function limitWithoutPrice(pricing: ModelCallPricing, reason: string): LimitWithoutPrice {
+  const { route } = pricing;
+  const model = route?.modelId ?? pricing.model; // without the provider that was typed before it
+  const sentence =
+    WHY_NO_PRICE.get(reason)?.(model) ?? `There is no price for ${model}, so a cost limit cannot hold.`;
+  const provider = route?.providerId;
+  if (reason !== CHAT_NO_LIST_PRICE_REASON && reason !== CHAT_PRICE_OF_ZERO_REASON) return { sentence };
+  // One at an address of the person's own does not say its name here.
+  return {
+    sentence,
+    priceCommand: `omega models edit ${wordToCopy(model, "MODEL")} --provider ${wordToCopy(provider ?? "PROVIDER", "PROVIDER")} --input-price <usd> --output-price <usd>`,
+  };
+}
+
+/** The ways on, for one line of text. `without` is how the limit is left out here. */
+const waysOn = ({ priceCommand }: LimitWithoutPrice, without: string): string =>
+  [
+    without,
+    ...(priceCommand === undefined
+      ? []
+      : [`Or give its price, in US dollars for 1 million tokens: ${priceCommand}`]),
+  ].join(" ");
+
 export function checkHardBudgetRoutePricing(input: {
   readonly budgetUsd: number;
   readonly providerId: string;
@@ -137,7 +200,12 @@ export function checkHardBudgetRoutePricing(input: {
   readonly route?: ModelProvider["route"];
 }):
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: string; readonly message: string } {
+  | {
+      readonly ok: false;
+      readonly reason: string;
+      readonly why: LimitWithoutPrice;
+      readonly message: string;
+    } {
   const probe = priceChatTurn({
     providerId: input.providerId,
     model: input.model,
@@ -147,13 +215,13 @@ export function checkHardBudgetRoutePricing(input: {
   if (probe !== undefined && probe.usd !== undefined && Number.isFinite(probe.usd)) {
     return { ok: true };
   }
-  const reason = probe?.unpricedReason ?? "price unknown for this model";
+  const reason = probe?.unpricedReason ?? CHAT_NO_LIST_PRICE_REASON;
+  const why = limitWithoutPrice(input, reason);
   return {
     ok: false,
     reason,
-    message:
-      `omega chat did not start: --max-budget-usd ${input.budgetUsd} cannot enforce a hard USD cap on ` +
-      `${input.model} (${reason}). Use a model with a known price, or start without --max-budget-usd: ${ONLY_WARNS}`,
+    why,
+    message: `omega chat did not start. ${why.sentence} ${waysOn(why, `Use another model, or start without --max-budget-usd: ${ONLY_WARNS}`)}`,
   };
 }
 
@@ -216,8 +284,7 @@ export function createChatHardBudgetController(input: {
       throw new ChatHardBudgetExceededError(
         input.budgetUsd,
         totalSpentUsd,
-        `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${check.reason}); ` +
-          `refused it without a billable model call. Use a model with a known price, or start without --max-budget-usd: ${ONLY_WARNS}`,
+        `${check.why.sentence} No call was sent. ${waysOn(check.why, `Use another model, or start again without --max-budget-usd: ${ONLY_WARNS}`)}`,
       );
     }
   };

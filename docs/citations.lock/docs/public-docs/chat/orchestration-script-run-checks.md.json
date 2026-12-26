@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/orchestration-script-run-checks.md": {
-      "packages/cli/src/chat/approval-gate.ts:317-323": [{ "text": "function orchestrationRunNotFound(runId: string, workspaceRoot: string | undefined, sessionId: string | undefined): string | undefined {", "sha": "14ec070b62a5" }],
+      "packages/cli/src/chat/approval-gate.ts:319-325": [{ "text": "function orchestrationRunNotFound(runId: string, workspaceRoot: string | undefined, sessionId: string | undefined): string | undefined {", "sha": "14ec070b62a5" }],
       "packages/cli/src/chat/background-runtime.ts:1240-1262": [{ "text": "// Both lane types label requests from shared tools; the worktree gate keeps its own grant policy.", "sha": "d9f3debee50e" }],
       "packages/cli/src/chat/background-runtime.ts:1253-1260": [{ "text": "if (requireReadOnly) {", "sha": "73a7bc2771cc" }],
       "packages/cli/src/chat/background-runtime.ts:1263-1269": [{ "text": "const admitLaneDispatch = (): void => { if (isScriptPermissionApprovalRequired?.()) throw new ScriptPermissionApprovalRequiredError(); dispatchAdmitted = true; askedTheModel.add(record.id); }; // charged once a model request is sent", "sha": "3a196a18acf9" }],
@@ -38,9 +38,9 @@
       "packages/cli/src/chat/orchestration-script-tool.ts:49": [{ "text": "export const ORCHESTRATION_SCRIPT_STATUS_HINT = \"call run_orchestration_script with runId to check or resume\";", "sha": "0825f2a0b75f" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:55-60": [{ "text": "/** True when orchestration scripts were turned on (flag or env) and not turned off. */", "sha": "3d0e922997c7" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:62-73": [{ "text": "export interface CreateOrchestrationScriptToolOptions {", "sha": "20e4a51a81ec" }],
-      "packages/core/src/runtime.ts:13652-13667": [{ "text": "function firstModelDispatchAdmission(options: object): (() => void) | undefined {", "sha": "26331fbac19b" }],
-      "packages/core/src/runtime.ts:9746": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"context.reviewed\", {", "sha": "f41ef2531b9b" }],
-      "packages/core/src/runtime.ts:9814-9823": [{ "text": "// let a permanently-firing Rule-2 mask the stuck/stall ladder (same masking class the", "sha": "925cd4b87b07" }],
+      "packages/core/src/runtime.ts:13653-13668": [{ "text": "function firstModelDispatchAdmission(options: object): (() => void) | undefined {", "sha": "26331fbac19b" }],
+      "packages/core/src/runtime.ts:9747": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"context.reviewed\", {", "sha": "f41ef2531b9b" }],
+      "packages/core/src/runtime.ts:9815-9824": [{ "text": "// let a permanently-firing Rule-2 mask the stuck/stall ladder (same masking class the", "sha": "925cd4b87b07" }],
       "packages/core/src/streaming.ts:60-69": [{ "text": "request = maskModelRequestForProvider(request); yield {", "sha": "828f40223131" }]
     }
   }

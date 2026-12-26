@@ -196,7 +196,7 @@ function withoutMiddle(text: string, most: number, share = 0.75): string {
   return `${start} … ${end}`;
 }
 
-/** What memory gives of earlier messages, best first: marked as said earlier, and bounded. `entries` in any other form stay. */
+/** What memory gives of earlier messages, best first: marked as said earlier, and bounded. Every other entry stays as it is ({@link RECALLED_KINDS}). */
 export function boundedEarlierMessages<
   Entry extends { readonly record: { readonly content: string; readonly tags: readonly string[] } },
 >(entries: readonly Entry[]): Entry[] {
@@ -204,7 +204,7 @@ export function boundedEarlierMessages<
   let hasLongOne = false;
   return entries.flatMap((entry) => {
     const { record } = entry;
-    if (!record.tags.includes("conversation")) return [entry];
+    if (recalledKind(record.tags).is === "whole") return [entry];
     const isBestLongOne = !hasLongOne && record.content.length > OF_ONE_MESSAGE;
     if (isBestLongOne) hasLongOne = true;
     else if (room < LEAST_OF_A_MESSAGE) return [];
@@ -212,4 +212,56 @@ export function boundedEarlierMessages<
     if (!isBestLongOne) room -= text.length;
     return [{ ...entry, record: { ...record, content: `Said earlier, not a request now: ${text}` } }];
   });
+}
+
+/**
+ * What a record is that a chat gets back out of memory: a message of an earlier chat, or something else. A message is marked as said earlier
+ * and bounded ({@link boundedEarlierMessages}); everything else goes along whole and as it stands, as it always did. The tag "conversation"
+ * alone does not tell: the chat gives it to what the person had saved as well.
+ */
+export interface RecalledKind {
+  /** The tags that a record of this kind has, all of them. A record can have more. */
+  readonly tags: readonly string[];
+  readonly is: "earlier message" | "whole";
+  /** Who writes it. */
+  readonly from: string;
+}
+
+/**
+ * Every kind of record that a chat's memory can hold. The first row whose tags a record has all of says what it is. A new kind needs
+ * a row: recalled-records.test.ts looks for writers that this table does not know.
+ */
+export const RECALLED_KINDS: readonly RecalledKind[] = [
+  // Dreaming joins records word for word, with the tags of all or of the first one, and leaves them where they are. So a saved fact in
+  // such a record still stands beside it in memory.
+  {
+    tags: ["dream-consolidated", "conversation"],
+    is: "earlier message",
+    from: "/dream, out of messages",
+  },
+  { tags: ["dream-lesson", "conversation"], is: "earlier message", from: "/dream, out of messages" },
+  // What the person had saved, and a fact that a model drew out of messages. Both have the tag of messages as well.
+  { tags: ["user-fact"], is: "whole", from: "the remember tool and /remember" },
+  { tags: ["conversation-fact"], is: "whole", from: "facts drawn out of messages" },
+  { tags: ["conversation"], is: "earlier message", from: "a question or an answer of a chat" },
+  { tags: ["dream-consolidated"], is: "whole", from: "/dream, out of the notes below" },
+  { tags: ["dream-lesson"], is: "whole", from: "/dream, out of the notes below" },
+  { tags: ["episode", "task-outcome"], is: "whole", from: "how a task of a chat ended" },
+  { tags: ["omega:action-episode"], is: "whole", from: "what was done for a task" },
+  { tags: ["omega:procedural-playbook"], is: "whole", from: "a way that worked" },
+  { tags: ["operational-lesson"], is: "whole", from: "a tool call that failed" },
+  { tags: ["omega-chat", "lesson"], is: "whole", from: "a lesson out of earlier runs" },
+  { tags: ["learned"], is: "whole", from: "a convention or a rule that was learned" },
+  { tags: ["standing-rule"], is: "whole", from: "a rule that always holds" },
+  { tags: ["import", "convention"], is: "whole", from: "conventions of another program" },
+  { tags: ["project", "init", "structure"], is: "whole", from: "/init" },
+  { tags: [], is: "whole", from: "`omega memory put` and imported memories, with tags of their own" },
+];
+
+/** The row of a record with `tags`. The last row takes every record that no other one takes. */
+export function recalledKind(tags: readonly string[]): RecalledKind {
+  return (
+    RECALLED_KINDS.find((kind) => kind.tags.every((tag) => tags.includes(tag))) ??
+    RECALLED_KINDS.at(-1)!
+  );
 }

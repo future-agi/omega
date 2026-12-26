@@ -314,7 +314,12 @@ describe.each([{ where: "in SQLite", postgres: false }, { where: "in Postgres (O
     await f.json("POST", "/studio/v1/runs/run-0/feedback", 201, { key: "k", value: 1 });
     const records = runFeedbackStore(f.store);
     const filler = (n: number): StudioRunFeedback => ({ protocol: "studio-run-feedback/1", id: `filler-${n}`, runId: "run-0", key: "k", score: null, value: 1, comment: null, correction: null, source: "api", actor: "local", createdAt: at });
-    expect(new Set(await Promise.all(Array.from({ length: 998 }, (_, n) => records.save(filler(n), 1_000))))).toEqual(new Set(["saved"]));
+    // This process is the server too: between the writes it gets its turn, or it closes the idle connection just as the next request is sent.
+    for (let from = 0; from < 998; from += 50) {
+      const saved = await Promise.all(Array.from({ length: Math.min(50, 998 - from) }, (_, at) => from + at).map((n) => records.save(filler(n), 1_000)));
+      expect(new Set(saved)).toEqual(new Set(["saved"]));
+      await new Promise((resolve) => setImmediate(resolve));
+    }
     await refusal(await f.call("POST", `${ROOT}/${queue.id}/items/${item!.id}/review`, { feedback: [{ key: "a", value: 1 }, { key: "b", value: 2 }] }), 409, "feedback_limit");
     expect((await f.items(queue.id, "?status=pending"))).toHaveLength(1);
     expect((await f.json("GET", "/studio/v1/runs/run-0/feedback?key=a", 200)).feedback).toEqual([]);

@@ -27,7 +27,7 @@ import {
   type WrittenCall,
 } from "./run-state.js";
 import { freeSearchWaitsSince, WHY_SEARCH_WAITS } from "../free-search-notice.js";
-import { withoutMark } from "./page.js";
+import { withoutMark } from "./page.js"; import { quoted } from "../plain-tool-card.js"; import { commandAtStart, whyFailed } from "./run-tested.js";
 import { stepName, stepPhrase } from "./step-names.js";
 import {
   cells,
@@ -109,6 +109,7 @@ export function createRunBlock(
 
   const width = (): number => Math.min(rowWidth(s.window), MOST_CELLS + 2) - 2;
   const isSmall = (): boolean => s.window.columns < 60 || s.window.rows < 16;
+  const stops = (): string => (s.window.escIsTaken === true ? "" : STOPS);
   const time = (ms: number): string =>
     !s.window.calm ? longTime(ms) : ms < 60_000 ? "less than a minute" : wholeMinutes(ms);
   /** ` · 12s`; nothing when the rows change only every ten seconds. */
@@ -133,7 +134,7 @@ export function createRunBlock(
     if (s.approvals.size > 0) return waitingRows();
     if (run === undefined || (s.side !== undefined && s.busy)) {
       if (!s.busy || (s.answered && s.side === undefined)) return [];
-      return [row("●", sideWords(), since(s.side?.since ?? s.quietSince) + STOPS)];
+      return [row("●", sideWords(), since(s.side?.since ?? s.quietSince) + stops())];
     }
     const spent = ` · ${time(elapsed(run, now()))}`;
     if (run.phase === "paused") return restRows(run, pausedWords(run), spent, PAUSED_NEXT);
@@ -152,8 +153,8 @@ export function createRunBlock(
       const words =
         call === undefined || silentFor() !== undefined
           ? (modelWords(run) ?? "Thinking")
-          : callWords(call, spent + STOPS).slice(0, -(spent + STOPS).length);
-      return [row("●", words, spent + STOPS)];
+          : callWords(call, spent + stops()).slice(0, -(spent + stops()).length);
+      return [row("●", words, spent + stops())];
     }
     const { asksFirst, asked } = s.facts.team ?? {};
     const below = workRow(run);
@@ -162,7 +163,7 @@ export function createRunBlock(
     const printed = printedRow();
     const need = needWords(run);
     const words = need ?? headWords(run);
-    const stop = asksFirst === true ? " · Esc asks, then stops" : STOPS;
+    const stop = asksFirst === true && stops() !== "" ? " · Esc asks, then stops" : stops();
     if (width() - cells(spent + stop) >= LEAST_WORDS)
       return [
         row("●", words, spent + stop, need !== undefined),
@@ -222,7 +223,11 @@ export function createRunBlock(
           ? `${s.facts.team?.asker ?? "1 helper"} waits for your answer`
           : `${plural(agents, "helper")} wait for your answer`;
     const others = agents > 0 && s.facts.team?.othersWork !== false ? ", the others go on" : "";
-    return [row("●", who + others, since(Math.min(...all.map((question) => question.at))), true)];
+    const failed = agents === 0 && !isSmall() ? failedJustNow(s.run, width() - 2) : undefined;
+    return [
+      row("●", who + others, since(Math.min(...all.map((question) => question.at))), true),
+      ...(failed === undefined ? [] : [row("✗", failed)]),
+    ];
   };
   /** At rest: what it said last when the chat does not show it, what was cut off, and how it goes on. */
   const restRows = (
@@ -443,6 +448,25 @@ export function createRunBlock(
       if (headline?.live === true) headline = undefined;
     },
   };
+}
+
+/** What Omega says itself of a command that did not end by itself (step-words.ts). */
+const OWN_REASON = /^it (?:took too long and was ended|was ended from outside|crashed)$/u;
+
+/**
+ * `npm test failed: “Cannot find package 'left-pad'”`, when that was the last step: often it is why Omega asks again, with almost
+ * the same command. The reason stands there only when it is known and there is room for all of it. It stands in marks, because the
+ * command has written it: beside a question nothing may look like advice of Omega. A search that found nothing is no failure.
+ */
+function failedJustNow(run: Run | undefined, room: number): string | undefined {
+  const last = run?.lastStep;
+  if (last?.kind !== "run" || last.end.state !== "failed" || last.command?.effect === "looks")
+    return undefined;
+  const why = whyFailed(last);
+  const failed = `${commandAtStart(nameOf(last))} failed`;
+  if (why === undefined) return failed;
+  const whole = `${failed}: ${OWN_REASON.test(why) ? why : quoted(why)}`;
+  return cells(whole) <= room ? whole : failed;
 }
 
 /** How often this command failed without a success in between. */

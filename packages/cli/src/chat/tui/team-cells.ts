@@ -1,5 +1,6 @@
 /** Rows of the team board as pieces of text, measured in terminal cells (pure). No row that leaves here is wider than asked. */
 import { cellsAtMost } from "ink";
+import { asCounted, followWideSigns } from "../cell-width.js";
 
 /** What a piece says; the board turns it into a colour of the theme. The words say the same without it. */
 export type Tone = "title" | "text" | "soft" | "need" | "held" | "bad" | "good" | "busy" | "line";
@@ -15,18 +16,20 @@ const NARROW = /^[\x20-\x7e…“”·│├└─┬┴┯━▌›•●○✓
 const letters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 export function cells(text: string): number {
-  return NARROW.test(text) ? text.length : cellsAtMost(text);
+  return NARROW.test(text) && asCounted(text) === text ? text.length : cellsAtMost(text);
 }
 
 /** `text` in at most `width` cells; what does not fit is `…` at the end. */
 export function fit(text: string, width: number): string {
   if (width <= 0) return "";
   if (cells(text) <= width) return text;
+  const room = width - cells("…");
+  if (room < 0) return ".".repeat(width);
   let used = 0;
   let shown = "";
   for (const { segment } of letters.segment(text)) {
     const wide = cells(segment);
-    if (used + wide > width - 1) break;
+    if (used + wide > room) break;
     used += wide;
     shown += segment;
   }
@@ -37,7 +40,7 @@ export function fit(text: string, width: number): string {
 export function fitPath(path: string, width: number): string {
   if (cells(path) <= width) return path;
   const letters = Array.from(path);
-  while (letters.length > 1 && cells(letters.join("")) > width - 1) letters.shift();
+  while (letters.length > 1 && cells(letters.join("")) > width - cells("…")) letters.shift();
   return `…${letters.join("")}`;
 }
 
@@ -97,6 +100,10 @@ const drawn = new Map<string, { readonly width: number; readonly lines: readonly
 const LONG_TEXT = 200;
 const DRAWN_CHARS = 2_000_000;
 let drawnChars = 0;
+followWideSigns(() => {
+  drawn.clear();
+  drawnChars = 0;
+});
 
 function wrappedOnce(text: string, width: number): readonly string[] {
   if (text.length < LONG_TEXT) return wrapped(text, width, Number.POSITIVE_INFINITY);

@@ -33,19 +33,28 @@ export function noteTurnsFromAnotherWindow(
 }
 
 /**
- * Another window deleted the session (`/delete confirm`), so its messages left this one too. Said each time. `isForgotten`:
+ * Another window deleted the session (`/delete confirm`), or it was erased, so its messages left this one too. Said each time. `isForgotten`:
  * whether what memory had kept of it is gone as well.
  */
+/** What went with the chat besides its messages, for the notice that comes next. */
+const wentToo = new WeakMap<object, string>();
+export function noteWentToo(store: object, line: string | undefined): void {
+  if (line !== undefined) wentToo.set(store, line);
+}
+
 export function noteDeletedElsewhere(
   store: object,
   recordId: string,
   isForgotten: boolean | undefined,
+  isErased = false,
 ): void {
   const notices = noticesByStore.get(store) ?? new Map<string, string | undefined>();
   noticesByStore.set(store, notices);
+  const more = wentToo.get(store);
+  wentToo.delete(store);
   notices.set(
     `deleted:${recordId}`,
-    `This chat was deleted in another window (/delete confirm). Its messages are gone from this window too${isForgotten === true ? ", and memory gives nothing of them any more" : ""}.${isForgotten === false ? " What memory had kept of them could not be taken out, so Omega can still know parts of them; it tries again before your next message." : ""} An answer that was under way is not kept. What you write from now on is saved.`,
+    `This chat was ${isErased ? "erased (omega memory erase)" : "deleted in another window (/delete confirm)"}. Its messages are gone from this window too${isForgotten === true ? ", and memory gives nothing of them any more" : ""}.${more === undefined ? "" : ` ${more}`}${isForgotten === false ? " What memory had kept of them could not be taken out, so Omega can still know parts of them; it tries again before your next message." : ""} An answer that was under way is not kept. What you write from now on is saved.`,
   );
 }
 

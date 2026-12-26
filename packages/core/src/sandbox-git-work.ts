@@ -1156,6 +1156,8 @@ const NOTHING = {
 const findsNothing = ({ says }: GitWork): boolean =>
   says.length === 1 && Object.values(NOTHING).includes(says[0]!);
 type Goes = (act: GitAct, secret: Protected, root: string) => string | GitStop | undefined;
+/** What no build makes again. The chat has the same line (looking-commands.ts). */
+const DATABASE = /\.(?:sqlite3?|db3?)$/i;
 /** The files that `git clean` deletes, as it says itself. */
 const goesUnknown: Goes = (act, secret, root) => {
   const own = withWords(act, secret, root);
@@ -1179,7 +1181,10 @@ const goesUnknown: Goes = (act, secret, root) => {
       ? []
       : namesOf(askWithin(LOOK_MS, root, "ls-files", "-z", "-o", "--", ...folders));
   const keys = (listed ?? []).filter(
-    (file) => secret.holds(file) || isSecret(path.join(root, file), secret, root),
+    (file) =>
+      secret.holds(file) ||
+      regExpTest(DATABASE, file) ||
+      isSecret(path.join(root, file), secret, root),
   );
   const shown = files.map((file) => {
     const own = file.endsWith("/") ? keys.filter((one) => one.startsWith(file)) : [];

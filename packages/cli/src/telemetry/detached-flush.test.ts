@@ -26,6 +26,7 @@ import {
   type SpawnDetachedFlushOptions,
 } from "./index.js";
 import { removeFromTelemetryQueue } from "./queue.js";
+import { toldHome } from "./told-home.test-helper.js";
 
 const cleanupDirs: string[] = [];
 
@@ -37,13 +38,13 @@ afterEach(async () => {
 async function home(extra: Record<string, string> = {}): Promise<NodeJS.ProcessEnv> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "omega-tel-detached-"));
   cleanupDirs.push(dir);
-  return {
+  return toldHome({
     PATH: process.env["PATH"],
     HOME: dir,
     OMEGA_HOME: path.join(dir, ".omega"),
     OMEGA_POSTHOG_KEY: "test-fixture-public-project-key",
     ...extra,
-  };
+  });
 }
 
 function event(name: string, ageMs = 1_000): QueuedTelemetryEvent {

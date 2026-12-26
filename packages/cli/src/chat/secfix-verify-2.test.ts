@@ -225,6 +225,11 @@ it("keeps the foreground browser card and answer independent of a pending lane b
     command: "browser_click on https://fixture.invalid: submit fixture form",
     risk: "high",
     factor: "browser_consequential",
+    yes: {
+      title: "go on with this click on fixture.invalid",
+      isSaid: true,
+      because: "submit fixture form",
+    },
     grants: [],
   };
   const pending = askingAsLane(laneScope({ confirm }), () => confirmAction(action));

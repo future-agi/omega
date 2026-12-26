@@ -132,10 +132,27 @@ describe("context ledger — snapshot", () => {
       estimated: true,
       // "echo" is of no family, so nothing says how large its window is.
       windowKnown: false,
+      request: { tokens: 700, isCounted: false },
     });
     expect(ledger.snapshot().used).toBe(700);
     ledger.setModel("claude-opus-4-8");
     expect(ledger.snapshot().composition.windowKnown).toBeUndefined();
+  });
+
+  it("for a window of unknown size says what a request really takes along: only the tools that are sent, then the provider's count", () => {
+    const ledger = createContextLedger();
+    ledger.setModel("echo");
+    const counts = { system: 4_000, pins: 0, history: 16, toolSchemas: 40_000 };
+    ledger.setCharCounts({ ...counts, sentToolSchemas: 8_000 });
+    expect(ledger.snapshot().composition.request).toEqual({ tokens: 3_004, isCounted: false });
+    ledger.setCharCounts(counts);
+    expect(ledger.snapshot().composition.request).toEqual({ tokens: 11_004, isCounted: false });
+    ledger.reportTurnPromptTokens(3_100);
+    expect(ledger.snapshot().composition.request).toEqual({ tokens: 3_100, isCounted: true });
+    ledger.reconcile(3_200, 1);
+    expect(ledger.snapshot().composition.request).toBeUndefined();
+    ledger.setModel("claude-opus-4-8");
+    expect(ledger.snapshot().composition.request).toBeUndefined();
   });
 });
 

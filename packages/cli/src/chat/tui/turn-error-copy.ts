@@ -443,6 +443,7 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
       `Next: ${notInSession.next}`
     ].join("\n");
   }
+  if (error === ALREADY_UNDONE) return "Not run: already undone\nOmega had taken this change back in the same message. To have it again, say so.";
   // The person said no to this before, so nobody was asked: the rest of the reason is for the model.
   const saidNoTo = /^Declined: the person said no to (.+?) before, so it was not asked again and did not run\./su.exec(error)?.[1];
   if (saidNoTo !== undefined) {
@@ -578,6 +579,7 @@ function spendLimitCopy(error: unknown): string | undefined {
 }
 
 import { LIMIT_NOT_HELD, limitNotHeld, wayOutOfLimit } from "../sandbox-policy.js";
+import { ALREADY_UNDONE } from "../undo-once.js";
 
 /** What to do about a command that this computer refuses, as its card says it; empty for any other card. */
 export function wayOutOnCard(card: string): readonly string[] {

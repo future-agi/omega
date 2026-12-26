@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/deploy/deploy-from-python.md": {
-      "sdks/python/omega_client/src/omega_client/bundle.py:100-125": [{ "text": "def _langgraph_env_file(root):", "sha": "c1fa0e9e977c" }],
-      "sdks/python/omega_client/src/omega_client/bundle.py:149-205": [{ "text": "# The literal secret shapes a bundle refuses in a file's text, and the words the refusal names each by. The patterns and", "sha": "0af0fb77c3a0" }],
-      "sdks/python/omega_client/src/omega_client/bundle.py:276-317": [{ "text": "def _ignore_rules(root):", "sha": "047639f5042c" }],
-      "sdks/python/omega_client/src/omega_client/bundle.py:32-81": [{ "text": "_DIRECTORIES = {", "sha": "1f65ecb772ba" }],
-      "sdks/python/omega_client/src/omega_client/bundle.py:367-437": [{ "text": "def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_secret_files=()) -> ProjectBundle:", "sha": "9260a5de8b0a" }],
+      "sdks/python/omega_client/src/omega_client/bundle.py:102-127": [{ "text": "def _langgraph_env_file(root):", "sha": "c1fa0e9e977c" }],
+      "sdks/python/omega_client/src/omega_client/bundle.py:151-212": [{ "text": "# The literal secret shapes a bundle refuses in a file's text, and the words the refusal names each by. The patterns and", "sha": "6b3e34479f96" }],
+      "sdks/python/omega_client/src/omega_client/bundle.py:283-324": [{ "text": "def _ignore_rules(root):", "sha": "047639f5042c" }],
+      "sdks/python/omega_client/src/omega_client/bundle.py:34-83": [{ "text": "_DIRECTORIES = {", "sha": "1f65ecb772ba" }],
+      "sdks/python/omega_client/src/omega_client/bundle.py:374-444": [{ "text": "def bundle_project(root, *, max_bytes=100 * 1024 * 1024, max_files=20000, allow_secret_files=()) -> ProjectBundle:", "sha": "9260a5de8b0a" }],
       "sdks/python/omega_client/src/omega_client/deployments.py:235-261": [{ "text": "def __init__(self, base_url, token, *, timeout=30.0, region=None):", "sha": "b315a72e6c57" }],
       "sdks/python/omega_client/src/omega_client/deployments.py:263-276": [{ "text": "def list(self):", "sha": "44083209a400" }],
       "sdks/python/omega_client/src/omega_client/deployments.py:278-305": [{ "text": "def create(self, name, archive, *, content_sha256, env=None, secret_refs=(), studio=False, image=None, on_access_token=None):", "sha": "e0b9cbd8dfc9" }],

@@ -18,10 +18,12 @@ import {
 import { changedFiles } from "./diff-rows.js";
 import { partsOfDiff } from "../diff-lines.js";
 import { safeTuiText } from "./error-safety.js";
+import type { LastWork } from "./made-to-open.js";
 import { summarizeDiff } from "./markdown-format.js";
 import { type FileWork, NAMES_KEPT, plainPath } from "./run-state.js";
+import type { KeptRows, StepWork } from "./kept-steps.js";
 import type { StepRow } from "./step-source.js";
-import { count, type StepEnd, type StepKind } from "./step-words.js";
+import { count, type StepKind } from "./step-words.js";
 import type { TuiMessage } from "./types.js";
 
 /** One step that wrote to a file. */
@@ -53,11 +55,15 @@ export class ChatFiles {
   private readonly files = new Map<string, Omit<WorkedFile, "name">>();
   /** They were there before the chat, and a step deleted them. */
   private readonly deleted = new Set<string>();
+  /** False when the chat had steps that nobody knows here. */
+  isWhole = true;
   private readonly read = new Set<string>();
   private begun: number | undefined;
+  /** Of the last message, when it ended by itself and did something. */
+  last: LastWork | undefined;
 
   /** A step that has ended well. */
-  note(kind: StepKind, row: StepRow, end: StepEnd): void {
+  note(kind: StepKind, row: StepRow, end: StepWork["end"]): void {
     this.begun ??= row.at;
     const files = (end.files.length > 0 ? end.files : [row.what]).map(plainPath);
     if (kind === "read") {
@@ -78,10 +84,17 @@ export class ChatFiles {
     else if (kind === "copy" && end.moved !== undefined) this.change(plainPath(end.moved[1]), true);
   }
 
-  /** Files that others changed for the message: they are known by name only. */
-  take(work: FileWork): void {
-    for (const name of work.changed.all)
-      if (!this.files.has(name)) this.change(name, work.isNew(name));
+  /** Files that others changed for the message: they are known by name only. Gives those that no step had named. */
+  take(work: FileWork): NonNullable<KeptRows["made"]> {
+    const made = [...work.changed.all]
+      .filter((name) => !this.files.has(name))
+      .map((name) => ({ name, isNew: work.isNew(name) }));
+    this.takeAgain(made);
+    return made;
+  }
+  /** The same out of the disk. */
+  takeAgain(made: NonNullable<KeptRows["made"]>): void {
+    for (const { name, isNew } of made) if (!this.files.has(name)) this.change(name, isNew);
   }
 
   private change(name: string, isNew: boolean, step?: FileStep): void {
@@ -140,7 +153,9 @@ export class ChatFiles {
     this.files.clear();
     this.deleted.clear();
     this.read.clear();
+    this.isWhole = true;
     this.begun = undefined;
+    this.last = undefined;
   }
 }
 
@@ -155,7 +170,7 @@ const LONG_FILE_BYTES = 2 * 1024 * 1024;
  * names. `output` gives what a step printed.
  */
 export function chatFiles(
-  messages: readonly Pick<TuiMessage, "id" | "role" | "text" | "files">[],
+  messages: readonly Pick<TuiMessage, "role" | "text" | "files">[],
   work: ChatFiles,
   output: (row: StepRow) => string | undefined,
   places?: FilePlaces,
@@ -196,12 +211,11 @@ export function chatFiles(
     ];
   });
   const named = filesOfChat(messages, places);
-  // Of a chat that was opened again nobody knows here what its older steps did.
-  const isWhole = !messages.some(({ id }) => id.startsWith("resumed-"));
   const others = named.files
     .filter(({ path }) => !found.has(path))
     .map((file) => {
-      const word = isWhole && isOnlyRead(file, work, places) ? "only read" : "named in an answer";
+      const word =
+        work.isWhole && isOnlyRead(file, work, places) ? "only read" : "named in an answer";
       return { ...file, word };
     });
   return { files: [...own, ...others], isCut: isCut || named.isCut };

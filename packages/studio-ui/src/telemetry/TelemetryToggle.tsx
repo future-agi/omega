@@ -70,7 +70,7 @@ export function TelemetryToggle({ client = studioTelemetry }: TelemetryTogglePro
           onChange={() => { void onToggle(); }}
           data-testid="telemetry-toggle"
         />
-        <span>Share anonymous usage &amp; scrubbed crash reports</span>
+        <span>Share usage &amp; scrubbed crash reports</span>
       </label>
       <p className="muted" data-testid="telemetry-privacy-note">
         Saved to <code>~/.omega/telemetry.json</code>. Never sends prompts, traces, file contents, paths, secrets, or personal data.

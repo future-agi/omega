@@ -605,6 +605,13 @@ function withoutKeyPieces(text: string, keys: readonly string[]): string {
   return shown === before ? text : `${shown}${cut}`;
 }
 
+/** `text` without the pieces of keys beside each `…` in it: there a longer text was cut before anybody masked it. */
+export function withoutPiecesAtCuts(text: string): string {
+  if (!text.includes("…")) return text;
+  const keys = liveMaskedSecretValues();
+  return text.split("…").map((part) => withoutBareKeyPieces(part, keys)).join("…");
+}
+
 function withoutBareKeyPieces(text: string, keys: readonly string[]): string {
   let shown = text;
   for (const key of keys) {

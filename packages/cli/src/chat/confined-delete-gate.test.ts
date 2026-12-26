@@ -1,8 +1,8 @@
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalSandbox, MACOS_SEATBELT_EXECUTABLE, type ToolApprovalRequest } from "@omega/core";
 import { makeChatApproveTool, quickShellEscalation } from "./approval-gate.js";
 import { handleQuickShell } from "./input-workflow.js";
@@ -11,6 +11,8 @@ import { CHAT_CONFINED_DELETE_PROGRAMS, chatConfinedDeletePosture, chatSandboxPo
 import { describeApprovalFactor } from "./approval-risk-gloss.js";
 import type { ChatConfirmRequest } from "./types.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
+import { ReadRootSandbox } from "./read-root-sandbox.js";
+import { SessionToolApprovals } from "./session-tool-approvals.js";
 
 /**
  * `rm` under kernel shell confinement moves from REFUSED to ASKED EVERY TIME — on the model's tools and
@@ -195,4 +197,55 @@ describe("full access with nobody to ask (a headless run) — rm runs, as the fl
     const borrowed = { ...call("shell", { command: chain }), annotations: { destructive: true, risk: "high" as const, provenance: { kind: "mcp" as const, source: "srv" } } };
     expect((await approve(borrowed)).approved).toBe(false);
   });
+});
+
+describe.skipIf(!confinable)("a yes to a command that writes a file outside the open folder", () => {
+  it("opens exactly the file on the card, for one run", async () => {
+    // Not in a folder for temporary files, and in this person's home: other homes are closed.
+    const base = realpathSync(mkdtempSync(path.join(import.meta.dirname, "..", "..", "node_modules", "omega-opened-")));
+    const root = path.join(base, "shop");
+    mkdirSync(root);
+    vi.stubEnv("HOME", base);
+    vi.stubEnv("OMEGA_SHELL", "bash");
+    const sandbox = new ReadRootSandbox({ primaryRoot: root });
+    const run = (line: string) => sandbox.run({ command: "bash", args: ["-lc", line], timeoutMs: 60_000 });
+    const cards: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool({
+      stdout: { write: () => true },
+      sessionToolApprovals: new SessionToolApprovals(),
+      confirm: async (request) => { cards.push(request); return true; }
+    }, true, sandbox, false, () => [], undefined, true, () => "default", () => [], () => true);
+    const besides = path.join(base, "omega-opened"), temporary = `/tmp/omega-opened-${process.pid}`;
+    const files = (place: string): readonly [string, string] => [`${place}-one.txt`, `${place}-two.txt`];
+    try {
+      expect(sandbox.describeConfinement().shell.writeConfinement).toBe("enforced"); // otherwise nothing below would say anything
+      for (const place of [besides, temporary]) {
+        const [one, two] = files(place);
+        // The shell puts the second name together, so the card cannot name it.
+        const line = `echo 1 > ${one}; name=two; echo 2 > ${place}-$name.txt`;
+        const written = (): readonly boolean[] => [one, two].map((file) => existsSync(file));
+        await run(line);
+        expect(written(), "without a yes").toEqual([false, false]);
+        if (place === temporary) {
+          const first = await approve(call("shell", { command: line }));
+          expect([first.approved, cards.length]).toEqual([false, 0]);
+          expect(first.metadata?.["reasonForModel"]).toMatch(/^Not run: write to "\$TMPDIR" .+ send the same line again/u);
+        }
+        expect((await approve(call("shell", { command: line }))).approved).toBe(true);
+        const named = cards.splice(0).map(({ detail }) => (detail ?? "").split("\n").filter((row) => row.startsWith("writes outside workspace: ")));
+        expect(named).toEqual([[`writes outside workspace: ${path.join(realpathSync(path.dirname(one)), path.basename(one))}`]]);
+        const { stderr } = await run(line);
+        expect(written(), `after the yes: ${stderr}`).toEqual([true, false]);
+        expect(readFileSync(one, "utf8")).toBe("1\n");
+        rmSync(one);
+        await run(line);
+        expect(written(), "the same line once more, without a yes").toEqual([false, false]);
+      }
+    } finally {
+      await sandbox.dispose();
+      vi.unstubAllEnvs();
+      for (const file of [besides, temporary].flatMap(files)) rmSync(file, { force: true });
+      rmSync(base, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

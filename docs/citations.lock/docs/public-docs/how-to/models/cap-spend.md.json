@@ -14,7 +14,7 @@
       "packages/core/src/runtime.ts:3945-3959": [{ "text": "// Tool stages (`tool_call`, `tool_result`): a run-scoped check over one value; `denied` is set on a block-severity block.", "sha": "770f61fe7005" }],
       "packages/core/src/runtime.ts:3946-3960": [{ "text": "const guardTool = async (stage: \"tool_call\" | \"tool_result\", value: JsonValue, call: ToolCall): Promise<{ value: JsonValue; denied?: { guardrailId: string; reason: string } }> => {", "sha": "b0c990777931" }],
       "packages/core/src/runtime.ts:4053-4064": [{ "text": "}", "sha": "9ea4cb34016c" }],
-      "packages/core/src/runtime.ts:5523-5540": [{ "text": "}", "sha": "149a7109c91e" }],
+      "packages/core/src/runtime.ts:5524-5541": [{ "text": "}", "sha": "149a7109c91e" }],
       "packages/core/src/spend-budget.ts:1056-1058": [{ "text": "/** The route's effective price, or undefined when a paid (or undeclared) provider has no valid entry. */", "sha": "cc2042f757e6" }],
       "packages/core/src/spend-budget.ts:1068-1076": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:109-141": [{ "text": "const BUILT_IN_PRICES: ReadonlySet<OmegaModelPrice> = new Set(BUILT_IN_LIST_PRICES.map((listed) => listed.price));", "sha": "b57444312749" }],

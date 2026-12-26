@@ -35,6 +35,8 @@ export const STAR_CELLS: Readonly<
 
 /** The dust has become the star; from here on only the spark moves. */
 const ARRIVED_AT = 1.6;
+/** A quiet sky, before the light is born: what stands there while the chat loads. */
+export const STAR_WAITS_AT = -0.3;
 export const STAR_RESTS_AT = 6.6;
 
 /** Half the height of the star, in half rows. */
@@ -226,7 +228,7 @@ export function createStar(look: StarLook): Star {
     while (pathOf[at] === 0) at = (at + 1) % TURN;
     return {
       seen: smooth((t - 0.63) / 0.82),
-      air: smooth(t / 0.9),
+      air: 1,
       spark: spark % 1,
       power,
       core: t > ARRIVED_AT ? 0 : 1.6 * bell(t - 0.82, 0.24) + 0.9 * bell(t - 0.12, 0.16),
@@ -477,7 +479,7 @@ export function createStar(look: StarLook): Star {
     columns,
     rows,
     at: (seconds) => {
-      const t = Math.min(STAR_RESTS_AT, Math.max(0, seconds));
+      const t = Math.min(STAR_RESTS_AT, Math.max(STAR_WAITS_AT, seconds));
       if (t !== last) {
         const m = momentAt(t);
         const before = last >= ARRIVED_AT && t >= ARRIVED_AT ? momentAt(last) : undefined;

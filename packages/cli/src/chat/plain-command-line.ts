@@ -179,12 +179,13 @@ function wordsInFront(all: readonly PlainWord[], at: number): number {
   switch (first.text) {
     case "command":
     case "nohup":
-    case "time":
       return 1;
     case "nice":
       return second?.text === "-n" && regExpTest(/^-?\d+$/u, third?.text ?? "") ? 3 : 1;
     case "timeout":
       return regExpTest(/^\d+(?:\.\d+)?[smhd]?$/u, second?.text ?? "") ? 2 : 0;
+    // The shell reads `time` itself, so `time A=1 tar x` sets A for the program.
+    case "time":
     case "env": {
       let next = at + 1;
       while (all[next]?.quoted === false && regExpTest(ASSIGNMENT, all[next]!.text)) next += 1;
@@ -202,7 +203,7 @@ export function withoutWrapper(command: PlainCommand): PlainCommand {
     const count = wordsInFront(command.words, at);
     const next = command.words[at + count];
     if (count === 0 || next === undefined || next.text.startsWith("-")) break;
-    if (command.words[at]!.text === "env")
+    if (regExpTest(/^(?:env|time)$/u, command.words[at]!.text))
       for (const { text } of command.words.slice(at + 1, at + count)) variables.push(text);
     at += count;
   }
@@ -213,9 +214,23 @@ export function withoutWrapper(command: PlainCommand): PlainCommand {
 /** Why a line is not read, for the card behind "Always asks: ". */
 export function whyNotRead(line: string): string {
   const variable = regExpExec(/\$\{?(\w+)\}?/u, line);
-  return variable !== null && readPlainCommandLine(line.replaceAll(variable[0], "x")) !== undefined
-    ? `Omega does not look up what $${variable[1]} holds`
-    : "Omega cannot read everything this line will run";
+  if (variable !== null && readPlainCommandLine(line.replaceAll(variable[0], "x")) !== undefined)
+    return `Omega does not look up what $${variable[1]} holds`;
+  const program = programInLine(line);
+  return program === undefined
+    ? "Omega cannot read everything this line will run"
+    : `the program that ${program} runs stands in the line itself, and Omega does not check what it does`;
+}
+/** `python3 - <<'EOF'`, where the text is all of the line and the shell puts nothing into it. Undefined for every other form. */
+function programInLine(line: string): string | undefined {
+  const begin = regExpExec(
+    /^\s*(node|bun|deno|python3?|ruby|perl|php|bash|sh|zsh)(?:\s+-)?\s*<<\s*(["'])(\w+)\2[ \t]*\n/u,
+    line,
+  );
+  if (begin === null) return undefined;
+  const rows = line.slice(begin[0].length).split("\n");
+  const end = rows.indexOf(begin[3]!);
+  return end >= 0 && rows.slice(end + 1).every((row) => row.trim() === "") ? begin[1] : undefined;
 }
 
 /** `line` with other text in place of some of its parts. */

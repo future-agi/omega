@@ -20,6 +20,7 @@ import {
   resumedTurnCount,
 } from "./transcript-turns.js";
 import { createFailedTurnRecord, failedTurnMessage } from "./turn-checkpoint.js";
+import { cutText } from "./turn-work-done.js";
 
 /** Answers a prompt, and fails the ones that start with `fail`. */
 class FlakyProvider implements ModelProvider {
@@ -28,6 +29,7 @@ class FlakyProvider implements ModelProvider {
   async generate(request: ModelRequest): Promise<{ content: string }> {
     const last = request.messages.filter((message) => message.role === "user").at(-1)?.content;
     if (typeof last === "string" && last.includes("fail")) throw new Error("upstream unavailable");
+    if (typeof last === "string" && last.includes("leave")) return { content: cutText("1. One") };
     return { content: "an answer" };
   }
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
@@ -67,6 +69,14 @@ describe("a resumed session with failed turns", () => {
     );
     return text;
   };
+
+  it("does not count an answer that was cut because the person left", async () => {
+    const store = sessionStore();
+    await chat(store, ["a list, and I leave"]);
+    expect(await chat(store, ["/resume s1"])).toMatch(/Your chat is (?:open|loaded) again\./u);
+    await chat(store, ["another one"]);
+    expect(await chat(store, ["/resume s1"])).toMatch(/ again: 1 message answered\./u);
+  });
 
   it.each([
     [

@@ -422,9 +422,10 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
         const resolvedExtra = realpathOrUndefined(extra);
         if (resolvedExtra !== undefined && resolvedExtra !== resolvedTmpRoot && contains(resolvedTmpRoot, resolvedExtra)) {
           try {
-            if (statSync(resolvedExtra).isDirectory()) candidates.push(resolvedExtra);
+            const found = statSync(resolvedExtra);
+            if (found.isDirectory() || found.isFile()) candidates.push(resolvedExtra);
           } catch {
-            /* skip unreadable or absent keep dir */
+            /* skip an unreadable or absent one */
           }
         }
       }
@@ -464,7 +465,7 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
             const resolved = realpathOrUndefined(candidate);
             return resolved === undefined || !contains(tmpIsolation.root, resolved);
           }),
-          ...tmpIsolation.keep.filter((kp) => kp !== root && !contains(root, kp))
+          ...tmpIsolation.keep.filter((kp) => kp !== root && !contains(root, kp) && statSync(kp, { throwIfNoEntry: false })?.isFile() !== true)
         ];
     if (tmpInWorkspace !== undefined) hostFolders = censusRoots.map((folder) => realpathOrUndefined(folder) ?? folder).filter((folder) => contains(root, folder));
     const census = socketCensus(censusRoots, root, skipped, hostFolders);
@@ -1424,10 +1425,10 @@ export const LINUX_MOUNT_SETUP_SCRIPT = [
   '    "$mnt" -n -t tmpfs -o nosuid,nodev,mode=1777 tmpfs "$stage" || fail "cannot stage private tmpfs for $troot"',
   '    i=0; while [ "$i" -lt "$nkeep" ]; do kp=$1; kr=$2; kw=$3; shift 3; i=$((i+1))',
   '      nolink "$kp" || fail "kept temp path is, or is under, a symlink now: $kp"',
-  '      [ -d "$kp" ] || fail "kept temp path is gone: $kp"',
+  '      [ -d "$kp" ] || [ -f "$kp" ] || fail "kept temp path is gone: $kp"',
   '      [ -z "$kw" ] || [ "$(ident "$kp")" = "$kw" ] || fail "kept temp path is not the one that was planned: $kp"',
   '      if [ "$mi" = "/proc/self/mountinfo" ] || [ -w "$stage" ]; then',
-  '        mkdir -p -- "$stage/$kr" || fail "cannot prepare kept temp mount point: $kp"',
+  '        if [ -d "$kp" ]; then mkdir -p -- "$stage/$kr"; else case "$kr" in */*) mkdir -p -- "$stage/${kr%/*}";; esac && : > "$stage/$kr"; fi || fail "cannot prepare kept temp mount point: $kp"',
   '        "$mnt" -n --bind -- "$kp" "$stage/$kr" || fail "cannot bind kept temp path: $kp"',
   '        [ -z "$kw" ] || [ "$(ident "$stage/$kr")" = "$kw" ] || fail "kept temp path changed under the bind: $kp"',
   '      else',

@@ -1,18 +1,20 @@
-import { createInterface } from "node:readline"; import { confirmProjectProviders, projectProviderEntries, projectProviderLine } from "../connect/project-provider-boundary.js";
-import { askAgainAfterStop } from "../after-stop.js";
-import { endWithClosedTerminal } from "../broken-pipe.js";
+import { confirmProjectProviders, projectProviderEntries, projectProviderLine } from "../connect/project-provider-boundary.js";
 import {
   adoptDirectoryTrustDecision,
   buildTrustCeremony,
-  DIRECTORY_TRUST_REDUCED_NOTE,
-  DIRECTORY_TRUST_TRUSTED_NOTE,
+  directoryTrustUnchangedLine,
+  directoryTrustSessionNote,
   directoryTrustUnsavedNote,
+  holdDirectoryTrustForSession,
+  savedDirectoryTrustDecision,
   type DirectoryTrustDecision
 } from "./directory-trust.js";
 import { directoryTrustPreview, printableName } from "./directory-trust-preview.js";
-import { attachPasteInput, insertPaste } from "./pasted-input.js";
-import type { ChatCommandIo } from "./types.js"; import { answerInWords, saysNo, saysStop } from "./answer-words.js";
-import { FOLDER_NOT_SAID } from "./trust-answer-kept.js";
+import { answerInWords, saysNo, saysStop } from "./answer-words.js";
+import { FOLDER_NOT_SAID, nextStartHere, NOT_TRUSTED_ANY_MORE, startAnswerIsKept, TRUSTED_FROM_NOW_ON, yesForGood } from "./trust-answer-kept.js";
+// How a line is read at a question stands in a file of its own: commands outside the chat ask questions too, and need nothing of this one.
+export { lineModeTrustAnswerReader, lineModeTrustCardAsks, typedNothingToStop } from "./line-answer.js";
+// The two cards below are for the chat.
 
 /**
  * Line mode's trust card: the question the full-screen chat's launch card asks, for `omega chat --no-tui` at a terminal.
@@ -55,10 +57,6 @@ export const LINE_MODE_TRUST_QUESTION = "Trust this folder? [trust]  [d] don't t
 /** Printed once for `t`, `y` or `yes`: only the full word trusts a folder, because a yes may have been typed for something else. */
 export const lineModeTrustShortNote = (letter: string): string => `Type trust to trust this folder; ${letter} is not enough.`;
 
-/** Printed when the card is left unanswered. */
-export const LINE_MODE_TRUST_LATER_NOTE =
-  "Not decided: this folder stays undecided, so this session runs reduced (answer not saved). The next launch here asks again.";
-
 /** Printed when a message was typed at `/trust`. */
 export const LINE_MODE_TRUST_NO_CHANGE = "Nothing changes for this folder. Your message goes to Omega.";
 
@@ -67,6 +65,9 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
   const ceremony = buildTrustCeremony({ workspaceRoot: input.workspaceRoot, ...(input.gitRoot !== undefined ? { gitRoot: input.gitRoot } : {}) });
   const providers = projectProviderEntries(input.workspaceRoot, input.env); // read before the question: the answer covers what it shows
   const review = reviewFolder(input);
+  const { why } = startAnswerIsKept(input.workspaceRoot, input.env, input.gitRoot);
+  const forGood = yesForGood(input.workspaceRoot, input.env, "[d]");
+  const next = nextStartHere(input.workspaceRoot, input.env);
   const card = (): void => input.write(wrapOutside([
     `Trust this folder? ${printableName(ceremony.directory)}`,
     `  ${printableName(ceremony.escalation.scopeNote)}`,
@@ -75,7 +76,10 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
     ...ceremony.threatModel.map((line) => `  - ${line}`),
     ...(providers.length > 0 ? ["  Its .omega/models.json connects to:", ...providers.map((entry) => `    ${printableName(projectProviderLine(entry))}`)] : []),
     ...(review.things.length > 0 ? ["  It starts by itself:", ...review.things.map((thing) => `    ${folderThingInWords(thing)}`)] : []),
-    "  Enter: run reduced — this session only, answer not saved; asks next launch.",
+    ...[forGood ?? why].flatMap((line) => (line === undefined ? [] : [`  ${line}`])),
+    input.atStart === true
+      ? `  Enter: not now, nothing more is allowed${next === "asks again" ? ", and the next chat here asks again" : ""}.`
+      : "  Enter: nothing changes.",
     ""
   ].join("\n"), terminalColumns()));
   card();
@@ -96,9 +100,20 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
     if (decision === undefined) {
       const isSent = input.send !== undefined && isMessage(typed);
       if (isSent) input.write(`${wrapOutside(input.atStart === true ? FOLDER_NOT_SAID : LINE_MODE_TRUST_NO_CHANGE, terminalColumns())}\n`);
-      else if (input.atStart !== true) input.write(`${LINE_MODE_TRUST_LATER_NOTE}\n`);
+      else if (input.atStart !== true) input.write(`${wrapOutside(directoryTrustUnchangedLine(input, next), terminalColumns())}\n`);
       if (isSent) input.send?.(typed);
       return undefined;
+    }
+    if (why !== undefined && !(forGood !== undefined && decision === "reduced")) {
+      // As on the card of the full screen: a yes here is for more than one project, so no word keeps it for good. A no is kept where it ends one that was.
+      const where = { workspaceRoot: input.workspaceRoot, save: false, env: input.env };
+      holdDirectoryTrustForSession({ workspaceRoot: input.workspaceRoot, decision, env: input.env });
+      if (decision === "trusted") {
+        confirmProjectProviders({ ...where, entries: providers });
+        allowFolder({ ...where, review });
+      }
+      if (input.atStart !== true) input.write(`${wrapOutside(directoryTrustSessionNote(decision, savedDirectoryTrustDecision(input), next), terminalColumns())}\n`);
+      return decision;
     }
     const adopted = adoptDirectoryTrustDecision({
       workspaceRoot: input.workspaceRoot,
@@ -111,7 +126,7 @@ export async function runLineModeTrustCard(input: LineModeTrustCardInput): Promi
       confirmProjectProviders({ workspaceRoot: input.workspaceRoot, entries: providers, save: adopted.recorded, env: input.env });
       allowFolder({ workspaceRoot: input.workspaceRoot, review, save: adopted.recorded, env: input.env });
     }
-    if (!adopted.recorded || input.atStart !== true) input.write(`${adopted.recorded ? (decision === "trusted" ? DIRECTORY_TRUST_TRUSTED_NOTE : DIRECTORY_TRUST_REDUCED_NOTE) : directoryTrustUnsavedNote(decision, adopted.error)}\n`);
+    if (!adopted.recorded || input.atStart !== true) input.write(`${adopted.recorded ? (decision === "trusted" ? TRUSTED_FROM_NOW_ON : NOT_TRUSTED_ANY_MORE) : directoryTrustUnsavedNote(decision, adopted.error)}\n`);
     return decision;
   }
 }
@@ -141,97 +156,6 @@ export async function runLineModeNewThingsCard(input: LineModeTrustCardInput): P
   if (!isSaved) input.write("Your answer could not be saved, so it holds for this chat only.\n");
 }
 
-/**
- * Whether this line-mode launch asks the trust card: a person at a terminal, not `--json` and not a one-turn prompt.
- * An injected `readControlLine` is the terminal's answer line (tests); otherwise stdin and stdout must be a terminal
- * and stdin must not be injected.
- */
-export function lineModeTrustCardAsks(io: ChatCommandIo, input: { readonly json: boolean; readonly oneShot: boolean }): boolean {
-  if (input.json || input.oneShot || io.oneShot === true || ciEnvironment(io.env ?? process.env)) return false;
-  if (io.readControlLine !== undefined) return io.isTty === true;
-  return io.stdin === undefined && io.isTty !== false && process.stdin.isTTY === true && process.stdout.isTTY === true;
-}
-
-/** How long the terminal must stay quiet before a question is shown, and the longest wait for that. */
-const QUIET_INPUT_MS = 60;
-const QUIET_INPUT_LIMIT_MS = 1_000;
-/**
- * Drop what was typed before a question is on the screen: it cannot be an answer to it. Resolves `false` when Ctrl-C or
- * Ctrl-D was among it, which answers nothing. `keepRaw` leaves the terminal in raw mode for the question that follows at
- * once: in line mode a Ctrl-D typed between the two would be lost, and a Ctrl-C would end the process without its last words.
- */
-export async function typedNothingToStop(input: NodeJS.ReadStream, quietMs: number = QUIET_INPUT_MS, keepRaw = false): Promise<boolean> {
-  if (input.isTTY !== true) return true;
-  let stopped = false;
-  await new Promise<void>((resolve) => {
-    let quiet = setTimeout(finish, quietMs);
-    const limit = setTimeout(finish, QUIET_INPUT_LIMIT_MS);
-    function drop(chunk: Buffer | string): void {
-      if (/[\u0003\u0004]/u.test(chunk.toString())) stopped = true;
-      clearTimeout(quiet);
-      quiet = setTimeout(finish, quietMs);
-    }
-    function finish(): void {
-      clearTimeout(quiet);
-      clearTimeout(limit);
-      input.off("data", drop);
-      input.pause();
-      if (stopped || !keepRaw) input.setRawMode(false);
-      resolve();
-    }
-    // Raw mode also hands over a line that has no Enter yet, which would otherwise be the start of the answer.
-    input.setRawMode(true);
-    input.on("data", drop);
-    input.resume();
-  });
-  return !stopped;
-}
-/**
- * The card's answer line: `io.readControlLine` when given, else one readline question on the terminal. `freshOnly` is
- * for a question that comes up while the chat starts: only what is typed after it is shown counts. `signal` withdraws the
- * question: it has no answer then.
- */
-export function lineModeTrustAnswerReader(io: ChatCommandIo, write: (text: string) => void, options: { readonly freshOnly?: boolean; readonly signal?: AbortSignal } = {}): (question: string, card?: () => void) => Promise<string | undefined> {
-  const readControlLine = io.readControlLine;
-  if (readControlLine !== undefined) {
-    return async (question) => {
-      write(question);
-      try {
-        return await readControlLine();
-      } catch {
-        return undefined;
-      }
-    };
-  }
-  return async (question, card) => options.freshOnly === true && !(await typedNothingToStop(process.stdin, QUIET_INPUT_MS, true)) ? undefined : await new Promise<string | undefined>((resolve) => {
-    const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: true }); endWithClosedTerminal(rl);
-    let settled = false;
-    const settle = (answer: string | undefined): void => {
-      if (settled) return;
-      settled = true;
-      rl.close();
-      resolve(answer);
-    };
-    if (options.signal?.aborted === true) {
-      settle(undefined);
-      return;
-    }
-    options.signal?.addEventListener("abort", () => settle(undefined), { once: true });
-    rl.once("close", () => settle(undefined)); // end of input, or the window closed
-    rl.once("SIGINT", () => settle(undefined)); // Ctrl-C decides nothing
-    const open = {};
-    askAgainAfterStop(rl, () => card);
-    attachPasteInput(rl, {
-      openQuestion: () => open,
-      onPaste: ({ text }) => insertPaste(rl, text),
-      onRefused: () => {
-        write("  Pasted lines are not used as an answer.\n");
-        rl.prompt(true);
-      }
-    });
-    rl.question(question, (answer) => settle(answer));
-  });
-}
 import { terminalColumns, wrapOutside } from "../consent-text.js";
 import { ciEnvironment } from "../cli-headless-exit.js";
 import { allowFolder, folderThingInWords, leftOutInWords, refuseFolder, reviewFolder } from "./folder-review.js";

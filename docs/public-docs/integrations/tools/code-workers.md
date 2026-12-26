@@ -26,7 +26,7 @@ Supervise an outside coding CLI: describe it in a manifest, run a sandboxed task
 
 <details><summary>Source</summary>
 
-The package's exports (`packages/code-worker-adapter/src/index.ts:261-581`) and its bin (`packages/code-worker-adapter/package.json:12-14`). The CLI runs a worker in a sandbox built from `--pass-env` and `--inherit-env` (`packages/cli/src/delegated-work-run-command.ts:432`, `packages/cli/src/delegated-work-mailbox-run-command.ts:337`, `packages/cli/src/subagent-env-policy.ts:23-39`). `omega code-worker chat` takes the profile's command-approval policy for its sandbox (`packages/cli/src/code-worker-chat-runtime.ts:1600-1609`).
+The package's exports (`packages/code-worker-adapter/src/index.ts:261-581`) and its bin (`packages/code-worker-adapter/package.json:12-14`). The CLI runs a worker in a sandbox built from `--pass-env` and `--inherit-env` (`packages/cli/src/delegated-work-run-command.ts:432`, `packages/cli/src/delegated-work-mailbox-run-command.ts:337`, `packages/cli/src/subagent-env-policy.ts:23-39`). `omega code-worker chat` takes the profile's command-approval policy for its sandbox (`packages/cli/src/code-worker-chat-runtime.ts:1601-1610`).
 
 </details>
 
@@ -136,7 +136,7 @@ The test runs the same code with `UPSTREAM_TOKEN` set in the parent process, and
 
 <details><summary>Source</summary>
 
-`createOmegaCodeWorkerAdapterManifest` fills the code-worker defaults (`packages/code-worker-adapter/src/index.ts:261-286`). The profile keeps the manifest's command, arguments and timeout (`packages/core/src/delegated-worker-adapters.ts:152-185`). The runner writes the task to stdin and runs the command through the sandbox (`packages/core/src/subagents.ts:1030-1107`). The root confines a command's working directory, not the command (`packages/core/src/sandbox.ts:691-694`); with `inheritEnv: false` only `PATH`, `HOME`, the temp-directory variables, `SystemRoot` and `WINDIR` pass (`packages/core/src/sandbox.ts:7310-7318`).
+`createOmegaCodeWorkerAdapterManifest` fills the code-worker defaults (`packages/code-worker-adapter/src/index.ts:261-286`). The profile keeps the manifest's command, arguments and timeout (`packages/core/src/delegated-worker-adapters.ts:152-185`). The runner writes the task to stdin and runs the command through the sandbox (`packages/core/src/subagents.ts:1030-1107`). The root confines a command's working directory, not the command (`packages/core/src/sandbox.ts:691-694`); with `inheritEnv: false` only `PATH`, `HOME`, the temp-directory variables, `SystemRoot` and `WINDIR` pass (`packages/core/src/sandbox.ts:7323-7331`).
 
 </details>
 
@@ -303,7 +303,7 @@ Add `--out profile.json` to save it, then pass the file to `omega code-worker ch
 
 <details><summary>Source</summary>
 
-The `terminal-profile` subcommand and the files it writes (`packages/code-worker-adapter/src/cli.ts:95-118`, `packages/code-worker-adapter/src/cli.ts:214-237`); `omega code-worker chat` reads `--profile` (`packages/cli/src/code-worker-chat-setup.ts:40-52`), applies its command-approval policy (`packages/cli/src/code-worker-chat-runtime.ts:1600-1609`) and records its summary with the run (`packages/cli/src/code-worker-chat-run-receipt.ts:153-159`).
+The `terminal-profile` subcommand and the files it writes (`packages/code-worker-adapter/src/cli.ts:95-118`, `packages/code-worker-adapter/src/cli.ts:214-237`); `omega code-worker chat` reads `--profile` (`packages/cli/src/code-worker-chat-setup.ts:40-52`), applies its command-approval policy (`packages/cli/src/code-worker-chat-runtime.ts:1601-1610`) and records its summary with the run (`packages/cli/src/code-worker-chat-run-receipt.ts:153-159`).
 
 </details>
 
@@ -329,7 +329,7 @@ The `terminal-profile` subcommand and the files it writes (`packages/code-worker
 
 <details><summary>Source</summary>
 
-The stop: `codeWorkerReducedApproveTool`, `packages/cli/src/code-worker-chat-runtime.ts:1774-1793`, and `ReducedDirectoryRunStopped`, `packages/cli/src/chat/reduced-run-stop.ts:39-60`. The release path is chosen once, from the process environment, at `packages/cli/src/code-worker-chat-runtime.ts:240-252`; the four values, `resolveTerminalBenchReleasePolicy`, `packages/cli/src/terminal-bench-release-policy.ts:28-66`; a sandbox handed in is refused at `packages/cli/src/code-worker-chat-runtime.ts:994`; the Docker sandbox is verified in `resolveAlphaReleaseDockerPolicies`, `packages/agent-harness/src/agent/alpha-parity-receipt.ts:813-856`. The official Harbor path refuses an injected sandbox at `packages/cli/src/code-worker-chat-runtime.ts:797-806` and a capability this process did not issue at `packages/bench/src/official-harbor-runtime-capability.ts:177-183`. Every case above is in `packages/cli/src/code-worker-terminal-bench-reduced.test.ts`. The refusals a run went on past: `codeWorkerApprovalRefusals`, `packages/cli/src/code-worker-chat-run-receipt.ts:371-379`, tested in `packages/cli/src/code-worker-reduced-refusals.test.ts`.
+The stop: `codeWorkerReducedApproveTool`, `packages/cli/src/code-worker-chat-runtime.ts:1775-1794`, and `ReducedDirectoryRunStopped`, `packages/cli/src/chat/reduced-run-stop.ts:39-60`. The release path is chosen once, from the process environment, at `packages/cli/src/code-worker-chat-runtime.ts:241-253`; the four values, `resolveTerminalBenchReleasePolicy`, `packages/cli/src/terminal-bench-release-policy.ts:28-66`; a sandbox handed in is refused at `packages/cli/src/code-worker-chat-runtime.ts:995`; the Docker sandbox is verified in `resolveAlphaReleaseDockerPolicies`, `packages/agent-harness/src/agent/alpha-parity-receipt.ts:813-856`. The official Harbor path refuses an injected sandbox at `packages/cli/src/code-worker-chat-runtime.ts:798-807` and a capability this process did not issue at `packages/bench/src/official-harbor-runtime-capability.ts:177-183`. Every case above is in `packages/cli/src/code-worker-terminal-bench-reduced.test.ts`. The refusals a run went on past: `codeWorkerApprovalRefusals`, `packages/cli/src/code-worker-chat-run-receipt.ts:371-379`, tested in `packages/cli/src/code-worker-reduced-refusals.test.ts`.
 
 </details>
 
@@ -434,7 +434,7 @@ Every builder takes one input object. [Code worker options](code-workers-options
 
 <details><summary>Source</summary>
 
-The two runs build their sandbox from those flags (`packages/cli/src/delegated-work-run-command.ts:432`, `packages/cli/src/delegated-work-mailbox-run-command.ts:337`, `packages/cli/src/subagent-env-policy.ts:23-39`); `new LocalSandbox(root)` leaves the environment out by default (`packages/core/src/sandbox.ts:1137-1140`); `omega code-worker chat` sets `inheritEnv` from `--inherit-env` and `confineShell` from `--confine-shell` (`packages/cli/src/code-worker-chat-runtime.ts:1603-1604`, `packages/cli/src/shell-confinement-flag.ts:21-30`), and delivers a refuted answer with its receipt (`packages/cli/src/code-worker-chat-runtime.ts:502`). The root confines the working directory and the file tools, not the command (`packages/core/src/sandbox.ts:691-694`).
+The two runs build their sandbox from those flags (`packages/cli/src/delegated-work-run-command.ts:432`, `packages/cli/src/delegated-work-mailbox-run-command.ts:337`, `packages/cli/src/subagent-env-policy.ts:23-39`); `new LocalSandbox(root)` leaves the environment out by default (`packages/core/src/sandbox.ts:1150-1153`); `omega code-worker chat` sets `inheritEnv` from `--inherit-env` and `confineShell` from `--confine-shell` (`packages/cli/src/code-worker-chat-runtime.ts:1604-1605`, `packages/cli/src/shell-confinement-flag.ts:21-30`), and delivers a refuted answer with its receipt (`packages/cli/src/code-worker-chat-runtime.ts:503`). The root confines the working directory and the file tools, not the command (`packages/core/src/sandbox.ts:691-694`).
 
 </details>
 

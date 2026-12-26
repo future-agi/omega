@@ -63,8 +63,8 @@ describe.skipIf(process.platform === "win32")("the files of a chat", () => {
     writeFileSync(at(name), text);
     step({ name: "file_edit", detail: name, output: unifiedDiff(name, before, text) });
   };
-  const say = (text: string, id = "a-final-1"): void =>
-    void messages.push({ id, role: "assistant", text });
+  const say = (text: string): void =>
+    void messages.push({ id: "a-final-1", role: "assistant", text });
   const list = (): readonly FileOfChat[] =>
     chatFiles(messages, tally.files, tally.steps.output, { folders: () => [shop], env: {} }).files;
   const words = (): readonly string[] => list().map(({ name, word }) => `${name} · ${word}`);
@@ -224,7 +224,8 @@ describe.skipIf(process.platform === "win32")("the files of a chat", () => {
   it("does not know what the steps of a chat did that was opened again", () => {
     lay("src/cart.js", "a\n");
     step({ name: "file_read", detail: "src/cart.js", output: "a", summary: "1 line" });
-    say("I changed `src/cart.js`.", "resumed-3");
+    say("I changed `src/cart.js`.");
+    tally.files.isWhole = false;
     expect(words()).toEqual(["src/cart.js · named in an answer"]);
   });
 

@@ -3,26 +3,26 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/sessions-and-context.md": {
-      "packages/cli/src/chat-command.ts:680-707": [{ "text": "const promptArgument = chatPromptArgument([...args, ...promptText]);", "sha": "0197403bd88e" }, { "text": "const promptArgument = chatPromptArgument([...args, ...promptText]);", "sha": "0197403bd88e" }],
-      "packages/cli/src/chat-command.ts:859-860": [{ "text": "// Same backfill as the TUI entry: an existing `.omega/` gets its self-ignoring `.gitignore` first.", "sha": "ca1006c902e9" }],
-      "packages/cli/src/chat/session-lifecycle-surface.ts:252-256": [{ "text": "const removedMessages = input.history.length, typed = typedIn(input.history), deletedAt = new Date().toISOString(); noteDeletedMessages(input.history); input.chatMemory?.isDeleted(activeSessionId);", "sha": "7754d6a56ba1" }],
+      "packages/cli/src/chat-command.ts:682-709": [{ "text": "const promptArgument = chatPromptArgument([...args, ...promptText]);", "sha": "0197403bd88e" }, { "text": "const promptArgument = chatPromptArgument([...args, ...promptText]);", "sha": "0197403bd88e" }],
+      "packages/cli/src/chat-command.ts:863-864": [{ "text": "// Same backfill as the TUI entry: an existing `.omega/` gets its self-ignoring `.gitignore` first.", "sha": "ca1006c902e9" }],
+      "packages/cli/src/chat/session-lifecycle-surface.ts:252-256": [{ "text": "? buildWorkflowCockpitSummary(workflowReceipt)", "sha": "79e51db3f092" }],
       "packages/cli/src/chat/session-store-v2.ts:1-15": [{ "text": "/**", "sha": "2c8924f9c1f6" }],
       "packages/cli/src/chat/session-store-v2.ts:11-14": [{ "text": "* Fix-pass durability conventions: atomic 0600 tmp+rename writes; corrupt files quarantined to", "sha": "b39a2349075f" }],
-      "packages/cli/src/chat/session-store-v2.ts:729-751": [{ "text": "private async writeJsonAtomic(filePath: string, value: unknown, space = 2): Promise<string> {", "sha": "59ce35ef769a" }],
-      "packages/cli/src/chat/slash-command-composition.ts:1945-2212": [{ "text": "compact: async (requestedArgs, ctx) => {", "sha": "b8de3835de5e" }],
-      "packages/cli/src/chat/tui/App.tsx:1048-1065": [{ "text": "/**", "sha": "32cacab13958" }],
-      "packages/cli/src/chat/tui/App.tsx:1077-1082": [{ "text": "const clearComposerDraft = (): void => {", "sha": "a141261e7e76" }],
-      "packages/cli/src/chat/tui/App.tsx:2932-2943": [{ "text": "// flow-idle-exit-with-draft — an exit never takes an unsent draft with it silently: whatever is", "sha": "89e9b3d8824a" }],
-      "packages/cli/src/chat/tui/App.tsx:3692-3700": [{ "text": "const draft = liveInput();", "sha": "b5ba4201952a" }],
-      "packages/cli/src/chat/tui/input-history-store.ts:132-170": [{ "text": "load: prime,", "sha": "a294a78b6a41" }],
-      "packages/cli/src/chat/tui/input-history-store.ts:20-24": [{ "text": "", "sha": "247274bdbfd7" }],
-      "packages/cli/src/chat/tui/input-history-store.ts:37-40": [{ "text": "", "sha": "4430f518deeb" }],
+      "packages/cli/src/chat/session-store-v2.ts:735-757": [{ "text": "private async writeJsonAtomic(filePath: string, value: unknown, space = 2): Promise<string> {", "sha": "e585392c285c" }],
+      "packages/cli/src/chat/slash-command-composition.ts:1950-2217": [{ "text": "compact: async (requestedArgs, ctx) => {", "sha": "b8de3835de5e" }],
+      "packages/cli/src/chat/tui/App.tsx:1053-1070": [{ "text": "/**", "sha": "32cacab13958" }],
+      "packages/cli/src/chat/tui/App.tsx:1082-1087": [{ "text": "const clearComposerDraft = (): void => {", "sha": "a141261e7e76" }],
+      "packages/cli/src/chat/tui/App.tsx:3012-3023": [{ "text": "// flow-idle-exit-with-draft — an exit never takes an unsent draft with it silently: whatever is", "sha": "89e9b3d8824a" }],
+      "packages/cli/src/chat/tui/App.tsx:3812-3820": [{ "text": "const draft = liveInput();", "sha": "b5ba4201952a" }],
+      "packages/cli/src/chat/tui/input-history-store.ts:134-177": [{ "text": "load: prime,", "sha": "007984111009" }],
+      "packages/cli/src/chat/tui/input-history-store.ts:21-25": [{ "text": "", "sha": "247274bdbfd7" }],
+      "packages/cli/src/chat/tui/input-history-store.ts:38-41": [{ "text": "", "sha": "4430f518deeb" }],
       "packages/cli/src/connect/known-secret-values.ts:14-55": [{ "text": "export function environmentSecretValues(env: NodeJS.ProcessEnv = process.env, passphrase = false): string[] {", "sha": "ade635e68697" }],
       "packages/cli/src/connect/store.ts:205-210": [{ "text": "*/", "sha": "1a5f42e83702" }],
       "packages/cli/src/connect/store.ts:231-235": [{ "text": "*/", "sha": "9ffc6ed2c7c0" }],
-      "packages/core/src/context-dropped-digest.ts:23": [{ "text": "const DIGEST_HEADER = \"[EARLIER IN THIS TASK] The oldest part of this conversation was dropped from view to fit the context window.\";", "sha": "7229eaf537bd" }],
-      "packages/core/src/context-view-window.ts:49-66": [{ "text": "", "sha": "34c117ded23c" }],
-      "packages/core/src/runtime-context-manager.ts:1012-1058": [{ "text": "// so reserve their transcript cost too (floored at 25% of the window so pathological", "sha": "45ccb6459420" }]
+      "packages/core/src/context-dropped-digest.ts:1247": [{ "text": "const DIGEST_HEADER = \"[EARLIER IN THIS TASK] The oldest part of this conversation was dropped from view to fit the context window.\";", "sha": "7229eaf537bd" }],
+      "packages/core/src/context-view-window.ts:49-67": [{ "text": "", "sha": "e70497f89e52" }],
+      "packages/core/src/runtime-context-manager.ts:1012-1059": [{ "text": "// so reserve their transcript cost too (floored at 25% of the window so pathological", "sha": "e1bc699a5a73" }]
     }
   }
 }

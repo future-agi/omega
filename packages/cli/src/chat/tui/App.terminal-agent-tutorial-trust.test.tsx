@@ -46,7 +46,7 @@ const STATUS: TuiStatus = {
 /** The bytes a terminal sends for each key the page names. */
 const KEY_BYTES: Record<string, string> = { "↓": "\x1b[B", Enter: "\r" };
 /** What the card shows once it has taken a key. */
-const KEY_SHOWS: Record<string, string> = { "↓": "❯ Not now, ask me before every step" };
+const KEY_SHOWS: Record<string, string> = { "↓": "❯ Not now, allow nothing more" };
 
 const flat = (frame: string | undefined): string => (frame ?? "").replace(/[│╭╮╰╯─]/gu, " ").replace(/\s+/gu, " ").trim();
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

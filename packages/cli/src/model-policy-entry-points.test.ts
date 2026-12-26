@@ -99,7 +99,8 @@ const PLACES: Readonly<Record<string, Place>> = {
   "chat/claude-code-backend.ts > resolveClaudeCodeChatBackend": [1, "passes"],
   "chat/custom-providers/resolve.ts > resolveCustomProviderBackend": [5, "passes"], // the last two only ask which kind was built
   "chat/gateway-billed-cost.ts > createGatewayChatProvider": [3, "passes"],
-  "chat/previous-default-model.ts > resolveDefaultConnectBackend": [1, "passes"],
+  "chat/previous-default-model.ts > resolveDefaultConnectBackend": [2, "passes"], // the start, and withModelInPlan
+  "chat/previous-default-model.ts > withModelInPlan": [1, "passes"], // Omega's own model, when the plan does not have the saved one
   "chat/previous-default-model.ts > resolveUnnamedStart": [4, "passes"], // the last one: the model a person took on a local server
   "chat/previous-default-model.ts > withNextChatGptModels": [1, "passes"], // it asks about each of its own models too
   "chat/vertex-backend.ts > resolveVertexChatBackend": [2, "passes"],

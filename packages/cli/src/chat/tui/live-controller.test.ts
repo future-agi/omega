@@ -37,7 +37,7 @@ import {
   TUI_RUNTIME_ROUTE_WITNESS_ENV,
   type LiveControllerLifecycleEvent,
 } from "./live-controller.js";
-import type { TuiTool } from "./types.js";
+import type { TuiTool } from "./types.js"; import { whereRowGoes } from "./run-rows.js";
 import { CHAT_EXECUTION_COMPOSITION_ATTESTATION_METADATA_KEY } from "../session-runtime.js";
 import { applyGovernedChatRsiTurn, CHAT_RSI_AGENT_SPEC_METADATA_KEY } from "../rsi-session.js";
 import { createChatMemoryStore } from "../chat-memory-policy.js";
@@ -3982,8 +3982,8 @@ describe("live TUI controller (real runtime turn)", () => {
   it("counts the accepted memory a candidate-resolution turn writes in its masked-memory line (the R1-memory-c verify's M2)", async () => {
     // Behind the candidate-resolution boundary the run's automatic conversation writes are off: the turn's memory writes
     // are the accepted pair the TUI stores after the run (persistAcceptedConversationMemory), with the e-mail address in
-    // the message masked by the store's write gate. The transcript line counts them through withHostMemoryWrites at the
-    // call site; dropping that fold (the verify's M2, call-site form) leaves the turn with no line at all.
+    // the message masked by the store's write gate. Without withHostMemoryWrites at the call site (the verify's M2) the turn
+    // has no line at all. Nobody asked for this save, so its line stands in the list of steps and not in the chat.
     const email = "ada.lovelace@example.com";
     const provider = new SupportedCandidateResolutionProvider();
     const memory = new InMemoryMemoryStore();
@@ -4034,10 +4034,10 @@ describe("live TUI controller (real runtime turn)", () => {
     );
     expect(masked).toHaveLength(1);
     const lines = c.messages.filter(
-      (message) => message.role === "system" && message.text.startsWith("memory: masked"),
+      (message) => message.role === "system" && message.text.startsWith("Omega did not save"),
     );
-    expect(lines.map((message) => message.text)).toEqual([
-      `memory: masked pii.email in ${masked.length} ${masked.length === 1 ? "write" : "writes"}`,
+    expect(lines.map((message) => [message.text, whereRowGoes(message)])).toEqual([
+      ["Omega did not save the e-mail address.", "note"],
     ]);
   }, 30000);
 

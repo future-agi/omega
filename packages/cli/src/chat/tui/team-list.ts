@@ -2,6 +2,7 @@
  * The left half of the team board (pure): who works for whom, folded until it fits. The numbers count everybody, also
  * those that are not drawn.
  */
+import { frameSigns } from "../cell-width.js";
 import { cells, fit, fitPath, padEnd, padStart, type Row, type Tone } from "./team-cells.js";
 import { foldersIn, roleName } from "./team-names.js";
 import {
@@ -678,7 +679,7 @@ export function itemRows(
     item.kind === "omega" ? Math.max(columns.stateAt, item.name.length + 3) : columns.stateAt;
   const head: Row = [
     { text: mark ? (keys ? MARKED : CHOSEN) : UNMARKED, tone: "title", bold: true },
-    { text: item.rails + item.branch, tone: "line" },
+    { text: frameSigns(item.rails + item.branch), tone: "line" },
     {
       text: padEnd(item.name, stateAt - 3 - item.rails.length - item.branch.length),
       bold: mark || item.kind === "omega",
@@ -687,7 +688,7 @@ export function itemRows(
   ];
   const second = `${item.rails}${item.branch === "├ " ? "│ " : item.branch === "" ? "│ " : "  "}`;
   const under = (text: string, end = ""): Row => {
-    const rail = `  ${second}${item.rails === "" ? "  " : ""}`;
+    const rail = frameSigns(`  ${second}${item.rails === "" ? "  " : ""}`);
     return [
       { text: rail, tone: "line" },
       { text: `${fit(text, width - rail.length - cells(end))}${end}` },

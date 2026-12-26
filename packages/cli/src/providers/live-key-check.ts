@@ -153,7 +153,8 @@ function withoutKey(text: string, key: string): string {
 
 export type VendorApiKeyVerification =
   | { readonly status: "verified"; readonly httpStatus: number; readonly url: string }
-  | { readonly status: "rejected"; readonly httpStatus: number; readonly reason?: string; readonly url: string }
+  /** `sentence`: what to say in place of "copy the whole key", where the key can be right and only too new. */
+  | { readonly status: "rejected"; readonly httpStatus: number; readonly reason?: string; readonly url: string; readonly sentence?: string }
   | { readonly status: "offline"; readonly reason: string; readonly url?: string }
   | { readonly status: "unsupported"; readonly reason: string; readonly note?: string };
 
@@ -207,7 +208,65 @@ function vendorBaseUrlOverride(vendor: ConnectVendor, env: NodeJS.ProcessEnv | u
 export async function verifyVendorApiKey(
   vendor: ConnectVendor,
   rawKey: string,
-  options: { readonly env?: NodeJS.ProcessEnv; readonly fetch?: typeof fetch } = {}
+  options: {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly fetch?: typeof fetch;
+    /** Somebody is at the screen: a key that may only be too new is asked about for a minute, unless they stop it. */
+    readonly whileNew?: NewKeyWait;
+  } = {}
+): Promise<VendorApiKeyVerification> {
+  let answer = await askForVendorApiKey(vendor, rawKey, options);
+  if (!mayBeTooNew(vendor, rawKey, answer)) return answer;
+  const { whileNew: wait } = options;
+  if (wait !== undefined && wait.signal?.aborted !== true) {
+    wait.say(`Google does not accept this key yet. A new key can need a minute, so Omega keeps trying. ${wait.stop ?? "Ctrl+C"} stops waiting.`);
+    const stopped = new Promise<undefined>((resolve) => wait.signal?.addEventListener("abort", () => resolve(undefined), { once: true }));
+    const again = async (): Promise<VendorApiKeyVerification | undefined> => {
+      await new Promise((resolve) => setTimeout(resolve, NEW_KEY_AGAIN_MS));
+      return wait.signal?.aborted === true ? undefined : await askForVendorApiKey(vendor, rawKey, options);
+    };
+    for (const until = Date.now() + NEW_KEY_MS; Date.now() < until; ) {
+      const next = await Promise.race([stopped, again()]);
+      if (next === undefined) break;
+      if (saysNothingOfTheKey(next)) continue;
+      if (!mayBeTooNew(vendor, rawKey, next)) return next;
+      answer = next;
+    }
+  }
+  return { ...answer, sentence: KEY_WRONG_OR_NEW };
+}
+
+export interface NewKeyWait {
+  /** Says once that Omega keeps trying, and how to stop it. */
+  readonly say: (line: string) => void;
+  /** What stops it, as the person types it; Ctrl+C ends a command. */
+  readonly stop?: string;
+  readonly signal?: AbortSignal;
+}
+
+type Rejected = Extract<VendorApiKeyVerification, { status: "rejected" }>;
+const KEY_WRONG_OR_NEW = "Google does not accept this key. If it is new, try again in a few minutes; otherwise copy the whole key and paste it again.";
+/** "Newly created authorization keys can take up to one minute to activate" (ai.google.dev/gemini-api/docs/api-key, read 2026-12-26). */
+const NEW_KEY_MS = 60_000;
+const NEW_KEY_AGAIN_MS = 5_000;
+
+/**
+ * Until then Google answers 401. Its page names no other answer for a wrong key of this kind (`AQ.`), so the two cannot be told apart.
+ * A wrong key of the older kind (`AIza`) gets a 400 that says so.
+ */
+function mayBeTooNew(vendor: ConnectVendor, key: string, answer: VendorApiKeyVerification): answer is Rejected {
+  return vendor === "google" && key.trim().startsWith("AQ.") && answer.status === "rejected" && answer.httpStatus === 401;
+}
+
+/** A limit, an error of the server or no answer at all, behind a refusal: the minute goes on. Not where the country is not served, which stays so. */
+const saysNothingOfTheKey = (answer: VendorApiKeyVerification): boolean =>
+  answer.status === "offline" && !/\buser location is not supported\b/iu.test(answer.reason);
+
+/** One request of {@link verifyVendorApiKey}. */
+async function askForVendorApiKey(
+  vendor: ConnectVendor,
+  rawKey: string,
+  options: { readonly env?: NodeJS.ProcessEnv; readonly fetch?: typeof fetch }
 ): Promise<VendorApiKeyVerification> {
   const endpoint = vendorApiKeyCheckEndpoint(vendor);
   if (endpoint === undefined) {

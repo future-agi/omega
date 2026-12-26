@@ -121,16 +121,16 @@ describe("a command that only tests, checks or builds", () => {
     },
   );
 
-  it("y and Enter give the first line, and the card says so before", async () => {
+  it("y and Enter allow only this run, and the card says so before", async () => {
     const card = await cardOf();
     await card.press("y");
     await keyAlone();
-    expect(card.text()).toContain("Enter: yes, npm test in this chat");
+    expect(card.text()).toContain("Enter: yes, this one time");
     expect(card.answers).toEqual([]);
     await wait(1_100);
     await card.press(ENTER);
     await wait(300);
-    expect(card.answers).toEqual(["session"]);
+    expect(card.answers).toEqual(["once"]);
   });
 
   it.each([
@@ -145,16 +145,17 @@ describe("a command that only tests, checks or builds", () => {
     expect(card.answers).toEqual([]);
   });
 
-  it("while a message waits in the box, no word for yes gives the answer for the chat", async () => {
+  it("while a message waits in the box, y and two Enters allow only this run", async () => {
     const card = await cardOf(TESTS, {}, true, "a message that I began");
     await card.press("y");
     await keyAlone();
     await wait(1_100);
     await card.press(ENTER);
     await wait(700);
+    expect(card.answers).toEqual([]);
     await card.press(ENTER);
     await wait(700);
-    expect(card.answers).toEqual([]);
+    expect(card.answers).toEqual(["once"]);
   });
 
   it("two commands, and an answer that ends with Omega", async () => {
@@ -206,5 +207,84 @@ describe("a command that only tests, checks or builds", () => {
     // Without an answer for the chat on the card the plain yes keeps its name and its place.
     const alone = await cardOf(TESTS, { allowedDecisions: ["once", "deny"] });
     expect(alone.text()).toMatch(/^ {2}Yes\n❯ No\n/mu);
+  });
+});
+
+describe("the question about the web for a whole message", () => {
+  const WEB: CardYes = {
+    title: "search and read public pages for this",
+    who: "Omega and its helpers",
+    about: "address",
+    because: "it made up this address, and neither you nor a search named made-up.example",
+    once: "yes, this page",
+    no: "no, nothing else for this message",
+    again: `don't ask again for searches and public pages ${UNTIL_CLOSED}`,
+    brief: "every public page",
+    shows: "https://made-up.example/a",
+  };
+  const NAMED: CardYes = { ...WEB, once: "yes, for this question", onlyReads: true };
+  const card = (yes: CardYes) =>
+    cardOf(yes, { kind: "tool", command: "https://made-up.example/a", factor: "open_world_tool" });
+
+  it("has the plain yes first, then the no, and the wider yes in a line behind them", async () => {
+    expect((await card(WEB)).text()).toMatch(
+      /^ *Yes, this page\n *❯ No, nothing else for this message\n *Yes, for every public page until I close Omega\n/mu,
+    );
+    cleanup();
+    // A page that somebody named is only read: there the mark stands on the plain yes.
+    expect((await card(NAMED)).text()).toMatch(
+      /^ *❯ Yes, for this question\n *No, nothing else for this message\n *Yes, for every public page until I close Omega\n/mu,
+    );
+  });
+
+  it("shows a long address whole, also in a small window", async () => {
+    const words = Array.from({ length: 60 }, (_, at) => `word${at}`).join("-");
+    const shows = `https://made-up.example/${words}`;
+    const { text } = await cardOf(
+      {
+        title: "read a web page",
+        about: "address",
+        because: "it is long",
+        shows,
+        no: "no, no address like this for this message",
+      },
+      {
+        kind: "tool",
+        command: shows,
+        factor: "open_world_tool",
+        allowedDecisions: ["once", "deny"],
+      },
+    );
+    expect(text().replace(/\s+/gu, "")).toContain(shows);
+    expect(text()).toMatch(/^ *Yes\n *❯ No, no address like this for this message\n/mu);
+  });
+
+  it.each([
+    [WEB, [ENTER], "deny"],
+    [WEB, ["1"], "once"],
+    [WEB, [UP, ENTER], "once"],
+    [WEB, [DOWN, ENTER], "session"],
+    [NAMED, [ENTER], "once"],
+    [NAMED, ["1"], "once"],
+    [NAMED, [DOWN, ENTER], "deny"],
+  ] as const)("each key gives what its line says (%#)", async (yes, keys, answer) => {
+    const { press, answers } = await card(yes);
+    for (const key of keys) {
+      await press(key);
+      await wait(1_300);
+    }
+    await wait(1_300);
+    expect(answers).toEqual([answer]);
+  });
+});
+
+describe("a card under the person's own rule", () => {
+  it("says the danger too", async () => {
+    const { text } = await cardOf(
+      { place: "shop", warns: "this deletes files", always: "your rule: “never change src”" },
+      { command: "rm -rf src", allowedDecisions: ["once", "deny"] },
+    );
+    expect(text()).toMatch(/This deletes files\.\n *Your rule: “never change src”\.\n/u);
+    expect(text()).toMatch(/^ *Yes\n *❯ No\n/mu);
   });
 });

@@ -7,10 +7,13 @@ import { regExpTest } from "../../own-fields.js";
 import { hasSecretShape } from "../../environment-variable-name.js";
 import { msSince } from "./typing-pause.js";
 import { carriesKey } from "../key-in-address.js";
+import { VENDOR_START } from "../../secret-key-starts.js";
 
 /** How the keys of the companies begin. No address, no company and no model begins so. */
-const KEY_BEGINS =
-  /^(?:sk-|gsk_|AIza|xai-|nvapi-|hf_|pplx-|csk-|fw_|tgp_|r8_|gh[pousr]_|github_pat_|glpat-|AKIA|eyJ|Bearer\s)/u;
+const KEY_BEGINS = new RegExp(
+  String.raw`^(?:${VENDOR_START}|sk-|tgp_|r8_|gh[pousr]_|github_pat_|glpat-|AKIA|eyJ|Bearer\s)`,
+  "u",
+);
 /** What comes within this time (ms) behind a piece of a key is the next piece of it. */
 const PIECE_MS = 1_000;
 /** The same for text that comes in one go and could stand in a key: a second paste, or a slow connection. */
@@ -26,6 +29,16 @@ export function mayBeKey(text: string): boolean {
     regExpTest(KEY_BEGINS, text.trim())
   );
 }
+
+/** Words of a person that wait for the message line, as they may stand on the screen: without what may be a key. Undefined: all of it may be one. */
+export function wordsToShow(text: string): string | undefined {
+  const kept = text.trim().split(/\s+/u).map((word) => (mayBeKey(word) ? "••••••" : word));
+  const words = kept.includes("••••••") || !mayBeKey(text) ? kept : ["••••••"]; // `password: …` is none word by word
+  return words.length === 1 && words[0] === "••••••" ? undefined : words.join(" ");
+}
+
+/** Said in its place. */
+export const KEY_NOT_SHOWN = "•••••• · this looks like a key, so it is not shown. Paste it where a key is asked for.";
 
 /** The same for an address, whose path may hold the number of an account (`/v1/0123…/openai`). */
 export function isKeyNotAddress(typed: string): boolean {

@@ -29,8 +29,8 @@ test("the names, and what /keymap set does with a free, a reserved and a held ch
     "/indicator  braille, line, arc, circle, bounce, dots, pulse",
     "/motion     full, reduced, off",
     "/keymap set palette ctrl+o  ok: palette → ctrl+o",
-    "/keymap set palette ctrl+t  refused: ctrl+t is reserved (transcript pager). Free: ctrl+n, ctrl+f",
-    '/keymap set editor ctrl+x   refused: ctrl+x is taken by sessions: switch session (resume picker). Free: ctrl+n, ctrl+f',
+    "/keymap set palette ctrl+t  refused: ctrl+t is reserved (transcript pager). Free: ctrl+n, ctrl+q",
+    '/keymap set editor ctrl+x   refused: ctrl+x is taken by sessions: switch session (resume picker). Free: ctrl+n, ctrl+q',
     'tui-keymap.json             {"palette":"ctrl+o"}'
   ]);
 });

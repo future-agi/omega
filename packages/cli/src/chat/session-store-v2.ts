@@ -34,10 +34,10 @@ import {
   type Message
 } from "@omega/core";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
-import { chatSessionFirstMessage } from "./session-first-message.js";
+import { chatSessionFirstMessage, chatSessionLastMessage, chatSessionWasCutOff } from "./session-first-message.js";
 import { countTranscriptTurns, validCompactedTurns } from "./transcript-turns.js";
 import { assertHeldSecretAdmission, createRedactionMemo, knownSecretValues, maskingAhead, sameSecretValues, stringifyRedacted } from "../connect/known-secret-values.js";
-import { ownField } from "../own-fields.js"; import { removeStepsLeft } from "./running-steps.js";
+import { ownField } from "../own-fields.js"; import { removeStepsLeft } from "./running-steps.js"; import { emptyRecordOf, erasedChatAt } from "./erased-chats.js";
 
 export const CHAT_SESSION_INDEX_PROTOCOL = "omega-chat-session-index/v1" as const;
 export const CHAT_SESSION_SEARCH_INDEX_PROTOCOL = "omega-chat-session-search-index/v3" as const;
@@ -66,6 +66,10 @@ export interface ChatSessionIndexEntry {
   readonly title?: string;
   /** The picker's label: the first question asked, one bounded line; `""` when there is none. */
   readonly firstMessage: string;
+  /** What was asked last, in the same form. A row that an older version wrote has none, so its file is read once more. */
+  readonly lastMessage?: string;
+  /** Omega was closed in the middle of it. */
+  readonly wasCutOff?: boolean;
 }
 
 interface ChatSessionIndexFile {
@@ -150,6 +154,8 @@ export function chatSessionIndexEntry(record: DurableRunRecord): Omit<ChatSessio
     revision: recordRevision(record),
     turns: turns.live + turns.summarized,
     firstMessage,
+    lastMessage: chatSessionLastMessage(meta["transcript"]) ?? "",
+    ...(chatSessionWasCutOff(meta["transcript"]) ? { wasCutOff: true } : {}),
     ...(chatSessionId !== undefined ? { chatSessionId } : {}),
     ...(projectId !== undefined ? { projectId } : {}),
     ...(userId !== undefined ? { userId } : {}),
@@ -347,7 +353,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     }
     return { records, sessionsSearched: eligible.length, indexed: true };
   }
-  /** The search index holds pieces of every chat's text. The next search builds it again from the records. */ async dropSearchIndex(): Promise<void> { try { await withFileStoreLock(this.indexPath, STORE_NAME, () => rm(this.searchIndexPath, { force: true })); } catch (error) { if (await fileExists(this.searchIndexPath)) throw error; } }
+  /** The search index holds pieces of every chat's text. The next search builds it again from the records. */ async dropSearchIndex(): Promise<void> { try { await withFileStoreLock(this.indexPath, STORE_NAME, () => rm(this.searchIndexPath, { force: true })); } catch (error) { if (isDiskFull(error)) await rm(this.searchIndexPath, { force: true }); else if (await fileExists(this.searchIndexPath)) throw error; } }
   async update(id: string, patch: DurableRunPatch): Promise<DurableRunRecord> {
     return this.mutateRecord(id, (current) => patchDurableRunRecord(current, patch));
   }
@@ -509,7 +515,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     }
     const state = this.stateOf(targetPath);
     state.written = sumOf(written);
-    state.whenWritten?.();
+    state.whenWritten?.(); this.cleared.delete(record.id);
     const read = await this.readIndex();
     const index = read.ok ? read.index : await this.rebuildIndexLocked(read.reason);
     // The row is cut from the masked record on disk: a label cut from the raw one could end inside a key and keep its start.
@@ -520,7 +526,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   }
 
   private async requireRecordLocked(id: string): Promise<DurableRunRecord> {
-    const record = await this.readRecordFile(chatSessionRecordFileName(id));
+    const record = await this.readRecordFile(chatSessionRecordFileName(id)) ?? this.cleared.get(id);
     if (record === undefined) {
       throw new Error(`Durable run not found: ${id}`);
     }
@@ -736,11 +742,11 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const memo = filePath === this.indexPath ? this.indexMemo : filePath === this.searchIndexPath ? undefined : this.recordMemo;
     const text = `${stringifyRedacted(value, values, space, memo)}\n`;
     assertHeldSecretAdmission();
-    await writeFile(tmpPath, text, { encoding: "utf8", mode: 0o600 });
-    await chmod(tmpPath, 0o600).catch(() => undefined);
     try {
+      await writeFile(tmpPath, text, { encoding: "utf8", mode: 0o600 });
+      await chmod(tmpPath, 0o600).catch(() => undefined);
       await renameWithRetry(tmpPath, filePath);
-    } catch (error) {
+    } catch (error) { // a full disk leaves a part of it, which holds what was said and takes the last room
       await rm(tmpPath, { force: true }).catch(() => undefined);
       throw error;
     }
@@ -756,31 +762,61 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
    */
   async removeToolOutputs(id: string): Promise<void> {
     await this.ensureReady();
-    await withFileStoreLock(this.indexPath, STORE_NAME, async () => {
-      const record = await this.requireRecordLocked(id), name = sessionNameOf(record);
-      const outputRoot = path.join(this.root, TOOL_OUTPUT_DIRECTORY);
-      const isFolder = (await lstat(outputRoot).catch(() => undefined))?.isDirectory() === true; // nothing is written through a link
-      let failure: unknown;
-      if (isFolder) {
-        const others: DurableRunRecord[] = [];
-        for (const file of await this.listRecordFiles()) {
-          const other = await this.readRecordFile(file);
-          if (other !== undefined && other.id !== id) others.push(other);
+    try {
+      await withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+        const record = await this.requireRecordLocked(id), failure = await this.removeOutputFiles(record);
+        if (ownField(record.metadata ?? {}, CHAT_TOOL_OUTPUTS_METADATA_KEY) !== undefined) {
+          await this.writeRecordLocked(patchDurableRunRecord(record, { metadata: { [CHAT_TOOL_OUTPUTS_METADATA_KEY]: [] } }));
         }
-        const listed = new Set(others.flatMap((other) => restoreToolOutputArtifacts(other).map(({ outputPath }) => path.resolve(outputPath))));
-        const isShared = name === "" || others.some((other) => sessionNameOf(other) === name);
-        const files = savedToolOutputFiles(outputRoot, isShared ? "" : name, record).map((file) => path.resolve(file));
-        const attempt = (work: Promise<void>): Promise<void> => work.catch((error: unknown) => { failure ??= error; });
-        for (const file of files) if (!listed.has(file)) await attempt(rm(file, { force: true }));
-        if (!isShared && !files.some((file) => listed.has(file))) {
-          await attempt(rm(toolOutputSessionDirectory(outputRoot, name), { recursive: true, force: true }));
-        }
-      }
-      if (ownField(record.metadata ?? {}, CHAT_TOOL_OUTPUTS_METADATA_KEY) !== undefined) {
-        await this.writeRecordLocked(patchDurableRunRecord(record, { metadata: { [CHAT_TOOL_OUTPUTS_METADATA_KEY]: [] } }));
-      }
+        if (failure !== undefined) throw failure;
+      });
+    } catch (error) {
+      if (!isDiskFull(error)) throw error;
+      // The lock is a file too. What takes the room can go without it.
+      const record = await this.requireRecordLocked(id), failure = await this.removeOutputFiles(record);
       if (failure !== undefined) throw failure;
-    });
+    }
+  }
+
+  /** The files of the long outputs of `record`; the first thing that failed, if any. */
+  private async removeOutputFiles(record: DurableRunRecord): Promise<unknown> {
+    const outputRoot = path.join(this.root, TOOL_OUTPUT_DIRECTORY), name = sessionNameOf(record);
+    if ((await lstat(outputRoot).catch(() => undefined))?.isDirectory() !== true) return undefined; // nothing is written through a link
+    let failure: unknown;
+    const others: DurableRunRecord[] = [];
+    for (const file of await this.listRecordFiles()) {
+      const other = await this.readRecordFile(file);
+      if (other !== undefined && other.id !== record.id) others.push(other);
+    }
+    const listed = new Set(others.flatMap((other) => restoreToolOutputArtifacts(other).map(({ outputPath }) => path.resolve(outputPath))));
+    const isShared = name === "" || others.some((other) => sessionNameOf(other) === name);
+    const files = savedToolOutputFiles(outputRoot, isShared ? "" : name, record).map((file) => path.resolve(file));
+    const attempt = (work: Promise<void>): Promise<void> => work.catch((error: unknown) => { failure ??= error; });
+    for (const file of files) if (!listed.has(file)) await attempt(rm(file, { force: true }));
+    if (!isShared && !files.some((file) => listed.has(file))) {
+      await attempt(rm(toolOutputSessionDirectory(outputRoot, name), { recursive: true, force: true }));
+    }
+    return failure;
+  }
+
+  /** Records that were cleared without room on the disk, as the next write of them finds them. */
+  private readonly cleared = new Map<string, DurableRunRecord>();
+
+  /**
+   * Clears a chat that is deleted while the disk is full. There is no room for the lock of this store then, nor for a second copy of
+   * the record, so nobody else can write here either. What is to go makes the room: the long outputs, the record, and the list with
+   * its title and first words, which the next write makes again from the records. Returns what the record is from now on.
+   */
+  async clearWithoutRoom(id: string, deletedAt: string): Promise<DurableRunRecord | undefined> {
+    const name = chatSessionRecordFileName(id), record = await this.readRecordFile(name) ?? this.cleared.get(id);
+    if (record === undefined) return undefined;
+    await this.removeOutputFiles(record); // `/delete` looks at them once more, and says what stays
+    const emptied = patchDurableRunRecord(record, { metadata: { transcript: [], unreadMessages: null, [CHAT_TOOL_OUTPUTS_METADATA_KEY]: [], deletedAt } });
+    const parts = (await readdir(this.recordsDir).catch(() => [])).filter((file) => file.startsWith(`${name}.`) && file.endsWith(".tmp"));
+    // The record goes last: until then the chat is whole, and once it is gone nothing is left that can fail.
+    for (const file of [...parts.map((part) => path.join(this.recordsDir, part)), this.indexPath, path.join(this.recordsDir, name)]) await rm(file, { force: true });
+    this.cleared.set(id, emptied);
+    return emptied;
   }
 
   /**
@@ -827,6 +863,17 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
         if (onDisk === undefined || onDisk.updatedAt === current.updatedAt || onDisk.updatedAt !== next.updatedAt) throw error;
         return onDisk;
       }
+    });
+  }
+
+  /** The empty record in the place of one that was erased (erased-chats.ts). Undefined when the record is there, or is missing for another reason. */
+  async againAfterErase(made: DurableRunRecord): Promise<DurableRunRecord | undefined> {
+    await this.ensureReady();
+    const file = path.join(this.recordsDir, chatSessionRecordFileName(made.id));
+    if (await fileExists(file)) return undefined;
+    return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
+      const at = (await fileExists(file)) ? undefined : await erasedChatAt(this.root, made.id);
+      return at === undefined ? undefined : await this.writeRecordLocked(emptyRecordOf(made, at));
     });
   }
 
@@ -1005,9 +1052,9 @@ interface RecordFileStat {
   readonly mtimeMs: number;
 }
 
-/** Whether a row was made from the file as it is now. A row an older version wrote has no time, so its file is read once more. */
+/** Whether a row was made from the file as it is now. A row an older version wrote has no time or no last message, so its file is read once more. */
 function rowMatchesFile(row: ChatSessionIndexEntry, file: RecordFileStat | undefined): boolean {
-  return file !== undefined && row.size === file.size && row.mtimeMs === file.mtimeMs;
+  return file !== undefined && row.size === file.size && row.mtimeMs === file.mtimeMs && typeof row.lastMessage === "string";
 }
 
 function indexIsOutOfDate(entries: readonly ChatSessionIndexEntry[], files: ReadonlyMap<string, RecordFileStat>): boolean {
@@ -1216,3 +1263,9 @@ function lastMessageMark(record: DurableRunRecord, secrets: readonly string[], n
 /** The folder of a chat's long outputs and running steps, for one who only looks and opens no store. */
 export const sessionOutputsBeside = (storePath: string, sessionId: string | undefined): string | undefined =>
   sessionId === undefined ? undefined : toolOutputSessionDirectory(path.join(chatSessionStoreV2Root(storePath), TOOL_OUTPUT_DIRECTORY), sessionId);
+
+/** The disk, or what this person may use of it, has no room left. */
+export const isDiskFull = (error: unknown): boolean => {
+  const code = error instanceof Error ? (error as NodeJS.ErrnoException).code : undefined;
+  return code === "ENOSPC" || code === "EDQUOT";
+};

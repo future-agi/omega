@@ -11,6 +11,7 @@
 // its body's finished marks and matched edges in the checkpoint (core's bounded loops), so the path taken is every
 // edge matched by the moment, over the strip's checkpoints, and a step that ran by then reads as it ran.
 
+import { nativeDoneBy } from "../threads/native-points.js";
 import type { StudioCheckpoint, StudioGraphDocument } from "@omega/studio-protocol/client";
 import type { RunModel } from "../run/run-model.js";
 import { statusesAtCheckpoint, stepCheckpoints } from "../run/run-model.js";
@@ -173,6 +174,7 @@ export function mapMoment(model: RunModel | undefined, graph: GraphLike, selecti
   const checkpoint = steps[index]!;
   const records = recordsBy(model, checkpoint.superstep);
   const statuses = statusesAtCheckpoint(checkpoint);
+  for (const id of nativeDoneBy(steps, index)) statuses[id] ??= "done";
   for (const [id, { record }] of records) if (statuses[id] === undefined && RECORD_STATUS[record.status] !== undefined) statuses[id] = RECORD_STATUS[record.status]!;
   // What ran (or runs) later: a node with a later record, or one the run shows under way, that had not run by then.
   const later = new Set<string>();

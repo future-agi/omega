@@ -225,7 +225,8 @@ describe("the gate", () => {
         cards.length = 0;
         await ask(tool, args);
         await ask(tool, args);
-        expect(cards.map(({ grants }) => grants)).toEqual([["always"], ["always"]]);
+        // The address of the page does not stand in the call: a yes that lasts would count on every page.
+        expect(cards.map(({ grants }) => grants)).toEqual([[], []]);
       }
       expect(approvals.tools).toEqual([]);
     },

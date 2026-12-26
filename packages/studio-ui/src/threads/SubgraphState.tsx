@@ -15,8 +15,8 @@ import { storedChildState } from "./stored-child.js";
 import { tabStops, tabTarget } from "../app/useModalFocus.js";
 import "./subgraph-state.css";
 
-/** What a child's Edit state needs: closing the drawer after Save, and whether it is still open. */
-export interface SubgraphEdit { readonly close: () => void; readonly mounted: { readonly current: boolean } }
+/** What a child's Edit state needs: whether the drawer is still open. */
+export interface SubgraphEdit { readonly mounted: { readonly current: boolean } }
 
 /**
  * The subgraph state one saved checkpoint recorded: the child graphs that ran to their end, from the saved point's own
@@ -155,37 +155,58 @@ function StoppedChildren({ threadId, checkpointId, edit, quiet }: {
 }): ReactElement | null {
   const { connection, epoch } = useConnection();
   const [loaded, setLoaded] = useState<{ readonly state?: StudioThreadState; readonly error?: true }>();
+  // A saved change is read back in place: what stands here goes on standing until then.
+  const [saves, setSaves] = useState(0), shown = useRef("");
   useEffect(() => {
     let active = true;
-    setLoaded(undefined);
+    const what = `${epoch}:${threadId}:${checkpointId}`;
+    if (shown.current !== what) { shown.current = what; setLoaded(undefined); setSaves(0); }
     void connection.call((api) => api.threadState(threadId, { checkpointId, subgraphs: true })).then(
       (state) => { if (active) setLoaded({ state }); },
       () => { if (active) setLoaded({ error: true }); });
     return () => { active = false; };
-  }, [connection, epoch, threadId, checkpointId]);
+  }, [connection, epoch, threadId, checkpointId, saves]);
   if (loaded === undefined) return quiet ? null : <p role="status">Reading nested graph state…</p>;
   if (loaded.error === true || loaded.state === undefined) return <p role="alert">{quiet ? "Could not check whether the run stopped inside a nested graph here." : "Could not read the nested graph state of this saved point."}</p>;
   const { subgraphs, subgraphsUnavailable } = loaded.state;
   if (subgraphsUnavailable !== undefined) return <p className="muted" data-testid="subgraph-unavailable">What nested steps held is not available for this checkpoint.</p>;
   if (subgraphs === undefined || subgraphs.length === 0) return quiet ? null : <p className="muted" data-testid="subgraph-none">No nested graph ran by this checkpoint.</p>;
   return <>{quiet && <p className="receipt-who">Nested graphs the run stopped in at this checkpoint.</p>}
+    {saves > 0 && <p role="status" data-testid="subgraph-saved">Saved.{waitsForAnswer(loaded.state) ? " The question that waits was asked before this change: when you answer it, the agent asks once more with the new values." : ""}</p>}
     <ul className="subgraph-list subgraph-top" data-testid="subgraph-list">{subgraphs.map((child) =>
-      <SubgraphRow key={child.namespace} child={child} threadId={threadId} checkpointId={checkpointId} edit={edit} level={1} />)}</ul></>;
+      <SubgraphRow key={child.namespace} child={child} threadId={threadId} checkpointId={checkpointId} edit={edit} level={1}
+        waiting={{ runId: loaded.state!.runId, saved: () => setSaves((count) => count + 1) }} />)}</ul></>;
 }
 
-function SubgraphRow({ child, threadId, checkpointId, edit, level }: {
-  readonly child: StudioThreadSubgraphState; readonly threadId: string; readonly checkpointId: string; readonly edit: SubgraphEdit | undefined; readonly level: number;
+/** Whether the run stands at a question of its own, not at a pause point that Continue passes. */
+function waitsForAnswer(state: StudioThreadState): boolean {
+  const pause = own(own(state.state?.values, "bridge"), "pause");
+  return state.state?.status === "waiting" && own(pause, "kind") !== "breakpoint";
+}
+const own = (value: unknown, key: string): unknown =>
+  typeof value === "object" && value !== null && Object.hasOwn(value, key) ? (value as Record<string, unknown>)[key] : undefined;
+
+/** The run that waits at this saved point, and what to do once a change of a nested graph is saved. */
+interface WaitingRun { readonly runId: string | null; readonly saved: () => void }
+
+function SubgraphRow({ child, threadId, checkpointId, edit, level, waiting }: {
+  readonly waiting?: WaitingRun | undefined; readonly child: StudioThreadSubgraphState; readonly threadId: string; readonly checkpointId: string; readonly edit: SubgraphEdit | undefined; readonly level: number;
 }): ReactElement {
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(level <= OPEN_LEVELS);
+  // An open editor keeps the go-ahead it opened with: while its change is stored the conversation counts as busy, and an editor taken
+  // away then would lose what the server answers.
+  const opened = useRef(edit);
+  if (edit !== undefined) opened.current = edit;
+  const usable = editing ? opened.current : edit;
   const next = child.state.next;
   const folded = summary([fieldCount(child.state.values, "state "), child.subgraphs.length > 0 && count(child.subgraphs.length, "nested graph", "nested graphs")]);
   return <li data-testid="subgraph-row">
     <p className="subgraph-head"><FoldButton name={child.node} open={open} toggle={() => setOpen(!open)} folded={folded} /> · <code>{child.namespace}</code> · {next.length > 0 ? `next: ${next.join(", ")}` : "finished"}{child.cut ? " · graphs nested deeper are not shown" : ""}</p>
     {open && <>
       <StateTree value={child.state.values} label={`${child.node} state`} />
-      {edit !== undefined && next.length > 0 && (editing
-        ? <SubgraphEditor threadId={threadId} checkpointId={checkpointId} child={child} edit={edit} cancel={() => setEditing(false)} />
+      {usable !== undefined && waiting !== undefined && next.length > 0 && (editing
+        ? <SubgraphEditor threadId={threadId} checkpointId={checkpointId} child={child} edit={usable} waiting={waiting} cancel={() => setEditing(false)} />
         : <button type="button" className="text-button" data-testid="subgraph-edit-state" onClick={() => setEditing(true)}>Edit nested graph state</button>)}
       {child.subgraphs.length > 0 && <ul className="subgraph-list">{child.subgraphs.map((nested) =>
         <SubgraphRow key={nested.namespace} child={nested} threadId={threadId} checkpointId={checkpointId} edit={undefined} level={level + 1} />)}</ul>}
@@ -194,14 +215,14 @@ function SubgraphRow({ child, threadId, checkpointId, edit, level }: {
 }
 
 /**
- * Writes values into one subgraph's own checkpoint (`checkpointNs`); the parent's state does not change. The page's
- * Continue does not follow such an edit: resume the original waiting run to continue it.
+ * Writes values into one subgraph's own checkpoint (`checkpointNs`); the parent's state does not change. The server records the
+ * edit as a run of its own, which nothing goes on from: the page stays with the run that waits, and the change is read back here.
  */
-function SubgraphEditor({ threadId, checkpointId, child, edit, cancel }: {
-  readonly threadId: string; readonly checkpointId: string; readonly child: StudioThreadSubgraphState; readonly edit: SubgraphEdit; readonly cancel: () => void;
+function SubgraphEditor({ threadId, checkpointId, child, edit, waiting, cancel }: {
+  readonly waiting: WaitingRun; readonly threadId: string; readonly checkpointId: string; readonly child: StudioThreadSubgraphState; readonly edit: SubgraphEdit; readonly cancel: () => void;
 }): ReactElement {
   const { connection } = useConnection();
-  const [, navigate] = useRoute();
+  const [route, navigate] = useRoute();
   const [text, setText] = useState("{}");
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState<string>();
   const pending = useRef(false), active = useRef(true);
@@ -214,16 +235,19 @@ function SubgraphEditor({ threadId, checkpointId, child, edit, cancel }: {
       if ("problem" in edited) { setProblem(edited.problem); return; }
       const request = parseStudioThreadStateUpdate({ checkpointId, checkpointNs: child.namespace, values: edited.value });
       pending.current = true; setBusy(true);
-      const answer = await connection.call((api) => api.send<StudioThreadStateUpdateResult>("POST", `/studio/v1/threads/${encodeURIComponent(threadId)}/state`, request));
+      // A page that shows the conversation's newest run would move on to the edit's own: it is told which run it shows.
+      const pinned = (route.kind === "thread" || route.kind === "entry") && route.runId !== undefined;
+      if (!pinned && waiting.runId !== null) navigate(route.kind === "thread" ? { ...route, runId: waiting.runId } : { kind: "thread", threadId, runId: waiting.runId, xray: 0 }, { replace: true });
+      await connection.call((api) => api.send<StudioThreadStateUpdateResult>("POST", `/studio/v1/threads/${encodeURIComponent(threadId)}/state`, request));
       if (!edit.mounted.current) return;
-      navigate({ kind: "thread", threadId: answer.run.threadId ?? threadId, runId: answer.run.id, xray: 0 });
-      edit.close();
+      waiting.saved();
+      if (active.current) cancel();
     } catch (error) {
       if (active.current) setProblem(`Could not save nested graph state: ${error instanceof Error ? error.message : String(error)}`);
     } finally { pending.current = false; if (active.current) setBusy(false); }
   };
   return <section className="fork-stage" aria-label="Nested graph state values">
-    <p className="muted">Values are merged into {child.node}'s own state; omitted keys stay unchanged. The parent's state does not change. To continue, resume the original waiting run.</p>
+    <p className="muted">Values are merged into {child.node}'s own state; omitted keys stay unchanged. The parent's state does not change. The turn that waits goes on with them.</p>
     <JsonEditor initial={text} label={`${child.node} state values`} onChange={setText} />
     {problem !== undefined && <p className="form-problem" role="alert">{problem}</p>}
     <div className="fork-actions">

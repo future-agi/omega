@@ -531,16 +531,16 @@ export function useTeamCards(
 }
 
 /**
- * Whether `card` comes up where the board was a moment ago. It waited behind the board, or came within a second after it:
- * the keys on their way were meant for the board, so the card must not take them for an answer.
+ * Whether `card` comes up where the board, or the search in the chat, was a moment ago. It waited behind it, or came within a
+ * second after it: the keys on their way were meant for that, so the card must not take them for an answer.
  */
-export function useCardAfterBoard(team: TeamBoardHandle, card: string | undefined): boolean {
+export function useCardAfterBoard(isCovered: boolean, card: string | undefined): boolean {
   const left = useRef<{ open: boolean; at: number; card: string | undefined }>({
     open: false,
     at: Number.NEGATIVE_INFINITY,
     card: undefined,
   });
-  if (team.open) {
+  if (isCovered) {
     left.current = { open: true, at: 0, card };
     return false;
   }

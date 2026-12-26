@@ -8,7 +8,7 @@ import {
   listChatSessionSummaries,
   createForkedSession,
   formatForkReceipt,
-  adoptLoadedTranscript, loadedTurnsRemovedNote, loadSessionTranscript, noteDeletedMessages,
+  adoptLoadedTranscript, loadedTurnsRemovedNote, loadSessionTranscript, zeroChatUsageAccounting,
   persistSessionTitle,
   persistTranscript,
   updateSessionMetadata,
@@ -62,6 +62,8 @@ export interface SessionLifecycleSlashCommandInput {
   readonly afterSwitchToFork?: () => void;
   readonly io: ChatCommandIo;
   readonly json: boolean;
+  /** Somebody sits in front of the chat and types: `/export` writes a file and names it, in place of printing the chat. */
+  readonly forPerson?: boolean;
   readonly sessionStore: DurableRunStore;
   readonly agent: AgentSpec;
   readonly sessionId: string;
@@ -75,7 +77,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
-  readonly afterDelete: () => Promise<void>; /** What the person allowed in the chat goes with it. */ readonly removeAnswers?: (recordId: string) => void; /** What memory keeps of a chat goes with it. */ readonly chatMemory?: ChatMemoryOfDelete; /** Marks the past turns of a deleted chat, so that no chat recalls them. */ readonly markTurnsDeleted?: (sessionId: string) => void; /** What `/delete` leaves of the prompts `typed` in the session that began at `since`, outside the session store. */ readonly wordsLeft?: (sessionId: string, typed: readonly string[], since: string | undefined) => ChatWordsLeft;
+  readonly afterDelete: () => Promise<void>; /** The background tasks that work now with messages of the chat, and how they are stopped (tasks-with-messages.ts). */ readonly tasksWithMessagesOf?: (sessionId: string) => Promise<readonly TaskAtWork[]>; readonly stopTasks?: DeletionWithTasks["stop"]; /** What `/goal` and `/side` set goes with the chat. */ readonly goalAndNotes?: GoalAndSideNotes; /** What the person allowed in the chat goes with it. */ readonly removeAnswers?: (recordId: string) => void; /** What memory keeps of a chat goes with it. */ readonly chatMemory?: ChatMemoryOfDelete; /** Marks the past turns of a deleted chat, so that no chat recalls them. */ readonly markTurnsDeleted?: (sessionId: string) => void; /** What `/delete` leaves of the prompts `typed` in the session that began at `since`, outside the session store. */ readonly wordsLeft?: (sessionId: string, typed: readonly string[], since: string | undefined) => ChatWordsLeft;
   readonly afterResume: (turns: number) => Promise<void>;
   /** Goes on with the provider and model of the chat that `/resume` opened (session-route.ts), or answers with a line to say. */
   readonly goOnWithRoute?: (route: SavedSessionRoute, sessionId: string) => Promise<string | undefined>;
@@ -221,6 +223,7 @@ function createArchiveSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
 }
 
 function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput): ChatSlashCommand<Ctx> {
+  const told = new Set<string>();
   return {
     name: "/delete",
     summary: "clear this session transcript - requires /delete confirm",
@@ -228,8 +231,9 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
     source: "builtin",
     match: (line) => slashToken(line) === "/delete",
     run: async (line) => {
-      const parsed = parseLifecycleArgs(line, input.json);
+      const parsed = parseLifecycleArgs(line, input.json), look = async () => await input.tasksWithMessagesOf?.(liveSessionId(input)) ?? [];
       if (parsed.values.length === 0) {
+        const working = parsed.json ? [] : await look(), goToo = parsed.json ? undefined : input.goalAndNotes?.goToo(); if (working.length > 0 || goToo !== undefined) { writeOut(input.io, askBeforeDeletion({ tasks: working, told, goToo })); return; }
         writeOut(input.io, formatLifecycleMissingArgumentError("/delete", parsed, {
           detail: "missing confirmation",
           valid: ["/delete confirm", "/delete confirm --json"],
@@ -241,6 +245,8 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         writeOut(input.io, formatLifecycleArgumentError("/delete", parsed, "/delete confirm --json"));
         return;
       }
+      const { stopped, instead } = await stopTasksForDeletion({ look, sessionId: liveSessionId(input), json: parsed.json, told, goToo: input.goalAndNotes?.goToo(), stop: async (tasks) => await input.stopTasks?.(tasks) ?? { left: tasks, notSaved: new Map() } });
+      if (instead !== undefined) { writeOut(input.io, instead); return; }
       const workflowReceipt = input.getLastWorkflowReceipt?.();
       const workflow = workflowReceipt !== undefined
         ? buildWorkflowCockpitSummary(workflowReceipt)
@@ -249,15 +255,21 @@ function createDeleteSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       // the same unverifiable claim the privacy screen used to make about `/clear`.
       const targetRecordId = liveSessionRecordId(input);
       const activeSessionId = liveSessionId(input);
-      const removedMessages = input.history.length, typed = typedIn(input.history), deletedAt = new Date().toISOString(); noteDeletedMessages(input.history); input.chatMemory?.isDeleted(activeSessionId);
+      const removedMessages = input.history.length, typed = typedIn(input.history), deletedAt = new Date().toISOString();
+      const deletion = await deleteTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting === undefined ? undefined : zeroChatUsageAccounting(), deletedAt);
+      if (!deletion.isGone) {
+        writeOut(input.io, `${formatNotDeleted(deletion, activeSessionId, parsed.json)}${parsed.json ? "" : stoppedLines(stopped).map((line) => `${line}
+`).join("")}`);
+        return;
+      }
+      input.chatMemory?.isDeleted(activeSessionId);
       input.history.length = 0;
       await input.afterDelete();
-      await persistTranscript(input.sessionStore, targetRecordId, input.history, input.getChatUsageAccounting?.(), { replace: true, deletedAt });
       await updateSessionMetadata(input.sessionStore, targetRecordId, { deletedAt, taskTreeReceipts: [], workflowReceipt: null }); // the plans of teams, and how the last turn was routed
       const left = await removeSavedTraces(input.sessionStore, targetRecordId, () => input.markTurnsDeleted?.(activeSessionId), input.removeAnswers), memory = await input.chatMemory?.forget(activeSessionId, deletedAt, parsed.json), rest = await input.sessionStore.get(targetRecordId).catch(() => undefined); writeOut(input.io, formatDeleteReceipt({
         json: parsed.json,
         removedMessages,
-        sessionId: activeSessionId, left, memory, tasks: rest === undefined ? 0 : tasksThatStay(rest), wordsLeft: input.wordsLeft?.(activeSessionId, typed, rest?.createdAt),
+        sessionId: activeSessionId, isNoted: deletion.isNoted, left, memory, tasks: rest === undefined ? 0 : tasksThatStay(rest), stopped, wentToo: input.goalAndNotes?.forget(), wordsLeft: input.wordsLeft?.(activeSessionId, typed, rest?.createdAt),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
       }));
     }
@@ -382,7 +394,7 @@ function createResumeSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         switched,
         sessionId: target,
         previousSessionId: previous.sessionId,
-        turns, ...(turnCount.summaries > 0 || turnCount.failed !== undefined ? { turnCount } : {}),
+        turns, ...(turnCount.summaries > 0 || turnCount.failed !== undefined || turnCount.unanswered !== undefined ? { turnCount } : {}),
         ...(loaded.title !== undefined ? { title: loaded.title } : {}),
         ...(restoredTaskTreeReceipts > 0 ? { taskTreeReceipts: restoredTaskTreeReceipts } : {}),
         ...(workflow !== undefined ? { workflow, workflowCleared: true } : {})
@@ -480,12 +492,17 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       // SC-012 — filter internal harness guardrail prompts (`[tool convergence guard]`, etc.) so
       // exported Markdown contains only genuine user/assistant turns, matching resumed transcripts.
       const exportHistory = filterExportableTranscriptHistory(input.history);
-      const content = formatTranscriptMarkdown({
+      const person = input.forPerson === true && !parsed.json;
+      const whole = formatTranscriptMarkdown({
         sessionId,
         projectId: input.projectId,
-        history: exportHistory
+        history: person ? asThePersonSawIt(exportHistory) : exportHistory
       });
-      if (parsed.path === undefined) {
+      const content = person ? withoutKeys(whole) : whole;
+      const inWords = (file: string, reason?: string): string =>
+        savedChatInWords({ root: input.workspaceRoot, file, keysAreHidden: content !== whole, ...(reason !== undefined ? { reason } : {}) });
+      const requested = parsed.path ?? (person ? nameOfSavedChat(input.workspaceRoot) : undefined);
+      if (requested === undefined) {
         writeOut(input.io, formatExportReceipt({
           json: parsed.json,
           ok: exportHistory.length > 0,
@@ -501,13 +518,13 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         }));
         return;
       }
-      const target = resolveWorkspaceExportPath(input.workspaceRoot, parsed.path);
+      const target = resolveWorkspaceExportPath(input.workspaceRoot, requested);
       if (target === undefined) {
-        writeOut(input.io, formatExportArgumentError(line, parsed.path, parsed.json, "path-outside-workspace"));
+        writeOut(input.io, formatExportArgumentError(line, requested, parsed.json, "path-outside-workspace"));
         return;
       }
       if (exportHistory.length === 0) {
-        writeOut(input.io, formatExportReceipt({
+        writeOut(input.io, person ? inWords(target.relativePath, "empty_transcript") : formatExportReceipt({
           json: parsed.json,
           ok: false,
           target: "workspace-file",
@@ -544,7 +561,7 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         const diagnostic = isDirConflict
           ? `EISDIR: illegal operation on a directory, open '${target.absolutePath}'`
           : error instanceof Error ? error.message : undefined;
-        writeOut(input.io, formatExportReceipt({
+        writeOut(input.io, person ? inWords(target.relativePath, code) : formatExportReceipt({
           json: parsed.json,
           ok: false,
           target: "workspace-file",
@@ -567,7 +584,7 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       if (previousContent !== undefined) {
         input.recordFileUndo?.({ path: target.relativePath, before: previousContent.text, ...(previousContent.bytes !== undefined ? { beforeBytes: previousContent.bytes } : {}), after: content });
       }
-      writeOut(input.io, formatExportReceipt({
+      writeOut(input.io, person ? inWords(target.relativePath) : formatExportReceipt({
         json: parsed.json,
         ok: true,
         target: "workspace-file",
@@ -1171,14 +1188,14 @@ function formatDeleteReceipt(input: {
   /** The durable record the deletion was applied to. */
   readonly sessionId: string; readonly wordsLeft?: ChatWordsLeft | undefined;
   readonly workflow?: ChatWorkflowCockpitSummary;
-  readonly workflowCleared?: true; readonly left: SavedTracesLeft; /** What became of what memory had kept of the chat. */ readonly memory?: ForgottenChat | undefined; /** Background tasks of the chat, which stay. */ readonly tasks: number;
+  readonly workflowCleared?: true; /** The store says that the chat was deleted. */ readonly isNoted: boolean; readonly left: SavedTracesLeft; /** What became of what memory had kept of the chat. */ readonly memory?: ForgottenChat | undefined; /** Background tasks of the chat, which stay. */ readonly tasks: number; /** Those that were stopped for it. */ readonly stopped: readonly StoppedTask[]; /** The goal and the side notes that went with it. */ readonly wentToo: ReturnType<GoalAndSideNotes["forget"]>;
 }): string {
   const receipt = {
     ok: Object.keys(input.left).length === 0 && (input.memory === undefined || input.memory.left === 0),
     transcriptCleared: true, ...input.left,
     removedMessages: input.removedMessages,
     sessionId: input.sessionId,
-    memoryPreserved: (input.memory?.erased ?? 0) === 0, ...(input.memory !== undefined ? { memory: chatMemoryFields(input.memory) } : {}), ...(input.tasks > 0 ? { backgroundTasksKept: input.tasks } : {}),
+    memoryPreserved: (input.memory?.erased ?? 0) === 0, ...(input.memory !== undefined ? { memory: chatMemoryFields(input.memory) } : {}), ...(input.tasks > 0 ? { backgroundTasksKept: input.tasks } : {}), ...(input.stopped.length > 0 ? { backgroundTasksStopped: input.stopped.map(({ task }) => task.id) } : {}), ...(input.wentToo !== undefined ? { cleared: input.wentToo.cleared } : {}),
     ...(input.workflow !== undefined ? { workflow: input.workflow } : {}),
     ...(input.workflowCleared === true ? { workflowCleared: true } : {}), ...(input.wordsLeft !== undefined ? chatWordsLeftFields(input.wordsLeft) : {})
   };
@@ -1187,14 +1204,21 @@ function formatDeleteReceipt(input: {
   }
   return [
     "",
-    `  Deleted the stored transcript of session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record.`, ...savedTracesLeftLines(input.left, input.sessionId),
-    ...(input.memory === undefined ? ["  /history is now empty for this session. Project memory and files were not deleted."] : chatMemoryLines(input.memory)), ...tasksThatStayLine(input.tasks), ...wordsLeftLine(input.wordsLeft),
+    `  Deleted the stored transcript of session ${input.sessionId}: ${input.removedMessages} message${input.removedMessages === 1 ? "" : "s"} removed from the durable record.`, ...(input.isNoted ? [] : ["  The disk is full, so the deletion could not be noted: another window with this chat does not learn of it. Close it there."]), ...savedTracesLeftLines(input.left, input.sessionId),
+    ...(input.memory === undefined ? ["  /history is now empty for this session. Project memory and files were not deleted."] : chatMemoryLines(input.memory)), ...stoppedLines(input.stopped), ...tasksThatStayLine(input.tasks), ...(input.wentToo === undefined ? [] : [`  ${input.wentToo.line}`]), ...wordsLeftLine(input.wordsLeft),
     ...(input.workflow !== undefined ? [
       `  Prior workflow: ${formatWorkflowCockpitSummary(input.workflow)}`,
       "  Workflow receipt cleared for deleted transcript."
     ] : []),
     ""
   ].join("\n");
+}
+
+/** Nothing was deleted: why, and where the messages still are. */
+function formatNotDeleted({ why, file }: Extract<TranscriptDeletion, { readonly isGone: false }>, sessionId: string, json: boolean): string {
+  if (json) return `${JSON.stringify({ delete: { ok: false, transcriptCleared: false, transcriptNotRemoved: why, removedMessages: 0, sessionId, memoryPreserved: true } })}\n`;
+  const where = file === undefined ? "in the store of the chats" : `in ${sanitizeExternalTerminalText(file)}`;
+  return `\n  Not deleted: the saved chat could not be changed (${why}). Its messages are still ${where}, and in this window. /delete confirm tries again.\n`;
 }
 
 type ResumeReceiptInput =
@@ -1889,11 +1913,12 @@ interface ChatMemoryOfDelete {
 }
 
 /** Its background tasks, finished or not: one can have work in its folder that nobody has fetched yet, so they are not deleted. */
-const tasksThatStay = (record: DurableRunRecord): number =>
-  new Set([
-    ...restoreBackgroundTaskRecords(record, { preserveRunning: true }).map(({ id }) => id),
-    ...restoreBackgroundArtifacts(record).map(({ taskId }) => taskId) // what a finished one made has an id of its own
-  ]).size;
+const tasksThatStay = (record: DurableRunRecord): number => {
+  const tasks = restoreBackgroundTaskRecords(record, { preserveRunning: true });
+  const attempts = new Set(tasks.flatMap(({ id, bestOf }) => (bestOf?.role === "attempt" ? [id] : []))); // /tasks shows them as one task
+  const made = restoreBackgroundArtifacts(record).map(({ taskId }) => taskId); // what a finished one made has an id of its own
+  return new Set([...tasks.map(({ id }) => id), ...made].filter((id) => !attempts.has(id))).size;
+};
 
 const tasksThatStayLine = (count: number): string[] => count === 0 ? [] : [
   count === 1
@@ -1908,3 +1933,5 @@ import { TOOL_OUTPUT_DIRECTORY, afterPendingToolOutputs, toolOutputSessionDirect
 import { typedWords } from "./steer-delivery.js";
 import { keepSessionRouteInFork, type SavedSessionRoute } from "./session-route.js";
 import { behindCommand, chatNamed } from "./resume-line.js"; import { runningChatEnvironment } from "./startup-runtime.js"; import { withoutWorkList } from "./turn-work-done.js";
+import { deleteTranscript, type TranscriptDeletion } from "./delete-transcript.js"; import type { GoalAndSideNotes } from "./goal-and-side-notes.js"; import { askBeforeDeletion, type DeletionWithTasks, type StoppedTask, stoppedLines, stopTasksForDeletion, type TaskAtWork } from "./tasks-with-messages.js";
+import { asThePersonSawIt, nameOfSavedChat, savedChatInWords, withoutKeys } from "./saved-chat-file.js"; // last, so that no line above moves

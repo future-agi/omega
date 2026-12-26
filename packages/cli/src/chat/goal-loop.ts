@@ -148,6 +148,8 @@ export interface GoalLoopSettleResult {
 
 export interface GoalLoop {
   readonly isActive: () => boolean;
+  /** The chat was deleted: nothing of the goal is left, so `/goal resume` has none to go on with. */
+  readonly forget: () => void;
   readonly snapshot: () => GoalLoopSnapshot;
   /** Arm the loop; the caller then submits `nextIterationPrompt()` as the first real turn. */
   readonly start: (input: GoalLoopStartInput) => GoalLoopStartReceipt;
@@ -378,6 +380,9 @@ export function createGoalLoop(): GoalLoop {
 
   return {
     isActive: () => state !== undefined && state.stopReason === undefined,
+    forget() {
+      state = undefined;
+    },
     snapshot,
     start(input) {
       state = {

@@ -47,18 +47,19 @@ export class ContextViewWindow {
 
   constructor(private readonly refillFraction = DEFAULT_REFILL_FRACTION) {}
 
-  view(messages: readonly Message[], maxTokens: number, keepRecent: number): readonly Message[] {
+  /** @param stepTokens - The most of `maxTokens` that the finished steps in the digest take. */
+  view(messages: readonly Message[], maxTokens: number, keepRecent: number, stepTokens = 0): readonly Message[] {
     // Keep a remembered start while this transcript still begins with the messages it left out. Another run's
     // transcript does not, nor does a rewritten one (a fresh start, a summarizing compaction): it is measured from its top.
     const prefix = prefixHashes(messages);
     const at = this.cuts.findIndex((cut) => cut.dropped < messages.length && prefix(cut.dropped) === cut.prefix);
     const kept = at >= 0 ? this.cuts.splice(at, 1)[0] : undefined;
-    if (estimateContextTokens(messages.slice(kept?.dropped ?? 0)) <= maxTokens) {
+    // The finished steps in the digest go into the same budget as the messages.
+    if (estimateContextTokens(messages.slice(kept?.dropped ?? 0)) + (kept?.steps ?? 0) <= maxTokens) {
       this.current = kept;
     } else {
       const start = suffixStart(messages, Math.floor(maxTokens * this.refillFraction), keepRecent, maxTokens);
-      const digest = start > 0 ? droppedContextDigest(messages.slice(0, start)) : undefined;
-      this.current = start > 0 ? { dropped: start, prefix: prefix(start), digest } : undefined;
+      this.current = start > 0 ? { dropped: start, prefix: prefix(start), ...digestFor(messages, start, maxTokens, stepTokens) } : undefined;
     }
     if (this.current !== undefined) this.cuts.unshift(this.current);
     this.cuts.splice(MAX_REMEMBERED_CUTS);
@@ -86,6 +87,18 @@ interface ViewCut {
   readonly dropped: number;
   readonly prefix: string;
   readonly digest: Message | undefined;
+  /** What the digest takes of the view's budget for the finished steps, beyond its smallest form. */
+  readonly steps: number;
+}
+
+/** The digest of the messages before `start`. The finished steps in it take what the view leaves free, at most `stepTokens`. */
+function digestFor(messages: readonly Message[], start: number, maxTokens: number, stepTokens: number): Pick<ViewCut, "digest" | "steps"> {
+  const dropped = messages.slice(0, start);
+  const smallest = droppedContextDigest(dropped, 0, messages);
+  const room = Math.min(stepTokens, maxTokens - estimateContextTokens(messages.slice(start)));
+  const digest = room > 0 ? droppedContextDigest(dropped, room, messages) : smallest;
+  if (digest === undefined || smallest === undefined) return { digest, steps: 0 };
+  return { digest, steps: Math.max(0, estimateMessageTokens(digest) - estimateMessageTokens(smallest)) };
 }
 
 /**

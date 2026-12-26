@@ -68,7 +68,7 @@
       "packages/core/src/sandbox-network-confinement.ts:14-41": [{ "text": "*", "sha": "e1ec32098013" }],
       "packages/core/src/sandbox-temp-directory.ts:20-30": [{ "text": "* - **`private` is the default: each sandbox gets a directory**, `<os temp dir>/omega-tmp-XXXXXX`, made", "sha": "1e900bc97be2" }],
       "packages/core/src/sandbox.ts:604-621": [{ "text": "* directories writable under confinement, as before this option existed. A `DockerSandbox` ignores", "sha": "bc4c9e618a5a" }],
-      "packages/core/src/sandbox.ts:7157-7231": [{ "text": "/**", "sha": "817dfa054bbf" }],
+      "packages/core/src/sandbox.ts:7170-7244": [{ "text": "/**", "sha": "817dfa054bbf" }],
       "packages/core/src/sandbox.ts:771-784": [{ "text": "* The confinement input for a command whose private temp directory is `directory`. `\"shared\"` keeps", "sha": "5d67b1a33719" }],
       "packages/core/src/structured-output-native-fallback.ts:102-132": [{ "text": "/**", "sha": "342b22b07138" }],
       "packages/core/src/structured-output-native.ts:125-134": [{ "text": "/**", "sha": "177f0f53b5dc" }],

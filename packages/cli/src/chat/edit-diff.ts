@@ -78,13 +78,16 @@ export function renderReadOnlyEditDiffCard(
   pathArg: string,
   diff: ChatLineDiff,
   isNew: boolean,
-  color: boolean
+  color: boolean,
+  /** So many lines that are gone, and so many new ones. */
+  most?: number
 ): string {
   return renderDiffCard({
     pathArg,
     diff,
     isNew,
     color,
+    most,
     footer: "recent applied edit"
   });
 }
@@ -99,9 +102,10 @@ function renderDiffCard(input: {
   readonly origin?: string;
   readonly notes?: readonly string[];
   readonly whole?: boolean;
+  readonly most?: number | undefined;
   readonly aboveQuestion?: readonly string[];
 }): string {
-  const max = input.whole === true ? Number.POSITIVE_INFINITY : EDIT_DIFF_PREVIEW_LINES;
+  const max = input.most ?? (input.whole === true ? Number.POSITIVE_INFINITY : EDIT_DIFF_PREVIEW_LINES);
   const head = input.color ? lineColours().diff.header : "";
   const red = input.color ? lineColours().diff.removed : "";
   const green = input.color ? lineColours().diff.added : "";

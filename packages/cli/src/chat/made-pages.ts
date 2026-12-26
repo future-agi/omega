@@ -447,7 +447,7 @@ const NOT_BY_ITSELF =
 const TEMPLATE = /\{%|<%|<\?php/u;
 
 /** Whether a browser shows this page as it lies there. */
-function opensAlone(root: string, page: string): boolean {
+export function opensAlone(root: string, page: string): boolean {
   if (NOT_BY_ITSELF.test(page) || fileOf(root, page) === undefined) return false;
   const text = textOf(path.join(root, page));
   if (!/<!doctype html|<html|<body|<script/iu.test(text) || TEMPLATE.test(text)) return false;

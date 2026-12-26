@@ -1,4 +1,4 @@
-import { headOf } from "../cell-width.js";
+import { cutToCells } from "../cell-width.js";
 import { redactSensitiveText } from "../local-diagnostics.js";
 import { runningName } from "./command-words.js";
 import type { DoneStep, Run } from "./run-state.js";
@@ -33,8 +33,7 @@ const NAME_CELLS = 60;
 
 /** As the row at the bottom names it while it runs. */
 function inWords({ about, command }: DoneStep): string {
-  const name = redactSensitiveText(runningName(command?.line ?? about));
-  return headOf(name, NAME_CELLS) === name ? name : `${headOf(name, NAME_CELLS - 1)}…`;
+  return cutToCells(redactSensitiveText(runningName(command?.line ?? about)), NAME_CELLS);
 }
 
 /**

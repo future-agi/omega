@@ -90,7 +90,7 @@ describe("the line about a newer version", () => {
       "npm on Windows",
       { ...NPM, prefix: "C:\\npm" },
       "win32",
-      "close all Omega windows, run npm.cmd i -g --prefix C:\\npm @future-agi/omega@latest, then open this chat again with: omega chat --session chat-7",
+      "close your Omega windows, run omega update, then open this chat again with: omega chat --session chat-7",
     ],
     [
       "npm in a project",
@@ -135,7 +135,7 @@ describe("the line about a newer version", () => {
         method: { ...NPM, prefix },
         platform: "win32",
       }).poll()?.("chat-7");
-    expect(line()).toContain("close all Omega windows, run npm.cmd i -g --prefix");
+    expect(line()).toContain("close your Omega windows, run omega update, then");
     expect(readdirSync(folder)).toEqual([]);
     chmodSync(folder, 0o555);
     expect(line()).toContain(

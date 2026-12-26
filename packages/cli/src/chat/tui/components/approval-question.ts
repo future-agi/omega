@@ -109,8 +109,15 @@ export interface QuestionInput {
   readonly opens?: boolean;
   /** When the change has no room here, its beginning is enough for the plain yes. */
   readonly beginning?: QuestionBeginning | undefined;
+  /** The yes to all edits stands first on this card. Below a beginning it stands behind the plain one. */
+  readonly editsFirst?: boolean;
   /** The line below: what was typed and what Enter does with it, or a notice. */
   readonly foot: string | undefined;
+  /**
+   * The text had no room without {@link foot}. It stays cut beside it: a card that grew behind a key would look as if the
+   * key had opened it.
+   */
+  readonly staysCut?: boolean;
   /** The line there when nothing else has to be said. */
   readonly hint: string;
   readonly columns: number;
@@ -136,6 +143,10 @@ export interface QuestionPlan {
   /** Only the beginning of the change stands here, the first line says so, and the plain yes counts at once. */
   readonly isBeginning: boolean;
 }
+
+/** The choices below the beginning of a change, and where the yes to all edits is one of them. */
+const ONLY_THIS: readonly QuestionLine[] = ["once", "deny"];
+const BELOW_BEGINNING: readonly QuestionLine[] = ["once", "session", "deny"];
 
 /** An empty row above a question and one below it, and the two rows that a notice can need. */
 const ROOM_AROUND = 4;
@@ -244,8 +255,10 @@ export function planQuestion(input: QuestionInput): QuestionPlan {
         ]
       : beginning !== undefined
         ? [
-            // A yes for more than this one change waits for all of its text.
-            ...allChoices.filter(({ line }) => line === "once" || line === "deny"),
+            // Any other yes for more than this one change waits for all of its text.
+            ...(input.editsFirst === true ? BELOW_BEGINNING : ONLY_THIS).flatMap((wanted) =>
+              allChoices.filter(({ line }) => line === wanted),
+            ),
             { line: "whole", text: beginning.whole },
           ]
         : hiddenRows > 0 || input.more
@@ -304,7 +317,8 @@ export function planQuestion(input: QuestionInput): QuestionPlan {
     // What fits the window stands there whole, before the hint: a yes then needs no key more. The empty rows stay, because
     // what the card says to a key takes their place, and the text must not go away for it.
     const isAllThere = (isDiff ? plan.hiddenChanged : plan.hiddenRows) === 0;
-    if (isAllThere && (gap === 1 || input.foot !== undefined)) return plan;
+    if (isAllThere && (gap === 1 || (input.foot !== undefined && input.staysCut !== true)))
+      return plan;
     loosest ??= plan;
   }
   plan = loosest ?? plan;

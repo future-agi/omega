@@ -3,6 +3,7 @@ import { CHAT_TRUST_COMMAND_PALETTE_ENTRY } from "./command-palette.js";
 import { forgetProjectProviders, forgottenProvidersNote } from "../connect/project-provider-boundary.js"; import { forgetDirectoryTrustDecision, resolveGitRoot } from "./directory-trust.js";
 import { runLineModeTrustCard } from "./directory-trust-line-card.js";
 import { hasControlPromptTransport, withControlPrompt } from "./terminal-io.js";
+import { nextStartHere } from "./trust-answer-kept.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 
@@ -39,10 +40,11 @@ export function createDirectoryTrustLineCommand<Ctx>(input: DirectoryTrustLineCo
       if (words.length === 1 && words[0]!.toLowerCase() === "reset") {
         const result = forgetDirectoryTrustDecision({ workspaceRoot: input.workspaceRoot, env });
         const forgotten = forgetProjectProviders(input.workspaceRoot, env); // asked about again with the folder
+        const next = nextStartHere(input.workspaceRoot, env);
         const message = (result.outcome === "forgotten"
-          ? `Forgot the saved trust decision for this directory (it was ${result.decision}). This session stays ${result.session}; the next launch here asks again.`
+          ? `Forgot the saved trust decision for this directory (it was ${result.decision}). This session stays ${result.session}; the next launch here ${next}.`
           : result.outcome === "nothing-saved"
-            ? forgotten.ids.length > 0 ? "No trust decision is saved for this directory; the next launch here asks." : "Nothing is saved for this directory, so there is nothing to forget; the next launch here asks."
+            ? forgotten.ids.length > 0 ? `No trust decision is saved for this directory; the next launch here ${next}.` : `Nothing is saved for this directory, so there is nothing to forget; the next launch here ${next}.`
             : `Not changed: ${result.reason}.`) + forgottenProvidersNote(forgotten);
         if (jsonMode) {
           writeOut(input.io, `${JSON.stringify({

@@ -4,7 +4,8 @@
  */
 import type { DoneStep, Run } from "./run-state.js";
 import { capital } from "./run-reached.js";
-import { count, isFileWork, onlyLooks, plural, saysWhy } from "./step-words.js";
+import { saysWhy } from "./failure-reason.js";
+import { count, isFileWork, onlyLooks, plural } from "./step-words.js";
 import { readTestOutput, type TestCounts } from "./test-counts.js";
 
 /** One run of the tests. */
@@ -217,13 +218,13 @@ export function whyFailed({ kind, end }: DoneStep): string | undefined {
   if (NPM_ABOUT_ITSELF.test(end.result)) return undefined;
   const why = end.result
     .replace(
-      /^[\s✖✗✘×●*>|-]*(?:npm (?:error|ERR!) )?(?:(?:Uncaught )?\w*(?:Error|error|ERROR)(?: ?\[\w+\]| [A-Z]+\d+)?: )?/u,
+      /^[\s✖✗✘×●*>|-]*(?:npm (?:error|ERR!) (?:enoent |notarget )?)?(?:(?:Uncaught )?\w*(?:Error|error|ERROR)(?: ?\[\w+\]| [A-Z]+\d+)?: )?/u,
       "",
     )
     .trim();
   const isWhy =
     saysWhy(end.result) ||
-    /^it (?:took|was)\b/u.test(why) ||
+    /^it (?:took|was|crashed)\b/u.test(why) ||
     ((end.lines ?? 0) <= SHORT_OUTPUT_LINES &&
       SAYS_WRONG.test(end.result) &&
       !SOUNDS_GOOD.test(why));

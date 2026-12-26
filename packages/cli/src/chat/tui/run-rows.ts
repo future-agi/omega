@@ -36,6 +36,7 @@ const PLACES: readonly (readonly [string, RowPlace])[] = [
   ["failover-", "account"],
   ["payer-", "account"],
   ["sys-payer", "account"],
+  ["sys-price-of-newest", "account"],
   ["sys-local-server", "account"],
   ["sentinel-budget-", "account"],
   ["full-access-", "account"],
@@ -70,6 +71,8 @@ const PLACES: readonly (readonly [string, RowPlace])[] = [
   ["evidence-", "note"],
   // What was remembered or searched for the answer: nobody asked for it.
   ["mem-", "note"],
+  // What Omega kept out of what it saved by itself. A fact that the person asked for says it in the chat.
+  ["memory-left-out-", "note"],
   ["went-on-", "note"],
   ["evidence-finalization-", "other"],
   ["goal-iter-", "note"],

@@ -47,6 +47,21 @@ describe("the one safety line of a start", () => {
     expect(line()).toBe("Omega asks before it edits files and before most commands that change or send something.");
   });
 
+  it("says where the person is when nobody was asked about the folder, and only then", () => {
+    const home = "You are in your home folder: Omega asks before it does more than read.";
+    expect(line({ trusted: false, place: "home" })).toBe(home);
+    expect(line({ trusted: false, place: "other" })).toBe("This is no project folder: Omega asks before it does more than read.");
+    // The header of the full screen names the folder in the row above.
+    for (const place of ["home", "other"] as const)
+      expect(startSafetyLine({ mode: "default", trusted: false, trustFix: "/trust", place }, "It")).toBe("It asks before it does more than read here.");
+    expect(line({ trusted: false, place: "home", withheldFiles: ["AGENTS.md"] })).toBe(
+      `${home} AGENTS.md is not used until you trust this folder: /trust`,
+    );
+    // Trusted by /trust, and at another level, it says what holds.
+    expect(line({ trusted: true, place: "home" })).toBe(line());
+    expect(line({ trusted: false, place: "home", mode: "full-access" })).toBe(line({ trusted: false, mode: "full-access" }));
+  });
+
   it("names a computer that cannot hold a command inside the folder", () => {
     for (const sandboxLine of [NO_LANDLOCK, NO_KERNEL_SANDBOX])
       expect(line({ sandboxLine })).toBe(
@@ -68,12 +83,12 @@ describe("the one safety line of a start", () => {
 
   it("says what each other mode does without asking", () => {
     expect(line({ mode: "full-access", trusted: false })).toBe(
-      "Omega rarely asks: it changes, runs and deletes without a question.",
+      "Omega rarely asks: it changes files and runs nearly every command without a question. Files can be lost that way.",
     );
     expect(line({ mode: "auto-edit" })).toBe(
       "Omega edits files without asking, and asks before most commands that change or send something.",
     );
-    expect(line({ mode: "auto-edit", trusted: false })).toContain("asks before every command");
+    expect(line({ mode: "auto-edit", trusted: false })).toContain("asks before every command that does more than read.");
     expect(line({ mode: "plan", sandboxLine: NO_LANDLOCK })).toBe(
       "Omega only reads and plans.",
     );
@@ -93,7 +108,7 @@ describe("the folder in /status", () => {
       string,
     ];
     expect(status(open)).toBe(
-      "folder: not trusted (not decided yet). Every command and web page asks first; its instruction files, skills and saved approvals are not used. To trust it: /trust",
+      "folder: not trusted (not decided yet). Every web page asks first, and every command that does more than read; its instruction files, skills and saved approvals are not used. To trust it: /trust",
     );
     expect(status(open, "full-access")).not.toContain("asks first");
     recordDirectoryTrustDecision({
@@ -105,7 +120,7 @@ describe("the folder in /status", () => {
     expect(status(saved)).toMatch(/^folder: trusted \(saved \d{4}-/u);
     holdDirectoryTrustForSession({ workspaceRoot: held, decision: "reduced", env });
     expect(status(held)).toContain(
-      "folder: not trusted (for this chat; the next one asks again). Every command",
+      "folder: not trusted (for this chat; the next one asks again). Every web page asks first, and every command that does more than read",
     );
   });
 
@@ -129,7 +144,7 @@ describe("the folder in /status", () => {
     for (const mode of ["default", "auto-edit"] as const) {
       expect(rows(mode)).toContain("commands: every command asks:");
       expect(rows(mode, true)).not.toContain("commands:");
-      expect(rows(mode, true)).toContain("Every command and web page asks first");
+      expect(rows(mode, true)).toContain("Every web page asks first, and every command that does more than read");
       expect(rows(mode, false, true)).toContain(
         "commands: each one asks first, because it could read",
       );

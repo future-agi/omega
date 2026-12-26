@@ -72,6 +72,9 @@ const spinTool = defineTool({
   }
 });
 
+/** The same tool, declared to have no effect: a fresh start has no finished step to list in its brief. */
+const readOnlySpinTool = defineTool({ ...spinTool, annotations: { readOnly: true } });
+
 const chatAgent: AgentSpec = {
   id: "goal-chat-agent",
   name: "Goal Chat Agent",
@@ -514,6 +517,34 @@ describe("multi-turn anchor and fresh-start edge cases", () => {
     expect(postReseed.messages.at(-1)).toBe(userMessages[2]);
   });
 
+  it.each([
+    ["declared read-only", readOnlySpinTool, []],
+    ["not declared read-only", spinTool, ['- "spin(q: same)" (2 times)']]
+  ] as const)("a fresh start's request with a tool %s: the brief is last and names its finished calls once", async (_, spin, listed) => {
+    const provider = new RecordingSpinningProvider(2);
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      tools: new ToolRegistry().register(spin),
+      maxTurns: 8,
+      contextManager: new RuntimeContextManager({ thresholds: stuckOnly, windowMax: 100_000 })
+    });
+    await runtime.run(recSpinAgent, {
+      input: "Move it to the morning flight",
+      sessionId: "goal-reseed-finished-steps",
+      history: [
+        { role: "user", content: FIRST_REQUEST },
+        { role: "assistant", content: "Which booking should I change?" }
+      ]
+    });
+    const { messages } = provider.seen.at(-1)!;
+    expect(messages.map(({ role }) => role)).toEqual(["system", "user", "user", "user"]);
+    expect(messages.slice(1, 3).map(textOf)).toEqual([FIRST_REQUEST, "Move it to the morning flight"]);
+    const brief = textOf(messages.at(-1));
+    expect(brief.startsWith(`[ANCHOR:GOAL] ${FIRST_REQUEST}`)).toBe(true);
+    expect(brief.includes("[STEPS ALREADY DONE]")).toBe(listed.length > 0);
+    expect(messages.map(textOf).join("\n").split("\n").filter((line) => line.includes("spin("))).toEqual(listed);
+  });
+
   it("preserves the multi-turn goal anchor and kept turns across a pending-tool-turn resume", async () => {
     const seen: ModelRequest[] = [];
     let call = 0;
@@ -598,7 +629,7 @@ describe("multi-turn anchor and fresh-start edge cases", () => {
     const durableAgent: AgentSpec = { ...spinAgent, id: "goal-durable-agent", model: firstAttemptProvider.id };
     const firstRuntime = new OmegaRuntime({
       providers: new ProviderRegistry().register(firstAttemptProvider),
-      tools: new ToolRegistry().register(spinTool),
+      tools: new ToolRegistry().register(readOnlySpinTool),
       maxTurns: 8
     });
     const firstController = new DurableRunController({ runtime: firstRuntime, store });
@@ -616,7 +647,7 @@ describe("multi-turn anchor and fresh-start edge cases", () => {
     const recoveryTrace = new InMemoryTraceSink();
     const recoveryRuntime = new OmegaRuntime({
       providers: new ProviderRegistry().register(recoveryProvider),
-      tools: new ToolRegistry().register(spinTool),
+      tools: new ToolRegistry().register(readOnlySpinTool),
       trace: recoveryTrace,
       maxTurns: 8,
       contextManager: new RuntimeContextManager({ thresholds: stuckOnly, windowMax: 100_000 })
@@ -637,7 +668,7 @@ describe("multi-turn anchor and fresh-start edge cases", () => {
     const baselineProvider = new RecordingSpinningProvider(2, durableAgent.model);
     const baselineRuntime = new OmegaRuntime({
       providers: new ProviderRegistry().register(baselineProvider),
-      tools: new ToolRegistry().register(spinTool),
+      tools: new ToolRegistry().register(readOnlySpinTool),
       maxTurns: 8,
       contextManager: new RuntimeContextManager({ thresholds: stuckOnly, windowMax: 100_000 })
     });
@@ -764,7 +795,7 @@ describe("multi-turn anchor and fresh-start edge cases", () => {
     const trace = new InMemoryTraceSink();
     const runtime = new OmegaRuntime({
       providers: new ProviderRegistry().register(provider),
-      tools: new ToolRegistry().register(spinTool),
+      tools: new ToolRegistry().register(readOnlySpinTool),
       trace,
       maxTurns: 8,
       contextManager: new RuntimeContextManager({ thresholds: stuckOnly, windowMax: 100_000 })
@@ -776,7 +807,8 @@ describe("multi-turn anchor and fresh-start edge cases", () => {
     expect(trace.events.filter((event) => event.kind === "context.fresh_start")).toHaveLength(1);
     const postReseed = provider.seen.at(-1)!;
     expect(postReseed.messages.map((message) => message.role)).toEqual(["system", "user"]);
-    expect(normalizedRequestDigest(postReseed, output.id)).toBe(GOLDEN_SINGLE_SHOT_RESEED);
+    const tools = postReseed.tools.map(({ metadata: _declaredReadOnly, ...tool }) => tool); // the digest has no annotations
+    expect(normalizedRequestDigest({ ...postReseed, tools }, output.id)).toBe(GOLDEN_SINGLE_SHOT_RESEED);
   });
 });
 

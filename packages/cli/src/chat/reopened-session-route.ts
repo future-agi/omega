@@ -148,6 +148,7 @@ export async function resolveStartOfChat(
   typed: readonly string[] = args,
   launched: readonly string[] = typed,
 ): Promise<ChatStartupRuntimeResolution> {
+  if (valueAfter(launched, "--model") !== undefined) options = { ...options, modelTyped: true };
   const kept = saidByHand(launched, io) ? undefined : await keptRoute(launched, io);
   const env = io.env ?? process.env;
   if (kept === undefined || mayOpenAt(kept, AT_A_PROVIDER, env))

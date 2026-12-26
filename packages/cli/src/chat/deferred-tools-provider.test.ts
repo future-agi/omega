@@ -471,6 +471,16 @@ describe("chat tool surface: provider wrapper", () => {
     expect(inner.seen.map(names)).toEqual([[...CORE, ...MCP, "omega_expand"], [...CORE, ...MCP, "omega_expand"]]);
   });
 
+  it("tells the run which tools go out, through the other wrappers of the chat", async () => {
+    const inner = new Recording();
+    const provider = createChatWorkflowRuntimeProvider(inner, surface);
+    const asked = request([{ role: "user", content: "fix it" }]);
+    await provider.generate(asked);
+    const sent = Reflect.get(provider, Symbol.for("omega.model-provider.sent-request")) as (request: ModelRequest) => ModelRequest;
+    expect(names(sent(asked))).toEqual(names(inner.seen[0]!));
+    expect(names(sent(asked))).toEqual([...CORE, ...MCP, "omega_expand"]);
+  });
+
   it("still lets organism entry force run_task_tree, because the filter sits inside it", async () => {
     const inner = new Recording();
     const provider = createChatWorkflowRuntimeProvider(inner, surface);

@@ -51,7 +51,7 @@ describe("story: trust short-card", () => {
     expect(frame).toContain("use the internet.");
     expect(frame).toMatch(/repository extends above/i);
     expect(frame).toContain("❯ Yes");
-    expect(frame).toContain("Not now, ask me before every step");
+    expect(frame).toContain("Not now, allow nothing more");
     expect(frame).not.toMatch(/\[t\]/);
     expect(frame).not.toMatch(/\[r\]/);
     expect(frame).not.toMatch(/threat model/i);
@@ -68,7 +68,7 @@ describe("story: trust short-card", () => {
     expect(lines.length).toBeLessThanOrEqual(16);
     expect(lines.length).toBeLessThan(26);
     expect(frame).toContain("❯ Yes");
-    expect(frame).toContain("Not now, ask me before every step");
+    expect(frame).toContain("Not now, allow nothing more");
     expect(lines.every((line) => line.length <= 40)).toBe(true);
     expect(frame.replace(/\s+/gu, " ")).toContain("They can read and change all your files and use the internet.");
   });
@@ -115,7 +115,7 @@ describe("story: trust short-card", () => {
       await vi.waitFor(() => expect(lastFrame() ?? "").toContain("❯ Yes"));
       const frame = lastFrame() ?? "";
       expect(frame).toMatch(/do you trust the folder/i);
-      expect(frame).toContain("Not now, ask me before every step");
+      expect(frame).toContain("Not now, allow nothing more");
       expect(frame).toContain("Enter chooses · Esc back");
       expect(frame).not.toContain("managed · active");
       expect(frame.split("\n")).toHaveLength(20);

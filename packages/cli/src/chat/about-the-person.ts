@@ -1,13 +1,14 @@
 /**
  * "What do you know about me?" A search finds a saved fact by the words it shares with the question, and this question shares none
- * with "The user's landlord is Mr Okafor". So it gets what was saved for this project and this person as a whole, the newest first.
+ * with "The user's landlord is Mr Okafor". So it gets what was saved for this project and this person as a whole: first what the search found,
+ * such as "always answer me in German", then the newest.
  */
 import type { AgentSpec, MemoryQuery, MemorySearchResult, MemoryStore } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { isUserFactRecord, listProjectMemoryRecords } from "./memory-operator.js";
 
-/** The most saved facts that go along, and their letters together. */
-export const FACTS_ABOUT_THE_PERSON = 20;
+/** The most saved facts that go along, and the letters of those that the search had not found, together. */
+export const FACTS_ABOUT_THE_PERSON = 40;
 const LETTERS = 4_000;
 
 /** Read without accents: "über", "qué" and "você" are "uber", "que" and "voce" here. */
@@ -62,18 +63,19 @@ export async function withFactsAboutThePerson(
     agentId,
     ...(userId !== undefined ? { userId } : {}),
   }).catch(() => []);
+  const found = hits
+    .filter(({ record }) => isUserFactRecord(record))
+    .slice(0, FACTS_ABOUT_THE_PERSON);
+  const ids = new Set(found.map(({ record }) => record.id));
   let left = LETTERS;
-  const facts = records
+  const newest = records
     .filter((record) => isUserFactRecord(record) && record.content.length > 0)
-    .filter(({ scope }) => scopes === undefined || scopes.includes(scope))
-    .slice(0, FACTS_ABOUT_THE_PERSON)
-    .filter(({ content }) => (left -= content.length) >= 0);
-  const found = new Map(hits.map((hit) => [hit.record.id, hit]));
-  const known = facts.map(
-    (record) => found.get(record.id) ?? { record, score: 1, reason: "saved about the person" },
-  );
-  const ids = new Set(facts.map(({ id }) => id));
-  return [...known, ...hits.filter(({ record }) => !ids.has(record.id))];
+    .filter(({ id, scope }) => !ids.has(id) && (scopes === undefined || scopes.includes(scope)))
+    .slice(0, FACTS_ABOUT_THE_PERSON - found.length)
+    .filter(({ content }) => (left -= content.length) >= 0)
+    .map((record): MemorySearchResult => ({ record, score: 1, reason: "saved about the person" }));
+  for (const { record } of newest) ids.add(record.id);
+  return [...found, ...newest, ...hits.filter(({ record }) => !ids.has(record.id))];
 }
 
 /** The agent of the line chat for the message `asked`: a run gives it a few places for memory, and this question needs one for each fact. */

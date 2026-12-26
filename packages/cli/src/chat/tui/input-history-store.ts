@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { ensurePrivateOmegaDir } from "../config.js";
 import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
+import { maskLinesInPlace, typedJsonLine } from "../../connect/masked-lines-in-place.js";
 import { holdsKey } from "../typed-keys.js";
 
 /**
@@ -109,6 +110,7 @@ export function fileTuiInputHistoryStore(
         byteCount = 0;
         return [];
       }
+      maskLinesInPlace(filePath);
       // One sign for each byte, so that the other lines stay as they are, whatever is in them.
       const stored = readFileSync(filePath, "latin1");
       const kept = withoutKeyLines(stored);
@@ -145,7 +147,10 @@ export function fileTuiInputHistoryStore(
       }
       try {
         ensurePrivateOmegaDir(path.dirname(filePath));
-        const record = `${JSON.stringify({ at: new Date().toISOString(), text: line })}\n`;
+        const masked = typedJsonLine({ at: new Date().toISOString(), text: line });
+        if (masked === undefined) return;
+        maskLinesInPlace(filePath); // more keys can be known than at the start
+        const record = `${masked}\n`;
         appendFileSync(filePath, record, { mode: 0o600 });
         last = line;
         lineCount += 1;
@@ -157,7 +162,9 @@ export function fileTuiInputHistoryStore(
           const keptNewestFirst: string[] = [];
           let keptBytes = 0;
           for (let i = entries.length - 1; i >= 0; i -= 1) {
-            const compactLine = `${JSON.stringify({ text: entries[i] })}\n`;
+            const masked = typedJsonLine({ text: entries[i] });
+            if (masked === undefined) return;
+            const compactLine = `${masked}\n`;
             const size = Buffer.byteLength(compactLine, "utf8");
             if (keptNewestFirst.length >= cap || keptBytes + size > maxFileBytes) {
               break;

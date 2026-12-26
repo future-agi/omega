@@ -1,12 +1,12 @@
 # Telemetry and crash reporting
 <!-- page: type=reference status=ready applies-to=cli,chat -->
 
-The Omega CLI and TUI send anonymous product usage analytics and crash reports without the text of the error to help find broken releases, diagnose terminal crashes, and guide product quality. Telemetry is **on by default** and never asks you a question. It is anonymous: it never sends prompts, file contents, paths, command arguments, or keys. Turn it off any time with `omega telemetry off` or `OMEGA_TELEMETRY=0`.
+The Omega CLI and TUI send product usage analytics and crash reports without the text of the error to help find broken releases, diagnose terminal crashes, and guide product quality. Telemetry is **on by default** and never asks you a question. It never sends prompts, file contents, paths, command arguments, or keys. Turn it off any time with `omega telemetry off` or `OMEGA_TELEMETRY=0`.
 
 This page covers the CLI and TUI. Studio, the agent server and the SDKs read the same `~/.omega/telemetry.json` switch and are described in [Telemetry reference](../reference/telemetry.md); `omega telemetry off` turns that shared switch off too, and an off set from Studio also turns the CLI off.
 
 <!-- glance -->
-- **Default:** on, anonymous; turn off with `omega telemetry off` (persistent) or `OMEGA_TELEMETRY=0` (one shell)
+- **Default:** on; turn off with `omega telemetry off` (persistent) or `OMEGA_TELEMETRY=0` (one shell)
 - **Commands:** `omega telemetry status`, `omega telemetry on`, `omega telemetry off`
 - **Always off when:** `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, `OMEGA_OFFLINE=1`, `CI` and test runners, `telemetry: false` in config, or managed policy, even after `omega telemetry on`
 - **Evidence:** unit and local-HTTP capture tests verify one request for an event by default, zero network requests under every off control, and that no text of an error is in a crash report
@@ -15,7 +15,7 @@ This page covers the CLI and TUI. Studio, the agent server and the SDKs read the
 
 ## The first-run notice and off controls
 
-On the first interactive terminal run where telemetry is on, Omega prints a one-time notice to `stderr`. The notice says that anonymous usage data is on, how to turn it off (`omega telemetry off` or `OMEGA_TELEMETRY=0`), and links to this page. It does not ask a question and does not wait for input. No notice is shown while an off control below is set, and `--json` runs never print it.
+On the first interactive terminal run where telemetry is on, Omega prints a one-time notice to `stderr`. The notice says that usage data is on, how to turn it off (`omega telemetry off` or `OMEGA_TELEMETRY=0`), and links to this page. It does not ask a question and does not wait for input. A chat says it on its first screen, beside what Omega may do. No notice is shown while an off control below is set, and `--json` runs never print it. The command line and the chat send no usage or crash data before the notice has been shown: a run that could not show it, such as a `--json` run or one whose error output goes into a file, sends none. Studio and the agent server, also when `omega dev` or `omega serve` starts them, send on their own and show no notice; the same switch turns them off ([Telemetry reference](../reference/telemetry.md)).
 
 `omega telemetry on` (saved in `~/.omega/telemetry.json`) turns telemetry back on after `omega telemetry off`. A project's `.omega/chat.config.json`, `~/.omega/config.json` and managed settings can turn telemetry off but never on, so a cloned repository cannot turn it back on after you turned it off.
 
@@ -45,8 +45,9 @@ omega telemetry status --json
 
 Every event passes through a strict per-event property allow-list before serialization, and every property has a declared kind: yes or no, a number, one of a fixed list of Omega's own names, or a fixed shape such as a version number. A field that is not on the list, or a value of another kind, is dropped, never shortened and sent. Events that an older version left in the offline queue pass the same check before they are sent:
 
-- **Never collected:** prompts, assistant replies, tool arguments, tool outputs, file contents, file paths, repository names, git remotes, shell command arguments, API keys, bearer tokens, custom base URLs, usernames, hostnames, emails, or IP addresses.
-- **Anonymous identity:** a random UUIDv4 generated on the first run that sends an event and stored at `~/.omega/telemetry.json` (mode `0600`), sent with `$process_person_profile: false` so PostHog does not create person profiles or link across machines.
+- **Never collected:** prompts, assistant replies, tool arguments, tool outputs, file contents, file paths, repository names, git remotes, shell command arguments, API keys, bearer tokens, custom base URLs, usernames, hostnames, or emails.
+- **Your IP address:** No event holds your IP address, but PostHog stores the address that the request came from with each event, and works out a place from it: the country, the region, the city and an approximate position. To send nothing at all, use one of the switches above.
+- **Install identifier:** a random UUIDv4 generated on the first run with telemetry on and stored at `~/.omega/telemetry.json` (mode `0600`), sent with `$process_person_profile: false` so PostHog does not create person profiles or link across machines.
 
 ## Events and allowed properties
 
@@ -79,7 +80,7 @@ Common envelope properties attached to events: `omega_version`, `os`, `arch`, `n
 | `tui_unhandled_rejection` | `error_name`, `error_message`, `stack_trace`, `error_fingerprint`, `surface`, `start` |
 | `cli_startup_failed` | `stage`, `error_name`, `error_category`, `crash_fingerprint` |
 
-`command_name`, `tool_name` and `tool_names` hold only commands and tools that ship with Omega, `provider` and `backend` only providers that ship with it, and `model` only a public model id. A name of your own is left out.
+`command_name`, `tool_name` and `tool_names` hold only commands and tools that ship with Omega, `provider` and `backend` only providers that ship with it, and `model` only a public model id. A name of your own is left out. `ttft_ms` is the time from the first request for a message to the first piece of the reply: text, thinking or a tool call. When that request failed and was sent again, the time counts from the try that was answered. It is left out when a message ends without an answer.
 
 ## Crash reports and non-blocking delivery
 

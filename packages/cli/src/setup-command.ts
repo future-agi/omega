@@ -473,10 +473,10 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
         (io.stderr ?? io.stdout).write(`Login blocked by managed settings: ${managedKeyCheck.reason}\n`);
         return 2;
       }
-      const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
+      const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(interactive ? { whileNew: { say: (line: string) => { closeInteractivePrompt(); writeOut(io, `${line}\n`); } } } : {}) });
       if (verification.status === "rejected") {
         const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
-        (io.stderr ?? io.stdout).write(setupKeyRefused(vendor, verification.httpStatus, detail));
+        (io.stderr ?? io.stdout).write(verification.sentence === undefined ? setupKeyRefused(vendor, verification.httpStatus, detail) : `✗ ${verification.sentence}\n`);
         if (askAgain(1, vendor)) continue;
         return 1;
       }
@@ -512,6 +512,8 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       if (!defaultUpdated && !makeDefault) {
         writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
       }
+      const price = newest === undefined ? undefined : (await import("./chat/newest-model-of-key.js")).priceOfNewest(vendor, newest, env);
+      if (price !== undefined) writeOut(io, `${price}\n`);
       writeOut(io, withoutNext(io, setupReadyLine(vendor, workspaceRoot, env, "apiKey")));
       if (verbose) writeOut(io, formatSetupChatOnboardingReceipt(receipt));
       return connected(0, vendor);

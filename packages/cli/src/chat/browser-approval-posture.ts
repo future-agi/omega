@@ -136,7 +136,7 @@ export function browserConsequentialConfirmer(
         command: `${request.tool}${request.origin !== undefined ? ` on ${request.origin}` : ""}: ${request.reason}`,
         risk: "high",
         factor: "browser_consequential",
-        grants: []
+        yes: goesOnInWords(request), grants: []
       })) === true;
     } catch {
       return false;
@@ -146,3 +146,4 @@ export function browserConsequentialConfirmer(
 
 // Imported last (imports are hoisted) so the lines above keep their numbers.
 import type { ChatConfirmRequest } from "./types.js";
+import { goesOnInWords } from "./page-on-card.js";

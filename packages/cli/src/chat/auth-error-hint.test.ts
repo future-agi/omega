@@ -100,12 +100,19 @@ describe("a rate limit is not an empty account, and an empty account is not a ra
     ["Google, prepaid credits spent", '429 [{"error":{"code":429,"message":"Your prepayment credits are depleted. Please go to AI Studio to manage your project and billing.","status":"RESOURCE_EXHAUSTED"}}]'],
     ["Google, a model the free tier does not have", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 0, model: gemini-3.1-pro Please retry in 34.07s.","status":"RESOURCE_EXHAUSTED"}}]`],
     ["Google, the same with a long wait", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 0, model: gemini-3.1-pro Please retry in 5h10m10s.","status":"RESOURCE_EXHAUSTED"}}]`],
-    ["Google, a daily limit", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 20, model: gemini-3.5-flash Please retry in 5h10m11.4s.","status":"RESOURCE_EXHAUSTED"}}]`],
-    ["Google, a daily limit shortly before it starts again", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 20, model: gemini-3.5-flash Please retry in 45m10s.","status":"RESOURCE_EXHAUSTED"}}]`],
     ["Google, a daily limit that names a short wait", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 20, model: gemini-3.5-flash Please retry in 34.07s.","status":"RESOURCE_EXHAUSTED","details":[{"violations":[{"quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier"}]}]}}]`]
   ])("%s: an account without credit", (_vendor, reply) => {
     expect(isQuotaError(reply)).toBe(true);
     expect(decorateTurnError(`Model provider m failed: ${reply}`)).toContain("out of credit");
+  });
+  it.each([
+    ["Google, a daily limit", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 20, model: gemini-3.5-flash Please retry in 5h10m11.4s.","status":"RESOURCE_EXHAUSTED"}}]`],
+    ["Google, a daily limit shortly before it starts again", `429 [{"error":{"code":429,"message":"${GOOGLE_QUOTA}, limit: 20, model: gemini-3.5-flash Please retry in 45m10s.","status":"RESOURCE_EXHAUSTED"}}]`]
+  ])("%s: the time from which it works again", (_vendor, reply) => {
+    expect(isQuotaError(reply)).toBe(true);
+    const told = decorateTurnError(`Model provider m failed: ${reply}`);
+    expect(told).toMatch(/used up until .*\d\d:\d\d/u);
+    expect(told).not.toContain("out of credit");
   });
 });
 

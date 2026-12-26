@@ -9,7 +9,7 @@ import { endStandingYes, standingYeses } from "./take-back-yes.js";
 
 let workspaceRoot: string;
 beforeEach(() => {
-  workspaceRoot = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-standing-yes-")));
+  workspaceRoot = realpathSync.native(mkdtempSync(path.join(tmpdir(), "omega-standing-yes-")));
   vi.stubEnv("OMEGA_HOME", path.join(workspaceRoot, "home"));
 });
 afterEach(() => {
@@ -95,7 +95,8 @@ it("says a command as a person calls it, and what it does not cover only where t
   ]);
 });
 
-it("tells a yes for an inner folder from one for the open folder, also when both have the same name", () => {
+// On Windows a yes to such a command ends with the chat (kept-families.ts), so there is no saved one to tell from it.
+it.skipIf(process.platform === "win32")("tells a yes for an inner folder from one for the open folder, also when both have the same name", () => {
   const open = path.join(workspaceRoot, "web");
   mkdirSync(path.join(open, "web"), { recursive: true });
   const one = { workspaceRoot: open, state: createChatOperatorState(undefined) };

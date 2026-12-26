@@ -14,7 +14,7 @@ import {
   directoryExclusion
 } from "@omega/agent-server";
 import { regionalControlPlane } from "./deploy-region.js";
-import { regExpTest } from "./own-fields.js";
+import { regExpReplace, regExpTest } from "./own-fields.js"; import { ANY_KEY, SURE_KEY } from "./secret-key-starts.js";
 
 export const OMEGA_DEPLOY_PREFLIGHT_SCHEMA = "omega-deploy-preflight/v1" as const;
 
@@ -96,8 +96,8 @@ const SECRET_RULES: readonly { readonly id: string; readonly pattern: RegExp; re
   },
   {
     id: "provider_api_key",
-    pattern:
-      /\b(?:sk-(?:ant-|proj-|live-|test-)?[A-Za-z0-9_-]{16,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|hf_[A-Za-z0-9]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[baprs]-[0-9A-Za-z-]{16,})\b/,
+    pattern: new RegExp(
+      `${/\b(?:sk-(?:ant-|proj-|live-|test-)?[A-Za-z0-9_-]{16,}|(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|hf_[A-Za-z0-9]{20,}|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[baprs]-[0-9A-Za-z-]{16,})\b/.source}|${SURE_KEY}`),
     detail: "Raw cloud/model/provider credential token detected"
   },
   {
@@ -355,6 +355,7 @@ export function scrubDeployCliText(input: string, extraSecrets: readonly string[
   for (const s of sorted) {
     if (out.includes(s)) out = out.split(s).join("[REDACTED]");
   }
+  out = regExpReplace(out, new RegExp(ANY_KEY, "g"), "[REDACTED]");
   out = out
     .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, "[REDACTED]")
     .replace(/\bBearer\s+[A-Za-z0-9._~+/-]{12,}=*/g, "Bearer [REDACTED]")

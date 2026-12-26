@@ -170,6 +170,6 @@ describe("a chat goes on after its cost limit", () => {
     const [headline, words] = formatTuiTurnError(refusal).split("\n");
     expect(headline).toBe("Message stopped: the cost limit of this chat cannot count this model.");
     expect(words).toContain("acme-1");
-    expect(words).toContain("Use a model with a known price, or start without --max-budget-usd");
+    expect(words).toContain("Use another model, or start again without --max-budget-usd");
   });
 });

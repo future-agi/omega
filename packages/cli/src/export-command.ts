@@ -1,11 +1,15 @@
 import { closeSync, fstatSync, lstatSync, mkdirSync, openSync, readSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { regExpReplace, regExpTest } from "./own-fields.js";
+import { SURE_KEY } from "./secret-key-starts.js";
 import { archiveManifest, boundedFile, fetchAgentArchive } from "./export-archive.js";
 
 const SECRET_KEY = /(token|secret|password|passwd|credential|api[-_]?key|authorization|cookie|private[-_]?key|connector)/iu;
 // Credential values by shape: key=value assignments, provider key prefixes, bearer tokens, PEM private keys, Google API keys.
 const SECRET_VALUE = new RegExp(`${SECRET_KEY.source}\\s*(?:[:=]|\\bis\\s)|(?:sk|ghp|gho|ghs|xox[abp])[-_][A-Za-z0-9]{16,}|Bearer\\s+\\S+|-----BEGIN [A-Z ]*PRIVATE KEY-----|AIza[0-9A-Za-z_-]{35}|AKIA[0-9A-Z]{16}`, "iu");
+/** Every form that Omega knows, but not what stands for a key in an explanation. */
+const KNOWN_KEY = new RegExp(SURE_KEY);
+const looksSecret = (value: string): boolean => regExpTest(SECRET_VALUE, value) || regExpTest(KNOWN_KEY, value);
 const NOT_CARRIED = [
   { item: "Connected apps and credentials", reason: "Never exported. Connect the apps again in the workspace you import into." },
   { item: "Per-tool Auto / Ask / Deny settings", reason: "They name tools of connections that do not travel with the agent." },
@@ -28,11 +32,11 @@ function list(value: unknown, max: number): unknown[] {
 }
 function text(value: unknown, max: number, prose = false): string {
   if (typeof value !== "string" || !value.trim() || Buffer.byteLength(value, "utf8") > max || regExpTest(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u, value)) refuse("Invalid archive text.");
-  if (regExpTest(SECRET_VALUE, value)) refuse("Authored text looks like a credential; remove it before export.");
+  if (looksSecret(value)) refuse("Authored text looks like a credential; remove it before export.");
   return value;
 }
 function scan(value: unknown): void {
-  if (typeof value === "string" && regExpTest(SECRET_VALUE, value)) refuse("Credential-looking text is not exportable.");
+  if (typeof value === "string" && looksSecret(value)) refuse("Credential-looking text is not exportable.");
   if (Array.isArray(value)) { value.forEach(scan); return; }
   if (value !== null && typeof value === "object") for (const [key, child] of Object.entries(value)) {
     if (regExpTest(SECRET_KEY, key)) refuse("Credential-looking keys are not exportable.");

@@ -244,6 +244,16 @@ describe("a command that asks no MCP server does not load the chat's MCP client"
   }, TIMEOUT_MS);
 });
 
+/** What the question about a folder needs in the chat without the full screen: the approval code, about 130 files. */
+const FOLDER_QUESTION = ["/packages/cli/dist/chat/folder-review.js", "/packages/cli/dist/chat/approval-gate.js"];
+
+it("a command that can ask a question at a terminal does not load what only the question about a folder needs", () => {
+  const { run, edges } = recorded(["login", "--help"]);
+  expect(run.status, run.stderr).toBe(0);
+  expect([...loadedFiles(edges)].some((url) => url.endsWith("/cli-main.js")), "the recorder saw no cli-main.js").toBe(true);
+  expect(offenders(edges, FOLDER_QUESTION).map((url) => chainOf(edges, url))).toEqual([]);
+}, TIMEOUT_MS);
+
 /**
  * A REGRESSION GUARD against the BASE, not a target. The rig's own timing loop measured `omega --help` at a median of
  * 1988 ms before slice 2 and 1292 ms after it (Linux, node 22.18). Inside vitest the same spawns run slower, because other

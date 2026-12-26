@@ -13,6 +13,7 @@ import { interruptedLead, type InterruptionCause } from "../drift/interruption.j
 import { Icon } from "../icons/icons.js";
 import { useCancelKey } from "./useCancelKey.js";
 import { useCallerRefusal } from "../connection/caller-may.js";
+import { stopHeldKey } from "./held-key.js";
 
 export type ComposerPhase =
   | { readonly kind: "idle" }
@@ -55,7 +56,7 @@ export function ComposerBar({ agent, phase, onCancel, onContinue, onEditStateAnd
   // ⌘. is the pause bar's Stop, wherever the cursor is.
   useCancelKey(phase.kind === "paused" && pauseRefused === null, onCancel);
   return (
-    <div className="composer composer-bar" data-testid="composer-bar" data-phase={phase.kind}>
+    <div className="composer composer-bar" data-testid="composer-bar" data-phase={phase.kind} onKeyDown={stopHeldKey}>
       {phase.kind === "waiting" && (
         <>
           <p className="composer-bar-line"><Icon name="hand" size={16} className="tone-warning" /><span>{agent} is waiting for {refused === null ? "your decision" : "an answer"} above.</span></p>

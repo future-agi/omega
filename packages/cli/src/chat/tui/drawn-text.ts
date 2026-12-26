@@ -7,6 +7,7 @@ import { stripVTControlCharacters } from "node:util";
 import { styledCharsFromTokens, styledCharsToString, tokenize } from "@alcalzone/ansi-tokenize";
 import { cellsAtMost, type DOMElement } from "ink";
 import wrapAnsi from "wrap-ansi";
+import { laidOut } from "../cell-width.js";
 
 /** One piece of text in a row. `goesOn`: the window broke the line here, and the next row holds the rest. */
 export interface DrawnText {
@@ -46,7 +47,8 @@ function cellsOf(text: string): readonly Cell[] {
 /** The rows Ink makes of one line (its wrap-text.js): in fewer cells when a terminal may draw it wider. */
 function rowsOfLine(line: string, width: number, cells = width): readonly string[] {
   if (cellsAtMost(line) <= width) return [line];
-  const rows = wrapAnsi(line, cells, { trim: false, hard: true }).split("\n");
+  const wrapped = laidOut(line, (text) => wrapAnsi(text, cells, { trim: false, hard: true }));
+  const rows = wrapped.split("\n");
   const most = Math.max(...rows.map((row) => cellsAtMost(row)));
   if (most <= width || cells <= 1) return rows;
   const fewer = Math.max(1, Math.min(cells - 1, Math.floor((cells * width) / most)));
@@ -81,12 +83,17 @@ export function drawnRows(box: DOMElement): DrawnRows {
     let row = y;
     for (const line of textOf(node).split("\n")) {
       const parts = wraps ? rowsOfLine(line, width) : [line];
+      let before: { text: string } | undefined;
       for (const [part, text] of parts.entries()) {
-        rows[row]?.push({
-          x,
-          text: stripVTControlCharacters(text),
-          goesOn: part < parts.length - 1,
-        });
+        const piece = { x, text: stripVTControlCharacters(text), goesOn: part < parts.length - 1 };
+        const drawn = stripVTControlCharacters(node.internal_transform?.(text, row - y) ?? text);
+        // The space at a break that is left out on the screen (page.ts): it stays between the two words.
+        if (before !== undefined && ` ${drawn}` === piece.text) {
+          before.text += " ";
+          piece.text = drawn;
+        }
+        rows[row]?.push(piece);
+        before = piece;
         row += 1;
       }
     }
@@ -208,6 +215,52 @@ export function lineAt(
   return { from, to };
 }
 
+const asSaid = (text: string): string => text.normalize("NFC").toLowerCase();
+
+/**
+ * Every place where the words stand, from the first cell to the last one, also across the rows of a line that the window has
+ * broken. Capitals and small letters are the same.
+ */
+export function placesOf(
+  rows: DrawnRows,
+  words: string,
+): readonly {
+  readonly from: { readonly row: number; readonly col: number };
+  readonly to: { readonly row: number; readonly col: number };
+}[] {
+  const wanted = asSaid(words);
+  if (wanted === "") return [];
+  const places = [];
+  for (let row = 0; row < rows.length; row += 1) {
+    /** The line with, for each of its letters, the cell that it stands in. */
+    let line = "";
+    const cells: { readonly row: number; readonly from: number; readonly to: number }[] = [];
+    const add = (text: string, at: number, from: number, to: number): void => {
+      const said = asSaid(text);
+      line += said;
+      for (let i = 0; i < said.length; i += 1) cells.push({ row: at, from, to });
+    };
+    for (let last = false; !last; ) {
+      let end: number | undefined;
+      for (const piece of wordsIn(rows[row])) {
+        if (end !== undefined && piece.x > end) add(" ", row, end, piece.x - 1);
+        for (const cell of cellsOf(piece.text)) {
+          const from = piece.x + cell.at;
+          add(cell.value, row, from, from + cell.width - 1);
+          end = from + cell.width;
+        }
+      }
+      last = !goesOnAt(rows, row);
+      if (!last) row += 1;
+    }
+    for (let at = line.indexOf(wanted); at >= 0; at = line.indexOf(wanted, at + wanted.length)) {
+      const [first, end] = [cells[at]!, cells[at + wanted.length - 1]!];
+      places.push({ from: { row: first.row, col: first.from }, to: { row: end.row, col: end.to } });
+    }
+  }
+  return places;
+}
+
 /** Ink puts text whose width depends on the terminal to its place with this. */
 const TO_COLUMN = /\u001B\[(\d+)G/u;
 const REVERSE = { type: "ansi", code: "\u001B[7m", endCode: "\u001B[27m" } as const;
@@ -254,19 +307,22 @@ export function markCells(painted: string, from: number, to: number): string {
 }
 
 /**
- * The last painted row with a word behind its text. Where there is no room, whole parts of the row give way from its end,
- * but never the first: in a low window it says what Omega may do. The first of `words` that fits is taken, else none.
+ * The last painted row with a word behind its text. Where there is no room, the next shorter of `words` is taken, and only
+ * then whole parts of the row give way from its end, but never the first. The one row of a low window (`isOnlyRow`) says what
+ * Omega may do, what runs and how much context is left before the folder and the model: those three stay, and there is no
+ * word where they leave no room for one.
  */
-export function withWord(painted: string, words: readonly string[], columns: number): string {
+export function withWord(painted: string, words: readonly string[], columns: number, isOnlyRow = false): string {
   const plain = stripVTControlCharacters(painted).trimEnd();
   if (plain === "") return `  ${words.find((word) => cellsAtMost(word) + 2 <= columns) ?? ""}`;
   const parts = plain.split(" \u00B7 ");
-  for (const word of words) {
-    const after = ` \u00B7 ${word}`;
-    for (let kept = parts.length; kept > 0; kept -= 1) {
-      const start = cellsAtMost(parts.slice(0, kept).join(" \u00B7 "));
-      if (start + cellsAtMost(after) <= columns)
-        return `${painted}\u001B[${start + 1}G\u001B[0m\u001B[K${after}`;
+  // The words of the context are always the same ones (bottom-rows.ts).
+  const stay = isOnlyRow ? parts.map((part) => part.includes("context")).lastIndexOf(true) + 1 || parts.length : 1;
+  for (let kept = parts.length; kept >= stay; kept -= 1) {
+    const start = cellsAtMost(parts.slice(0, kept).join(" \u00B7 "));
+    for (const word of words) {
+      const after = ` \u00B7 ${word}`;
+      if (start + cellsAtMost(after) <= columns) return `${painted}\u001B[${start + 1}G\u001B[0m\u001B[K${after}`;
     }
   }
   return painted;

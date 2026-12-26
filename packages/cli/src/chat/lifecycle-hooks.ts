@@ -168,8 +168,8 @@ export interface LifecycleHookAuditRecord {
   readonly errors?: readonly string[];
   /** Present when the company's settings hold hooks that Omega does not know. */
   readonly company?: CompanyHooksFile;
-  /** A hook of the company's that has not looked at this step ({@link isNotRun}): the step went on without it. */
-  readonly didNotRun?: { readonly command: string; readonly why: string };
+  /** A hook that has not looked at this step ({@link isNotRun}): the step went on without it. Of several, one of the company's. */
+  readonly didNotRun?: { readonly command: string; readonly why: string; readonly of: "company" | "project"; readonly onlyFirstLine?: true };
   /** Present when something of the project waits for the person's yes, or a guard that they know is missing. */
   readonly review?: FolderReview;
   /** The last matching hook outcome, retained for the live `/hooks` receipt. */
@@ -1271,14 +1271,14 @@ function executeHookProcess(
     } else if (hook.args !== undefined) {
       file = hook.command as string;
       argv = [...hook.args];
-    } else if (process.platform === "win32") {
-      file = options.env.COMSPEC ?? "cmd.exe";
-      // cmd reads a line, not a list: /s takes this pair of quotes off again, and Node must not put a backslash before the line's own.
-      argv = ["/d", "/s", "/c", `"${hook.command as string}"`];
-      asWritten = { windowsVerbatimArguments: true };
     } else {
-      file = "/bin/sh";
-      argv = ["-c", hook.command as string];
+      if (isNoPlaceForLine(options.cwd)) {
+        const error = `on Windows a line cannot run in a folder on a network path (${options.cwd}). Write the hook as a list that starts a program, such as ["node", "check.js"]`;
+        resolve({ event: hook.event, matched: true, outcome: "error", timedOut: false, elapsedMs: 0, error });
+        return;
+      }
+      const line = hook.command as string;
+      ({ file, args: argv, ...asWritten } = asLine(process.platform === "win32" ? inOneLineForCmd(line).line : line, options.env, options.cwd));
     }
 
     let child; let ended: ((couldWrite: boolean) => void) | undefined;
@@ -1314,6 +1314,7 @@ function executeHookProcess(
         if (detached && child.pid !== undefined) {
           process.kill(-child.pid, "SIGKILL");
         } else {
+          endWithAllItStarted(child.pid);
           child.kill("SIGKILL");
         }
       } catch {
@@ -1578,6 +1579,9 @@ export async function runWorkspaceLifecycleHooks(
   const canonicalRoot = canonicalWorkspaceRoot(input.workspaceRoot);
   const hookRoot = canonicalWorkspaceRoot(input.hookCwd ?? canonicalRoot);
   const scrubbedEnv = buildScrubbedHookEnv(sourceEnv, { event: input.event, workspaceRoot: hookRoot });
+  // The name that other tools have for the same folder, so that a hook brought along finds its script. Not where nobody trusts the folder: a company's
+  // hook would start a script of the project by it.
+  if (trusted) scrubbedEnv.CLAUDE_PROJECT_DIR = hookRoot;
   const secretValues = collectEnvSecretValues(sourceEnv);
   const now = input.now ?? (() => new Date());
 
@@ -1640,9 +1644,11 @@ export async function runWorkspaceLifecycleHooks(
           env: { ...scrubbedEnv, PATH: pathOutside([canonicalRoot, hookRoot], scrubbedEnv.PATH ?? "", scrubbedEnv.HOME ?? scrubbedEnv.USERPROFILE) }
         });
     outcomes.push(outcome);
-    if (companysHooks.has(hook) && isNotRun(outcome)) {
-      const inOneLine = (text: string): string => text.replace(/[\s\u0000-\u001f\u007f-\u009f]+/gu, " ").trim().slice(0, 160);
-      didNotRun = { didNotRun: { command: inOneLine([hook.command, hook.args ?? []].flat(2).join(" ")), why: inOneLine(outcome.error ?? "it took too long") } };
+    const of = companysHooks.has(hook) ? "company" : "project";
+    const ranOnlyFirstLine = process.platform === "win32" && typeof hook.command === "string" && hook.args === undefined && !inOneLineForCmd(hook.command).whole;
+    if ((isNotRun(outcome) || ranOnlyFirstLine) && (of === "company" || didNotRun.didNotRun?.of !== "company")) {
+      const inOneLine = (text: string): string => text.replace(/[\s\u0000-\u001f\u007f-\u009f]+/gu, " ").trim().slice(0, 240);
+      didNotRun = { didNotRun: { of, command: inOneLine([hook.command, hook.args ?? []].flat(2).join(" ")), why: inOneLine(outcome.error ?? "it took too long"), ...(isNotRun(outcome) ? {} : { onlyFirstLine: true }) } };
     }
 
     if (outcome.message !== undefined) {
@@ -2001,8 +2007,10 @@ export function createLifecycleHookConfigWarner(
   const saidOfCompany = new Set<string>();
   return (audit) => {
     const { didNotRun } = audit;
+    const whose = didNotRun?.of === "company" ? "the company's settings" : "this project (.omega/hooks.json)";
     const missed = didNotRun === undefined ? undefined
-      : `A hook of the company's settings did not run, and the step went on without it: ${lifecycleHookErrorSummary([didNotRun.command])} (${lifecycleHookErrorSummary([didNotRun.why])}).`;
+      : didNotRun.onlyFirstLine === true ? `Of a hook of ${whose} only the first line ran: ${lifecycleHookErrorSummary([didNotRun.command])}. On Windows, write these lines into a script file and let the hook start that.`
+      : `A hook of ${whose} did not run, and the step went on without it: ${lifecycleHookErrorSummary([didNotRun.command])} (${lifecycleHookErrorSummary([didNotRun.why])}).`;
     for (const line of [companyHooksWarning(audit.company), missed]) {
       if (line === undefined || saidOfCompany.has(line)) continue;
       saidOfCompany.add(line);
@@ -2023,7 +2031,8 @@ import { hasNoProgram } from "./cmd-line.js";
 import { askWhileGuardsAreMissing } from "./directory-trust.js";
 import { digestOf, reviewFolderThings, type FolderReview, type FolderThing } from "./folder-things.js";
 import { filesThatRun, startsUnseen } from "./hook-files.js";
-import { pathOutside } from "./path-outside.js";
+import { pathOutside } from "../own-programs.js";
+import { asLine, endWithAllItStarted, inOneLineForCmd, isNoPlaceForLine } from "./windows-line.js";
 
 // It asks at once, so it stands behind the imports.
 askWhileGuardsAreMissing((workspaceRoot, env) => reviewFolderHooks({ workspaceRoot, env }).missing.length === 0);

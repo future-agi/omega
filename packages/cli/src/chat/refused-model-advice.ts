@@ -71,6 +71,9 @@ export function refusedModelAdvice(
     (isAuthError(said) || !isModelUnavailableError(said))
   )
     return undefined;
+  const inPlan = entry?.vendor !== undefined && !own && isNotInPlan(said) ? defaultModelForVendor(entry.vendor) : undefined;
+  // The key has no free plan at all: that is about the account, and ended-access.ts asks for another key. The reply names the model.
+  if (inPlan !== undefined && (inPlan === asked.model || /\bmodel: ([\w.-]+)/iu.exec(said)?.[1] === inPlan)) return undefined;
   const model = safeTuiDetailText(asked.model, 120);
   const name = own
     ? "Your model server"
@@ -89,6 +92,14 @@ export function refusedModelAdvice(
   if (entry?.vendor !== undefined && /\bwith a ChatGPT account\b/u.test(said))
     return chatGptAdvice(entry.vendor, model, asked.env);
   const vendor = entry?.vendor;
+  if (inPlan !== undefined && entry !== undefined && allowedDefault(entry.vendor!, "apiKey", asked.env) !== undefined) {
+    return {
+      what: `Your ${name.replace(/ \(.*\)$/u, "")} plan does not include ${model}.`,
+      inChat: `Go on with ${inPlan}: /model ${inPlan}. It is on the free plan.`,
+      again: `Run this command again with --model ${inPlan}, which is on the free plan.`,
+      next: { backend: entry.backend, model: inPlan },
+    };
+  }
   if (asked.unnamed !== undefined) {
     const { standard } = asked.unnamed;
     const [other] = own ? [] : otherModels(asked.unnamed, [standard, asked.model], asked.env);
@@ -203,4 +214,5 @@ export function withRefusedModel(
 }
 
 import { rememberedLocalServerProbe } from "../connect/local-server-probe.js"; // last, so no line above moves
+import { isNotInPlan } from "./usage-limit-error.js";
 import { suggestedOllamaModel } from "../connect/ollama-model-suggestion.js";

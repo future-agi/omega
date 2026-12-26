@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:7157-7231`
+- `packages/core/src/sandbox.ts:7170-7244`
 
 </details>
 

@@ -675,6 +675,94 @@ describe("the switch of each kind of yes", () => {
     });
   });
 
+  describe("a command that writes over files", () => {
+    beforeEach(() => {
+      const git = (...args: string[]) =>
+        execFileSync("git", ["-C", root, "-c", "user.name=n", "-c", "user.email=a@b.c", ...args]);
+      writeFileSync(path.join(root, ".gitignore"), "omega-home/\n*.tar\n");
+      git("add", "-A");
+      git("commit", "-qm", "all");
+      writeFileSync(path.join(root, "mine.txt"), "mine\n");
+      const tar = (name: string, ...files: string[]) =>
+        execFileSync("tar", ["cf", name, ...files], { cwd: root });
+      tar("same.tar", "notes.txt");
+      tar("mine.tar", "mine.txt");
+      writeFileSync(path.join(root, ".env"), "A=1\n");
+      tar("env.tar", ".env");
+    });
+    const asks = async (command: string, trusted = true) =>
+      (await cardOf("shell", { command }, trusted))?.yes;
+
+    it("asks once where a file can be lost, and a yes for the chat covers the program", async () => {
+      expect(await asks("tar xf same.tar")).toBeUndefined();
+      expect(await asks("tar xf mine.tar -C fresh")).toBeUndefined();
+      expect(await asks("tar xf mine.tar")).toMatchObject({
+        because: "this writes over mine.txt, which git cannot give back",
+        again: 'don\'t ask again for "tar" in this chat',
+      });
+      expect(await asks("cat mine.tar | tar x")).toBeUndefined();
+      expect((await asks("tar xf env.tar"))?.always).toBe(
+        "this writes over .env, which git cannot give back; .env is a settings file",
+      );
+      // Where no lost file is known the line is judged by its words, like every other one.
+      expect(await asks("tar xf mine.tar --to-command=cat")).toBeUndefined();
+      // A new file by name is a question of its own, as it is for `cp`.
+      expect(await asks("rsync -a src/ .")).toMatchObject({
+        because: "this writes a file",
+        brief: expect.stringContaining("all edits in"),
+      });
+      expect(await asks("rsync -a --delete src/ .")).toBeDefined();
+    });
+
+    it("every line asks in a folder that is not trusted", async () => {
+      for (const command of ["tar xf same.tar", "env cp notes.txt b.txt", "rsync -a src/ dst/"])
+        expect(await asks(command, false), command).toBeDefined();
+    });
+
+    it.each(["env", "env CI=1", "command", "nice", "nice -n 5", "timeout 5", "time", "nohup"])(
+      "%s in front changes no answer, before and after a yes",
+      async (front) => {
+        const lines = [
+          "cp notes.txt b.txt",
+          "mv b.txt c.txt",
+          "touch d.txt",
+          "sed -i s/x/y/ notes.txt",
+          "tee e.txt < notes.txt",
+          "cp notes.txt mine.txt",
+          "ls",
+          "cat notes.txt",
+        ];
+        for (const line of lines) {
+          answers = new SessionToolApprovals();
+          const plain = await asks(line);
+          answers = new SessionToolApprovals();
+          const own = await asks(`${front} ${line}`);
+          expect([own?.because, own?.always, own?.again], `${front} ${line}`).toEqual([
+            plain?.because,
+            plain?.always,
+            plain?.again,
+          ]);
+        }
+        answers = new SessionToolApprovals();
+        await asks("cp notes.txt b.txt");
+        for (const line of ["cp notes.txt f.txt", "touch g.txt"])
+          expect(await asks(`${front} ${line}`), line).toBeUndefined();
+        expect(await asks(`${front} cp notes.txt mine.txt`)).toBeDefined();
+      },
+    );
+
+    it("other forms in front ask each time", async () => {
+      await asks("cp notes.txt b.txt");
+      for (const line of [
+        "env -C src cp a.js b.js",
+        "env PATH=/x cp notes.txt h.txt",
+        "ls | xargs cp notes.txt",
+        "timeout -k 1 5 cp notes.txt i.txt",
+      ])
+        expect(await asks(line), line).toBeDefined();
+    });
+  });
+
   it("git: a dry run of git clean only shows, so nobody is asked in a trusted folder", async () => {
     for (const command of [
       "git clean -n",

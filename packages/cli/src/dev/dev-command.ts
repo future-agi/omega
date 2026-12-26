@@ -255,7 +255,7 @@ export function studioDevHelp(): string {
     `Runs are kept in the SQLite dev store ${DEFAULT_STUDIO_STORE_PATH}: every checkpoint is saved as it happens.`,
     `Use Continue to resume an interrupted run from its last checkpoint.\n${STUCK_APPROVAL_RECOVERY_HELP}`,
     "The API is at /studio/v1 (OpenAPI at /studio/v1/openapi.json, rendered at /docs). --tunnel forwards traffic through Cloudflare;",
-    "Omega also sends anonymous usage data and crash reports (off: omega telemetry off or OMEGA_TELEMETRY=0), and traces to Future AGI with FI_API_KEY and FI_SECRET_KEY unless OMEGA_FI_TRACING=off. Your project's own calls go where it sends them.",
+    "Omega also sends usage data and crash reports (off: omega telemetry off or OMEGA_TELEMETRY=0), and traces to Future AGI with FI_API_KEY and FI_SECRET_KEY unless OMEGA_FI_TRACING=off. Your project's own calls go where it sends them.",
     `In a terminal, omega dev opens Studio in your browser on port ${DEFAULT_STUDIO_PORT}, else the next free one that browsers`,
     "open (never one Firefox or Safari refuse, such as 4190), prints a short",
     "summary, and answers o (open Studio again) and q (stop); --no-open leaves the browser alone and prints the link to",

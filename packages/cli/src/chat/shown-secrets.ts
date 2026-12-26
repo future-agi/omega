@@ -2,7 +2,9 @@ import { redactSecretsInText } from "@omega/core";
 import { regExpExec, regExpMatchAll, regExpReplace, regExpTester } from "../own-fields.js";
 import {
   redactApprovalVisibleText,
+  redactShownText,
   redactVisibleCredentialAndPathText,
+  secretCutsOnCard,
 } from "./sensitive-text-redaction.js";
 
 /** What ends a word of a command line without a space; also a line break as JSON writes it. */
@@ -51,16 +53,21 @@ export function withoutShownSecrets(value: string, paths: PathsAre = "shown"): s
   return withoutSecretsInText(
     paths === "masked"
       ? redactVisibleCredentialAndPathText(value, isStandIn)
-      : redactApprovalVisibleText(value, isStandIn),
+      : redactShownText(value, isStandIn),
   );
 }
 
 /**
  * `value` as it stands on a card that a person answers: its secrets are masked, its paths stay. No mask goes over the end of
- * a command, in quotes or not: a card shows a character of a password rather than hide a command.
+ * a command, in quotes or not, and none hides a value that the command runs: a card shows a character of a password rather
+ * than hide a command.
  */
 export function withoutSecretsOnCard(value: string): string {
-  const ends = [0, ...regExpMatchAll(value, COMMAND_END).map(({ index }) => index), value.length];
+  const inner = [
+    ...regExpMatchAll(value, COMMAND_END).map(({ index }) => index),
+    ...secretCutsOnCard(value),
+  ];
+  const ends = [0, ...inner.sort((a, b) => a - b), value.length];
   let shown = "";
   for (let at = 1; at < ends.length; at += 1)
     shown += redactSecretsInText(

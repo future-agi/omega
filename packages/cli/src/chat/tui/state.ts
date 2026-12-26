@@ -67,8 +67,11 @@ export function initialTuiState(status: TuiStatus, onboarding = false): TuiAppSt
 
 export type TuiEvent =
   | { readonly type: "message"; readonly message: TuiMessage }
-  /** `after`: what was said behind the row with this id stays, under the messages. */
-  | { readonly type: "loadTranscript"; readonly messages: readonly TuiMessage[]; readonly after?: string }
+  /**
+   * `after`: what was said behind the row with this id stays, under the messages.
+   * `goesOn`: it is the chat that was open, after /rewind for example, and not another one.
+   */
+  | { readonly type: "loadTranscript"; readonly messages: readonly TuiMessage[]; readonly after?: string; readonly goesOn?: true }
   | { readonly type: "streamDelta"; readonly text: string }
   | { readonly type: "streamEnd" }
   | { readonly type: "tool"; readonly tool: TuiTool }

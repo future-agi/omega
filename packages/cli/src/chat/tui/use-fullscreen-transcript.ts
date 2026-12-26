@@ -1,5 +1,6 @@
 import { drawNode, type DOMElement } from "ink";
-import { useLayoutEffect, useReducer, useRef, type RefObject } from "react";
+import { useInsertionEffect, useLayoutEffect, useReducer, useRef, type RefObject } from "react";
+import { ChatFind } from "./chat-find.js";
 import { ChatSelection } from "./chat-selection.js";
 import { drawnRows } from "./drawn-text.js";
 import { ChatScroll, newBelow, RUNNING_ANSWER, type DrawnItem } from "./fullscreen-scroll.js";
@@ -54,6 +55,8 @@ export interface FullscreenTranscript {
   readonly toLatest: () => void;
   /** The rows of a message as it is laid out, without an id of the running answer; undefined when it is not. */
   readonly drawn: (id?: string) => string | undefined;
+  /** Finding words in it. */
+  readonly find: ChatFind;
   /** Marking with the mouse. */
   readonly selection: { readonly mouse: (event: MouseButtonEvent) => "click" | "marking" | "beside"; readonly copySeen: () => boolean; readonly clear: () => void; readonly letGo: () => void; readonly wheel: () => void };
 }
@@ -84,18 +87,22 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
   const contentRef = useRef<DOMElement | null>(null);
   const scrollRef = useRef<ChatScroll | undefined>(undefined);
   const selectionRef = useRef<ChatSelection | undefined>(undefined);
-  const scroll = (scrollRef.current ??= new ChatScroll(Math.max(3, fallbackViewportRows), (id) => { selectionRef.current?.renamed(RUNNING_ANSWER, id); }));
+  const scroll = (scrollRef.current ??= new ChatScroll(Math.max(3, fallbackViewportRows), (id) => { selectionRef.current?.renamed(RUNNING_ANSWER, id); findRef.current?.renamed(RUNNING_ANSWER, id); }));
+  const findRef = useRef<ChatFind | undefined>(undefined);
   const [, draw] = useReducer((frame: number) => frame + 1, 0);
   const drawAsked = useRef(false);
   const hooked = useRef<{ readonly remove: () => void } | undefined>(undefined);
   const chain = useRef(0);
+  const wasLaidOutAnew = useRef(false);
 
   if (enabled) scroll.setMessages(messages, columns, layoutKey);
   const { start, end, gap } = enabled ? scroll.window() : { start: 0, end: 0, gap: 0 };
   const visible = enabled ? messages.slice(start, end) : EMPTY;
   const below = enabled ? newBelow(scroll) : undefined;
   const shown = useRef({ start, end, visible, below });
-  shown.current = { start, end, visible, below };
+  // A drawing can be given up for a smaller one that comes first. So this is written when the boxes are really there: such an effect runs
+  // before Ink lays them out. Else the old boxes would be taken for the messages of a window that nobody saw.
+  useInsertionEffect(() => { shown.current = { start, end, visible, below }; });
 
   // Many notches in one read are one frame.
   const drawSoon = (): void => {
@@ -126,10 +133,29 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     copy: (text) => outside.current.copy(text),
     columns: () => outside.current.columns,
   }));
+  const searched = useRef(messages);
+  searched.current = messages;
+  const find = (findRef.current ??= new ChatFind({
+    messages: () => searched.current,
+    ids: () => scroll.ids(),
+    textOf: (id) => { const box = scroll.drawnIds().includes(id) ? boxOf(id) : undefined; return box === undefined ? undefined : drawnRows(box); },
+    lastSeen: () => scroll.pointAt((viewportRef.current?.yogaNode?.getComputedHeight() ?? 1) - 1),
+    show: (id, row) => { const isSeen = scroll.show(id, row); drawSoon(); return isSeen; },
+    remember: () => { const back = scroll.remember(); return () => { back(); drawSoon(); }; },
+    hold: (held, stays) => { scroll.hold(held, stays); drawSoon(); },
+    mark: (from, to) => { selection.showFound(from, to); },
+  }));
   // In another width the same rows hold other words.
-  const markedWidth = useRef(columns);
-  if (markedWidth.current !== columns) { markedWidth.current = columns; selection.clear(); }
+  const markedLayout = useRef(`${columns}:${layoutKey}`);
+  if (markedLayout.current !== `${columns}:${layoutKey}`) { markedLayout.current = `${columns}:${layoutKey}`; selection.clear(); wasLaidOutAnew.current = true; }
 
+  // At the end of the chat a place that was found is held there again: what is written now would push it out.
+  const findPlaced = (): void => {
+    if (!find.isOpen) return;
+    if (wasLaidOutAnew.current) { wasLaidOutAnew.current = false; queueMicrotask(() => find.rowsChanged()); }
+    scroll.hold(true);
+    find.placed();
+  };
   /** The row the column was put to; undefined where the window holds it at its end. A new column stands at no row yet. */
   const placedAt = useRef<{ readonly column: DOMElement; readonly top: number | undefined } | undefined>(undefined);
   const placeColumn = (layout: () => void): void => {
@@ -156,6 +182,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
       layout();
     }
     selection.placed();
+    findPlaced();
     if (newBelow(scroll) !== shown.current.below) drawSoon();
   };
   const placeRef = useRef(placeColumn);
@@ -197,6 +224,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     page: (direction) => { scroll.page(direction, PAGE_OVERLAP_ROWS); drawSoon(); },
     toLatest: () => { scroll.toEnd(); drawSoon(); },
     drawn: (id = RUNNING_ANSWER) => { const box = boxOf(id); return box === undefined ? undefined : drawNode(box); },
+    find,
     selection,
   };
 }

@@ -10,7 +10,7 @@ import { isNewerRelease } from "../../cli-version.js";
  */
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
   "1.14.3": [
-    "One yes for your tests holds for the chat",
+    "Omega keeps your rules for every chat",
     "Down shows files, the model and all steps",
     "What you paste arrives in one piece",
   ],

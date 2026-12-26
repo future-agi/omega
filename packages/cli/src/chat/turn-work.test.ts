@@ -15,15 +15,16 @@ import {
 } from "./turn-checkpoint.js";
 import { TURN_LOST, TURN_STOPPED } from "./turn-work-done.js";
 import {
+  answerRow,
   dropAnsweredTurnWork,
   dropTurnWork,
   fitTurnWork,
   hasSteps,
   historyWithTurnWork,
+  restoredTurnWork,
   ROOM_BESIDE_A_MESSAGE,
   ROOM_BESIDE_A_QUESTION,
   ROOM_TO_GO_ON,
-  restoredTurnWork,
   roomFor,
   savedTurnWork,
   turnWorkOf,
@@ -153,7 +154,9 @@ describe("the request behind a turn without an answer", () => {
 
   it("holds the newest steps whole with another message, older ones shortened, the oldest not", () => {
     const long = stopped(400, (id) => `${id} ${"x".repeat(5_000)}`);
-    const chars = (sent: readonly Message[]) => JSON.stringify(sent).length;
+    // No provider is sent the metadata of a row.
+    const chars = (sent: readonly Message[]) =>
+      JSON.stringify(sent.map(({ metadata: _, ...row }) => row)).length;
     const beside = historyWithTurnWork([question, long], ROOM_BESIDE_A_MESSAGE, anywhere);
     expect(chars(beside)).toBeLessThan(ROOM_BESIDE_A_MESSAGE.most * 1.3);
     expect(String(results(beside).at(-1))).toHaveLength(5_005);
@@ -569,4 +572,24 @@ describe("the room for the steps", () => {
 
   it("is the whole one for /continue, whatever the message was", () =>
     expect(roomFor("what does a.md say?", true)).toBe(ROOM_TO_GO_ON));
+});
+
+it("keeps what all turns did within the room of a chat, also when each message is a question", () => {
+  const history: Message[] = [];
+  const asked = "What time is it?";
+  for (let turn = 0; turn < 40; turn += 1) {
+    const rows = Array.from({ length: 10 }, (_, index): Message[] => {
+      const to = `${turn}-${index}@shop.test`;
+      const mail = { id: to, name: "send_mail", arguments: { to, text: "x".repeat(180) } };
+      return [
+        { role: "assistant", content: "", toolCalls: [mail] },
+        { role: "tool", name: "send_mail", toolCallId: to, content: "Sent." },
+      ];
+    }).flat();
+    history.push({ role: "user", content: asked });
+    dropAnsweredTurnWork(history, asked);
+    history.push(answerRow("Noon.", { rows }, () => false));
+  }
+  expect(JSON.stringify(history).length).toBeLessThan(100_000);
+  expect(JSON.stringify(history.at(-1))).toContain("39-9@shop.test");
 });

@@ -10,6 +10,7 @@ import {
 } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import type { ChatPermissionMode } from "./operator-state.js";
+import { isUnderRule } from "./rule-places.js";
 
 /**
  * GATE-CT-018 — the ONE line every chat assembly adds to make a decline stick.
@@ -109,11 +110,12 @@ export const isAboutRefusedFiles = (): boolean => refusedFiles.getStore() !== un
 export const namesRefusedFile = (line: string | undefined): boolean =>
   (refusedFiles.getStore()?.files ?? []).some((file) => line?.includes(path.basename(file)) === true);
 
-/** For such a command no earlier answer counts: every one is asked about, as after a refused change of a team. */
+/** For such a command, and for a call in a place that a rule of the person names, no earlier answer counts: every one is asked about, as after a refused change of a team. */
 export function heldAfterARefusedWrite(trust: TrustOrRefusal | undefined): TrustOrRefusal {
-  return Object.assign(() => !isAboutRefusedFiles() && trust?.() === true, {
-    heldBack: () => isAboutRefusedFiles() || trust?.heldBack?.() === true,
-    refused: () => isAboutRefusedFiles() || trust?.refused?.() === true,
+  const isHeld = (): boolean => isAboutRefusedFiles() || isUnderRule();
+  return Object.assign(() => !isHeld() && trust?.() === true, {
+    heldBack: () => isHeld() || trust?.heldBack?.() === true,
+    refused: () => isHeld() || trust?.refused?.() === true,
   });
 }
 

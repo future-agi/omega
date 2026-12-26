@@ -4,7 +4,7 @@ import { memo } from "react";
 import { Box, Text } from "ink";
 import { pageColumns } from "../page.js";
 import { STAR_GAP, starSize, type StartLook, type StartShow } from "../start-picture.js";
-import { STAR_CELLS } from "../start-star.js";
+import { STAR_CELLS, type StarSize } from "../start-star.js";
 import { readInEveryWindow } from "../theme.js";
 import type { WithTheme } from "../types.js";
 import { ALL_NEWS } from "../whats-new.js";
@@ -24,6 +24,8 @@ export interface BrandingProps extends WithTheme {
   readonly safetyComes?: boolean;
   /** What is new since the last start, one line each (whats-new.ts). */
   readonly news?: readonly string[];
+  /** That usage data is sent and how to turn it off: once, on the first screen of a home that has not been told. */
+  readonly notice?: string;
   /** The star beside the words, where the window has room for it. */
   readonly picture?: StartPicture;
   readonly columns: number;
@@ -77,24 +79,26 @@ export const Branding = memo(function Branding({
   safety,
   safetyComes = false,
   news = [],
+  notice,
   picture,
   columns,
 }: BrandingProps) {
   const place = placeName(cwd, branch);
   const size = picture === undefined || chatOnly ? undefined : starSize(picture.show, columns, picture.rows);
   if (picture !== undefined && size !== undefined) {
-    const width = Math.min(WORDS_AT_MOST, columns - STAR_CELLS[size].columns - STAR_GAP);
-    const words = startWords({ name: `${name} ${picture.version}`, place, safety, news, width });
-    return (
+    const width = widthBeside(size, columns);
+    const words = startWords({ name: `${name} ${picture.version}`, place, safety, news, width }), isBeside = notice === undefined || noticeStandsBeside(size, columns, news, notice), later = noticeWords(isBeside ? notice : undefined, width);
+    const star = (
       <StartStar
         look={picture.look}
         size={size}
         phase={picture.phase}
         {...(picture.onRest === undefined ? {} : { onRest: picture.onRest })}
-        wordRows={words.reduce((rows, word) => rows + word.rows, 0)}
+        wordRows={rowsOf(words)}
+        laterRows={later.length === 0 ? 0 : rowsOf(later) + moreForSafety(width)}
         words={(seconds) => (
           <Box flexDirection="column" width={width}>
-            {words.map((word, index) => (
+            {[...words, ...later].map((word, index) => (
               <Box key={index} minHeight={word.rows} paddingLeft={word.indent}>
                 <WokenText theme={theme} word={word} index={index} seconds={seconds} room={width - word.indent} isLight={picture.look !== "drawing" && picture.look.isLight} />
               </Box>
@@ -102,6 +106,13 @@ export const Branding = memo(function Branding({
           </Box>
         )}
       />
+    );
+    if (isBeside) return star;
+    return (
+      <Box flexDirection="column">
+        {star}
+        <Box marginTop={1} width={pageColumns(columns)}><Text color={readInEveryWindow(theme.muted)} wrap="wrap">{notice}</Text></Box>
+      </Box>
     );
   }
   const beside = [...(chatOnly ? [CHAT_ONLY_LINE] : []), ...(safety === undefined ? [] : [safety])];
@@ -117,6 +128,7 @@ export const Branding = memo(function Branding({
       ))}
       {safety === undefined && safetyComes ? <Text> </Text> : null}
       {news.length > 0 ? <News theme={theme} lines={news} /> : null}
+      {notice === undefined ? null : <Box marginTop={news.length > 0 ? 1 : 0}><Text color={readInEveryWindow(theme.muted)} wrap="wrap">{notice}</Text></Box>}
     </Box>
   );
 });
@@ -132,11 +144,32 @@ interface StartWord {
   readonly indent: number;
 }
 
+const word = (text: string, kind: StartWord["kind"], rows = 1, indent = 0): StartWord => ({ text, kind, rows, indent });
+const rowsOf = (words: readonly StartWord[]): number => words.reduce((rows, { rows: own }) => rows + own, 0);
+
+/** That usage data is sent. Only the chat itself knows whether it has to be said, so it comes with the chat and not with the first picture. */
+const noticeWords = (notice: string | undefined, width: number): readonly StartWord[] =>
+  notice === undefined ? [] : [word("", "quiet"), ...notice.split("\n").map((line) => word(line, "quiet", Math.ceil(line.length / width)))];
+
+const widthBeside = (size: StarSize, columns: number): number => Math.min(WORDS_AT_MOST, columns - STAR_CELLS[size].columns - STAR_GAP);
+
+/** The usual line about safety is so long. It is not known yet when the place of the notice is chosen. */
+const SAFETY_LENGTH = 86;
+/** Rows that it takes beside the star over the two that are kept for it. */
+const moreForSafety = (width: number): number => Math.max(0, Math.ceil(SAFETY_LENGTH / width) - 2);
+/** Rows that the notice takes below the star. */
+export const NOTICE_ROWS_BELOW = 3;
+
+/** Whether the notice has room beside the star, under the other words. Else it stands below: neither the star nor a word that a person sees already gives way. */
+export function noticeStandsBeside(size: StarSize, columns: number, news: readonly string[], notice: string): boolean {
+  const width = widthBeside(size, columns), words = startWords({ name: "Omega", place: "here", safety: undefined, news, width });
+  return rowsOf(words) + moreForSafety(width) + rowsOf(noticeWords(notice, width)) <= STAR_CELLS[size].rows;
+}
+
 /** The words beside the star, from the first picture on in their final places. */
 function startWords({ name, place, safety, news, width }: {
   readonly name: string; readonly place: string | undefined; readonly safety: string | undefined; readonly news: readonly string[]; readonly width: number;
 }): readonly StartWord[] {
-  const word = (text: string, kind: StartWord["kind"], rows = 1, indent = 0): StartWord => ({ text, kind, rows, indent });
   return [
     word(name, "name"),
     ...(place === undefined ? [] : [word(`in ${place}`, "quiet")]),

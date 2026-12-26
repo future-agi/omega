@@ -21,7 +21,7 @@ import {
 import { isInteractiveChatIo, speaksToPerson, writeBesideAnswer } from "../chat/terminal-io.js";
 import { replacedChangeNotice } from "../chat/tui/tool-output-preview.js";
 import { goesOnLine, withoutSameAnswer, type RefusedAnswers } from "../chat/refused-answer.js";
-import type { ChatCommandIo, ChatToolCallRecord } from "../chat/types.js";
+import type { ChatCommandIo, ChatToolCallRecord } from "../chat/types.js"; import { createWaitWords } from "./wait-words.js";
 import { contentToText, writeOut } from "../chat/utils.js";
 
 export interface ChatCommandTurnRuntimeHooks {
@@ -82,8 +82,8 @@ export interface ChatCommandTurnRuntimeInput {
   /** Keep masked tool-call arguments on the turn record (default true). */
   readonly recordToolArguments?: boolean;
   readonly turnRich: boolean;
-  readonly turnLiveStream: boolean;
-  readonly verboseTools: boolean;
+  readonly turnLiveStream: boolean; /** There is no busy line: a long wait is named on stderr. */ readonly saysWaits?: boolean;
+  readonly verboseTools: boolean; /** Whether the person was asked about this edit. */ wasAsked?(callId: string): boolean;
   readonly maxRetries: number; readonly resends?: Pick<TurnResends, "listen">;
   /** Opt-in post-budget window for trace-free transient provider failures. */
   readonly retryWindowMs?: number;
@@ -151,6 +151,7 @@ export async function runChatCommandTurnRuntime(
     if (!input.json) input.activity.set({ phase: "thinking", attempt });
 
     let first: { readonly streamed: string; readonly completedContent: string; readonly events: number } | undefined;
+    const waits = input.saysWaits === true ? createWaitWords((line) => void (input.io.stderr ?? process.stderr).write(!input.json && input.held === undefined && /[^\n]$/u.test(streamed) ? `\n${line}` : line), () => toolCalls) : undefined;
     let activeAttempt = true; let printed = false; const resends = trackResends(input, attempt, () => printed);
     input.eventStream?.beginAttempt(attempt);
     try {
@@ -171,7 +172,7 @@ export async function runChatCommandTurnRuntime(
           first = undefined;
         },
         onTraceEvent: (event) => {
-          if (!activeAttempt) return; if (event.kind === "model.requested") { resends.newRequest(); printed = false; answer.begin(streamed); }
+          if (!activeAttempt) return; waits?.trace(event); if (event.kind === "model.requested") { resends.newRequest(); printed = false; answer.begin(streamed); }
           if (input.eventStream !== undefined) {
             if (event.kind === "run.started") foregroundRunId ??= event.runId;
             input.eventStream.trace(event);
@@ -205,7 +206,7 @@ export async function runChatCommandTurnRuntime(
           if (!activeAttempt || input.controller.signal.aborted) {
             return;
           }
-          const cutAnswer = isCutAnswerWithdrawn(event);
+          waits?.heard(!input.json && input.held === undefined && event.kind === "model.stream.delta"); const cutAnswer = isCutAnswerWithdrawn(event);
           if (input.eventStream !== undefined) {
             // Core also delivers generate() as synthetic started/delta/completed callbacks.
             // Forward released completion boundaries, but not synthetic deltas as live text.
@@ -339,7 +340,7 @@ export async function runChatCommandTurnRuntime(
           if (!input.json) {
             modelActivityActive = false;
             input.activity.stop(); layout?.flush();
-            writeOut(input.io, renderToolResultCard(shown, { verbose: input.verboseTools, person: speaksToPerson(input.io, input.verboseTools) }));
+            writeOut(input.io, renderToolResultCard(shown, { verbose: input.verboseTools, person: speaksToPerson(input.io, input.verboseTools), wasAsked: input.wasAsked?.(result.id) }));
             // Only a person's chat says it on screen; a script's output stays as it was, and the model is told either way.
             const person = isInteractiveChatIo(input.io) && input.io.oneShot !== true;
             const replaced = person ? replacedChangeNotice(result.content, "line") : undefined;
@@ -357,7 +358,7 @@ export async function runChatCommandTurnRuntime(
       runError = error;
     } finally {
       // Each retry is a fresh runtime run; keep the logical stream, not the old detail subscription.
-      activeAttempt = false; resends.stop(); layout?.flush();
+      activeAttempt = false; resends.stop(); layout?.flush(); waits?.stop();
       input.eventStream?.close();
     }
     if (output === undefined) streamed = answer.restore(streamed);

@@ -809,6 +809,32 @@ export function removeSavedOldDefault(saved: NonNullable<ChatConfig["savedOldDef
   }
 }
 
+/**
+ * Takes `model` out of the person's settings, and out of those of the project unless it is in a repository: then a team may share it, and others
+ * may have a plan with this model. False when the project still names it.
+ */
+export function removeSavedModel(model: string, workspaceRoot: string, env: NodeJS.ProcessEnv): boolean {
+  const [own, project] = [userChatConfigPath(env), projectChatConfigPath(workspaceRoot)];
+  const drop = (file: string): boolean =>
+    existsSync(file) && removeSavedOldDefault({ file, model } as NonNullable<ChatConfig["savedOldDefault"]>);
+  drop(own);
+  const named = existsSync(project) ? readJsonFileSafely(project) : undefined;
+  if (named === undefined || Array.isArray(named) || chatSection(named).model !== model) return true;
+  return !mayBeShared(project, workspaceRoot) && drop(project);
+}
+
+/**
+ * Whether others may get `file` of the project, in doubt yes: a repository is around it, or it stands behind a link and belongs to another
+ * folder. Git itself is not asked: the settings of a folder that nobody trusts can name a program that git starts.
+ */
+function mayBeShared(file: string, workspaceRoot: string): boolean {
+  if (path.relative(realpathSync(workspaceRoot), realpathSync(file)) !== path.relative(workspaceRoot, file)) return true;
+  for (let at = path.resolve(path.dirname(file)); ; at = path.dirname(at)) {
+    if (hasGit(at)) return true;
+    if (path.dirname(at) === at) return false;
+  }
+}
+
 export function loadChatConfigWithDiagnostics(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
@@ -1918,3 +1944,4 @@ export function projectChatConfigPermissionMode(workspaceRoot: string): string |
   const mode = pickChatConfig(readJsonFileWithDiagnostics(projectChatConfigPath(workspaceRoot), "project").raw).permissionMode;
   return mode === "default" || mode === "plan" ? undefined : mode;
 }
+import { hasGit } from "./repository-on-disk.js"; // last, so no line above moves

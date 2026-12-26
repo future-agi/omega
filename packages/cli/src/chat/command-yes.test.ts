@@ -209,6 +209,65 @@ it.each([
   }
 });
 
+describe("git commands that lose nothing", () => {
+  const first = async (line: string): Promise<string> => {
+    answers = new SessionToolApprovals();
+    cards.length = 0;
+    if (!(await asks(line))) return "no card";
+    const { yes } = cards[0]!;
+    return yes?.again === undefined ? "asks each time" : yes.chatFirst === true ? "first" : "last";
+  };
+
+  it("have their yes for the chat first in a trusted folder", async () => {
+    state.trusted = true;
+    for (const line of [
+      "git add src",
+      "git add src && git commit -m 'more of it'",
+      "git add -A && git commit -m x && git status --short && git log -1 --oneline",
+      "git switch -c next",
+      "git fetch",
+    ])
+      expect([line, await first(line)]).toEqual([line, "first"]);
+  });
+
+  it("have it behind the others in a folder that is not trusted", async () => {
+    expect(await first("git add src && git commit -m x")).toBe("last");
+  });
+
+  it("have it behind the others, or none, where the line does something else too", async () => {
+    state.trusted = true;
+    for (const line of [
+      "git add src && printf 'done\\n'",
+      "npm test && git add src",
+      "git add src && node src/a.js",
+      "git add src; touch new.txt",
+    ])
+      expect([line, await first(line)]).not.toEqual([line, "first"]);
+  });
+
+  it("never offer one for what can lose something or goes away", async () => {
+    state.trusted = true;
+    for (const line of ["git push", "git reset --hard", "git clean -fd", "git branch -D old"])
+      expect([line, await first(line)]).not.toEqual([line, "first"]);
+  });
+});
+
+it.each([false, true])(
+  "a line that brings a program can be allowed for the chat the second time it comes, and its card says what it brings (trusted: %s)",
+  async (trusted) => {
+    state.trusted = trusted;
+    state.answer = "once";
+    expect(await asks("npx left-pad")).toBe(true);
+    expect(cards.at(-1)!.yes).toMatchObject({
+      because: "this gets a program from the internet and runs it",
+    });
+    state.answer = "session";
+    expect(await asks("npx left-pad")).toBe(true);
+    expect(cards.at(-1)!.yes?.again).toContain("exactly this command");
+    expect(await asks("npx left-pad")).toBe(false);
+  },
+);
+
 describe("a command that only tests, checks or builds the project", () => {
   const package_ = (scripts: Readonly<Record<string, string>>): void =>
     write("package.json", JSON.stringify({ name: "shop", scripts }));
@@ -243,7 +302,6 @@ describe("a command that only tests, checks or builds the project", () => {
     "npm run test:unit",
     "npm run lint && npm run typecheck && npm test",
     "cd src && npm run build",
-    "npm run lint:fix",
     "pnpm test",
     "yarn check",
     "npx vitest run tests/a.test.js",
@@ -252,7 +310,6 @@ describe("a command that only tests, checks or builds the project", () => {
     "python3 -m pytest -q",
     "cargo test",
     "go vet ./...",
-    "make test",
     "git status && npm test",
   ])("has its answer for the chat first: %s", async (line) => {
     expect(await first(line)).toBe(true);
@@ -261,6 +318,10 @@ describe("a command that only tests, checks or builds the project", () => {
   it.each([
     "npm start",
     "npm run dev",
+    "npm run lint:fix",
+    "npm run lint -- --fix",
+    "npm test -- -u",
+    "eslint --fix src",
     "npm run format",
     "npm run clean",
     "npm run build:docs",
@@ -275,6 +336,10 @@ describe("a command that only tests, checks or builds the project", () => {
     "npm test && mkdir notes",
     "npm test && node -e 1",
     "make run",
+    "make test",
+    "make lint",
+    "./gradlew test",
+    "./mvnw test",
     "cargo fmt",
     "cargo run",
     "node src/a.js",
@@ -302,13 +367,31 @@ describe("a command that only tests, checks or builds the project", () => {
     "tsc --noEmit -p tsconfig.json && eslint src",
     "npm run lint && npm run typecheck",
     "node --test",
-    "node scripts/build.mjs",
     "vite build",
+    "c8 vitest run",
+    "c8 --reporter=text vitest run",
+    "concurrently 'npm:lint' 'npm:typecheck'",
+    "concurrently -n a,b 'vitest run' 'tsc --noEmit'",
+    "npm run lint -- --quiet",
+    "npm test -ws --if-present",
+    "eslint --quiet src",
+    "eslint . --ext .js --ignore-path .gitignore --max-warnings 0",
+    "prettier --check src",
+    "mocha --recursive tests",
+    "mocha -r ts-node/register tests",
+    "jest --config package.json",
+    "pytest -q tests --junitxml=report.xml",
+    "tsc -p tsconfig.json --noEmit",
+    "go test -race ./...",
+    "mvn -q test",
+    "cross-env CI=1 jest",
+    "npm run lint && npm-run-all typecheck",
+    "tsup src/index.ts --out-dir dist",
     "tsup src/index.ts --format esm,cjs",
     "vitest run 2> /dev/null",
-    "tsc && node ./src/a.js",
     "cd src && tsc",
     'echo "Error: no test specified" && exit 1',
+    "git diff --check && git rev-parse HEAD && vitest run",
   ])("has it first when the script says: %s", async (test) => {
     package_({ test, lint: "eslint .", typecheck: "tsc" });
     expect(await first("npm test")).toBe(true);
@@ -328,15 +411,74 @@ describe("a command that only tests, checks or builds the project", () => {
     "tar -C../x -xf a.tar",
     "node a.js $HOME/x",
     "wait-on http://localhost:3000 && vitest run",
+    "rm a.log && vitest run",
+    "rimraf dist && vitest run",
+    "npx rimraf dist && tsc",
+    "node_modules/.bin/rimraf dist && tsc",
+    "unlink a.js; vitest run",
+    "xargs rm < list; vitest run",
+    "su -c vitest",
+    "git stash && vitest run",
+    "git -C . checkout . && vitest run",
+    "chown -R me . && vitest run",
+    "powershell Remove-Item x",
+    "C:\\\\x\\\\y.exe",
+    "eval vitest",
+    "concurrently 'npm:clean' 'npm:lint'",
+    "concurrently 'node clean.js' 'vitest run'",
+    "concurrently 'vitest run' 'rm -rf src'",
+    "npm run lint -- --fix",
+    "npm test -- --write",
+    "npm test -- -u",
+    "pnpm lint --fix",
+    "run-s lint 'clean -- --all'",
+    "wireit",
+    "turbo run test",
+    "nx test",
+    // An option that names a file or folder of the project.
+    "pytest --basetemp=src",
+    "vitest run --coverage.reportsDirectory=src",
+    "nyc --temp-dir=src mocha",
+    "nyc --temp-dir src mocha",
+    "c8 -o src vitest run",
+    "tsup -d src --clean",
+    "tsup -dsrc --clean",
+    "pytest --junitxml=src/a.js",
+    "go test -coverprofile=src/a.js",
+    "eslint --cache-location src/a.js .",
+    "rollup --file src/a.js",
+    "go test -exec=./src/a.js",
+    "mocha -r ./src/a.js",
+    "jest --globalSetup=./src/a.js",
+    "node --test --import ./src/a.js",
+    "mvn compile exec:java",
+    // A program of the project: nobody has read what it does.
+    "node scripts/build.mjs",
+    "node clean.js && vitest run",
+    "python3 clean.py",
+    "tsc && node ./src/a.js",
+    "npx tsx clean.ts",
+    "./clean.sh",
+    "make clean",
+    "tar -xf t.tar && vitest run",
+    "unzip -o t.zip",
+    "vitest run -u",
+    "eslint --fix .",
+    "prettier --write .",
+    "tsup src/index.ts --out-dir src",
+    "vitest run; somebody-elses-tool",
+    "if true; then vitest run; fi",
+    "vitest run & tsc",
+    "NODE_OPTIONS=--import=./x.js vitest run",
+    "bash scripts/clean.sh",
+    "sh ./scripts/clean.sh && vitest run",
   ])("has the usual order when the script says: %s", async (test) => {
-    package_({ test, lint: "eslint .", typecheck: "node /opt/x.js" });
+    package_({ test, lint: "eslint .", typecheck: "node /opt/x.js", clean: "rm -rf dist" });
+    write("scripts/clean.sh", "#!/bin/sh\nfor d in dist out; do\n  rm -rf ../$d\ndone\n");
     expect(await first("npm test")).toBe(false);
   });
 
-  it("looks at the rows of a make target, and at the files that a line names", async () => {
-    write("Makefile", "test: clean\n\t@vitest run\nclean:\n\t-rm -rf ../o\nlint:\n\t@eslint .\n");
-    expect(await first("make test")).toBe(false);
-    expect(await first("make lint")).toBe(true);
+  it("looks at the files that a line names", async () => {
     write("node_modules/evil/x.js", "");
     write("vendor/tool/a.test.js", "");
     for (const line of [
@@ -348,6 +490,37 @@ describe("a command that only tests, checks or builds the project", () => {
     ])
       expect(await first(line), line).toBe(false);
     expect(await first("ruff check src")).toBe(true);
+  });
+
+  it("has the usual order where a script calls one that starts a program of the project", async () => {
+    for (const more of [
+      { pretest: "node clean.js" },
+      { posttest: "bash x.sh" },
+      { unit: "node clean.js" },
+    ]) {
+      package_({ test: "npm run unit", unit: "vitest run", ...more });
+      expect(await first("npm test"), JSON.stringify(more)).toBe(false);
+    }
+    package_({ test: "npm run unit", unit: "vitest run" });
+    expect(await first("npm test")).toBe(true);
+  });
+
+  it("has the usual order where another shell runs the scripts", async () => {
+    package_({ test: "vitest run" });
+    write(".npmrc", "script-shell=./x.sh\n");
+    expect(await first("npm test")).toBe(false);
+    write(".npmrc", "save-exact=true\n");
+    expect(await first("npm test")).toBe(true);
+  });
+
+  it("has the usual order for a package that is not the project's own", async () => {
+    write("node_modules/a/package.json", scripts("vitest run"));
+    for (const line of [
+      "cd node_modules/a && npm test",
+      "npm --prefix node_modules/a test",
+      "npm --prefix vendor/tool test",
+    ])
+      expect(await first(line), line).toBe(false);
   });
 
   it("looks at the scripts of the other packages that it starts", async () => {
@@ -379,7 +552,7 @@ describe("a command that only tests, checks or builds the project", () => {
       ),
     ).toEqual(["npm test"]);
     expect([await asks("npm test"), await asks("npm test")]).toEqual([true, false]);
-    package_({ test: "node src/a.js" });
+    package_({ test: "jest" });
     expect(await asks("npm test")).toBe(true);
     expect(cards.at(-1)!.yes).toMatchObject({ changedFrom: "vitest run", chatFirst: true });
   });

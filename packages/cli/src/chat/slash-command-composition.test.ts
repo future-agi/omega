@@ -6581,7 +6581,8 @@ function fixtureInput(input: {
     sessionStore: {
       list: async () => [],
       get: async () => undefined,
-      save: async () => undefined
+      save: async () => undefined,
+      update: async (id: string) => ({ id, metadata: {} }) // a deletion is said only when the store took it
     },
     sessionRecord: { id: "session-record-fixture" },
     history,

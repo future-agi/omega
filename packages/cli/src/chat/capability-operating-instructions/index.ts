@@ -35,6 +35,8 @@ export interface ChatCapabilityInstructionOptions {
   readonly deferredToolNames?: Iterable<string>;
   /** False leaves out the facts about agents ({@link agentWorkInstructions}): a script's requests stay as they were. */
   readonly agentFacts?: boolean;
+  /** Nobody can answer a card in this chat, so the model asks in words ({@link identityCapabilityInstructions}). */
+  readonly asksInWords?: boolean;
 }
 
 /** Every operating-instruction line for exactly `names`, in prompt order. */
@@ -46,7 +48,7 @@ export function chatCapabilityOperatingInstructionLines(
   const organismRoute = options.organismRoute !== false;
   const deferredToolNames = [...(options.deferredToolNames ?? [])];
   return [
-    ...identityCapabilityInstructions(input, { onDemand: deferredToolNames.length > 0 }),
+    ...identityCapabilityInstructions(input, { onDemand: deferredToolNames.length > 0, asksInWords: options.asksInWords === true }),
     ...generalCapabilityInstructions(input),
     ...webResearchCapabilityInstructions(input),
     ...localDocumentCapabilityInstructions(input),

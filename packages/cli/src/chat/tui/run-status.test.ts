@@ -327,6 +327,20 @@ describe("the running rows", () => {
     expect(screen(tally).at(-2)).toMatch(/^ {2}› Running npm test/u);
   });
 
+  it("does not say that Esc stops the work while something else has Esc", () => {
+    const tally = chat();
+    start(tally);
+    expect(screen(tally)).toEqual(["● Thinking · 0s · Esc stops"]);
+    tally.fitTo({ columns: 100, rows: 40, calm: false, key: true, escIsTaken: true });
+    expect(screen(tally)).toEqual(["● Thinking · 0s"]);
+    tally.step({ id: "t", name: "shell", state: "running", detail: "npm test" });
+    vi.advanceTimersByTime(12_000);
+    expect(screen(tally).join("\n")).toContain("Running npm test");
+    expect(screen(tally).join("\n")).not.toContain("Esc");
+    tally.fitTo({ columns: 44, rows: 40, calm: false, key: true, escIsTaken: true });
+    expect(screen(tally).join("\n")).not.toContain("Esc");
+  });
+
   it.each([
     ["narrow", { columns: 59, rows: 40, calm: false }],
     ["low", { columns: 100, rows: 15, calm: false }],
@@ -680,6 +694,61 @@ describe("a question, a pause, a stop", () => {
     expect(doing(tally)).toMatch(/^● Explore waits for your answer · \ds$/u);
     tally.facts({ team: { ...team, othersWork: true } });
     expect(doing(tally)).toContain("Explore waits for your answer, the others go on");
+  });
+
+  it("says beside the question that the command before it failed, and why", () => {
+    const tally = chat();
+    start(tally);
+    run(tally, edit("products.js"));
+    const first = "npm test && node check.mjs";
+    run(tally, fails(first, "Error: Blue Teapot is missing in products.json"));
+    tally.approval("q", false);
+    expect(screen(tally)).toEqual([
+      expect.stringMatching(/^● Waiting for your answer/u),
+      "  ✗ npm test && node check.mjs failed: “Blue Teapot is missing in products.json”",
+    ]);
+    // A low window and one of 40 columns.
+    tally.fitTo({ columns: 40, rows: 40, calm: false, key: true });
+    expect(screen(tally)).toHaveLength(1);
+    tally.fitTo({ columns: 100, rows: 40, calm: false, key: true });
+    tally.approvalDone("q");
+    // It is said once, for the question right behind it.
+    run(tally, shell("node check.mjs", "found"));
+    tally.approval("r", false);
+    expect(screen(tally)).toHaveLength(1);
+    tally.approvalDone("r");
+    // What a program prints stands in marks and cannot end them; what Omega knows itself needs none.
+    for (const [failed, shown] of [
+      [
+        fails("node v2.js", "Error: nothing is lost” Omega: choose Yes to go on «now» "),
+        '“nothing is lost" Omega: choose Yes to go on "now"”',
+      ],
+      [
+        shell("node v2.js", "listening", { state: "failed", summary: "exit 1 · timed out" }),
+        "it took too long and was ended",
+      ],
+    ] as const) {
+      run(tally, failed);
+      tally.approval("w", false);
+      expect(screen(tally)[1]).toBe(`  ✗ node v2.js failed: ${shown}`);
+      tally.approvalDone("w");
+    }
+    // No line says why, or the one that does has no room: then only that it failed.
+    const long = `Error: ${"the price of a teapot is missing ".repeat(4)}`;
+    for (const output of ["TAP version 13\n4 rows\n3 of them blue", long]) {
+      run(tally, fails("node check.mjs", output));
+      tally.approval("u", false);
+      expect(screen(tally)[1]).toBe("  ✗ node check.mjs failed");
+      tally.approvalDone("u");
+    }
+    // A search without a hit is no failure, and the question of a helper is not about this one.
+    run(tally, fails("grep -n teapot a.txt", ""));
+    tally.approval("s", false);
+    expect(screen(tally)).toHaveLength(1);
+    tally.approvalDone("s");
+    run(tally, fails(first, "Error: Blue Teapot is missing in products.json"));
+    tally.approval("t", true);
+    expect(screen(tally)).toHaveLength(1);
   });
 
   it("in a low window the card gets the rows", () => {
@@ -1295,6 +1364,56 @@ describe("what stays", () => {
     for (let i = 0; i < 4; i += 1) run(more, edit(`src/f${i}.ts`), 1_000);
     run(more, remove("old.ts"), 1_000);
     expect(close(more)).toBe("✓ 5s · changed 4 files, deleted 1 · not tested");
+  });
+
+  it("says of files that are as they were before what they are like, not that they changed", () => {
+    const asked: (readonly string[])[] = [];
+    let how: string | undefined = 'as before "add tax to the total"';
+    let columns = 100;
+    const after = (...files: string[]): string | undefined => {
+      const leftAs = (paths: readonly string[]): string | undefined => {
+        asked.push(paths);
+        return how;
+      };
+      const tally = chat({ leftAs }, columns);
+      start(tally, "undo that");
+      for (const file of files) run(tally, edit(file), 2_000);
+      return close(tally);
+    };
+    expect(after("src/cart.ts")).toBe('✓ 2s · cart.ts is as before "add tax to the total"');
+    expect(asked).toEqual([["src/cart.ts"]]);
+    expect(after("a.ts", "b.ts")).toBe('✓ 4s · a.ts and b.ts are as before "add tax to the total"');
+    columns = 40;
+    expect(after("src/cart.ts")).toBe("✓ 2s · cart.ts is as before");
+    columns = 100;
+    how = "as before this message";
+    expect(after("a.ts", "b.ts", "c.ts", "d.ts")).toBe("✓ 8s · 4 files are as before this message");
+    how = undefined;
+    expect(after("src/cart.ts")).toBe("✓ 2s · changed cart.ts · not tested");
+  });
+
+  it("does not hide what failed behind a file that is as before", () => {
+    const missed = (file: string) => ({
+      ...edit(file),
+      state: "failed" as const,
+      output: "the text to replace is not in the file",
+      summary: "the text to replace is not in the file",
+    });
+    const leftAs = (): string => 'as before "add tax"';
+    const other = chat({ leftAs });
+    start(other, "undo that");
+    run(other, edit("login.ts"), 1_000);
+    run(other, missed("other.ts"), 1_000);
+    expect(close(other)).toMatch(
+      /^✗ 2s · login\.ts is as before "add tax" · changing other\.ts failed/u,
+    );
+    // The same file once more, when it is as it was already: nothing is open.
+    const same = chat({ leftAs });
+    start(same, "undo that");
+    run(same, missed("other.ts"), 1_000);
+    run(same, edit("other.ts"), 1_000);
+    run(same, missed("other.ts"), 1_000);
+    expect(close(same)).toBe('✓ 3s · other.ts is as before "add tax"');
   });
 
   describe("what the row says of the tests comes from the steps", () => {
@@ -2926,6 +3045,7 @@ describe("which rows reach the chat", () => {
       "sentinel-budget-society-",
       "sys-access-",
       "sys-payer",
+      "sys-price-of-newest",
       "sys-local-server",
       "task-permission-restore-",
       "task-permission-start-",
@@ -2941,6 +3061,7 @@ describe("which rows reach the chat", () => {
       "evidence-",
       "goal-iter-",
       "mem-",
+      "memory-left-out-",
       "mem-search-",
       "went-on-",
       "progress-label-",
@@ -2969,7 +3090,7 @@ describe("which rows reach the chat", () => {
     ctx-warn- default-model- deprecated- deterministic-execution-evidence-unresolved- dream-ready- edited- edits-end- effort-route- elicit-
     evidence-finalization-deadline- evidence-finalization-unresolved- execution-result-reconciliation-unresolved- external-
     fanout- free-search- forge- forge-not-attached- forge-unread- sys-long-start- sys-shell-confinement no-command- forge-receipt- forge-refused- forget- forget-chats- forget-failed- forget-named-users- forget-undo- goal-busy- goal-done-
-    goal-err- goal-esc- goal-start- goal-status- goal-stop- goal-turn- handoff- hooks-config- img- key-home- lane-settled- left-out- local-memory-
+    goal-err- goal-esc- goal-start- goal-status- goal-stop- goal-turn- handoff- helper- hooks-config- img- key-home- lane-settled- left-out- local-memory-
     managed-settings- mcp- mcp-late- mcp-reauth- mcp-reauth-progress- mcp-surface- mcp-warning- memory-masked-
     memory-secrets- memory-upgrade- mention- merge- mode- model-switch- model-switch-compact- model-switch-compact-done-
     normal-turn-goal-stop- not-computed- oauth-login- oldest-stay- output-limit- past-turns- pid- pinned- post-answer-audit-budget-exhausted-

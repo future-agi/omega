@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -137,7 +137,14 @@ afterAll(() => {
 });
 
 /** The first start after an update, in a window of this size, in the middle of the motion. */
-async function start(columns: number, rows: number) {
+async function start(
+  columns: number,
+  rows: number,
+  {
+    more = {},
+    hasStar = true,
+  }: { readonly more?: Readonly<Record<string, string>>; readonly hasStar?: boolean } = {},
+) {
   const home = mkdtempSync(path.join(tmpdir(), "omega-star-"));
   writeFileSync(
     path.join(home, "chat-input-history.jsonl"),
@@ -168,6 +175,7 @@ async function start(columns: number, rows: number) {
         TERM: "xterm-kitty",
         COLORTERM: "truecolor",
         LANG: "en_US.UTF-8",
+        ...more,
       }}
     />,
     {
@@ -184,10 +192,14 @@ async function start(columns: number, rows: number) {
     window.terminal.dispose();
     rmSync(home, { recursive: true, force: true });
   });
-  await vi.waitFor(() => expect(starRows(window.all())).toBeGreaterThan(3), { timeout: 8_000 });
+  await vi.waitFor(
+    () => expect(hasStar ? starRows(window.all()) > 3 : boxAt(window.all()) > 0).toBe(true),
+    { timeout: 8_000 },
+  );
   await pause(1_200);
   return {
     window,
+    home,
     keys,
     say: (message: TuiMessage) => handlers!.onMessage(message),
     above: () => window.terminal.buffer.active.baseY,
@@ -248,4 +260,67 @@ describe("the star that moves above the message box", () => {
     expect(rows.filter((row) => row.includes("Omega 1.14.2"))).toHaveLength(1);
     expect(inItsPlace(rows, "small")).toEqual(atRest("small"));
   }, 30_000);
+});
+
+describe("the first screen of a home that has not been told about usage data", () => {
+  const more = {
+    OMEGA_POSTHOG_KEY: "test-fixture-public-project-key",
+    OMEGA_POSTHOG_HOST: "http://127.0.0.1:9",
+  };
+  const told = (home: string): unknown =>
+    (
+      JSON.parse(readFileSync(path.join(home, "telemetry.json"), "utf8")) as Record<string, unknown>
+    )["noticeShown"];
+  const words = (rows: readonly string[]): string =>
+    rows
+      .map((row) => row.slice(STAR_CELLS.small.columns).trim())
+      .join(" ")
+      .replace(/\s+/gu, " ");
+
+  it("says beside the star that it is sent and how to turn it off, and keeps that it was said", async () => {
+    const { window, home, above } = await start(80, 24, { more });
+    const rows = window.all();
+    expect(words(rows)).toContain(
+      "It sends usage and crash data, no text or files. To stop that, in a terminal: omega telemetry off",
+    );
+    expect(told(home)).toBe(true);
+    expect(above()).toBe(0);
+    expect(lastAt(rows, (row) => row !== "") + 1).toBeLessThan(24);
+  }, 30_000);
+
+  it.each([
+    [70, 30],
+    [70, 24],
+    [60, 21],
+  ])(
+    "says it below the star where the news fill the place beside it, and the star stays, in a window of %i by %i",
+    async (columns, rows) => {
+      const { window, home } = await start(columns, rows, { more });
+      expect(starRows(window.all())).toBeGreaterThan(8);
+      expect(window.all().filter((row) => row.includes("Omega 1.14.2"))).toHaveLength(1);
+      expect(window.all().join(" ").replace(/\s+/gu, " ")).toContain(
+        "It sends usage and crash data, no text or files. To stop that, in a terminal: omega telemetry off",
+      );
+      expect(told(home)).toBe(true);
+    },
+    30_000,
+  );
+
+  it("says it below the first lines where there is no star", async () => {
+    const { window, home } = await start(59, 24, { more, hasStar: false });
+    expect(starRows(window.all())).toBe(0);
+    expect(window.all().join(" ").replace(/\s+/gu, " ")).toContain(
+      "It sends usage and crash data, no text or files. To stop that, in a terminal: omega telemetry off",
+    );
+    expect(told(home)).toBe(true);
+  }, 30_000);
+
+  it.each([{ OMEGA_TELEMETRY: "0" }, { DO_NOT_TRACK: "1" }, { OMEGA_POSTHOG_KEY: "" }])(
+    "says nothing with %j",
+    async (off) => {
+      const { window } = await start(80, 24, { more: { ...more, ...off } });
+      expect(window.all().join(" ")).not.toContain("usage and crash data");
+    },
+    30_000,
+  );
 });

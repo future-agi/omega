@@ -90,7 +90,7 @@ async function openHarness(options: { external: boolean }) {
     db: devStore.db,
     runs: devStore.runs,
     index: devStore.runStore.index,
-    clock: () => AT,
+    clock: () => new Date(AT),
     link: () => ({ threadId: "thread_local", entryId: "entry_local" }),
     ...(externalStore === undefined
       ? {}

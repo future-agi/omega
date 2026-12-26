@@ -16,7 +16,7 @@
       "packages/core/src/guardrails.ts:607-609": [{ "text": "export function declaresEnforcingCheck(guardrail: GuardrailPolicy): boolean {", "sha": "c410ab569702" }],
       "packages/core/src/runtime.ts:2854-2879": [{ "text": "const earlierCalls = priorToolCallNames(wireHistory, legacyCheckpointExempt, { pending: pendingToolTurn !== undefined });", "sha": "50aa32d7ea2a" }],
       "packages/core/src/runtime.ts:3449-3469": [{ "text": "adversarialVerifyRetries >= adversarialVerifyMaxRetries;", "sha": "62102edfc726" }],
-      "packages/core/src/runtime.ts:8814-8846": [{ "text": "// Arguments a wrapToolCall passes to `next` that differ from the ones the call was approved, guarded and authorized with", "sha": "c6681fae7949" }],
+      "packages/core/src/runtime.ts:8815-8847": [{ "text": "// Arguments a wrapToolCall passes to `next` that differ from the ones the call was approved, guarded and authorized with", "sha": "c6681fae7949" }],
       "packages/core/src/types.ts:1208-1229": [{ "text": "* the review blocks. When it is absent, memory writes are not checked.", "sha": "eeec0255a540" }],
       "packages/core/src/types.ts:2647-2668": [{ "text": "| \"tool.result.redacted\" | \"tool.result.screened\"", "sha": "d4467e47bda0" }],
       "packages/core/src/workflow-guardrails.ts:21-35": [{ "text": "export function attachCarriedGuardrailChecks(registry: GuardrailCheckRegistry, agents: readonly CarriedAgent[], graph: AgentWorkflow): void {", "sha": "512a0f201a3a" }],

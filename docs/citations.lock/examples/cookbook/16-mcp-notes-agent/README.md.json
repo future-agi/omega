@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/16-mcp-notes-agent/README.md": {
-      "packages/cli/src/chat/config.ts:1045-1063": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "de4929a3e876" }],
+      "packages/cli/src/chat/config.ts:1071-1089": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "de4929a3e876" }],
       "packages/cli/src/chat/mcp-bridge.ts:1406": [{ "text": "const resolvedEnv = server.env ? resolvePlaceholderEnv(server.env, env, secretLookup) : undefined;", "sha": "f71457bc3562" }],
       "packages/cli/src/chat/mcp-bridge.ts:1490-1524": [{ "text": "/**", "sha": "c7c5370b0562" }],
       "packages/cli/src/chat/mcp-bridge.ts:694": [{ "text": "namePrefix: `${serverName}_`,", "sha": "b0911cf76398" }],
@@ -22,9 +22,9 @@
       "packages/core/src/mcp.ts:3344": [{ "text": "let streamDone = false;", "sha": "7b71259f76ac" }],
       "packages/core/src/mcp.ts:4247": [{ "text": "mcpToolBridgeActivationGate(", "sha": "503e453a5f25" }],
       "packages/core/src/mcp.ts:4909-4947": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "0dc7f54550ab" }],
-      "packages/core/src/runtime.ts:11080-11096": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
-      "packages/core/src/runtime.ts:11840-11873": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
-      "packages/core/src/runtime.ts:6206-6270": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }]
+      "packages/core/src/runtime.ts:11081-11097": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "d4a31e2a4d3d" }],
+      "packages/core/src/runtime.ts:11841-11874": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:6207-6271": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "4c13b3f38148" }]
     }
   }
 }

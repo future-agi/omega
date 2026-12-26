@@ -37,6 +37,12 @@ button.waiting-badge { border: 0; cursor: pointer; font: inherit; font-weight: 6
 .decision-reason[aria-invalid="true"] { border-color: var(--error); }
 .decision-foot { display: flex; flex-direction: column; gap: 8px; }
 .decision-foot > .decision-actions { margin-top: 0; }
+/* What Approve approves, once more in one line above it (calls/ToolDecisionForm.tsx ToolBrief): only in a low window, where the
+   arguments can be out of view when the button is in it. In Chat the card says when it scrolls as one (chat.css). */
+.tool-brief { display: none; height: 18px; margin: 0 0 -5px; font-size: 13px; line-height: 18px; white-space: nowrap; }
+.tool-brief-said { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tool-brief-more { flex: none; }
+@media (max-height: 500px), (max-width: 599px) and (max-height: 760px) { .tool-brief { display: flex; } }
 .decision-actions { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 4px; }
 /* Approve while the edited value shows a problem: plainly off, not the filled primary, with the reason above it. */
 .decision-actions .button[data-blocked]:disabled { background: var(--surface-2); border-color: var(--border-strong); color: var(--text-2); opacity: 1; cursor: not-allowed; }

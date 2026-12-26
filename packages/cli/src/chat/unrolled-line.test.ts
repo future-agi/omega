@@ -95,3 +95,29 @@ describe("the plain form of a line", () => {
     expect(unrolledLine(line)).toBeUndefined();
   });
 });
+
+describe("a long word of a test", () => {
+  const line = (word: string): string => `if [ ${word} = x ]; then ls; fi`;
+
+  it.each(["$00", '$a""', '$a"x"', '"$a"', '"$a/$b"', "${a}b"])(
+    "is read at once, however often a piece of it comes (%#)",
+    (piece) => {
+      const begin = performance.now();
+      for (const end of ["", "~"]) unrolledLine(line(`${piece.repeat(400)}${end}`));
+      expect(performance.now() - begin).toBeLessThan(1_000);
+    },
+  );
+
+  it.each([
+    "$a",
+    "${a}",
+    '"$a"',
+    '"$a$b"',
+    '"$a/$b"',
+    '"${a}.$b-$c"',
+    "$a/b",
+    '""',
+    "'a b'",
+    '"a b"',
+  ])("is a plain word as before (%#)", (word) => expect(unrolledLine(line(word))).toBeDefined());
+});

@@ -622,6 +622,13 @@ const PASTE_END_EVENT = "\u001b[201~";
 export const PASTE_REST_MS = 5_000;
 /** A key pressed by hand comes at least this long (ms) after the last piece. */
 const BY_HAND_MS = 250;
+/**
+ * The end mark of a paste that was given up can still come so much later (ms). Everything pressed behind the paste comes
+ * behind that mark, so a line end before it is the paste's own.
+ */
+const PASTE_LATE_MS = 60_000;
+/** The mark can be lost too: so long after the first line end (ms) somebody presses Enter, and not in vain. */
+const PRESSED_AGAIN_MS = 1_000;
 /** Single characters that follow each other sooner than this (ms) come from the terminal and not from a hand. */
 const PIECE_MS = 50;
 
@@ -641,6 +648,8 @@ export interface PasteHold {
   isOpen(): boolean;
   /** What an event of the terminal is to a paste: `"held"` when it is a part of one, undefined when it is none of it. */
   take(event: string): GivenPaste | "held" | undefined;
+  /** The same at a question: a line end is no answer while the end mark of a paste that was given up can still come. */
+  takeAtQuestion(event: string): GivenPaste | "held" | undefined;
   /** How long to wait for the next piece (ms); undefined while no paste is open. */
   waitMs(): number | undefined;
   /** The end does not come: all that is there. */
@@ -655,23 +664,36 @@ export function createPasteHold(now: () => number = () => Date.now()): PasteHold
   let restUntil = Number.NEGATIVE_INFINITY;
   /** The beginning of an end mark that was cut between two reads. */
   let cut = "";
+  /** When a paste was given up and its end mark has not come, and when a line end was first taken for a part of it. */
+  let givenUpAt: number | undefined;
+  let endAt: number | undefined;
+  /** What came last of an open paste at a question was a line end alone. */
+  let endWasLast = false;
 
   const give = (then?: string): GivenPaste => {
     const text = (pieces ?? []).join("");
     pieces = undefined;
     cut = "";
+    endWasLast = false;
     restUntil = now() + PASTE_REST_MS;
     return { kind: "paste", text, ...(then !== undefined ? { then } : {}) };
   };
-  return {
+  const giveUp = (then?: string): GivenPaste => {
+    givenUpAt = now();
+    endAt = undefined;
+    return give(then);
+  };
+  const hold: PasteHold = {
     isOpen: () => pieces !== undefined,
     waitMs: () => (pieces === undefined ? undefined : Math.max(0, pieceAt + PASTE_REST_MS - now())),
-    giveUp: () => (pieces === undefined ? undefined : give()),
+    giveUp: () => (pieces === undefined ? undefined : giveUp()),
     take(read) {
       const at = now();
       let event = read;
       const pause = at - lastAt;
       lastAt = at;
+      // Whatever is pressed comes behind the paste. A report of the terminal, such as a click, says nothing about it.
+      if (regExpTest(A_KEY, event)) givenUpAt = undefined;
       if (pieces === undefined) {
         if (event === PASTE_START_EVENT) {
           pieces = [];
@@ -708,7 +730,7 @@ export function createPasteHold(now: () => number = () => Date.now()): PasteHold
         return "held";
       }
       if (event !== read) event = read; // it was no end mark, and an escape sequence in a paste is no text
-      if (at - pieceAt > PASTE_REST_MS) return give(event); // the machine slept
+      if (at - pieceAt > PASTE_REST_MS) return giveUp(event); // the machine slept
       if (event === PASTE_START_EVENT && pause >= BY_HAND_MS) {
         const given = give();
         pieces = [];
@@ -724,8 +746,37 @@ export function createPasteHold(now: () => number = () => Date.now()): PasteHold
       if (isText) pieces.push(event);
       return "held";
     },
+    takeAtQuestion(event) {
+      const at = now();
+      const isLate = givenUpAt !== undefined && at - givenUpAt <= PASTE_LATE_MS;
+      if (pieces !== undefined) {
+        const before = pieceAt;
+        const isEnd = at - lastAt >= PIECE_MS && /^[\r\n]+$/u.test(event);
+        const taken = hold.take(event);
+        if (taken !== "held") return taken;
+        // Somebody who presses Enter again and again does not keep a paste open whose end is lost. One line end can be the
+        // paste's own, and more text can come behind it.
+        if (isEnd && endWasLast) pieceAt = before;
+        if (isEnd || !event.startsWith("\u001b")) endWasLast = isEnd;
+        return taken;
+      }
+      if (!isLate || event.startsWith("\u001b") || !/[\r\n]/u.test(event))
+        return hold.take(event);
+      if (/^[\r\n]+$/u.test(event)) {
+        if (endAt !== undefined && at - endAt >= PRESSED_AGAIN_MS) {
+          givenUpAt = undefined;
+          return hold.take(event);
+        }
+        endAt ??= at;
+      }
+      return { kind: "paste", text: event };
+    },
   };
+  return hold;
 }
+
+/** A sign, Esc, an arrow or another named key, alone in a read, and the marks of a paste, which look the same. */
+const A_KEY = /^(?:[^\r\n]|\u001b(?:O[A-Z]|\[[\d;:]*[ABCDFHu~]))$/u;
 
 /** The key alone in a read, as a byte or as the report of a terminal that names its keys. */
 const ESCAPE_ALONE = /^\u001b(?:\[27(?:;1)?(?::1)?u)?$/;

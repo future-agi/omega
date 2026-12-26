@@ -5,11 +5,14 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ChatBackgroundTask } from "./background-tasks.js";
 import { CHAT_BACKGROUND_SCRIPT_LANE_PROTOCOL } from "./background-script-lane.js";
 import type { OrchestrationLiveRun, OrchestrationRunRegistry } from "./orchestration-script-registry.js";
 import { RUN_A } from "./orchestration-script.test-helper.js";
+
+// The first test loads the whole chat, which alone takes more than four seconds.
+vi.setConfig({ testTimeout: 20_000 });
 
 const roots: string[] = [];
 afterEach(() => {

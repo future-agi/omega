@@ -197,6 +197,9 @@ describe("saving with every step", () => {
         { role: "tool", name: "file_read", toolCallId: "call_2", content: "text" },
       ] as unknown as Message[];
       const folder = toolOutputSessionDirectory(outputs, "chat");
+      // The chat keeps more in its folder than long outputs.
+      for (const name of ["beside.json", "printed-1798300800000-0a1b2c3d.txt", "list-1798300800000-0a1b2c3d.jsonl"])
+        writeFileSync(path.join(folder, name), "{}\n");
       const { found, others } = outputsWithoutCard(record, folder, steps);
       const { artifactId, outputPath } = second!;
       const seen = { artifactId, outputPath, name: "file_read", state: "ok", detail: "notes/2.md" };

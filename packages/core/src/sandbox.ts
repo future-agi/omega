@@ -61,7 +61,7 @@ import { createRemoteSandbox, type RemoteSandboxLinePreflightOptions, type Remot
 import { isProviderCredentialEnvName, stripProviderCredentialEnv } from "./child-env-scrub.js"; import { keepAppleToolLookups } from "./sandbox-apple-tool-lookup.js";
 import { copyFileInside, mkdirInside, readFileInside, removeDirectoryInside, renameInside, replaceFileInside, unlinkInside, type Admit } from "./confined-file-io.js";
 import { routeWslProcess } from "./wsl.js";
-import { programFile, spawnForModel as spawn, spawnSync, type ChildProcessWithoutNullStreams } from "./own-programs.js";
+import { nameInSandbox, programFile, spawnForModel as spawn, spawnSync, type ChildProcessWithoutNullStreams } from "./own-programs.js";
 import {
   accessSync,
   constants as fsConstants,
@@ -795,8 +795,16 @@ export class LocalSandbox implements Sandbox {
   }
 
   /** The shell plan a command with this private temp directory runs under. */
-  private shellConfinementFor(directory: string | undefined): SandboxShellConfinement {
+  private shellConfinementFor(directory: string | undefined, opened: readonly OpenedFile[] = []): SandboxShellConfinement {
     if (!this.shellConfinement.active) return this.shellConfinement;
+    if (opened.length > 0 && this.shellConfinement.mechanism === "macos-seatbelt") {
+      // For this one command: never kept, and not what the sandbox says of itself. The rules name a place and hold where it really leads to,
+      // so a name that has become a link opens nothing, and one that was a link while the rules were made must not stand in them.
+      const usual = this.shellConfinementFor(directory), input = this.shellConfinementInputFor(directory), names = opened.map(({ file }) => file);
+      const plan = this.planShellConfinement({ ...input, extraWritablePaths: [...(input.extraWritablePaths ?? []), ...names] });
+      if (!plan.active || plan.writableRoots.some((place) => !names.includes(place) && !usual.writableRoots.includes(place))) throw new Error(replacedFileRefusal(names));
+      return plan;
+    }
     if (this.shellConfinement.replanEachCommand === true) {
       // A credential store holds the workspace: its other children are denied as they exist now, so a child
       // made by an earlier command (ssh-keygen, aws configure) is denied for the next one.
@@ -857,7 +865,7 @@ export class LocalSandbox implements Sandbox {
    * `undefined` when it is off or the host is not Linux. Fails closed: with no mount namespace the
    * command runs as before and the report says so.
    */
-  private linuxMount(commandEnvironment?: NodeJS.ProcessEnv, startsIn?: string): { readonly report: SandboxMountNamespaceReport; readonly plan: LinuxMountPlan; readonly tools?: Required<LinuxMountTools> } | undefined {
+  private linuxMount(commandEnvironment?: NodeJS.ProcessEnv, startsIn?: string, opened: readonly OpenedFile[] = []): { readonly report: SandboxMountNamespaceReport; readonly plan: LinuxMountPlan; readonly tools?: Required<LinuxMountTools> } | undefined {
     if (process.platform !== "linux") return undefined;
     const confineShell = ownField(this.policy, "confineShell");
     // Protected paths ask for it too, unless `confineShell` is "off".
@@ -901,6 +909,8 @@ export class LocalSandbox implements Sandbox {
         if (typeof entry === "string" && isUnderTmpRoot(entry)) tmpKeep.push(entry);
       }
     }
+    const openedInTmp = sharesHostTmp ? [] : opened.filter(({ file }) => isUnderTmpRoot(file));
+    for (const { file } of openedInTmp) tmpKeep.push(file);
     const plan = planLinuxMountConfinement({
       root: this.root, ...(startsIn === undefined ? {} : { startsIn }),
       // Without the id-map helpers a risky group refuses the command under "required" and runs it watched otherwise
@@ -929,6 +939,9 @@ export class LocalSandbox implements Sandbox {
       // The caller's groups, and whether newuidmap/newgidmap can make a namespace whose command drops them.
       groupIsolation: probeLinuxGroupIsolation()
     });
+    // The setup script binds only what has the number of the plan, so the plan must have that of the file which the person opened.
+    const isReplaced = ({ file, id }: OpenedFile): boolean => plan.tmpIsolation !== undefined && !plan.tmpIsolation.keep.some((kept) => file.startsWith(`${kept}/`)) && (!plan.tmpIsolation.keep.includes(file) || plan.identities?.[file] !== id);
+    if (openedInTmp.some(isReplaced)) throw new Error(replacedFileRefusal(openedInTmp.map(({ file }) => file)));
     const probe = probeLinuxMountConfinement();
     const lists = {
       readOnlyPaths: [...plan.readOnly, ...(plan.readableInHidden ?? []).flatMap((entry) => entry.paths)], hiddenPaths: plan.hidden, skipped: plan.skipped,
@@ -992,7 +1005,7 @@ export class LocalSandbox implements Sandbox {
     const original = command;
     command = ownRunCommand(original);
     withSpawnObserverOf(original, command);
-    const { cwd, env, shell, proxyPort, unfinished, asked, onlyReads } = await this.preflightCommand(command, true); if (unfinished !== undefined && !this.mayStartUncheckedLine(true) && asked !== true) throw new Error(unfinished);
+    const opened = openedFilesOf(original), { cwd, env, shell, proxyPort, unfinished, asked, onlyReads } = await this.preflightCommand(command, true, opened); if (unfinished !== undefined && !this.mayStartUncheckedLine(true) && asked !== true) throw new Error(unfinished);
     const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, "timeoutMs"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(" ");
     const maxOutputBytes = effectiveSandboxMaxOutputBytes(command.maxOutputBytes, ownField(this.policy, "maxOutputBytes")); if (process.platform === "linux" && linuxMountGate(ownField(this.policy, "confineShell"), namesProtectedPaths(this.antiLeak)).active && probeLinuxMountConfinement().ok) rememberLinuxLinkedStores({ root: this.root });
     const outputEncoding = effectiveSandboxOutputEncoding(command.outputEncoding, ownField(this.policy, "outputEncoding"));
@@ -1001,7 +1014,7 @@ export class LocalSandbox implements Sandbox {
     const looked = await this.snapshotAntiLeakProtectedPaths(readOnlyPathsNeedCopy(shell, ownField(this.policy, "confineShell"), this.root, ownFieldOf(this.antiLeak, "readOnlyPaths")), shell, onlyReads === true);
     const commandToken = looked.some((entry) => entry.copy !== undefined) ? newSandboxCommandToken() : undefined;
     // Wrapped AFTER every policy check, so the denylist/allowlist/approval gates still grade the command the caller actually asked for.
-    const plan = this.confineCommand(shell, proxyPort, command.command, command.args ?? [], env, cwd), confined = linuxCommandThatEndsWithUs(withSandboxCommandReaper(plan, commandToken)), protectedPathSnapshot = await heldByKernel(looked, plan.unwritable, this.knownLinks, this.antiLeak !== undefined && lookLimit(this.antiLeak) !== undefined); refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); // again, as that took time
+    const plan = this.confineCommand(shell, proxyPort, nameInSandbox(command.command, env, cwd), command.args ?? [], searchEnvironment(command.args ?? [], env, cwd), cwd, opened), confined = linuxCommandThatEndsWithUs(withSandboxCommandReaper(plan, commandToken)), protectedPathSnapshot = await heldByKernel(looked, plan.unwritable, this.knownLinks, this.antiLeak !== undefined && lookLimit(this.antiLeak) !== undefined); refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); // again, as that took time
     // `exposed-groups`: watched from before the spawn until the command has ended; a watch that cannot be set up refuses it.
     let watchdog: LinuxMountSocketWatchdog | undefined;
     try {
@@ -1039,7 +1052,7 @@ export class LocalSandbox implements Sandbox {
     watchdog?.close();
     const changed = await this.assertAntiLeakProtectedPathsUnchanged(protectedPathSnapshot, commandLine, result, commandToken);
     const noted = withLinkNotes(result, changed, this.knownLinks), told = hidesSignIns(this.policy, this.antiLeak, shell) ? withHiddenSignInNote(noted, commandLine, process.platform, ownField(this.policy, "kernelReadableProtectedPaths")) : noted;
-    const named = shell.active && result.exitCode !== 0 && buildCachesOf(this.policy) !== undefined ? await this.withKeptOutLine(told, shell, plan.unwritable, env, cwd) : told;
+    const named = shell.active && result.exitCode !== 0 && buildCachesOf(this.policy) !== undefined ? await this.withKeptOutLine(told, { ...shell, writableRoots: [...shell.writableRoots, ...opened.map(({ file }) => file)] }, plan.unwritable, env, cwd) : told;
     return confined.unixSocketsBlocked === true ? withUnixSocketsBlockedNote(named) : named;
   }
 
@@ -1057,7 +1070,7 @@ export class LocalSandbox implements Sandbox {
     if (readOnlyPaths.length > 0 && readOnlyPathsNeedCopy(shell, ownField(this.policy, "confineShell"), this.root, readOnlyPaths)) {
       throw new Error(`This host cannot hold the sandbox's read-only paths (${readOnlyPaths.join(", ")}) for a long-lived process, so ${JSON.stringify(normalized.command)} was not started. Create the paths before the process starts, or run it in a sandbox without readOnlyPaths.`);
     }
-    const confined = this.confineCommand(shell, proxyPort, normalized.command, normalized.args ?? [], env, cwd);
+    const confined = this.confineCommand(shell, proxyPort, nameInSandbox(normalized.command, env, cwd), normalized.args ?? [], env, cwd);
     let watchdog: LinuxMountSocketWatchdog | undefined;
     try {
       watchdog = confined.watchSockets === undefined ? undefined : watchLinuxMountExposedSockets(confined.watchSockets);
@@ -1112,7 +1125,7 @@ export class LocalSandbox implements Sandbox {
    */
   private async preflightCommand(
     command: SandboxRunCommand,
-    notify: boolean
+    notify: boolean, opened: readonly OpenedFile[] = []
   ): Promise<{
     readonly cwd: string;
     readonly env: NodeJS.ProcessEnv;
@@ -1142,7 +1155,7 @@ export class LocalSandbox implements Sandbox {
     if (pathDirectories !== undefined) env["PATH"] = pathDirectories.join(path.delimiter);
     // Before the guard reads `env`, so a `$TMPDIR` in the line expands to what the child will get.
     const directory = await this.tempDirectory.applyTo(env, this.explicitEnvironmentNames(command));
-    const shell = this.shellConfinementFor(directory);
+    const shell = this.shellConfinementFor(directory, opened);
     // A confined command cannot create `$HOME/.npm`, so npm's cache goes in the private temp directory.
     if (shell.active && directory !== undefined) applySandboxNpmCache(env, { tempDirectory: directory, writableRoots: shell.writableRoots });
     this.currentTempDirectory = directory; // before a held helper starts: its own /tmp shows this folder only then
@@ -1234,7 +1247,7 @@ export class LocalSandbox implements Sandbox {
     proxyPort: number | undefined,
     command: string,
     args: readonly string[],
-    env: NodeJS.ProcessEnv, startsIn: string
+    env: NodeJS.ProcessEnv, startsIn: string, opened: readonly OpenedFile[] = []
   ): { readonly command: string; readonly args: readonly string[]; readonly env?: NodeJS.ProcessEnv; readonly watchSockets?: readonly string[]; readonly unixSocketsBlocked?: boolean; /** The paths that the kernel lets this very command not write. */ readonly unwritable?: readonly string[] } {
     refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); const networkRules = seatbeltNetworkRules(this.network, proxyPort);
     if (shell.active && shell.mechanism === "macos-seatbelt") {
@@ -1247,11 +1260,11 @@ export class LocalSandbox implements Sandbox {
     const landlockWrite = shell.active && shell.mechanism === "linux-landlock";
     const landlockNet = this.network.mechanism === "linux-landlock" && this.network.enforcement === "enforced";
     const namespace = this.network.namespaceCommand, bridge = this.network.egressBridge;
-    const mount = this.linuxMount(env, startsIn);
+    const mount = this.linuxMount(env, startsIn, opened);
     const mountPlan = mount?.tools !== undefined && linuxPlanNeedsMounts(mount.plan) ? { plan: mount.plan, tools: mount.tools } : undefined;
     const unixSocketsBlocked = landlockWrite && mountPlan === undefined && blocksUnixSockets(this.policy, this.network, mount?.tools !== undefined); const targetCmd = (landlockWrite || landlockNet)
       ? buildLinuxLandlockCommand({
-          ...(landlockWrite ? { writableRoots: shell.writableRoots } : {}),
+          ...(landlockWrite ? { writableRoots: [...shell.writableRoots, ...opened.flatMap(({ file, id = "" }) => { const [device, number] = id.split(":"); return device === undefined || number === undefined ? [] : [[file, device, number] as const]; })] } : {}),
           networkMode: landlockNet ? (this.network.requested === "egress" ? "egress" : "none") : "full",
           ...(landlockNet && proxyPort !== undefined ? { egressProxyPort: proxyPort } : {}),
           // No mount namespace hides the host's Unix sockets (a user service manager, a container daemon): see `blocksUnixSockets`.
@@ -6568,15 +6581,15 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       // through the owning distribution, translating the cwd and path arguments first.
       const program: McpStdioSpawnPlan = routed !== undefined
         ? { command: programFile(routed.command) ?? routed.command, args: routed.args }
-        : detached ? options : windowsCommandSpawn(options.command, options.args, windowsSpawnHost(options.env, options.cwd));
+        : detached ? options : windowsCommandSpawn(options.command, options.args, windowsSpawnHost(options.env, options.cwd)), env = routed?.env ?? searchEnvironment(options.args, options.env, options.cwd), line = detached ? undefined : bashLine(program.command, env);
       child = spawn(program.command, [...program.args], {
         ...(program.windowsVerbatimArguments === true ? { windowsVerbatimArguments: true } : {}),
         cwd: routed?.cwd ?? options.cwd,
-        env: routed?.env ?? searchEnvironment(options.args, options.env, options.cwd),
+        env: line?.env ?? env,
         stdio: options.channel === undefined ? ["pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe", "pipe"],
         detached,
         windowsHide: true
-      });
+      }); line?.runsAs(child);
     } catch (error) {
       if (isSpawnResourceError(error)) {
         reject(formatSpawnResourceError(error, options.command));
@@ -8123,7 +8136,7 @@ function settleOnExitAfterDrain(child: ChildProcess, settled: () => boolean, set
 import type { ChildProcess } from "node:child_process";
 import { SANDBOX_REAP_TOKEN_ENV, getSandboxReapToken, noteLocalSandboxCommandStop, reapLocalSandboxCommandGroups, trackLocalSandboxCommandGroup, type SandboxCommandStop } from "./sandbox-orphan-reap.js"; import { linuxCommandThatEndsWithUs } from "./sandbox-linux-mount-confinement.js";
 import type { McpStdioSpawnPlan } from "./mcp-stdio-spawn.js";
-import { killWindowsProcessTree, searchEnvironment, windowsCommandSpawn, windowsMissingCommandMessage, windowsSpawnHost } from "./windows-command-spawn.js";
+import { bashLine, killWindowsProcessTree, searchEnvironment, windowsCommandSpawn, windowsMissingCommandMessage, windowsSpawnHost } from "./windows-command-spawn.js";
 
 // The spawn observer (background shell jobs and the run-end orphan reap). At the end so that no line above it moves (the docs cite this file by line number).
 /** A run command may carry a function under this symbol: the sandbox tells it what it started (the local process id, which is also its process group id, or the Docker container id). Observation only: being told changes nothing about the command. */
@@ -9312,3 +9325,26 @@ function sameLocalSandbox(sandbox: unknown): LocalSandbox | undefined {
   return policy === undefined ? undefined : new LocalSandbox(policy);
 }
 export { sameLocalSandbox as default };
+
+/**
+ * The files outside the workspace that a person has opened with a yes to exactly this one command: it may write them, and
+ * nothing else beside them. The approval gate of the chat puts them here; no argument of a tool can.
+ */
+const OPENED_FILES: unique symbol = Symbol.for("omega.sandbox.opened-files");
+interface OpenedFile {
+  readonly file: string;
+  /** `device:number` of the plain file that was looked at. On Linux the command gets that one, and nothing without it. */
+  readonly id?: string;
+}
+function openedFilesOf(command: SandboxRunCommand): readonly OpenedFile[] {
+  const given: unknown = typeof command === "object" && command !== null && Object.hasOwn(command, OPENED_FILES) ? (command as { readonly [OPENED_FILES]?: unknown })[OPENED_FILES] : undefined;
+  if (!Array.isArray(given)) return [];
+  return given.flatMap((one: unknown): readonly OpenedFile[] => {
+    if (typeof one !== "object" || one === null || !Object.hasOwn(one, "file") || !Object.hasOwn(one, "id")) return [];
+    const { file, id } = one as { readonly file: unknown; readonly id: unknown };
+    if (typeof file !== "string" || !path.isAbsolute(file) || path.resolve(file) !== file) return [];
+    return [{ file, ...(typeof id === "string" && /^\d+:\d+$/u.test(id) ? { id } : {}) }];
+  });
+}
+const replacedFileRefusal = (files: readonly string[]): string =>
+  `Sandbox command is refused: ${files.join(", ")} is not the file any more that the command was to write; nothing ran.`;

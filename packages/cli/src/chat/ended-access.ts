@@ -65,7 +65,7 @@ const isGone = (why: AccessEnd | undefined): boolean =>
 export function accessEnd(reply: string, usage?: ProviderUsageStatus): AccessEnd | undefined {
   const said = withoutQuotedText(reply);
   if (/\bfailed: (?:(?:408|5\d\d)\b|\d{3}\s*<)/u.test(said)) return undefined; // a server in trouble, or a page in its place
-  if (/\busage_not_included\b/u.test(said)) return "not in the plan";
+  if (/\busage_not_included\b/u.test(said) || isNotInPlan(said)) return "not in the plan";
   switch (accountFailureKind(said, usage)) {
     case "revoked":
     case "auth":
@@ -257,6 +257,8 @@ function endedSentence(
     case "limit used up":
       return `Your ${maker} limit is used up${until === undefined ? "" : ` ${untilMoment(until, now)}`}.`;
     case "not in the plan":
+      if (sent.vendor === "google")
+        return "Google gives this key no free use. Set up billing for it at https://aistudio.google.com/billing, or enter another key.";
       return `Your ${account} plan does not cover these requests.`;
     case "no credit":
       return `Your ${maker} account has no quota or credit left.`;
@@ -455,3 +457,4 @@ export function accessChoices(
   }
   return [...firstChoice(ended, sent), ...choices, { kind: "not-now", label: "Not now" }];
 }
+import { isNotInPlan } from "./usage-limit-error.js";

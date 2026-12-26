@@ -6,7 +6,7 @@ import { statSync } from "node:fs";
 import path from "node:path";
 import { cellWidth, headOf } from "../cell-width.js";
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
-import { type DiffFileSummary, summarizeDiff } from "./markdown-format.js";
+import { type DiffFileSummary, summarizeDiff } from "./markdown-format.js"; import { plainLine, reasonIn } from "./failure-reason.js";
 import {
   isOwnTool,
   screenCause,
@@ -434,7 +434,11 @@ function causeInReceipt(receipt: string | undefined): string {
 /** A command that did not end by itself (tool-result-summary.ts, `shellTerminationLabel`). */
 function endedEarly(summary: string): string | undefined {
   if (/ · timed out$/u.test(summary)) return "it took too long and was ended";
-  return / · killed by \w+$/u.test(summary) ? "it was ended from outside" : undefined;
+  const signal = / · killed by (\w+)$/u.exec(summary)?.[1];
+  if (signal === undefined) return undefined;
+  return /^(?:SIG)?(?:SEGV|ABRT|BUS|FPE|ILL|TRAP|SYS)$/u.test(signal)
+    ? "it crashed"
+    : "it was ended from outside";
 }
 
 /** A command without output: its card then holds only the summary, "exit 3". */
@@ -490,58 +494,22 @@ export function lastLines(text: string, count: number): readonly string[] {
   return found;
 }
 
-function plainLine(line: string): string {
-  return sanitizeExternalTerminalText(line).replaceAll("\t", "  ").trimEnd();
-}
-
 /** Lines of a failed command that are shown without opening the step. */
 const FAILURE_LINES = 3;
-/** `TypeError: …`, `Error 2`, `error: …`, `error TS2322: …`; not the name of a file such as `src/Error.tsx`. */
-const ERROR_RE =
-  /(?<![\w/.-])\w*Error\b(?!\.\w|[\w/-])|(?<![\w/.-])error(?: ?\[[^\]]*\]| [A-Z]+\d+)?:/u;
-const FAILED_RE = /(?<![\w/.-])failed\b(?![\w./-]| ?[:=] ?0\b)/iu;
-const NONE_FAILED_RE = /\b(?:0|no|none|nothing|never) (?:\w+ )?(?:failed|errors?)\b/iu;
-/** A line that says of itself that something went well: names of tests often have "error" and "failed" in them. */
-const WENT_WELL_RE =
-  /^[^\p{L}\p{N}]*(?:[✓✔√☑]|(?:ok|PASS(?:ED)?)(?![\p{L}\p{N}]))|(?:\.{3} ok| PASSED(?: +\[ *\d+%\])?)$/u;
-/** The mark that test programs, npm and pytest put in front of what went wrong. */
-const WENT_WRONG_RE =
-  /^\s*(?:[✖✗✘×]\s|(?:--- )?FAIL(?:ED)?(?![\p{L}\p{N}])|not ok\b|E {2,}\S|\d+ failing\b|(?:#\d+ [\d.]+ )?npm (?:error|ERR!) )/u;
-/** A line of the program itself, quoted above its message: `throw new Error("…")`. */
-const QUOTED_CODE_RE = /^\W*(?:\d+\W+)?(?:throw|raise)\b/u;
-/** What Omega puts into an output that is too long for the model. */
-const OWN_NOTE_RE = /^\[(?:Output too long to show whole:|… )/u;
-
-/** Whether a line that a command printed says why it failed. */
-export function saysWhy(line: string): boolean {
-  if (!/error|fail|[✖✗✘×]|not ok|^\s*E {2}|npm ERR/iu.test(line)) return false;
-  const text = plainLine(line);
-  if (WENT_WELL_RE.test(text)) return false;
-  if (WENT_WRONG_RE.test(text)) return true;
-  if (QUOTED_CODE_RE.test(text) || OWN_NOTE_RE.test(text)) return false;
-  return ERROR_RE.test(text) || (FAILED_RE.test(text) && !NONE_FAILED_RE.test(text));
-}
-
 /**
- * What is shown of a command that failed: the first line that says why with the ones behind it, because the end is often
- * only what followed from it. Its last lines when none says it, or when that line is one of them.
+ * What is shown of a command that failed: the line that says why with the ones behind it. Its last lines when none says it, or when
+ * that line is one of them. `at`: where that line begins, when that is known already.
  */
-export function failureLines(text: string): {
-  readonly lines: readonly string[];
-  readonly why?: string;
-} {
-  let from = 0;
-  while (from < text.length) {
-    const newline = text.indexOf("\n", from);
-    const end = newline === -1 ? text.length : newline;
-    if (saysWhy(text.slice(from, end))) {
-      const lines = firstLines(text, from, FAILURE_LINES);
-      const why = lines[0]!;
-      return { lines: lines.length < FAILURE_LINES ? lastLines(text, FAILURE_LINES) : lines, why };
-    }
-    from = end + 1;
-  }
-  return { lines: lastLines(text, FAILURE_LINES) };
+export function failureLines(
+  text: string,
+  at = reasonIn(text),
+): { readonly lines: readonly string[]; readonly why?: string } {
+  if (at === undefined) return { lines: lastLines(text, FAILURE_LINES) };
+  const lines = firstLines(text, at, FAILURE_LINES);
+  return {
+    lines: lines.length < FAILURE_LINES ? lastLines(text, FAILURE_LINES) : lines,
+    why: lines[0]!,
+  };
 }
 
 function firstLines(text: string, start: number, count: number): readonly string[] {
@@ -607,7 +575,9 @@ export function clockTime(at: number, seconds = false): string {
 /** Cut a text at its end so that it takes at most `width` cells. */
 export function fit(text: string, width: number): string {
   if (width <= 0) return "";
-  return cellWidth(text) <= width ? text : `${headOf(text, width - 1).trimEnd()}…`;
+  if (cellWidth(text) <= width) return text;
+  const room = width - cellWidth("…");
+  return room < 0 ? ".".repeat(width) : `${headOf(text, room).trimEnd()}…`;
 }
 
 export function cells(text: string): number {

@@ -3,6 +3,7 @@ import { launchMotionOverride, type MotionLevel } from "./motion.js";
 import type { StarLook, StarSize } from "./start-star.js";
 import { detectColorCapability, measuredGround } from "./theme.js";
 import type { ColourDepth } from "./readable-palette.js";
+import { cellWidth } from "../cell-width.js";
 
 /**
  * Which star stands beside the first words of a chat, if any. The first screen (fast-boot.tsx) and the chat that takes its place ask
@@ -57,6 +58,7 @@ export function startLook({
   isTTY,
 }: StartLookInput): StartLook | undefined {
   if (isPlain || !isTTY || isSet(env["CI"]) || env["TERM"] === "dumb") return undefined;
+  if (cellWidth("▀") > 1) return undefined; // its rows would come out twice as long
   const { mark = DEFAULT_SKIN_MARK, wordmark = DEFAULT_SKIN_WORDMARK } =
     (skin === undefined ? undefined : resolveSkin(skin)) ?? {};
   if (mark !== DEFAULT_SKIN_MARK || wordmark !== DEFAULT_SKIN_WORDMARK) return undefined; // a skin with a mark of its own is no place for ours

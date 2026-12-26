@@ -1,5 +1,5 @@
 /** Asks a container CLI whether it is Docker or Podman. The package index exports `usableContainerRuntime` alone. */
-import { spawnSync } from "./own-programs.js";
+import { isOnlyInProject, programFile, spawnSync } from "./own-programs.js";
 import { accessSync, constants as fsConstants, mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -148,6 +148,9 @@ function notAnswered(question: string, error: Error): string {
 
 /** The file a bare name starts, as the system looks it up on PATH. */
 function fileOnPath(name: string): string | undefined {
+  if (isOnlyInProject(name)) return undefined;
+  const outside = process.platform === "win32" ? undefined : programFile(name);
+  if (outside !== undefined) return outside;
   for (const entry of (hostVariable("PATH") ?? "").split(path.delimiter)) {
     const candidate = path.resolve(entry, name);
     try {

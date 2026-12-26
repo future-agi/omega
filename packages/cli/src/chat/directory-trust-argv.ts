@@ -231,13 +231,15 @@ export function applyDirectoryTrustArgv(input: ApplyDirectoryTrustArgvInput): Ap
 /**
  * Whether the launch must mount the ceremony after `applyDirectoryTrustArgv` ran. Never when argv
  * already answered — saved or not — so a session is not asked a question it was launched with the
- * answer to; otherwise whatever the store (and any decision in hand) says.
+ * answer to; nor in a folder that is no project (`placeWithoutProject`), which stays undecided, and that is reduced;
+ * otherwise whatever the store (and any decision in hand) says.
  */
 export function trustCeremonyNeededAfterArgv(
   result: ApplyDirectoryTrustArgvResult,
   input: { readonly workspaceRoot: string; readonly env?: NodeJS.ProcessEnv }
 ): boolean {
   if ((result.recorded ?? result.decisionInHand) !== undefined) return false;
+  if (placeWithoutProject(input.workspaceRoot, input.env) !== undefined) return false;
   return shouldRunDirectoryTrustCeremony({ workspaceRoot: input.workspaceRoot, env: input.env ?? process.env });
 }
 
@@ -246,6 +248,7 @@ import { confirmProviderCommand, keepProvidersOfEarlierRelease, projectProviderE
 import { printableText } from "./directory-trust-inventory.js";
 import { allowFolder, reviewFolder } from "./folder-review.js";
 import { trustWholeFolderForThisRun } from "./folder-things.js";
+import { placeWithoutProject } from "./trust-answer-kept.js";
 
 /** Whether the command line itself trusts the folder. It allows nothing: `applyDirectoryTrustArgv` records it, or refuses. */
 export const trustsByArgv = (args: readonly string[]): boolean =>

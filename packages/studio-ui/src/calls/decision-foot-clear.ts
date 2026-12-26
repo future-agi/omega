@@ -10,6 +10,8 @@
 
 /** The space kept between the edited field (or the line under it) and the foot, and under the head. */
 const GAP = 8;
+/** What the head and the foot leave free at least for the call between them: its name and a few lines of its arguments. */
+const ROOM = 96;
 
 /** The nearest ancestor that scrolls vertically, or undefined. */
 function scrollerOf(element: HTMLElement): HTMLElement | undefined {
@@ -23,10 +25,25 @@ function scrollerOf(element: HTMLElement): HTMLElement | undefined {
 const isSticky = (element: Element | null | undefined): element is HTMLElement =>
   element instanceof HTMLElement && getComputedStyle(element).position === "sticky";
 
+/**
+ * Lets the card scroll as one (`data-low`, chat.css) while its head and foot leave no room between them: stuck there they
+ * hid the arguments whatever the scroll, and Approve could be pressed. Where they stand changes neither one's height.
+ */
+function letScroll(foot: HTMLElement, scroller: HTMLElement): void {
+  const head = foot.closest(".decision-card")?.querySelector<HTMLElement>(".decision-head")?.offsetHeight ?? 0;
+  const low = scroller.clientHeight > 0 && scroller.clientHeight - head - foot.offsetHeight < ROOM;
+  if (low === (scroller.dataset.low === "true")) return;
+  scroller.dataset.low = String(low);
+  // The foot moves to its own place in the card: the box the person types in goes along into view.
+  if (foot.contains(document.activeElement)) document.activeElement?.scrollIntoView?.({ block: "nearest" });
+}
+
 /** Sets the scroller's `--decision-foot-height` to the foot's height, for its bottom scroll padding. */
 function reserveFoot(foot: HTMLElement): HTMLElement | undefined {
   const scroller = scrollerOf(foot);
-  scroller?.style.setProperty("--decision-foot-height", `${foot.offsetHeight}px`);
+  if (scroller === undefined) return undefined;
+  scroller.style.setProperty("--decision-foot-height", `${foot.offsetHeight}px`);
+  letScroll(foot, scroller);
   return scroller;
 }
 

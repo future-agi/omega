@@ -89,37 +89,79 @@ export function leftOutInWords(review: FolderReview, isAll = false): readonly st
   const { missing } = review;
   const waiting = besideChecks(review);
   const most = isAll ? Number.POSITIVE_INFINITY : SHOWN;
-  const changed = waiting.filter(({ state }) => state === "changed").length;
-  const kind = changed === 0 ? "New" : changed === waiting.length ? "Changed" : "New or changed";
   const gone = missing.filter(({ id }) => !review.waiting.some((one) => one.id === id)).length;
   const how =
     gone === 0 ? "has changed" : gone === missing.length ? "is gone" : "has changed or is gone";
   return [
     ...(waiting.length > 0
-      ? [`${kind} in this project since you said yes, and left out: ${listed(waiting, most)}.`]
+      ? [
+          `${newOrChanged(waiting)} in this project since you said yes, and left out: ${listed(waiting, most)}.`,
+        ]
       : []),
     ...(missing.length > 0
       ? [
-          `A check that this project ran before each step or message ${how}: ${listed(missing, most)}. Until you say yes to the folder as it is now, every step asks, except commands that only read.`,
+          `A check that this project ran before each step or message ${how}: ${listed(missing, most)}. Until you say yes to the folder as it is now, Omega asks before it does more than read.`,
         ]
       : []),
   ];
 }
 
-/** The line at the start of a run without the full screen: what it goes on without, and both ways to change that. Empty when there is nothing. */
+function newOrChanged(waiting: FolderReview["waiting"]): string {
+  const changed = waiting.filter(({ state }) => state === "changed").length;
+  return changed === 0 ? "New" : changed === waiting.length ? "Changed" : "New or changed";
+}
+
+/** What came since the yes and goes on all the same, in a run that can ask nobody. */
+function goesOnUnasked({ unasked }: FolderReview): readonly string[] {
+  if (unasked === undefined) return [];
+  const { waiting, missing } = unasked;
+  return [
+    ...(waiting.length > 0
+      ? [
+          `${newOrChanged(waiting)} in this project since you said yes: ${listed(waiting, SHOWN)}. ${waiting.length === 1 ? "It runs" : "They run"}, since nobody can be asked here.`,
+        ]
+      : []),
+    ...(missing.length > 0
+      ? [
+          `A check that this project ran before each step or message is gone: ${listed(missing, SHOWN)}. This run goes on without it.`,
+        ]
+      : []),
+  ];
+}
+
+/** The line at the start of a run without the full screen: what it goes on with or without, and how to change that. Empty when there is nothing. */
 export function leftOutNotice(folder: Folder): string {
-  const lines = directoryTrustAllowsRelaxations(folder)
-    ? notYetSaid(folder, reviewFolder(folder))
-    : [];
+  if (!directoryTrustAllowsRelaxations(folder)) return "";
+  const review = reviewFolder(folder);
+  const out = notYetSaid(folder, leftOutInWords(review));
+  const lines = [
+    ...(out.length === 0
+      ? []
+      : [
+          ...out,
+          "For this run: --trust-directory trusted. For good: omega permissions trust-directory trusted.",
+        ]),
+    ...unaskedLines(folder, review),
+  ];
+  return lines.length === 0 ? "" : `omega chat: ${lines.join(" ")}\n`;
+}
+
+function unaskedLines(folder: Folder, review: FolderReview): readonly string[] {
+  const lines = notYetSaid(folder, goesOnUnasked(review));
   return lines.length === 0
-    ? ""
-    : `omega chat: ${lines.join(" ")} For this run: --trust-directory trusted. For good: omega permissions trust-directory trusted.\n`;
+    ? []
+    : [...lines, "To say yes: omega permissions trust-directory trusted."];
 }
 
 /** The same in a chat, where /trust answers it. */
 export function leftOutInChat(folder: Folder, review = reviewFolder(folder)): string | undefined {
-  const lines = directoryTrustAllowsRelaxations(folder) ? notYetSaid(folder, review) : [];
-  return lines.length === 0 ? undefined : `${lines.join(" ")} Type /trust to decide.`;
+  if (!directoryTrustAllowsRelaxations(folder)) return undefined;
+  const out = notYetSaid(folder, leftOutInWords(review));
+  const lines = [
+    ...(out.length === 0 ? [] : [...out, "Type /trust to decide."]),
+    ...unaskedLines(folder, review),
+  ];
+  return lines.length === 0 ? undefined : lines.join(" ");
 }
 
 /** What /trust asks about a trusted folder where something is left out: the list it draws, the sentence for it, and the answers. */
@@ -181,16 +223,16 @@ export function leftOutQuestion(folder: Folder): LeftOutQuestion | undefined {
       review.waiting.length > 0
         ? `From now on this runs too: ${listed(review.waiting, Number.POSITIVE_INFINITY)}.`
         : "The folder stays trusted, and Omega goes on without that check.",
-    afterNo: `Nothing changed: the folder stays trusted, and ${isGuard ? "Omega asks before every step" : "what came since the yes stays out"}.`,
+    afterNo: `Nothing changed: the folder stays trusted, and ${isGuard ? "Omega asks before it does more than read" : "what came since the yes stays out"}.`,
     answers: [
       { words: takeAll, decision: "trusted" },
       {
-        words: isGuard ? "Yes, but ask me before every step" : "Yes, but leave out what is new",
+        words: isGuard ? "Yes, but ask me before each change" : "Yes, but leave out what is new",
         decision: "trusted",
         id: LEAVE_OUT,
       },
       {
-        words: isGuard ? "No, do not trust this folder" : "No, ask me before every step",
+        words: "No, do not trust this folder",
         decision: "reduced",
       },
     ],
@@ -199,8 +241,8 @@ export function leftOutQuestion(folder: Folder): LeftOutQuestion | undefined {
 
 const said = new Set<string>();
 /** Each content once, for as long as the program runs. */
-function notYetSaid({ workspaceRoot }: Folder, review: FolderReview): readonly string[] {
-  return leftOutInWords(review).filter((line) => {
+function notYetSaid({ workspaceRoot }: Folder, lines: readonly string[]): readonly string[] {
+  return lines.filter((line) => {
     const key = `${workspaceRoot}\u0000${line}`;
     return !said.has(key) && said.add(key);
   });

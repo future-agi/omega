@@ -156,6 +156,13 @@ export function targetHasHighEntropyOrSensitivePayload(target: WebFetchEgressTar
   return false;
 }
 
+/** Whether something in the address looks like a key or a password, also in front of an `@`. */
+export function addressHoldsSecret(address: string): boolean {
+  if (!URL.canParse(address)) return false;
+  const { username, password } = new URL(address);
+  return password !== "" || carriesKey(username) || targetHasHighEntropyOrSensitivePayload(parseSingleWebFetchTarget(address, undefined));
+}
+
 /**
  * Evaluate whether a `web_fetch`, `web_fetch_many`, or `video_transcript` call requires operator approval before contacting
  * a public host. Prevents prompt-injected data exfiltration in trusted directories.

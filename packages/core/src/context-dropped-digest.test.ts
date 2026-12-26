@@ -224,14 +224,16 @@ describe("droppedActionsDigest", () => {
   });
 
   it("past the cap, ranks a call that may have changed something with the commands, not with the plain reads", () => {
-    const lines = String(droppedActionsDigest([
+    const dropped = [
       ...Array.from({ length: 30 }, (_, i) => call(`k${i}`, "shell", { command: `cat docs/doc-${i}.txt` }, { exitCode: 0, stdout: "..." })).flat(),
       // Each returns "ok": agent-harness's in-place edit, core's delete, and a connector's action this digest does not know.
       ...call("e1", "workspace_edit", { path: "output/report.md", oldText: "DRAFT", newText: "FINAL" }, { path: "output/report.md", replaced: 1 }),
       ...call("d1", "file_delete", { path: "output/draft-old.md" }, { path: "output/draft-old.md", deleted: true, kind: "file" }),
       ...call("i1", "github_create_issue", { title: "Disclosure statement ready" }, { number: 42 }),
       ...Array.from({ length: 12 }, (_, i) => call(`r${i}`, "file_read", { path: `docs/doc-${i}.txt` }, { content: "..." })).flat()
-    ])!.content).split("\n");
+    ];
+    // Without room for the list of the finished steps: all that is told of them stands in these lines.
+    const lines = String(droppedActionsDigest(dropped, 0)!.content).split("\n");
     // 45 actions: the oldest 15 commands, then the newest 18 (the three changes among them), then the reads from 39.
     expect(lines).toContain("(5 other actions not listed)");
     expect(lines).toContain("31. workspace_edit output/report.md → ok");
@@ -240,8 +242,15 @@ describe("droppedActionsDigest", () => {
     expect(lines.filter((line) => /^\d+\. file_read /.test(line))).toEqual(
       Array.from({ length: 7 }, (_, n) => `${39 + n}. file_read docs/doc-${5 + n}.txt → ok`)
     );
+    expect(lines).toContain("(3 of these are in the list below too)");
     // None of them is a write: the written-files line would say a deleted file is on disk as the model left it.
     expect(lines.some((line) => line.startsWith("Files you wrote or edited"))).toBe(false);
+
+    // With room, the list names the three changes, and the lines leave them out.
+    const roomy = String(droppedActionsDigest(dropped)!.content).split("\n");
+    expect(roomy.slice(1, 3)).toEqual(["(3 more finished steps stand in the list below)", "(5 other actions not listed)"]);
+    expect(roomy.filter((line) => line.includes("draft-old.md"))).toEqual(['- "file_delete(path: output/draft-old.md)"']);
+    expect(roomy.filter((line) => /^\d+\. file_read /.test(line))).toHaveLength(7);
   });
 
   it("reads a call the approval gate refused as refused, and a call an approver edited by the arguments it ran with", () => {

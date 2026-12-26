@@ -29,7 +29,7 @@
       "packages/core/src/workflow-runs.ts:449-1150": [{ "text": "private readonly records = new Map<string, WorkflowRunRecord>();", "sha": "3588239529cb" }],
       "packages/core/src/workflow-scheduling.ts:64-88": [{ "text": "export function nodeIsReady(", "sha": "3fae7365fae4" }],
       "packages/core/src/workflow.ts:1006-1055": [{ "text": "*", "sha": "95c2ad47d724" }],
-      "packages/core/src/workflow.ts:1098-1107": [{ "text": "nodeInputs.set(nodeId, inFlightInput);", "sha": "57cfe9587904" }],
+      "packages/core/src/workflow.ts:1098-1107": [{ "text": "nodeInputs.set(nodeId, inFlightInput);", "sha": "58a64a3dfda2" }],
       "packages/core/src/workflow.ts:1214-1250": [{ "text": "", "sha": "0c7a1fa74533" }],
       "packages/core/src/workflow.ts:1460-1465": [{ "text": "if (seed.resumeError !== undefined) {", "sha": "feb686e1f25b" }],
       "packages/core/src/workflow.ts:1483-1489": [{ "text": "}", "sha": "9db9c2cc0c38" }],
@@ -65,11 +65,11 @@
       "packages/studio/src/interrupts/decision-update.ts:7": [{ "text": "// waiting run's webhook and policy) it ends `cancelled`, superseded by the new run; its webhook hears the new run's end instead.", "sha": "f079cc549fe9" }],
       "packages/studio/src/interrupts/decision.ts:108-115": [{ "text": "", "sha": "dcc8ada5dd68" }],
       "packages/studio/src/interrupts/decision.ts:61-72": [{ "text": "if (row.kind !== \"wait\" && request.answer !== undefined) {", "sha": "792e845845b4" }],
-      "packages/studio/src/interrupts/decisions.ts:178": [{ "text": "const effect = decisionEffect(row, request.resolutions[i]!, row.checkpointId, record?.workflow);", "sha": "db8c4d647b12" }],
-      "packages/studio/src/interrupts/decisions.ts:336": [{ "text": "const now = record === undefined ? undefined : interruptsOfRecord(record).find((item) => samePendingDecision(row, item));", "sha": "d931c9cf77d0" }],
+      "packages/studio/src/interrupts/decisions.ts:185": [{ "text": "const effect = decisionEffect(row, request.resolutions[i]!, row.checkpointId, record?.workflow);", "sha": "db8c4d647b12" }],
+      "packages/studio/src/interrupts/decisions.ts:343": [{ "text": "const now = record === undefined ? undefined : interruptsOfRecord(record).find((item) => samePendingDecision(row, item));", "sha": "d931c9cf77d0" }],
       "packages/studio/src/resume-input.ts:145-152": [{ "text": "const matches = approvals.filter((item) => item.nodeId === nodeId);", "sha": "61709c535de0" }],
       "packages/studio/src/routes/run-actions.ts:51": [{ "text": "/** The execution context whose workflow is the one the run was started with (its entry's, when linked). */", "sha": "65002709714a" }],
-      "packages/studio/src/run-execution.ts:618-624": [{ "text": "if (entry !== undefined) await omegaAgentExpectedRevision(ctx, entry.input, { continuingRunId: runId });", "sha": "63cc12fefc4e" }],
+      "packages/studio/src/run-execution.ts:653-659": [{ "text": "if (entry !== undefined) await omegaAgentExpectedRevision(ctx, entry.input, { continuingRunId: runId });", "sha": "63cc12fefc4e" }],
       "packages/studio/src/runs/run-command.ts:166": [{ "text": "const outcomes = answers.length === 1", "sha": "f1c3615eae85" }],
       "packages/studio/src/store/dev-store.ts:1-4": [{ "text": "// The local Studio dev store: one SQLite file (default .omega/studio/studio.sqlite) holding core's run", "sha": "a3cf5a43de0c" }]
     }

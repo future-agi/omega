@@ -5,12 +5,13 @@ import {
   mkdirSync,
   mkdtempSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runDoctorCommand } from "./doctor-command.js";
 
 let root: string;
@@ -18,7 +19,10 @@ beforeEach(() => {
   root = mkdtempSync(path.join(realpathSync(tmpdir()), "omega-doctor-langgraph-"));
   mkdirSync(path.join(root, "home"));
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => {
+  vi.restoreAllMocks();
+  rmSync(root, { recursive: true, force: true });
+});
 
 /** A .venv as pip leaves it, metadata only; its python is a program that must never start. */
 function venv(packages: Readonly<Record<string, string>>): void {
@@ -41,7 +45,7 @@ function venv(packages: Readonly<Record<string, string>>): void {
   }
 }
 
-async function row(): Promise<string | undefined> {
+async function row(more: NodeJS.ProcessEnv = {}): Promise<string | undefined> {
   let out = "";
   await runDoctorCommand([], {
     env: {
@@ -49,6 +53,7 @@ async function row(): Promise<string | undefined> {
       PATH: process.env["PATH"],
       OMEGA_DOCTOR_BROWSER_PROBE: "off",
       OMEGA_TELEMETRY: "0",
+      ...more,
     },
     workspace: root,
     stdout: { write: (text: string) => ((out += text), true) },
@@ -88,6 +93,22 @@ describe.skipIf(spawnSync("python3", ["--version"]).status !== 0)(
       venv({ requests: "2.0.0" });
       expect(await row()).toBeUndefined();
     }, 30_000);
+
+    it.each(["VIRTUAL_ENV", "CONDA_PREFIX"])(
+      "reads the project's active environment under any name: %s",
+      async (name) => {
+        writeFileSync(path.join(root, "langgraph.json"), "{}");
+        venv({ ...TESTED, langgraph: "9.8.7" });
+        const active = path.join(root, "env");
+        renameSync(path.join(root, ".venv"), active);
+        vi.spyOn(process, "cwd").mockReturnValue(root); // its python3 is none of Omega's helpers
+        const PATH = `${path.join(active, "bin")}${path.delimiter}${process.env.PATH}`;
+        expect(await row({ [name]: active, PATH })).toContain(
+          "langgraph 9.8.7: not tested with this Omega",
+        );
+      },
+      30_000,
+    );
 
     it("says that no graph runs when a langgraph.json project lacks the SQLite package", async () => {
       const { "langgraph-checkpoint-sqlite": _none, ...two } = TESTED;

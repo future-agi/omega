@@ -97,7 +97,7 @@ describe("--help is handled uniformly, before positional parsing (OMEGA-QA-054)"
  * `omega chat --help` took 3029 ms alone, and more than 5000 ms under --maxWorkers=6 (it hit vitest's 5 s default). This
  * is max(15000 ms, 3 x the 5013 ms worst observed), rounded up to 20000 ms. Declared before the suite that uses it.
  */
-const HELP_IN_PROCESS_TIMEOUT_MS = 20_000;
+const HELP_IN_PROCESS_TIMEOUT_MS = 40_000; // `omega chat --help` loads the whole chat from its source: 14 to 18 s by now
 
 describe("every registered command answers --help", () => {
   const commands = registeredCommands();

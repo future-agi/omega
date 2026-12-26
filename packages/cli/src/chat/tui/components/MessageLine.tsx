@@ -1,3 +1,4 @@
+import { frameSigns } from "../../cell-width.js";
 import { memo, useMemo } from "react"; import { readInEveryWindow } from "../theme.js";
 import { Box, Text, Transform } from "ink";
 import { summarizeToolProgressGroup } from "../tool-progress.js";
@@ -115,7 +116,8 @@ function ToolDiffRow({ theme, row, gutterWidth }: WithTheme & { readonly row: Di
   }
   const num = (n: number | undefined): string => (n === undefined ? "" : String(n)).padStart(gutterWidth);
   const isContent = row.kind === "add" || row.kind === "del" || row.kind === "context";
-  const gutter = isContent ? `${num(row.oldNo)} ${num(row.newNo)} │ ` : `${" ".repeat(gutterWidth)} ${" ".repeat(gutterWidth)} │ `;
+  const side = frameSigns("│");
+  const gutter = isContent ? `${num(row.oldNo)} ${num(row.newNo)} ${side} ` : `${" ".repeat(gutterWidth)} ${" ".repeat(gutterWidth)} ${side} `;
   const hasSign = (row.kind === "add" || row.kind === "del") && row.text.length > 0;
   return (
     <Box paddingLeft={OUTPUT_INDENT}>

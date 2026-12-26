@@ -1065,7 +1065,8 @@ describe("outside text on consent, trust and listing screens", () => {
     async ({ show, wraps, warns }) => {
       const shown = await show(OUTSIDE);
       expect(withoutColour(shown).replaceAll(ZWSP, warns === true ? "" : ZWSP)).not.toMatch(UNSEEN);
-      if (warns === true) expect(shown).toMatch(/Hidden characters found|It holds characters that cannot be seen/u);
+      if (warns === true)
+        expect(shown).toMatch(/Hidden characters found|It holds characters that cannot be seen/u);
       expect(rowsOf(shown)).not.toContain(ADDED_LINE);
       expect(shown).toContain("start");
       const plain = await show("start");
@@ -1187,7 +1188,12 @@ describe("the trust card in a window of any height", () => {
     const drawn = (): string[] =>
       withoutColour(view.lastFrame() ?? "")
         .split("\n")
-        .map((row) => row.replace(/^\u2502 | *\u2502$/gu, "").replace(/^ {2}(?=[/\u2026\u21b3])/u, "").trimEnd());
+        .map((row) =>
+          row
+            .replace(/^\u2502 | *\u2502$/gu, "")
+            .replace(/^ {2}(?=[/\u2026\u21b3])/u, "")
+            .trimEnd(),
+        );
     return {
       onDecide,
       drawn,
@@ -1326,24 +1332,29 @@ describe("the trust card in a window of any height", () => {
       await new Promise((done) => setTimeout(done, 700)); // a key counts once the card has been shown a while
       card.keys(UP, "\r");
       const atOnce = card.onDecide.mock.calls.length;
-      if (atOnce === 0) await card.press("\r");
+      await card.press("\r");
+      expect(card.onDecide).not.toHaveBeenCalled(); // as from a key that is held down
+      await new Promise((done) => setTimeout(done, 1_100)); // one more second, and it is a new Enter
+      await card.press("\r");
       expect(card.onDecide).toHaveBeenCalledTimes(1);
       return [atOnce, card.onDecide.mock.calls[0]?.[0].decision];
     };
-    // Trust counts only once the card shows it as the choice, so here the second Enter gives it.
+    // Trust counts only once the card shows it as the choice, so here a later Enter gives it.
     expect(await press(12)).toEqual([0, "trusted"]);
     expect(await press(3)).toEqual([0, "reduced"]);
-  });
+  }, 20_000);
 
   it("remember is off again after the window was too small", async () => {
     const card = await open(made(["work"]));
     card.size(40, 12);
     await new Promise((done) => setTimeout(done, 700)); // Space counts once the card has been shown a while
-    await card.press(UP, " ");
+    await card.press(" ", UP);
     expect(card.drawn().join("\n")).toContain("This answer is kept for the next time.");
+    expect(card.drawn().join("\n")).toContain("\u276f Yes");
     card.size(40, 3);
     card.size(40, 12);
     expect(card.drawn().join("\n")).toContain("This answer counts for this chat only.");
+    expect(card.drawn().join("\n")).toContain("\u276f Not now");
   });
 
   it("a cut name keeps four characters at each end, or is not shown", () => {

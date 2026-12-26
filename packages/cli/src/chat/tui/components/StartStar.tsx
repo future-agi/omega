@@ -3,12 +3,19 @@ import { Box, type DOMElement, Text, Transform, useInput, useStdout } from "ink"
 import { prepareRows } from "../ink-rows.js";
 import { subscribeMotion } from "../motion.js";
 import { STAR_GAP, type StartLook } from "../start-picture.js";
-import { createStar, STAR_CELLS, STAR_RESTS_AT, type Star, type StarSize } from "../start-star.js";
+import {
+  createStar,
+  STAR_CELLS,
+  STAR_RESTS_AT,
+  STAR_WAITS_AT,
+  type Star,
+  type StarSize,
+} from "../start-star.js";
 import { STAR_DRAWING } from "../start-star-data.js";
 
 /**
  * - `comes`: the words stand there and the place is dark. The first screen begins so: nothing waits for the star.
- * - `waits`: a point of light and a few stars, while the chat loads.
+ * - `waits`: a quiet sky, while the chat loads.
  * - `moves`: the dust falls in and becomes the star, then the spark runs round it.
  * - `rests`: the star at rest.
  * - `printed`: the same, for the scrollback, where it has to be there at once.
@@ -22,11 +29,12 @@ export interface StartStarProps {
   /** The words beside it, for a moment of the motion: the light that runs over them needs it. */
   readonly words: (seconds: number) => ReactNode;
   readonly wordRows: number;
+  /** Rows of words that come a moment later, below the others: those stay where they are, as long as there is room. */
+  readonly laterRows?: number;
   /** Called when the motion is over: by itself, for a key, or because the terminal is too slow. */
   readonly onRest?: () => void;
 }
 
-const WAITS_AT = 0.12;
 const FRAME_MS = 80;
 /** After a pause of the program the motion goes on where it was, and does not jump. */
 const LONGEST_STEP_S = 0.1;
@@ -35,16 +43,21 @@ const LONGEST_STEP_S = 0.1;
 const shared: { key: string; star: Star | undefined; seconds: number; isStill: boolean } = {
   key: "",
   star: undefined,
-  seconds: WAITS_AT,
+  seconds: STAR_WAITS_AT,
   isStill: false,
 };
+
+/** What Ink has written of it: the first screen loads the chat only when the star is out. */
+const onScreen: { star: "none" | "comes" | "stands" } = { star: "none" };
+export const starOnScreen = (): typeof onScreen.star => onScreen.star;
 
 /** Whether the star of this start rests already, also when it was the first screen that a key was pressed on. */
 export const starIsStill = (): boolean => shared.isStill;
 
 /** For tests: as if no star had been drawn in this process. */
 export function forgetStar(): void {
-  Object.assign(shared, { key: "", star: undefined, seconds: WAITS_AT, isStill: false });
+  onScreen.star = "none";
+  Object.assign(shared, { key: "", star: undefined, seconds: STAR_WAITS_AT, isStill: false });
 }
 
 const keyOf = (look: StartLook, size: StarSize): string =>
@@ -74,7 +87,15 @@ interface Drawn {
   readonly rows: readonly string[];
 }
 
-export function StartStar({ look, size, phase, words, wordRows, onRest }: StartStarProps) {
+export function StartStar({
+  look,
+  size,
+  phase,
+  words,
+  wordRows,
+  laterRows = 0,
+  onRest,
+}: StartStarProps) {
   const { stdout } = useStdout();
   const cells = STAR_CELLS[size];
   const place = useRef<DOMElement>(null);
@@ -153,7 +174,12 @@ export function StartStar({ look, size, phase, words, wordRows, onRest }: StartS
         flexShrink={0}
         marginRight={STAR_GAP}
       >
-        <Transform transform={(_, index) => rows[index] ?? ""}>
+        <Transform
+          transform={(_, index) => {
+            onScreen.star = rows === DARK[size] ? "comes" : "stands";
+            return rows[index] ?? "";
+          }}
+        >
           <Text wrap="truncate-end">{DARK[size].join("\n")}</Text>
         </Transform>
       </Box>
@@ -161,7 +187,10 @@ export function StartStar({ look, size, phase, words, wordRows, onRest }: StartS
         flexDirection="column"
         flexGrow={1}
         flexShrink={1}
-        marginTop={Math.max(0, Math.floor((cells.rows - wordRows) / 2))}
+        marginTop={Math.max(
+          0,
+          Math.min(Math.floor((cells.rows - wordRows) / 2), cells.rows - wordRows - laterRows),
+        )}
       >
         {words(seconds)}
       </Box>

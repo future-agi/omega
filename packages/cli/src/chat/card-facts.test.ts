@@ -70,6 +70,45 @@ const ran = async (
     { call: { id: "c", name, arguments: args }, agent: { id: CHAT_AGENT_ID }, runId: "r" } as never,
   ));
 
+/** Two marks: the strict one says what may be allowed, the other one only in which order the answers stand. */
+describe("text from the internet has a mark of its own", () => {
+  const marks = (): readonly [strict: boolean, net: boolean] => [
+    answers.facts.hasOutside,
+    answers.facts.hasTextFromTheNet,
+  ];
+
+  it("nobody knows before the first message, and a chat that was opened again can hold some", async () => {
+    expect(marks()).toEqual([true, true]);
+    await sends("go on", {
+      before: [
+        { role: "user", content: "add a search" },
+        { role: "assistant", content: "Done." },
+      ],
+    });
+    expect(marks()).toEqual([true, true]);
+  });
+
+  it("a command of the folder that nobody knows sets the strict one alone", async () => {
+    await sends("add a search to the shop");
+    expect(marks()).toEqual([false, false]);
+    await ran("shell", { command: "git log -5 --oneline" });
+    expect(marks()).toEqual([true, false]);
+  });
+
+  it.each<[string, string, JsonObject]>([
+    ["a page", "web_fetch", { url: "https://example.com" }],
+    ["a search", "web_search", { query: "left pad" }],
+    ["a command that goes there", "shell", { command: "npm view left-pad" }],
+    ["a server's answer", [...OF_A_SERVER][0]!, {}],
+  ])("%s sets both, and they stay", async (_what, tool, args) => {
+    await sends("add a search to the shop");
+    await ran(tool, args);
+    expect(marks()).toEqual([true, true]);
+    await sends("and a footer");
+    expect(marks()).toEqual([true, true]);
+  });
+});
+
 describe("what Omega remembers", () => {
   const now = (): string => new Date().toISOString();
   const memory = (...lines: readonly string[]): Message => ({

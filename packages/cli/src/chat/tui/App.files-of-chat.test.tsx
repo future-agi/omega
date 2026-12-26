@@ -48,7 +48,6 @@ afterEach(() => {
 
 it.skipIf(process.platform === "win32")("lists the files of the chat under Down", async () => {
   shop = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-files-list-")));
-  writeFileSync(path.join(shop, "report.csv"), "name,price\n");
   writeFileSync(path.join(shop, "run.sh"), "ls\n");
   const cart = Array.from({ length: 60 }, (_, index) => `line ${index + 1}\n`).join("");
   const changed = cart.replaceAll(/^line (?:4\d|7)$/gmu, "new $&");
@@ -88,6 +87,7 @@ it.skipIf(process.platform === "win32")("lists the files of the chat under Down"
   };
   await vi.waitFor(() => expect(handlers).toBeDefined());
   handlers!.onStatus({ busy: true, statusLabel: "thinking" });
+  writeFileSync(path.join(shop, "report.csv"), "name,price\n");
   const step = { id: "call-1", name: "file_edit", detail: "cart.js" };
   handlers!.onTool({ ...step, state: "running" });
   handlers!.onTool({ ...step, state: "ok", output: unifiedDiff("cart.js", cart, changed) });
@@ -96,13 +96,26 @@ it.skipIf(process.platform === "win32")("lists the files of the chat under Down"
     role: "assistant",
     text: "I made report.csv and run.sh.",
   });
-  handlers!.onStatus({ busy: false, statusLabel: "ready" });
+  handlers!.onStatus({ busy: false, statusLabel: "ready", settledTurn: true });
   await vi.waitFor(() => expect(screen()).toContain("I made report.csv"));
   await press(DOWN);
+  // The look at the files of the answer takes a moment; a line that comes later does not take the mark.
+  await vi.waitFor(() => expect(screen()).toContain("How to open report.csv"), 20_000);
+  await press(ESC, DOWN);
   await vi.waitFor(() =>
-    expect(screen()).toMatch(/All steps of this chat\n {4}Files of this chat\n/u),
+    expect(screen()).toMatch(
+      /❯ How to open report\.csv\n {4}All steps of this chat\n {4}Files of this chat\n/u,
+    ),
   );
-  await press(DOWN, ENTER);
+  // What the last answer is about stands first. Here it cannot open, and the page of the file says why.
+  await press(ENTER);
+  await vi.waitFor(() =>
+    expect(screen()).toMatch(/report\.csv\n {2}Omega runs on another computer, over SSH/u),
+  );
+  expect(screen()).toMatch(/there\.\n\s*❯ Copy the path\n/u);
+  await press(ESC);
+  await vi.waitFor(() => expect(screen()).toContain("❯ How to open report.csv"));
+  await press(DOWN, DOWN, ENTER);
   await vi.waitFor(() =>
     expect(screen()).toMatch(
       /Files of this chat\n {2}❯ cart\.js · changed, \+11 −11\n {4}report\.csv · named in an answer\n {4}run\.sh · named in an answer\n/u,
@@ -130,7 +143,7 @@ it.skipIf(process.platform === "win32")("lists the files of the chat under Down"
   await press(UP, ENTER);
   await vi.waitFor(() =>
     expect(screen()).toMatch(
-      /report\.csv · named in an answer\n\s+\/.*report\.csv\n\s+❯ Copy the path/u,
+      /report\.csv · named in an answer\n\s+\/.*report\.csv\n[^❯]*over SSH[^❯]*❯ Copy the path/u,
     ),
   );
   await press(ENTER);

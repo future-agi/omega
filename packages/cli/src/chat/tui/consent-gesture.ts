@@ -65,7 +65,7 @@ export interface ConsentKey {
 }
 
 /** Why a key was not used. The question says it in words. */
-export type KeyNotUsed = "new" | "stop" | "arrow" | "side" | "typing" | "held" | "text" | "alt";
+export type KeyNotUsed = "new" | "stop" | "arrow" | "side" | "typing" | "held" | "text" | "alt" | "pasted";
 
 /** What a key means at a question. */
 export type QuestionInput =
@@ -146,6 +146,70 @@ const PASTE_STALE_MS = 1_000;
 export const ENTER_KEY = "Enter";
 const DIGIT = /^\d$/u;
 
+/** Takes a read apart into the keys and the text in it. */
+export class KeyParts {
+  private pastingAt: number | undefined;
+
+  clear(): void {
+    this.pastingAt = undefined;
+  }
+
+  /** One event as Ink gives it. `hasCursor`: left and right move about in a message that stands there. */
+  *of(input: string, key: ConsentKey, hasCursor: boolean): Generator<KeyPart> {
+    if (key.escape === true) yield { kind: "esc" };
+    else if (key.return === true) {
+      if (key.meta === true) return;
+      if (this.isPasting()) return yield { kind: "pasted-end" }; // Ink takes a line end alone for the key, also between the marks
+      for (let enter = 0; enter < Math.max(1, input.length); enter += 1) yield { kind: "enter" };
+    } else if (key.ctrl === true) {
+      if (input === "u") yield { kind: "clear" };
+    } else if (key.backspace === true || key.delete === true) yield { kind: "erase" };
+    else if ((key.leftArrow === true || key.rightArrow === true) && hasCursor) yield { kind: "cursor" };
+    else if (key.upArrow === true || key.leftArrow === true) yield { kind: "move", delta: -1 };
+    else if (key.tab === true) yield { kind: "move", delta: key.shift === true ? -1 : 1 };
+    else if (key.downArrow === true || key.rightArrow === true) yield { kind: "move", delta: 1 };
+    else yield* this.ofText(input, key.meta === true);
+  }
+
+  private isPasting(): boolean {
+    if (this.pastingAt !== undefined && msSince(this.pastingAt) > PASTE_STALE_MS) this.pastingAt = undefined;
+    return this.pastingAt !== undefined;
+  }
+
+  private *ofText(input: string, alt: boolean): Generator<KeyPart> {
+    const marks = input.split(/\u001b?(\[20[01]~)/u);
+    if (this.isPasting() || marks.length > 1) {
+      for (const mark of marks) {
+        if (mark === "[201~") this.pastingAt = undefined;
+        else if (mark === "[200~" || this.pastingAt !== undefined) this.pastingAt = Date.now();
+        // A line end alone is no answer and no text, and a person who pressed Enter must hear that it did nothing.
+        if (/^[\r\n]+$/u.test(mark)) yield { kind: "pasted-end" };
+        else if (!/^\[20[01]~$/u.test(mark)) yield* textPart(mark, "paste");
+      }
+      return;
+    }
+    if (alt) {
+      if (printableRun(input) !== undefined) yield { kind: "alt", key: input };
+      return;
+    }
+    const signs = Array.from(input);
+    // Digits and Enter that came together are keys pressed one after the other.
+    if (signs.length === 1 || /^[\p{Nd}\r\n]+$/u.test(input)) {
+      for (const sign of signs) {
+        if (sign === "\r" || sign === "\n") yield { kind: "enter" };
+        else if (printableRun(sign) !== undefined) yield { kind: "press", key: questionKey(sign), text: sign };
+      }
+      return;
+    }
+    const [text, ...ends] = input.split(/\r\n|\r|\n/u);
+    if (ends.length === 0 || ends.some((end) => end !== "")) yield* textPart(input, "text");
+    else {
+      yield* textPart(text ?? "", "text");
+      yield { kind: "enter" };
+    }
+  }
+}
+
 /** The keys of one question: what was typed on it, and the key that waits to be alone. */
 export class QuestionKeys {
   /** What stands on the question. */
@@ -169,7 +233,7 @@ export class QuestionKeys {
   private early: { readonly key: string; readonly text: string; at: number } | undefined;
   /** A digit that went into the message although it is an answer here, and when it was pressed first. */
   private inMessage: { readonly key: string; readonly at: number } | undefined;
-  private pastingAt: number | undefined;
+  private readonly parts = new KeyParts();
   private answered = false;
 
   constructor(private readonly host: QuestionHost) {}
@@ -208,7 +272,7 @@ export class QuestionKeys {
     this.forWindow = undefined;
     this.early = undefined;
     this.inMessage = undefined;
-    this.pastingAt = undefined;
+    this.parts.clear();
     this.answered = false;
     return text;
   }
@@ -216,61 +280,15 @@ export class QuestionKeys {
   /** One event as Ink gives it. Keys that came in one read are one event, and are taken one after the other. */
   press(input: string, key: ConsentKey): void {
     this.inRead = undefined;
-    for (const part of this.partsOf(input, key)) {
+    for (const part of this.parts.of(input, key, this.host.begun() && !this.hasWords())) {
       if (this.answered) return;
       this.take(part);
       this.inRead = pressedKeyOf(part);
     }
   }
 
-  private *partsOf(input: string, key: ConsentKey): Generator<Part> {
-    if (key.escape === true) yield { kind: "esc" };
-    else if (key.return === true) {
-      if (key.meta === true) return;
-      for (let enter = 0; enter < Math.max(1, input.length); enter += 1) yield { kind: "enter" };
-    } else if (key.ctrl === true) {
-      if (input === "u") yield { kind: "clear" };
-    } else if (key.backspace === true || key.delete === true) yield { kind: "erase" };
-    else if ((key.leftArrow === true || key.rightArrow === true) && this.host.begun() && !this.hasWords()) yield { kind: "cursor" };
-    else if (key.upArrow === true || key.leftArrow === true) yield { kind: "move", delta: -1 };
-    else if (key.tab === true) yield { kind: "move", delta: key.shift === true ? -1 : 1 };
-    else if (key.downArrow === true || key.rightArrow === true) yield { kind: "move", delta: 1 };
-    else yield* this.partsOfText(input, key.meta === true);
-  }
-
-  private *partsOfText(input: string, alt: boolean): Generator<Part> {
-    if (this.pastingAt !== undefined && msSince(this.pastingAt) > PASTE_STALE_MS) this.pastingAt = undefined;
-    const marks = input.split(/\u001b?(\[20[01]~)/u);
-    if (this.pastingAt !== undefined || marks.length > 1) {
-      for (const mark of marks) {
-        if (mark === "[201~") this.pastingAt = undefined;
-        else if (mark === "[200~" || this.pastingAt !== undefined) this.pastingAt = Date.now();
-        if (!/^\[20[01]~$/u.test(mark)) yield* textPart(mark, "paste");
-      }
-      return;
-    }
-    if (alt) {
-      if (printableRun(input) !== undefined) yield { kind: "alt", key: input };
-      return;
-    }
-    const signs = Array.from(input);
-    // Digits and Enter that came together are keys pressed one after the other.
-    if (signs.length === 1 || /^[\p{Nd}\r\n]+$/u.test(input)) {
-      for (const sign of signs) {
-        if (sign === "\r" || sign === "\n") yield { kind: "enter" };
-        else if (printableRun(sign) !== undefined) yield { kind: "press", key: questionKey(sign), text: sign };
-      }
-      return;
-    }
-    const [text, ...ends] = input.split(/\r\n|\r|\n/u);
-    if (ends.length === 0 || ends.some((end) => end !== "")) yield* textPart(input, "text");
-    else {
-      yield* textPart(text ?? "", "text");
-      yield { kind: "enter" };
-    }
-  }
-
   private take(part: Part): void {
+    if (part.kind === "pasted-end") return this.tell({ kind: "unused", key: ENTER_KEY, why: "pasted" });
     if (part.kind === "alt") {
       this.dropWaiting();
       return this.tell({ kind: "unused", key: `Alt+${part.key}`, why: "alt" });
@@ -652,12 +670,14 @@ interface Held {
 /** Such a word is for a question. As the begin of a message it would take the Enter of the next answer. */
 const isAnswer = (text: string): boolean => answerInWords(text) !== undefined || saysNo(text) || saysStop(text);
 
-type Part =
+export type KeyPart =
   | { readonly kind: "press"; readonly key: string; readonly text: string }
   | { readonly kind: "text" | "paste"; readonly text: string }
   | { readonly kind: "move"; readonly delta: -1 | 1 }
   | { readonly kind: "alt"; readonly key: string }
-  | { readonly kind: "enter" | "esc" | "erase" | "clear" | "cursor" };
+  | { readonly kind: "enter" | "esc" | "erase" | "clear" | "cursor" | "pasted-end" };
+
+type Part = KeyPart;
 
 function isText(part: Part): part is Extract<Part, { readonly text: string }> {
   return part.kind === "text" || part.kind === "paste" || part.kind === "press";
@@ -669,8 +689,7 @@ function pressedKeyOf(part: Part): string | undefined {
 
 function* textPart(raw: string, kind: "text" | "paste"): Generator<Part> {
   const text = printableRun(raw);
-  // A paste that is only a line end says nothing, so it is no message either.
-  if (text !== undefined && (kind === "text" || !/^\n+$/u.test(text))) yield { kind, text };
+  if (text !== undefined) yield { kind, text };
 }
 
 /** What a person sees as single signs. */

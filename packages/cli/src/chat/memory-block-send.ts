@@ -12,6 +12,7 @@
  * Opt-out: `omega chat --no-memory-blocks`, or `"memoryBlocks": false` in the chat config.
  */
 import { fencedJsonString, type MemoryBlock } from "@omega/memory";
+import { withRulesNoted } from "./rules-text.js";
 
 /** The most estimated tokens the memory-block section adds to one turn's request. */
 export const CHAT_MEMORY_BLOCKS_TURN_CAP_TOKENS = 1000;
@@ -64,5 +65,5 @@ export function renderChatMemoryBlockSection(rows: readonly ChatMemoryBlockSendR
 
 /** The composed instructions with the section after them; the instructions as given when the section is empty. */
 export function withChatMemoryBlockSection(instructions: string, section: string): string {
-  return section.length === 0 ? instructions : `${instructions}\n\n${section}`;
+  return section.length === 0 ? instructions : withRulesNoted(`${instructions}\n\n${section}`, section);
 }

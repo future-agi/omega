@@ -4,6 +4,7 @@
  * before core is there; typed-keys.ts hands in core's own rule when it is loaded.
  */
 import { regExpExec, regExpMatchAll, regExpTest } from "../own-fields.js";
+import { VENDOR_START } from "../secret-key-starts.js";
 
 export type KeyPlace = readonly [from: number, to: number];
 
@@ -16,8 +17,10 @@ export const BEGINNING =
  * most three short pieces later (`sk-ant-api03-…`, `sk-or-v1-…`). `sk-learn` and `xai-grok-4-fast` have no such run. Behind a
  * beginning that no other word has, `sk-proj-` or `ghp_`, eight letters are enough.
  */
-const FIRST_PIECE =
-  /(?<![A-Za-z0-9])(?:sk-(?:(?:ant|proj|svcacct|admin|or|lf)-)?|gh[pousr]_|github_pat_|gsk_|AIza|xai-|nvapi-|hf_|pplx-|csk-|fw_|tgp_v1_|r8_|glpat-|AKIA|ASIA|ABSK|AQ\.|tvly-|pcsk_|lsv2_|xox[abposr]-|npm_|eyJ|[sr]k_live_|whsec_)(?:(?<=sk-(?:ant|proj|svcacct)-|gh[pousr]_|github_pat_|glpat-|gsk_|AIza)(?=[A-Za-z0-9]{8})|(?=(?:[A-Za-z0-9]{0,7}[-_.]){0,3}(?=[A-Za-z]*\d)(?=\d*[A-Za-z])[A-Za-z0-9]{8}))[A-Za-z0-9_+/.=~-]*[A-Za-z0-9_=~-]/gu;
+const FIRST_PIECE = new RegExp(
+  String.raw`(?<![A-Za-z0-9])(?:${VENDOR_START}|sk-(?:lf-)?|gh[pousr]_|github_pat_|r8_|glpat-|AKIA|ASIA|ABSK|tvly-|pcsk_|lsv2_|xox[abposr]-|npm_|eyJ|[sr]k_live_|whsec_)(?:(?<=sk-(?:ant|proj|svcacct)-|gh[pousr]_|github_pat_|glpat-|gsk_|AIza)(?=[A-Za-z0-9]{8})|(?=(?:[A-Za-z0-9]{0,7}[-_.]){0,3}(?=[A-Za-z]*\d)(?=\d*[A-Za-z])[A-Za-z0-9]{8}))[A-Za-z0-9_+/.=~-]*[A-Za-z0-9_=~-]`,
+  "gu",
+);
 
 /**
  * A long value behind a name that says what it is: `aws_secret_access_key=…`, `"clientSecret": "…"`. In it stand ten letters and

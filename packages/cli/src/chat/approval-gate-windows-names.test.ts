@@ -240,6 +240,7 @@ describe("a yes for edits", () => {
   /** Why the chat asks about a change after a yes for all edits, or "covered". The yes is given on the card of `src/a.js`. */
   async function afterTheYes(root = shop) {
     const answers = new SessionToolApprovals();
+    answers.nextMessage("go on");
     const cards: ChatConfirmRequest[] = [];
     const io = {
       env: {},

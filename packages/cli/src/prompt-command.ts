@@ -18,7 +18,7 @@ import {
   type PromptVariableType,
   type PromptVersion
 } from "@omega/core";
-import { promptRemoteCommand } from "./prompt-remote.js"; import { fileReadReason } from "./file-read-reason.js";
+import { promptRemoteCommand } from "./prompt-remote.js"; import { fileReadReason } from "./json-read-error.js";
 import { readStdinBounded } from "./stdin-input.js";
 import { PROMPT_COMMANDS, renderFamilyHelp } from "./family-command-lines.js";
 

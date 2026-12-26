@@ -2,7 +2,7 @@ import { Box, Text, useInput } from "ink";
 import { useEffect, useRef, useState } from "react";
 import type { DiffRow } from "../diff-rows.js";
 import type { WithTheme } from "../types.js";
-import { cellWidth, headOf } from "../../cell-width.js";
+import { cutToCells } from "../../cell-width.js";
 import { createPasteDecoder, PASTE_FLUSH_MS, type TerminalInputEvent } from "../terminal-input.js";
 import { CHOICE_HINT, ChoiceHint, markOf } from "./choice-hint.js";
 import { DiffLines } from "./DiffView.js";
@@ -36,7 +36,7 @@ const LEAST_ROWS = 3;
 export const OTHER_ROWS = 8;
 
 /** How long a paste may pause before what is there goes to the message: as long as the box waits for the rest of one (ms). */
-const PASTE_PAUSE_MS = PASTE_FLUSH_MS + 1_000;
+export const PASTE_PAUSE_MS = PASTE_FLUSH_MS + 1_000;
 
 export interface ListPaste {
   readonly isOpen: () => boolean;
@@ -126,8 +126,7 @@ export function BottomList({
   const room = Math.max(LEAST_ROWS, rows - OTHER_ROWS - facts.length - lines.length);
   const from = Math.min(Math.max(0, at - room + 1), Math.max(0, choices.length - room));
   const width = Math.max(8, columns - 4);
-  const fit = (text: string): string =>
-    cellWidth(text) <= width ? text : `${headOf(text, width - 1)}…`;
+  const fit = (text: string): string => cutToCells(text, width);
   return (
     <Box flexDirection="column" paddingLeft={2} marginTop={1}>
       <Text bold>{fit(title)}</Text>

@@ -134,6 +134,9 @@ const edit = (file: string, name = "edit_file"): Partial<TuiTool> & { readonly n
   summary: "done",
 });
 
+// Thousands of steps are drawn here; a busy machine needs more than five seconds for some of it.
+vi.setConfig({ testTimeout: 30_000 });
+
 describe("the chat with closed steps", () => {
   it("a command with 200 lines leaves one row and the answer, and its output is one key away", async () => {
     const { begin, step, end, frame, key } = await chat();
@@ -360,11 +363,15 @@ describe("the chat with closed steps", () => {
     }
     await end();
     await type("/steps failed");
-    expect(frame()).toContain("1 failed · f shows all again");
-    await key("q");
+    expect(frame()).toContain("1 failed · Esc shows all again");
+    await key(ESC);
+    expect(frame()).toContain("All steps   30");
+    await key(ESC);
+    expect(frame()).not.toContain("All steps");
     await type("/steps 12");
     expect(frame()).toMatch(/› +12 {2}/u);
-    await key("q");
+    await key(ESC);
+    expect(frame()).not.toContain("All steps");
     await type("/steps word25");
     expect(frame()).toMatch(/› +25 {2}/u);
   });

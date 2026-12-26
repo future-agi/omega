@@ -373,7 +373,7 @@ async function addAccount(input: {
       }
       raw = pastedApiKey(answer);
       const vendor = CONNECT_VENDORS.find((id) => id === provider.id);
-      const refusal = vendor !== undefined && endpointId === undefined ? incompleteApiKeyNotice(vendor, raw) ?? await apiKeyRefusalNotice(vendor, raw, { env: input.io.env ?? process.env, ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {}) }) : undefined;
+      const refusal = vendor !== undefined && endpointId === undefined ? incompleteApiKeyNotice(vendor, raw) ?? await apiKeyRefusalNotice(vendor, raw, { whileNew: { say: input.warn }, env: input.io.env ?? process.env, ...(input.io.fetch !== undefined ? { fetch: input.io.fetch } : {}) }) : undefined;
       if (refusal !== undefined) {
         input.warn(refusal);
         return 1;

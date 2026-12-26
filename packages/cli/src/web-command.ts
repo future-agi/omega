@@ -41,7 +41,7 @@ import { buildLocalSurfaceOrgans } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat, looksWhenAsked } from "./chat/interactive-verification.js"; import { keepWhatIsTold, keptLine } from "./chat/kept-files.js";
 import { chatCompletionFileCheck } from "./chat/completion-contract-surface.js";
 import { attestWebChatSurface } from "./web-surface-attestation.js";
-import { directoryTrustAutoApprovalGate } from "./chat/directory-trust.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
+import { directoryTrustAutoApprovalGate, letYesCoverWhatCameLater } from "./chat/directory-trust.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
 import { createWebApprovalHandler, webReducedTrustApprovalRequirement, webReducedTrustNotice } from "./web-approval-gate.js";
 import { inspectBeforeApproval } from "./chat/approval-gate.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
@@ -413,7 +413,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     : resolvedProvider.provider;
   // The web runtime carries the governed tool set + a sandbox rooted at the selected workspace.
   // The default chat agent declares no tools, so this remains inert for plain chat.
-  const workspaceRoot = options.workspace ?? process.cwd();
+  const workspaceRoot = options.workspace ?? process.cwd(); letYesCoverWhatCameLater(true); // the page has no question about hooks, and runs none
   const webFetchAllowCidrs = options.webFetchAllowCidrs ?? loadChatConfig(workspaceRoot, options.env ?? process.env).webFetch?.allowCidrs;
   process.stderr.write(webReducedTrustNotice(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), workspaceRoot)); // ruling 92
   // A TOOLKIT IS NOT A TERMINAL FEATURE EITHER. Discovery used to attach `web_search` only when a Brave key was present,

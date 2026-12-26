@@ -26,7 +26,7 @@
       "packages/core/src/workflow.ts:2617-2626": [{ "text": "if (this.onCheckpoint !== undefined && state.persistence?.closing()) throw new Error(\"Workflow execution is closing.\");", "sha": "63ce7495f043" }],
       "packages/core/src/workflow.ts:3126-3137": [{ "text": "runner.parentLink = link;", "sha": "0d749e3ac4aa" }],
       "packages/core/src/workflow.ts:3176-3183": [{ "text": "const agentId = stringConfig(node, \"agentId\");", "sha": "c32e30f39335" }],
-      "packages/core/src/workflow.ts:3620-3651": [{ "text": "function inputFromMatchedIncoming(", "sha": "2396f293621f" }],
+      "packages/core/src/workflow.ts:3620-3651": [{ "text": "function inputFromMatchedIncoming(", "sha": "8ad1032a0900" }],
       "packages/core/src/workflow.ts:3653-3700": [{ "text": "function resolveNodeInput(", "sha": "fbab80bfa80e" }],
       "packages/core/src/workflow.ts:3772-3781": [{ "text": "function finalWorkflowOutput(workflow: AgentWorkflow, state: WorkflowExecutionState): JsonValue | ContentPart[] {", "sha": "9c82e661993d" }],
       "packages/core/src/workflow.ts:3937-4051": [{ "text": "function executeWaitNode(", "sha": "f5a129dfc157" }],

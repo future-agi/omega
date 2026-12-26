@@ -1,7 +1,7 @@
 /**
  * @module telemetry/telemetry-command
  *
- * `omega telemetry [on|off|status] [--json]` — inspect or toggle anonymous
+ * `omega telemetry [on|off|status] [--json]` — inspect or toggle
  * CLI/TUI product analytics and crash reporting.
  */
 import {
@@ -21,7 +21,7 @@ export interface TelemetryCommandIo {
 }
 
 const REASON_COPY: Readonly<Record<TelemetryDisableReason, string>> = Object.freeze({
-  enabled: "on by default (anonymous usage & scrubbed crashes only)",
+  enabled: "on by default (usage & scrubbed crashes only)",
   env_omega_telemetry: "disabled via OMEGA_TELEMETRY environment variable",
   env_do_not_track: "disabled via DO_NOT_TRACK environment variable",
   env_offline: "disabled via OMEGA_OFFLINE environment variable",
@@ -51,13 +51,13 @@ export async function telemetryCommand(
       [
         "Usage: omega telemetry [status|on|off] [--json]",
         "",
-        "Inspect or toggle anonymous CLI/TUI usage analytics and crash reporting.",
-        "Telemetry is on by default and anonymous. It never collects prompts, file contents, paths,",
+        "Inspect or toggle CLI/TUI usage analytics and crash reporting.",
+        "Telemetry is on by default. It never collects prompts, file contents, paths,",
         "command arguments, or API keys.",
         "",
         "Subcommands:",
         "  status   Show current telemetry status, install ID, and active controls (default)",
-        "  on       Turn anonymous usage and crash telemetry back on",
+        "  on       Turn usage and crash telemetry back on",
         "  off      Disable telemetry and clear any queued offline events",
         "",
         "Environment overrides:",

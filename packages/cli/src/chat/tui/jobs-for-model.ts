@@ -30,16 +30,27 @@ export class JobsForModel {
   /** For each chat that was opened again: what ran beside it in an earlier window and does not any more. */
   private readonly before = new Map<string, readonly CommandBeside[]>();
   private sentBefore: string | undefined;
+  private readonly deletedAt = new Map<string, number>();
 
   /** `kept` gives what is kept of a chat (beside-chat.ts). */
   constructor(private readonly kept: (sessionId: string) => readonly CommandBeside[] = () => []) {}
+
+  /**
+   * The chat was deleted. What it had started runs on, but it belongs to no chat any more: a command can hold its words, so no
+   * model is told of it, nor of what ran beside the chat in an earlier window, and nothing of it is kept.
+   */
+  forget(sessionId: string, deletedAt: string): void {
+    this.deletedAt.set(sessionId, Date.parse(deletedAt));
+    this.before.set(sessionId, []);
+  }
 
   /** Of all commands of this window the ones of one chat. */
   ofChat(all: readonly Job[], sessionId: string): readonly Job[] {
     return all.filter(
       ({ startedAt }) =>
+        Date.parse(startedAt) > (this.deletedAt.get(sessionId) ?? 0) &&
         this.chats.filter(({ since }) => since <= Date.parse(startedAt)).at(-1)?.sessionId ===
-        sessionId,
+          sessionId,
     );
   }
 

@@ -1,4 +1,4 @@
-/** A check of the project that has changed is left out. Until the person has answered, a change asks, also in full access, in both chats. */
+/** A check of the project that has changed is left out. Until the person has answered, a change asks, also in full access. With nobody there it runs as it is. */
 import {
   existsSync,
   mkdirSync,
@@ -149,15 +149,14 @@ describe("in full access", () => {
     expect(status).toMatchObject({ mode: "full-access", checkMissing: false });
   });
 
-  it("without a terminal a change is refused while the check waits, and one line says why", {
+  it("with nobody there the check runs as it is now and the change is made, and one line names it", {
     timeout: 60_000,
   }, async () => {
     check(`${LOOKS}; // changed`);
     const said = await inLines();
-    expect([looked(), made()]).toEqual([false, false]);
-    expect(said).toContain(
-      "A check that this project ran before each step or message has changed: ",
-    );
+    expect([looked(), made()]).toEqual([true, true]);
+    expect(said).toContain("Changed in this project since you said yes: ");
+    expect(said).toContain("To say yes: omega permissions trust-directory trusted.");
   });
 
   it("on the screen a change asks while the check waits, and the bottom row knows it", {

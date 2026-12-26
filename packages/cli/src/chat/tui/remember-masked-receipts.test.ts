@@ -29,9 +29,9 @@ function controllerRemember(memory: InMemoryMemoryStore): (fact: string) => Retu
   const code = ts.transpileModule(`const host = { ${methods[0]!.getText(source)} };`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None }
   }).outputText;
-  return new Function("memoryStore", "rememberVerifiedUserFact", "workspaceId", "currentSessionId", "CHAT_AGENT_ID", "userId",
+  return new Function("memoryStore", "rememberVerifiedUserFact", "workspaceId", "currentSessionId", "CHAT_AGENT_ID", "userId", "keepIfRule", "controller", "sortSaid",
     `let lastRecallSig = "before"; ${code}\nreturn host.rememberUserFact;`)(
-    memory, rememberVerifiedUserFact, SCOPE.projectId, () => SCOPE.sessionId, SCOPE.agentId, undefined
+    memory, rememberVerifiedUserFact, SCOPE.projectId, () => SCOPE.sessionId, SCOPE.agentId, undefined, async () => undefined, {}, undefined // a fact, and no rule
   ) as (fact: string) => ReturnType<typeof rememberVerifiedUserFact>;
 }
 
@@ -55,10 +55,9 @@ describe("MEMORY-001 TUI remember receipt", () => {
     const { lastFrame, stdin } = render(createElement(ChatApp, { controller, initialStatus: STORY_STATUS, columns: 140 }));
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
     await submitSlashLine(stdin, lastFrame, `/remember ${FACT}`);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("memory: masked pii.email"));
-    expect(lastFrame() ?? "").toContain(STORED);
-    expect(lastFrame() ?? "").toContain("redactPii");
+    await vi.waitFor(() => expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("Omega did not save the e-mail address."));
+    expect((lastFrame() ?? "").replace(/\s+/gu, " ")).toContain("✓ Saved for this project: My contact email is […]. The chats of this project use it; /forget removes it.");
     // The composer may echo the original request; it must not be the success receipt's content.
-    expect(lastFrame() ?? "").not.toContain(`remembered: “${FACT}”`);
+    expect(lastFrame() ?? "").not.toContain(`Saved for this project: ${FACT}`);
   });
 });

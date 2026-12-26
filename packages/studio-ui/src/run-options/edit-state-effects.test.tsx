@@ -78,15 +78,17 @@ describe("add or replace, in words, before saving", () => {
     mount();
     expect(prop("edit-state-channel-title", "data-effect")).toBe("replaces");
     expect(prop("edit-state-channel-notes", "data-effect")).toBe("adds");
-    expect(text("edit-state-channel-effect-title")).toBe("Replaces the current value.");
+    expect(text("edit-state-channel-effect-title")).toBe("Replaces the current value. Type the text as it reads, without quotes.");
     expect(text("edit-state-channel-effect-notes")).toBe("Adds to the list: enter a list, and each value in it is appended.");
     expect(html()).not.toContain("it does not replace the channel");
   });
   it("names the replace in the last channel's field and its preview", () => {
     mount();
-    expect(prop("edit-state-channel-add-title", "aria-label")).toBe("title: JSON value that replaces the current value");
+    expect(prop("edit-state-channel-add-title", "aria-label")).toBe("title: text that replaces the current value");
     change(host!, "edit-state-channel-add-title", '"Edited title"');
     expect(text("edit-state-channel-preview-title")).toBe('Replaces the current value with "Edited title" when you fork.');
+    change(host!, "edit-state-channel-add-title", "Words as they read");
+    expect(text("edit-state-channel-preview-title")).toBe('Replaces the current value with "Words as they read" when you fork.');
     change(host!, "edit-state-channel-add-notes", '["added by hand"]');
     expect(text("edit-state-channel-preview-notes")).toBe('Adds ["added by hand"], applied by append when you fork.');
   });

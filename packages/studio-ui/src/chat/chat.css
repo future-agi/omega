@@ -161,6 +161,32 @@
 .chat-decision .decision-foot { position: sticky; bottom: 0; z-index: 1; background: var(--surface); padding-block: 6px; }
 .chat-decision .decision-foot textarea { min-height: 38px; field-sizing: content; max-height: 120px; }
 .chat-decision .decision-foot > .decision-respond-actions { margin-top: 0; }
+/* In a low window (a small phone, a phone with its keyboard up) the head and the foot together are taller than the card's view, so
+   stuck there they hid the call's arguments and Edit arguments whatever the scroll. There the card scrolls as one. */
+@media (max-height: 640px), (max-width: 599px) and (max-height: 760px) {
+  .chat-decision { scroll-padding: 12px 0; }
+  .chat-decision .decision-head, .chat-decision .decision-foot { position: static; }
+}
+/* The same wherever they leave the arguments no room, as with a long reason in the foot (measured: calls/decision-foot-clear.ts). */
+.chat-decision[data-low="true"] { scroll-padding: 12px 0; }
+.chat-decision[data-low="true"] .decision-head, .chat-decision[data-low="true"] .decision-foot { position: static; }
+.chat-decision[data-low="true"] .tool-brief { display: flex; }
+.chat-decision:not([data-low="true"]) .tool-brief { display: none; }
+/* In a low window the bar and the message box left a question that waits a few pixels. While it waits they give it their room: of
+   the box only the row with Stop stays, and the run settings go. Both come back with the answer, with what was typed. Nothing
+   goes while the person uses it: the settings while one of them has the focus or their sheet is open, the box while they write
+   in it. Empty and with the focus, as after a send, it takes no room but still takes the next letter, which brings it back. */
+@media (max-height: 500px), (max-width: 599px) and (max-height: 760px) {
+  .chat-main[data-asking="true"] > .chat-bar .run-bar-main:not(:has(:focus, .run-settings-open)) > :not(.run-title),
+  .chat-main[data-asking="true"] > .chat-bar > .chat-bar-more:not(:has(:focus)),
+  .chat-main[data-asking="true"] > .chat-recorded,
+  .chat-main[data-asking="true"] > .chat-composer > .chat-fresh-note,
+  .chat-main[data-asking="true"] > .chat-composer [data-part="field"]:not(:has(:focus)) { display: none; }
+  .chat-main[data-asking="true"] > .chat-composer [data-part="field"]:has(:focus:placeholder-shown) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .chat-main[data-asking="true"] > .chat-composer { padding-block: 4px; }
+  .chat-main[data-asking="true"] > .chat-composer :has(> [data-part="field"]) { padding-block: 3px; }
+  .chat-main[data-asking="true"] .chat-decision { max-height: none; }
+}
 
 @media (prefers-reduced-motion: reduce) { .chat-message .chat-action { transition: none; } }
 

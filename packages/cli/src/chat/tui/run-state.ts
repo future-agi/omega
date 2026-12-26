@@ -71,6 +71,8 @@ export interface RunWindow {
   readonly motion?: MotionLevel;
   /** Ctrl+O opens all steps; false when another action sits on it. */
   readonly key: boolean;
+  /** Something else has Esc now (the search in the chat), so the rows do not say that it stops the work. */
+  readonly escIsTaken?: boolean;
 }
 
 /** What the model does at this moment (live-activity.ts), and what a local server says while it loads one. */

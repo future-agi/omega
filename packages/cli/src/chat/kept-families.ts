@@ -2,6 +2,7 @@
  * How a yes to a script or tool of the project is written in the store of kept answers, and read back: its name, the
  * folder it is for and the print of what it ran. An earlier release compares the whole text with a command, so it asks.
  */
+import { EXTRACTS } from "./yes-kinds.js";
 import path from "node:path";
 import { regExpExec, regExpTest } from "../own-fields.js";
 import type { ApprovalRule } from "./approval-rules.js";
@@ -16,6 +17,8 @@ const SCRIPT_FILE = /^(?:\.\/|(?:node|tsx|ts-node|python3|ruby|php) )/u;
 export function familyRule(family: AllowedFamily): string | undefined {
   // Nobody sees when a script file changes, so its yes ends with the chat.
   if (family.name !== "node --test" && regExpTest(SCRIPT_FILE, family.name)) return undefined;
+  // What they write over is looked at each time, and a yes to that ends with the chat too.
+  if (regExpTest(EXTRACTS, family.name)) return undefined;
   const rule = `${family.name} * @${family.place} #${family.print}`;
   const back = family.place === family.ranIn ? readRule(rule) : undefined;
   const same =

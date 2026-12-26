@@ -9,7 +9,7 @@ import type { K1DisplayCarrier } from "../decision-surface-envelope.js";
  * them as state and passes slices down.
  */
 import type { TuiTheme } from "./theme.js";
-import type { rememberVerifiedUserFact } from "../memory-operator.js";
+import type { rememberVerifiedUserFact } from "../memory-operator.js"; import type { ChatRules } from "../rules.js"; import type { OldRule } from "../old-rules.js";
 import type { ConnectorStatus } from "../connectors.js";
 import type { McpServerEntry } from "../../mcp-command.js";
 import type { McpAddProbeOutcome } from "../mcp-probe.js";
@@ -113,6 +113,8 @@ export interface TuiMessage {
    * compact default never shows it. The status line still names the work while it runs.
    */
   readonly verboseOnly?: true;
+  /** The connected tool that wants the person to sign in again: the list under Down begins with it. */
+  readonly signInAgain?: string;
   /** Omega ended the work by itself before it was finished, and why, in plain words: the closing row says it. */
   readonly ownStop?: string;
   /** A second look found something wrong or missing in what was made, and the person reads it below: `Still open: ...`. */
@@ -262,6 +264,11 @@ export interface TuiStatus {
     readonly history: number;
     readonly toolSchemas: number;
     readonly estimated: boolean;
+    /**
+     * For a window of unknown size: what the newest request takes along, until a whole turn is counted: the provider's count, or an estimate of what is
+     * really sent. The parts hold every tool, also those that are only found by a search.
+     */
+    readonly request?: { readonly tokens: number; readonly isCounted: boolean };
     /** False when nothing says how large the model's window is. */
     readonly windowKnown?: boolean;
   };
@@ -525,6 +532,8 @@ export type TuiModelSwitchResult =
   | {
       readonly ok: false;
       readonly reason: string;
+      /** The reason says all there is to say: no advice about the connection goes with it. */
+      readonly isWhole?: true;
     };
 
 /** Reasoning/thinking stream (when the model exposes it). */
@@ -576,6 +585,8 @@ export interface ChatTuiController {
   submit(text: string): void;
   /** Before {@link submit}: the message begins with a pasted text, so its first words are no order to remember. */
   beginsWithPaste?(text: string): void;
+  /** Before {@link submit}: these texts in the message were pasted, so they are not what the person typed (typed-rule.ts). */
+  holdsPasted?(text: string, pasted: readonly string[]): void;
   /**
    * Submit a prompt from a local automation client without touching the visible composer. The reply is
    * an admission receipt, not a model completion receipt; the prompt may still be queued behind a turn.
@@ -668,7 +679,8 @@ export interface ChatTuiController {
    */
   openAnthropicConsole?(): Promise<{ readonly url: string }>;
   /** Phase AUTH — persist a pasted API key for a vendor; refreshes the model list. A `notice` is shown as it is; with `keyRefused` the field opens again. `notInUse` says which key is used before the saved one, `notChecked` that the provider could not be asked about it, and `models` which models the provider names for this key. */
-  loginApiKey?(vendor: string, key: string): Promise<{ ok: boolean; vendor?: string; reason?: string; notice?: string; keyRefused?: true; notInUse?: string; notChecked?: string; models?: readonly string[] }>;
+  /** `wait`: a key that may only be too new is asked about for a minute. `stop` is what the person types to end that. */
+  loginApiKey?(vendor: string, key: string, wait?: { readonly stop: string; readonly onWaiting: (line: string) => void }): Promise<{ ok: boolean; vendor?: string; reason?: string; notice?: string; keyRefused?: true; /** Another key or sign-in for this company came later, so this one was not saved. */ replaced?: true; notInUse?: string; notChecked?: string; models?: readonly string[] }>;
   /**
    * Phase AUTH — browser OAuth login for a vendor (opens the system browser); refreshes the model list.
    * `hooks.confirmTerms` asks the subscription terms on the TUI's card and `hooks.onProceed` fires once they
@@ -817,6 +829,12 @@ export interface ChatTuiController {
   /** The deliberate facts Omega remembers about the user in this workspace (R14, `/memory`) — inspectable
    *  governed memory. Resolves to the stored `user-fact` contents (newest-ish first), or [] if none / no store. */
   recallUserFacts?(): Promise<readonly string[]>;
+  /** The rules that go along with every message of this chat, and taking one of them away. */
+  readonly keptRules?: ChatRules;
+  /** Facts saved before there were rules that are rules: looked for once in a project (old-rules.ts). Undefined: no model could say yet. */
+  findOldRules?(): Promise<readonly OldRule[] | undefined>;
+  /** Makes rules of these facts. */
+  followFacts?(facts: readonly { readonly words: string; readonly everyChat: boolean }[]): Promise<{ readonly now: readonly string[]; readonly stayed: readonly string[]; readonly why?: readonly string[] }>;
   /** Full project memory table (facts + conventions + session notes) — `/memory` / bare `/recall`. */
   inspectProjectMemory?(): Promise<string>;
   /** Search project memory — `/recall <query>` and `/memory search <query>`. */
@@ -825,7 +843,8 @@ export interface ChatTuiController {
    *  a SHA-256 proof per record (re-read-confirmed absent). Capped; only deletes deliberate user-facts. Rejects with the
    *  fixed value-free note "could not read memory; nothing was forgotten" when the memory cannot be read. */
   previewForgetUserFact?(query: string): Promise<readonly { readonly content: string; readonly derived: boolean }[]>;
-  forgetUserFact?(query: string): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean; readonly files?: readonly string[] }[]>;
+  /** `isWhole`: `query` is one fact, word for word, and no other fact goes. */
+  forgetUserFact?(query: string, isWhole?: boolean): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean; readonly files?: readonly string[] }[]>;
   undoForgetUserFact?(): Promise<readonly { readonly content: string; readonly id: string }[]>;
   /** Durably persist a deliberate user-fact (D4, `/remember <fact>`) and read it back before reporting success;
    *  returns the stored content and optional masking notice; `ok` requires confirmed presence. */
@@ -920,6 +939,8 @@ export interface ChatTuiController {
   sessionTitle?(): string | undefined;
   /** The chat that is open, once it is, and the first message in it; the terminal title names a chat that is opened again by it. */
   openChat?(): { readonly id: string; readonly firstMessage: () => string | undefined } | undefined;
+  /** `as before "add tax to the total"`, when the message that ends now left all these files as they were before. */
+  filesLeftAs?(files: readonly string[]): string | undefined;
   /** The App cleared the view itself (`/clear`, `/cls`), without the controller; the terminal title starts its heading over. */
   noteViewCleared?(): void;
 }

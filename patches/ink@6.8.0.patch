@@ -1,20 +1,29 @@
 diff --git a/build/cells-at-most.d.ts b/build/cells-at-most.d.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6281d5345c98cd8cb47e771d4d23799fc538c0a7
+index 0000000000000000000000000000000000000000..0d69ecad875ee9c644b185b3f3f15e7bb6678790
 --- /dev/null
 +++ b/build/cells-at-most.d.ts
-@@ -0,0 +1,5 @@
+@@ -0,0 +1,14 @@
 +/**
 +The most terminal cells one line of text can take. Terminals disagree about joined emoji and vowel signs; this is never less than what Ink draws.
 +*/
 +declare const cellsAtMost: (line: string) => number;
 +export default cellsAtMost;
++/** How signs are counted that some terminals draw in two cells. */
++export type Counting = {
++	readonly asCounted: (text: string) => string;
++	readonly asWritten: (text: string) => string;
++	/** Whether the terminal itself has said how wide its signs are. */
++	readonly isTold: boolean;
++};
++/** Omega patch: counts signs so from now on, in every text that Ink measures, wraps, cuts and draws; `undefined`: as string-width does. */
++export declare const countWith: (counting: Counting | undefined) => void;
 diff --git a/build/cells-at-most.js b/build/cells-at-most.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..bc9cc5ee3f9b8f3b73b2359a38f824369243363d
+index 0000000000000000000000000000000000000000..a660adb1bf9a3e7736a83dfb49a88b64974b17cd
 --- /dev/null
 +++ b/build/cells-at-most.js
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,55 @@
 +import stringWidth from 'string-width';
 +import { tokenize } from '@alcalzone/ansi-tokenize';
 +// Omega patch: terminals disagree about the cells a cluster of several code points takes (joined emoji, vowel
@@ -22,6 +31,35 @@ index 0000000000000000000000000000000000000000..bc9cc5ee3f9b8f3b73b2359a38f82436
 +// that draws it wider than string-width says never pushes the end of a line off the screen.
 +export const mayVary = /[\u00AD\p{M}\p{Cf}\p{Emoji_Modifier}\u0E33\u0EB3]/u;
 +const spacingMark = /^[\u00AD\p{Mc}]$/u;
++// Omega patch: with a Chinese, Japanese or Korean font some terminals draw signs such as ● … → in two cells, where string-width
++// counts one. Which ones, only the terminal knows; the chat asks it, and gives the answer with countWith(). `asCounted` puts signs
++// that string-width, wrap-ansi and slice-ansi count as two in their places, and `asWritten` puts the text's own ones back.
++const plain = { asCounted: (text) => text, asWritten: (text) => text, isTold: false };
++let counting = plain;
++const forgets = new Set();
++// Calls `forget` whenever signs are counted in another way from now on. Returns the way to stop.
++export const onOtherCount = (forget) => {
++    forgets.add(forget);
++    return () => {
++        forgets.delete(forget);
++    };
++};
++export const countWith = (next) => {
++    counting = next ?? plain;
++    for (const forget of forgets) {
++        forget();
++    }
++};
++export const hasWideSigns = (text) => counting !== plain && counting.asCounted(text) !== text;
++// The fewest cells it can take: as many as the terminal has said, or as string-width counts.
++export const cellsAtLeast = (text) => stringWidth(counting.isTold ? counting.asCounted(text) : text);
++// A line of so many cells made of a sign for one. A terminal that has not said how it draws the sign gets one that is never wide.
++export const lineOf = (sign, cells) => hasWideSigns(sign) ? counting.isTold ? sign.repeat(Math.floor(cells / 2)) : '-'.repeat(cells) : sign.repeat(cells);
++// `work` lays the text out by string-width.
++export const counted = (text, work) => {
++    const stood = counting.asCounted(text);
++    return stood === text ? work(text) : counting.asWritten(work(stood));
++};
 +const clusterCells = (cluster) => {
 +    let apart = 0;
 +    for (const character of cluster) {
@@ -29,7 +67,8 @@ index 0000000000000000000000000000000000000000..bc9cc5ee3f9b8f3b73b2359a38f82436
 +    }
 +    return Math.max(1, apart, stringWidth(cluster));
 +};
-+const cellsAtMost = (line) => {
++const cellsAtMost = (text) => {
++    const line = counting.asCounted(text);
 +    if (!mayVary.test(line)) {
 +        return stringWidth(line);
 +    }
@@ -268,7 +307,7 @@ index 56aaedebc508232665803a4515810302690a1f7e..bbb66ee3705caba928e2c0a817ae73ac
  export type TextNode = {
      nodeName: TextName;
 diff --git a/build/dom.js b/build/dom.js
-index 9aed5ff83891673dfd577a9b9b1cddd03167ad65..7da4fe5fdd5016c43f116361fe3e929d49d9489b 100644
+index 9aed5ff83891673dfd577a9b9b1cddd03167ad65..1ba7e8dcb699dfdca13c47fd91e370c2dc3fde25 100644
 --- a/build/dom.js
 +++ b/build/dom.js
 @@ -74,7 +74,12 @@ export const setAttribute = (node, key, value) => {
@@ -284,6 +323,22 @@ index 9aed5ff83891673dfd577a9b9b1cddd03167ad65..7da4fe5fdd5016c43f116361fe3e929d
  };
  export const createTextNode = (text) => {
      const node = {
+@@ -114,6 +119,15 @@ const markNodeAsDirty = (node) => {
+     const yogaNode = findClosestYogaNode(node);
+     yogaNode?.markDirty();
+ };
++// Omega patch: every text takes another width from now on.
++export const measureAgain = (node) => {
++    if (node.nodeName === 'ink-text') {
++        node.yogaNode?.markDirty();
++    }
++    for (const child of node.childNodes ?? []) {
++        measureAgain(child);
++    }
++};
+ export const setTextNodeValue = (node, text) => {
+     if (typeof text !== 'string') {
+         text = String(text);
 diff --git a/build/draw-node.d.ts b/build/draw-node.d.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..3421a9961680c09c35b8248844eb8fd548385f7a
@@ -349,38 +404,39 @@ index 1ea4320be03d198e4e3e6ca5166fe261f8ff5f35..7560bb87956ac7acfc7e82221c812a56
          if (options.isActive === false) {
              return;
 diff --git a/build/index.d.ts b/build/index.d.ts
-index 91f3bc4f2c03bbf74878f7012e031d602014aee5..b1443020c60ff029459e956ba7084c71c4cf24ce 100644
+index 91f3bc4f2c03bbf74878f7012e031d602014aee5..cbc4a7371044450b951b0fb2db933afff04ed586 100644
 --- a/build/index.d.ts
 +++ b/build/index.d.ts
-@@ -29,6 +29,9 @@ export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reade
+@@ -29,6 +29,10 @@ export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reade
  export { default as useCursor } from './hooks/use-cursor.js';
  export type { CursorPosition } from './log-update.js';
  export { default as measureElement } from './measure-element.js';
-+export { default as cellsAtMost } from './cells-at-most.js';
++export { default as cellsAtMost, countWith } from './cells-at-most.js';
++export type { Counting } from './cells-at-most.js';
 +export { default as drawNode } from './draw-node.js';
 +export { knownToWrap, wrapsRows } from './wraps-rows.js';
  export type { DOMElement } from './dom.js';
  export { kittyFlags, kittyModifiers } from './kitty-keyboard.js';
  export type { KittyKeyboardOptions, KittyFlagName } from './kitty-keyboard.js';
 diff --git a/build/index.js b/build/index.js
-index 2324f29aa6b00acb66fb7f3a1364aac394d94898..6badbf4acbb33455cdee5d5d14921d2fb2abd9af 100644
+index 2324f29aa6b00acb66fb7f3a1364aac394d94898..9e742277c74e31606de651c02934d7d91b66bfda 100644
 --- a/build/index.js
 +++ b/build/index.js
 @@ -16,5 +16,8 @@ export { default as useFocusManager } from './hooks/use-focus-manager.js';
  export { default as useIsScreenReaderEnabled } from './hooks/use-is-screen-reader-enabled.js';
  export { default as useCursor } from './hooks/use-cursor.js';
  export { default as measureElement } from './measure-element.js';
-+export { default as cellsAtMost } from './cells-at-most.js';
++export { default as cellsAtMost, countWith } from './cells-at-most.js';
 +export { default as drawNode } from './draw-node.js';
 +export { knownToWrap, wrapsRows } from './wraps-rows.js';
  export { kittyFlags, kittyModifiers } from './kitty-keyboard.js';
  //# sourceMappingURL=index.js.map
 \ No newline at end of file
 diff --git a/build/ink.js b/build/ink.js
-index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71ca0c021a 100644
+index 30019a073d38ed05dca08f6221af187c429a536b..6542c7c510ac147bb8d06683302a511661cba687 100644
 --- a/build/ink.js
 +++ b/build/ink.js
-@@ -14,13 +14,21 @@ import { isDev } from './utils.js';
+@@ -14,13 +14,22 @@ import { isDev } from './utils.js';
  import reconciler from './reconciler.js';
  import render from './renderer.js';
  import * as dom from './dom.js';
@@ -390,6 +446,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71
 +import paceFrames from './pace-frames.js';
  import { bsu, esu, shouldSynchronize } from './write-synchronized.js';
  import instances from './instances.js';
++import { onOtherCount } from './cells-at-most.js';
  import App from './components/App.js';
  import { accessibilityContext as AccessibilityContext } from './components/AccessibilityContext.js';
  import { resolveFlags, } from './kitty-keyboard.js';
@@ -403,7 +460,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71
  const kittyQueryEscapeByte = 0x1b;
  const kittyQueryOpenBracketByte = 0x5b;
  const kittyQueryQuestionMarkByte = 0x3f;
-@@ -108,6 +116,12 @@ export default class Ink {
+@@ -108,6 +117,12 @@ export default class Ink {
      restoreConsole;
      unsubscribeResize;
      throttledOnRender;
@@ -416,7 +473,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71
      hasPendingThrottledRender = false;
      kittyProtocolEnabled = false;
      cancelKittyDetection;
-@@ -116,6 +130,7 @@ export default class Ink {
+@@ -116,6 +131,7 @@ export default class Ink {
          this.options = options;
          this.rootNode = dom.createNode('ink-root');
          this.rootNode.onComputeLayout = this.calculateLayout;
@@ -424,7 +481,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71
          this.isScreenReaderEnabled =
              options.isScreenReaderEnabled ??
                  process.env['INK_SCREEN_READER'] === 'true';
-@@ -127,21 +142,23 @@ export default class Ink {
+@@ -127,21 +143,23 @@ export default class Ink {
              this.throttledOnRender = undefined;
          }
          else {
@@ -453,7 +510,26 @@ index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71
          this.throttledLog = unthrottled
              ? this.log
              : throttle((output) => {
-@@ -203,16 +220,46 @@ export default class Ink {
+@@ -190,6 +208,18 @@ export default class Ink {
+                 options.stdout.off('resize', this.resized);
+             };
+         }
++        // Omega patch: the terminal's answer about the width of its signs can come when the first frame is there.
++        this.stopCounting = onOtherCount(() => {
++            if (!this.isUnmounted) {
++                this.rootNode.rowCache = { pinColumns: this.rootNode.rowCache.pinColumns };
++                dom.measureAgain(this.rootNode);
++                // The last frame takes other rows on the terminal than it was counted with, as after a change of its size.
++                if (this.screen !== undefined) {
++                    this.lastTerminalWidth = Number.POSITIVE_INFINITY;
++                }
++                this.resized();
++            }
++        });
+         this.initKittyKeyboard();
+     }
+     getTerminalWidth = () => {
+@@ -203,16 +233,46 @@ export default class Ink {
      };
      resized = () => {
          const currentWidth = this.getTerminalWidth();
@@ -506,7 +582,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71
      resolveExitPromise = () => { };
      rejectExitPromise = () => { };
      unsubscribeExit = () => { };
-@@ -242,9 +289,84 @@ export default class Ink {
+@@ -242,9 +302,84 @@ export default class Ink {
          this.rootNode.yogaNode.setWidth(terminalWidth);
          this.rootNode.yogaNode.calculateLayout(undefined, undefined, Yoga.DIRECTION_LTR);
      };
@@ -592,7 +668,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71
              return;
          }
          const startTime = performance.now();
-@@ -252,6 +374,10 @@ export default class Ink {
+@@ -252,6 +387,10 @@ export default class Ink {
          this.options.onRender?.({ renderTime: performance.now() - startTime });
          // If <Static> output isn't empty, it means new children have been added to it
          const hasStaticOutput = staticOutput && staticOutput !== '\n';
@@ -603,7 +679,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71
          if (this.options.debug) {
              if (hasStaticOutput) {
                  this.fullStaticOutput += staticOutput;
-@@ -318,13 +444,33 @@ export default class Ink {
+@@ -318,13 +457,33 @@ export default class Ink {
          // Detect fullscreen: output fills or exceeds terminal height.
          // Only apply when writing to a real TTY — piped output always gets trailing newlines.
          const isFullscreen = this.options.stdout.isTTY && outputHeight >= this.options.stdout.rows;
@@ -640,7 +716,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71
              this.lastOutput = output;
              this.lastOutputToRender = outputToRender;
              this.lastOutputHeight = outputHeight;
-@@ -334,14 +480,39 @@ export default class Ink {
+@@ -334,14 +493,39 @@ export default class Ink {
              }
              return;
          }
@@ -683,7 +759,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71
              this.log(outputToRender);
              if (sync) {
                  this.options.stdout.write(esu);
-@@ -351,13 +522,145 @@ export default class Ink {
+@@ -351,13 +535,145 @@ export default class Ink {
              // ThrottledLog manages its own bsu/esu at actual write time
              this.throttledLog(outputToRender);
          }
@@ -830,7 +906,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71
          if (this.options.concurrent) {
              // Concurrent mode: use updateContainer (async scheduling)
              reconciler.updateContainer(tree, this.container, null, noop);
-@@ -372,6 +675,15 @@ export default class Ink {
+@@ -372,6 +688,15 @@ export default class Ink {
          if (this.isUnmounted) {
              return;
          }
@@ -846,7 +922,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71
          if (this.options.debug) {
              this.options.stdout.write(data + this.fullStaticOutput + this.lastOutput);
              return;
-@@ -384,8 +696,12 @@ export default class Ink {
+@@ -384,8 +709,12 @@ export default class Ink {
          if (sync) {
              this.options.stdout.write(bsu);
          }
@@ -861,7 +937,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71
          this.restoreLastOutput();
          if (sync) {
              this.options.stdout.write(esu);
-@@ -404,12 +720,26 @@ export default class Ink {
+@@ -404,12 +733,26 @@ export default class Ink {
              this.options.stderr.write(data);
              return;
          }
@@ -888,17 +964,18 @@ index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71
          this.restoreLastOutput();
          if (sync) {
              this.options.stdout.write(esu);
-@@ -455,7 +785,9 @@ export default class Ink {
+@@ -455,7 +798,10 @@ export default class Ink {
          // Mark as unmounted after the final render but before stdout writes
          // that could re-enter exit() via synchronous write callbacks.
          this.isUnmounted = true;
 +        clearTimeout(this.paintAfterResize);
          this.unsubscribeExit();
++        this.stopCounting();
 +        process.off('SIGCONT', this.repaintAfterStop);
          if (typeof this.restoreConsole === 'function') {
              this.restoreConsole();
          }
-@@ -485,6 +817,7 @@ export default class Ink {
+@@ -485,6 +831,7 @@ export default class Ink {
                  this.options.stdout.write(this.lastOutput + '\n');
              }
              else if (!this.options.debug) {
@@ -906,7 +983,7 @@ index 30019a073d38ed05dca08f6221af187c429a536b..2ad450a167d8338c0c002d821d2e0f71
                  this.log.done();
              }
          }
-@@ -544,6 +877,9 @@ export default class Ink {
+@@ -544,6 +891,9 @@ export default class Ink {
      }
      clear() {
          if (!isInCi && !this.options.debug) {
@@ -1310,20 +1387,22 @@ index 73e297d0185fa4861c33eaa11761d1418588f0c9..0d44f48c31d22fab1b098abb70ba14f7
          previousCursorPosition = activeCursor ? { ...activeCursor } : undefined;
          cursorWasShown = activeCursor !== undefined;
 diff --git a/build/measure-text.js b/build/measure-text.js
-index 6934dc529bf94feed37afdf95633e4f36c6aad32..2bf313f4df18c081804d7d4c8e01a854eb2223e3 100644
+index 6934dc529bf94feed37afdf95633e4f36c6aad32..fe826831d320a644ace2454dc1843f96b0d54642 100644
 --- a/build/measure-text.js
 +++ b/build/measure-text.js
-@@ -1,4 +1,8 @@
+@@ -1,5 +1,10 @@
 -import widestLine from 'widest-line';
-+import cellsAtMost from './cells-at-most.js';
++import cellsAtMost, { onOtherCount } from './cells-at-most.js';
 +// Bounded: every distinct string Ink measures (each streamed partial, each status line, each wrap
 +// width) is a new key, so an unbounded cache grows for as long as the app runs. The oldest entry
 +// goes first; the strings on screen now are measured again at once and stay cached.
 +const maxCachedTexts = 1000;
  const cache = new Map();
++onOtherCount(() => cache.clear());
  const measureText = (text) => {
      if (text.length === 0) {
-@@ -11,10 +15,17 @@ const measureText = (text) => {
+         return {
+@@ -11,10 +16,17 @@ const measureText = (text) => {
      if (cachedDimensions) {
          return cachedDimensions;
      }
@@ -1344,15 +1423,15 @@ index 6934dc529bf94feed37afdf95633e4f36c6aad32..2bf313f4df18c081804d7d4c8e01a854
  };
  export default measureText;
 diff --git a/build/output.js b/build/output.js
-index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..15a9cd03fc7846deeab5ebe506a960a3c5eaef8d 100644
+index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..fcb71a6cc91f7a88c76be490c70f841a2d7520ed 100644
 --- a/build/output.js
 +++ b/build/output.js
-@@ -1,6 +1,42 @@
+@@ -1,6 +1,43 @@
  import sliceAnsi from 'slice-ansi';
 -import stringWidth from 'string-width';
 -import { styledCharsFromTokens, styledCharsToString, tokenize, } from '@alcalzone/ansi-tokenize';
 +import ansiEscapes from 'ansi-escapes';
-+import cellsAtMost, { mayVary } from './cells-at-most.js';
++import cellsAtMost, { hasWideSigns, mayVary, onOtherCount } from './cells-at-most.js';
 +import { ansiCodesToString, diffAnsiCodes, styledCharsFromTokens, tokenize, } from '@alcalzone/ansi-tokenize';
 +// Omega patch: a row is a pure function of the text written on it, so a row whose text did not change
 +// since the last frame reuses its string, and only the other rows are laid out cell by cell.
@@ -1360,6 +1439,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..15a9cd03fc7846deeab5ebe506a960a3
 +// The cells of one character, as it was measured and wrapped with (Omega patch). In fewer, the blanks after a text are too
 +// many for the row, and a terminal that draws the text as wide as measured breaks the row. Bounded.
 +const characterCells = new Map();
++onOtherCount(() => characterCells.clear());
 +const cellsOf = (character) => {
 +    let cells = characterCells.get(character);
 +    if (cells === undefined) {
@@ -1392,7 +1472,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..15a9cd03fc7846deeab5ebe506a960a3
  class OutputCaches {
      widths = new Map();
      blockWidths = new Map();
-@@ -16,7 +52,7 @@ class OutputCaches {
+@@ -16,7 +53,7 @@ class OutputCaches {
      getStringWidth(text) {
          let cached = this.widths.get(text);
          if (cached === undefined) {
@@ -1401,7 +1481,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..15a9cd03fc7846deeab5ebe506a960a3
              this.widths.set(text, cached);
          }
          return cached;
-@@ -37,12 +73,15 @@ class OutputCaches {
+@@ -37,12 +74,15 @@ class OutputCaches {
  export default class Output {
      width;
      height;
@@ -1418,7 +1498,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..15a9cd03fc7846deeab5ebe506a960a3
      }
      write(x, y, text, options) {
          const { transformers } = options;
-@@ -57,31 +96,30 @@ export default class Output {
+@@ -57,31 +97,30 @@ export default class Output {
              transformers,
          });
      }
@@ -1460,7 +1540,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..15a9cd03fc7846deeab5ebe506a960a3
          }
          const clips = [];
          for (const operation of this.operations) {
-@@ -118,7 +156,7 @@ export default class Output {
+@@ -118,7 +157,7 @@ export default class Output {
                              const from = x < clip.x1 ? clip.x1 - x : 0;
                              const width = this.caches.getStringWidth(line);
                              const to = x + width > clip.x2 ? clip.x2 - x : width;
@@ -1469,7 +1549,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..15a9cd03fc7846deeab5ebe506a960a3
                          });
                          if (x < clip.x1) {
                              x = clip.x1;
-@@ -144,40 +182,101 @@ export default class Output {
+@@ -144,40 +183,101 @@ export default class Output {
                      for (const transformer of transformers) {
                          line = transformer(line, index);
                      }
@@ -1522,7 +1602,7 @@ index 471e055a4545aef4c7d46d9168bf47c1251a9bdb..15a9cd03fc7846deeab5ebe506a960a3
      }
 +    slice(line, from, to) {
 +        const key = `${from}:${to}:${line}`;
-+        const sliced = this.rowCache.slices?.get(key) ?? (mayVary.test(line) ? this.sliceCells(line, from, to) : sliceAnsi(line, from, to));
++        const sliced = this.rowCache.slices?.get(key) ?? (mayVary.test(line) || hasWideSigns(line) ? this.sliceCells(line, from, to) : sliceAnsi(line, from, to));
 +        this.slices.set(key, sliced);
 +        return sliced;
 +    }
@@ -1646,6 +1726,47 @@ index 0000000000000000000000000000000000000000..f89d0233c173f0c46c013374d8e4c759
 +    return request;
 +};
 +export default paceFrames;
+diff --git a/build/render-border.js b/build/render-border.js
+index 4c7d023e53a2db23dc4121d693c44ba536ee43b3..e8e74b48e7b0e75061d5808643daa3f8c7486b8f 100644
+--- a/build/render-border.js
++++ b/build/render-border.js
+@@ -1,13 +1,17 @@
+ import cliBoxes from 'cli-boxes';
+ import chalk from 'chalk';
++import { hasWideSigns, lineOf } from './cells-at-most.js';
+ import colorize from './colorize.js';
+ const renderBorder = (x, y, node, output) => {
+     if (node.style.borderStyle) {
+         const width = node.yogaNode.getComputedWidth();
+         const height = node.yogaNode.getComputedHeight();
+-        const box = typeof node.style.borderStyle === 'string'
++        const given = typeof node.style.borderStyle === 'string'
+             ? cliBoxes[node.style.borderStyle]
+             : node.style.borderStyle;
++        // Omega patch: a frame has one cell for its sides. Where the terminal draws them in two, it gets one that is never wide.
++        const isWide = hasWideSigns(given.left + given.right + given.topLeft + given.bottomLeft);
++        const box = isWide && (node.style.borderLeft !== false || node.style.borderRight !== false) ? cliBoxes.classic : given;
+         const topBorderColor = node.style.borderTopColor ?? node.style.borderColor;
+         const bottomBorderColor = node.style.borderBottomColor ?? node.style.borderColor;
+         const leftBorderColor = node.style.borderLeftColor ?? node.style.borderColor;
+@@ -23,7 +27,7 @@ const renderBorder = (x, y, node, output) => {
+         const contentWidth = width - (showLeftBorder ? 1 : 0) - (showRightBorder ? 1 : 0);
+         let topBorder = showTopBorder
+             ? colorize((showLeftBorder ? box.topLeft : '') +
+-                box.top.repeat(contentWidth) +
++                lineOf(box.top, contentWidth) +
+                 (showRightBorder ? box.topRight : ''), topBorderColor, 'foreground')
+             : undefined;
+         if (showTopBorder && dimTopBorderColor) {
+@@ -46,7 +50,7 @@ const renderBorder = (x, y, node, output) => {
+         }
+         let bottomBorder = showBottomBorder
+             ? colorize((showLeftBorder ? box.bottomLeft : '') +
+-                box.bottom.repeat(contentWidth) +
++                lineOf(box.bottom, contentWidth) +
+                 (showRightBorder ? box.bottomRight : ''), bottomBorderColor, 'foreground')
+             : undefined;
+         if (showBottomBorder && dimBottomBorderColor) {
 diff --git a/build/render-node-to-output.js b/build/render-node-to-output.js
 index f00a27842045de18edfc7fbd6c65467a1d6f641c..c4a616d368dcc7bc97b9f30c48bca7f8fd26f8c1 100644
 --- a/build/render-node-to-output.js
@@ -1692,15 +1813,14 @@ index bf232469cfbd949f7d0717b4084623e1dbc21f1d..de3fb07a0606edfeb6dc98f2a5e03f76
              skipStaticElements: true,
 diff --git a/build/rows-above.js b/build/rows-above.js
 new file mode 100644
-index 0000000000000000000000000000000000000000..38f3bfa8535314c7a26f4e9cd0b3f7a98cc2ed5b
+index 0000000000000000000000000000000000000000..9cb40c387698db5635bed7e11e8b3743e326d3f0
 --- /dev/null
 +++ b/build/rows-above.js
-@@ -0,0 +1,246 @@
+@@ -0,0 +1,245 @@
 +// Omega patch: what stands above the frame, as far as Ink wrote it. A smaller window pushes the first rows of a frame above its
 +// top, where nobody can erase them, and a larger one brings them back: a card that is long answered, its keys included. So Ink
 +// remembers its last text and the rows of old frames in it, and writes that part again without them.
-+import stringWidth from 'string-width';
-+import cellsAtMost from './cells-at-most.js';
++import cellsAtMost, { cellsAtLeast } from './cells-at-most.js';
 +import { wrapsRows } from './wraps-rows.js';
 +// The last column that a row reaches. A border is put to its column, whatever stands before it.
 +export const lastColumn = (line) => {
@@ -1925,7 +2045,7 @@ index 0000000000000000000000000000000000000000..38f3bfa8535314c7a26f4e9cd0b3f7a9
 +            for (let index = parts.length - 1; index >= 0; index--) {
 +                const { text, gone, unsure } = parts[index];
 +                // A row that some terminals wrap and others don't: nobody knows where the rows above it are.
-+                if (unsure !== undefined || rows > room || (rows === room && gone === undefined) || text?.some((line) => rowsOfWidth(lastColumn(line), columns) !== rowsOfWidth(stringWidth(line), columns))) {
++                if (unsure !== undefined || rows > room || (rows === room && gone === undefined) || text?.some((line) => rowsOfWidth(lastColumn(line), columns) !== rowsOfWidth(cellsAtLeast(line), columns))) {
 +                    break;
 +                }
 +                rows += rowsOf(widthsOf(parts[index]), columns);
@@ -1984,13 +2104,14 @@ index 776ed3e090519cb51d24336bfe1b983bf88d4dcd..aa50149d69f0cea7b855ba1dfd8bba9b
              sgrParametersRegex.test(token.parameterString)) {
              output += token.value;
 diff --git a/build/wrap-text.js b/build/wrap-text.js
-index 7cee4b8a500df85b2df3294904834c0091289e8c..8865ac6e01df8c356adba84a1957245fe405fe4a 100644
+index 7cee4b8a500df85b2df3294904834c0091289e8c..a37fc77d55082910f847c89efdd4417ecf197a5f 100644
 --- a/build/wrap-text.js
 +++ b/build/wrap-text.js
-@@ -1,5 +1,25 @@
+@@ -1,6 +1,35 @@
  import wrapAnsi from 'wrap-ansi';
  import cliTruncate from 'cli-truncate';
-+import cellsAtMost, { mayVary } from './cells-at-most.js';
+-const cache = {};
++import cellsAtMost, { counted, mayVary, onOtherCount } from './cells-at-most.js';
 +// Omega patch: wrap-ansi and cli-truncate go by string-width. A line whose width depends on the terminal, and that
 +// can take more cells than there are, is laid out again in fewer.
 +const fit = (text, maxWidth, layOut, again) => {
@@ -2008,30 +2129,40 @@ index 7cee4b8a500df85b2df3294904834c0091289e8c..8865ac6e01df8c356adba84a1957245f
 +                .join('\n')
 +            : fitLines(part, less);
 +    };
-+    return mayVary.test(text) ? fitLines(text, maxWidth) : layOut(text, maxWidth);
++    return again === 'text' || mayVary.test(text) ? fitLines(text, maxWidth) : layOut(text, maxWidth);
 +};
- const cache = {};
++// cli-truncate keeps a letter of two cells whole that it should cut in half, and the row is one cell too wide then. And the sign
++// for what is left out can be a wide one itself.
++const cutTo = (text, maxWidth, position) => maxWidth < 1 || cellsAtMost(text) <= maxWidth ? cliTruncate(text, maxWidth, { position }) : counted(`…${text}`, (all) => {
++    const truncationCharacter = String.fromCodePoint(all.codePointAt(0));
++    return fit(all.slice(truncationCharacter.length), maxWidth, (part, width) => cliTruncate(part, width, { position, truncationCharacter }), 'text');
++});
++let cache = {};
++onOtherCount(() => {
++    cache = {};
++});
  const wrapText = (text, maxWidth, wrapType) => {
      const cacheKey = text + String(maxWidth) + String(wrapType);
-@@ -9,10 +29,10 @@ const wrapText = (text, maxWidth, wrapType) => {
+     const cachedText = cache[cacheKey];
+@@ -9,10 +38,10 @@ const wrapText = (text, maxWidth, wrapType) => {
      }
      let wrappedText = text;
      if (wrapType === 'wrap') {
 -        wrappedText = wrapAnsi(text, maxWidth, {
-+        wrappedText = fit(text, maxWidth, (part, width) => wrapAnsi(part, width, {
++        wrappedText = counted(text, (line) => fit(line, maxWidth, (part, width) => wrapAnsi(part, width, {
              trim: false,
              hard: true,
 -        });
-+        }), 'line');
++        }), 'line'));
      }
      if (wrapType.startsWith('truncate')) {
          let position = 'end';
-@@ -22,7 +42,7 @@ const wrapText = (text, maxWidth, wrapType) => {
+@@ -22,7 +51,7 @@ const wrapText = (text, maxWidth, wrapType) => {
          if (wrapType === 'truncate-start') {
              position = 'start';
          }
 -        wrappedText = cliTruncate(text, maxWidth, { position });
-+        wrappedText = fit(text, maxWidth, (part, width) => cliTruncate(part, width, { position }), 'text');
++        wrappedText = cutTo(text, maxWidth, position);
      }
      cache[cacheKey] = wrappedText;
      return wrappedText;

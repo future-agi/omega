@@ -6,7 +6,7 @@ import { formatWorkspaceLaunchRefusal, launchFlagValue, workspaceLaunchFlagProbl
 import { CHAT_USER_FLAGS, chatUserIdLaunchRefusal, formatChatRefusal, type ChatRefusal } from "../chat/chat-user-id.js";
 import { CHAT_INITIATOR_FLAGS, chatInitiatorLaunchRefusal } from "../chat/run-initiator.js";
 import { CHAT_TUI_HARNESS_VALUE_FLAGS, chatHarnessFlagsAllowed, chatLaunchFlagRedirect, chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
-import { hasEmptyChatPromptArgument, NO_MESSAGE, splitAtPromptText } from "./launch-args.js";
+import { EMPTY_PROMPT, hasEmptyChatPromptArgument, noMessage, splitAtPromptText } from "./launch-args.js";
 import { loadWithProductionReact } from "../chat/tui/react-production-load.js";
 
 export function shouldRouteToChatTui(
@@ -262,11 +262,11 @@ export function chatLaunchError(
       : { message: unread, exitCode: 2 };
   }
   if (hasEmptyChatPromptArgument(launchArgs)) {
-    const msg = "omega chat did not start: prompt must not be empty.";
+    const msg = EMPTY_PROMPT;
     if (json) {
       return { message: `${JSON.stringify({ ok: false, error: msg })}\n`, exitCode: 2, stdout: true };
     }
-    return { message: `${NO_MESSAGE}\n`, exitCode: 2 };
+    return { message: `${noMessage()}\n`, exitCode: 2 };
   }
   return undefined;
 }

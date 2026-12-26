@@ -184,7 +184,7 @@ export interface ChatBackgroundTask {
   task: string;
   status: ChatBackgroundTaskStatus;
   startedAt: string;
-  carriedTurns: number;
+  carriedTurns: number; /** The chat that it began in, whose messages it was given. An older version did not say. */ chat?: string; /** It goes on with its own conversation, and holds no messages of a chat. */ continued?: true; /** Its chat was deleted since: the model is given nothing of it (words-of-chats.ts). */ chatDeleted?: true; /** The program that runs it. */ window?: ProcessName; /** That window was left while it ran, so it runs no more. Only saved: the next start calls it stale. */ left?: true;
   promise: Promise<void>;
   /** Another open window runs it; in this process only. */ elsewhere?: true; /** True from the model's last answer until the lane has settled; in this process only. */
   answered?: boolean;
@@ -725,7 +725,7 @@ export function backgroundTaskFromRecord(
       ? (artifact !== undefined ? backgroundArtifactExecutionStatus(artifact) : undefined) ?? "stale"
       : record.status,
     startedAt: record.startedAt,
-    carriedTurns: record.carriedTurns,
+    carriedTurns: record.carriedTurns, ...(ownField(record, "chat") !== undefined ? { chat: record.chat } : {}), ...(ownField(record, "continued") === true ? { continued: true } : {}), ...(ownField(record, "chatDeleted") === true ? { chatDeleted: true } : {}), ...(ownField(record, "window") !== undefined ? { window: record.window } : {}),
     ...(ownField(record, "ranAt") !== undefined ? { ranAt: record.ranAt } : {}),
     promise: Promise.resolve(),
     ...(record.completedAt !== undefined ? { completedAt: record.completedAt } : {}),
@@ -775,7 +775,7 @@ export function backgroundTaskToRecord(task: ChatBackgroundTask): ChatSessionBac
     task: task.task,
     status: task.status,
     startedAt: task.startedAt,
-    carriedTurns: task.carriedTurns,
+    carriedTurns: task.carriedTurns, ...(ownField(task, "chat") !== undefined ? { chat: task.chat } : {}), ...(ownField(task, "continued") === true ? { continued: true } : {}), ...(ownField(task, "chatDeleted") === true ? { chatDeleted: true } : {}), ...(ownField(task, "window") !== undefined ? { window: task.window } : {}), ...(ownField(task, "left") === true ? { left: true } : {}),
     ...(ownField(task, "ranAt") !== undefined ? { ranAt: task.ranAt } : {}),
     ...(task.completedAt !== undefined ? { completedAt: task.completedAt } : {}),
     ...(task.result !== undefined ? { result: task.result } : {}),
@@ -1543,3 +1543,4 @@ function attemptWorkLines(attempts: readonly ChatBackgroundTask[], indent: strin
     return [checkout === undefined ? saved : `${saved}; its files are still in ${checkout}`];
   });
 }
+import type { ProcessName } from "./process-name.js";

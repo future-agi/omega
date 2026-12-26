@@ -5,7 +5,7 @@
  * they're unit-testable without Ink; the `Markdown` component turns these into `<Box>`/`<Text>`.
  */
 
-import { cellWidth, headOf, lettersOf } from "../cell-width.js";
+import { cellWidth, cutToCells, frameSigns, lettersOf, lineAcross } from "../cell-width.js";
 import { partsOfDiff } from "../diff-lines.js";
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
 import { SHORT_TEXT, placeFinder, replaceEach } from "../../forward-match.js";
@@ -867,10 +867,7 @@ function clipStyledLabel(source: string, width: number): string {
 
 /** Clip a label to `width` terminal columns with an ellipsis (transpose KEY column only — data cells never truncate). */
 function clipLabel(s: string, width: number): string {
-  if (terminalDisplayWidth(s) <= width) return s;
-  if (width <= 1) return "…";
-  const target = width - 1;
-  return `${headOf(s, target)}…`;
+  return cutToCells(s, Math.max(1, width));
 }
 
 /** Pick the width strategy: natural fits → compact separators fit → wrapped columns fit → transpose. */
@@ -906,7 +903,7 @@ function gridTableLines(table: ParsedTable, widths: readonly number[], sep: stri
     for (let k = 0; k < height; k += 1) {
       const segments: TableSegment[] = [];
       widths.forEach((w, c) => {
-        if (c > 0) segments.push({ text: sep, kind: "border" });
+        if (c > 0) segments.push({ text: frameSigns(sep), kind: "border" });
         segments.push({ text: padCell(cellLines[c]?.[k] ?? "", w, table.align[c] ?? "left"), kind });
       });
       out.push({ segments });
@@ -914,7 +911,7 @@ function gridTableLines(table: ParsedTable, widths: readonly number[], sep: stri
     return out;
   };
   const lines: TableLine[] = emitRow(table.headers, "header");
-  lines.push({ segments: [{ text: widths.map((w) => "─".repeat(w)).join(junction), kind: "border" }] });
+  lines.push({ segments: [{ text: frameSigns(widths.map((w) => "─".repeat(w)).join(junction)), kind: "border" }] });
   for (const row of table.rows) lines.push(...emitRow(row, "cell"));
   return lines;
 }
@@ -929,14 +926,14 @@ function transposeTableLines(table: ParsedTable, maxWidth: number): TableLine[] 
   const records = table.rows.length > 0 ? table.rows : [table.headers.map(() => "")];
   const lines: TableLine[] = [];
   records.forEach((row, ri) => {
-    if (ri > 0) lines.push({ segments: [{ text: "─".repeat(ruleWidth), kind: "border" }] });
+    if (ri > 0) lines.push({ segments: [{ text: lineAcross(ruleWidth), kind: "border" }] });
     table.headers.forEach((header, c) => {
       const valueLines = wrapStyledCell(row[c] ?? "", valueWidth);
       valueLines.forEach((value, k) => {
         lines.push({
           segments: [
             { text: k === 0 ? padCell(clipStyledLabel(header, keyWidth), keyWidth, "left") : " ".repeat(keyWidth), kind: "header" },
-            { text: WIDE_SEP, kind: "border" },
+            { text: frameSigns(WIDE_SEP), kind: "border" },
             { text: value, kind: "cell" }
           ]
         });

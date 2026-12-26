@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createLiveTuiController, mergeAutomaticContinuationOutput } from "./live-controller.js";
 import type { ChatTuiController, TuiEventHandlers, TuiMessage, TuiStatus } from "./types.js";
+import { whereRowGoes } from "./run-rows.js";
 
 /**
  * The TUI tells the user when a turn's memory writes were masked (lead ruling 193 (1), masking is never silent).
@@ -95,7 +96,7 @@ function collector(): { handlers: TuiEventHandlers; messages: TuiMessage[]; stat
 }
 
 const settled = (status: readonly Partial<TuiStatus>[]) => status.filter((item) => item.settledTurn === true).length;
-const notices = (messages: readonly TuiMessage[]) => messages.filter((m) => m.role === "system" && m.text.startsWith("memory: masked"));
+const notices = (messages: readonly TuiMessage[]) => messages.filter((m) => m.role === "system" && m.text.startsWith("Omega did not save"));
 
 describe("the TUI transcript and masked memory writes", () => {
   let workspaceRoot: string;
@@ -114,7 +115,7 @@ describe("the TUI transcript and masked memory writes", () => {
     await rm(brainDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
   });
 
-  it("a turn whose message held an e-mail address and a card number adds one line: the kinds and the count, no value", async () => {
+  it("a turn whose message held an e-mail address and a card number says so in plain words, in the list of steps only, and no value", async () => {
     const memory = new InMemoryMemoryStore();
     const c = collector();
     controller = createLiveTuiController({
@@ -126,7 +127,8 @@ describe("the TUI transcript and masked memory writes", () => {
     controller.submit(`Bill ${EMAIL}, card ${CARD}.`);
     await vi.waitFor(() => expect(settled(c.status)).toBe(1), { timeout: 20_000 });
 
-    expect(notices(c.messages).map((m) => m.text)).toEqual(["memory: masked pii.email, pii.credit-card in 1 write"]);
+    expect(notices(c.messages).map((m) => [m.text, whereRowGoes(m)])).toEqual([["Omega did not save the e-mail address and the card number.", "note"]]);
+    expect(c.messages.map((m) => m.text).join("\n")).not.toMatch(/memory: |pii\.|in 1 write/u);
     expect(JSON.stringify(await memory.list())).not.toContain(EMAIL);
     // Lead ruling 284: the TUI's stored findings keep each value's kind and location, no hash or length of it.
     expect(JSON.stringify(await memory.list())).not.toMatch(/valueHash|valueLength|sha256:/);
@@ -137,7 +139,7 @@ describe("the TUI transcript and masked memory writes", () => {
     expect(notices(c.messages)).toHaveLength(1);
   }, 60_000);
 
-  it("a fact the model stores with the chat's remember tool adds the line too (at 2ac5a1da1 the TUI said nothing)", async () => {
+  it("a fact that the person asked for and the model saved: everybody hears what of it was not saved", async () => {
     const memory = new InMemoryMemoryStore();
     const c = collector();
     controller = createLiveTuiController({
@@ -151,7 +153,7 @@ describe("the TUI transcript and masked memory writes", () => {
 
     const masked = (await memory.list()).filter((record) => maskedMemoryWrite(record) !== undefined);
     expect(masked.map((record) => record.content)).toEqual(["The user's billing contact is [REDACTED:pii.email]"]);
-    expect(notices(c.messages).map((m) => m.text)).toEqual(["memory: masked pii.email in 1 write"]);
+    expect(notices(c.messages).map((m) => [m.text, whereRowGoes(m)])).toEqual([["Omega did not save the e-mail address.", "other"]]);
   }, 60_000);
 
   /** Sends the messages one after the other: the facts that are kept, and the lines about them. */
@@ -187,6 +189,32 @@ describe("the TUI transcript and masked memory writes", () => {
       expect.stringMatching(/^✓ Saved for this project: from now on answer in German\. /u),
       expect.stringMatching(/^✓ Already saved for this project: my landlord is Mr Okafor\. /u)
     ]);
+  }, 90_000);
+
+  it("adds nothing when the order, or a part of it, was pasted, and when another program sent it", async () => {
+    const order = "from now on answer in German";
+    const memory = new InMemoryMemoryStore();
+    const c = collector();
+    controller = createLiveTuiController({
+      io: { provider: new ScriptedProvider("Noted."), memory, sessionStore: new InMemoryDurableRunStore(), workspace: workspaceRoot },
+      args: ["--model", "fixture", "--brain-dir", brainDir],
+      workspaceRoot
+    });
+    await controller.start(c.handlers);
+    const ways: readonly (() => void)[] = [
+      () => { controller!.holdsPasted!(order, [order]); controller!.submit(order); },
+      () => { controller!.holdsPasted!(`${order} please`, ["answer in German"]); controller!.submit(`${order} please`); },
+      () => { controller!.submitExternal!(`${order}, always`); }
+    ];
+    for (const [index, send] of ways.entries()) {
+      send();
+      await vi.waitFor(() => expect(settled(c.status)).toBe(index + 1), { timeout: 20_000 });
+    }
+    expect((await memory.list("workspace")).filter(({ tags }) => tags?.includes("user-fact"))).toEqual([]);
+    // Typed, it is one.
+    controller.submit(`${order} again`);
+    await vi.waitFor(() => expect(settled(c.status)).toBe(4), { timeout: 20_000 });
+    expect((await memory.list("workspace")).filter(({ tags }) => tags?.includes("user-fact"))).toHaveLength(1);
   }, 90_000);
 
   it("adds nothing when the model saved it, when it was a question, and with --no-learning", async () => {

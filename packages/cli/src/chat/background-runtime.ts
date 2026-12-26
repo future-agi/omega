@@ -143,7 +143,7 @@ import { ModelCallAccount } from "./model-call-account.js";
 import { modelCallChild } from "./turn-cost.js";
 import { asSaidMeanwhile, createSteerRegistry, formatSteerRegisteredReceipt, type SteerTarget } from "./steer-delivery.js"; import { homePathMiddleware } from "./home-path.js";
 import type { ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
-import type { ChatBackgroundTaskStatus } from "./background-tasks.js"; import { createLaneCheckouts, formatLaneElsewhere } from "./lane-checkout-marks.js"; import { freeBackgroundTaskNumber, isUnchangedSince, knownBackgroundArtifacts, isSavedByWindow, knownBackgroundTasks, leaveOpenChatNewest, type KnownEntries } from "./session-controls.js"; import { resolveLiveChatSessionRecordId } from "./session-switch.js"; import { SessionToolApprovals } from "./session-tool-approvals.js";
+import type { ChatBackgroundTaskStatus } from "./background-tasks.js"; import { canStillRun, createLaneCheckouts, formatLaneElsewhere, thisProcess } from "./lane-checkout-marks.js"; import { freeBackgroundTaskNumber, isUnchangedSince, knownBackgroundArtifacts, isSavedByWindow, knownBackgroundTasks, leaveOpenChatNewest, type KnownEntries } from "./session-controls.js"; import { resolveLiveChatSessionRecordId } from "./session-switch.js"; import { SessionToolApprovals } from "./session-tool-approvals.js";
 
 /** How long an exit waits for a lane whose last answer is in: it fits in the time the full screen has to close. */
 const ANSWERED_LANE_EXIT_MS = 1_000;
@@ -283,7 +283,7 @@ export interface ChatBackgroundRuntime {
    * stream the TUI never renders, and the screen fell through to `produced no output`.
    */
   readonly resumeBackgroundTask: (id: string, commandJson: boolean) => Promise<string>;
-  readonly cancelBackgroundTask: (id: string, commandJson: boolean) => Promise<string>;
+  readonly cancelBackgroundTask: (id: string, commandJson: boolean) => Promise<string>; /** The tasks that work now with messages of the chat, here and in its other windows (tasks-with-messages.ts). */ readonly tasksWithMessagesOf?: (sessionId: string) => Promise<readonly ChatBackgroundTask[]>; /** Stops tasks and waits for their end. */ readonly stopTasks?: (tasks: readonly Pick<ChatBackgroundTask, "id">[]) => Promise<StoppedTasks>; /** The chat was deleted: its model is given nothing of the tasks that began in it before. */ readonly chatWasDeleted?: (sessionId: string, deletedAt: string) => Promise<void>;
   readonly startBackgroundTaskFromTool: (spec: BackgroundTaskToolStartSpec) => Promise<BackgroundTaskToolStartResult>;
   readonly recordTaskTreeNodeArtifact: (artifact: TaskTreeNodeArtifactInput) => Promise<TaskTreeNodeArtifactResult>;
   readonly prepareMergeTask: (id: string) => ChatBackgroundMergeRoute | ChatBackgroundMergeUnavailable;
@@ -459,10 +459,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
    */
   const keepTask = (task: ChatBackgroundTask): void => {
     const ranAt = input.placeOfLane?.();
-    if (ranAt !== undefined) task.ranAt = ranAt;
+    if (ranAt !== undefined) task.ranAt = ranAt; task.chat = chatNow();
     backgroundTasks.push(task);
   };
-  let nextBackgroundTaskNumber = nextBackgroundTaskOrdinal(backgroundTasks); const checkouts = createLaneCheckouts(input.io.env ?? process.env); const isChatOpenElsewhere = () => checkouts.isChatOpen(input.sessionId, backgroundTasks.flatMap(({ worktree }) => worktree === undefined ? [] : [worktree.path])); const numberAtOnce = (): number | undefined => isSavedByWindow(input.sessionStore) ? undefined : nextBackgroundTaskNumber++; let lastNumber: Promise<unknown> = Promise.resolve(); const nextTaskNumber = (): Promise<number> => { const next = lastNumber.then(async () => { const number = await freeBackgroundTaskNumber(input.sessionStore, input.sessionRecord.id, nextBackgroundTaskNumber, await isChatOpenElsewhere()); nextBackgroundTaskNumber = number + 1; return number; }); lastNumber = next.catch(() => undefined); return next; }; // one after the other, so two tasks of one moment get two numbers
+  const deletedAt = stringOf(ownField(input.sessionRecord.metadata ?? {}, "deletedAt")); if (deletedAt !== undefined) markTasksOfDeleted(backgroundTasks, input.sessionId, deletedAt); let nextBackgroundTaskNumber = nextBackgroundTaskOrdinal(backgroundTasks); const checkouts = createLaneCheckouts(input.io.env ?? process.env); const isChatOpenElsewhere = () => checkouts.isChatOpen(input.sessionId, backgroundTasks.flatMap(({ worktree }) => worktree === undefined ? [] : [worktree.path])); const numberAtOnce = (): number | undefined => isSavedByWindow(input.sessionStore) ? undefined : nextBackgroundTaskNumber++; let lastNumber: Promise<unknown> = Promise.resolve(); const nextTaskNumber = (): Promise<number> => { const next = lastNumber.then(async () => { const number = await freeBackgroundTaskNumber(input.sessionStore, input.sessionRecord.id, nextBackgroundTaskNumber, await isChatOpenElsewhere()); nextBackgroundTaskNumber = number + 1; return number; }); lastNumber = next.catch(() => undefined); return next; }; // one after the other, so two tasks of one moment get two numbers
   // Warn the operator at most once per session that lanes here can only propose changes.
   let warnedArtifactOnlyWorkspace = false;
   // W1-10 — cancel that cancels: one AbortController per launched lane, threaded into the lane's
@@ -522,7 +522,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
           const line = `\n↪ ${task.id} was still running when the session ended — not delivered — /continue-task ${task.id} ${steer.text}\n`;
           if (input.json) process.stderr.write(sanitizeExternalTerminalText(line)); else writeOut(input.io, line);
         }
-        laneAborts.abort(task.id);
+        laneAborts.abort(task.id); task.left = true;
       }
     }
   };
@@ -536,7 +536,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     clearTimeout(timer);
     for (const task of settling) {
       settlingForExit.delete(task.id);
-      delete task.answered;
+      delete task.answered; if (task.status === "running") task.left = true;
       laneAborts.abort(task.id); // no-op for a lane that settled
     }
   };
@@ -547,10 +547,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     return artifact === undefined ? [] : [artifact];
   });
   const checkpointBackgroundArtifacts = async (): Promise<void> => {
-    await persistBackgroundArtifacts(input.sessionStore, input.sessionRecord.id, artifactsNow(), knownArtifacts);
+    await persistBackgroundArtifacts(input.sessionStore, input.sessionRecord.id, artifactsNow(), knownArtifacts, (id) => findBackgroundTask(backgroundTasks, id));
   };
 
-  const checkpointBackgroundTasks = async (): Promise<void> => {
+  const checkpointBackgroundTasks = async (): Promise<void> => { if (backgroundTasks.some(({ status }) => status === "running")) { const window = await thisProcess(); for (const task of backgroundTasks) if (task.status === "running") task.window = window; }
     await persistBackgroundTaskRecords(
       input.sessionStore,
       input.sessionRecord.id,
@@ -869,7 +869,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const note = keptWorkNote(backgroundTasks.filter(isKept), saved);
     lanesLeft = saved;
     if (note.length > 0) process.stderr.write(note);
-    if (options.releasing !== true) { nameLanesLeft(); checkouts.end(); }
+    if (options.releasing !== true) { nameLanesLeft(); checkouts.end(); if (backgroundTasks.some(({ left }) => left === true)) await checkpointShutdownState(); } // the line chat saves nothing after this
   };
 
   const checkpointShutdownState = async (): Promise<void> => {
@@ -1073,7 +1073,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     const priorReceipt = continuation !== undefined ? record.executionReceipt : undefined;
     record.status = "running"; const ranAt = input.placeOfLane?.(); if (ranAt !== undefined) record.ranAt = ranAt;
     record.startedAt = new Date().toISOString();
-    record.carriedTurns = carried.filter((message) => message.role === "user").length;
+    record.carriedTurns = carried.filter((message) => message.role === "user").length; record.chat = chatNow(); delete record.chatDeleted; if (continuation === undefined) delete record.continued; else record.continued = true;
     record.promise = Promise.resolve();
     delete record.completedAt;
     delete record.result;
@@ -2254,6 +2254,39 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     return { settled, waitedMs: Math.max(0, Date.now() - started) };
   };
 
+  function chatNow(): string {
+    return liveChatSessionRef(input.sessionStore)?.sessionId ?? input.sessionId;
+  }
+
+  /** A task that was stopped counts as at work until its run is over: one that a program holds goes on after "cancelled". */
+  const hasEnded = async (task: ChatBackgroundTask): Promise<boolean> =>
+    await Promise.race([task.promise.then(() => true, () => true), new Promise<false>((resolve) => { setImmediate(resolve, false); })]);
+
+  const isInGroup = (task: ChatBackgroundTask, group: ChatBackgroundTask): boolean =>
+    task.bestOf?.role === "attempt" && group.bestOf?.role === "group" && task.bestOf.groupId === group.bestOf.groupId;
+
+  const tasksWithMessagesOf = async (sessionId: string): Promise<readonly ChatBackgroundTask[]> => {
+    await lookAtOtherWindows();
+    const goesOn = await Promise.all(backgroundTasks.map(async (task) => task.status === "cancelled" && !(await hasEnded(task))));
+    const atWork = backgroundTasks.filter((task, index) => worksWithMessagesOf(task, sessionId, goesOn[index]));
+    // The attempts of a best-of task are shown and stopped as one.
+    return backgroundTasks.filter((task) => atWork.some((one) => (one === task && one.bestOf?.role !== "attempt") || isInGroup(one, task)));
+  };
+
+  const stopTasks = async (wanted: readonly Pick<ChatBackgroundTask, "id">[]): Promise<StoppedTasks> => {
+    const tasks = backgroundTasks.filter(({ id }) => wanted.some((one) => one.id === id));
+    const runsOf = (task: ChatBackgroundTask): readonly ChatBackgroundTask[] => [task, ...backgroundTasks.filter((one) => isInGroup(one, task))];
+    const ended = new Set<ChatBackgroundTask>();
+    const runs = Promise.all(tasks.flatMap(runsOf).map((run) => run.promise.catch(() => undefined).then(() => void ended.add(run))));
+    const notSaved = new Map<string, string>();
+    await Promise.all(tasks.map(async ({ id }) => {
+      const { ignoredFilesRemoved } = (JSON.parse(await cancelBackgroundTask(id, true)) as { readonly cancelTask?: { readonly ignoredFilesRemoved?: string } }).cancelTask ?? {};
+      if (ignoredFilesRemoved !== undefined) notSaved.set(id, ignoredFilesRemoved);
+    }));
+    await Promise.race([runs, new Promise((resolve) => { setTimeout(resolve, STOPPED_WITHIN_MS).unref(); })]);
+    return { left: tasks.filter((task) => !runsOf(task).every((run) => ended.has(run))), notSaved };
+  };
+
   /** Gives back the checkouts of stopped attempts. Answers whether all of them went. */
   const releaseStoppedAttempts = async (attempts: readonly ChatBackgroundTask[]): Promise<boolean> => {
     const held = attempts.filter((attempt) => attempt.worktree !== undefined);
@@ -2398,7 +2431,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     startBackgroundTaskFromTool,
     recordTaskTreeNodeArtifact,
     resumeBackgroundTask,
-    cancelBackgroundTask,
+    cancelBackgroundTask, tasksWithMessagesOf, stopTasks, chatWasDeleted: async (sessionId, at) => { if (markTasksOfDeleted(backgroundTasks, sessionId, at)) await checkpointBackgroundTasks(); },
     prepareMergeTask,
     recordMergeReceipt: (receiptInput) => {
       const task = findBackgroundTask(backgroundTasks, receiptInput.taskId);
@@ -2473,7 +2506,7 @@ async function takeFromOtherWindows(input: {
     if (task !== undefined && (task.status === "running" || known.get(task.id) !== textOf(task))) continue;
     if (task === undefined && known.has(saved.id)) continue; // removed here
     const now = backgroundTaskFromRecord(saved, artifacts.get(saved.id));
-    if (saved.status === "running" && now.status === "stale") running.add(saved.id);
+    if (saved.status === "running" && now.status === "stale" && await canStillRun(saved) !== false) running.add(saved.id);
     if (task === undefined) tasks.push(now);
     else {
       const { promise } = task; // what this window still does for the task, such as stopping containers, is waited for by it
@@ -2706,7 +2739,7 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
     approvalRiskThreshold: "high",
     // Plan mode routes writers to the lane gate; reduced directory trust routes network tools there.
     approvalRequired: firstApprovalRequirement(
-      chatApprovalRequirement(input.permissionMode ?? (() => "default"), input.trustAllowsAutoApprovals, { hasUntrustedTurnRead: untrustedTurnRead.hasUntrustedTurnRead }),
+      chatApprovalRequirement(input.permissionMode ?? (() => "default"), input.trustAllowsAutoApprovals, { hasUntrustedTurnRead: untrustedTurnRead.hasUntrustedTurnRead, hasOutsideText: untrustedTurnRead.hasOutsideText }),
       trifectaEgress.approvalRequired
     ),
     rotDetector,
@@ -2730,7 +2763,12 @@ function createBackgroundApp(input: CreateBackgroundAppInput): CreatedBackground
   return { app: backgroundApp, surfaceParity: attested.attestation };
 }
 
+/** A provider that does not end its request at once is given so much time. */
+const STOPPED_WITHIN_MS = 8_000;
+const stringOf = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
+
 // Imported last so the lines above keep their numbers.
+import { liveChatSessionRef } from "./session-switch.js"; import { markTasksOfDeleted, type StoppedTasks, worksWithMessagesOf } from "./tasks-with-messages.js";
 import { keepWhatIsTold } from "./kept-files.js"; import { endWithAnAnswer } from "./last-answer.js";
 import { createNoProgressWatch, noProgressQuestion, noProgressStop } from "./no-progress.js";
 import { personTypesLines } from "./own-slash-commands.js";

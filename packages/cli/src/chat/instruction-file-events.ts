@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
 import path from "node:path";
-import type { DurableRunRecord, DurableRunStore, ToolCall, ToolResult } from "@omega/core";
+import type { DurableRunRecord, DurableRunStore, JsonObject, ToolCall, ToolResult } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { isDeletedSince } from "./save-pace.js";
 import { liveChatSessionRef } from "./session-switch.js";
@@ -19,6 +19,12 @@ function field(value: unknown, key: string): unknown {
   return value !== null && typeof value === "object" && Object.hasOwn(value, key) ? ownField(value, key) : undefined;
 }
 
+const TOUCHED = "instructionFileTouch:";
+
+/** What a deletion adds to its write, so that the names of the files leave the saved chat too: a field without a value is not saved. */
+export const withoutTouchedFiles = (record: DurableRunRecord): JsonObject =>
+  Object.fromEntries(Object.keys(record.metadata ?? {}).filter((key) => key.startsWith(TOUCHED)).map((key) => [key, undefined])) as unknown as JsonObject;
+
 /** Publish successful file touches only at an operator input boundary. */
 export class InstructionFileEvents {
   private readonly sessions = new Map<string, Set<string>>();
@@ -30,14 +36,14 @@ export class InstructionFileEvents {
   private readonly records = new Map<string, string>();
   private readonly persisted = new Map<string, Set<string>>();
   private touchPrefix = "";
-  /** Files that do not stand in the saved chat yet and when they were read, by its session. */
-  private readonly waiting = new Map<string, Map<string, number>>();
+  /** Files that do not stand in the saved chat yet and when the message began that read them, by its session. */
+  private readonly waiting = new Map<string, Map<string, number>>(); private turnBegan: number | undefined;
 
   restore(sessionId: string, record: DurableRunRecord, store: DurableRunStore, workspaceRoot: string): void {
     this.store = store;
     this.workspace = path.resolve(workspaceRoot);
     this.records.set(sessionId, record.id);
-    this.touchPrefix = `instructionFileTouch:${createHash("sha256").update(this.workspace).digest("hex")}:`;
+    this.touchPrefix = `${TOUCHED}${createHash("sha256").update(this.workspace).digest("hex")}:`;
     const paths = new Set(Object.keys(record.metadata ?? {}).filter(key => key.startsWith(this.touchPrefix))
       .map(key => key.slice(this.touchPrefix.length)));
     this.sessions.set(sessionId, new Set(paths));
@@ -56,7 +62,7 @@ export class InstructionFileEvents {
     const saved = this.persisted.get(sessionId);
     if (saved === undefined || saved.has(file)) return;
     const waiting = this.waiting.get(sessionId) ?? new Map<string, number>();
-    this.waiting.set(sessionId, waiting.set(file, Date.now()));
+    this.waiting.set(sessionId, waiting.set(file, this.turnBegan ?? Date.now()));
     // Every write is one of the whole chat. So a file waits until as many wait as stand there, and at most to the end of the turn.
     if (waiting.size >= saved.size) await this.save(sessionId);
   }
@@ -83,7 +89,7 @@ export class InstructionFileEvents {
   }
 
   async beginTurn(sessionId: string): Promise<boolean> {
-    await this.endTurn();
+    await this.endTurn(); this.turnBegan = Date.now();
     if (!this.records.has(sessionId) && this.store && this.workspace) {
       const live = liveChatSessionRef(this.store);
       if (live?.sessionId === sessionId) {

@@ -32,6 +32,8 @@ import { graphChangeActor, planStudioFork, type StudioChildForkTarget, type Stud
 import { childCheckpoints, childrenIn, finishedChildrenIn } from "../threads/subgraph-state.js";
 import { storedChildrenIn, type StoredLevel } from "../threads/stored-subgraphs.js";
 import { updateBridgeThreadState } from "./bridge-thread-state.js";
+import { HIDDEN, holdsHidden } from "./hidden-parts.js";
+import { hidesAny, isKeptName, withKeptHidden } from "./kept-hidden.js";
 
 export async function updateThreadState(context: StudioRouteContext): Promise<void> {
   const { req, state } = context;
@@ -152,14 +154,23 @@ export async function planStateWrite(
   }
   // No values: the output core holds for `asNode` at this checkpoint is written back whole (a fork with a new checkpoint id).
   const held = values === undefined ? heldOutput(parent, at, asNode, finished) : undefined;
+  let edited = request, messages = patch as JsonValue[];
+  if (projectedEdit && hasTurns && holdsHidden(patch)) {
+    // A message that comes back as the chat showed it, hidden parts and all, is the one that is there.
+    const before = await priorChat(state, parent.threadId, runId), turns = addRunTurns(before.messages, checkpoint.state, before.scope);
+    if (hidesAny(turns, state.secrets)) {
+      messages = withKeptHidden("messages", patch, turns, state.secrets) as JsonValue[];
+      edited = { ...request, values: { ...values, messages } };
+    }
+  }
   const planned = await planStudioFork(state, runId, {
-    checkpointId: at, patch: held !== undefined ? held : statePatch(request, asNode, declaration, ordered), ...(reason === undefined ? {} : { reason: reason }),
+    checkpointId: at, patch: held !== undefined ? held : statePatch(state, checkpoint.state, edited, asNode, declaration, ordered), ...(reason === undefined ? {} : { reason: reason }),
     ...(acknowledgeDrift === undefined ? {} : { acknowledgeDrift: acknowledgeDrift }),
     ...(allowGraphChange === true ? { allowGraphChange: true } : {}), ...(allowUnfingerprinted === true ? { allowUnfingerprintedCheckpoint: true } : {})
   }, undefined, undefined, by);
   if (!hasTurns) return { runId, request, planned, asNode };
   const prior = await priorChat(state, parent.threadId, runId);
-  const edits = projectedEdit ? matchingChatEdits(addRunTurns(prior.messages, checkpoint.state, prior.scope), patch) : [];
+  const edits = projectedEdit ? matchingChatEdits(addRunTurns(prior.messages, checkpoint.state, prior.scope), messages) : [];
   // Persist the input scope even for a no-values write; an edit's ancestors can be pruned later.
   const scope = chatInputScope(checkpoint.state, prior.scope) ?? prior.scope;
   return { runId, request, asNode, prior, planned: recordChatProjection(planned, edits, scope) };
@@ -196,9 +207,10 @@ function heldOutput(parent: StudioRunView, at: string, asNode: string, finished:
   return [{ nodeId: asNode, op: "replace", path: "", value: output }];
 }
 
-// The values as a patch: declared channel keys through their reducers, other keys added to `asNode`'s output.
+// The values as a patch: declared channel keys through their reducers, other keys added to `asNode`'s output. What the caller sends
+// back as it was shown to them, hidden, is what the checkpoint holds there, or it is refused (kept-hidden.ts).
 function statePatch(
-  request: StudioThreadStateUpdate, asNode: string, declaration: { readonly channels?: object } | undefined,
+  state: Pick<StudioServerState, "secrets">, held: StudioCheckpoint["state"], request: StudioThreadStateUpdate, asNode: string, declaration: { readonly channels?: object } | undefined,
   ordered?: ReadonlyArray<readonly [string, JsonValue]>
 ) {
   const channels = declaration === undefined ? {} : ownField(declaration, "channels") ?? {};
@@ -206,11 +218,25 @@ function statePatch(
   const updates: StudioForkStatePatchOperation[] = [];
   const repeated = ordered === undefined ? undefined : repeatedWithoutReducer(ordered, channels as Readonly<Record<string, unknown>>);
   if (repeated !== undefined) throw repeatedWithoutReducerRefusal(repeated);
-  for (const [key, value] of ordered ?? Object.entries(ownField(request, "values") ?? {})) {
-    if (Object.hasOwn(channels, key)) updates.push({ channel: key, update: value });
-    else nodes.push({ nodeId: asNode, op: "add", path: `/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`, value });
+  const entries = ordered ?? Object.entries(ownField(request, "values") ?? {});
+  const { secrets } = state, hidden = entries.some(([key, value]) => key.includes(HIDDEN) || holdsHidden(value)) && hidesAny(held, secrets);
+  const shared = objectAt(held, "state"), output = objectAt(objectAt(held, "nodes"), asNode);
+  for (const [key, value] of entries) {
+    if (Object.hasOwn(channels, key)) {
+      // What a reducer adds, or the app's own takes, stood nowhere before. The one for messages puts each over the one with its id.
+      const reducer = ownField((channels as Readonly<Record<string, { readonly reducer?: unknown }>>)[key]!, "reducer");
+      const before = reducer === "last" || reducer === "merge" || reducer === "messages" ? ownField(shared, key) : undefined;
+      updates.push({ channel: key, update: hidden ? withKeptHidden(key, value, before, secrets) : value });
+    } else if (!hidden || !isKeptName(key, value, output, secrets)) {
+      nodes.push({ nodeId: asNode, op: "add", path: `/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`, value: hidden ? withKeptHidden(key, value, ownField(output, key), secrets) : value });
+    }
   }
   return updates.length === 0 ? nodes : { nodes, state: updates };
+}
+
+function objectAt(value: JsonObject, key: string): JsonObject {
+  const found = ownField(value, key);
+  return found !== undefined && isJsonObject(found) ? found : {};
 }
 
 /**
@@ -334,7 +360,7 @@ async function planWrite(
   const allowGraphChange = ownField(request, "allowGraphChange"), allowUnfingerprinted = ownField(request, "allowUnfingerprintedCheckpoint");
   const requestedBreakpoints = ownField(request as { readonly breakpoints?: unknown }, "breakpoints");
   const planned = await planStudioFork(state, runId, {
-    checkpointId, patch: statePatch(request, asNode, declaration), ...(reason === undefined ? {} : { reason }),
+    checkpointId, patch: statePatch(state, found.state, request, asNode, declaration), ...(reason === undefined ? {} : { reason }),
     ...(acknowledgeDrift === undefined ? {} : { acknowledgeDrift }),
     ...(requestedBreakpoints === undefined ? {} : { breakpoints: requestedBreakpoints as never }),
     ...(allowGraphChange === true ? { allowGraphChange: true } : {}), ...(allowUnfingerprinted === true ? { allowUnfingerprintedCheckpoint: true } : {})

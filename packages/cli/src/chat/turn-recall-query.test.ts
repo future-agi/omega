@@ -76,14 +76,24 @@ const fact = (store: FileMemoryStore, content = FACT) =>
     tags: ["user-fact", "conversation"],
     importance: 0.9,
   });
+/** So many others that they do not all fit into the instructions (few-facts.ts). */
+const crowd = async (store: FileMemoryStore): Promise<void> => {
+  for (let nth = 0; nth < 30; nth += 1) await fact(store, `Small ${nth}: teal`);
+  for (let nth = 0; nth < 10; nth += 1) await fact(store, `Note ${nth}: ${"purple melon ".repeat(38)}`);
+};
 const given = (request: ModelRequest | undefined): string =>
   JSON.stringify(request?.messages ?? []);
 const last = (request: ModelRequest | undefined): string =>
   String(request?.messages.filter(({ role }) => role === "user").at(-1)?.content);
 
 /** A chat in the full screen; `turn` sends a message and gives the first request to the model for it. */
-async function fullScreen() {
+async function fullScreen(isVendor = false) {
   const provider = new Scripted();
+  if (isVendor)
+    Object.assign(provider, {
+      keepsTurnHints: true,
+      route: { providerId: "openai", endpointId: "api", modelId: "fixture" },
+    });
   const status: Partial<TuiStatus>[] = [];
   const nothing = () => undefined;
   const controller = createLiveTuiController({
@@ -130,11 +140,37 @@ async function fullScreen() {
 
 it("the full screen", async () => {
   await fact(new FileMemoryStore(file));
+  await crowd(new FileMemoryStore(file));
   const turn = await fullScreen();
   await turn(ASKED);
   const next = await turn("Go on.");
   expect(last(next)).toContain(FACT);
   expect(last(next).endsWith("Go on.")).toBe(true);
+}, 60_000);
+
+it.each([
+  ["a vendor's own address", true],
+  ["a gateway", false],
+] as const)("with few facts, which stand at every message, \"Go on.\" still finds what was said of the task: %s", async (_name, isVendor) => {
+  const store = new FileMemoryStore(file);
+  await fact(store, "The person likes tea");
+  await store.put({
+    scope: "workspace",
+    workspaceId: PROJECT,
+    agentId: CHAT_AGENT_ID,
+    content: "user: the weekly files with their stars went to the printer in Riga",
+    tags: ["conversation"],
+    importance: 0.8,
+  });
+  const turn = await fullScreen(isVendor);
+  await turn(ASKED);
+  const next = await turn("Go on.");
+  const messages = next?.messages ?? [];
+  const at = messages.map(({ role }) => role).lastIndexOf("user");
+  // At a vendor's own address the rows of a message stand behind it; those of the first message are not looked at.
+  const rows = isVendor ? messages.slice(at) : messages;
+  expect(JSON.stringify(rows)).toContain("printer in Riga");
+  expect(JSON.stringify(rows)).toContain("The person likes tea");
 }, 60_000);
 
 it("a short message with a word of its own finds the fact that has it, among many of the task", async () => {
@@ -143,6 +179,7 @@ it("a short message with a word of its own finds the fact that has it, among man
   for (let index = 0; index < 20; index += 1)
     await fact(store, `The weekly files of part ${index} start with their stars`);
   await fact(store, landlord);
+  await crowd(store);
   const turn = await fullScreen();
   await turn(ASKED);
   const next = last(await turn("Landlord name?"));

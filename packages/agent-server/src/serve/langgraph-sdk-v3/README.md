@@ -7,7 +7,7 @@ on loopback. Both clients use the v3 thread-centric protocol over SSE (`POST /th
 
 | Client | Pin | Driver |
 | --- | --- | --- |
-| Python `langgraph_sdk` (async) | `langgraph-sdk==0.4.14`, from `../langgraph-sdk-conformance/requirements.lock` (sha256 `d47a6755890ae537aa80613a3138680ac77f5d256a2d3953af95a96328e6964d`) | `driver.py` |
+| Python `langgraph_sdk` (async) | `langgraph-sdk==0.4.14`, from `../langgraph-sdk-conformance/requirements.lock` (sha256 `d47a6755890ae537aa80613a3138680ac77f5d256a2d3953af95a96328e6964d`); with LangGraph 1.3 `langgraph-sdk==0.4.17`, from `requirements-langgraph-1.3.lock` beside it | `driver.py` |
 | JS `@langchain/langgraph-sdk` | `1.17.0`, from `js/package-lock.json` (integrity `sha512-m6fAzU7N5yXyG+9QY3A/92tXiT8KXj2hz2wa0XpC7h6DLg0ynNjaVHeyZPxyAd5ioEw9ylUabreSdE7HrZt5Ag==`), with `@langchain/core` 1.5.1 | [`test/langgraph-sdk-v3/driver.mjs`](../../../test/langgraph-sdk-v3/driver.mjs) (a test fixture, kept outside `src/`) |
 
 The JS client is installed outside the workspace, so the workspace lockfile does not change:
@@ -19,7 +19,7 @@ mkdir -p /tmp/langgraph-js-sdk && cp js/package.json js/package-lock.json /tmp/l
 
 The Python venv is the one the SDK conformance suite uses: Python 3.12.3, installed from the bridge fixture lock
 (`sdks/python/omega_bridge/fixtures/langgraph-python/requirements.lock`). That lock pins `langgraph-sdk==0.4.14` and
-`langchain-protocol==0.0.21`.
+`langchain-protocol==0.0.21`. A venv with LangGraph 1.3 works too, with the client of its own lock.
 
 Run it:
 

@@ -7,7 +7,7 @@
       "packages/core/src/sqlite.ts:2540-2544": [{ "text": "const sqlite = (await importNodeSqlite()) as SqliteModule;", "sha": "51bbd803e001" }],
       "packages/core/src/tools.ts:584-590": [{ "text": "return names.map((name) => {", "sha": "5f128794009f" }],
       "packages/core/src/workflow-graph-fingerprint.ts:57-74": [{ "text": "export function assertWorkflowGraphUnchanged(", "sha": "2b5602977b5a" }],
-      "packages/core/src/workflow.ts:1089-1106": [{ "text": "for (const nodeId of frontier) {", "sha": "97441dce225e" }],
+      "packages/core/src/workflow.ts:1089-1106": [{ "text": "for (const nodeId of frontier) {", "sha": "3fd9820a25f8" }],
       "packages/core/src/workflow.ts:1720-1736": [{ "text": "const failed = results.find((result) => result.status === \"failed\");", "sha": "5a5ceaa58b51" }],
       "packages/core/src/workflow.ts:1938-1951": [{ "text": "const checkpoint = createWorkflowCheckpoint(\"after_superstep\", superstep, state, completed, scheduled, matchedEdges, next);", "sha": "cc782ff50bcf" }],
       "packages/core/src/workflow.ts:2029-2067": [{ "text": "} catch (error) {", "sha": "08a14160dcb7" }],

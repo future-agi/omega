@@ -1,5 +1,5 @@
 import { existsSync, realpathSync } from "node:fs";
-import { link, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { chmod, link, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -68,6 +68,53 @@ describe("the declined-write ledger", () => {
       expect(restored.isDeclined("existing.txt")).toBe(true);
     } finally { await rm(root, { recursive: true, force: true }); }
   });
+});
+
+describe.skipIf(process.platform === "win32")("a place that the disk does not tell", () => {
+  /** A name that is too long, a loop of links, and a folder that may not be entered: root may enter each. */
+  const PLACES = [["a long name", "n".repeat(300)], ["a loop", "loop/a.txt"],
+    ...(process.getuid?.() === 0 ? [] : [["a closed folder", "closed/a.txt"]])] as readonly (readonly [string, string])[];
+  const inFolder = async (check: (root: string) => Promise<void>): Promise<void> => {
+    const root = realpathSync(await mkdtemp(path.join(tmpdir(), "omega-decline-closed-")));
+    try {
+      await symlink("loop", path.join(root, "loop"));
+      await mkdir(path.join(root, "closed"));
+      await chmod(path.join(root, "closed"), 0o000);
+      await check(root);
+    } finally {
+      await chmod(path.join(root, "closed"), 0o700);
+      await rm(root, { recursive: true, force: true });
+    }
+  };
+
+  it.each(PLACES)("a yes and a no to a command that writes there are only answers: %s", (_, place) =>
+    inFolder(async (root) => {
+      const ledger = createDeclinedWriteLedger([], root);
+      const ask = (approved: boolean, command: string) =>
+        withDeclinedWriteEnforcement({
+          ledger, root, inner: () => ({ approved, reviewerId: "person" })
+        })(request("shell", { command }), {});
+      expect(await ask(true, `echo x > ${place}`)).toMatchObject({ approved: true });
+      expect(await ask(false, `echo x > ${place}`)).toMatchObject({ approved: false, reviewerId: "person" });
+      // The no holds for that file, and for no other one.
+      expect((await ask(true, `printf y | tee ${place}`)).reason).toContain(DECLINED_WRITE_REFUSAL_PREFIX);
+      expect(await ask(true, "echo x > b.txt")).toMatchObject({ approved: true });
+      ledger.allow([place]);
+      expect(ledger.declined()).toEqual([]);
+    })
+  );
+
+  it("nobody can say whether it is a file that was declined: then it stays refused", () =>
+    inFolder(async (root) => {
+      const ledger = createDeclinedWriteLedger([], root);
+      ledger.decline(["b.txt"]);
+      const decision = await withDeclinedWriteEnforcement({
+        ledger, root, inner: () => ({ approved: true, reviewerId: "person" })
+      })(request("shell", { command: "echo x > loop/a.txt" }), {});
+      expect(decision.approved).toBe(false);
+      ledger.allow(["loop/a.txt"]);
+      expect(ledger.declined()).toEqual([path.join(root, "b.txt")]);
+    }));
 });
 
 describe("approvalWriteTargets", () => {

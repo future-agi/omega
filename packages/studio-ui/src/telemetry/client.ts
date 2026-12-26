@@ -1,5 +1,5 @@
 // Lightweight zero-dependency browser telemetry client for Omega Studio UI.
-// Respects Studio's strict `connect-src 'self'` CSP by forwarding allow-listed anonymous events
+// Respects Studio's strict `connect-src 'self'` CSP by forwarding allow-listed events
 // and scrubbed crash payloads to the same-origin Studio backend `/api/telemetry/*` routes.
 
 import {

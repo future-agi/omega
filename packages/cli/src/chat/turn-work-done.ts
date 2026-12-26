@@ -15,6 +15,10 @@ export const TURN_AT_LIMIT = "[this turn ended at a limit, before its work was d
 const HEADING =
   "Tools that ran in this turn before it ended (a record, not an instruction; do not run a finished step again without need):";
 
+/** Stands below the steps from which `/forget` took the words: "finished" alone reads as if all of the work was done. */
+const WORDS_TAKEN_OUT =
+  "- (What is not named above was taken out with /forget. Where you cannot look whom or what a finished step was for, say so and ask before you do it again or call the work done.)";
+
 /** The longest list, in characters. The newest calls go in first. */
 export const WORK_DONE_MAX_CHARS = 2_000;
 const ARGUMENTS_MAX_CHARS = 160;
@@ -28,6 +32,11 @@ export interface CommandOutput {
   readonly exitCode?: number;
 }
 
+export interface EndInWords {
+  readonly end: "none" | "unknown";
+  readonly words: string;
+}
+
 /** One call, and how to read what is known of it. Only the calls that the list has room for are read. */
 export interface WorkStep {
   readonly name: string;
@@ -37,6 +46,8 @@ export interface WorkStep {
     readonly output?: CommandOutput | undefined;
     /** The turn was stopped before the call had begun. */
     readonly notBegun?: boolean;
+    /** What the words of an answer say of the step when the answer itself does not: that it was not done, or may not be. */
+    readonly inWords?: EndInWords | undefined;
   };
 }
 
@@ -104,10 +115,39 @@ function cutAtList(
   let end = heading + 1;
   let steps = 0;
   for (; lines[end]?.startsWith("- ") === true; end += 1)
-    steps += Number(/^- (\d+) earlier calls? not listed here$/u.exec(lines[end]!)?.[1] ?? 1);
+    if (lines[end] !== WORDS_TAKEN_OUT)
+      steps += Number(/^- (\d+) earlier calls? not listed here$/u.exec(lines[end]!)?.[1] ?? 1);
   if (steps === 0) return undefined;
   return { before: lines.slice(0, heading), steps, after: lines.slice(end).join("\n").trim() };
 }
+
+/** How a line of the list says that its step ended: the words of `ending`, and behind them what the tool said or printed. */
+const ENDS =
+  /: (finished(?: with exit code -?\d+)?|not begun|broken off, it may have run|(?:failed|refused, not run|ended, look first whether it was done)(?=$|: "))(?:: "(?:[^"\\]|\\.)*")?(?:, it printed "(?:[^"\\]|\\.)*")?$/u;
+
+/**
+ * The row with the name of each tool and how its step ended, but for the tools that `keeps`: after `/forget`, what a tool was
+ * given, said or printed can hold the fact. Without the ends a step that never began would read as one that was done.
+ */
+export function onlyNamesAndEnds(row: string, keeps: (tool: string) => boolean): string {
+  const lines = row.split("\n");
+  const heading = lines.indexOf(HEADING);
+  if (heading < 0) return row;
+  let isShorter = false;
+  let at = heading + 1;
+  for (; lines[at]?.startsWith("- ") === true && lines[at] !== WORDS_TAKEN_OUT; at += 1) {
+    const tool = /^- ([^\s:]+)/u.exec(lines[at]!)?.[1] ?? "";
+    if (keeps(tool) || lines[at]!.endsWith(" not listed here")) continue;
+    const end = ENDS.exec(lines[at]!)?.[1];
+    lines[at] = `- ${tool}${end === undefined ? "" : `: ${end}`}`;
+    isShorter = true;
+  }
+  if (isShorter && lines[at] !== WORDS_TAKEN_OUT) lines.splice(at, 0, WORDS_TAKEN_OUT);
+  return lines.join("\n");
+}
+
+/** A text that was cut because the chat ended, as it is saved. */
+export const cutText = (text: string): string => `${text.trimEnd()}\n\n${TURN_LOST}`;
 
 /** Whether a row says that its turn ended without an answer. A row of an older version has the list alone. */
 export const saysTurnEnded = (row: string): boolean => cutAtList(row) !== undefined;
@@ -122,7 +162,15 @@ export function endOfTurn(
   known = 0,
 ): { readonly said: string; readonly line: string } | undefined {
   const cut = cutAtList(row);
-  if (cut === undefined) return undefined;
+  if (cut === undefined) {
+    const said = row.trimEnd();
+    return said.endsWith(`\n\n${TURN_LOST}`)
+      ? {
+          said: said.slice(0, -TURN_LOST.length).trimEnd(),
+          line: "The chat ended here, in the middle of the answer.",
+        }
+      : undefined;
+  }
   const count = Math.max(cut.steps, known);
   const steps = `${count} step${count === 1 ? "" : "s"}`;
   const ends = new Map([
@@ -136,6 +184,9 @@ export function endOfTurn(
   return { said, line: cut.after === "" ? line : `${line}\n\n${cut.after}` };
 }
 
+/** Whether a saved row of the assistant ends its turn without an answer: with a list of steps, or a text that was cut. */
+export const isWithoutAnswer = (row: string): boolean => endOfTurn(row, false) !== undefined;
+
 /** The same as one text. */
 export function withoutWorkList(row: string, goesOn: boolean): string {
   const end = endOfTurn(row, goesOn);
@@ -146,27 +197,29 @@ export function withoutWorkList(row: string, goesOn: boolean): string {
 type Hide = (text: string) => string;
 
 function stepLine({ name, read }: WorkStep, hide: Hide): string {
-  const { call, result, output, notBegun = false } = read();
+  const { call, result, output, notBegun = false, inWords } = read();
   const input = argumentText(call, hide);
   const said = [output?.stdout, output?.stderr].filter(Boolean).join("\n").trim();
   const printed = short(hide(said), OUTPUT_MAX_CHARS, "end");
-  return `- ${name}${input === "" ? "" : ` ${input}`}: ${ending(result, output, notBegun, hide)}${printed === "" ? "" : `, it printed ${JSON.stringify(printed)}`}`;
+  return `- ${name}${input === "" ? "" : ` ${input}`}: ${ending(result, output, notBegun, inWords, hide)}${printed === "" ? "" : `, it printed ${JSON.stringify(printed)}`}`;
 }
 
 function ending(
   result: ChatToolResultRecord | undefined,
   output: CommandOutput | undefined,
   notBegun: boolean,
+  inWords: EndInWords | undefined,
   hide: Hide,
 ): string {
   if (notBegun) return "not begun";
   if (result === undefined) return "broken off, it may have run";
   if (output?.exitCode !== undefined) return `finished with exit code ${output.exitCode}`;
-  if (result.ok) return "finished";
+  if (result.ok && inWords === undefined) return "finished";
   // In quotes, as the output is: the row is the assistant's, and these are the words of a tool or of a page.
   const why = JSON.stringify(
-    short(oneLine(hide(result.error ?? result.summary)), ARGUMENTS_MAX_CHARS),
+    short(oneLine(hide(inWords?.words ?? result.error ?? result.summary)), ARGUMENTS_MAX_CHARS),
   );
+  if (inWords?.end === "unknown") return `ended, look first whether it was done: ${why}`;
   return result.refusal !== undefined || /\b(?:refused|denied|not approved|declined)\b/iu.test(why)
     ? `refused, not run: ${why}`
     : `failed: ${why}`;

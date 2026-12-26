@@ -2,4 +2,4 @@
 "@omega/cli": patch
 ---
 
-Fixed: what you paste answers no question of Omega.
+Fixed: in the full screen, a pasted text chooses no answer of a question.

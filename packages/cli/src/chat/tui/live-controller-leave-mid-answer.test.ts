@@ -9,8 +9,21 @@ import {
   type ModelStreamEvent,
 } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
+import { ChatSessionStoreV2 } from "../session-store-v2.js";
 import type { TuiTurnQueue } from "./turn-queue.js";
 import type { ChatTuiController, TuiEventHandlers } from "./types.js";
+
+/** The saves of the talk: `slow` makes each take 600 ms longer, `running` counts those that have not ended. */
+const saves = vi.hoisted(() => ({ slow: false, running: 0 }));
+vi.mock("../session-controls.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../session-controls.js")>();
+  const persistTranscriptToRecord: typeof real.persistTranscriptToRecord = async (...save) => {
+    saves.running += 1;
+    if (saves.slow) await new Promise((resolve) => setTimeout(resolve, 600));
+    return real.persistTranscriptToRecord(...save).finally(() => (saves.running -= 1));
+  };
+  return { ...real, persistTranscriptToRecord };
+});
 
 type Live = ChatTuiController & { readonly turnQueue: TuiTurnQueue };
 
@@ -112,6 +125,10 @@ it("leaving during the first answer keeps the question, the answer so far and wh
   const kept = await texts(reopened, "session-a");
   expect(kept[0]).toBe("my first question");
   expect(kept.join("\n")).toContain("the first part of an answer");
+  // The text would look like a whole answer to the person, and to the model when it is to go on.
+  expect(kept.at(-1)).toBe("The chat ended here, in the middle of the answer.");
+  const listed = (await reopened.listSessions?.())?.find(({ id }) => id === "session-a");
+  expect(listed).toMatchObject({ lastMessage: "my first question", wasCutOff: true });
   expect(reopened.turnQueue.snapshot().items.map((item) => item.input)).toEqual([
     "a waiting message",
   ]);
@@ -128,7 +145,7 @@ it("leaving during a later answer keeps that question too", async () => {
 
   const reopened = await open("session-a");
   const kept = await texts(reopened, "session-a");
-  expect(kept).toContain("finish this one");
+  expect(kept.slice(0, 2)).toEqual(["finish this one", "done"]);
   expect(kept).toContain("my second question");
 }, 90_000);
 
@@ -144,6 +161,39 @@ it("leaving right after a step leaves no file of the steps beside the chat, and 
   expect(files.join("\n")).toContain("chat-sessions.v2");
   expect(files.filter((file) => path.basename(file).startsWith("steps-"))).toEqual([]);
   expect((await texts(await open("session-a"), "session-a")).join("\n")).toContain("take a look");
+}, 90_000);
+
+it("closing waits for the save that a message asks for at its end, after its receipt", async () => {
+  const { update } = ChatSessionStoreV2.prototype;
+  let isWriting = false;
+  let writeReceipt = (): void => {};
+  const receiptMayGo = new Promise<void>((resolve) => (writeReceipt = resolve));
+  const held = vi.spyOn(ChatSessionStoreV2.prototype, "update").mockImplementation(async function (
+    this: ChatSessionStoreV2,
+    ...patch
+  ) {
+    if (JSON.stringify(patch[1]).includes("orkflowReceipt")) {
+      isWriting = true;
+      await receiptMayGo;
+    }
+    return update.apply(this, patch);
+  });
+  try {
+    const live = await (await folder())("session-a");
+    live.submit("finish this one");
+    await vi.waitFor(() => expect(isWriting).toBe(true), { timeout: 20_000 });
+    const closed = close();
+    // The talk itself is being saved. What comes behind the receipt comes late, and takes long.
+    setTimeout(() => {
+      saves.slow = true;
+      writeReceipt();
+    });
+    await closed;
+    expect(saves.running).toBe(0);
+  } finally {
+    saves.slow = false;
+    held.mockRestore();
+  }
 }, 90_000);
 
 it("a chat without a turn has nothing to call saved", async () => {

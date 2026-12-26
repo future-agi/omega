@@ -191,6 +191,53 @@ it("a hook that the person adds with a command runs at once; what waited beside 
   expect(await ran()).toEqual(["two"]);
 });
 
+describe("omega permissions trust-directory trusted in a script", () => {
+  const run = async (args: readonly string[]) => {
+    const out: string[] = [];
+    const write = (text: string): boolean => out.push(text) > 0;
+    const code = await trustDirectoryCommand(["trusted", ...args], {
+      cwd: workspaceRoot,
+      env,
+      isTty: false,
+      stdout: { write },
+      stderr: { write },
+      ask: async () => "",
+      ancestry: nobodyAbove,
+    });
+    return { code, said: out.join("").replace(/\s+/gu, " ") };
+  };
+
+  it("says yes to what is there now, and asks nobody", async () => {
+    trustFolderAsItIs({ workspaceRoot, env });
+    hooks("touch one");
+    expect(await ran()).toEqual([]);
+    const { code, said } = await run([]);
+    expect(code).toBe(0);
+    expect(said).toContain("is already recorded trusted.");
+    expect(said).toContain('"touch one", when a chat starts (.omega/hooks.json)');
+    expect(await ran()).toEqual(["one"]);
+    hooks("touch one", "touch two");
+    expect(JSON.parse((await run(["--json"])).said)).toMatchObject({
+      decision: "trusted",
+      previous: "trusted",
+      outcome: "unchanged",
+    });
+    expect(await ran()).toEqual(["one", "two"]);
+  });
+
+  it("not from a model's shell, and not for a folder without a yes", async () => {
+    hooks("touch one");
+    expect((await run([])).code).toBe(1);
+    expect(await ran()).toEqual([]);
+    hooks();
+    trustFolderAsItIs({ workspaceRoot, env });
+    hooks("touch one");
+    env = { ...env, OMEGA_TOOL_CALL: "omega chat" };
+    expect((await run([])).code).toBe(1);
+    expect(await ran()).toEqual([]);
+  });
+});
+
 describe("what stays out is said", () => {
   it("once for each content, in words that a folder cannot break", () => {
     trustFolderAsItIs({ workspaceRoot, env });

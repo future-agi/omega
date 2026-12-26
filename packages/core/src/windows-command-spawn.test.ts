@@ -8,6 +8,7 @@ import { LocalSandbox } from "./sandbox.js";
 import { resolveShell } from "./shell-resolution.js";
 import type { ToolExecutionContext } from "./types.js";
 import {
+  bashLine,
   windowsBash,
   windowsCommandSpawn,
   windowsMissingCommandMessage,
@@ -135,6 +136,22 @@ describe("windowsMissingCommandMessage", () => {
   });
 });
 
+describe("bashLine", () => {
+  it("marks a line that a bash runs, each with its own mark, and no other program", () => {
+    const marks = ["bash", `${GIT}\\bin\\bash.exe`, "/usr/bin/bash"].map(
+      (command) => bashLine(command, { A: "1" })?.env,
+    );
+    for (const env of marks)
+      expect(env).toEqual({ A: "1", _OMEGA_SBX_CMD_ID: expect.stringMatching(/^[\da-f]{24}$/) });
+    expect(new Set(marks.map((env) => env?.["_OMEGA_SBX_CMD_ID"])).size).toBe(3);
+    const outer = marks[0]?.["_OMEGA_SBX_CMD_ID"]; // of an Omega that this one runs in
+    const inner = bashLine("bash", { _OMEGA_SBX_CMD_ID: outer })?.env;
+    expect(inner?.["_OMEGA_SBX_CMD_ID"]).not.toBe(outer);
+    for (const command of ["git", `${NODE}\\npm.cmd`, "C:\\bash\\node.exe", "rebash"])
+      expect(bashLine(command, {})).toBeUndefined();
+  });
+});
+
 describe.runIf(process.platform === "win32")("the local sandbox on Windows", () => {
   it("runs a shell line and npm, and ends everything a stopped command started", async () => {
     const root = await mkdtemp(path.join(tmpdir(), "omega-windows-spawn-"));
@@ -158,6 +175,18 @@ describe.runIf(process.platform === "win32")("the local sandbox on Windows", () 
           timeoutMs: 2_000,
         }),
       ).toMatchObject({ timedOut: true });
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+      expect(existsSync(path.join(root, "late.txt"))).toBe(false);
+      // npm is a script: bash becomes it, and Windows forgets that it belongs to the line.
+      await writeFile(
+        path.join(root, "package.json"),
+        JSON.stringify({ scripts: { late: "node late.mjs" } }),
+      );
+      const other = sandbox.run({ command: "bash", args: ["-lc", "sleep 4; echo mine"] });
+      expect(
+        await sandbox.run({ command: "bash", args: ["-lc", "npm run late"], timeoutMs: 3_000 }),
+      ).toMatchObject({ timedOut: true });
+      expect(await other).toMatchObject({ exitCode: 0, stdout: "mine\n" });
       await new Promise((resolve) => setTimeout(resolve, 5_000));
       expect(existsSync(path.join(root, "late.txt"))).toBe(false);
     } finally {

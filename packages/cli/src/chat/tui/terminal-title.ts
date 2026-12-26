@@ -36,6 +36,7 @@ import {
   sanitizeExternalTerminalText,
 } from "../terminal-text-sanitizer.js";
 import { withoutPrivateWords } from "./private-words.js";
+import { namesNothing } from "../session-first-message.js";
 import type { ChatTuiController } from "./types.js";
 import { formatLaneAttentionSummary, type LaneAttentionSummary } from "../lane-attention.js";
 
@@ -212,7 +213,7 @@ function withoutLeadingFiller(words: readonly string[]): readonly string[] {
  * {@link TASK_HEADING_MAX_WORDS} and {@link TASK_HEADING_MAX_CHARS} characters, the user's own words in
  * their own case. Openers such as "can you" or "please" are dropped, a link becomes its host, and
  * anything secret-shaped or private (private-words.ts) is left out. Deterministic and model-free. Undefined when the message holds
- * nothing to name (a greeting, a lone `?`), so a later message can name the task instead.
+ * nothing to name (a greeting, a lone `?`, "go on"), so a later message can name the task instead.
  */
 export function deriveTaskHeading(message: string): string | undefined {
   // Cut the scan window, never a character: a pair split at the cut would leave half a character.
@@ -221,7 +222,7 @@ export function deriveTaskHeading(message: string): string | undefined {
     .split("\n")
     .map((candidate) => candidate.trim())
     .find((candidate) => LETTER_OR_DIGIT.test(candidate));
-  if (line === undefined) return undefined;
+  if (line === undefined || namesNothing(line)) return undefined;
   const tokens = withoutPrivateWords(redactSensitiveText(replaceControlCharsWithSpaces(line))).split(/\s+/u);
   const words = withoutLeadingFiller(
     tokens.map(headingWord).filter((word): word is string => word !== undefined),
@@ -245,6 +246,23 @@ export function deriveTaskHeading(message: string): string | undefined {
       picked.pop();
   }
   return picked.join(" ");
+}
+
+/**
+ * The words of a message that names no task, such as "hello" or "🙂", as they stand: for a place where some name is better than none. What is
+ * secret-shaped or private is left out as in {@link deriveTaskHeading}. Undefined when nothing is left.
+ */
+export function ownWordsOf(message: string): string | undefined {
+  const scanned = message.slice(0, HEADING_SCAN_CHARS).replace(/[\uD800-\uDBFF]$/u, "");
+  const line = replaceControlCharsWithSpaces(sanitizeExternalTerminalText(scanned));
+  const words = withoutPrivateWords(redactSensitiveText(line))
+    .split(/\s+/u)
+    .filter((token) => {
+      const word = token.replace(LEADING_PUNCTUATION, "").replace(TRAILING_PUNCTUATION, "");
+      const isSecret = ASSIGNMENT.test(word) || looksLikeSecretValue(word);
+      return token !== "" && !isSecret && !/\[redacted|:\/\//iu.test(token);
+    });
+  return words.length === 0 ? undefined : clipChars(words.join(" "), TASK_HEADING_MAX_CHARS);
 }
 
 /** What a chat does, as far as its title says it. Nothing before the first message and after a stop. */

@@ -403,16 +403,19 @@ function runSetupCommand(
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     const argv = Array.isArray(command) ? [...command] : undefined;
-    const file = argv === undefined ? "/bin/sh" : argv[0]!;
-    const args = argv === undefined ? ["-c", command as string] : argv.slice(1);
+    const objection = argv === undefined ? objectionToLine(command as string, cwd) : undefined;
+    if (objection !== undefined) return reject(new Error(objection));
+    const { file, args, ...asWritten } =
+      argv === undefined
+        ? asLine(command as string, env, cwd)
+        : { file: argv[0]!, args: argv.slice(1) };
     const child = spawn(file, args, {
       cwd,
       env,
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
-      detached: process.platform !== "win32",
-    });
-    const ended = startCache()?.started(); // the project's setup runs without a sandbox
+      detached: process.platform !== "win32", ...asWritten,
+    }); const ended = startCache()?.started(); // the project's setup runs without a sandbox
     const output: Buffer[] = [];
     let bytes = 0;
     const capture = (chunk: Buffer): void => {
@@ -429,7 +432,7 @@ function runSetupCommand(
       try {
         if (process.platform !== "win32" && child.pid !== undefined)
           process.kill(-child.pid, "SIGKILL");
-        else child.kill("SIGKILL");
+        else endWithAllItStarted(child.pid);
       } catch {
         /* process already exited */
       }
@@ -443,7 +446,7 @@ function runSetupCommand(
       if (error !== undefined) reject(error);
       else resolve();
     };
-    child.on("error", (error) => finish(error));
+    child.on("error", (error) => finish(argv === undefined ? error : notAProgram(argv, error)));
     child.on("close", (code, signal) => {
       if (code === 0) return finish();
       const detail = Buffer.concat(output)
@@ -482,3 +485,23 @@ function errorSummary(error: unknown): string {
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { GitProgramRefusal } from "./git-programs.js";
 import { parseJsonText } from "../json-file.js";
+import { asLine, endWithAllItStarted, isNoPlaceForLine } from "./windows-line.js";
+
+/** Why a set-up that is written as a line cannot run here (windows-line.ts). */
+function objectionToLine(line: string, cwd: string): string | undefined {
+  if (process.platform !== "win32") return undefined;
+  if (isNoPlaceForLine(cwd))
+    return `the set-up was not run: on Windows a line cannot run in a folder on a network path (${cwd}). Write "setup" as a list that starts a program, such as ["node", "setup.js"], or make the worktree on a drive`;
+  return /[\r\n]/u.test(line.trim())
+    ? 'the set-up was not run: Windows takes one line. Write the commands behind each other: "first && second"'
+    : undefined;
+}
+
+/** `["npm", "ci"]` on Windows: npm is a file for cmd there, which only a line finds. */
+function notAProgram(words: readonly string[], error: Error): Error {
+  return process.platform === "win32" && (error as NodeJS.ErrnoException).code === "ENOENT"
+    ? new Error(
+        `Windows has no program ${words[0]}. If it is a command such as npm, write "setup" as one line: "${words.join(" ")}"`,
+      )
+    : error;
+}

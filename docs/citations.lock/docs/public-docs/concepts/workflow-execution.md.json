@@ -22,7 +22,7 @@
       "packages/core/src/workflow.ts:1973-1982": [{ "text": "if (state.checkpoints.at(-1)?.phase === \"after_superstep\") {", "sha": "8b8f43c8b43b" }],
       "packages/core/src/workflow.ts:2539-2898": [{ "text": "private async executeNode(", "sha": "dfc1080f5272" }],
       "packages/core/src/workflow.ts:2743-2895": [{ "text": "if (node.kind === \"tool\") {", "sha": "1e57b4445bd0" }],
-      "packages/core/src/workflow.ts:3620-3651": [{ "text": "function inputFromMatchedIncoming(", "sha": "2396f293621f" }],
+      "packages/core/src/workflow.ts:3620-3651": [{ "text": "function inputFromMatchedIncoming(", "sha": "8ad1032a0900" }],
       "packages/core/src/workflow.ts:3653-3700": [{ "text": "function resolveNodeInput(", "sha": "fbab80bfa80e" }],
       "packages/core/src/workflow.ts:3937-4051": [{ "text": "function executeWaitNode(", "sha": "f5a129dfc157" }],
       "packages/core/src/workflow.ts:4269-4286": [{ "text": "function retryPolicy(node: AgentWorkflowNode): WorkflowRetryPolicy {", "sha": "49dbbd03e121" }],

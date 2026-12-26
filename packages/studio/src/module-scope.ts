@@ -481,7 +481,7 @@ export function runRegistryUpdateNpm(
 function runGlobalNpmInstall(
   prefix: string, spec: string, options: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding">
 ): { readonly status: number | null; readonly stderr: string; readonly errorCode?: string } {
-  const result = spawnSync("npm", ["i", "-g", "--prefix", prefix, spec], { ...options, shell: false, encoding: "utf8", cwd: prefix });
+  const npm = npmCommand(), result = spawnSync(npm.command, [...npm.args, "i", "-g", "--prefix", prefix, spec], { ...options, shell: false, encoding: "utf8", cwd: prefix });
   const code = result.error === undefined ? undefined : (result.error as NodeJS.ErrnoException).code ?? "failed";
   return { status: result.status, stderr: result.stderr ?? "", ...(code === undefined ? {} : { errorCode: code }) };
 }
@@ -900,4 +900,14 @@ async function projectDependencyNamespaces(
 function findProgramsAsUser(started: string): string {
   if (process.env.NoDefaultCurrentDirectoryInExePath === "omega") delete process.env.NoDefaultCurrentDirectoryInExePath;
   return started;
+}
+
+/**
+ * npm, as a program that starts without a shell. On Windows `npm` and `npm.cmd` are scripts that only a shell runs, so there
+ * this Node runs npm's own file: the copy that lies beside this Node, as Node's installers and version managers put it, and no other.
+ */
+function npmCommand(): ProcessCommand {
+  if (process.platform !== "win32") return { command: "npm", args: [] };
+  const beside = path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js");
+  return { command: process.execPath, args: [beside] };
 }

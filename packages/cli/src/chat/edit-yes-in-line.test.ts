@@ -228,6 +228,7 @@ describe("after a yes for all edits", () => {
           return cards === 1;
         },
       });
+      for (const { state } of [line, screen]) state.approvedToolCalls.nextMessage("go on");
       expect((await line.ask(...first, "s")).approved).toBe(true);
       expect((await screen.ask(...first)).approved).toBe(true);
       const inLine: string[] = [];

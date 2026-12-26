@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { basename, join, relative } from "node:path";
 import { deriveSandboxKernelRules } from "@omega/core";
 
 export async function main() {
@@ -23,7 +23,7 @@ export async function main() {
       writableRoots: [cache], // (1)
       kernelReadableProtectedPaths: [".ssh", ".env"], // (2)
       gitConfine: (command, args) => { // (3)
-        probes.push(`${command} ${args.slice(args.indexOf("ls-files")).join(" ")}`);
+        probes.push(`${basename(command, ".exe")} ${args.slice(args.indexOf("ls-files")).join(" ")}`);
         return { command, args };
       }
     });

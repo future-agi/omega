@@ -104,6 +104,8 @@ describe("worktree setup", () => {
   });
 
   it("runs the setup command without Omega's own tokens or unlisted host variables", async () => {
+    // A line for a POSIX shell. For Windows worktree-setup-windows-line.test.ts says it.
+    if (process.platform === "win32") return;
     const { source, worktree } = project();
     const marker = path.join(worktree, "omega-env-marker");
     mkdirOmega(source);

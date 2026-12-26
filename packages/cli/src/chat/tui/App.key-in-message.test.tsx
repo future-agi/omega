@@ -144,7 +144,7 @@ it("signs in with it, and leaves the rest of the message in the box", async () =
   const { submit, loginApiKey, shows, press } = await chat(`try ${KEY} please`);
   await shows(QUESTION);
   await press("\r");
-  await vi.waitFor(() => expect(loginApiKey).toHaveBeenCalledWith("anthropic", KEY));
+  await vi.waitFor(() => expect(loginApiKey).toHaveBeenCalledWith("anthropic", KEY, expect.anything()));
   await shows("try sk-ant-…9f2c please");
   expect(submit).not.toHaveBeenCalled();
   expect(stored()).not.toContain(KEY);

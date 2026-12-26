@@ -145,6 +145,11 @@ function Models({ answered }: { readonly answered: (answer: unknown) => void }):
 const KINDS: readonly Kind[] = [
   { name: "an edit, marked yes", card: approval(EDIT), answer: [DOWN, UP, ENTER] },
   { name: "an edit, for the chat", card: approval(EDIT), before: [DOWN, DOWN], answer: [ENTER] },
+  {
+    name: "an edit whose card begins with the yes for the chat",
+    card: approval({ ...EDIT, yes: { ...EDIT.yes, chatFirst: true, takesBack: true } }),
+    answer: [DOWN, UP, ENTER],
+  },
   { name: "a long change", card: approval(LONG), answer: [ESC] },
   { name: "a long change, opened", card: approval(LONG), before: ["v"], answer: [ESC, ESC] },
   { name: "a command, marked no", card: approval(ASKED), answer: [UP, DOWN, ENTER] },
@@ -199,8 +204,9 @@ const KINDS: readonly Kind[] = [
     before: [UP],
     answer: [ENTER],
   },
-  { name: "the folder, marked yes", card: trust("trusted"), answer: [ENTER] },
-  { name: "the folder, marked no", card: trust("reduced"), answer: [ENTER] },
+  // Behind a paste nothing is marked there: the person marks an answer again.
+  { name: "the folder, marked yes", card: trust("trusted"), answer: [UP, ENTER] },
+  { name: "the folder, marked no", card: trust("reduced"), answer: [DOWN, ENTER] },
   {
     name: "undo",
     card: (answered) => (
@@ -434,3 +440,90 @@ describe.each(KINDS)("a paste at $name", ({ card, before = [], answer, onlyBlank
     expect(answered.mock.calls).toEqual([]);
   }, 60_000);
 });
+
+/** The window where the command has no room, and would have it when a line about a key takes the place of the empty rows. */
+it.each([44, 46, 47, 48, 49, 50, 52])(
+  "a pasted line end says so and leaves the card as it stands, %i rows",
+  async (rows) => {
+    noAnswerBefore();
+    const command = Array.from({ length: 40 }, (_, line) => `echo line-${line}`).join("\n");
+    const answered = vi.fn();
+    const view = render(<Chat />);
+    await settle();
+    const request = { id: "card", command, risk: "high", ...ASKED } as const;
+    view.rerender(
+      <Chat>
+        <ApprovalOverlay
+          theme={theme}
+          request={{ ...request, kind: "command", fromLocalGate: true }}
+          columns={100}
+          rows={rows}
+          onDecide={answered}
+          onInterrupt={nothing}
+        />
+      </Chat>,
+    );
+    await settle();
+    vi.advanceTimersByTime(5_000);
+    view.stdin.write(UP);
+    await settle();
+    const standing = (): readonly string[] =>
+      (view.lastFrame() ?? "").split("\n").filter((row) => /echo|\u276f/u.test(row));
+    const before = standing();
+    expect(before.at(-1)).toMatch(
+      rows < 49 ? /\u276f Show the rest first, 38 more lines/u : /\u276f Yes/u,
+    );
+    view.stdin.write(marked("\r"));
+    await settle();
+    expect(standing()).toEqual(before);
+    expect(view.lastFrame()).toContain("a part of your paste and chose nothing: press Enter again");
+    expect(answered).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  ["", "part of your paste: choose again"],
+  ["fix it", "part of your paste: press Enter again"],
+])(
+  "a pasted line end says so at the question about the folder, %j in the message",
+  async (words, says) => {
+    noAnswerBefore();
+    const answered = vi.fn();
+    const sent = vi.fn();
+    const view = render(<Chat />);
+    await settle();
+    view.rerender(
+      <Chat>
+        <TrustPrompt
+          theme={theme}
+          draft={() => words}
+          onStrayInput={nothing}
+          onSent={sent}
+          ceremony={buildTrustCeremony({ workspaceRoot: "/work/repo", homeDir: "/home/dev" })}
+          columns={100}
+          opensOn="trusted"
+          onDecide={answered}
+        />
+      </Chat>,
+    );
+    await settle();
+    const press = async (keys: string): Promise<string> => {
+      vi.advanceTimersByTime(5_000);
+      view.stdin.write(keys);
+      await rest();
+      return view.lastFrame() ?? "";
+    };
+    await press(UP);
+    const frame = await press(marked("\r"));
+    expect(frame).toContain(says);
+    expect(frame).not.toContain("\u276f Yes");
+    expect(answered).not.toHaveBeenCalled();
+    expect(sent).not.toHaveBeenCalled();
+    if (words !== "") return;
+    expect(await press(ENTER)).toContain("Choose with Up or Down, then Enter.");
+    expect(answered).not.toHaveBeenCalled();
+    await press(UP);
+    await press(ENTER);
+    expect(answered).toHaveBeenCalledTimes(1);
+  },
+);

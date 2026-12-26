@@ -7,15 +7,29 @@ import type { WithTheme } from "../types.js";
 import type { DirectoryTrustDecision, DirectoryTrustResolution, TrustCeremonyModel } from "../../directory-trust.js";
 import { trustResolutionAllowsRelaxations } from "../../directory-trust.js";
 import { directoryTrustPreview } from "../../directory-trust-preview.js";
-import { answerInWords, saysNo, saysStop } from "../../answer-words.js";
 import {
   CONSENT_SHORTCUT_ARM_MS,
   ENTER_KEY,
+  KeyParts,
   QUESTION_NEW_MS,
-  QuestionKeys,
-  type KeyNotUsed,
-  type QuestionInput
+  RIGHT_BEHIND_ANSWER_MS,
+  SAME_KEY_AGAIN_MS
 } from "../consent-gesture.js";
+import {
+  hasWordsEnter,
+  markedIn,
+  NO_KEY_YET,
+  pressed,
+  readOf,
+  saidWith,
+  signsOf,
+  type FolderAct,
+  type FolderKey,
+  type FolderKeys,
+  type FolderNow,
+  type FolderPart,
+  type FolderSays
+} from "../folder-question-keys.js";
 import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
 
 /**
@@ -28,22 +42,21 @@ import { usePaintAtOnce, usePromptClock } from "./use-shown-ms.js";
  * A directory with no verified decision is reduced (`directoryTrustAllowsRelaxations`, the one trust predicate), and
  * the launch card is shown before any of its content loads: App does not start the controller, which reads the
  * instruction files, `.omega/agents` specs, stored skills and the project config, before the card is answered. The
- * card offers two answers: "Yes" and "Not now, ask me before every step". `p` opens a one-time preview that lists
+ * card offers two answers: "Yes" and "Not now, allow nothing more". `p` opens a one-time preview that lists
  * the files and settings by name ({@link directoryTrustPreview}) and decides nothing. A card that is dismissed (Esc,
  * Ctrl-C, a closed window) leaves the directory undecided, which is reduced.
  *
  * ── THE KEYS ─────────────────────────────────────────────────────────────────────────────────────
  *
- * When a key counts is the same for every question of Omega (`consent-gesture.ts`). Here:
+ * What a key does stands in five rules in `folder-question-keys.ts`. Here:
  *
- *   - `1` trusts the directory and `2` does not. Enter takes the marked line, "yes" or "no" and Enter the same.
+ *   - `1` marks Yes and `2` marks Not now; Enter takes what is marked. "yes" and Enter marks Yes too, "no" and Enter answers.
  *   - The answer is kept, at the start and behind `/trust`, except in the home folder. Space makes it count for this chat only, or
- *     keeps it after all; it answers nothing by itself.
+ *     keeps it after all, except where `neverKept`; it answers nothing by itself.
  *   - Which answer is marked first is {@link trustCardOpensOn}.
  *   - Esc is "decide later": at launch nothing is decided, held or saved, so the directory stays undecided and the
  *     session runs reduced; on `/trust`, no change.
- *   - Any other text goes to the message line and waits there. With Enter behind it, it was sent: it goes out as soon as the card is
- *     answered, and the card says so.
+ *   - Any other text goes to the message line, which the card shows. Enter sends it, and nothing is decided about the folder.
  */
 export interface TrustPromptProps extends WithTheme {
   readonly ceremony: TrustCeremonyModel;
@@ -58,10 +71,10 @@ export interface TrustPromptProps extends WithTheme {
   readonly onStrayErase?: () => void;
   /** What stands in the message line under the card. */
   readonly draft?: () => string;
+  /** "exit" was written at the question of a start: the person wants to leave, not to start the chat. */
+  readonly onLeave?: () => void;
   /** Enter came behind that text: it is a message that is to go out once the card is answered. */
   readonly onSent?: () => void;
-  /** Such a message waits: what stands in the message line was sent. */
-  readonly messageWaits?: boolean;
   /** A message that was sent before the question came. It stands nowhere else on the screen, and it says nothing about the message line. */
   readonly waiting?: string | undefined;
   /**
@@ -83,6 +96,8 @@ export interface TrustPromptProps extends WithTheme {
   readonly keepsAnswer?: boolean;
   /** Why the launch card does not keep the answer by itself, in the place of the "remember" row while that is off. */
   readonly notKept?: string | undefined;
+  /** No key keeps the answer here: Space does nothing. */
+  readonly neverKept?: boolean;
   /** The answer that is marked until the person chooses, from {@link trustCardOpensOn}. Absent ⇒ `trusted`. */
   readonly opensOn?: DirectoryTrustDecision;
   /** `/trust`: the SAVED decision (`savedDirectoryTrustDecision`), which the remember row names. Absent ⇒ none saved. */
@@ -124,7 +139,7 @@ export interface TrustAnswer {
 }
 export const TRUST_ANSWERS: readonly TrustAnswer[] = [
   { words: "Yes", decision: "trusted" },
-  { words: "Not now, ask me before every step", decision: "reduced" },
+  { words: "Not now, allow nothing more", decision: "reduced" },
 ];
 
 /** What the card hands back: a decision (saved only when `remember`), or nothing decided (Esc, Ctrl-C, or `wrote`: a message was sent here). */
@@ -169,8 +184,8 @@ export interface TrustCommandCard {
 /** The `/trust` card, read once when `/trust` opens it: what holds now, and the answer it opens on. */
 export function trustCommandCard(resolution: DirectoryTrustResolution, saved: DirectoryTrustDecision | undefined): TrustCommandCard {
   const now = !resolution.chainOk ? "Omega cannot read its earlier answers, so it trusts no folder."
-    : resolution.decision === undefined ? "Not answered yet, so Omega asks before every step."
-    : `Now: ${resolution.decision === "trusted" ? "yes" : "no, Omega asks before every step"}${resolution.inHand === true ? ", for this chat only" : ""}.`;
+    : resolution.decision === undefined ? "Not answered yet. Omega asks before it does more than read, unless you have allowed it."
+    : `Now: ${resolution.decision === "trusted" ? "yes" : "no"}${resolution.inHand === true ? ", for this chat only" : ""}.${resolution.decision === "trusted" ? "" : " Omega asks before it does more than read, unless you have allowed it."}`;
   return { current: now, opensOn: trustCardOpensOn({ card: "command", saved, now: resolution }), saved };
 }
 
@@ -184,308 +199,206 @@ export const TRUST_ENTER_SENDS = "Enter sends your message";
 export const TRUST_ENTER_TAKES = "Press Enter to choose it.";
 /** At a start nothing that comes before the question has stood for this long (ms) is for it: people type into the box that was there. */
 const START_READABLE_MS = 1_200;
-/** Behind the Enter that sent a message, the next one answers the question only after this long (ms). */
-const SENT_ENTER_MS = 1_000;
 /** A key that came before the card could be read. Fits the 40-column short card on one row. */
 export const TRUST_TOO_EARLY = "too early: press it again";
 /** What came later is only used after it could be read whole. */
 export const TRUST_CAME_LATER_CUT = "Make the window larger to read all of it first.";
 /** The same for a key that was typed while the chat was stopped from another window. */
 export const TRUST_AFTER_STOP = "the chat was stopped: press it again";
-/** The same for an Enter behind an arrow that came too early. */
-export const TRUST_ARROW_EARLY = "the arrow was too early: press it again";
 /** The same for a key that was held down since before that. */
 export const TRUST_KEY_HELD = "let go, then press it again";
-const TRUST_NOT_USED: Readonly<Record<KeyNotUsed, string>> = {
-  new: TRUST_TOO_EARLY,
-  stop: TRUST_AFTER_STOP,
-  arrow: TRUST_ARROW_EARLY,
-  side: "your text waits: use up and down",
-  held: TRUST_KEY_HELD,
-  typing: TRUST_TEXT_KEPT,
-  text: "Enter answers with what you typed",
-  alt: "press the key without Option or Alt"
+/** Said while nothing is marked, in a row of its own: then Enter chooses nothing. */
+export const TRUST_CHOOSE = "Choose with Up or Down, then Enter.";
+/** The last line while an answer in words stands there. */
+const ENTER_SAYS = { leave: "Enter leaves Omega", later: "Enter answers with it", no: "Enter answers with it", yes: "Enter marks Yes" } as const;
+/** What the card says about a key (folder-question-keys.ts). */
+const TRUST_SAYS: Readonly<Record<FolderSays, (key: string) => string>> = {
+  early: () => TRUST_TOO_EARLY,
+  choose: () => TRUST_CHOOSE,
+  enter: () => TRUST_ENTER_TAKES,
+  none: (key) => `there is no ${key} here`,
+  second: () => TRUST_KEY_HELD,
+  side: () => "delete your text to answer here",
+  alt: () => "press the key without Option or Alt",
+  stop: () => TRUST_AFTER_STOP,
+  pasted: () => "part of your paste: choose again",
+  "pasted-words": () => "part of your paste: press Enter again"
 };
+/** The same key again within this time (ms) is one that is held down. */
+const HELD_KEY_MS = 500;
+/** Keys that come this soon (ms) after a stop were typed at the shell. */
+const AFTER_STOP_MS = 300;
+/** The signal of a stop comes at most this long (ms) behind the keys typed meanwhile. */
+const STOP_SIGNAL_MS = 500;
 
-export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, draft, onSent, messageWaits = false, waiting, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows, keysWereTaken = false, keepsAnswer = false, notKept, reach = "free", folder: reading = "read", loosens, answers = TRUST_ANSWERS, marks, leftOut }: TrustPromptProps) {
-  const [sel, setSel] = useState(() => indexOfMarked(answers, marks, opensOn));
-  /**
-   * Which option Enter would confirm. A ref: `useInput` closes
-   * over React state, so a move and the Enter that follows it inside one commit window would be judged against the
-   * PREVIOUS highlight. The state above is the render mirror; this ref is what the decision reads. Both start on the
-   * same opening index (the ref keeps the first render's `sel`).
-   */
-  const selRef = useRef(sel);
-  /** Whether a key for the question came. Until then the mark is the card's own, and it follows {@link opensOn}. */
-  const touchedRef = useRef(false);
-  const [touched, setTouched] = useState(false);
-  const touch = (): void => {
-    touchedRef.current = true;
-    setTouched(true);
-  };
+export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, draft, onLeave, onSent, waiting, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows, keysWereTaken = false, keepsAnswer = false, notKept, neverKept = false, reach = "free", folder: reading = "read", loosens, answers = TRUST_ANSWERS, marks, leftOut }: TrustPromptProps) {
   const opening = indexOfMarked(answers, marks, opensOn);
   /** At a start nothing is marked before the folder is read. `/trust` marks what is in force, which is known. */
-  const nothingMarked = reading === "reading" && current === undefined && !touched;
-  useLayoutEffect(() => {
-    if (touchedRef.current || selRef.current === opening) return;
-    selRef.current = opening;
-    setSel(opening);
-  }, [opening]);
+  const own = reading === "reading" && current === undefined ? undefined : opening;
+  /** What the keys have come to (folder-question-keys.ts). A ref for the next key, which can come before the next draw. */
+  const keysRef = useRef<FolderKeys>(NO_KEY_YET);
+  const [keys, drawKeys] = useState(keysRef.current);
   const decisionPending = useRef(false);
   /** The card does not show the folder with the question ({@link TRUST_REFUSED_SMALL}). True until the first layout is measured. */
   const refusedRef = useRef(rows !== undefined);
   /** The window's size in which a row that was added (Remember, the preview) took trust back: until the next key the card says why. */
   const [takenBack, setTakenBack] = useState<string | undefined>(undefined);
-  /** What stands on the card. */
-  const [line, setLine] = useState("");
-  /** A digit that still waits to be alone: its row is marked at once. */
-  const [pressed, setPressed] = useState<string | undefined>(undefined);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
   /** "remember" — a REF for the decision, mirrored in state for the render. */
   const rememberRef = useRef(keepsAnswer);
   const [remember, setRemember] = useState(keepsAnswer);
   /** What the folder brings, while it is shown (names only, read when asked); undefined when it is not. */
   const [preview, setPreview] = useState<readonly string[] | undefined>(undefined);
-  /** Whether the line under the answers is marked instead of one of them. A ref too: Enter must never answer from there. */
-  const [onShow, setOnShow] = useState(false);
-  const onShowRef = useRef(onShow);
-  const markShow = (next: boolean): void => {
-    onShowRef.current = next;
-    setOnShow(next);
-  };
+  /** What a question without a message line got typed. */
+  const ownLine = useRef("");
+  const words = (): string => (draftRef.current === undefined ? ownLine.current : draftRef.current());
   const decide = (choice: TrustPromptChoice): void => {
     if (decisionPending.current) return;
     decisionPending.current = true;
-    keys.dropWaiting();
+    clearTimeout(waiter.current);
+    clearTimeout(stopWaiter.current);
     const providers = choice.kind === "decide" && choice.decision === "trusted" ? providersOnScreen() : []; onDecide(providers.length > 0 ? { ...choice, providers } as TrustPromptChoice : choice);
   };
-  /** What an Enter would answer now. */
-  const answer = (): string => trustAnswer(selRef.current, rememberRef.current);
-  const say = (text: string | undefined): false => {
-    setRefusal(text);
-    return false;
-  };
-  /** `remembered` is what the card showed for "remember"; a choice by its own key does not need to be the marked one. */
-  const choose = (at: number, remembered: boolean): boolean => {
+  const say = (text: string | undefined): void => setRefusal(text);
+  /** `remembered`: the card showed what the answer is and how long it counts. An answer that was named need not be the marked one there. */
+  const choose = (at: number, remembered: boolean): void => {
     const { decision, id } = answers[at] ?? answers[indexOfAnswer(answers, SAFE_TRUST_DECISION)]!;
     if (decision === "trusted" && (reach === "unread" || reading === "reading" || !shownInThisSize())) return say(TRUST_TOO_EARLY);
-    if (decision === "trusted" && refusedRef.current) {
-      setTakenBack(size); // the card says why
-      return false;
-    }
+    if (decision === "trusted" && refusedRef.current) return setTakenBack(size); // the card says why
     if (decision === "trusted" && id !== marks && !isLeftOutWhole) return say(TRUST_CAME_LATER_CUT);
     // Trust, and an answer the person chose to save, is only what was on the screen.
     if ((decision === "trusted" || (rememberRef.current && !keepsAnswer)) && !remembered) return say(TRUST_TOO_EARLY);
     clock.answered();
     decide({ kind: "decide", decision, remember: rememberRef.current, ...(id !== undefined ? { id } : {}) });
-    return true;
   };
   const rememberOnScreen = (): boolean => answerOnScreen()?.endsWith(` ${rememberRef.current}`) === true;
-  const mark = (next: number): void => {
-    if (answers[next]?.decision === "trusted" && refusedRef.current) {
-      // The person wanted trust: the choice that is left is not saved for the next time.
-      rememberRef.current = false;
-      setRemember(false);
-      setTakenBack(size); // Remember may have had the row that trust needs: say why trust was not chosen
-      return;
-    }
-    selRef.current = next;
-    setSel(next);
+  const keep = (next: boolean): void => {
+    rememberRef.current = next;
+    setRemember(next);
   };
-  const keepOrNot = (): false => {
-    rememberRef.current = !rememberRef.current;
-    setRemember(rememberRef.current);
-    return say(undefined);
-  };
-  const showOrHide = (): false => {
+  const showOrHide = (): void => {
     setPreview((open) => (open === undefined ? directoryTrustPreview(ceremony.directory) : undefined));
-    return say(undefined);
-  };
-  /**
-   * Text went to the message line from here, and no key was meant for the question since. The Enter that comes then ends that text: it sends
-   * it and answers nothing, whatever is marked.
-   */
-  const strayed = useRef(false);
-  const sentAt = useRef(Number.NEGATIVE_INFINITY);
-  /** When an Enter behind a word or a number moved the mark. */
-  const markedAt = useRef(Number.NEGATIVE_INFINITY);
-  /** The number that moved the mark last: when signs follow it, it was the begin of a sentence ("1. fix the login page"). */
-  const lastDigit = useRef("");
-  const withDigit = (words: string): string => {
-    const digit = lastDigit.current;
-    lastDigit.current = "";
-    return digit.endsWith(" ") || /^[\p{P}\p{S}\s]/u.test(words) ? digit + words : words;
-  };
-  /** How long the card had stood unchanged when the Enter was pressed that still waits: a yes pressed too early is none, however late it is taken. */
-  const stoodAtEnter = useRef<number | undefined>(undefined);
-  /** When the number came that waits to be alone. */
-  const digitSince = useRef(Number.NEGATIVE_INFINITY);
-  const sent = (): false => {
-    strayed.current = false;
-    sentAt.current = Date.now();
-    if (onSent === undefined) return say(TRUST_TEXT_KEPT);
-    onSent();
-    return say(undefined);
+    say(undefined);
   };
   const newForMs = (): number => (keysWereTaken ? START_READABLE_MS : QUESTION_NEW_MS);
   const standsForMs = (): number => (keysWereTaken ? clock.readMs() : clock.shownMs());
-  /**
-   * Who sends a message at the question wants to go on, and said no yes: it goes out, and nothing is decided about the folder. That
-   * widens nothing, so it needs no time to read either.
-   */
-  const send = (): boolean => {
-    sent();
-    if (onSent === undefined) return false;
-    clock.answered();
-    decide({ kind: "later", wrote: true });
-    return true;
-  };
-  /** A number or a word only brings the mark to an answer. An Enter that came with it is not the one that takes it. */
-  const markAnswer = (at: number, withEnter: boolean): false => {
-    strayed.current = false;
-    touch();
-    markShow(false);
-    mark(at);
-    markedAt.current = withEnter ? Date.now() : Number.NEGATIVE_INFINITY;
-    return say(selRef.current === at ? TRUST_ENTER_TAKES : undefined);
-  };
-  const onInput = (input: QuestionInput): boolean => {
-    if (input.kind !== "message" && input.kind !== "erase") clock.tookKey();
-    switch (input.kind) {
-      case "line":
-        if (keys.pressed() !== undefined && keys.pressed() !== ENTER_KEY) digitSince.current = Date.now();
-        // Also a space or Backspace behind an arrow: the person goes on writing.
-        if (keys.pressed() === undefined && !lineIsFree()) strayed.current = true;
-        if (keys.line !== "") keys.line = withDigit(keys.line);
-        setLine(keys.line);
-        setPressed(keys.pressed());
-        if (keys.pressed() === ENTER_KEY) stoodAtEnter.current = clock.unchangedMs();
-        return keys.line.length > 0 || answers[Number(keys.pressed()) - 1] !== undefined ? say(undefined) : false;
-      case "message":
-        strayed.current = true;
-        onStrayInput?.(withDigit(input.text));
-        return say(onSent === undefined ? TRUST_TEXT_KEPT : undefined);
-      case "erase":
-        onStrayErase?.();
-        return false;
-      case "unused":
-        if (input.why === "new" && /^\d$/u.test(input.key)) lastDigit.current = input.key;
-        if (input.key === ENTER_KEY && (input.why === "typing" || input.why === "new") && (strayed.current || hasWords())) return send();
-        return say(input.key === ENTER_KEY && hasWords() ? TRUST_TEXT_KEPT : TRUST_NOT_USED[input.why]);
-      case "esc": {
-        const rest = keys.clear();
-        if (rest.trim().length > 0) onStrayInput?.(rest);
-        clock.answered();
-        decide({ kind: "later" });
-        return true;
-      }
-      case "move": {
-        strayed.current = false;
-        touch();
-        say(undefined);
-        if (canShow && (onShowRef.current || (input.delta > 0 && selRef.current === answers.length - 1))) {
-          markShow(input.delta > 0);
-          return false;
-        }
-        mark(Math.min(Math.max(0, selRef.current + input.delta), answers.length - 1));
-        return false;
-      }
-      case "enter":
-        const stood = stoodAtEnter.current ?? Number.POSITIVE_INFINITY;
-        stoodAtEnter.current = undefined;
-        if (onShowRef.current) return showOrHide();
-        if (msSince(sentAt.current) < SENT_ENTER_MS) return say(undefined); // the second Enter of somebody who presses it twice to send
-        // Words of the person stand there, and no key was meant for the question: this Enter is for the words.
-        if (enterSends()) return send();
-        if (msSince(markedAt.current) < SENT_ENTER_MS) return false;
-        if (nothingMarked) return say(TRUST_TOO_EARLY);
-        if (answers[selRef.current]?.decision === "trusted" && stood < CONSENT_SHORTCUT_ARM_MS) return say(TRUST_TOO_EARLY);
-        return choose(selRef.current, answerOnScreen() === answer());
-      case "words": {
-        // A message that was sent is finished: what stands behind it is an answer again.
-        const isAnswer = lineIsFree();
-        const said = !isAnswer ? undefined : saysNo(input.text) ? "no" : answerInWords(input.text);
-        keys.line = "";
-        setLine("");
-        // "wait" and "cancel" are Esc in a word: no trust, and nothing is saved.
-        if (isAnswer && saysStop(input.text)) {
-          clock.answered();
-          decide({ kind: "later" });
-          return true;
-        }
-        if (said === "yes") return markAnswer(indexOfMarked(answers, marks, "trusted"), true);
-        if (said === "no") return choose(indexOfAnswer(answers, "reduced"), rememberOnScreen());
-        onStrayInput?.(input.text);
-        return send();
-      }
-      case "again":
-        return false; // only a card that asks for a second Enter gets this, and this one does not
-      default:
-        strayed.current = false;
-        touch();
-        setPressed(undefined);
-        if (input.key === " ") {
-          if (lastDigit.current !== "") lastDigit.current += " "; // "1 " and a rest, then the words
-          return keepOrNot();
-        }
-        if (input.key.toLowerCase() === "p") return showOrHide();
-        lastDigit.current = /^\d$/u.test(input.key) ? input.key : "";
-        return answers[Number(input.key) - 1] !== undefined ? markAnswer(Number(input.key) - 1, msSince(digitSince.current) < KEY_ALONE_MS - 100) : say(`there is no ${input.key} here`);
-    }
-  };
   const draftRef = useRef(draft);
   draftRef.current = draft;
-  const hasWords = (): boolean => (draftRef.current?.() ?? "").trim().length > 0;
-  /**
-   * One rule for signs and Enter. While words of the person stand in the message line, every sign is one of theirs ("is this 1") and Enter
-   * sends them; only an arrow behind the last sign gives Enter back to the question. On an empty line a number and "yes" move the mark too.
-   * So an Enter trusts the folder on an empty line with Yes marked, or behind an arrow, and in no other way.
-   */
-  const lineIsFree = (): boolean => waitsRef.current || !hasWords();
-  const enterSends = (): boolean => onSent !== undefined && (!lineIsFree() || messageWaits || waiting !== undefined) && (strayed.current || !touchedRef.current);
-  const waitsRef = useRef(messageWaits);
-  waitsRef.current = messageWaits;
-  const latest = useRef(onInput);
-  latest.current = onInput;
   const stops = useStops();
-  const keysRef = useRef<QuestionKeys>(undefined);
-  keysRef.current ??= new QuestionKeys({
-    shownMs: standsForMs,
-    sinceStopMs: stops.sinceStopMs,
-    mayHaveStopped: stops.mayHaveStopped,
-    newForMs,
-    typing: () => clock.typing(),
-    typedOn: () => clock.typedOn(),
-    begun: () => !lineIsFree(),
-    sinceSameKey: () => clock.sinceSameKey(),
-    answeredLast: () => lastAnsweringKey(Number.POSITIVE_INFINITY),
-    isKey: (key) => lineIsFree() && /^[\dpP ]$/u.test(key),
-    on: (input) => latest.current(input)
+  const facts = (part: FolderPart): FolderNow => ({
+    ...seen,
+    now: now(),
+    words: words(),
+    yes: indexOfMarked(answers, marks, "trusted"),
+    hasSpace: !neverKept,
+    hasStood: standsForMs() >= newForMs(),
+    isSettled: shownInThisSize(),
+    isReadable: standsForMs() >= newForMs() && reading !== "reading" && reach !== "unread",
+    isSecondPress: part.kind === "enter" && isSecondEnter(),
+    isFromShell: stops.sinceStopMs() < AFTER_STOP_MS,
   });
-  const keys = keysRef.current;
-  const strayRef = useRef(onStrayInput);
-  strayRef.current = onStrayInput;
-  useEffect(() => () => {
-    const rest = keys.clear();
-    if (rest.trim().length > 0) strayRef.current?.(rest);
-  }, [keys]);
+  /** Enter is held down, or it gave the answer to the question before this one. */
+  const isSecondEnter = (): boolean => {
+    const since = clock.sinceSameKey();
+    const shown = clock.shownMs();
+    return (since !== undefined && since < HELD_KEY_MS) || (shown < SAME_KEY_AGAIN_MS && lastAnsweringKey(shown + RIGHT_BEHIND_ANSWER_MS) === ENTER_KEY);
+  };
+  /** A key came right behind a standstill. The word that the chat was stopped can still come: then it was typed at the shell. */
+  const unsure = useRef<{ readonly before: FolderKeys; readonly then?: () => void }>(undefined);
+  const waitForStop = (before: FolderKeys, key: FolderKey): void => {
+    unsure.current = { before: unsure.current?.before ?? before };
+    clearTimeout(stopWaiter.current);
+    stopWaiter.current = setTimeout(() => {
+      const waited = unsure.current;
+      unsure.current = undefined;
+      if (waited !== undefined && stops.sinceStopMs() <= STOP_SIGNAL_MS + AFTER_STOP_MS) latest.current({ kind: "stopped", before: waited.before, key });
+      else waited?.then?.();
+    }, STOP_SIGNAL_MS);
+  };
+  const stopWaiter = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const whenSure = (act: () => void): void => {
+    if (unsure.current === undefined) act();
+    else unsure.current = { ...unsure.current, then: act };
+  };
+  /** A "p" that waits to be alone. */
+  const waiter = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const latest = useRef<(part: FolderPart) => void>(() => {});
+  const press = (part: FolderPart): void => {
+    if (part.kind !== "alone") clearTimeout(waiter.current);
+    const at = facts(part);
+    if (part.kind !== "alone" && part.kind !== "stopped" && !at.isFromShell && stops.mayHaveStopped()) waitForStop(keysRef.current, part);
+    const step = pressed(keysRef.current, part, at);
+    const isYes = (state: FolderKeys): boolean => state.chosen !== undefined && at.answers[state.chosen] === true;
+    let next = step.keys;
+    if (refusedRef.current && isYes(next) && next.chosen !== keysRef.current.chosen) {
+      // The window has no room for a yes: the choice that is left is not saved for the next time.
+      next = { ...next, chosen: indexOfAnswer(answers, SAFE_TRUST_DECISION), isNamed: false };
+      keep(false);
+      setTakenBack(size);
+    }
+    if (step.acts.some((act) => act.do === "write")) clock.typedOn();
+    else if (part.kind !== "erase") clock.tookKey();
+    keysRef.current = next;
+    drawKeys({ ...next }); // drawn again also when only the words changed
+    for (const act of step.acts) run(act);
+  };
+  latest.current = press;
+  const run = (act: FolderAct): void => {
+    switch (act.do) {
+      case "write":
+        ownLine.current += act.text;
+        return onStrayInput?.(act.text);
+      case "erase":
+        ownLine.current = signsOf(ownLine.current).slice(0, -act.signs).join("");
+        for (let sign = 0; sign < act.signs; sign += 1) onStrayErase?.();
+        return;
+      case "send":
+        if (onSent === undefined) return say(TRUST_TEXT_KEPT);
+        // Who sends a message at the question wants to go on, and said no yes: it goes out, and nothing is decided about the folder.
+        return whenSure(() => {
+          onSent();
+          clock.answered();
+          decide({ kind: "later", wrote: true });
+        });
+      case "later":
+        clock.answered();
+        return decide({ kind: "later" });
+      case "leave":
+        return onLeave?.();
+      case "answer": {
+        const answer = (): void => choose(act.at, act.isNamed ? rememberOnScreen() : answerOnScreen() === trustAnswer(act.at, rememberRef.current));
+        return answers[act.at]?.decision === "trusted" ? whenSure(answer) : answer();
+      }
+      case "show":
+        return showOrHide();
+      case "space":
+        return keep(!rememberRef.current);
+      case "wait":
+        waiter.current = setTimeout(() => setImmediate(() => latest.current({ kind: "alone" })), KEY_ALONE_MS);
+        return;
+      case "say":
+        return say(act.what === undefined ? undefined : TRUST_SAYS[act.what](act.key ?? ""));
+    }
+  };
+  useEffect(() => () => [waiter, stopWaiter].forEach(({ current: timer }) => clearTimeout(timer)), []);
+  const parts = useRef<KeyParts>(undefined);
+  parts.current ??= new KeyParts();
   useInput((input, inkKey) => {
     const key = asAnswerKey(inkKey, input); // the held key of a split Esc stays Alt+key: it never decides
-    if (decisionPending.current) {
-      return;
-    }
+    if (decisionPending.current) return;
     setTakenBack(undefined);
     // Ctrl-C on the trust check does not decide in silence: the card stays with a word, and a second Ctrl-C exits
     // through the terminal input guard. Esc is the key for "decide later" and "no change".
     if (key.ctrl === true && input === "c") {
-      keys.dropWaiting();
+      latest.current({ kind: "other" });
+      clearTimeout(waiter.current);
       clock.tookKey();
-      setRefusal(current !== undefined
-        ? "Ctrl+C again leaves · Esc changes nothing"
-        : "Ctrl+C again leaves · Esc decides later");
-      return;
+      return say(current !== undefined ? "Ctrl+C again leaves · Esc changes nothing" : "Ctrl+C again leaves · Esc decides later");
     }
-    keys.press(input, key);
+    for (const part of readOf(parts.current!, input, key, words().trim() !== "")) {
+      if (decisionPending.current) return;
+      latest.current(part);
+    }
   });
 
   const width = columns !== undefined ? Math.min(columns, 88) : undefined;
@@ -494,16 +407,24 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const { escalation } = ceremony;
   const inner = width !== undefined ? (short ? width : width - 4) : undefined;
   const shown = (text: string): string => cardText(text, inner);
-  const pressedAt = pressed === undefined || answers[Number(pressed) - 1] === undefined ? undefined : Number(pressed) - 1;
-  const shownSel = pressedAt ?? sel;
-  const escWord = current !== undefined ? "esc no change" : "esc decide later";
+  const escWord = "Esc back";
   const texts = [ceremony.directory, escalation.scopeNote, escalation.reason, ...(inventory?.groups.flatMap((entry) => entry.items) ?? []), ...(preview ?? [])];
   const hidden = texts.some((text) => text !== undefined && (hasHiddenApprovalText(text) || hasUnseenText(text)));
-  const typedHint = line.trim().length > 0;
-  const sendsWords = enterSends();
-  const enterWith = onSent !== undefined && !lineIsFree() ? "sends it" : answerInWords(line) === "yes" ? "marks Yes" : onSent === undefined || saysNo(line) || saysStop(line) ? "answers with what you typed" : "sends it";
-  const notice = typedHint ? approvalTypedRow(line, Math.max(8, inner ?? 80))
-    : compact && refusal === TRUST_TEXT_KEPT ? TRUST_TEXT_KEPT_COMPACT : refusal ?? (waiting === undefined ? undefined : cardLine(`Your message: ${waiting}`, inner));
+  /** Whether the line that shows what the folder brings is there: it brings something, and there is room for it. */
+  const canShow = !short && (inventory?.total ?? 0) > 0;
+  const canLeave = onLeave !== undefined && current === undefined;
+  const trusts = answers.map(({ decision }) => decision === "trusted");
+  const line = words();
+  const seen = { answers: trusts, own, canShow, canLeave, words: line, isWaiting: waiting !== undefined };
+  const hasLine = line.trim() !== "";
+  const sendsWords = hasWordsEnter(keys, seen);
+  const sel = markedIn(keys, seen);
+  const said = saidWith(keys, seen);
+  const enterSays = said === undefined ? (compact ? "Enter sends it" : TRUST_ENTER_SENDS) : ENTER_SAYS[said];
+  const says = refusal === TRUST_CHOOSE ? undefined : compact && refusal === TRUST_TEXT_KEPT ? TRUST_TEXT_KEPT_COMPACT : refusal;
+  const isUnmarked = !sendsWords && sel === undefined && keys.isOwnGone;
+  const shownLine = hasLine ? wordsToShow(line) : undefined;
+  const notice = hasLine ? (shownLine === undefined ? cardLine(KEY_NOT_SHOWN, inner) : approvalTypedRow(shownLine + (/\s$/u.test(line) ? " " : ""), Math.max(8, inner ?? 80))) : isUnmarked ? (says === undefined || short || compact ? TRUST_CHOOSE : `${says} · ${TRUST_CHOOSE}`) : says ?? (waiting === undefined ? undefined : cutToRow(`Your message: ${wordsToShow(waiting) ?? "••••••"}`, inner));
 
   const risk = reach === "unread" ? "\n" : TRUST_MEANS[reach].join(short || compact ? " " : "\n");
   const brings = inventory === undefined ? "" : bringsLine(inventory);
@@ -514,8 +435,6 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     ...(loosens === undefined ? [] : [loosens]),
     ...(reading === "late" ? ["Omega could not read what this folder brings."] : []),
   ].join(" ");
-  /** Whether the line that shows what the folder brings is there: it brings something, and there is room for it. */
-  const canShow = !short && (inventory?.total ?? 0) > 0;
   const isOpen = canShow && preview !== undefined;
   const listed = inventory === undefined || short ? undefined : isOpen ? inventory : providersOf(inventory);
 
@@ -535,11 +454,12 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const allPathRows = Math.min(path.all, TRUST_PATH_ROWS);
   // An answer is kept without a word. Said is only what is not so: that it counts for this chat, or that it is kept after all.
   const rememberText = remember ? (keepsAnswer ? "" : across < 40 ? "Kept for the next time." : "This answer is kept for the next time.")
-    : notKept !== undefined && (!short || notKept.length <= across) ? notKept : across < 40 ? "For this chat only." : "This answer counts for this chat only.";
+    : notKept !== undefined && (!short || notKept.length <= across) ? notKept : across < 40 ? "For this chat only."
+    : `This answer counts for this chat only.${keepsAnswer && across >= 60 ? " Space keeps it." : ""}`; // Space has set it
   const rememberRows = short ? 0 : rowsOf(rememberText);
   const shareIn = (noticeRows: number, withRemember: boolean) => shareRows(room.left === undefined ? undefined : room.left - (withRemember ? rememberRows : 0), [
     [noticeRows, noticeRows],
-    [0, typedHint ? 1 : rowsOf(notice)], // the typed text is one row, and made safe already: the sign in front of it is ours
+    [0, hasLine ? 1 : rowsOf(notice)], // the typed text is one row, and made safe already: the sign in front of it is ours
     [2, listLines(maxInventoryRows).length],
     [1, allPathRows],
     [1, 1],
@@ -583,14 +503,13 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const shortRows = shortWith(small, !refused);
   const pathRows = short ? shortRows.path : pathWith(small).rows;
   const folder = path.within(pathRows);
-  const hint = typedHint
-    ? (compact
-      ? `Enter ${enterWith.replace("what you typed", "it")} · ${escWord}`
-      : `Enter ${enterWith} · Backspace deletes · ${escWord}`)
-    : sendsWords ? `${compact ? "Enter sends it" : TRUST_ENTER_SENDS} · ${escWord}` : CHOICE_HINT;
+  // The words have the row above, so what a key did stands here.
+  const enterHint = sendsWords ? `${enterSays} · ${escWord}` : isUnmarked ? escWord : CHOICE_HINT;
+  const bothHints = `${says} · ${enterHint}`; // what Enter does stands there always, the other where it has room
+  const hint = hasLine && says !== undefined && cardLine(bothHints, inner) === bothHints ? bothHints : enterHint;
   // Trust waits when the folder is drawn in other rows; the other keys do not.
   const clock = usePromptClock("trust", now, `${pathRows} ${reasonRows} ${reach} ${starts} ${reading} ${opening}`);
-  usePaintAtOnce(JSON.stringify([shownSel, onShow, line, remember, refusal, messageWaits, small, refused]));
+  usePaintAtOnce(JSON.stringify([sel, line, remember, refusal, small, refused, hint]));
   const answerOnScreen = usePaintAtOnce(trustAnswer(sel, remember));
   const { stdout } = useStdout();
   /** What the last layout drew, and in which size: the only providers an answer may cover. */
@@ -605,12 +524,11 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
     if (nextAbove !== above) setAbove(nextAbove);
     drawnRef.current = { providers: again ? [] : drawnProviders, columns: stdout?.columns, rows: stdout?.rows };
     refusedRef.current = again || refused;
-    if (again || !refused || answers[selRef.current]?.decision !== "trusted") return;
-    selRef.current = indexOfAnswer(answers, SAFE_TRUST_DECISION);
-    setSel(selRef.current);
+    if (again || !refused || sel === undefined || answers[sel]?.decision !== "trusted") return;
+    keysRef.current = { ...keysRef.current, chosen: indexOfAnswer(answers, SAFE_TRUST_DECISION), isNamed: false };
+    drawKeys(keysRef.current);
     setTakenBack(size);
-    rememberRef.current = false;
-    setRemember(false);
+    keep(false);
   });
   /** Read at the key press: the window may have been made smaller after the card was drawn, or be about to be drawn again, and then no provider counts as shown. */
   function providersOnScreen(): readonly ProjectProviderEntry[] {
@@ -627,7 +545,9 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   const smallNotice = <Box ref={room.part(0)}>{small ? <Text color={theme.warn} bold>{cardLine(tooSmallText, inner)}</Text> : null}</Box>;
 
   const title = [`Do you trust the folder ${cardName(nameOf(ceremony.directory))}?`, "Do you trust the folder?"].find((words) => cardLine(words, inner) === words) ?? "Trust the folder?";
-  const marked = (onShow || nothingMarked) && pressedAt === undefined ? -1 : shownSel;
+  // While Enter is for the words, nothing is marked: the mark says what Enter chooses.
+  const marked = sendsWords ? undefined : sel;
+  const isShowMarked = marked === answers.length;
   // Where no row says that the answer is kept, or is not, although nobody expects it, the answer says it itself.
   const kept = rememberText === "" || (short ? shortRows.remember > 0 : rememberShown) ? "" : remember ? ", also next time" : ", this chat only";
   const choices = answers.map(({ words }, i) => (
@@ -674,8 +594,8 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       <Box flexDirection="column" marginTop={1}>
         {choices}
         {canShow ? (
-          <Text color={theme.text} bold={onShow && marked < 0} wrap="truncate-end">
-            <Text color={theme.accentBright}>{markOf(onShow && marked < 0)}</Text>
+          <Text color={theme.text} bold={isShowMarked} wrap="truncate-end">
+            <Text color={theme.accentBright}>{markOf(isShowMarked)}</Text>
             {isOpen ? "Hide what the folder brings" : "Show what the folder brings"}
           </Text>
         ) : null}
@@ -685,7 +605,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
           {firstRows(previewLines, inner, previewRows).map((line, index) => <Text key={`preview-${index}`} color={theme.muted}>{line}</Text>)}
         </Box>
       ) : null}
-      <Box ref={room.part(3)}>{notice !== undefined && noticeRows > 0 ? <Text color={theme.warn}>{typedHint ? notice : startInRows(notice, inner, noticeRows)}</Text> : null}</Box>
+      <Box ref={room.part(3)}>{notice !== undefined && noticeRows > 0 ? <Text color={theme.warn}>{hasLine ? notice : startInRows(notice, inner, noticeRows)}</Text> : null}</Box>
       {smallNotice}
       <Box ref={room.part(4)}>{rememberText !== "" && rememberShown ? <Text color={theme.muted}>{startInRows(rememberText, inner, rememberRows)}</Text> : null}</Box>
       <Box marginTop={1}>
@@ -836,7 +756,7 @@ function shortCardRows(
 }
 
 /** What an Enter would answer: the marked line, and whether it is remembered. */
-function trustAnswer(sel: number, remember: boolean): string {
+function trustAnswer(sel: number | undefined, remember: boolean): string {
   return `${sel} ${remember}`;
 }
 
@@ -880,6 +800,13 @@ function cardLine(text: string, width: number | undefined): string {
   return fits ? line : `${wrapWords(line, Math.max(1, width - 2))[0]}…`;
 }
 
+/** The same for words of the person, cut where the row ends: a text without blanks shows its beginning too. */
+function cutToRow(text: string, width: number | undefined): string {
+  const line = cardText(text, undefined).replaceAll("\n", " ");
+  const [row = ""] = width === undefined ? [line] : wrapOutside(line, width - 1).split("\n");
+  return row === line ? line : `${row.trimEnd()}…`;
+}
+
 /** The same with `indent` before each row after the first. */
 function hangingRows(text: string, width: number | undefined, indent: string): string[] {
   const drawn = drawnApprovalText(sanitizeApprovalText(text));
@@ -891,7 +818,8 @@ function hangingRows(text: string, width: number | undefined, indent: string): s
 
 import { CHOICE_HINT, markOf } from "./choice-hint.js";
 import { asAnswerKey, lastAnsweringKey } from "../terminal-input-guard.js";
-import { KEY_ALONE_MS, msSince } from "../typing-pause.js";
+import { KEY_NOT_SHOWN, wordsToShow } from "../open-field.js";
+import { KEY_ALONE_MS } from "../typing-pause.js";
 import { approvalTypedRow } from "./approval-card-text.js";
 import { folderInRows, outsideRows, printableName, textInRows, wrapOutside } from "../../../consent-text.js";
 import { maskForDisplay } from "../../../display-cut.js";

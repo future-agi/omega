@@ -1,5 +1,5 @@
 import { regExpExec } from "../../own-fields.js";
-import { createContext, useContext, useReducer, useRef } from "react";
+import { createContext, useContext, useEffect, useReducer, useRef } from "react";
 import { useInput, type Key } from "ink";
 import { replaceControlCharsWithSpaces } from "../terminal-text-sanitizer.js";
 import { pastedText } from "./terminal-input.js";
@@ -84,6 +84,8 @@ export interface PickerInputOptions {
    * Enter in the same text as other characters is left out: only one that comes alone is pressed.
    */
   readonly enterComesAlone?: boolean;
+  /** The end of a paste has come. A terminal can hand one over in several pieces. */
+  readonly onPasteEnd?: () => void;
 }
 
 /**
@@ -116,6 +118,10 @@ export function usePickerInput(
   const keepsPaste = useContext(KeepsPaste);
   const breaksAreText = useRef(options.breaksAreText);
   breaksAreText.current = options.breaksAreText;
+  const onPasteEnd = useRef(options.onPasteEnd);
+  onPasteEnd.current = options.onPasteEnd;
+  const blockEnd = useRef<NodeJS.Timeout | undefined>(undefined);
+  useEffect(() => () => clearTimeout(blockEnd.current), []);
   const enterComesAlone = options.enterComesAlone === true;
   const blockAt = useRef<number | undefined>(undefined);
   const readEnded = useRef(false);
@@ -129,6 +135,7 @@ export function usePickerInput(
     }
     if (ch === PASTE_END_INPUT) {
       pasteEventAt.current = undefined;
+      onPasteEnd.current?.();
       return;
     }
     const pasting =
@@ -206,6 +213,8 @@ export function usePickerInput(
     ) {
       blockAt.current = at;
       if (!key.return) press(ch, TEXT_KEY, true);
+      clearTimeout(blockEnd.current);
+      blockEnd.current = setTimeout(() => onPasteEnd.current?.(), PASTED_BLOCK_MS);
       return;
     }
     if (!inBlock) blockAt.current = undefined;

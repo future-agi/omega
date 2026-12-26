@@ -1,5 +1,7 @@
 import { Box, Text, cellsAtMost, renderToString, useInput, useStdout, type DOMElement, type Key } from "ink";
 import stringWidth from "string-width";
+import { useSignWidths } from "../ink-widths.js";
+import { asCounted, followWideSigns } from "../../cell-width.js";
 import { HardwareCursor } from "./HardwareCursor.js";
 import { slashQuestionHint } from "../../slash-question-channel.js";
 import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
@@ -47,6 +49,7 @@ import {
 } from "../slash-args.js";
 import { computeSlashMenus, slashTabPieces, type SlashMenus } from "../slash-menu-state.js";
 import { slashRecency } from "../slash-fuzzy.js";
+import { upLines } from "../up-lines.js";
 import { slashCommandRequiresArgument } from "../slash-command-preview.js";
 import { historySearchAction, historySearchHint, type HistorySearchState } from "../history-search.js";
 import { applyVimKey, vimModeHint, VIM_INSERT, type VimState } from "../vim-mode.js";
@@ -127,7 +130,7 @@ const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
  */
 function graphemeCellWidth(g: string): number {
   if (g === "\t") return 2; // Ink draws a tab as two spaces
-  const joined = stringWidth(g);
+  const joined = stringWidth(asCounted(g));
   return joined === 1 ? cellsAtMost(g) : joined;
 }
 
@@ -236,6 +239,7 @@ function wrapPlain(line: string, width: number): string[] {
 const PLAIN = /^[\x20-\x7e]*$/u;
 /** The rows of the other lines of the draft, by width, bidi mode and text. Emptied when full: it only has to hold one draft. */
 const rowsWithoutCursor = new Map<string, readonly ComposerVisualLine[]>();
+followWideSigns(() => rowsWithoutCursor.clear());
 const MOST_KEPT_LINES = 5_000;
 
 /** The rows of a line in which the cursor does not stand. An opened paste has thousands of them, and each key asks for all. */
@@ -485,6 +489,8 @@ export interface ComposerProps extends WithTheme {
    */
   readonly answeringQuestion?: boolean;
   readonly history?: readonly string[];
+  /** So many lines at its beginning are from earlier chats: Up offers no command among them. */
+  readonly olderHistory?: number;
   /** Known slash command names for Tab completion + the candidate hint row. */
   readonly commands?: readonly string[];
   /** Slash commands with summaries — drives the vertical dropdown menu. Falls back to `commands`. */
@@ -559,8 +565,8 @@ export interface ComposerProps extends WithTheme {
    * insert verbatim (no ledger to keep the token's promise true).
    */
   readonly onPasteCollapsed?: (paste: CollapsedPaste) => void;
-  /** A pasted text, big or small, landed at the start of the draft. */
-  readonly onPastedAtStart?: (text: string) => void;
+  /** A pasted text, big or small, landed in the draft. */
+  readonly onPasted?: (text: string, atStart: boolean) => void;
   /** Lines without a paste mark went into the box. They can be a message that was typed with its Enter: nothing was sent. */
   readonly onLinesKept?: () => void;
   /** Existing paste payloads, used by Ctrl-L to expand and Ctrl-Shift-L to collapse at the cursor. */
@@ -569,6 +575,8 @@ export interface ComposerProps extends WithTheme {
   readonly onPastesRestored?: (pastes: readonly CollapsedPaste[]) => void;
   /** The pastes behind the tokens of `history[index]`. */
   readonly historyPastes?: (index: number) => readonly CollapsedPaste[];
+  /** Ctrl-L where no paste stands under the cursor: the whole screen is drawn anew. */
+  readonly onDrawAgain?: () => void;
   /**
    * W2-13 — a bare `?` typed into an EMPTY composer pops the state-aware quick-help sheet. Only an
    * empty buffer triggers it (a `?` mid-text is left untouched); absent ⇒ `?` types verbatim.
@@ -710,6 +718,9 @@ function graphemeBefore(v: string, c: number): number {
   }
   return prev;
 }
+
+/** Nobody types so many signs between two looks at the keyboard: some terminals give a paste without a mark, as one piece. */
+const TYPED_AT_ONCE = 12;
 
 /**
  * I5 — the insertable text when `input` is a PASTE chunk. Ink coalesces a paste into ONE `useInput`
@@ -1144,6 +1155,7 @@ export const Composer = memo(function Composer({
   busy = false,
   answeringQuestion = false,
   history = NO_HISTORY,
+  olderHistory = 0,
   commands = [],
   commandEntries = [],
   argumentChoices,
@@ -1164,11 +1176,12 @@ export const Composer = memo(function Composer({
   newlineBinding = DEFAULT_NEWLINE_BINDING,
   submitBinding = DEFAULT_SUBMIT_BINDING,
   onPasteCollapsed,
-  onPastedAtStart,
+  onPasted,
   onLinesKept,
   pasteLedger,
   onPastesRestored,
   historyPastes,
+  onDrawAgain,
   onQuickHelp,
   onEscapeConsumed,
   onBelow,
@@ -1184,6 +1197,7 @@ export const Composer = memo(function Composer({
   cursorInInputRef,
   slashArgChoiceOverrides
 }: ComposerProps) {
+  useSignWidths();
   const useExternalDraft = draftStore !== undefined && uncontrolledDraft;
   const externalValue = useSyncExternalStore(
     useExternalDraft ? draftStore.subscribe : NOOP_SUBSCRIBE,
@@ -1527,6 +1541,7 @@ export const Composer = memo(function Composer({
   // Recent use of each command, read from the composer's own history: ties in the menu go to what the
   // user actually runs, and bare "/" lists those first. Empty history ⇒ the catalog's order.
   const recency = useMemo(() => slashRecency(history), [history]);
+  const up = useMemo(() => upLines(history, olderHistory), [history, olderHistory]);
 
   // Slash cards: which one is open and what it lists, as a pure function of the draft and of what the
   // user did to the menu (see slash-menu-state.ts). The key handler recomputes it from the LIVE draft.
@@ -1662,7 +1677,7 @@ export const Composer = memo(function Composer({
     emitChange(next);
     setCursor(curCursor + insert.length);
     if (collapsed !== undefined) { onPasteCollapsed?.(collapsed); }
-    if (curCursor === 0 && clipText !== undefined) { onPastedAtStart?.(clipText); }
+    if (clipText !== undefined) { onPasted?.(clipText, curCursor === 0); }
   };
 
   /** An Enter that came before the folder of the draft's `@path` was read, with the draft it was pressed on. */
@@ -1718,10 +1733,11 @@ export const Composer = memo(function Composer({
     // A collapsed paste is inspectable in place: Ctrl-L expands the token under the cursor, and
     // Ctrl-Shift-L collapses an unchanged payload back to its token. The ledger remains intact, so
     // submit still carries the complete paste after either form.
-    if (key.ctrl && !key.meta && input.toLowerCase() === "l" && pasteLedger !== undefined) {
+    if (key.ctrl && !key.meta && input.toLowerCase() === "l" && (pasteLedger !== undefined || onDrawAgain !== undefined)) {
+      const pastes = pasteLedger?.() ?? [];
       const edit = key.shift
-        ? collapsePasteAtCursor(value, curCursor, pasteLedger())
-        : expandPasteAtCursor(value, curCursor, pasteLedger());
+        ? collapsePasteAtCursor(value, curCursor, pastes)
+        : expandPasteAtCursor(value, curCursor, pastes);
       if (edit !== undefined) {
         if (edit.paste !== undefined) { onPasteCollapsed?.(edit.paste); }
         emitChange(edit.text);
@@ -1729,10 +1745,10 @@ export const Composer = memo(function Composer({
         setFooterNotice(key.shift
           ? "paste collapsed — Enter still sends it in full"
           : "paste expanded — edit it, then Ctrl-Shift-L collapses it again");
+      } else if (key.shift) {
+        setFooterNotice("Ctrl-Shift-L collapses an unchanged expanded paste");
       } else {
-        setFooterNotice(key.shift
-          ? "Ctrl-Shift-L collapses an unchanged expanded paste"
-          : "Ctrl-L expands a paste token under the cursor");
+        onDrawAgain?.(); // as in a shell: another program has written over the screen
       }
       return;
     }
@@ -2174,7 +2190,7 @@ export const Composer = memo(function Composer({
       },
       input,
       key,
-      history,
+      up.lines,
       commands,
       {
         collapsePastes: onPasteCollapsed !== undefined,
@@ -2184,8 +2200,9 @@ export const Composer = memo(function Composer({
         submitBinding
       }
     );
-    const pasted = curCursor !== 0 || key.ctrl || key.meta ? undefined : forcePaste ? input : pasteChunkText(input);
-    if (pasted !== undefined) { onPastedAtStart?.(pasted); }
+    const pasted = key.ctrl || key.meta ? undefined : forcePaste ? input : pasteChunkText(input);
+    if (pasted !== undefined) { onPasted?.(pasted, curCursor === 0); }
+    else if (!key.ctrl && !key.meta && input.length >= TYPED_AT_ONCE) { onPasted?.(input, false); }
     // W1-13 — a collapsed paste's payload goes to App's ledger BEFORE any state lands, so the
     // token in the draft is never without its payload.
     if (result.collapsedPaste !== undefined) {
@@ -2200,7 +2217,7 @@ export const Composer = memo(function Composer({
     if (result.historyIndex !== historyIndex) {
       if (historyIndex === 0) { parkedPastes.current = livePastes(); }
       if (result.historyIndex > 0) {
-        onPastesRestored?.(historyPastes?.(history.length - result.historyIndex) ?? []);
+        onPastesRestored?.(historyPastes?.(up.places[up.lines.length - result.historyIndex] ?? -1) ?? []);
       } else if (key.downArrow) {
         onPastesRestored?.(parkedPastes.current);
       }

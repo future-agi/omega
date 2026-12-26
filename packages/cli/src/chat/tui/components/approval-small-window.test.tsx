@@ -205,7 +205,8 @@ it("no key is silent: a first yes shows the text, and a yes too early inside `v`
   await vi.waitFor(() => expect(card.screen()).toContain(packed("too early: press 1 again in a moment")));
   expect(card.screen()).not.toContain(packed("const value24 = 24;"));
   card.view.stdin.write("G");
-  await vi.waitFor(() => expect(card.screen()).toContain(packed("const value24 = 24;")));
+  // What the yes for all edits covers stands behind the last line of the change.
+  await vi.waitFor(() => expect(card.screen()).toContain(packed("settings files still ask.")));
   await keyAlone();
   expect(card.onDecide).not.toHaveBeenCalled();
 });

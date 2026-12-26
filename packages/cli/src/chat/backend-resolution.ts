@@ -271,7 +271,7 @@ function tryCreateOneKeyGatewayProvider(
 export async function resolveChatBackend(
   io: ChatCommandIo,
   args: readonly string[],
-  options?: { readonly config?: ChatConfig; /** `false` passes over the saved Future AGI login. */ readonly gatewayLogin?: false; readonly keylessScriptRefusal?: boolean; /** The chat itself asks. */ readonly chatTurns?: boolean; /** Where one-line notices go in an interactive chat (default: stderr). */ readonly onNotice?: (line: string) => void },
+  options?: { readonly config?: ChatConfig; /** `false` passes over the saved Future AGI login. */ readonly gatewayLogin?: false; /** Somebody typed `--model` for this start. */ readonly modelTyped?: boolean; readonly keylessScriptRefusal?: boolean; /** The chat itself asks. */ readonly chatTurns?: boolean; /** Where one-line notices go in an interactive chat (default: stderr). */ readonly onNotice?: (line: string) => void },
 ): Promise<ChatBackendResolution> {
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
@@ -370,7 +370,7 @@ export async function resolveChatBackend(
       store: profileConnectStore(io.env ?? process.env),
       ...(requestedModel !== undefined ? { model: requestedModel } : {}),
       ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), ...stallOptions, onKeyInsteadOfSignIn: options?.onNotice ?? writeStderrNotice,
-    }, options?.onNotice ?? writeStderrNotice);
+    }, options?.onNotice ?? writeStderrNotice, savedModelOf(requestedModel, options, io));
     if (resolution.ok && requestedModel !== undefined) {
       // A bare `--model <id>` typo silently ran on the provider's default model — refuse legibly
       // when the catalog knows this provider's model set (unknown-provider catalogs skip: a custom
@@ -884,3 +884,18 @@ function goneModelWithoutBackendMessage(model: string, gone: GoneProvider): stri
   return `--model ${model} names no backend, and none is configured. ${gone.what}. ${next}`;
 }
 import { wordToCopy } from "../copy-line.js";
+
+/** Set for a model that stands in the settings and that nobody typed for this start, while a person is at the chat. */
+function savedModelOf(
+  requested: string | undefined,
+  options:
+    | { readonly config?: ChatConfig; readonly onNotice?: (line: string) => void; readonly modelTyped?: boolean }
+    | undefined,
+  io: ChatCommandIo,
+): SavedModel | undefined {
+  if (options?.modelTyped === true) return undefined; // also where the settings name the same one
+  if (requested === undefined || requested !== options?.config?.model || options.onNotice === undefined) return undefined;
+  return { forget: () => removeSavedModel(requested, io.workspace ?? process.cwd(), io.env ?? process.env) };
+}
+import type { SavedModel } from "./previous-default-model.js"; // last, so no line above moves
+import { removeSavedModel } from "./config.js";

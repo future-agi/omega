@@ -17,8 +17,14 @@ const HAS_A_MEANING =
 /** A value of a loop that means the same with and without quotes. */
 const PLAIN_VALUE = /^[\w./@%+:,][\w./@%+:,-]*$/u;
 const RANGE = /^\{(0|[1-9]\d{0,3})\.\.(0|[1-9]\d{0,3})\}$/u;
+/** `$name` and `${name}`, always to the end of the name: a word that can be read in two ways takes very long when it is long. */
+const VALUE = String.raw`\$(?:\w+(?!\w)|\{\w+\})`;
+const PLAIN_SIGN = String.raw`[\w./=!:@%+,*?-]`;
 /** A word of a test. It names or compares something and starts nothing. */
-const TEST_WORD = /^(?:[\w./=!:@%+,*?-]|"[^"`$\\]*"|'[^']*'|"?\$(?:\w+|\{\w+\})"?)+$/u;
+const TEST_WORD = new RegExp(
+  String.raw`^(?:${PLAIN_SIGN}|"[^"\x60$\\]*"|'[^']*'|${VALUE}|"${VALUE}(?:${PLAIN_SIGN}*${VALUE})*")+$`,
+  "u",
+);
 /** The shell puts the names of files there, except between `[[` and `]]`: then nobody knows what the test says. */
 const NAMES_FILES = /[*?]/u;
 /** Their operands are read once more, as arithmetic or as the name of a variable. */

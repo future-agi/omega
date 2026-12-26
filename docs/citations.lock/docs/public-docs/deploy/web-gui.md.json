@@ -27,7 +27,7 @@
       "packages/cli/src/web-command.ts:251": [{ "text": "const RUN_LOG_CAP = 100;", "sha": "c932e3c9fb2f" }],
       "packages/cli/src/web-command.ts:358-397": [{ "text": "export function webRequestForbiddenReason(input: {", "sha": "fe80cf698d97" }],
       "packages/cli/src/web-command.ts:405": [{ "text": "const host = options.host ?? \"127.0.0.1\";", "sha": "18aa882bbe65" }],
-      "packages/cli/src/web-command.ts:416": [{ "text": "const workspaceRoot = options.workspace ?? process.cwd();", "sha": "30b94b2ccaa7" }],
+      "packages/cli/src/web-command.ts:416": [{ "text": "const workspaceRoot = options.workspace ?? process.cwd(); letYesCoverWhatCameLater(true); // the page has no question about hooks, and runs none", "sha": "bc1a24eb2a1a" }],
       "packages/cli/src/web-command.ts:418": [{ "text": "process.stderr.write(webReducedTrustNotice(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), workspaceRoot)); // ruling 92", "sha": "7c0b3735179e" }],
       "packages/cli/src/web-command.ts:451": [{ "text": "}); const organs = makeOrgans(); const turnMemory = createWebTurnMemory(() => makeOrgans().embodiment);", "sha": "22e33b082288" }],
       "packages/cli/src/web-command.ts:513-645": [{ "text": "const url = URL.parse(req.url ?? \"/\", \"http://127.0.0.1\"); if (url === null) return refuseAddress(req, res);", "sha": "e0272006650e" }],

@@ -95,6 +95,40 @@ describe("shellCommandWriteTargets", () => {
     expect(shellCommandWriteTargets(command)).toEqual(files);
   });
 
+  it.each<[string, readonly string[]]>([
+    ["env cp a.txt b.txt", ["b.txt"]],
+    ["env -i -u B A=1 cp a.txt b.txt", ["b.txt"]],
+    ["A=1 cp a.txt b.txt", ["b.txt"]],
+    ["timeout 5 cp a.txt b.txt", ["b.txt"]],
+    ["timeout -k 1 --foreground 5s mv a.txt b.txt", ["b.txt"]],
+    ["nice -n 5 sed -i s/a/b/ b.txt", ["b.txt"]],
+    ["command cp a.txt b.txt", ["b.txt"]],
+    ["nohup env time cp a.txt b.txt", ["b.txt"]],
+    ["ls | xargs -n 1 cp a.txt", ["."]],
+    ["ls | xargs -I {} cp {} out", ["out"]],
+    ["grep -rl a . | xargs sed -i s/a/b/", ["."]],
+    ["ls | xargs touch b.txt", ["b.txt"]],
+    ["env git apply fix.diff", ["."]],
+  ])("sees through a program that only starts another one: %s", (command, files) => {
+    expect(shellCommandWriteTargets(command)).toEqual(files);
+  });
+
+  it("asks nothing for one that starts something else, or nothing", () => {
+    for (const command of [
+      "env",
+      "env ls",
+      "command -v cp",
+      "command -V cp mv",
+      "timeout 5 npm test",
+      "time",
+      "ls | xargs",
+      "ls | xargs cat",
+      "find . -name '*.txt' | xargs grep cp",
+      "A=1 npm test",
+    ])
+      expect(shellCommandWriteTargets(command), command).toEqual([]);
+  });
+
   it("says nothing about git commands that only show", () => {
     for (const command of [
       "git",

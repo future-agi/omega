@@ -1,5 +1,6 @@
 import { Box, Text } from "ink";
 import { useEffect, useMemo, useState } from "react";
+import { frameSigns } from "../../cell-width.js";
 import type { WithTheme } from "../types.js";
 import { useLiveState } from "../live-state.js";
 import { parseMouseEvent, WHEEL_LINE_STEP } from "../mouse.js";
@@ -355,7 +356,7 @@ export function TranscriptPager({
                       {line.left?.length ? line.left : " "}
                     </Text>
                   </Box>
-                  <Text color={theme.dim}> {"│"} </Text>
+                  <Text color={theme.dim}> {frameSigns("│")} </Text>
                   <Box width={cellWidth} overflow="hidden">
                     <Text
                       color={colorFor(line.rightChange)}

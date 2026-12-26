@@ -12,6 +12,8 @@ import os
 import re
 import stat
 
+from ._key_starts import SURE_KEYS
+
 
 class BundleError(Exception):
     pass
@@ -164,10 +166,14 @@ _CONTENT_RULES = (
     # Not when the password is placeholders only; a second `@` means that it goes on after them.
     (r"\b(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/(?!" + _URI_USER + "(?::(?:" + _PLACEHOLDERS + r"""){1,16})?@(?![^/\s@"'\x60]{0,1000}@))"""
      r"[^/\s:@]+:[^/\s@]+@", "i", "a connection URI with an embedded password"),
+    # Every form that Omega knows, so that a new one is refused here too.
+    *((pattern, "", f"a secret key ({start}...)") for start, pattern in SURE_KEYS),
 )
 # ASCII keeps \b and letter case as JS has them; JS \s also covers the Unicode spaces of _JS_SPACE.
 _CONTENT_PATTERNS = tuple((re.compile(source.replace(r"\s", _JS_SPACE), re.ASCII | (re.IGNORECASE if "i" in flags else 0)), label)
                           for source, flags, label in _CONTENT_RULES)
+# What stands in each text that a rule can match. Looking for that first is a hundred times faster than the pattern.
+_CONTENT_PIECES = ("",) * (len(_CONTENT_RULES) - len(SURE_KEYS)) + tuple(start for start, _ in SURE_KEYS)
 
 
 def _decoded_text(content):
@@ -197,7 +203,8 @@ def _content_secret(path, content):
     if name.endswith((".example", ".sample", ".template")):
         return None
     text = _decoded_text(content)
-    return None if text is None else next((label for pattern, label in _CONTENT_PATTERNS if pattern.search(text)), None)
+    return None if text is None else next(
+        (label for (pattern, label), piece in zip(_CONTENT_PATTERNS, _CONTENT_PIECES) if piece in text and pattern.search(text)), None)
 
 
 def _allowed_path(path):

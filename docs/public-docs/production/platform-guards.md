@@ -80,7 +80,7 @@ The refusal comes before your handler, so no rule saved with the approval card's
 
 <details><summary>Source</summary>
 
-`packages/core/src/declined-write-ledger.ts:12-35`, `packages/core/src/declined-write-ledger.ts:84-117`, `packages/core/src/declined-write-ledger.ts:268-344`, `packages/core/src/declined-write-ledger.ts:352-368`.
+`packages/core/src/declined-write-ledger.ts:12-35`, `packages/core/src/declined-write-ledger.ts:84-126`, `packages/core/src/declined-write-ledger.ts:277-353`, `packages/core/src/declined-write-ledger.ts:361-377`.
 
 </details>
 
@@ -210,7 +210,7 @@ A height of 0 is not recorded, and a directory that cannot be written returns `u
 
 <details><summary>Source</summary>
 
-`packages/core/src/declined-write-ledger.ts:120-132`, `packages/core/src/declined-write-ledger.ts:220-261`, `packages/core/src/secret-redaction.ts:18-35`, `packages/core/src/secret-redaction.ts:200-211`, `packages/core/src/audit-chain-anchor.ts:40-67`, `packages/core/src/audit-chain-anchor.ts:115-171`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:38-49`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:78-118`.
+`packages/core/src/declined-write-ledger.ts:129-141`, `packages/core/src/declined-write-ledger.ts:229-270`, `packages/core/src/secret-redaction.ts:18-35`, `packages/core/src/secret-redaction.ts:200-211`, `packages/core/src/audit-chain-anchor.ts:40-67`, `packages/core/src/audit-chain-anchor.ts:115-171`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:38-49`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:78-118`.
 
 </details>
 
@@ -324,7 +324,7 @@ OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx --experimental-lo
 
 <details><summary>Source</summary>
 
-`packages/core/src/declined-write-ledger.ts:36-65`, `packages/core/src/declined-write-ledger.ts:305-343`, `packages/core/src/declined-write-ledger.ts:352-381`, `packages/core/src/shell-file-writes.ts:44`, `packages/core/src/declined-write-ledger.ts:161-185`.
+`packages/core/src/declined-write-ledger.ts:36-65`, `packages/core/src/declined-write-ledger.ts:314-352`, `packages/core/src/declined-write-ledger.ts:361-390`, `packages/core/src/shell-file-writes.ts:44`, `packages/core/src/declined-write-ledger.ts:170-194`.
 
 </details>
 
@@ -597,7 +597,7 @@ anchor edited to match: anchor invalid
 
 <details><summary>Source</summary>
 
-`packages/core/src/declined-write-ledger.ts:310-328`, `packages/core/src/network-isolation.ts:64-73`, `packages/core/src/audit-chain-verify.ts:144-186`, `packages/core/src/audit-chain-anchor.ts:115-138`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:93-118`.
+`packages/core/src/declined-write-ledger.ts:319-337`, `packages/core/src/network-isolation.ts:64-73`, `packages/core/src/audit-chain-verify.ts:144-186`, `packages/core/src/audit-chain-anchor.ts:115-138`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:93-118`.
 
 </details>
 
@@ -615,7 +615,7 @@ anchor edited to match: anchor invalid
 
 <details><summary>Source</summary>
 
-`packages/core/src/declined-write-ledger.ts:285-293`, `packages/core/src/audit-log-store.ts:346-349`, `packages/core/src/audit-chain-anchor.ts:20-31`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:51-56`, `packages/core/src/capability-pack-journal-anchor.ts:517-545`, `packages/cli/src/capability-packs-command.ts:57-60`.
+`packages/core/src/declined-write-ledger.ts:294-302`, `packages/core/src/audit-log-store.ts:346-349`, `packages/core/src/audit-chain-anchor.ts:20-31`, `packages/core/src/audit-chain-anchor-offsite-witness.ts:51-56`, `packages/core/src/capability-pack-journal-anchor.ts:517-545`, `packages/cli/src/capability-packs-command.ts:57-60`.
 
 </details>
 

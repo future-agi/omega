@@ -5,7 +5,8 @@
  */
 import { redactFindings, scanSecretsAndPii } from "@omega/memory";
 import type { OutputListener, PrintedOutput } from "../printed-output.js";
-import { failureLines, lastLines, linesOf, saysWhy } from "./step-words.js";
+import { reasonIn } from "./failure-reason.js";
+import { failureLines, lastLines, linesOf } from "./step-words.js";
 
 /** What the rows say about an output without reading it again. */
 export interface OutputFacts {
@@ -133,9 +134,10 @@ async function write(
   }
 }
 
-function factsOf(text: string, failed: boolean, lines: number): OutputFacts {
+/** `at`: where the reason of the failure begins in `text`, when that is known already. */
+function factsOf(text: string, failed: boolean, lines: number, at?: number): OutputFacts {
   if (!failed) return { lines, end: lastLines(text, 3) };
-  const { lines: end, why } = failureLines(text);
+  const { lines: end, why } = failureLines(text, at);
   return { lines, end, ...(why === undefined ? {} : { why }) };
 }
 
@@ -145,23 +147,14 @@ function longFacts(raw: string, mask: (text: string) => string, failed: boolean)
   const endFrom = lineStart(raw, raw.length - REACH);
   const at = failed ? reasonAt(raw) : undefined;
   const from = at === undefined || at >= endFrom ? endFrom : at;
-  return factsOf(maskedLines(raw, from, lineEnd(raw, from + REACH), mask), failed, lines);
+  const text = maskedLines(raw, from, lineEnd(raw, from + REACH), mask);
+  return factsOf(text, failed, lines, from === at ? 0 : undefined);
 }
 
-/** The first line that says why the command failed, near the beginning or the end. */
-function reasonAt(raw: string): number | undefined {
-  const look = (start: number, end: number): number | undefined => {
-    for (let from = start; from < end; ) {
-      const newline = raw.indexOf("\n", from);
-      const to = newline === -1 ? raw.length : newline;
-      if (saysWhy(raw.slice(from, Math.min(to, from + REACH)))) return from;
-      from = to + 1;
-    }
-    return undefined;
-  };
-  const late = lineStart(raw, raw.length - LOOKED_AT);
-  return look(0, Math.min(LOOKED_AT, raw.length)) ?? look(late, raw.length);
-}
+/** The line that says why the command failed, near the beginning or the end. */
+const reasonAt = (raw: string): number | undefined =>
+  reasonIn(raw, 0, Math.min(LOOKED_AT, raw.length)) ??
+  reasonIn(raw, lineStart(raw, raw.length - LOOKED_AT), raw.length);
 
 /** `raw`, masked, in pieces that end at a line, or inside a very long one where no secret is cut. */
 export function* piecesOf(raw: string, mask: (text: string) => string): Generator<string, void> {

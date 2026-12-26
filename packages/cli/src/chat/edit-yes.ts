@@ -14,6 +14,7 @@ import type { CardYes } from "./types.js";
 import { objectionToSpelling } from "./windows-names.js";
 import {
   folderOfEdits,
+  isLoadedAlone,
   moveTarget,
   nameOfFolder,
   objectionToEdit,
@@ -149,20 +150,19 @@ export function answerToEdit(
   }
   const folders = [...new Set(places.map((place) => folderOfEdits(folder, place)))];
   const names = folders.map((one) => nameOfFolder(folder, one));
-  const loadedAlone = places.some(isReadBeforeYes);
-  const title = {
-    ...act,
-    ...(loadedAlone ? { loadedAlone: true as const } : {}),
-    ...("write" in change &&
-    !loadedAlone &&
+  /** A change in a trusted folder that /undo takes back, to a file that no program loads by itself. */
+  const isKept =
+    "write" in change &&
+    !places.some(isReadBeforeYes) &&
     always === undefined &&
     standing.trustedFolder &&
     // The names of own-text.ts and read-before-yes.ts are written for the paths of the other systems.
     process.platform !== "win32" &&
-    !answers.facts.hasOutside &&
-    undoKeeps?.(change.write) === true
-      ? { takesBack: true as const }
-      : {}),
+    undoKeeps?.(change.write) === true;
+  const title = {
+    ...act,
+    ...(places.some(isLoadedAlone) ? { loadedAlone: true as const } : {}),
+    ...(isKept && !answers.facts.hasOutside ? { takesBack: true as const } : {}),
   };
   const place = { ...title, folders: names, ...(names.length === 1 ? { place: names[0]! } : {}) };
   if (always !== undefined) return { covered: false, card: { ...place, always } };
@@ -195,6 +195,12 @@ export function answerToEdit(
       ...editsAnswer(names),
       beware,
       ...(alsoOf === undefined ? {} : { alsoOf }),
+      // Edits are most of what a chat asks about, and /undo gives each of these files back as it is now.
+      // Behind a page that was just read, a yes that lasts would come at a bad moment.
+      // And where it allows more than edits, which the card says, it is no answer for an Enter alone.
+      ...(isKept && !answers.facts.hasTextFromTheNet && beware.length === 0
+        ? { chatFirst: true as const }
+        : {}),
     },
     keep: () => keeps.forEach((keep) => keep()),
   };

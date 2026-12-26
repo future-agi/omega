@@ -266,8 +266,10 @@ describe("StatusBar — the numbers", () => {
     expect(row({ contextUsed: 28_000, contextMax: 200_000, contextSegments: { ...parts, history: 10_000 } })).toContain("~95% context left");
     expect(row({ contextUsed: 18_000, contextMax: 16_000, contextSegments: parts })).toContain("context not counted yet");
     expect(row({ contextUsed: 18_000, contextMax: 128_000, contextSegments: { ...parts, windowKnown: false } })).not.toMatch(/context|used/u);
-    expect(row({ contextUsed: 28_000, contextMax: 128_000, contextSegments: { ...parts, history: 12_000, windowKnown: false } })).toContain("12k context used");
-    expect(row({ contextUsed: 28_000, contextMax: 128_000, contextSegments: { ...parts, estimated: false, history: 12_000, windowKnown: false } })).toContain("28k context used");
+    expect(row({ contextUsed: 28_000, contextMax: 128_000, contextSegments: { ...parts, history: 4, request: { tokens: 8_100, isCounted: false }, windowKnown: false } })).toContain("~8k tokens of context used");
+    expect(row({ contextUsed: 28_000, contextMax: 128_000, contextSegments: { ...parts, history: 4, request: { tokens: 8_300, isCounted: true }, windowKnown: false } })).toContain("· 8k tokens of context used");
+    expect(row({ contextUsed: 18_000, contextMax: 128_000, contextSegments: { ...parts, request: { tokens: 8_000, isCounted: false }, windowKnown: false } })).not.toMatch(/context|used/u);
+    expect(row({ contextUsed: 28_000, contextMax: 128_000, contextSegments: { ...parts, estimated: false, history: 12_000, windowKnown: false } })).toContain("28k tokens of context used");
     // The first half second, before anything is read.
     expect(row({})).not.toContain("context");
   });

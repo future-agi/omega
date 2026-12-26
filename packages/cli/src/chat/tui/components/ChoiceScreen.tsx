@@ -3,11 +3,13 @@
  * the marked line, Esc goes back; 1 to 9 take a line at once, as before. A list longer than the room moves with its mark.
  */
 import { Box, Text } from "ink";
-import { useState, type ReactNode } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ownField } from "../../../own-fields.js";
 import { cellWidth, padToCells } from "../../cell-width.js";
 import { useLiveState } from "../live-state.js";
 import { usePickerInput } from "../picker-input.js";
+import { PASTE_PAUSE_MS } from "./BottomList.js";
+import { pastedText } from "../terminal-input.js";
 import type { WithTheme } from "../types.js";
 import { CHOICE_HINT, ChoiceHint, markOf } from "./choice-hint.js";
 import { modelPickerAction } from "./ModelPicker.js";
@@ -49,6 +51,11 @@ export interface ChoiceScreenProps<Value> extends WithTheme {
   /** "stays": the screen stays open after this choice. */
   readonly onChoose: (value: Value) => "stays" | void;
   readonly onBack: () => void;
+  /**
+   * Text is the begin of a message, and goes there. The caller closes the screen; an Enter behind it chooses nothing. A paste comes
+   * whole, with its lines.
+   */
+  readonly onText?: (text: string, isPaste: boolean) => void;
 }
 
 /** The part of a list that has room, with the marked line always in it. */
@@ -79,6 +86,7 @@ export function ChoiceScreen<Value>({
   tooEarly,
   onChoose,
   onBack,
+  onText,
 }: ChoiceScreenProps<Value>) {
   const [sel, setSel, liveSel] = useLiveState(
     Math.max(
@@ -87,36 +95,67 @@ export function ChoiceScreen<Value>({
     ),
   );
   const [early, setEarly] = useState<string | undefined>(undefined);
-  usePickerInput((ch, key, pasted) => {
-    if (pasted) return "for-message";
-    if (!digits && /^\d$/u.test(ch)) return "drop";
-    const choose = (value: Value): "closed" | undefined => {
-      const why = tooEarly?.(value, key.return ? "Enter" : ch);
-      setEarly(why);
-      return why !== undefined || onChoose(value) === "stays" ? undefined : "closed";
-    };
-    const letter =
-      key.ctrl || key.meta
-        ? undefined
-        : letters === undefined
+  const isTyping = useRef(false);
+  const paste = useRef<{ text: string; pause?: NodeJS.Timeout }>({ text: "" });
+  const givePaste = (): void => {
+    clearTimeout(paste.current.pause);
+    const text = pastedText(paste.current.text);
+    paste.current = { text: "" };
+    if (text.trim() === "") return;
+    isTyping.current = true;
+    onText?.(text, true);
+  };
+  const latestGive = useRef(givePaste);
+  latestGive.current = givePaste;
+  useEffect(() => () => clearTimeout(paste.current.pause), []);
+  usePickerInput(
+    (ch, key, pasted) => {
+      if (onText !== undefined && pasted) {
+        clearTimeout(paste.current.pause);
+        // For an end that never comes.
+        const pause = setTimeout(() => latestGive.current(), PASTE_PAUSE_MS);
+        paste.current = { text: paste.current.text + ch, pause };
+        return undefined;
+      }
+      if (paste.current.text !== "") givePaste();
+      const isText = !key.ctrl && !key.meta && !key.return && /^[^\p{Cc}]+$/u.test(ch);
+      if (onText !== undefined && isText && (isTyping.current || ch.trim() !== "")) {
+        isTyping.current = true;
+        onText(ch, false);
+        return undefined;
+      }
+      if (isTyping.current) return "drop";
+      if (pasted) return "for-message";
+      if (!digits && /^\d$/u.test(ch)) return "drop";
+      const choose = (value: Value): "closed" | undefined => {
+        const why = tooEarly?.(value, key.return ? "Enter" : ch);
+        setEarly(why);
+        return why !== undefined || onChoose(value) === "stays" ? undefined : "closed";
+      };
+      const letter =
+        key.ctrl || key.meta
           ? undefined
-          : ownField(letters, ch.toLowerCase());
-    if (letter !== undefined) return choose(letter);
-    const action = modelPickerAction(ch, key, liveSel(), lines.length);
-    if (action.kind === "move") {
-      const next = liveSel() + action.delta;
-      setSel(next);
-      setEarly(undefined);
-      if (lines[next] !== undefined) onMark?.(lines[next].value);
-    } else if (action.kind === "cancel") {
-      onBack();
-      return "closed";
-    } else if (action.kind === "select") {
-      const line = lines[action.index];
-      return line === undefined ? "drop" : choose(line.value);
-    } else if (ch.length > 0) return "drop"; // typed text, and the Enter that ends it, is not for this list
-    return undefined;
-  });
+          : letters === undefined
+            ? undefined
+            : ownField(letters, ch.toLowerCase());
+      if (letter !== undefined) return choose(letter);
+      const action = modelPickerAction(ch, key, liveSel(), lines.length);
+      if (action.kind === "move") {
+        const next = liveSel() + action.delta;
+        setSel(next);
+        setEarly(undefined);
+        if (lines[next] !== undefined) onMark?.(lines[next].value);
+      } else if (action.kind === "cancel") {
+        onBack();
+        return "closed";
+      } else if (action.kind === "select") {
+        const line = lines[action.index];
+        return line === undefined ? "drop" : choose(line.value);
+      } else if (ch.length > 0) return "drop"; // typed text, and the Enter that ends it, is not for this list
+      return undefined;
+    },
+    { breaksAreText: () => onText !== undefined, onPasteEnd: givePaste },
+  );
   return (
     <ChoiceView
       theme={theme}

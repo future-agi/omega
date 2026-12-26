@@ -37,7 +37,14 @@ export interface CommandFamily {
   /** What it runs, when the project says it in one line (`vitest run`), and the file that says it. */
   readonly runs?: { readonly text: string; readonly file: string };
   /** All that the project itself writes for it, each text with the folder it runs in: scripts with the ones they call, the rows of a make target. */
-  readonly starts?: readonly { readonly text: string; readonly dir: string }[];
+  readonly starts?: readonly {
+    readonly text: string;
+    readonly dir: string;
+    /** The rows of a shell file. It has loops and variables as a rule, so its words decide alone. */
+    readonly isFile?: true;
+  }[];
+  /** Not all of that could be read: another shell runs it, or a part of a Makefile that is only known when make has read it. */
+  readonly isPartlyRead?: true;
   /** What Omega changes in the line when it runs: `npx` never downloads. */
   readonly changes: readonly LineChange[];
   /** The line's words without the starter in front (`npx vitest` is rated as `vitest`). */
@@ -503,11 +510,35 @@ function ofProgram(folder: OpenFolder, words: readonly PlainWord[], dir: string)
   const result = withRule(folder, `${program} ${verb}`, words.slice(from + 1), tool, place);
   if (program !== "make" || isNone(result)) return result;
   const text = result.definitions.map((file) => textOfTarget(file, verb)).join("\n");
-  const starts = text
-    .split("\n")
-    .map((row) => ({ text: regExpReplace(row, /^[\s@+-]+/u, ""), dir: place }))
-    .filter((row) => row.text !== "");
-  return whatTextSends(text, "a file") ?? { ...result, starts };
+  const starts = [
+    ...text
+      .split("\n")
+      .map((row) => ({ text: regExpReplace(row, /^[\s@+-]+/u, ""), dir: place }))
+      .filter((row) => row.text !== ""),
+    ...shellFilesOf(folder, place, text.split(/[\s'"`;|&()]+/u)),
+  ];
+  const isKnown =
+    starts.length > 0 &&
+    result.definitions.every((file) => !regExpTest(ONLY_MAKE_KNOWS, textOf(file)));
+  return (
+    whatTextSends(text, "a file") ?? {
+      ...result,
+      starts,
+      ...(isKnown ? {} : { isPartlyRead: true }),
+    }
+  );
+}
+
+/** Rows of a Makefile that change what its other rows do, or take more from another place. */
+const ONLY_MAKE_KNOWS =
+  /^\s*(?:(?:export|override)\s+)?(?:SHELL|\.SHELLFLAGS|\.RECIPEPREFIX|MAKEFLAGS)\s*(?::{0,3}|[?+!])=|^\s*[\w.-]+\s*!=|^\s*-?s?include\b|\$[({](?:shell|eval|call|foreach)\b/mu;
+/** What a file says; empty when it cannot be read. */
+function textOf(file: string): string {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
 }
 
 /** Git commands that lose nothing in their usual form; the sandbox names what each other form can lose. */
@@ -649,14 +680,20 @@ function ofPackageManager(
   const result = withRule(folder, name, words.slice(from), rule, place);
   if (isNone(result)) return result;
   const definitions = [runs.file, ...runs.others, ...result.definitions];
+  const named = runs.texts.flatMap((text) => text.split(/[\s'"`;|&()]+/u));
+  const ownShell = result.definitions.some(
+    (file) =>
+      path.basename(file) === ".npmrc" && regExpTest(/script-shell|node-options/iu, textOf(file)),
+  );
   return {
     ...result,
+    ...(ownShell ? { isPartlyRead: true } : {}),
     definitions,
     reads: ["package.json", ...result.reads],
     yesFor: yesFor ?? place,
     print: printOf(definitions, folder.root, runs.print),
     runs: { text: runs.text, file: runs.file },
-    starts: runs.starts,
+    starts: [...runs.starts, ...shellFilesOf(folder, path.dirname(runs.file), named)],
   };
 }
 
@@ -908,7 +945,10 @@ function scriptIn(root: string, file: string, name: string): PackageScript | und
     const text = textOf(one);
     if (!regExpTest(CALLS_SCRIPTS, text)) continue;
     calls = true;
-    const words = text.split(/[\s;&|"'()]+/u);
+    // `concurrently npm:lint npm:test` names scripts too.
+    const words = text
+      .split(/[\s;&|"'()]+/u)
+      .map((word) => regExpReplace(word, /^(?:npm|pnpm|yarn|bun|node):/u, ""));
     const patterns = words.filter((word) => word.includes("*")).map((word) => word.split("*")[0]!);
     for (const key of scripts.keys())
       if (
@@ -1007,6 +1047,20 @@ function whatShellFilesSend(
   dir: string,
   words: readonly string[],
 ): NoFamily | undefined {
+  for (const { text } of shellFilesOf(folder, dir, words)) {
+    const sends = whatTextSends(text, "a file");
+    if (sends !== undefined) return sends;
+  }
+  return undefined;
+}
+
+/** The shell files of the project among `words`: their rows without the remarks, and the folder they are started in. */
+function shellFilesOf(
+  folder: OpenFolder,
+  dir: string,
+  words: readonly string[],
+): readonly { readonly text: string; readonly dir: string; readonly isFile: true }[] {
+  const files: { text: string; dir: string; isFile: true }[] = [];
   for (const word of words) {
     const real = regExpTest(/^[\w@.][\w@./-]*$/u, word)
       ? realPlace(path.resolve(dir, word))
@@ -1025,10 +1079,9 @@ function whatShellFilesSend(
     )
       continue;
     const rows = text.split("\n").filter((row) => !regExpTest(/^\s*#/u, row));
-    const sends = whatTextSends(rows.join("\n"), "a file");
-    if (sends !== undefined) return sends;
+    files.push({ text: rows.join("\n"), dir, isFile: true });
   }
-  return undefined;
+  return files;
 }
 
 /** The folder of a package of this project, by its name in package.json: the folders its workspaces name are looked at. */

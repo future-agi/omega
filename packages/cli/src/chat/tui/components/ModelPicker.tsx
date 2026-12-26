@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { regExpTest } from "../../../own-fields.js";
 import { listedAs } from "../../../connect/models-dev.js";
+import { needsPaidPlan } from "../../../connect/paid-plan-models.js";
 import { isCustomModelEntry, modelRowsForVendor, modelsForVendor, type ModelCatalogRow } from "../model-catalog.js";
 import { bestModel, canChat, compareAt, compareNewest, familyOf, newestFor, orderOverAccounts, type ModelOfAccount } from "../model-order.js";
 import type { PickerKeyOutcome } from "../picker-input.js";
@@ -203,6 +204,7 @@ export function ModelPicker({
             ...(inUse && !openedItself ? ["in use"] : []),
             ...(option.ended !== undefined ? [option.ended] : []),
             ...modelRowNotes(row),
+            ...(needsPaidPlan(option.vendor, row.id) ? ["needs a paid plan"] : []),
           ].join(" · ");
           return {
             id: `${option.vendor}:${row.id}`,

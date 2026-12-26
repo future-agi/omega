@@ -77,15 +77,17 @@ async function startStandIn(status = 200) {
 async function home(host: string): Promise<{ dir: string; env: NodeJS.ProcessEnv }> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "omega-tel-kinds-"));
   cleanupDirs.push(dir);
-  const env = {
+  const env = toldHome({
     PATH: process.env["PATH"],
     HOME: dir,
     OMEGA_HOME: path.join(dir, ".omega"),
     OMEGA_POSTHOG_HOST: host,
     OMEGA_POSTHOG_KEY: "test-fixture-public-project-key",
-  };
+  });
   return { dir, env };
 }
+
+import { toldHome } from "./told-home.test-helper.js";
 
 describe("every telemetry property has a kind", () => {
   it("no allowed property is without a kind, and no kind is left over", () => {

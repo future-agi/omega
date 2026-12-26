@@ -699,23 +699,23 @@ export function describeTrustPersistFailure(error: unknown): string {
 
 /** Shown once when a decision applies to this session but its receipt could not be written. */
 export function directoryTrustUnsavedNote(decision: DirectoryTrustDecision, reason: string): string {
-  const applied = decision === "trusted" ? "Directory trusted for this session" : "Running untrusted for this session";
-  return `${applied} — the decision could not be saved (${reason}), so the next launch here asks again.`;
+  const applied = forThisChat(decision);
+  return `${applied} Omega could not keep your answer (${reason}), so the next chat here asks again.`;
 }
 
 /** TUI-B08 (X15) — Esc on the launch card: `reduced` is held for this session only, and nothing is saved. */
 export const DIRECTORY_TRUST_LATER_NOTE =
-  "Decide later: this session runs reduced (answer not saved). The next launch here asks again; /trust decides it.";
+  "Not trusted in this chat, so Omega asks before it does more than read, unless you have allowed it. The next chat here asks again. /trust changes that.";
 
 /**
  * TUI-B08 (X15) — a choice made with "remember" off: it applies now and is not saved. `saved` is the directory's saved
- * decision, if any ({@link savedDirectoryTrustDecision}): the next launch uses it instead of asking.
+ * decision, if any ({@link savedDirectoryTrustDecision}): the next launch uses it instead of asking. `next`: `nextStartHere`.
  */
-export function directoryTrustSessionNote(decision: DirectoryTrustDecision, saved?: DirectoryTrustDecision): string {
-  const now = decision === "trusted" ? "Directory trusted for this session (answer not saved)." : "Running reduced for this session (answer not saved).";
+export function directoryTrustSessionNote(decision: DirectoryTrustDecision, saved?: DirectoryTrustDecision, next = "asks again"): string {
+  const now = forThisChat(decision); if (saved === decision) return `${decision === "trusted" ? "Trusted" : "Not trusted"}, here and in the next chats. /trust changes it.`;
   return saved === undefined
-    ? `${now} The next launch here asks again; /trust can save it.`
-    : `${now} The next launch here uses the saved choice, ${saved}; /trust can change it.`;
+    ? `${now} The next chat here ${next}.${next === "asks again" ? " /trust can keep your answer." : ""}`
+    : `${now} The next chat here goes by your answer from before: ${inWords(saved)}. /trust changes it.`;
 }
 
 /**
@@ -732,15 +732,15 @@ export function directoryTrustWithheldLine(files: readonly string[], fix: string
  * TUI-B08 — one line for the `/trust` card saying what applies now (pure; the caller resolved it). `saved` is the
  * directory's saved decision under a session-only one ({@link savedDirectoryTrustDecision}).
  */
-export function describeDirectoryTrustNow(resolution: DirectoryTrustResolution, saved?: DirectoryTrustDecision): string {
-  if (!resolution.chainOk) return "reduced — the trust log failed verification, so every directory runs reduced until you decide";
-  if (resolution.decision === undefined) return "not decided — runs reduced: its instruction files, agents, skills and saved approvals wait for a decision";
-  if (resolution.inHand === true) {
-    return saved === undefined
-      ? `${resolution.decision} for this session (not saved; the next launch asks again)`
-      : `${resolution.decision} for this session (not saved; the next launch uses the saved choice, ${saved})`;
+export function describeDirectoryTrustNow(resolution: DirectoryTrustResolution, saved?: DirectoryTrustDecision, next = "asks again"): string {
+  if (!resolution.chainOk) return "no folder is trusted until you answer, as Omega's list of your answers was damaged or changed by something else.";
+  if (resolution.decision === undefined) return `this folder is not trusted until you say so. The next chat here ${next}.`;
+  if (resolution.inHand === true && resolution.decision !== saved) {
+    const now = resolution.decision === "trusted" ? "this folder is trusted for this chat only." : "this folder is not trusted in this chat.";
+    return saved === undefined ? `${now} The next chat here ${next}.`
+      : `${now} The next chat here goes by your answer from before: ${inWords(saved)}.`;
   }
-  return `${resolution.decision} (saved ${resolution.decidedAt ?? "earlier"})`;
+  return resolution.decision === "trusted" ? "this folder stays trusted." : "this folder is still not trusted.";
 }
 
 /**
@@ -889,13 +889,13 @@ export const DIRECTORY_TRUST_GATE_POLICY: readonly string[] = [
   "Your decision is recorded per-directory in a tamper-evident receipt chain, out of tree — a cloned repo can never pre-approve itself."
 ] as const;
 
-/** Shown after choosing "run reduced" (untrusted) — honest about what that means today. */
-export const DIRECTORY_TRUST_REDUCED_NOTE =
-  "Running untrusted — recorded. Omega treats this directory's files as untrusted input: commands and network tools ask before they run, and the approval gates above stay in force. To trust it later: omega permissions trust-directory trusted.";
+/** `/trust` was left without an answer. */
+export const directoryTrustUnchangedLine = (at: { readonly workspaceRoot: string; readonly env?: NodeJS.ProcessEnv }, next: string): string =>
+  `Nothing changed: ${describeDirectoryTrustNow(resolveDirectoryTrust(at), savedDirectoryTrustDecision(at), next)}`;
 
-/** Shown after choosing "trust" — honest: trust is RECORDED and queryable, not a blanket auto-approve. */
-export const DIRECTORY_TRUST_TRUSTED_NOTE =
-  "Directory trusted — recorded. The approval gates above still apply; the decision is now on record for tools that scope to trusted directories.";
+/** What a yes to `/trust` brings in. */
+export const directoryTrustUsedLine = (things: readonly string[]): string =>
+  `${things.join(", ")} ${things.length === 1 ? "is" : "are"} used from your next message on.`;
 
 /** The git-root escalation assessment for one directory (pure). */
 export interface GitRootEscalation {
@@ -1152,6 +1152,13 @@ export function sealOfThisComputer(text: string, env: NodeJS.ProcessEnv = proces
   return key === undefined ? undefined : createHmac("sha256", key).update(text).digest("hex");
 }
 
+let coversLater = false;
+/** Set at the start of a run that can put no question to anybody (a pipe, `--json`, a prompt as an argument, CI): its yes to a folder covers what came later too. */
+export function letYesCoverWhatCameLater(is: boolean): void {
+  coversLater = is;
+}
+export const yesCoversWhatCameLater = (): boolean => coversLater;
+
 let guardsInForce: ((workspaceRoot: string, env: NodeJS.ProcessEnv) => boolean) | undefined;
 /** Set by what runs a folder's guards (lifecycle-hooks.ts): while one that the person knows is missing, every step asks as in a folder without a yes. */
 export function askWhileGuardsAreMissing(inForce: (workspaceRoot: string, env: NodeJS.ProcessEnv) => boolean): void {
@@ -1173,3 +1180,8 @@ import { askTrustOfFolder } from "../own-programs.js";
 export function askTrustForPrograms(env: NodeJS.ProcessEnv = process.env, chat = false): void {
   askTrustOfFolder((folder) => directoryTrustAllowsRelaxations({ workspaceRoot: folder, env }), chat);
 }
+
+const inWords = (decision: DirectoryTrustDecision): string => (decision === "trusted" ? "trusted" : "not trusted");
+/** An answer that counts for this chat only. */
+const forThisChat = (decision: DirectoryTrustDecision): string =>
+  decision === "trusted" ? "Trusted for this chat only." : "Not trusted in this chat, so Omega asks before it does more than read, unless you have allowed it.";

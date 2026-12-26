@@ -357,8 +357,10 @@ describe("createTerminalTitle", () => {
   it("waits for a message that names something", () => {
     const h = harness();
     h.title.open();
-    h.title.noteSubmitted("hi");
-    expect(h.title.current()).toBe("omega · work");
+    for (const text of ["hi", "go on", "Continue, please!", "yes", "thanks", "继续"]) {
+      h.title.noteSubmitted(text);
+      expect(h.title.current()).toBe("omega · work");
+    }
     h.title.noteSubmitted("rename the config loader");
     expect(h.title.current()).toBe("omega · rename the config loader");
   });

@@ -172,7 +172,14 @@ describe("CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03)", () => 
     // 2. omega chat -p "" and omega chat "" rejected with exit 2 (not interactive hang)
     const emptyFlag = chatLaunchError(["-p", ""]);
     expect(emptyFlag?.exitCode).toBe(2);
-    expect(emptyFlag?.message).toBe('No message. Try: omega chat -p "your question"\n');
+    expect(emptyFlag?.message).toMatch(/prompt must not be empty/i);
+    const { isTTY } = process.stderr;
+    process.stderr.isTTY = true; // a person reads it
+    try {
+      expect(chatLaunchError(["-p", ""])?.message).toBe('No message. Try: omega chat -p "your question"\n');
+    } finally {
+      process.stderr.isTTY = isTTY;
+    }
     const emptyPositional = chatLaunchError([""]);
     expect(emptyPositional?.exitCode).toBe(2);
     const emptyJson = chatLaunchError(["--json", "-p", ""]);

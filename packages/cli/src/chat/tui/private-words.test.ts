@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ChatSessionSummary } from "../session-controls.js";
-import { lastChatName, lastChatRow } from "./last-chat.js";
+import { lastChatOf, lastChatRow } from "./last-chat.js";
 import { withoutPrivateWords } from "./private-words.js";
 import { deriveTaskHeading } from "./terminal-title.js";
 
@@ -28,6 +28,8 @@ describe("the name of a chat on a screen that others see", () => {
     ["code 123456 expired", "code expired"],
     ["otp 482913 is not taken", "otp is not taken"],
     ["login anna:hunter2 fails", "login fails"],
+    ["log in as anna / hunter2 and look", "log in as anna and look"],
+    ["sign in with anna, hunter2", "sign in with anna"],
     ["password: P@ss.word1", "password"],
     ["iban de89 3704 0044 0532 0130 00 is wrong", "iban is wrong"],
   ])("leaves the private part of %j out", (message, left) => {
@@ -46,6 +48,8 @@ describe("the name of a chat on a screen that others see", () => {
     "what is 1234567?",
     "explain @types/node",
     "error code 404 on save",
+    "log in as admin/editor",
+    "sign in with google / github",
     "the password's length",
     "192.168.178.23 does not answer",
     "version 10.0.19045.3803 crashes",
@@ -67,23 +71,60 @@ describe("the name of a chat on a screen that others see", () => {
       createdAt: "2026-12-01T00:00:00.000Z",
       ...more,
     });
+    const lastChatName = (chats: readonly ChatSessionSummary[]): string | undefined =>
+      lastChatOf(chats, new Set())?.name;
     const message =
       "please mail anna@example.com that the password is hunter2 and the server moved";
     expect(deriveTaskHeading(message)).toBe("mail that the password");
-    expect(lastChatName([chat({ firstMessage: message })], new Set())).toBe(
-      "mail that the password",
+    for (const asked of [
+      { firstMessage: message },
+      { firstMessage: "hello", lastMessage: message },
+      { firstMessage: "hello", lastMessage: message, wasCutOff: true as const },
+    ])
+      expect(lastChatName([chat(asked)])).toBe("mail that the password");
+    expect(lastChatName([chat({ firstMessage: message, title: "Move the server" })])).toBe(
+      "Move the server",
     );
     expect(
-      lastChatName([chat({ firstMessage: message, title: "Move the server" })], new Set()),
-    ).toBe("Move the server");
-    expect(
-      Array.from(lastChatName([chat({ firstMessage: "word ".repeat(60) })], new Set())!).length,
+      Array.from(lastChatName([chat({ lastMessage: "word ".repeat(60) })])!).length,
     ).toBeLessThanOrEqual(40);
     // Nothing is left to name it by: the way back is said all the same.
-    const nameless = lastChatName([chat({ firstMessage: "anna@example.com" })], new Set());
+    const nameless = lastChatName([chat({ firstMessage: "anna@example.com" })]);
     expect(nameless).toBe("");
-    expect(lastChatRow(nameless!, 80)).toBe("Last chat: /resume");
-    expect(lastChatName([], new Set())).toBeUndefined();
+    expect(lastChatRow({ name: nameless!, wasCutOff: false }, 80)).toBe("Your last chat · /resume");
+    expect(lastChatName([])).toBeUndefined();
+  });
+
+  it("calls a chat of a greeting only by that greeting, and still shows nothing private", () => {
+    const row = (firstMessage: string, more: Partial<ChatSessionSummary> = {}): string => {
+      const chat = { id: "a", turns: 1, current: false, createdAt: "2026-12-01T00:00:00.000Z" };
+      const { name, wasCutOff } = lastChatOf([{ ...chat, firstMessage, ...more }], new Set())!;
+      return lastChatRow({ name, wasCutOff }, 80);
+    };
+    for (const said of ["hello", "Hi!", "thanks", "🙂", "?", "good morning", "यह"])
+      expect(row(said, { lastMessage: said })).toBe(`Last chat: ${said} · /resume`);
+    // What names something still goes before it, wherever it stands.
+    expect(row("hello", { lastMessage: "make a quiz page" })).toBe(
+      "Last chat: make a quiz page · /resume",
+    );
+    expect(row("make a quiz page", { lastMessage: "thanks" })).toBe(
+      "Last chat: make a quiz page · /resume",
+    );
+    expect(row("hello", { lastMessage: "hello", wasCutOff: true })).toBe(
+      "Not finished: hello · Enter opens it",
+    );
+    for (const secret of [
+      "anna@example.com",
+      ["abc123def456", "API_KEY"].reverse().join("="),
+      `"${["abc123def456", "API_KEY"].reverse().join("=")}"`,
+      `sk-proj-${"a1B2".repeat(12)}`,
+      "\u001b[31m",
+      "",
+    ])
+      expect([secret, row(secret, { lastMessage: secret })]).toEqual([
+        secret,
+        "Your last chat · /resume",
+      ]);
   });
 
   it("is quick for a very long line", () => {
@@ -96,6 +137,7 @@ describe("the name of a chat on a screen that others see", () => {
       "password is ".repeat(12_000),
       "code 1".repeat(20_000),
       "user a:".repeat(20_000),
+      "log in as a/".repeat(10_000),
       "AB12 ".repeat(24_000),
     ])
       withoutPrivateWords(text.slice(0, 2_000));

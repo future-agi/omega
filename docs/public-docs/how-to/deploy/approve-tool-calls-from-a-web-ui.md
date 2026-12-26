@@ -229,7 +229,7 @@ export async function chat(
 
 <details><summary>Source</summary>
 
-The runtime builds the request with a new `approval_` id, awaits the handler, and rejects the run when its signal aborts during the wait: `packages/core/src/runtime.ts:11002-11011`, `packages/core/src/runtime.ts:11080-11097`. It keeps only `approved`, `reason`, `reviewerId`, `metadata`, a reviewer's `response` and `result`, and an approval's edited `arguments` of the decision: `packages/core/src/approval-arguments.ts:55-88`. A refusal becomes a failed tool result whose `refusedBy` comes from `declineCause`: `packages/core/src/runtime.ts:11578-11610`.
+The runtime builds the request with a new `approval_` id, awaits the handler, and rejects the run when its signal aborts during the wait: `packages/core/src/runtime.ts:11003-11012`, `packages/core/src/runtime.ts:11081-11098`. It keeps only `approved`, `reason`, `reviewerId`, `metadata`, a reviewer's `response` and `result`, and an approval's edited `arguments` of the decision: `packages/core/src/approval-arguments.ts:55-88`. A refusal becomes a failed tool result whose `refusedBy` comes from `declineCause`: `packages/core/src/runtime.ts:11579-11611`.
 
 </details>
 
@@ -316,7 +316,7 @@ The controller's store lists requests, and `approve` and `reject` decide one: `p
 
 <details><summary>Source</summary>
 
-With no handler, the runtime refuses with that message: `packages/core/src/runtime.ts:11093-11096`.
+With no handler, the runtime refuses with that message: `packages/core/src/runtime.ts:11094-11097`.
 
 </details>
 

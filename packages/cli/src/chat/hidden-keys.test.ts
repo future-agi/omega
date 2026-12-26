@@ -115,7 +115,10 @@ describe("the first piece of a key", () => {
     const source = readFileSync(new URL("./hidden-keys.ts", import.meta.url), "utf8");
     expect([...source.matchAll(/from "([^"]+)"/gu)].map(([, from]) => from)).toEqual([
       "../own-fields.js",
+      "../secret-key-starts.js",
     ]);
+    const table = readFileSync(new URL("../secret-key-starts.ts", import.meta.url), "utf8");
+    expect(table).not.toMatch(/^import /mu);
   });
 });
 

@@ -72,6 +72,8 @@ export class ChatScroll {
   private held: { readonly fromEnd: boolean } | undefined;
   /** What the last frame drew, and the row its column began at. */
   private shown: { readonly drawn: readonly DrawnItem[]; readonly top: number } = { drawn: [], top: 0 };
+  /** The window goes elsewhere with the next frame, so what the last one drew does not say what is seen. */
+  private isMoving = false;
   /** Messages at the last frame in which the running answer had rows. */
   private messagesWhileRunning = 0;
 
@@ -157,15 +159,59 @@ export class ChatScroll {
     this.scrollBy(direction === "up" ? rows : -rows);
   }
 
+  /**
+   * Puts this row of a message into the window, a third from its top. A row that is seen below the first one stays where it is. Whoever
+   * holds the chat holds it at the new place. False when something moved: what stands above may turn out to be of another height than
+   * was expected, so whoever asked asks again after the next layout.
+   */
+  show(id: string, row: number): boolean {
+    const seen = this.shown.drawn.find((item) => item.id === id);
+    if (!this.isMoving && seen !== undefined && row < seen.rows) {
+      const at = this.shown.top + seen.top + row;
+      if (at > 0 && at < this.view - 1) return true; // the last row says what is below
+    }
+    const before = this.place;
+    if (this.place === undefined) this.left = { messages: this.messages.length, running: this.rowsAt(this.messages.length) };
+    let at = this.indexOf(id);
+    let cut = row - Math.floor(this.view / 3);
+    while (cut < 0 && at > 0) cut += this.rowsAt((at -= 1));
+    cut = Math.max(0, cut);
+    this.held = undefined;
+    this.place = this.isEnd(at, cut)
+      ? undefined
+      : { id: this.messages[at]?.id ?? RUNNING_ANSWER, cut, of: this.rowsAt(at), key: this.key };
+    const isSame = this.place?.id === before?.id && this.place?.cut === before?.cut;
+    this.isMoving ||= !isSame;
+    return isSame;
+  }
+
+  /** What it returns goes back to where the window stands now. */
+  remember(): () => void {
+    const { place, left, held } = this;
+    return () => {
+      const isThere = place === undefined || place.id === RUNNING_ANSWER || this.index.has(place.id);
+      this.isMoving = true;
+      this.place = isThere ? place : undefined;
+      this.left = left;
+      this.held = held;
+    };
+  }
+
+  /** Every message, and the running answer behind them. */
+  ids(): readonly string[] {
+    return [...this.messages.map((message) => message.id), RUNNING_ANSWER];
+  }
+
   toEnd(): void {
     this.place = undefined;
     if (this.held !== undefined) this.held = { fromEnd: false };
   }
 
-  hold(held: boolean): void {
+  /** `stays`: whoever lets go reads on where the window stands, also when it was held at the end. */
+  hold(held: boolean, stays = false): void {
     if (held === (this.held !== undefined)) return;
     if (!held) {
-      if (this.held!.fromEnd) this.place = undefined;
+      if (this.held!.fromEnd && !stays) this.place = undefined;
       this.held = undefined;
       return;
     }
@@ -192,8 +238,7 @@ export class ChatScroll {
   }
 
   between(from: string, to: string): readonly string[] {
-    const ids = [...this.messages.map((message) => message.id), RUNNING_ANSWER];
-    return ids.slice(this.indexOf(from), this.indexOf(to) + 1);
+    return this.ids().slice(this.indexOf(from), this.indexOf(to) + 1);
   }
 
   drawnIds(): readonly string[] {
@@ -237,6 +282,7 @@ export class ChatScroll {
   layout(drawn: readonly DrawnItem[], columnRows: number, view: number, free: number): number {
     const top = this.topOf(drawn, columnRows, view, free);
     this.shown = { drawn, top };
+    this.isMoving = false;
     return top;
   }
 
@@ -287,13 +333,15 @@ export function newBelow(scroll: ChatScroll): string | undefined {
 }
 
 /** Which key goes down: `none` while a question or a list has the keys. */
-export type WayDown = "Enter" | "End" | "none";
+export type WayDown = "Enter" | "Esc" | "End" | "none";
 
 /**
  * The one line that says it. Enter would send what stands in the message box, and at a question it gives the marked
- * answer, so it is named only where it goes down. A MacBook has no End key.
+ * answer, so it is named only where it goes down. Esc stops the work while something runs. A MacBook has no End key.
+ * `findKey`: who scrolls up looks for something, so the key that finds it is named there.
  */
-export function belowLine(news: string, way: WayDown): string {
+export function belowLine(news: string, way: WayDown, findKey?: string): string {
   if (way === "none") return news === "" ? "More below" : `${news} below`;
-  return `${news === "" ? "" : `${news} \u00B7 `}${way} goes down`;
+  const find = findKey === undefined ? "" : ` \u00B7 ${findKey} finds words`;
+  return `${news === "" ? "" : `${news} \u00B7 `}${way} goes down${find}`;
 }

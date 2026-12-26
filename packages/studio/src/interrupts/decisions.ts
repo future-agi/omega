@@ -97,6 +97,9 @@ export class StudioDecisions {
       if (row.status === "resolving") {
         const winner = this.deciding.get(interruptId);
         if (winner === undefined) {
+          // Held by a server that is gone: the row waits again. Held by one that lives: the person can try again shortly.
+          await this.interrupts.syncRun(row.runId);
+          if ((await this.rows.get(interruptId))?.status !== "resolving") continue;
           throw new StudioProtocolError("idempotency_in_flight", "Another decision on this interrupt is being taken; retry shortly", 409,
             { interruptId, retryable: true });
         }
@@ -148,7 +151,11 @@ export class StudioDecisions {
     const ids = request.resolutions.map((item) => item.interruptId);
     if (ids.length === 0 || new Set(ids).size !== ids.length) refuse("A batch needs distinct interrupt ids; nothing was decided", 422);
     const found = new Map<string, StudioInterruptRow | undefined>();
-    for (const id of ids) found.set(id, await this.rows.get(id));
+    for (const id of ids) {
+      const row = await this.rows.get(id);
+      if (row?.status === "resolving" && !this.deciding.has(id)) await this.interrupts.syncRun(row.runId);
+      found.set(id, row?.status === "resolving" ? await this.rows.get(id) : row);
+    }
     const rows = ids.map((id) => {
       const row = found.get(id);
       if (row === undefined || !Object.hasOwn(row, "status") || row.status !== "pending") {

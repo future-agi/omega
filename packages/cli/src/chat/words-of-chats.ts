@@ -148,6 +148,8 @@ export interface WordsOfChats {
   readonly admits: () => ((record: MemoryRecord) => boolean | undefined) | undefined;
   /** The same for a saved chat: only when every turn of it may go along. */
   readonly admitsChat: (sessionId: string) => boolean;
+  /** Where a saved chat ran; undefined when that is not known, or when it ran in several places. */
+  readonly placeOfChat: (sessionId: string) => string | undefined;
   /**
    * The same for a message that the person planned. One of an earlier version says no place. It goes along only in a folder of this
    * home, when the chats of then may.
@@ -172,7 +174,11 @@ export interface WordsOfChats {
   /** Collects for a whole turn: only what may go to a provider when the turn may go on at one after a failure. */
   readonly forAWholeTurn: <T>(collect: () => T) => T;
   /** A turn begins. `forget` of {@link whenThePlaceChanges} runs when it goes somewhere else than the one before. */
-  readonly turnBegins: () => void;
+  readonly turnBegins: (typed?: string) => void;
+  /** What the person typed for the turn that runs; undefined when it came from somewhere else. */
+  readonly typedNow: () => string | undefined;
+  /** All that the person typed in this chat since it was opened here. */
+  readonly typedHere: () => string;
   /** For what a window remembers of its turns by itself: it does not say on which model each was. */
   readonly whenThePlaceChanges: (forget: (from: string) => void) => void;
   /**
@@ -225,6 +231,8 @@ export function createWordsOfChats(input: WordsOfChatsInput): WordsOfChats {
   /** Notes where and in which chat what a window holds was made, before one of the two changes. */
   const notes: ((from: () => string | undefined) => void)[] = [];
   let last: string | undefined;
+  let typedForTurn: string | undefined;
+  let typedHere = "";
   let chatNumber = 0;
   /** The chat of the latest turn. */
   let begun: number | undefined;
@@ -280,6 +288,7 @@ export function createWordsOfChats(input: WordsOfChatsInput): WordsOfChats {
       };
     },
     admitsChat: (sessionId) => mayGoAlong(chats.placeOf(sessionId), place()),
+    placeOfChat: (sessionId) => chats.placeOf(sessionId),
     admitsPlanned: (ranAt) => {
       const to = place();
       if (to === ON_THIS_COMPUTER || ranAt !== undefined) return mayGoAlong(ranAt, to);
@@ -306,7 +315,11 @@ export function createWordsOfChats(input: WordsOfChatsInput): WordsOfChats {
         admitsEarlierTeams() || (chat !== undefined && mayGoAlong(chats.placeOf(chat), place()))
       );
     },
-    turnBegins: () => {
+    typedNow: () => typedForTurn,
+    typedHere: () => typedHere,
+    turnBegins: (typed) => {
+      typedForTurn = typed;
+      if (typed !== undefined) typedHere = `${typedHere}${typed}\n`.slice(-200_000);
       earlier();
       const now = place();
       const before = last;
@@ -416,6 +429,10 @@ function stepWithoutWords(task: ChatBackgroundTask): ChatBackgroundTask {
   return step;
 }
 
+/** `/delete` leaves the tasks of a chat for the person, in /tasks. */
+const isOfDeletedChat = (task: ChatBackgroundTask): boolean =>
+  ownField(task, "chatDeleted") === true;
+
 /**
  * The background work of a chat as the tools of its model see it: only what may go to the model of now, and of the task trees in
  * `treesInSight`, by their first request, also the steps that may not, without their words.
@@ -431,7 +448,8 @@ export function helpersForModel<
   treesInSight: () => readonly string[] = () => [],
 ): R {
   const getBackgroundTasks = (): readonly ChatBackgroundTask[] => {
-    const tasks = runtime.getBackgroundTasks();
+    const all = runtime.getBackgroundTasks();
+    const tasks = all.some(isOfDeletedChat) ? all.filter((task) => !isOfDeletedChat(task)) : all;
     if (tasks.every(mayRead)) return tasks;
     const trees = treesInSight();
     return tasks.flatMap((task) => {
@@ -444,7 +462,7 @@ export function helpersForModel<
   const prepareMergeTask = (id: string): unknown => {
     const names = (task: ChatBackgroundTask): boolean =>
       [task.id, task.artifact?.id].includes(id.trim());
-    const isHidden = runtime.getBackgroundTasks().some((task) => names(task) && !mayRead(task));
+    const isHidden = runtime.getBackgroundTasks().some((task) => names(task) && (isOfDeletedChat(task) || !mayRead(task)));
     return isHidden ? { id } : runtime.prepareMergeTask(id);
   };
   return new Proxy(runtime, {

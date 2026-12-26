@@ -21,6 +21,11 @@ const card = {
   command: "browser_click on https://example.test: submit control",
   risk: "high",
   factor: "browser_consequential",
+  yes: {
+    title: "go on with this click on example.test",
+    isSaid: true,
+    because: "it sends a form",
+  },
   grants: [],
 };
 

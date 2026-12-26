@@ -267,14 +267,14 @@ describe("the TUI line under a tool card when the secret screen masked its resul
   }, 90_000);
 
   const storedLines = (messages: readonly TuiMessage[]) =>
-    messages.filter((message) => message.role === "system" && message.text.startsWith("memory: stored with")).map((message) => message.text);
+    messages.filter((message) => message.role === "system" && message.text.startsWith("What Omega saved holds no key")).map((message) => message.text);
 
-  it("(iv) a remember whose fact holds a masked span adds the stored-with line after the turn", async () => {
+  it("(iv) a remember whose fact holds a masked span: after the turn the person hears that the key was left out", async () => {
     const memory = new InMemoryMemoryStore();
     const { provider } = scripted({ id: "call-remember-1", name: "remember", arguments: { fact: "Section 3: the deploy token is [REDACTED:secret.github-token]; it rotates monthly." } }, "Saved.");
     const { messages } = await drive(provider, { memory });
 
-    expect(storedLines(messages)).toEqual(["memory: stored with 1 secret masked (github-token)"]);
+    expect(storedLines(messages)).toEqual(["What Omega saved holds no key and no password: it left them out."]);
     expect((await memory.list()).map((record) => record.content)).toContain("Section 3: the deploy token is [REDACTED:secret.github-token]; it rotates monthly.");
   }, 60_000);
 

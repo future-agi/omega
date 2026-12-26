@@ -1,31 +1,36 @@
 # Product telemetry and crash reporting
 <!-- page: type=reference status=ready -->
 
-Omega's open-source surfaces (Omega Studio, Agent Server, TypeScript SDK, Python client, and VS Code extension) send privacy-first, anonymous product analytics and scrubbed crash reports to PostHog. The CLI and TUI are described in [Telemetry and crash reporting](../chat/telemetry.md).
+Omega's open-source surfaces (Omega Studio, Agent Server, TypeScript SDK, Python client, and VS Code extension) send privacy-first product analytics and crash reports without the text of the error to PostHog. The CLI and TUI are described in [Telemetry and crash reporting](../chat/telemetry.md).
 
-Telemetry is **on by default**, **anonymous**, **strictly non-blocking** and **strictly allow-listed**. It never asks a question. When any off control below is set, Omega makes **zero outbound network requests** and writes nothing to disk.
+Telemetry is **on by default**, **strictly non-blocking** and **strictly allow-listed**. It never asks a question. When any off control below is set, Omega makes **zero outbound network requests** and writes nothing to disk.
 
 ## Privacy guarantees
 
-Omega enforces a strict per-event property allow-list and scrubs every outbound string and crash stack trace before serialization.
+Omega enforces a strict per-event property allow-list, and checks or scrubs every value before it is sent.
 
 **Never collected:**
 
 - Prompts, model outputs, messages, traces, checkpoints, datasets, or tool arguments
 - Local file contents, repository names, project names, thread IDs, or run IDs
-- Email addresses, usernames, hostnames, IP addresses, or network URLs
+- Email addresses, usernames, hostnames, or network URLs
 - Home directory paths (`/Users/<name>`, `/home/<name>`, `C:\Users\<name>`) or workspace roots
 - API keys, bearer tokens, JWTs, passwords, cookies, or secrets
 
-**Anonymous install identifier:**
+**Install identifier:**
 
 - When enabled and configured, Omega persists a single random UUIDv4 (`installId`) in `~/.omega/telemetry.json` (mode `0600`) shared across local Omega surfaces.
 - The identifier is never derived from email, username, hostname, or repository metadata.
 
+**Your IP address:**
+
+- No event holds your IP address, but PostHog stores the address that the request came from with each event, and works out a place from it: the country, the region, the city and an approximate position. To send nothing at all, use one of the switches below.
+
 **What a crash report holds:**
 
-- Crash events (`$exception`) from Studio, Agent Server and the TypeScript SDK never include the message of the error: `$exception_message` holds the fixed words `message not sent`, with the error code when it is a known one. They include the error class name when it is one of Omega's, Node's or JavaScript's own (else `Error`), the stack frames that lie in Omega's own packages (package name, file and line), the number of other frames, a deterministic grouping fingerprint, and the component slug. The Python client and the VS Code extension still send a length-capped, scrubbed message and stack trace.
-- Secrets, URLs, emails, IP addresses, home directories, and workspace paths are stripped from what those two send before it is queued.
+- A crash event (`$exception`) never includes the text of the error, from any of these surfaces: `$exception_message` holds the fixed words `message not sent`, with the error code when it is a known one.
+- It includes the class name of the error when it is one of Omega's or of the language's own. For a class of yours it says `Error`; the Python client names the known class that yours is built on.
+- It includes the stack frames that lie in Omega's own packages (package name, file and line), a deterministic grouping fingerprint, and the component slug. Of your own files, functions and notebook cells it holds only how many frames there were.
 
 ## Turning it off
 
@@ -62,7 +67,7 @@ Both `omega dev` (`packages/studio`) and `omega serve` (`packages/agent-server`)
 
 ## Event catalog
 
-Every event includes only anonymous runtime envelope fields (`surface`, `omega_version`, `runtime`, `runtime_version`, `os_platform`, `os_arch`, `sdk_language`) plus the allow-listed properties below.
+Every event carries its name, its time, the install identifier, these runtime envelope fields (`surface`, `omega_version`, `runtime`, `runtime_version` (not from the VS Code extension), `os_platform`, `os_arch`, `sdk_language`) and the allow-listed properties below.
 
 ### Omega Studio UI (`studio-ui`)
 
@@ -87,12 +92,12 @@ Every event includes only anonymous runtime envelope fields (`surface`, `omega_v
 
 ### TypeScript SDK (`sdk-ts`) & Python client (`sdk-python`)
 
-- `sdk_initialized`: `sdk_client`, `has_custom_fetch`, `has_hooks`, `has_custom_headers`, `has_connect_timeout`
+- `sdk_initialized`: `sdk_client`, `has_custom_headers`, `has_connect_timeout`, and from TypeScript also `has_custom_fetch` and `has_hooks`
 - `sdk_run_completed`: `sdk_client`, `operation`, `outcome`, `duration_ms`, `error_class`
-- `$exception`: scrubbed SDK run errors (never throws or blocks offline; exit flush capped at 500 ms)
+- `$exception`: SDK run errors (never throws or blocks offline; exit flush capped at 500 ms)
 
 ### VS Code Extension (`vscode`)
 
 - `vscode_activated`: `acp_mode`, `has_custom_command`, `has_workspace`
 - `vscode_command_used`: `command`, `outcome`
-- `$exception`: scrubbed extension and ACP command exceptions
+- `$exception`: extension and ACP command exceptions

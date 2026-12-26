@@ -107,7 +107,7 @@ describe("ChatApp — the launch trust card blocks an undecided directory", () =
     const { controller } = countingController();
     const { lastFrame } = launch(ws, env, controller);
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("It has more that Omega uses after a yes: .omega/workflows, .omega/x\\u200by.json."));
-    expect(flat(lastFrame())).toContain("❯ Not now, ask me before every step");
+    expect(flat(lastFrame())).toContain("❯ Not now, allow nothing more");
   });
 
   it("the folder brings an agent, so Not now is marked; Enter keeps the session reduced, and the answer is kept", async () => {
@@ -115,7 +115,7 @@ describe("ChatApp — the launch trust card blocks an undecided directory", () =
     const { controller } = countingController();
     const { lastFrame, stdin } = launch(ws, env, controller);
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ Not now, ask me before every step")); // marked once the folder is read
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("❯ Not now, allow nothing more")); // marked once the folder is read
     await promptTakesEnter();
     stdin.write("\r");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));

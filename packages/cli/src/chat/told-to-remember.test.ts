@@ -101,13 +101,13 @@ describe("what a message orders Omega to remember", () => {
 describe("what the chat says about it", () => {
   it("names the place and the way out, and once the way to keep it everywhere", () => {
     const saved = { ok: true, content: "my landlord is Mr Okafor" };
-    const line = "✓ Saved for this project: my landlord is Mr Okafor. /forget removes it.";
+    const line = "✓ Saved for this project: my landlord is Mr Okafor. The chats of this project use it; /forget removes it.";
     expect(rememberedLine(saved)).toBe(line);
     expect(rememberedLine(saved, { isFirst: true })).toBe(
       `${line} For every project, write it in the AGENTS.md of your Omega home.`,
     );
     expect(rememberedLine({ ok: true, content: "tabs." }, { wasSaved: true })).toBe(
-      "✓ Already saved for this project: tabs. /forget removes it.",
+      "✓ Already saved for this project: tabs. The chats of this project use it; /forget removes it.",
     );
   });
 

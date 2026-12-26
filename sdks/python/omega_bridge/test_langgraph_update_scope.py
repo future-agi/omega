@@ -835,8 +835,10 @@ def cases():
             before = asyncio.run(persisted(root))
             status, frames = request(runtime, identity=True, resume=envelope(checkpoint_ns=namespace, **fields))
             self.assertEqual(status, 200)
-            self.assertIn(self.terminal(frames, "error")["code"], codes, frames)
+            error = self.terminal(frames, "error")
+            self.assertIn(error["code"], codes, frames)
             self.assertEqual(asyncio.run(persisted(root)), before)
+            return error
 
         def plan_run(self, source, plan, *, check_heads=True):
             """Run the plan on the bridge and on the SDK alone: each edit's values and next, then the plain resume."""
@@ -913,7 +915,10 @@ def cases():
                     first = deepest.split("|")[0]
                     self.refused_edit(runtime, root, deepest, update=EDIT, as_node="last")  # A root node, not the subgraph's.
                     self.refused_edit(runtime, root, deepest, update=EDIT, as_node="mid")  # The outer level's node.
-                    self.refused_edit(runtime, root, deepest, update={"nope": 1}, as_node="sa")  # Not a channel of the target.
+                    error = self.refused_edit(runtime, root, deepest, update={"nope": 1}, as_node="sa")  # Not a channel of the target.
+                    # It names the target's own fields, never the one that was sent.
+                    self.assertTrue(error["message"].startswith("This nested graph has no such field. It has: "), error)
+                    self.assertNotIn("nope", error["message"])
                     self.refused_edit(runtime, root, first + "|inner:00000000-0000-0000-0000-000000000000", update=EDIT, as_node="sa")
                     self.refused_edit(runtime, root, deepest, update=EDIT, as_node="sa", checkpoint_id="not-the-root-head")
                     status, frames = request(runtime, resume="R")

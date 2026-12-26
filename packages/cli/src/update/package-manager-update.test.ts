@@ -1401,6 +1401,19 @@ describe("the chat-launch refresh for package-manager installs", () => {
 });
 
 describe("the command to run yourself", () => {
+  it.each<[string, PackageManagerSeams]>([
+    ["omega found no npm beside the Node it runs with. Run this yourself", { hasNpm: () => false, writable: () => true }],
+    ["Run this in a terminal of an administrator", { writable: () => false }],
+  ])("on Windows it stands alone when omega cannot run npm, and that is no failure: %s", async (why, seams) => {
+    const env = { OMEGA_HOME: path.join(scratch(), "home") };
+    const { io, text } = capture(env);
+    const method = { kind: "npm-registry", packageName: "@future-agi/omega", version: "1.0.1", prefix: "C:\\npm" } as const;
+    const run = { args: [], io, env, method };
+    expect(await runPackageManagerUpdate({ ...run, seams: { ...seams, platform: "win32" } })).toBe(0);
+    expect(text()).toContain(why);
+    expect(text().split("\n")).toContain("npm.cmd i -g --prefix C:\\npm @future-agi/omega@latest");
+  });
+
   it("names npm.cmd on Windows, which PowerShell runs under its default policy", () => {
     const step: PackageManagerStep = { tool: "npm", prefix: "/opt/npm", packageName: "omega" };
     expect(stepLine(step, "win32").split(" ")[0]).toBe("npm.cmd");

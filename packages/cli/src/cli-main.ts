@@ -1678,7 +1678,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
       process.stderr.write(`${line}\n`);
     }
   };
-  const runMcpMod = await import("./run-mcp.js"), { directoryTrustAutoApprovalGate } = await import("./chat/directory-trust.js");
+  const runMcpMod = await import("./run-mcp.js"), { directoryTrustAutoApprovalGate, letYesCoverWhatCameLater } = await import("./chat/directory-trust.js"); letYesCoverWhatCameLater(true);
   let mcpApproval: ReturnType<typeof runMcpMod.runMcpApprovalOptions>;
   try { mcpApproval = runMcpMod.runMcpApprovalOptions(args); }
   catch (error) { process.stderr.write(`omega run: ${error instanceof Error ? error.message : String(error)}\n`); process.exitCode = 2; return; }
@@ -11978,7 +11978,7 @@ function evalSkippedJudgeJson(judge: JsonValue): JsonValue {
 }
 // Imported last (imports are hoisted) so the line numbers above stay put: the eval CI gate (--fail-on-regression, --junit).
 import { evalCaseErrored as evalGateCaseErrored, evalCaseJudgedFailure, evalErroredTurnLabel, evalSuiteStatus, finishEvalSuiteRun, runGatedEval } from "./eval-ci-gate.js";
-import { fileReadReason } from "./file-read-reason.js";
+import { fileReadReason } from "./json-read-error.js";
 
 async function readPlanJson(filePath: string, shownAs: string, what: string): Promise<unknown> {
   let text: string;

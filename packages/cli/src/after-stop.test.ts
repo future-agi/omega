@@ -235,7 +235,7 @@ it("in the background it waits for `fg`, and then asks once", async () => {
 
 /** Files that open an interface without it, and why. */
 const OTHERS: Readonly<Record<string, string>> = {
-  "chat/directory-trust-line-card.ts": "attachPasteInput does it",
+  "chat/line-answer.ts": "attachPasteInput does it",
   "chat/input-source.ts": "attachPasteInput does it",
   "threads-admin.ts": "reads whole lines, so the terminal handles Ctrl-Z itself",
 };

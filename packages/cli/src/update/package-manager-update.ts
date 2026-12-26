@@ -32,9 +32,7 @@
  */
 import { spawnSync, type StdioOptions } from "../own-programs.js";
 import {
-  accessSync,
   closeSync,
-  constants,
   existsSync,
   openSync,
   readdirSync,
@@ -75,9 +73,12 @@ import {
 import { isNewerVersion } from "./release-source.js";
 import { regExpTest } from "../own-fields.js";
 import {
+  canStartNpm,
+  canWrite,
   changedInstall,
   chatStartProblem,
   defaultProbeVersion,
+  deleteWords,
   installStagedNpm,
   leftoverNote,
   lockRefusal,
@@ -237,8 +238,10 @@ export interface PackageManagerSeams extends StagedInstallSeams {
     env: NodeJS.ProcessEnv,
     timeoutMs: number | undefined,
   ) => StepResult;
-  /** Can the user write this directory (default: access W_OK)? */
+  /** Can the user write this directory (default: {@link canWrite})? */
   readonly writable?: (dir: string) => boolean;
+  /** Is there an npm that omega can start (default: {@link canStartNpm})? */
+  readonly hasNpm?: () => boolean;
   /** Resolves true once the session that started this process exits, false when it outlives the wait. */
   readonly waitForLauncherExit?: (installDir?: string) => Promise<boolean>;
   /** Resolves once no other process runs this install, or the wait is over (default: {@link waitForOthers}). */
@@ -281,15 +284,6 @@ export function defaultRunStep(
       ? undefined
       : ((result.error as NodeJS.ErrnoException).code ?? "failed");
   return { status: result.status, ...(errorCode === undefined ? {} : { errorCode }) };
-}
-
-function defaultWritable(dir: string): boolean {
-  try {
-    accessSync(dir, constants.W_OK);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -473,6 +467,7 @@ export function otherInstallProcesses(
   if (method.prefix === undefined) return undefined;
   const installDir = npmInstallDir(method);
   const sessions = installDir === undefined ? [] : bundleSessionMarkers(installDir, self);
+  if (platform === "win32") return sessions; // no list of command lines there, and each omega leaves its marker
   const listed = otherProcessesForMarkers(
     [
       path.join(method.prefix, "bin", "omega"),
@@ -936,18 +931,20 @@ async function runUpdate(
   }
   const platform = seams.platform ?? process.platform;
   const owner = method.kind === "homebrew" ? "Homebrew" : "npm";
-  if (platform === "win32") {
-    writeOut(
-      io,
-      `omega update — running ${owner} from here is not supported on Windows. Run it yourself:\n${steps.map((step) => `  ${stepLine(step, platform)}\n`).join("")}`,
-    );
-    return 1;
-  }
   const dir = managedDir(method, platform);
-  if (dir !== undefined && !(seams.writable ?? defaultWritable)(dir)) {
+  const isWritable = dir === undefined || (seams.writable ?? ((at) => canWrite(at, platform)))(dir);
+  if (platform === "win32" && !(isWritable && (seams.hasNpm ?? canStartNpm)())) {
+    // No failure: the person can do it. The command stands alone, so that it can be copied.
+    const why = isWritable
+      ? "omega found no npm beside the Node it runs with. Run this yourself"
+      : `you may not write ${visibleText(dir ?? "")}. Run this in a terminal of an administrator`;
+    writeOut(io, `omega update — ${why}:\n\n${steps.map((step) => `${stepLine(step, platform)}\n`).join("")}`);
+    return 0;
+  }
+  if (!isWritable) {
     writeOut(
       io,
-      `omega update — you cannot write ${visibleText(dir)}, and omega never runs sudo. Run it yourself:\n${steps.map((step) => `  ${stepLine(step, platform)}\n`).join("")}`,
+      `omega update — you cannot write ${visibleText(dir ?? "")}, and omega never runs sudo. Run it yourself:\n${steps.map((step) => `  ${stepLine(step, platform)}\n`).join("")}`,
     );
     return 1;
   }
@@ -1119,7 +1116,7 @@ async function runUpdate(
   if (missing !== undefined && steps[0] !== undefined)
     writeOut(io, `  ! ${missingPackageNote(missing, stepLine(steps[0], platform))}`);
   if (leftover !== undefined)
-    writeOut(io, `  ! ${leftoverNote(commandLine(["sudo", "rm", "-rf", leftover], platform))}`);
+    writeOut(io, `  ! ${leftoverNote(commandLine(deleteWords(leftover), platform))}`);
   return 0;
 }
 
@@ -1276,7 +1273,7 @@ async function runBackgroundRefresh(
   const refusal = backgroundUpdateRefusal(method, latest, env, {
     ...(skippedVersion !== undefined ? { skippedVersion } : {}),
     platform,
-    writable: seams.writable ?? defaultWritable,
+    writable: seams.writable ?? canWrite,
   });
   const steps = packageManagerSteps(method);
   if (steps === undefined || (refusal !== undefined && refusal !== NOT_WRITABLE)) return 0;
@@ -1339,7 +1336,7 @@ async function runBackgroundRefresh(
     const refusedNow = backgroundUpdateRefusal(method, now, env, {
       ...(skippedNow !== undefined ? { skippedVersion: skippedNow } : {}),
       platform,
-      writable: seams.writable ?? defaultWritable,
+      writable: seams.writable ?? canWrite,
     });
     if (
       before === undefined ||

@@ -29,7 +29,7 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   tools: "Message failed: this model can't use tools, and Omega works with them.",
   toolsOff: "Message failed: the model server has tool calls turned off.",
   modelPrivacy: "Message failed: the privacy settings of your OpenRouter account block this model.",
-  modelRequest: "Message failed: this model cannot take the request.",
+  modelRequest: "Message failed: this model cannot take the request.", country: "Message failed: Google does not offer this where you are.",
   effort: "Message failed: this model doesn't take the reasoning effort that was set.",
   format: "Message failed: Claude's reply did not match the required format, so nothing in it was used.",
   copilot: "Message failed: GitHub gives this account no access to Copilot.",
@@ -727,6 +727,7 @@ export function decorateTurnError(message: string, metadata?: ProviderUsageStatu
       `Fix: ${managedAdvice}`
     ], undefined, status);
   }
+  if (isCountryRefusal(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.country, "Fix: type /login to use another service."], undefined, status);
   if (isReplyFormatError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.format, message.includes("check what it did")
     ? "Fix: a tool that runs at the provider already ran; check what it did, then send the message again." : "Fix: send the message again."], undefined, status);
   if (isRevokedOAuthError(message)) {
@@ -951,3 +952,5 @@ function heldOpenLines(message: string): readonly [cause: string, fix: string] |
     : [CLASSIFIED_TURN_FAILURE_HEADLINES.heldOpen, "It may be busy. Fix: type /retry to try again, or /model to pick another model."];
 }
 import { hadBegun, isHeldOpen } from "./held-open-words.js";
+/** Google's answer (HTTP 400) in a country that it does not serve: no model and no other key of Google helps there. */
+export const isCountryRefusal = (message: string): boolean => /\buser location is not supported\b/iu.test(withoutQuotedText(message));

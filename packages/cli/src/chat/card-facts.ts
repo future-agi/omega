@@ -7,10 +7,13 @@ import { statSync } from "node:fs";
 import type { Message, RuntimeMiddleware, ToolCall, ToolResult } from "@omega/core";
 import { ownField, regExpExec, regExpMatch, regExpReplace, regExpTest } from "../own-fields.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
+import { bringsNetText } from "./net-text.js";
 import { bringsTextAlong, holdsTextOfOthers, isOfTheFolder } from "./own-text.js";
+import { pageOfResult, type SeenPage } from "./page-on-card.js";
 import { ChatLines, heldNames, plain } from "./request-lines.js";
 import { bringsOutsideText, isSettledResultsRow } from "./settled-lane-results.js";
 import { typedWords } from "./steer-delivery.js";
+import { addressHoldsSecret } from "./web-fetch-egress-gate.js";
 import { contentToText } from "./utils.js";
 import { inOwnNetwork } from "./yes-kinds.js";
 
@@ -56,6 +59,8 @@ const HOLDS_NAME =
  */
 const NOTHING_OF_THE_PERSON =
   /^(?:web_search|web_fetch|web_fetch_many|video_transcript|tool_search|file_write|edit_file|file_move|file_delete|.*_status|plan_task_tree|remember|load_skill|delegate_to_society|wide_research|ask_member|delegate_to_member)$/u;
+/** The tools whose result is the work of helpers. */
+const HELPERS_CAME_BACK = /^(?:delegate_to_society|wide_research|ask_member|delegate_to_member)$/u;
 /** The headings under which Omega puts what it remembers about the person into a request. */
 const REMEMBERED = /Memory context[ :(]|Known facts about the user/u;
 /** A message or an answer of this session among them, as the memory writes such a line (renderLegacyContextPack in @omega/memory). */
@@ -202,14 +207,25 @@ function lookOfFile(file: string): string | undefined {
   }
 }
 
-/** Undefined when the result does not say where the browser is: then no card names a place. */
-function hostOfResult(content: unknown): string | undefined {
-  const url: unknown =
-    typeof content === "object" && content !== null && Object.hasOwn(content, "url")
-      ? (content as { readonly url?: unknown }).url
-      : undefined;
-  const address = typeof url === "string" ? sameAddress(url) : undefined;
-  return address === undefined ? undefined : new URL(address).host;
+/**
+ * How the person answered the card about the web for their message: for the chat, or not at all. A plain yes is about its page and is
+ * not kept here. `no page`: a no to a card that was about one page and said nothing of searches.
+ */
+export type WebCardAnswer = "all" | "no" | "no page";
+
+/**
+ * What a question about the web is about: a computer in the person's own network, what stands in the address itself, what Omega
+ * read here before, or how many pages it has opened.
+ */
+export type WebConcern = "own" | "address" | "read" | "many";
+export interface AboutAddress {
+  readonly concern: WebConcern;
+  /** Neither the person nor a search or a page named it. */
+  readonly isGuess: boolean;
+  /** The person typed it here. */
+  readonly isTyped: boolean;
+  /** Something in it looks like a key or a password. */
+  readonly holdsSecret?: true;
 }
 
 export class CardFacts {
@@ -217,6 +233,8 @@ export class CardFacts {
   readonly #named = new Set<string>();
   /** The hosts of those addresses. Not the sites: `github.io` belongs to everybody who has a name in front of it. */
   readonly #namedHosts = new Set<string>();
+  /** Those that the person typed. */
+  readonly #typedHere = new Set<string>();
   /** Links of pages that were read. */
   readonly #links = new Set<string>();
   /** The sites of the links that were opened since the person's last message, one entry for each. */
@@ -249,19 +267,45 @@ export class CardFacts {
   readonly #helpers = new Set<string>();
   /** What the person typed here, by its letters and digits. */
   #typedSigns = "";
-  #page: string | undefined;
+  #page: SeenPage | undefined;
+  /** The last page whose title is known. */
+  #titled: SeenPage | undefined;
+  #browser: { currentUrl?(): string } | undefined;
+  /** Steps of the browser that were asked for and have not come back: until then it can go somewhere else. */
+  readonly #steps = new Set<string>();
+  /** The cards about the web for the person's last message: how many there were, and what the last answer was. */
+  #webCards = 0;
+  #webAnswer: WebCardAnswer | undefined;
+  /** How many messages the person sent. */
+  #sent = 0;
+  /** What the person said no to for that message, apart from the web as a whole. */
+  readonly #noTo = new Set<WebConcern>();
+  /** The number with which the free search refused, for that message; empty when it gave none. */
+  #searchFailed: string | undefined;
   #reply: readonly ToolCall[] = [];
   /**
    * Text that is not known to be the person's or the open folder's stands in this chat. It stays there, and one sentence in it
    * can work on for many messages, so nothing but a new chat takes this back. Before the first message nobody knows.
    */
   #outside = true;
+  /**
+   * Text from the internet, or from a tool that is not Omega's, came into this chat (net-text.ts). Much less counts here than for
+   * {@link hasOutside}, so nothing may be allowed because this is false: it says which answer stands first on a card, and it adds a
+   * question. It stays as well, and before the first message nobody knows.
+   */
+  #fromTheNet = true;
+  /** These facts have seen the chat from its first message on. */
+  #isWhole = false;
   /** The person has sent a message since these facts began. */
   #hasMessage = false;
 
   /** The person sends a message. With the first one of a chat nothing else stands there yet ({@link noteRequest}). */
   noteTurn(): void {
-    if (!this.#began && !this.#hasMessage) this.#outside = false;
+    if (!this.#began && !this.#hasMessage) {
+      this.#outside = false;
+      this.#fromTheNet = false;
+      this.#isWhole = true;
+    }
     this.#hasMessage = true;
   }
 
@@ -274,9 +318,37 @@ export class CardFacts {
     return this.#outside;
   }
 
-  /** The host of the page that Omega's own browser last said it was at. */
-  get page(): string | undefined {
-    return this.#page;
+  /** When this chat began. Undefined when it was opened again, or carries a summary: nobody knows then what was done in it before. */
+  get knownSince(): number | undefined {
+    return this.#isWhole ? this.#since : undefined;
+  }
+
+  noteFromTheNet(): void {
+    this.#fromTheNet = true;
+  }
+
+  /** Text from the internet can stand in this chat. For what may be allowed {@link hasOutside} counts, never this. */
+  get hasTextFromTheNet(): boolean {
+    return this.#fromTheNet;
+  }
+
+  /** Where Omega's own browser is. It is asked itself: after a step that failed no result says it. */
+  get page(): SeenPage | undefined {
+    const url = this.#browser?.currentUrl?.();
+    if (url === undefined) return this.#page;
+    return pageOfResult({ url, title: this.#titled?.url === url ? this.#titled.title : "" });
+  }
+
+  seenBy(browser: { currentUrl?(): string } | undefined): this {
+    this.#browser = browser;
+    return this;
+  }
+
+  /** Whether another step of the browser stands before this call in its reply and has not come back. */
+  mayHaveMoved(callId: string): boolean {
+    const calls = this.replyOf(callId);
+    const at = calls.findIndex(({ id }) => id === callId);
+    return calls.slice(0, Math.max(at, 0)).some(({ id }) => this.#steps.has(id));
   }
 
   /** The person sent a message. A file named with `@` goes along with it. */
@@ -284,6 +356,11 @@ export class CardFacts {
     this.#opened.length = 0;
     this.#openedAtYes = 0;
     this.#helpers.clear();
+    this.#sent += 1;
+    this.#webCards = 0;
+    this.#webAnswer = undefined;
+    this.#noTo.clear();
+    this.#searchFailed = undefined;
     this.#typedSigns += `${plain(text)} `;
     this.#noteTypedValues(regExpReplace(text, ADDRESS, " "));
     const message = redactSensitiveText(text).replace(/\s+/gu, " ").trim();
@@ -291,8 +368,14 @@ export class CardFacts {
     this.#lines.say(text);
     if (regExpTest(/(?:^|\s)@\S/u, text)) this.#read = true;
     if (bringsTextAlong(text)) this.#outside = true;
-    for (const address of regExpMatch(text, ADDRESS) ?? []) this.#name(address);
-    for (const address of regExpMatch(text, TYPED_ADDRESS) ?? []) this.#name(`https://${address}`);
+    for (const address of [
+      ...(regExpMatch(text, ADDRESS) ?? []),
+      ...(regExpMatch(text, TYPED_ADDRESS) ?? []).map((one) => `https://${one}`),
+    ]) {
+      this.#name(address);
+      const one = sameAddress(address);
+      if (one !== undefined) this.#typedHere.add(one);
+    }
   }
 
   #noteTypedValues(text: string): void {
@@ -340,7 +423,11 @@ export class CardFacts {
       if (look !== undefined) output.look = look;
     }
     const text = typeof content === "string" ? content : (JSON.stringify(content) ?? "");
-    if (own && tool.startsWith("browser_")) this.#page = hostOfResult(content);
+    if (callId !== undefined) this.#steps.delete(callId);
+    if (own && tool.startsWith("browser_")) {
+      this.#page = pageOfResult(content);
+      this.#titled = this.#page ?? this.#titled;
+    }
     if (own && tool === "web_search") {
       const results =
         typeof content === "object" && content !== null && Object.hasOwn(content, "results")
@@ -380,10 +467,17 @@ export class CardFacts {
       const carried = (messages as readonly Message[]).filter(({ role }) => role !== "system");
       if (carried.length > 1) this.#read = true;
       // Omega's own list of what runs in the background can stand in front of the first message.
-      if (carried.filter((row) => !isSettledResultsRow(row)).length > 1) this.#outside = true;
+      if (carried.filter((row) => !isSettledResultsRow(row)).length > 1) {
+        this.#outside = true;
+        this.#fromTheNet = true;
+        this.#isWhole = false;
+      }
     }
     this.#began = true;
-    if ((messages as readonly Message[]).some(bringsOutsideText)) this.#outside = true;
+    if ((messages as readonly Message[]).some(bringsOutsideText)) {
+      this.#outside = true;
+      this.#fromTheNet = true;
+    }
     for (const { role, content } of messages) {
       if (role !== "system" && role !== "user") continue;
       if (typeof content !== "string" && content.some(({ type }) => type !== "text")) {
@@ -483,6 +577,82 @@ export class CardFacts {
     return this.#read;
   }
 
+  /** Helpers work for the question that runs. */
+  get hasHelpers(): boolean {
+    return this.#helpers.size > 0;
+  }
+
+  /** The person was asked about the web for this message before. */
+  get askedAboutWeb(): boolean {
+    return this.#webCards > 0;
+  }
+
+  get webAnswer(): WebCardAnswer | undefined {
+    return this.#webAnswer;
+  }
+
+  /** The person has said no to searches and pages for this message. */
+  get webIsOver(): boolean {
+    return this.#webAnswer === "no";
+  }
+
+  saidNoTo(concern: WebConcern): boolean {
+    return this.#noTo.has(concern);
+  }
+
+  /** A card about the web is needed. The function takes the answer; without one the next call asks again. `counts`: it was Omega's idea. */
+  webCardOpens(counts: boolean): (answer: WebCardAnswer | { readonly noTo: WebConcern }) => void {
+    if (counts) this.#webCards += 1;
+    const message = this.#sent;
+    return (answer) => {
+      if (message !== this.#sent) return;
+      if (typeof answer === "string") this.#webAnswer = answer;
+      else this.#noTo.add(answer.noTo);
+    };
+  }
+
+  /** What a question about this address is about, and whose idea the address was. */
+  about(address: string, hasOwnWords: boolean): AboutAddress {
+    const one = sameAddress(address);
+    if (one === undefined) return { concern: "address", isGuess: true, isTyped: false };
+    const url = new URL(one);
+    const own = ownNetworkHost(one);
+    const isTyped =
+      this.#typedHere.has(one) || (own !== undefined && this.#typedSigns.includes(plain(url.host)));
+    const isGuess = !this.#named.has(one) && !this.#links.has(one);
+    const isInAddress =
+      hasOwnWords ||
+      url.username !== "" ||
+      url.password !== "" ||
+      url.port !== "" ||
+      (isGuess && (one.length > LONGEST_ADDRESS || this.#holdsTyped(one) || this.#holdsName(one)));
+    const concern =
+      own !== undefined ? "own" : isInAddress ? "address" : this.#read ? "read" : "many";
+    return {
+      concern,
+      isGuess,
+      isTyped,
+      ...(addressHoldsSecret(address) ? { holdsSecret: true } : {}),
+    };
+  }
+
+  /** Behind the result of a search or of helpers when the free search refused: what the person has to hear about it. */
+  noteOnSearch(tool: string, content: unknown): string | undefined {
+    if (tool === "web_search" && typeof content === "object" && content !== null) {
+      const { ok, reason, detail } = content as Readonly<Record<string, unknown>>;
+      if (ok !== false) this.#searchFailed = undefined;
+      if (
+        ok !== false ||
+        !regExpTest(/^free_search_(?:refused|blocked|no_answer)$/u, String(reason))
+      )
+        return undefined;
+      this.#searchFailed = regExpExec(/HTML HTTP (\d{3})/u, String(detail))?.[1] ?? "";
+    } else if (!regExpTest(HELPERS_CAME_BACK, tool)) return undefined;
+    if (this.#searchFailed === undefined) return undefined;
+    const number = this.#searchFailed === "" ? "" : ` (${this.#searchFailed})`;
+    return `The free web search is not reachable from here${number}. The answer to the person says so in one sentence: "The search is not reachable from here${number}, I read these pages directly: ..." with the pages that were really read, or that nothing could be looked up.`;
+  }
+
   /**
    * Why even the answer for the chat does not cover this address, behind "Omega asks because ". A page can tell Omega an
    * address, and what stands in it goes to whoever wrote the page. That answer counts only before anything of the person's
@@ -563,6 +733,7 @@ export class CardFacts {
 
   noteReply(calls: readonly ToolCall[]): void {
     this.#reply = calls;
+    for (const { id, name } of calls) if (name.startsWith("browser_")) this.#steps.add(id);
   }
 
   /** The calls of the reply that `callId` came in, itself included; empty when it is not known. */
@@ -595,6 +766,15 @@ function didNotRun({ ok, error, metadata }: ToolResult): boolean {
     !Array.isArray(approval) &&
     ownField(approval, "approved") === false;
   return refused || (error !== undefined && regExpTest(/^Invalid input for [\w-]+: /u, error));
+}
+
+/** The result with a sentence of Omega's for the model behind it; one that is neither text nor fields stays as it is. */
+function withNote(result: ToolResult, note: string): ToolResult | undefined {
+  const { content } = result;
+  if (typeof content === "string") return { ...result, content: `${content}\n\n${note}` };
+  return typeof content === "object" && content !== null && !Array.isArray(content)
+    ? { ...result, content: { ...content, tellThePerson: note } }
+    : undefined;
 }
 
 /** Feeds {@link CardFacts} while the chat runs. `isOwn` says whether a tool of that name is Omega's own. */
@@ -641,8 +821,10 @@ export function cardFactsMiddleware(
         !isOfTheFolder(call, root, result.content)
       )
         facts().noteOutside();
+      if (bringsNetText(name, isOwnTool, call, root)) facts().noteFromTheNet();
       facts().noteResult(name, isOwnTool, result.content, result.id);
-      return undefined;
+      const note = isOwnTool ? facts().noteOnSearch(result.name, result.content) : undefined;
+      return note === undefined ? undefined : withNote(result, note);
     },
   };
 }

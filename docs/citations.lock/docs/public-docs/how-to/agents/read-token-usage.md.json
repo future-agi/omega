@@ -4,11 +4,11 @@
   "docs": {
     "docs/public-docs/how-to/agents/read-token-usage.md": {
       "packages/cli/src/chat/turn-cost.ts:154-241": [{ "text": "/** A `vendor:` prefix, as on `vertex:gemini-3.5-flash` or `anthropic:claude-sonnet-5`. */", "sha": "a38fff74e1f0" }],
-      "packages/cli/src/chat/turn-cost.ts:253-317": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "eeced113fb15" }],
+      "packages/cli/src/chat/turn-cost.ts:253-318": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "7608edb48510" }],
       "packages/core/src/bedrock-converse-answer.ts:192-218": [{ "text": "/**", "sha": "03839dd64d7f" }],
       "packages/core/src/model-list-prices.ts:112-291": [{ "text": "/**", "sha": "4e7a33294175" }],
       "packages/core/src/models.ts:8842-8909": [{ "text": "/** The `<tool>_call` item types of the built-in tools this request sends. */", "sha": "4c488d3d502f" }],
-      "packages/core/src/runtime.ts:12352-12356": [{ "text": "function callTotalTokens(usage: { totalTokens?: number; inputTokens?: number; outputTokens?: number; reasoningTokens?: number }): number | undefined {", "sha": "09db44c0a7ef" }],
+      "packages/core/src/runtime.ts:12353-12357": [{ "text": "function callTotalTokens(usage: { totalTokens?: number; inputTokens?: number; outputTokens?: number; reasoningTokens?: number }): number | undefined {", "sha": "09db44c0a7ef" }],
       "packages/core/src/runtime.ts:4053-4064": [{ "text": "}", "sha": "9ea4cb34016c" }],
       "packages/core/src/spend-budget.ts:1068-1076": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:110-128": [{ "text": "/**", "sha": "51ee521d710b" }],

@@ -5,6 +5,7 @@ import {
   forgetUserFactsReport,
   listProjectMemoryRecords,
   rememberVerifiedUserFact,
+  restoreForgottenRecords,
   searchProjectMemoryRecords,
   type MemoryProjectScope
 } from "./memory-operator.js";
@@ -65,4 +66,36 @@ describe("slash memory verbs with --user", () => {
     expect(danaReport.erased).toHaveLength(1);
     expect((await store.list()).some((record) => record.content.includes("Biscuit"))).toBe(false);
   });
+});
+
+it("forgets one whole fact and no other one that has its words, and brings it back", async () => {
+  const store = new InMemoryMemoryStore();
+  for (const fact of ["I like tea", "I like tea with milk"])
+    expect((await rememberVerifiedUserFact(store, fact, nobody, "slash-remember")).ok).toBe(true);
+  const facts = async () => (await store.list()).map((record) => record.content).sort();
+  expect(await facts()).toEqual(["I like tea", "I like tea with milk"]);
+  const report = await forgetUserFactsReport(store, "I like tea", nobody, { isWhole: true });
+  // Not confirmed as gone everywhere: the other fact has these words, and it stays on purpose.
+  expect(report.erased.map(({ content, verified }) => [content, verified])).toEqual([["I like tea", false]]);
+  expect(report.leftLines ?? []).toEqual([]);
+  expect(await facts()).toEqual(["I like tea with milk"]);
+  await restoreForgottenRecords(store, report.snapshots ?? [], nobody);
+  expect(await facts()).toEqual(["I like tea", "I like tea with milk"]);
+  await forgetUserFactsReport(store, "I like tea", nobody);
+  expect(await facts()).toEqual([]); // typed, it is a search, and the preview shows both
+});
+
+it("finds the one whole fact among many that share its words", async () => {
+  const store = new InMemoryMemoryStore();
+  const others = Array.from({ length: 45 }, (_, at) => `I like tea number ${at} from the shop.`);
+  for (const fact of ["I like tea", ...others, "I like tea a lot"])
+    expect((await rememberVerifiedUserFact(store, fact, nobody, "slash-remember")).ok).toBe(true);
+  const report = await forgetUserFactsReport(store, "I like tea", nobody, { isWhole: true });
+  expect(report.erased.map(({ content }) => content)).toEqual(["I like tea"]);
+  const left = (await store.list()).map((record) => record.content);
+  expect(left.sort()).toEqual([...others, "I like tea a lot"].sort());
+  await restoreForgottenRecords(store, report.snapshots ?? [], nobody);
+  expect(await store.list()).toHaveLength(47);
+  expect((await forgetUserFactsReport(store, "I like te", nobody, { isWhole: true })).erased).toEqual([]);
+  expect(await store.list()).toHaveLength(47);
 });

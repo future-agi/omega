@@ -19,6 +19,7 @@ import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import type { DurableRunStore, JsonValue, Message } from "@omega/core";
 import { isDeletedSince, restAfterWrite } from "../save-pace.js";
+import { regExpTest } from "../../own-fields.js";
 import type { TuiMessage, TuiToolCard, TuiToolState } from "./types.js";
 import type { OutputFile } from "./whole-output.js";
 
@@ -131,9 +132,14 @@ export function writeToolOutputFile(
     const filename = `${artifactId}.txt`;
     const target = path.join(directory, filename);
     const temporary = `${target}.${process.pid}.tmp`;
-    writeFileSync(temporary, output, { encoding: "utf8", mode: 0o600 });
-    chmodSync(temporary, 0o600);
-    renameSync(temporary, target);
+    try {
+      writeFileSync(temporary, output, { encoding: "utf8", mode: 0o600 });
+      chmodSync(temporary, 0o600);
+      renameSync(temporary, target);
+    } catch (error) {
+      rmSync(temporary, { force: true }); // a full disk leaves a part of it
+      throw error;
+    }
     return { artifactId, outputPath: target };
   } catch {
     return undefined;
@@ -444,7 +450,7 @@ export function outputsWithoutCard(
   let left: string[] = [];
   try {
     if (!anyLinked(path.dirname(directory), directory))
-      left = readdirSync(directory).filter((name) => name.endsWith(".txt") && !listed.has(name));
+      left = readdirSync(directory).filter((name) => regExpTest(OUTPUT_NAME, name) && !listed.has(name));
   } catch {
     // The chat has no folder.
   }
@@ -485,6 +491,8 @@ export const outputsNotListed = (others: number, directory: string): TuiMessage 
 
 /** A dash and a UUID end the name of each file. */
 const UUID_CHARS = 37;
+/** Other files of the chat stand in its folder too, such as its kept steps: they are no output that lost its card. */
+const OUTPUT_NAME = /-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.txt$/iu;
 
 /**
  * Repaint saved long-output cards after a session resume; the pager lazily reads their full files. A

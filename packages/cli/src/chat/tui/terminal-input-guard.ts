@@ -75,6 +75,7 @@ const SLOW_PASTE_MS = 700;
 
 /** Ctrl-C as a legacy control byte, and as a kitty-keyboard CSI-u report (`c` = 99, ctrl = 5). */
 const CTRL_C_LEGACY = "\u0003";
+const CTRL_F_LEGACY = "\u0006";
 const CTRL_C_KITTY = /^\u001b\[99(?::\d*)*;(\d+)(?::(\d+))?(?:;[\d:]*)?u$/;
 
 /** An SGR colour/attribute sequence. The SGR MOUSE report (`ESC[<…m`) is a real input and is kept. */
@@ -301,6 +302,8 @@ export interface TerminalInputGuardOptions {
   readonly onCopy?: () => boolean;
   /** Any key that is neither the mouse nor part of a paste. */
   readonly onKey?: () => void;
+  /** Ctrl+F and what is typed behind it (find-door.ts): a key or a pasted text that is taken there reaches no handler. */
+  readonly find?: Pick<FindDoor, "isHere" | "takes">;
   /** Injectable clock; defaults to `Date.now`, read at each event (so a mocked clock is honoured). */
   readonly now?: () => number;
   /** Takes the terminal's replies out of the events; one for every screen of a start that asked (background-question.ts). */
@@ -315,6 +318,8 @@ export interface TerminalInputGuard {
   separate(event: string): readonly string[];
   /** The event to broadcast (possibly unchanged), or `undefined` to drop it: also a piece of a paste, which is given whole. */
   filter(event: string): string | SplitEscape | GivenPaste | undefined;
+  /** Whether a pasted text is for the search in the chat, so that no handler gets it. */
+  isForFind(pasted: string): boolean;
   /** The paste that is on its way. */
   readonly paste: PasteHold;
   /**
@@ -337,8 +342,15 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
 
   return {
     paste,
+    isForFind: (pasted) => options.find?.takes(pasted, true) === true,
     separate(event) {
-      if (paste.isOpen() || event.startsWith(ESC) || !event.includes(CTRL_C_LEGACY)) return [event];
+      // Esc and Ctrl+F in one read are two keys: what is typed behind them is for the search.
+      if (event === ESC + CTRL_F_LEGACY && !paste.isOpen() && options.find?.isHere() === true) return [ESC, CTRL_F_LEGACY];
+      if (paste.isOpen() || event.startsWith(ESC)) return [event];
+      // What is typed right behind Ctrl+F is for the search, so the key has to be one of its own.
+      if (event.length > 1 && event.includes(CTRL_F_LEGACY) && options.find?.isHere() === true)
+        return event.split(/(\u0006)/u).filter((part) => part !== "").flatMap((part) => this.separate(part));
+      if (!event.includes(CTRL_C_LEGACY)) return [event];
       const takesText = options.takesText?.() === true;
       return (event.match(/\u0003|[^\u0003]+/g) ?? [])
         .map((part) => part === CTRL_C_LEGACY ? part : takesText ? part.replace(CONTROL_KEYS_AROUND_TEXT, "") : "")
@@ -347,7 +359,7 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
     filter(raw) {
       // What is pasted is the person's text, whatever it looks like: no record, no reply and no key is read from it.
       if (paste.isOpen()) {
-        const taken = paste.take(raw);
+        const taken = options.takesText?.() === true ? paste.take(raw) : paste.takeAtQuestion(raw);
         return taken === "held" ? undefined : taken;
       }
       let rawEvent = raw;
@@ -356,6 +368,7 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
       isMarkBegun = raw === MARK_BEGUN;
       win32Buffer = "";
       const candidate = buffered + raw;
+      if (heardPlace(candidate)) return undefined; // also one that was cut between two reads
       const escaped = candidate.startsWith(ESC);
       // A bare `[…` chunk is a record only once this terminal has sent a real ESC-prefixed one;
       // before that it is the person's typing (`[2024_Q3] report`, `[1]`).
@@ -388,7 +401,7 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
       if (event === undefined) {
         return undefined; // a terminal's late answer to the background query
       }
-      const taken = paste.take(event);
+      const taken = options.takesText?.() === true ? paste.take(event) : paste.takeAtQuestion(event);
       if (taken !== undefined) return taken === "held" ? undefined : taken;
       const at = now();
 
@@ -420,6 +433,7 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
         return undefined;
       }
       options.onKey?.();
+      if (options.find?.takes(normalized, false) === true) return undefined;
       // Rule 6 (see splitCoalescedEscape below): ESC + a key that is no live Alt chord is Esc, then the key.
       const coalesced = splitCoalescedEscape(normalized);
       if (coalesced !== undefined && options.metaChordIsLive?.(coalesced) === false) {
@@ -556,6 +570,7 @@ export function installTerminalInputGuard(
   /** The marks and the whole text, one right behind the other. No rule about a key that is held or pressed again is for them. */
   const givePaste = ({ text, then }: GivenPaste): boolean => {
     takeWaiting()?.send(false);
+    if (guard.isForFind(text)) return then === undefined || deliver(then);
     const before = answerRepeats(PASTE_START_EVENT, 0);
     if (typeof before === "string" && before !== "wait") pass(before);
     let sent = pass(PASTE_START_EVENT);
@@ -870,8 +885,10 @@ export function splitCoalescedEscape(event: string): string | undefined {
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { regExpExec } from "../../own-fields.js";
 import { questionKey } from "../answer-words.js";
+import type { FindDoor } from "./find-door.js";
 import { HELD_ENTER_MS, isEnterPress, isOneKey, isOnePress, keyRuns, REPEAT_MS, SECOND_TAP_MS, sincePressed } from "./held-key.js";
 import { createReadingClock } from "./reading-clock.js";
+import { heardPlace } from "./sign-widths.js";
 import { msSince, TYPING_PAUSE_MS } from "./typing-pause.js";
 
 let lastInputAt = 0;

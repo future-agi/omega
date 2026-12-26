@@ -32,6 +32,7 @@ import { forkPoints } from "../fork/StateChanged.js";
 import { forkEdits } from "../fork/fork-edits.js";
 import { EndedStepBefore } from "./EndedStepBefore.js";
 import type { StepBefore } from "../fork/fork-words.js";
+import { isNativePoint, nativeChange, nativeLastStep, nativeName, nativeWhere, pointState } from "./native-points.js";
 import { checkpointWords, clockTime, humanNode, editReason, exactTime, newlyCompleted, relativeTime, savedAtWords, turnNumbers } from "./history-words.js";
 import "../fork/fork.css";
 import "../receipts/receipts.css";
@@ -385,7 +386,7 @@ function ThreadHistory({ close, entryId, threadId, run, edit, busy, reportReadin
   const items = page !== undefined && Object.hasOwn(page, "items") ? page.items : [];
   const before = page !== undefined && Object.hasOwn(page, "before") ? page.before : null;
   const stateJson = useMemo(() => items.map((item): HistoryJson => {
-    const text = Object.hasOwn(item, "checkpoint") && Object.hasOwn(item.checkpoint, "state") ? JSON.stringify(item.checkpoint.state, null, 2) : undefined;
+    const state = pointState(item), text = state === undefined ? undefined : JSON.stringify(state, null, 2);
     return { text, large: text !== undefined && new TextEncoder().encode(text).byteLength > LARGE_VALUE_BYTES };
   }), [items]);
   const pageTurns = turnNumbers(items.flatMap((item) => Object.hasOwn(item, "runId") ? [item.runId] : []));
@@ -488,10 +489,13 @@ function ThreadHistory({ close, entryId, threadId, run, edit, busy, reportReadin
         // The run's previous checkpoint is the next one of the same run on this page (newest first).
         const older = items.slice(index + 1).find((other) => Object.hasOwn(other, "runId") && other.runId === runId && Object.hasOwn(other, "checkpoint"));
         const olderCompleted = older === undefined || !Object.hasOwn(older.checkpoint, "completedNodeIds") ? undefined : nodeIdsOf(older.checkpoint.completedNodeIds);
-        const at = { superstep: Object.hasOwn(checkpoint, "superstep") ? checkpoint.superstep : 0, phase, completedNodeIds: newlyCompleted(completed, olderCompleted) };
-        const where = checkpointWords(at, name);
+        const recorded = { superstep: Object.hasOwn(checkpoint, "superstep") ? checkpoint.superstep : 0, phase, completedNodeIds: newlyCompleted(completed, olderCompleted) };
+        // A LangGraph run's own point does not say its step, and holds the graph's values beside Studio's record (native-points.ts).
+        const native = isNativePoint(item), held = pointState(item);
+        const at = native ? nativeWhere(items, index, recorded) : recorded;
+        const where = checkpointWords(at, native ? nativeName(name) : name);
         // The title leads with its step as the map labels it ("After Output", not the id's "After Final").
-        const named = stepTitle(where) + savedPointTitle({ where: at, state: Object.hasOwn(checkpoint, "state") ? checkpoint.state : undefined,
+        const named = stepTitle(where) + savedPointTitle(native ? { where: at, state: nativeChange(items, index), previous: undefined } : { where: at, state: Object.hasOwn(checkpoint, "state") ? checkpoint.state : undefined,
           previous: older !== undefined && Object.hasOwn(older.checkpoint, "state") ? older.checkpoint.state : undefined }).slice(stepTitle(checkpointWords(at)).length);
         const turn = turnOf(runId);
         const clock = Number.isFinite(timestamp) ? clockTime(timestamp) : "unknown time";
@@ -501,8 +505,8 @@ function ThreadHistory({ close, entryId, threadId, run, edit, busy, reportReadin
         const title = place === undefined ? named : `Step ${place.step} of ${place.of} · ${named}`;
         // Its name, by turn and step ("Turn 2, step 3: After Research"); each of its buttons says it acts on this checkpoint.
         const point = place !== undefined ? `${turn}, step ${place.step}` : phase === "finished" ? `${turn}, finished` : `${turn}, ${stepTitle(where).toLowerCase()}`;
-        const choice: HistoryChoice | undefined = Object.hasOwn(item, "runId") && id !== undefined && Number.isFinite(timestamp) && Object.hasOwn(checkpoint, "state") ?
-          { key, runId, checkpointId: id, label, timestamp, position: pageOffset + index, state: checkpoint.state } : undefined;
+        const choice: HistoryChoice | undefined = Object.hasOwn(item, "runId") && id !== undefined && Number.isFinite(timestamp) && held !== undefined ?
+          { key, runId, checkpointId: id, label, timestamp, position: pageOffset + index, state: held } : undefined;
         const rowEdit = editing === key ? edit ?? opened.current : edit;
         // The run ended here (its Finished point, the thread idle): History says so in the fork refusal's notice box and
         // links the step before it.
@@ -513,7 +517,8 @@ function ThreadHistory({ close, entryId, threadId, run, edit, busy, reportReadin
         const editedMark = editMarks?.get(key);
         const itemName = [`${point}${phase === "finished" ? "" : `: ${named}`}`, clock, ...(editedMark === undefined ? [] : [editedMark]), ...(here ? ["on the map"] : []), ...(picked ? ["picked"] : [])].join(", ");
         // The turn's Finished point is its end state: said in words, beside the After point of its last step.
-        const lastStep = completed !== undefined && completed.length > 0 ? name(completed[completed.length - 1]!) : undefined;
+        const nativeLast = phase === "finished" ? nativeLastStep(items, index) : undefined;
+        const lastStep = nativeLast !== undefined ? name(nativeLast) : completed !== undefined && completed.length > 0 ? name(completed[completed.length - 1]!) : undefined;
         const sameAsLast = older !== undefined && Object.hasOwn(older.checkpoint, "state") && Object.hasOwn(checkpoint, "state") && JSON.stringify(older.checkpoint.state) === JSON.stringify(checkpoint.state);
         const finishedNote = phase !== "finished" ? undefined : lastStep === undefined ? "The turn's end state."
           : `The turn's end state, saved after ${lastStep}${sameAsLast ? `: the same values as After ${lastStep}` : ""}.`;
@@ -549,9 +554,9 @@ function ThreadHistory({ close, entryId, threadId, run, edit, busy, reportReadin
               {!writable && <p className={ended ? "fork-refusal fork-notice" : "receipt-who"} role={ended ? "status" : undefined} data-testid="thread-history-edit-reason">Edit state is unavailable: {editReason({ threadBusy: busy, phase, next, runStatus: statuses.get(runId) })}.
                 {ended && openedPoints.has(key) && <EndedStepBefore runId={runId} shown={run !== undefined && run.runId === runId ? run.view : undefined}
                   kindOf={kindOf} nameOf={name} open={(before) => openStepBefore(runId, before)} />}</p>}
-              <HistoryFields point={point} turn={turn} runId={runId} superstep={Object.hasOwn(checkpoint, "superstep") ? checkpoint.superstep : undefined} phase={phase}
+              <HistoryFields point={point} turn={turn} runId={runId} superstep={native && place !== undefined ? place.step - 1 : Object.hasOwn(checkpoint, "superstep") ? checkpoint.superstep : undefined} phase={phase}
                 createdAt={Number.isFinite(timestamp) ? createdAt : undefined} timestamp={timestamp} now={now} ago={Number.isFinite(timestamp) ? relativeTime(timestamp, now) : undefined}
-                next={nextLabel} state={Object.hasOwn(checkpoint, "state") ? checkpoint.state : undefined} json={json} />
+                next={nextLabel} state={held} json={json} />
               {id !== undefined && <div className="history-copy"><CopyReference testId="thread-history-copy-checkpoint-id" text={id} words="Copy checkpoint reference" label={`Copy checkpoint reference of ${point}`} /></div>}
             </div>
           </details>
@@ -559,7 +564,7 @@ function ThreadHistory({ close, entryId, threadId, run, edit, busy, reportReadin
           {id !== undefined && subgraphs === key && <NestedStateSheet title={`Inside nested steps · ${turn} · ${where}`} close={() => setSubgraphs(undefined)}>
             <SubgraphState key={key} threadId={threadId} checkpointId={id}
               recorded={recordedChildren(Object.hasOwn(checkpoint, "state") ? checkpoint.state : undefined)}
-              edit={edit !== undefined && edit.bridge ? { close: edit.close, mounted: edit.mounted } : undefined} /></NestedStateSheet>}
+              edit={edit !== undefined && edit.bridge ? { mounted: edit.mounted } : undefined} /></NestedStateSheet>}
           {writable && editing === key && id !== undefined && <HistoryEditSheet title={title} cancel={() => setEditing(undefined)}><HistoryStateEdit key={key} threadId={threadId} runId={runId} checkpointId={id} edit={rowEdit} cancel={() => setEditing(undefined)} /></HistoryEditSheet>}
         </div>;
       })}</section>)}

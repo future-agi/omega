@@ -58,6 +58,11 @@ export interface StudioRecordedEvent {
   readonly json: JsonObject;
 }
 
+/** A resume whose run's row is its own already (openResumedRun): the first event only adds which execution it is. */
+export interface OpenedAttempt { readonly opened?: true }
+
+export const isOpened = (attempt: StudioRunAttempt & OpenedAttempt): boolean => attempt.kind === "resume" && attempt.opened === true;
+
 export class StudioRunRecorder {
   private durableId: string | undefined;
   private begun = false;
@@ -106,7 +111,7 @@ export class StudioRunRecorder {
     const steps = this.steps.length, checkpoints = this.checkpoints.length, unsaved = this.unsaved.length;
     try {
       const write = () => this.recordEvent(event);
-      if (!begun && Object.hasOwn(this.attempt, "kind") && this.attempt.kind !== "continue") {
+      if (!begun && Object.hasOwn(this.attempt, "kind") && this.attempt.kind !== "continue" && !isOpened(this.attempt)) {
         if (this.attempt.kind === "new") {
           const queuedId = Object.hasOwn(this.attempt, "runId") ? this.attempt.runId : undefined;
           const eventId = Object.hasOwn(event, "workflowRunId") ? event.workflowRunId : undefined;
@@ -218,6 +223,10 @@ export class StudioRunRecorder {
       return attempt.runId;
     }
     const record = attempt.kind === "resume" ? attempt.record : undefined;
+    if (record !== undefined && isOpened(attempt)) {
+      this.index.attach(record.id, this.owner, { executionId: event.workflowRunId });
+      return record.id;
+    }
     const queued = attempt.kind === "new" ? attempt : undefined;
     const id = record?.id ?? queued?.runId ?? event.workflowRunId;
     this.index.start({

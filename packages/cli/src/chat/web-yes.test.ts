@@ -8,11 +8,12 @@ import {
   createWebSearchTool,
   LocalSandbox,
   type JsonObject,
+  type ToolApprovalDecision,
   type ToolApprovalRequest,
 } from "@omega/core";
 import { makeChatApproveTool, renderConfirmGate } from "./approval-gate.js";
 import { CardFacts, cardFactsMiddleware } from "./card-facts.js";
-import { omegaWrote } from "./request-lines.js";
+import { holdNames, omegaWrote } from "./request-lines.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import { SessionToolApprovals } from "./session-tool-approvals.js";
 import { settledResultsRow } from "./settled-lane-results.js";
@@ -27,7 +28,7 @@ let answers: SessionToolApprovals;
 const cards: ChatConfirmRequest[] = [];
 const state = {
   trusted: false,
-  answer: "session" as "session" | "once",
+  answer: "session" as "session" | "once" | "no" | "words" | "nobody",
   helper: false,
   reason: "asks",
 };
@@ -59,7 +60,9 @@ async function asks(tool: keyof typeof tools, args: JsonObject): Promise<boolean
         cards.push(request);
         if (state.answer === "session" && request.grants?.includes("session") === true)
           void request.onApprovalScope?.("session");
-        return true;
+        if (state.answer === "no") request.reportDecline?.("denied");
+        if (state.answer === "words") request.reportDecline?.("denied", "only the maker's pages");
+        return state.answer === "session" || state.answer === "once";
       },
     },
     true,
@@ -81,9 +84,11 @@ async function asks(tool: keyof typeof tools, args: JsonObject): Promise<boolean
     reason: state.reason,
     annotations: tools[tool].annotations,
   };
-  await approve(request as unknown as ToolApprovalRequest);
+  last = await approve(request as unknown as ToolApprovalRequest);
   return cards.length > before;
 }
+/** What the gate said to the last call. */
+let last: ToolApprovalDecision;
 const page = (url: string, more: JsonObject = {}): Promise<boolean> =>
   asks("web_fetch", { url, ...more });
 
@@ -207,9 +212,33 @@ describe("the question of an address, given apart from it", () => {
   });
 });
 
-it("a plain yes to such an address is for that page only", async () => {
+it("a plain yes to such an address is for that page only: the third page asks too, and a no there is the last word for the message", async () => {
   state.answer = "once";
-  for (const url of MADE_UP.slice(0, 3)) expect(await page(url), url).toBe(true);
+  answers.nextMessage("compare these laptops");
+  expect(await page(MADE_UP[0]!)).toBe(true);
+  expect(cards[0]!.yes!.title).toBe("read a web page");
+  expect(await page(MADE_UP[1]!)).toBe(true);
+  expect(cards[1]).toMatchObject({
+    grants: ["session"],
+    yes: {
+      title: "search and read public pages for this",
+      brief: "every public page",
+      once: "yes, this page",
+      no: "no, nothing else for this message",
+    },
+  });
+  expect(cards[1]!.yes!.who).toBeUndefined();
+  expect(last.approved).toBe(true);
+  expect(await page(MADE_UP[2]!)).toBe(true);
+  expect(last.approved).toBe(true);
+  expect(cards[2]!.yes).toMatchObject({ once: "yes, this page" });
+  state.answer = "no";
+  expect(await page(MADE_UP[3]!)).toBe(true);
+  for (const url of MADE_UP.slice(4)) expect(await page(url), url).toBe(false);
+  expect(await asks("web_search", { query: "quiet laptops" })).toBe(false);
+  expect(last).toMatchObject({ approved: false, metadata: { posture: "sandbox-policy" } });
+  answers.nextMessage("and these phones");
+  expect(await page(MADE_UP[2]!)).toBe(true);
 });
 
 it.each([
@@ -840,5 +869,445 @@ describe("what the chat knows of an address and of a search", () => {
     expect(facts.objectionToSearch("weather at the harbour on monday")).toBeUndefined();
     expect(facts.objectionToSearch("we will meet at the old harbour")).toBeDefined();
     expect(facts.objectionToSearch("who is 12345678")).toBeDefined();
+  });
+});
+
+describe("one question about the web for everybody who works on a message", () => {
+  const NAMED = "https://found.example/a";
+  /** Five helpers begin, as when the person asks for five agents. */
+  function team(text = "please use five agents to compare these five laptops"): void {
+    answers.nextMessage(text);
+    for (const run of ["a", "b", "c", "d", "e"]) answers.facts.noteHelper(run);
+  }
+  const why = (): string => `${last.reason} ${String(last.metadata?.reasonForModel)}`;
+
+  it("the first page of a helper brings the card for all, and the answer for the chat ends the row", async () => {
+    team();
+    expect(await page(MADE_UP[0]!)).toBe(true);
+    expect(cards[0]).toMatchObject({
+      grants: ["session"],
+      yes: {
+        who: "Omega and its helpers",
+        title: "search and read public pages for this",
+        brief: "every public page",
+        once: "yes, this page",
+        no: "no, nothing else for this message",
+      },
+    });
+    for (const url of MADE_UP) expect(await page(url), url).toBe(false);
+    expect(last.approved).toBe(true);
+    expect(await asks("web_search", { query: "quiet laptops" })).toBe(false);
+    expect(last.approved).toBe(true);
+  });
+
+  it("after a plain yes to a helper's page the next one asks again, and a search too", async () => {
+    team();
+    state.answer = "once";
+    for (const url of MADE_UP) {
+      expect(await page(url), url).toBe(true);
+      expect(last.approved).toBe(true);
+    }
+    expect(await asks("web_search", { query: "quiet laptops" })).toBe(true);
+    expect(last.approved).toBe(true);
+  });
+
+  it("after a no nobody is asked again, and the model hears it", async () => {
+    team();
+    state.answer = "no";
+    expect(await page(MADE_UP[0]!)).toBe(true);
+    for (const url of [...MADE_UP.slice(1), "http://192.168.1.4/", NAMED]) {
+      expect(await page(url), url).toBe(false);
+      expect(last.approved).toBe(false);
+    }
+    expect(why()).toContain("you said no to the web");
+    expect(why()).toContain("say in one sentence of your answer what could not be read");
+    expect(await asks("web_search", { query: "quiet laptops" })).toBe(false);
+    expect(last.approved).toBe(false);
+    team("now look again");
+    expect(await page(MADE_UP[0]!)).toBe(true);
+  });
+
+  it("a plain yes to a search holds for the question, and a made-up page asks then", async () => {
+    team();
+    state.answer = "once";
+    expect(await asks("web_search", { query: "quiet laptops" })).toBe(true);
+    expect(cards[0]!.yes!.once).toBe("yes, for this question");
+    expect(await asks("web_search", { query: "light laptops" })).toBe(false);
+    answers.facts.noteResult("web_search", true, { results: [{ url: NAMED }] });
+    expect(await page(NAMED)).toBe(false);
+    expect(last.approved).toBe(true);
+    expect(await page(MADE_UP[0]!)).toBe(true);
+    expect(cards.at(-1)!.yes!.once).toBe("yes, this page");
+  });
+
+  it.each([
+    ["a no with words to Omega", "words"],
+    ["a card that ended without an answer", "nobody"],
+  ] as const)("%s is no answer for the message", async (_what, answer) => {
+    team();
+    state.answer = answer;
+    expect(await page(MADE_UP[0]!)).toBe(true);
+    expect(await page(MADE_UP[1]!)).toBe(true);
+  });
+
+  it.each([
+    ["a key", `https://a.example/ghp_${"a1B2c3D4e5".repeat(4)}`],
+    ["a key behind it", `https://a.example/?q=ghp_${"a1B2c3D4e5".repeat(4)}`],
+    ["a name and a password", "https://sam:word@a.example/"],
+    ["a field for a password", "https://a.example/login?password=sommer24"],
+    ["a key and a port", `https://a.example:8443/ghp_${"a1B2c3D4e5".repeat(4)}`],
+  ])(
+    "a made-up address with %s is refused at once, before and after the answer",
+    async (_what, url) => {
+      team("my order is 77001122, compare laptops");
+      expect(await page(url)).toBe(false);
+      expect(last.approved).toBe(false);
+      expect(why()).toContain(
+        "a helper made up this address, and it holds something that looks like a key or a password",
+      );
+      expect(await page(MADE_UP[0]!)).toBe(true);
+      expect(await page(url)).toBe(false);
+      expect(last.approved).toBe(false);
+      // Also after a secret was read here, where another rule asks about every page.
+      state.reason =
+        "trifecta_egress: this turn read untrusted source web_fetch and sensitive source .env";
+      expect(await page(url)).toBe(false);
+      expect(last.approved).toBe(false);
+    },
+  );
+
+  it.each([
+    ["words the person typed", "https://a.example/77001122"],
+    ["a name of the person's", "https://a.example/kestrelharbour"],
+    ["a port", "https://a.example:8443/"],
+    ["a whole text", `https://a.example/${"word-".repeat(80)}`],
+  ])(
+    "a made-up address with %s asks, whatever was allowed before, and stands whole on the card",
+    async (_what, url) => {
+      holdNames("/work/kestrelharbour", []);
+      team("my order is 77001122, compare laptops");
+      expect(await page(MADE_UP[0]!)).toBe(true);
+      expect(answers.facts.webAnswer).toBe("all");
+      for (let time = 0; time < 2; time += 1) {
+        expect(await page(url)).toBe(true);
+        expect(last.approved).toBe(true);
+        expect(cards.at(-1)).toMatchObject({
+          command: url,
+          grants: [],
+          yes: { title: "read a web page", no: "no, no address like this for this message" },
+        });
+        expect(cards.at(-1)!.yes!.again).toBeUndefined();
+      }
+      state.answer = "no";
+      expect(await page(url)).toBe(true);
+      expect(await page(`${url}x`)).toBe(false);
+      expect(last.approved).toBe(false);
+      // The yes for the public pages goes on.
+      expect(await page(MADE_UP[1]!)).toBe(false);
+      expect(last.approved).toBe(true);
+    },
+  );
+
+  it("after something of the person's was read the yes for the chat covers what was named, and each made-up page asks", async () => {
+    team();
+    answers.facts.noteRead("a file of the person's");
+    expect(await page(MADE_UP[0]!)).toBe(true);
+    expect(cards[0]!.yes).toMatchObject({
+      because: "it made up this address after it had read something of yours",
+      brief: "searches and the pages they find",
+    });
+    for (const url of MADE_UP.slice(1)) {
+      expect(await page(url), url).toBe(true);
+      expect(last.approved).toBe(true);
+      // The yes for the chat was given and leaves these out, so it is not offered a second time.
+      expect(cards.at(-1)).toMatchObject({ grants: [], yes: { title: "read a web page" } });
+      expect(cards.at(-1)!.yes!.again).toBeUndefined();
+    }
+    answers.facts.noteResult("web_search", true, { results: [{ url: NAMED }] });
+    expect(await page(NAMED)).toBe(false);
+    expect(last.approved).toBe(true);
+    // The answer holds in the next message too; an address that somebody makes up asks once more there.
+    team("and now phones");
+    expect(await page(NAMED)).toBe(false);
+    expect(await page(MADE_UP[1]!)).toBe(true);
+    expect(await page(MADE_UP[2]!)).toBe(true);
+    state.answer = "no";
+    expect(await page(MADE_UP[3]!)).toBe(true);
+    expect(await page(MADE_UP[4]!)).toBe(false);
+    expect(last.approved).toBe(false);
+  });
+
+  it("after a secret was read the card has no answer for the chat, and each page asks", async () => {
+    team();
+    state.reason =
+      "trifecta_egress: this turn read untrusted source web_fetch and sensitive source .env";
+    expect(await page(NAMED)).toBe(true);
+    expect(cards[0]!.grants).toEqual([]);
+    expect(await page(NAMED)).toBe(true);
+    expect(last.approved).toBe(true);
+  });
+
+  it("what the person typed themselves asks as ever, but not after a no", async () => {
+    team("test http://192.168.1.4/ and http://localhost:3000/shop");
+    for (const url of [
+      "http://192.168.1.4/",
+      "http://localhost:3000/shop",
+      "http://localhost:3000/cart",
+    ])
+      for (let time = 0; time < 2; time += 1) expect(await page(url), url).toBe(true);
+    expect(await page("http://192.168.7.7/")).toBe(true);
+    expect(await page("http://192.168.7.8/")).toBe(true);
+    expect(await page(MADE_UP[0]!)).toBe(true);
+    expect(await page("http://localhost:3000/shop")).toBe(true);
+    state.answer = "no";
+    expect(await page("http://192.168.1.4/")).toBe(true);
+    expect(await page("http://localhost:3000/shop")).toBe(false);
+    expect(why()).toContain("you said no to an address like this");
+    // The yes for public pages is another answer.
+    expect(await page(MADE_UP[1]!)).toBe(false);
+    expect(last.approved).toBe(true);
+  });
+
+  it("after a plain yes what the person typed themselves asks as ever", async () => {
+    const typed = ["http://localhost:3000/a", "https://shop.example:8443/x"];
+    team(`compare ${typed.join(" and ")} and https://plain.example/y with other shops`);
+    state.answer = "once";
+    expect(await page(MADE_UP[0]!)).toBe(true);
+    for (const url of typed) expect(await page(url), url).toBe(true);
+    expect(last.approved).toBe(true);
+    await page("https://plain.example/y");
+    expect(last.approved).toBe(true);
+    expect(await page(MADE_UP[1]!)).toBe(true);
+  });
+
+  it("the reason of a refusal reads as one sentence", async () => {
+    team();
+    answers.facts.noteRead("a file of the person's");
+    await page("https://sam:word@a.example/");
+    expect(last.reason).toBe(
+      "Omega did not run it: a helper made up this address, and it holds something that looks like a key or a password.",
+    );
+  });
+
+  it("a no to the card for all counts for the message, also where an earlier answer covered searches", async () => {
+    team();
+    expect(await asks("web_search", { query: "quiet laptops" })).toBe(true);
+    team("and now phones");
+    answers.facts.noteRead("a file of the person's");
+    state.answer = "no";
+    expect(await page(MADE_UP[0]!)).toBe(true);
+    expect(await asks("web_search", { query: "quiet phones" })).toBe(false);
+    expect(last.approved).toBe(false);
+    team("then tablets");
+    expect(await asks("web_search", { query: "quiet tablets" })).toBe(false);
+    expect(last.approved).toBe(true);
+  });
+
+  it.each(["d", "no", "o", "y"])(
+    "in the chat without the full screen %s gives what its line says",
+    async (typed) => {
+      const written: string[] = [];
+      const approve = makeChatApproveTool(
+        {
+          stdout: { write: (text: string) => Boolean(written.push(text)) },
+          sessionToolApprovals: answers,
+          env: {},
+          stdinIsTty: true,
+          readControlLine: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 700));
+            return typed;
+          },
+        } as never,
+        true,
+        new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" })),
+        false,
+        () => [],
+        undefined,
+        true,
+        () => "default",
+        () => [],
+        () => true,
+      );
+      const open = (url: string) =>
+        approve({
+          id: "r",
+          callId: "c",
+          toolName: "web_fetch",
+          arguments: { url },
+          reason: "asks",
+          annotations: tools.web_fetch.annotations,
+        } as unknown as ToolApprovalRequest);
+      team();
+      const isYes = typed === "o" || typed === "y";
+      expect((await open(MADE_UP[0]!)).approved).toBe(isYes);
+      const questions = (): number => written.join("").split("Safety approval required").length - 1;
+      expect(questions()).toBe(1);
+      const second = await open(MADE_UP[1]!);
+      // After a yes to one page the next one asks; after a no nobody is asked again for this message.
+      expect(second.approved).toBe(isYes);
+      expect(questions()).toBe(isYes ? 2 : 1);
+      if (!isYes) expect(second.reason).toContain("you said no to the web");
+      const text = written.join("");
+      expect(text).toContain("| once   : yes, this page.\n");
+      expect(text).toContain("| no     : no, nothing else for this message.\n");
+      expect(text).toContain("| choices: [o] once / [s] session / [d] deny\n");
+      if (!isYes) return;
+      // A long address stands there whole.
+      const long = `https://a.example/${"word-".repeat(80)}`;
+      await open(long);
+      expect(written.join("").replace(/[\s|]/gu, "")).toContain(long);
+    },
+  );
+
+  it("a yes for this page alone takes nothing back that was allowed before", async () => {
+    answers.nextMessage("which laptop is quiet");
+    state.answer = "once";
+    expect(await asks("web_search", { query: "quiet laptops" })).toBe(true);
+    expect(await page(MADE_UP[0]!)).toBe(true);
+    expect(await page(MADE_UP[1]!)).toBe(true);
+    expect(await asks("web_search", { query: "light laptops" })).toBe(false);
+    expect(last.approved).toBe(true);
+  });
+
+  it.each(["helpers work", "a second page of one message", "more pages in one reply"])(
+    "%s: the card has the plain yes in its first line, and that yes is for its page",
+    async (when) => {
+      state.answer = "once";
+      if (when === "helpers work") team();
+      else answers.nextMessage("compare these laptops");
+      if (when === "a second page of one message") await page(MADE_UP[2]!);
+      if (when === "more pages in one reply")
+        answers.facts.noteReply(
+          ["c", "d"].map((id) => ({ id, name: "web_fetch", arguments: {} })) as never,
+        );
+      for (const url of [MADE_UP[0]!, MADE_UP[1]!]) {
+        expect(await page(url)).toBe(true);
+        expect(last.approved).toBe(true);
+        expect(cards.at(-1)).toMatchObject({
+          grants: ["session"],
+          yes: {
+            title: "search and read public pages for this",
+            once: "yes, this page",
+            no: "no, nothing else for this message",
+          },
+        });
+        // Only this flag puts the answer for the chat in front of the plain yes, and under the keys 1, y and Enter.
+        expect(cards.at(-1)!.yes!.chatFirst).toBeUndefined();
+      }
+    },
+  );
+
+  it("a no to a card about one page: a search that needs a card brings the one for the message", async () => {
+    answers.nextMessage("which laptop is quiet");
+    state.answer = "no";
+    expect(await page(MADE_UP[0]!)).toBe(true);
+    expect(cards[0]!.yes!.title).toBe("read a web page");
+    expect(await page(MADE_UP[1]!)).toBe(false);
+    expect(why()).toContain("The person said no to opening a page for this message");
+    expect(await asks("web_search", { query: "light laptops" })).toBe(true);
+    expect(cards[1]!.yes!.title).toBe("search and read public pages for this");
+    expect(await asks("web_search", { query: "cheap laptops" })).toBe(false);
+    expect(last.approved).toBe(false);
+    expect(why()).toContain("The person said no to the web for this message");
+  });
+
+  it("Omega alone: a no to a search or a page is the answer for the message", async () => {
+    answers.nextMessage("which laptop is quiet");
+    state.answer = "no";
+    expect(await asks("web_search", { query: "quiet laptops" })).toBe(true);
+    expect(await page(MADE_UP[0]!)).toBe(false);
+    expect(last.approved).toBe(false);
+    // One to an address that is asked about for itself is about that address.
+    answers.nextMessage("my order is 77001122");
+    expect(await page("https://a.example/77001122")).toBe(true);
+    expect(await page(MADE_UP[0]!)).toBe(true);
+  });
+
+  it("more pages in one reply: the first card is the one for all", async () => {
+    answers.nextMessage("compare two laptops");
+    const calls = ["c", "d"].map((id) => ({ id, name: "web_fetch", arguments: {} }));
+    answers.facts.noteReply(calls as never);
+    state.answer = "once";
+    expect(await page(MADE_UP[0]!)).toBe(true);
+    expect(cards[0]!.yes!.title).toBe("search and read public pages for this");
+    state.answer = "no";
+    expect(await page(MADE_UP[1]!)).toBe(true);
+    expect(await page(MADE_UP[2]!)).toBe(false);
+  });
+
+  it.each(["session", "once", "no"] as const)(
+    "the calls that wait behind the first card go with a yes for the chat and with a no, and each asks after a plain yes: %s",
+    async (answer) => {
+      team();
+      let turn: Promise<unknown> = Promise.resolve();
+      let shown = 0;
+      const approve = makeChatApproveTool(
+        {
+          stdout: { write: () => true },
+          sessionToolApprovals: answers,
+          env: {},
+          // As on the screen: one card after the other, and a call that waited is looked at again.
+          confirm: (request) => {
+            const mine = turn.then(async () => {
+              const settled = shown > 0 ? await request.settledMeanwhile?.() : undefined;
+              if (settled !== undefined) return settled;
+              shown += 1;
+              if (answer === "session") void request.onApprovalScope?.("session");
+              if (answer === "no") request.reportDecline?.("denied");
+              return answer !== "no";
+            });
+            turn = mine;
+            return mine;
+          },
+        },
+        true,
+        new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" })),
+        false,
+        () => [],
+        undefined,
+        true,
+        () => "default",
+        () => [],
+        () => false,
+      );
+      const decisions = await Promise.all(
+        MADE_UP.slice(0, 5).map((url, index) =>
+          approve({
+            id: `r${index}`,
+            callId: `c${index}`,
+            toolName: "web_fetch",
+            arguments: { url },
+            reason: "asks",
+            annotations: tools.web_fetch.annotations,
+          } as unknown as ToolApprovalRequest),
+        ),
+      );
+      expect(shown).toBe(answer === "once" ? 5 : 1);
+      expect(answers.facts.webAnswer).toBe({ session: "all", once: undefined, no: "no" }[answer]);
+      expect(decisions.map(({ approved }) => approved)).toEqual(Array(5).fill(answer !== "no"));
+    },
+  );
+
+  it("a search that refuses is said once with its number, and helpers bring it along", () => {
+    const { facts } = answers;
+    const refusal = {
+      ok: false,
+      reason: "free_search_refused",
+      detail: "DuckDuckGo search failed (Instant Answer HTTP 202, HTML HTTP 403)",
+    };
+    expect(facts.noteOnSearch("delegate_to_society", { results: [] })).toBeUndefined();
+    expect(facts.noteOnSearch("web_search", refusal)).toContain(
+      "The search is not reachable from here (403), I read these pages directly",
+    );
+    expect(facts.noteOnSearch("delegate_to_society", { results: [] })).toContain("(403)");
+    expect(facts.noteOnSearch("web_fetch", { ok: true })).toBeUndefined();
+    answers.nextMessage("something else");
+    expect(facts.noteOnSearch("delegate_to_society", { results: [] })).toBeUndefined();
+    // One that has to wait, or that works at the next try, is reachable.
+    const waits = { ...refusal, reason: "free_search_too_many" };
+    expect(facts.noteOnSearch("web_search", waits)).toBeUndefined();
+    facts.noteOnSearch("web_search", refusal);
+    expect(facts.noteOnSearch("web_search", { ok: true, results: [] })).toBeUndefined();
+    expect(facts.noteOnSearch("delegate_to_society", { results: [] })).toBeUndefined();
   });
 });

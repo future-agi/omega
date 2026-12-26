@@ -145,6 +145,14 @@ export async function trustDirectoryCommand(args: readonly string[], io: TrustDi
     report("unchanged", `${shown} is already recorded ${decision}.`);
     return 0;
   }
+  // Trusted already, and a script outside Omega says so again: what is there now counts from here on. It asks nobody, as before.
+  if (previous === decision && unconfirmed.length === 0 && !io.isTty) {
+    const isKept = allowFolder({ workspaceRoot: directory, review, save: true, env: io.env });
+    report("unchanged", `${shown} is already recorded ${decision}. ` + (isKept
+      ? `What starts by itself there counts as known, as it is now${review.waiting.length > 0 ? `: ${review.waiting.map(folderThingInWords).join("; ")}` : ""}.`
+      : "What starts by itself there could not be written down (the Omega home could not be written); run this again."));
+    return 0;
+  }
   if (decision === "trusted" || resetsLog) {
     if (!io.isTty) {
       report("refused", resetsLog
@@ -225,6 +233,7 @@ function trustDirectoryHelpDetails(): string {
     "approval settings and tools, grouped and counted, by name, and each provider of its .omega/models.json with the",
     "address it connects to and the variables it sends. In a directory already trusted, `trusted` asks again only",
     "when such a provider is new or changed since; until you confirm it, it is not used. It shows no file contents and no env values.",
+    "What came since and starts by itself, such as a hook, it asks about too; without a terminal it counts as known at once.",
     "",
     "omega permissions trust-directory status [<dir>] [--json]",
     "  Prints the decision for <dir> (the current directory by default), the log it is recorded in, what applies there",

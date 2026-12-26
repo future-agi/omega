@@ -86,7 +86,7 @@ export function buildChatSubAgent(
     ...base,
     id: `chat-sub-${descriptor.id}`,
     name: descriptor.name,
-    instructions: descriptor.instructions,
+    instructions: withChatMemoryBlockSection(descriptor.instructions, rulesOfPrompt(base.instructions)), // it works for the same person
     tools: scopedTools.map((tool) => tool.name),
     ...(descriptor.scope === "read-only" ? { toolConcurrency: 4 } : {}),
     ...(descriptor.promptCaching === undefined ? {} : { promptCaching: descriptor.promptCaching })
@@ -116,3 +116,5 @@ export function formatDelegationCard(
     `  └─ returned to ${returnAgentId}\n\n`
   );
 }
+import { withChatMemoryBlockSection } from "./memory-block-send.js";
+import { rulesOfPrompt } from "./rules-text.js";

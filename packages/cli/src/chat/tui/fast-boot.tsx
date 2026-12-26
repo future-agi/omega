@@ -21,12 +21,12 @@ import {
   resolveTuiTheme, setAutoThemeBackground, setTuiColourDepth,
   type TuiTheme,
 } from "./theme.js";
-import { configureInstalledThemes } from "./themes.js"; import { answerFor, drawnColourDepth } from "./drawn-colour-depth.js"; import { backgroundWithoutAsking } from "./terminal-background.js"; import { askedBackground } from "./background-question.js";
+import { configureInstalledThemes } from "./themes.js"; import { answerFor, drawnColourDepth } from "./drawn-colour-depth.js"; import { backgroundWithoutAsking, nodeTerminalBackgroundIo, queryTerminalBackground } from "./terminal-background.js"; import { askedBackground } from "./background-question.js"; import { inkCountsWideSigns, useSignWidths } from "./ink-widths.js"; import { askingWidthsToo, startAsksWidths } from "./sign-widths.js";
 import { cliVersion, versionIn } from "../../cli-version.js";
 import { installCrashHook } from "../../telemetry/crash-hook.js";
 import type { PreparedChatTuiLaunch } from "./entry.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
-import { inputTurn, loadChatApp } from "./load-app.js";
+import { crashReporter, inputTurn, loadChatApp } from "./load-app.js";
 import { openChatWorkspace } from "../workspace-root.js";
 
 /**
@@ -71,6 +71,8 @@ interface FastBootSeed {
   readonly tipsEnabled: boolean;
   /** Nobody has sent a message from this home yet: the chat says what to type then, so this picture does too. */
   readonly firstStart: boolean;
+  /** This version starts for the first time, on Windows: its virus scanner looks at each new file once, for a quarter of a minute and more. */
+  readonly checksNewFiles: boolean;
   /** What is new since the last start, for the header. */
   readonly news: readonly string[];
   readonly show: StartShow;
@@ -223,6 +225,7 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
     firstStart,
     news: demo || firstStart ? [] : newLines(startedVersion, cliVersion()),
     show: showFor(startedVersion, cliVersion()),
+    checksNewFiles: !demo && process.platform === "win32" && showFor(startedVersion, cliVersion()) === "arrives",
     moves: startMoves(env, motionLevel, process.stdout.isTTY === true),
     look: () => startLook({
       env, depth: tuiColourDepth(), skin: typeof prefs?.["skin"] === "string" ? prefs["skin"] : undefined, isTTY: process.stdout.isTTY === true,
@@ -311,15 +314,18 @@ function BootableChatRoot({
   /** What was sent on this screen and waits for the app; the exit line of an early end counts it. */
   readonly queuedRef: { current: readonly QueuedBootSubmit[] };
 }) {
+  useSignWidths();
   const [prepared, setPrepared] = useState<PreparedChatTuiLaunch | undefined>(undefined);
   const [hydrationFailure, setHydrationFailure] = useState<string | undefined>(undefined);
   const [hydrationAttempt, setHydrationAttempt] = useState(0);
   const [queued, setQueued] = useState<readonly QueuedBootSubmit[]>([]);
   const [ctrlCHint, setCtrlCHint] = useState(false);
-  // The star comes when the app's code is there and the keys that waited for it are read: neither the box nor a letter waits for a picture.
-  const [isLoaded, setLoaded] = useState(false);
+  // The star comes with the second picture: the box does not wait for it, and the place beside the words is not empty while the chat loads.
+  const [hasStar, setHasStar] = useState(false);
   const lastCtrlCRef = useRef(0);
   const composerDraft = useComposerDraft({ subscribeToPaint: false });
+  /** What was pasted into this first box: the chat must not take it for typed. */
+  const pastedRef = useRef<readonly string[]>([]);
   // While the chat loads, keys can wait so long that a message, its Enter and the next words come in one piece.
   const enterAgain = useEnterAgain();
   // The palette of this screen; an answer about the background that comes while it is up draws it again.
@@ -331,6 +337,14 @@ function BootableChatRoot({
   const { stdout, write: writeAboveScreen, whenAnswered } = useStdout();
   const cols = stdout?.columns ?? 80;
   const rows = stdout?.rows ?? 24;
+  // Loading holds the event loop: the words have to stand there before, and the seconds go on between the parts of the app (load-app.ts).
+  const [loadsFor, setLoadsFor] = useState(0);
+  useEffect(() => {
+    if (prepared !== undefined || hydrationFailure !== undefined || seed.motionLevel === "off") return;
+    const began = performance.now();
+    const seconds = setInterval(() => setLoadsFor(Math.floor((performance.now() - began) / 1000)), 1000);
+    return () => clearInterval(seconds);
+  }, [prepared, hydrationFailure, hydrationAttempt, seed.motionLevel]);
   const cancelledRef = useRef(false);
   // The row above the box while a saved chat is opened, and whether a new chat begins because there is no such chat.
   const [opening, setOpening] = useState(checked?.opening);
@@ -352,10 +366,11 @@ function BootableChatRoot({
     const handle = setImmediate(() => {
       void (async () => {
         try {
+          setHasStar(true);
+          await starGoesOut(); // the code that loads next holds the event loop
           const { prepareChatTuiLaunch } = await loadChatApp();
           if (active && !cancelledRef.current) onAppLoaded(writeAboveScreen);
           await inputTurn();
-          if (active) setLoaded(true);
           const result =
             checked !== undefined
               ? await runChecks(checks.current)
@@ -494,6 +509,7 @@ function BootableChatRoot({
           {...(draftAtSwap.length > 0 ? { initialDraft: draftAtSwap } : {})}
           {...(cursorAtSwap !== undefined ? { initialCursor: cursorAtSwap } : {})}
           {...(submitsAtSwap.length > 0 ? { initialSubmits: submitsAtSwap } : {})}
+          {...(pastedRef.current.length > 0 ? { initialPasted: pastedRef.current } : {})}
           {...(lastCtrlCRef.current > 0 ? { firstCtrlCAt: lastCtrlCRef.current } : {})}
         />
       </CrashBoundary>
@@ -510,7 +526,7 @@ function BootableChatRoot({
         cwd={seed.workspaceRoot}
         news={seed.news}
         {...(look === undefined || checked?.opening !== undefined || checked?.prompt !== undefined ? {} : {
-          picture: { look, show: seed.show, phase: !isLoaded ? "comes" : seed.show === "arrives" && seed.moves ? "waits" : "rests", version: cliVersion(), rows },
+          picture: { look, show: seed.show, phase: !hasStar ? "comes" : seed.show === "arrives" && seed.moves ? "waits" : "rests", version: cliVersion(), rows },
         })}
         {...(seed.branch === undefined ? {} : { branch: seed.branch })}
         columns={cols}
@@ -551,6 +567,9 @@ function BootableChatRoot({
             composerDraft.clear();
           }}
           onLinesKept={enterAgain.stay}
+          onPasted={(text) => {
+            pastedRef.current = [...pastedRef.current, text];
+          }}
           busy={false}
           columns={cols}
           placeholder={seed.firstStart && !seed.demo ? ASKS_WHAT_TO_DO + HOW_TO_LEAVE : ASKS_WHAT_TO_DO}
@@ -585,6 +604,7 @@ function BootableChatRoot({
             bgTasks: 0,
             busy: false,
             statusLabel: seed.statusLabel,
+            ...(seed.demo ? {} : { start: { loadsFor, checksNewFiles: seed.checksNewFiles } }),
           }}
           columns={cols}
           rows={rows}
@@ -596,6 +616,15 @@ function BootableChatRoot({
       </Box>
     </Box>
   );
+}
+
+/** Until the star stands on the terminal: at once where there is none, and never longer than this on a machine that has no time. */
+const LONGEST_WAIT_FOR_STAR_MS = 400;
+async function starGoesOut(): Promise<void> {
+  const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+  const until = performance.now() + LONGEST_WAIT_FOR_STAR_MS;
+  while (starOnScreen() === "comes" && performance.now() < until) await pause(5);
+  if (starOnScreen() !== "none") await pause(40); // Ink holds a picture back for a thirtieth of a second
 }
 
 /**
@@ -624,6 +653,12 @@ export async function tryRunFastChatTui(
   (hooks?.markOwnsProcess ?? markBinOwnsProcess)();
 
   await configureInstalledThemes(env);
+  inkCountsWideSigns();
+  if (process.platform === "win32") {
+    const terminal = nodeTerminalBackgroundIo();
+    const isPlain = expandedArgs.includes("--demo") || expandedArgs.includes("--plain");
+    if (startAsksWidths({ env, isTTY: terminal.isTTY, isPlain })) await queryTerminalBackground(askingWidthsToo(terminal, true));
+  }
   let seed = readFastBootSeed(expandedArgs, env);
   const question = askedBackground(); // cli-fast-dispatch.ts asked before it loaded this file
   if (question !== undefined) {
@@ -778,13 +813,12 @@ export async function tryRunFastChatTui(
   );
   unmountInstance = unmount;
   // This start never passes through cli-main, which reports an uncaught error for every other command. The sender
-  // loads after the first screen, with the chat's own code that needs it anyway.
+  // comes with the chat's own code, which needs it anyway, as soon as the core is there (load-app.ts): on its own it would bring the core
+  // in one piece, and no letter that is typed meanwhile would be shown until it is there.
   let crashSender: typeof import("../../telemetry/index.js") | undefined;
   installCrashHook({ subcommand: "chat", surface: "cli", start: "fast", version: cliVersion(), workspaceRoot: seed.workspaceRoot, sender: () => crashSender });
-  setImmediate(() => {
-    void import("../../telemetry/index.js").then((loaded) => {
-      crashSender = loaded;
-    }).catch(() => undefined);
+  void crashReporter.then((loaded) => {
+    crashSender = loaded;
   });
 
   let exitCode = 0;
@@ -814,4 +848,4 @@ import { plainNameText } from "../terminal-text-sanitizer.js";
 import { clearFirstScreen, standFirstScreen } from "../first-screen.js";
 import { newLines, noMessageSentYet } from "./whats-new.js";
 import { showFor, startLook, startMoves, type StartLook, type StartShow } from "./start-picture.js";
-import { tuiColourDepth } from "./theme.js";
+import { starOnScreen } from "./components/StartStar.js"; import { tuiColourDepth } from "./theme.js";

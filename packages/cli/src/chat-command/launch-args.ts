@@ -137,6 +137,9 @@ export function chatPromptArgument(args: readonly string[]): ChatPromptArgument 
 
 /** What a chat says that has nothing to answer. */
 export const NO_MESSAGE = 'No message. Try: omega chat -p "your question"';
+/** What `-p` without words says where no person reads it: a script can know this sentence. */
+export const EMPTY_PROMPT = "omega chat did not start: prompt must not be empty.";
+export const noMessage = (): string => (process.stderr.isTTY === true ? NO_MESSAGE : EMPTY_PROMPT);
 
 /** `--print` and `--prompt`, as other command-line chats spell it, are `-p`. */
 export function withAskWord(args: readonly string[]): readonly string[] {

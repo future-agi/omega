@@ -37,7 +37,7 @@ import type { CustomProviderDef } from "./custom-providers/types.js";
 import { overlayProviderConfigured } from "../connect/model-registry-providers.js";
 import { loadModelRegistry } from "../connect/model-registry-overlay.js";
 import { profileConnectStore, profileHome } from "./profiles.js";
-import { ciEnvironment } from "./directory-trust-line-card.js";
+import { ciEnvironment } from "../cli-headless-exit.js";
 import { checkSignIn, keyInsteadOfSignIn, vertexPermitted } from "../sign-in-policy.js";
 import { loadManagedSettings, managedModelRefusal } from "./managed-settings.js";
 import { takeEnvKey } from "./taken-env-keys.js";

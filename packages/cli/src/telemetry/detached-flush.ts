@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
+  maySendTelemetry,
   omegaHomeDirectory,
   resolveTelemetryConfig,
   type ResolvedTelemetryConfig,
@@ -157,11 +158,12 @@ export async function spawnDetachedFlush(options: SpawnDetachedFlushOptions): Pr
 
 /** POST one batch to PostHog's `/batch/` endpoint. True on a 2xx reply; false on any error or timeout. */
 export async function postTelemetryBatch(
-  cfg: Pick<ResolvedTelemetryConfig, "host" | "apiKey">,
+  cfg: Pick<ResolvedTelemetryConfig, "host" | "apiKey" | "enabled" | "noticeShown">,
   batch: readonly QueuedTelemetryEvent[],
   timeoutMs: number,
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<boolean> {
+  if (!maySendTelemetry(cfg)) return false; // every way out ends here
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   if (typeof timer.unref === "function") timer.unref();
@@ -199,7 +201,7 @@ export async function runTelemetryFlushChild(options: TelemetryFlushChildOptions
   try {
     const resolveOptions = { allowInTest: options.allowInTest ?? false };
     const cfg = resolveTelemetryConfig(env, resolveOptions);
-    if (!cfg.enabled || !cfg.apiKey) return 0;
+    if (!maySendTelemetry(cfg)) return 0;
     for (const orphan of claimedTelemetryQueues(env)) {
       returnClaimedTelemetryQueue(orphan, env, now());
     }

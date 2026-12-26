@@ -300,7 +300,7 @@ describe("the list of steps", () => {
     changed();
     await pause();
     expect(lines().slice(4, 20)).toEqual(before);
-    expect(frame()).toContain("7 new steps below, G");
+    expect(frame()).toContain("7 new steps below ·");
     await press("G");
     expect(chosen(lines())).toContain("part107");
     fill(memory, 108, 108);
@@ -315,7 +315,7 @@ describe("the list of steps", () => {
     const { lines, press, frame } = show(memory);
     await press("f");
     expect(lines().filter((line) => /npm test|src\/file/u.test(line))).toHaveLength(4);
-    expect(frame()).toContain("4 failed · f shows all again");
+    expect(frame()).toContain("4 failed · Esc shows all again");
     await press("f", "/", ..."step 57 line 9", ENTER);
     await pause();
     expect(frame()).toContain('"step 57 line 9": 1 found · Esc ends the search');
@@ -405,7 +405,7 @@ describe("the list of steps", () => {
     fill(small, 1, 5);
     const view = show(small);
     await view.press("g");
-    expect(view.frame()).toContain("The output of this step is no longer kept.");
+    expect(view.frame()).toContain("Output not kept.");
   });
 
   it.each([60, 80, 100, 200])("no row is wider than %d columns", async (columns) => {

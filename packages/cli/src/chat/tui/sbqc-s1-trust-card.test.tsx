@@ -63,7 +63,7 @@ describe("the trust card names what each key does", () => {
       />,
     );
     await sleep(50);
-    expect(flat(lastFrame())).toContain("❯ Not now, ask me before every step");
+    expect(flat(lastFrame())).toContain("❯ Not now, allow nothing more");
     expect(flat(lastFrame())).toContain(KEYS_LINE);
     unmount();
   });
@@ -97,7 +97,7 @@ describe("the trust card names what each key does", () => {
       />,
     );
     await sleep(50);
-    expect(flat(lastFrame())).toContain("❯ Not now, ask me before every step");
+    expect(flat(lastFrame())).toContain("❯ Not now, allow nothing more");
     expect(flat(lastFrame())).toContain(KEYS_LINE);
     for (const line of (lastFrame() ?? "").split("\n")) expect(line.length).toBeLessThanOrEqual(56);
     unmount();

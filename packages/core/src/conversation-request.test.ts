@@ -985,7 +985,7 @@ describe("a run does not forget its own task once that has left the view", () =>
       const page = defineTool({
         name: "page",
         // The tools take more than half of a small window, so the guard cuts what the manager has already made shorter.
-        description: `Reads a page. ${"d".repeat(2.5 * window)}`,
+        description: `Reads a page. ${"d".repeat(2.75 * window)}`,
         inputSchema: { type: "object", properties: {} },
         execute: async () => ({ text: "z".repeat(0.16 * window) }),
       });
@@ -1501,7 +1501,7 @@ describe("every provider takes the quoted request as a message of the person's",
     const page = defineTool({
       name: "page",
       // The tools take more than half of the window, so the guard cuts what the manager has already made shorter.
-      description: `Reads a page. ${"d".repeat(2.5 * window)}`,
+      description: `Reads a page. ${"d".repeat(2.75 * window)}`,
       inputSchema: { type: "object", properties: {} },
       execute: async () => ({ text: "z".repeat(0.16 * window) }),
     });

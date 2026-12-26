@@ -5,6 +5,7 @@
  */
 import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import { Box, Text, useStdout, type DOMElement } from "ink";
+import { lineAcross } from "../../cell-width.js";
 import { useLiveState } from "../live-state.js";
 import { parseMouseEvent, WHEEL_LINE_STEP } from "../mouse.js";
 import { filterChunkText, usePickerInput } from "../picker-input.js";
@@ -28,7 +29,8 @@ import type { WithTheme } from "../types.js";
 
 /** What `/steps …` asks for. */
 export type StepsRequest =
-  | { readonly kind: "all" }
+  /** `asList`: the person chose the list of all steps, so it never opens a single one by itself. */
+  | { readonly kind: "all"; readonly asList?: true }
   | { readonly kind: "failed" }
   | { readonly kind: "step"; readonly n: number }
   | { readonly kind: "words"; readonly words: string };
@@ -104,7 +106,7 @@ export function StepsView({
         readonly alone?: true;
       }
     | undefined
-  >(request.kind === "all" && !working ? onlyStep(source) : undefined);
+  >(request.kind === "all" && request.asList !== true && !working ? onlyStep(source) : undefined);
   const [said, setSaid] = useState<string | undefined>(undefined);
   /** Steps counted when the list was left standing: "7 new steps below". */
   const [stoodAt, setStoodAt] = useState(0);
@@ -367,16 +369,26 @@ export function StepsView({
     const shown = openedLines.page(from, openRows);
     const until = Math.min(from + openRows, openedLines.count);
     const title = `${row.n === undefined ? "" : `Step ${count(row.n)} · `}${row.word}${row.right[0] === undefined ? "" : ` · ${row.right[0]}`}`;
-    const keys =
+    const more = openedLines.count - until;
+    const place =
       openedLines.count > openRows
-        ? `Up Down scroll, ${count(from + 1)} to ${count(until)} of ${count(openedLines.count)} · g first · G last · / search · `
+        ? `${count(from + 1)} to ${count(until)} of ${count(openedLines.count)} · `
         : "";
+    const keys = [
+      ...(more > 0 ? [`Down shows ${plural(more, "more line")} · Esc back`] : []),
+      ...(more === 0 && from > 0 ? ["Up goes back to its beginning · Esc back"] : []),
+      "Esc back",
+    ];
     const saved = savedLines(row, openedLines);
     return (
       <Box flexDirection="column" marginTop={1} ref={listRef}>
         <Title
           theme={theme}
-          text={spread(title, opened.alone === true ? "Esc all steps" : "Esc back", width - 2)}
+          text={spread(
+            title,
+            `${place}${opened.alone === true ? "Esc all steps" : "Esc back"}`,
+            width - 2,
+          )}
         />
         <Text> </Text>
         {shown.map((line, index) => (
@@ -390,7 +402,7 @@ export function StepsView({
         <Text
           color={theme.muted}
           wrap="truncate-end"
-        >{`  ${draft !== undefined ? `/${draft}▌  Enter searches · Esc ends it` : (said ?? firstThatFits([...(saved === undefined ? [] : [`${saved} · ${keys}c copies · Enter closes`, saved]), `${keys}c copies · Enter closes`, "c copies · Enter closes"], width - 2))}`}</Text>
+        >{`  ${draft !== undefined ? `/${draft}▌  Enter searches · Esc ends it` : (said ?? firstThatFits([...(saved === undefined ? [] : [`${saved} · ${keys[0]}`, saved]), ...keys], width - 2))}`}</Text>
       </Box>
     );
   }
@@ -419,7 +431,7 @@ export function StepsView({
         {n === 0 ? (
           <Text
             color={theme.muted}
-          >{`  ${found === undefined ? (onlyFailed ? "No step failed." : "No step yet.") : found.done ? "Nothing found." : "Searching …"}`}</Text>
+          >{`  ${found === undefined ? (onlyFailed ? "No step failed." : source.isOlder?.() === true ? " " : "No step yet.") : found.done ? "Nothing found." : "Searching …"}`}</Text>
         ) : (
           shown.map((row, index) => (
             <ListRow
@@ -438,7 +450,7 @@ export function StepsView({
           <Text
             color={theme.dim}
             wrap="truncate-end"
-          >{`  ${"─".repeat(Math.max(1, width - 2))}`}</Text>
+          >{`  ${lineAcross(Math.max(1, width - 2))}`}</Text>
           {Array.from({ length: tailRows }, (_, index) => (
             <Text key={index} color={theme.muted} wrap="truncate-end">
               {tail[index] === undefined ? " " : `      ${fit(tail[index]!, width - 6)}`}
@@ -539,7 +551,7 @@ function headline(input: {
     const back = lost > 0 ? `, searched back to step ${count(lost + 1)}` : "";
     return `"${fit(found.words, 30)}": ${found.done ? `${count(found.rows.length)} found${back}` : "searching"} · Esc ends the search`;
   }
-  if (onlyFailed) return `${count(source.failed())} failed · f shows all again · / search`;
+  if (onlyFailed) return `${count(source.failed())} failed · Esc shows all again`;
   if (lost > 0) {
     return firstThatFits(
       [
@@ -549,6 +561,11 @@ function headline(input: {
       width,
     );
   }
+  if (source.isOlder?.() === true)
+    return firstThatFits(
+      ["Of the messages from before no steps are kept.", "Older steps are not kept."],
+      width,
+    );
   if (allOpen)
     return firstThatFits(
       [
@@ -557,7 +574,10 @@ function headline(input: {
       ],
       width,
     );
-  return `/ search · f failed only${team ? " · Tab team" : ""}`;
+  return [
+    ...(source.failed() === 0 ? [] : [`${count(source.failed())} failed`]),
+    ...(team ? ["Tab team"] : []),
+  ].join(" · ");
 }
 
 function firstThatFits(forms: readonly string[], width: number): string {
@@ -577,12 +597,11 @@ function keyRow(
       : kept === all
         ? `Enter opens all ${count(all)} lines`
         : `Enter opens ${count(kept)} of ${count(all)} lines`;
-  const below = newer > 0 ? `${plural(newer, "new step")} below, G · ` : "";
+  const below = newer > 0 ? `${plural(newer, "new step")} below · ` : "";
   return firstThatFits(
     [
-      `${below}Up Down choose · ${opens} · g first · G newest · c copies · Esc back`,
-      `${below}${opens} · g first · G newest · c copies · Esc back`,
-      `${below}Enter opens · g first · G newest · c copies · Esc back`,
+      `${below}Up Down choose · ${opens} · Esc back`,
+      `${below}${opens} · Esc back`,
       `${below}Enter opens · Esc back`,
       "Enter opens · Esc back",
     ],
@@ -607,8 +626,7 @@ function endOf(row: StepRow, source: StepSource, rows: number): readonly string[
     return lines.length === 0 ? ["It runs now."] : lines.slice(-rows);
   }
   const output = source.output(row);
-  if (row.outputLost === true && output === undefined)
-    return ["The output of this step is no longer kept."];
+  if (row.outputLost === true && output === undefined) return [NOT_KEPT];
   if (row.state === "text") return wrapped(output ?? row.what, 90).slice(0, rows);
   if (row.tail.length > 0) return row.tail;
   if (row.facts !== undefined) return row.facts.end.slice(-rows);
@@ -622,6 +640,8 @@ function savedLines(row: StepRow, body: OutputRows | undefined): string | undefi
     ? undefined
     : `${count(body.lines)} of ${count(all)} lines are saved`;
 }
+
+const NOT_KEPT = "Output not kept.";
 
 const NO_ROWS = rowsOf([]);
 
@@ -668,7 +688,7 @@ function wholeStep(row: StepRow, output: string | undefined, width: number): rea
   const body =
     output === undefined
       ? row.outputLost === true
-        ? "The output of this step is no longer kept."
+        ? NOT_KEPT
         : row.state === "running"
           ? "It runs now."
           : "No output."

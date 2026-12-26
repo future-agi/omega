@@ -91,6 +91,51 @@ describe("the star beside the first words", () => {
     expect(after.join("\n")).toContain("It asks before it edits files");
   });
 
+  it("keeps every word in its place when the sentence about usage data comes, or moves them by one row where the news fill the place", async () => {
+    const notice =
+      "It sends usage and crash data, no text or files.\nTo stop that, in a terminal: omega telemetry off";
+    for (const [news, moved] of [
+      [[], 0],
+      [NEWS, 1],
+    ] as const) {
+      forgetStar();
+      const ui = render(start({}, { safety: SAFETY, news }));
+      const at = (): number => words(ui.lastFrame()).indexOf("Omega 1.14.2");
+      const before = at();
+      ui.rerender(start({}, { safety: SAFETY, news, notice }));
+      await tick(10);
+      expect(before - at()).toBe(moved);
+      expect(rowsOf(ui.lastFrame())).toHaveLength(STAR_CELLS.small.rows);
+      expect(words(ui.lastFrame()).slice(-2)).toEqual(
+        news.length > 0 ? notice.split("\n") : ["", ""],
+      );
+      ui.unmount();
+    }
+  });
+
+  it("is no higher with that sentence and the usual line about safety, in every width where both stand beside it", async () => {
+    const usual =
+      "It asks before it edits files and before most commands that change or send something.";
+    for (const columns of [60, 66, 70, 79, 80, 120]) {
+      forgetStar();
+      const ui = render(
+        start(
+          {},
+          {
+            columns,
+            safety: usual,
+            news: [],
+            notice:
+              "It sends usage and crash data, no text or files.\nTo stop that, in a terminal: omega telemetry off",
+          },
+        ),
+      );
+      await tick(10);
+      expect([columns, rowsOf(ui.lastFrame()).length]).toEqual([columns, STAR_CELLS.small.rows]);
+      ui.unmount();
+    }
+  });
+
   it("moves, rests after seven seconds, and arms no timer afterwards", async () => {
     const ui = render(start());
     await tick(1000);

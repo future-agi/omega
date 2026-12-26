@@ -124,6 +124,8 @@ export interface ChatTurnPromptInput {
   readonly spec: AgentSpec;
   /** The prompt with the detailed self-awareness section, on a turn that asks what the chat can do. */
   readonly detailed?: AgentSpec | undefined;
+  /** The line on a last chat of the folder that is held back (chat-before.ts), the same in every turn of the chat. */
+  readonly chatBefore?: string | undefined;
   /** This turn's own text for the model, such as earlier work that matches the request. */
   readonly note?: string | undefined;
   /** Whether the turn's route takes one system prompt for the whole chat ({@link keepsOneSystemPrompt}). */
@@ -143,18 +145,27 @@ export class ChatTurnPrompts {
   private sent: string | undefined;
 
   next(input: ChatTurnPromptInput): ChatTurnPrompt {
-    const { spec, detailed, note } = input;
+    const { spec, detailed, note, chatBefore } = input;
     if (!input.keep) {
       this.sent = undefined;
       const base = detailed ?? spec;
       return {
         spec:
-          note === undefined ? base : { ...base, instructions: `${base.instructions}\n\n${note}` },
+          note === undefined && chatBefore === undefined
+            ? base
+            : {
+                ...base,
+                instructions: [base.instructions, chatBefore, note]
+                  .filter((part) => part !== undefined)
+                  .join("\n\n"),
+              },
         run: {},
       };
     }
     const { prompt: composed, brief } = splitLivingBrief(spec.instructions);
-    const prompt = withoutRecordCounts(composed);
+    const prompt = [withoutRecordCounts(composed), chatBefore]
+      .filter((part) => part !== undefined)
+      .join("\n\n");
     const changed =
       this.sent === undefined || input.historyLength === 0
         ? undefined

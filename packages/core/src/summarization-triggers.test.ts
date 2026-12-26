@@ -33,7 +33,7 @@ function setup(middleware: readonly RuntimeMiddleware[], responses: readonly Mod
   const runtime = new OmegaRuntime({
     providers: new ProviderRegistry().register(provider),
     tools: new ToolRegistry().register(defineTool({
-      name: "lookup", description: "Return fixture text.",
+      name: "lookup", description: "Return fixture text.", annotations: { readOnly: true },
       inputSchema: { type: "object", properties: {}, additionalProperties: false },
       async execute() { return "result"; }
     })),

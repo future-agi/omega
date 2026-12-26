@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { OmegaProviderStore } from "../providers/provider-store.js";
-import { createRedactionMemo, environmentSecretValues, heldSecretValuesNow, knownSecretValues, stringifyRedacted } from "./known-secret-values.js";
+import { createRedactionMemo, environmentSecretValues, heldSecretValuesNow, knownSecretValues, stringifyRedacted, maskedJsonLine, registerHeldSecretValues } from "./known-secret-values.js";
 import { RedactedSecret } from "./redacted-secret.js";
 
 describe("knownSecretValues: keys saved with `omega providers add`", () => {
@@ -114,5 +114,25 @@ describe("stringifyRedacted with a memo", () => {
     for (let write = 0; write < 200; write += 1) stringifyRedacted({ log: `${write} ${"text ".repeat(4_000)}` }, [], 2, memo);
     expect(memo.heldChars).toBeLessThan(1_200_000);
     expect([...memo.forms.keys()].reduce((sum, text) => sum + text.length, 0)).toBe(memo.heldChars);
+  });
+});
+
+describe("one line of JSON for a file", () => {
+  it.each([
+    ["a quote", 'pa"ss-word-of-ann'],
+    ["a backslash", "pa\\ss-word-of-ann"],
+    ["a tab", "pa\tss-word-of-ann"],
+    ["a line break", "pa\nss-word-of-ann"],
+  ])("holds no key with %s in it, wherever it stands", (_, word) => {
+    registerHeldSecretValues([word]);
+    const line = maskedJsonLine({ at: 1, text: `use ${word}.`, more: [word, { deep: `${word}${word}` }] })!;
+    for (const written of [word, JSON.stringify(word).slice(1, -1)]) expect(line).not.toContain(written);
+    expect(line).not.toContain("\n");
+    expect(JSON.parse(line)).toMatchObject({ at: 1, more: [expect.any(String), {}] });
+  });
+
+  it("leaves a line without keys as JSON writes it", () => {
+    const entry = { at: 1, text: 'she said "yes"\n\tand C:\\work', more: [true, null, 2.5] };
+    expect(maskedJsonLine(entry)).toBe(JSON.stringify(entry));
   });
 });

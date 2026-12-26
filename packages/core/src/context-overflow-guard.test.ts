@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { estimateMessageTokens, estimatePromptOverheadTokens } from "./context-budget.js";
 import { ContextOverflowGuard, restoredRunStart, type ContextOverflowRequest } from "./context-overflow-guard.js";
 import { contextOverflowRejection } from "./context-overflow-rejection.js";
 import { ModelProviderHttpError } from "./model-provider-http-error.js";
@@ -124,11 +125,18 @@ describe("ContextOverflowGuard", () => {
     expect(fit.trim).toBeUndefined();
   });
 
-  it("keeps the newest turn's results and the input whole, even when nothing else can be cut", () => {
-    const run = new Run().read(1, 800_000);
-    const fit = new ContextOverflowGuard().fit(run.request(window(32_000)));
-    expect(fit.messages).toBe(run.transcript);
-    expect(fit.trim).toBeUndefined();
+  it("keeps the newest turn's results whole while they fit, and the input always", () => {
+    const run = new Run().read(1, 60_000);
+    expect(new ContextOverflowGuard().fit(run.request(window(32_000))).messages).toBe(run.transcript);
+    // Too long for the window by itself: context-overflow-newest-step.test.ts.
+    const long = new Run().read(1, 800_000);
+    const fit = new ContextOverflowGuard().fit(long.request(window(32_000)));
+    expect(fit.trim).toMatchObject({ receipted: 1, dropped: 0, fits: true });
+    expect(fit.messages.slice(0, 3)).toEqual(long.transcript.slice(0, 3));
+    const asked = new Run([{ role: "user", content: "x".repeat(800_000) }]).read(1);
+    const whole = new ContextOverflowGuard().fit(asked.request(window(32_000)));
+    expect(whole.messages).toBe(asked.transcript);
+    expect(whole.trim).toBeUndefined();
   });
 
   it("never cuts the system prompt, the history or the input: on a run's first turn it cuts nothing", () => {
@@ -152,6 +160,18 @@ describe("ContextOverflowGuard", () => {
     expect(later.messages.slice(0, history.length + 2)).toEqual(run.transcript.slice(0, history.length + 2));
     expect(String(later.messages[history.length + 2]!.content)).toMatch(/^\[EARLIER IN THIS TASK\]/);
     expect(later.messages.slice(history.length + 3)).toEqual(run.transcript.slice(-2));
+  });
+
+  it("leaves the steps room when what it never cuts takes most of a small window", () => {
+    // Budget 12,000: the history takes about 7,000, each step about 1,000.
+    const run = new Run([{ role: "user", content: "x".repeat(28_000) }, { role: "assistant", content: "Noted." }]).read(8, 4_000);
+    const fit = new ContextOverflowGuard({ refillFraction: 0.5 }).fit(run.request(window(16_000)));
+    expect(fit.trim).toMatchObject({ dropped: 0, fits: true });
+    // Every step is still there with its call, one of the history and eight of the run.
+    expect(fit.messages.filter((m) => m.role === "assistant")).toHaveLength(9);
+    // Where that part is small the share is the same as ever.
+    const roomy = new Run().read(60, 4_000);
+    expect(new ContextOverflowGuard({ refillFraction: 0.75 }).fit(roomy.request(window(64_000))).trim!.estimatedTokensAfter).toBeGreaterThan(35_000);
   });
 
   it("tells calls with the same id apart by their place in the transcript, and re-sends the same receipts", () => {
@@ -319,6 +339,73 @@ describe("ContextOverflowGuard", () => {
     const next = guard.fit(run.request(undefined));
     expect(next.messages).toHaveLength(run.transcript.length);
     expect(receiptsIn(next.messages).length).toBeGreaterThan(0);
+  });
+});
+
+describe("ContextOverflowGuard, when the route leaves tools out of the request", () => {
+  /** About 25,000 estimated tokens of tools; the route sends about 3,000 of them. */
+  const tools = Array.from({ length: 50 }, (_, i) => ({ name: `tool_${i}`, description: "d".repeat(1_970) }));
+  const SENT = 3_000;
+  const request = (run: Run, limits: ModelLimits | undefined): ContextOverflowRequest => ({ ...run.request(limits), tools });
+  const messageTokens = (messages: readonly Message[]): number => messages.reduce((sum, m) => sum + estimateMessageTokens(m), 0);
+
+  it("keeps the run's results while the request fits by the provider's own count", () => {
+    const guard = new ContextOverflowGuard();
+    const run = new Run().read(1);
+    guard.observeUsage(messageTokens(guard.fit(request(run, window(32_000))).messages) + SENT);
+    for (let turn = 2; turn <= 9; turn += 1) {
+      const fit = guard.fit(request(run.read(1), window(32_000))); // about 2,000 tokens more each time, budget 24,000
+      expect(fit.messages).toBe(run.transcript);
+      guard.observeUsage(messageTokens(fit.messages) + SENT);
+    }
+    const cut = guard.fit(request(run.read(3), window(32_000)));
+    expect(cut.trim).toMatchObject({ fits: true });
+    const kept = messageTokens(cut.messages) + SENT;
+    expect(kept).toBeGreaterThan(14_000);
+    expect(kept).toBeLessThanOrEqual(24_000);
+  });
+
+  it("cuts a refused request to the window the refusal states, and keeps what fits", () => {
+    const guard = new ContextOverflowGuard();
+    const run = new Run().read(15); // about 30,000 estimated tokens
+    guard.fit(request(run, undefined));
+    const refusal = new ModelProviderHttpError(
+      'Model provider x failed: 400 {"error":{"message":"This model\'s maximum context length is 32000 tokens. However, your messages resulted in 33200 tokens. Please reduce the length of the messages.","code":"context_length_exceeded"}}',
+      400
+    );
+    const fit = guard.refitAfterRejection(refusal, request(run, undefined));
+    expect(fit?.trim).toMatchObject({ limitTokens: 32_000, fits: true });
+    expect(messageTokens(fit!.messages) + SENT).toBeGreaterThan(14_000);
+  });
+
+  it("cuts a request refused without a count by the count of the one before", () => {
+    const guard = new ContextOverflowGuard();
+    const run = new Run().read(14);
+    guard.observeUsage(messageTokens(guard.fit(request(run, undefined)).messages) + SENT);
+    guard.fit(request(run.read(1), undefined));
+    const refusal = new ModelProviderHttpError('Model provider x failed: 400 {"error":{"message":"This model\'s maximum context length is 32000 tokens."}}', 400);
+    const fit = guard.refitAfterRejection(refusal, request(run, undefined));
+    expect(fit?.trim).toMatchObject({ limitTokens: 32_000, fits: true });
+    expect(messageTokens(fit!.messages) + SENT).toBeGreaterThan(14_000);
+  });
+
+  it("counts every tool until a count tells more, and learns nothing from a count that is not above the messages", () => {
+    const unknown = new Run().read(4); // about 8,000 estimated tokens, with all tools about 33,000
+    expect(new ContextOverflowGuard().fit(request(unknown, window(32_000))).trim).toBeDefined();
+    const guard = new ContextOverflowGuard();
+    const run = new Run().read(1);
+    guard.fit(request(run, window(32_000)));
+    guard.observeUsage(500);
+    expect(guard.fit(request(run.read(3), window(32_000))).trim).toBeDefined();
+  });
+
+  it("counts them in full again when a later count holds them all", () => {
+    const guard = new ContextOverflowGuard();
+    const run = new Run().read(2);
+    const all = estimatePromptOverheadTokens({ tools });
+    guard.observeUsage(messageTokens(guard.fit(request(run, window(48_000))).messages) + SENT);
+    guard.observeUsage(messageTokens(guard.fit(request(run.read(1), window(48_000))).messages) + all);
+    expect(guard.fit(request(run.read(4), window(48_000))).trim).toMatchObject({ fits: true }); // about 39,000 of 36,000
   });
 });
 

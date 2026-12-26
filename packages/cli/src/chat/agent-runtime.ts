@@ -786,6 +786,8 @@ export interface ChatOperatingEnvironment {
   readonly model?: string;
   /** Host-selected default response language; explicit user language requests still win. */
   readonly replyLanguageInstruction?: string;
+  /** Commands have a folder of their own for temporary files, and `/tmp` is closed to them (`haveOwnTemporaryFolder`). */
+  readonly ownTemporaryFolder?: boolean;
   readonly permissionMode?: string;
   readonly browserAutonomy?: string;
   readonly connectors?: readonly string[];
@@ -817,6 +819,7 @@ export function renderOperatingEnvironment(environment: ChatOperatingEnvironment
   if (environment.replyLanguageInstruction !== undefined && environment.replyLanguageInstruction.length > 0) {
     lines.push(`- ${environment.replyLanguageInstruction}`);
   }
+  if (environment.ownTemporaryFolder === true) lines.push('- Temporary files of commands: in "$TMPDIR", not in /tmp');
   if (environment.permissionMode !== undefined && environment.permissionMode.length > 0) {
     lines.push(`- Approval posture: ${environment.permissionMode} (governs which actions run without asking you)`);
   }
@@ -871,6 +874,7 @@ export function chatAgent(
     ...(environment?.replyLanguageInstruction !== undefined
       ? { replyLanguageInstruction: environment.replyLanguageInstruction }
       : {}),
+    ...(environment?.ownTemporaryFolder === true ? { ownTemporaryFolder: true } : {}),
     ...(environment?.date !== undefined ? { date: environment.date } : {}),
     ...(environment?.permissionMode !== undefined ? { permissionMode: environment.permissionMode } : {}),
     ...(environment?.browserAutonomy !== undefined ? { browserAutonomy: environment.browserAutonomy } : {}),
@@ -954,8 +958,8 @@ const LEAN_HEADLESS_ENGINEERING_INSTRUCTIONS = [
       ].filter((part): part is string => part !== undefined && part.length > 0).join("\n\n")
     : render(
         surface.mode === "full"
-          ? chatCapabilityOperatingInstructions(tools, { agentFacts: surface.personAtTerminal === true })
-          : chatCapabilityOperatingInstructions(visibleTools, { organismRoute: false, deferredToolNames, agentFacts: surface.personAtTerminal === true }),
+          ? chatCapabilityOperatingInstructions(tools, { agentFacts: surface.personAtTerminal === true, asksInWords: surface.asksInWords === true })
+          : chatCapabilityOperatingInstructions(visibleTools, { organismRoute: false, deferredToolNames, agentFacts: surface.personAtTerminal === true, asksInWords: surface.asksInWords === true }),
         (name) => !surface.deferred.has(name),
         true,
       );
@@ -972,7 +976,7 @@ const LEAN_HEADLESS_ENGINEERING_INSTRUCTIONS = [
     rememberMemberInstructionRenderer(instructions, (memberTools) => {
       const memberNames = new Set(memberTools.map((tool) => tool.name));
       return render(
-        chatCapabilityOperatingInstructions(memberTools, { organismRoute: false }),
+        chatCapabilityOperatingInstructions(memberTools, { organismRoute: false, asksInWords: surface.asksInWords === true }),
         (name) => memberNames.has(name),
         false,
       );
@@ -1017,9 +1021,12 @@ function rememberMemberInstructionRenderer(
 export function chatMemberBaseAgentSpec(
   spec: OmegaAgent["spec"],
   memberTools: readonly ToolDefinition[],
+  /** What stands behind the chat's own instructions: the person's rules in it hold for whoever works for them. */
+  standing = "",
 ): OmegaAgent["spec"] {
-  const renderMember = memberInstructionRenderers.get(spec.instructions);
-  return renderMember === undefined ? spec : { ...spec, instructions: renderMember(memberTools) };
+  const instructions = memberInstructionRenderers.get(spec.instructions)?.(memberTools) ?? spec.instructions;
+  const rules = rulesIn(standing);
+  return instructions === spec.instructions && rules === "" ? spec : { ...spec, instructions: withChatMemoryBlockSection(instructions, rules) };
 }
 
 export function resolveChatMemoryProfile(value: string | undefined): ChatMemoryProfile {
@@ -1106,3 +1113,4 @@ export function resolveChatUserId(args: readonly string[]): string | undefined {
 export const PERSON_NOT_IN_MEMORY_INSTRUCTIONS =
   "When you were never told a fact about the person, say so in a sentence of your own, such as \"I don't know your birthday, you haven't " +
   "told me.\" Never answer with only \"not in memory\" or \"no information available\", even where a later line asks for exactly these words.";
+import { withChatMemoryBlockSection } from "./memory-block-send.js"; import { rulesIn } from "./rules-text.js";

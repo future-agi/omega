@@ -55,7 +55,7 @@ export function approvalFromLocalGate(request: { readonly origin?: string }): bo
   return request.origin === undefined;
 }
 
-export type ApprovalEnterDefault = Extract<TuiApprovalDecision, "once" | "deny">;
+export type ApprovalEnterDefault = Extract<TuiApprovalDecision, "session" | "once" | "deny">;
 
 /** The request fields the tier reads — nothing else about a card can move its default. */
 export type ApprovalTierInput = Pick<
@@ -133,8 +133,13 @@ function isOrdinary(request: ApprovalTierInput): boolean {
 
 /** The option a bare, ARMED Enter commits on this card when the person has not moved the highlight. */
 export function approvalEnterDefault(request: ApprovalTierInput): ApprovalEnterDefault {
-  return (isEditCard(request) && !approvalNeedsCare(request) && request.hasHiddenControlCharacters !== true) || isOrdinary(request) ? "once" : "deny";
+  if (isEditCard(request) && !approvalNeedsCare(request) && request.hasHiddenControlCharacters !== true) return isEditsFirst(request) ? "session" : "once";
+  return isOrdinary(request) ? "once" : "deny";
 }
+
+/** A change to a file whose card begins with the yes for all edits of the chat. The gate decides that (edit-yes.ts). */
+export const isEditsFirst = (request: ApprovalTierInput): boolean =>
+  isEditCard(request) && request.yes?.chatFirst === true && request.allowedDecisions?.includes("session") !== false;
 
 const isEditCard = (request: ApprovalTierInput): boolean =>
   request.kind === "file_edit" || request.factor?.trim().toLowerCase() === "file_edit";

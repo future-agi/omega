@@ -38,6 +38,8 @@ export interface StepRow {
   /** What the rows say about the whole output of a command. */
   readonly facts?: OutputFacts;
   output?: string;
+  /** Where its output stands on the disk, for a step from before the chat was opened again (kept-steps.ts). */
+  readonly outputAt?: { readonly file: string; readonly from: number; readonly bytes: number };
   /** The output was dropped to stay within the bound. */
   outputLost?: boolean;
   /** `/verbose` was on: the chat itself holds this step as a row. */
@@ -50,6 +52,8 @@ export interface StepSource {
   readonly failed: () => number;
   /** Steps 1 to this number are counted, not kept. */
   readonly lost: () => number;
+  /** The chat was opened again, and of the messages from before no step is kept. */
+  readonly isOlder?: () => boolean;
   readonly size: (onlyFailed: boolean) => number;
   /** Rows, oldest first. */
   readonly page: (from: number, count: number, onlyFailed: boolean) => readonly StepRow[];
@@ -72,6 +76,8 @@ export interface StepMemory extends StepSource {
   readonly put: (row: StepRow) => void;
   /** The newest lines of a running step. */
   readonly printing: (row: StepRow, lines: readonly string[]) => void;
+  /** The chat was opened again: so many steps ran before the first one that comes now, and so many of them failed. */
+  readonly goOn: (steps: number, failedSteps: number, isOlder: boolean) => void;
   readonly nextSeq: () => number;
   readonly nextNumber: () => number;
   readonly clear: () => void;
@@ -86,11 +92,13 @@ const SEARCH_SLICE = 200;
 export function createStepMemory(
   readOutput: (file: string) => string | undefined = () => undefined,
   bounds = { steps: KEPT_STEPS, failed: KEPT_FAILED_STEPS, outputChars: KEPT_OUTPUT_CHARS },
+  readPart: (part: NonNullable<StepRow["outputAt"]>) => string | undefined = () => undefined,
 ): StepMemory {
   let seq = 0;
   let total = 0;
   let failed = 0;
   let lost = 0;
+  let isOlder = false;
   /** The newest steps and what was said between them. */
   let rows: StepRow[] = [];
   let steps = 0;
@@ -151,6 +159,14 @@ export function createStepMemory(
   /** The saved output that was read last: the list asks for the chosen one at every redraw. */
   let lastRead: { readonly file: string; readonly text: string | undefined } | undefined;
   const output = (row: StepRow): string | undefined => {
+    const part =
+      row.outputPath === undefined && row.output === undefined ? row.outputAt : undefined;
+    if (part !== undefined) {
+      const file = `${part.from} ${part.file}`;
+      if (lastRead?.file !== file) lastRead = { file, text: readPart(part) };
+      if (lastRead.text === undefined) row.outputLost = true;
+      return lastRead.text;
+    }
     if (row.outputPath === undefined) return row.output;
     if (lastRead?.file !== row.outputPath)
       lastRead = { file: row.outputPath, text: readOutput(row.outputPath) };
@@ -171,6 +187,12 @@ export function createStepMemory(
     total: () => total,
     failed: () => failed,
     lost: () => lost,
+    isOlder: () => isOlder,
+    goOn: (before, failedBefore, older) => {
+      total = lost = before;
+      failed = failedBefore;
+      isOlder = older;
+    },
     size: (onlyFailed) => (onlyFailed ? failedRows().length : olderFailed.length + rows.length),
     page: (from, count, onlyFailed) => {
       if (onlyFailed) return failedRows().slice(from, from + count);
@@ -193,6 +215,7 @@ export function createStepMemory(
         if (
           holds(`${row.word} ${row.what}`) ||
           holds(row.output) ||
+          (row.outputAt !== undefined && holds(output(row))) ||
           (file !== undefined &&
             (toolOutputBytes(file) === undefined
               ? holds(output(row))
@@ -246,6 +269,7 @@ export function createStepMemory(
     nextNumber: () => (total += 1),
     clear: () => {
       total = failed = lost = steps = outputChars = 0;
+      isOlder = false;
       rows = [];
       olderFailed = [];
       withOutput = [];

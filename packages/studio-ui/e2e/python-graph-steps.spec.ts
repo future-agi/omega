@@ -361,6 +361,108 @@ describe.skipIf(VENV === "").each(e2eEngines())(
       await both(first);
     }, 90_000);
 
+    it("names each saved point by its step with what the graph held there, and keeps History open for the next turn", async () => {
+      await open("straight");
+      await startRun(page, CLAIM);
+      await waitForRunStatus(page, "succeeded");
+      await page.getByTestId("map-history-tab").click();
+      const points = page.locator('[data-testid="thread-history-checkpoint"]');
+      const titles = async () =>
+        (await points.locator(".history-point-title").allInnerTexts()).map((title) =>
+          title.replace(/\s+/gu, " "),
+        );
+      await expect
+        .poll(titles, { timeout: 15_000 })
+        .toEqual([
+          "Finished · claim = C-307",
+          'Step 5 of 5 · After finish · answer: "C-307: water damage, 420 euros"',
+          "Step 4 of 5 · After estimate, lookup · cost: 420",
+          'Step 3 of 5 · After classify · kind: "water damage"',
+          'Step 2 of 5 · After the input · claim: "C-307"',
+          "Step 1 of 5 · At the start",
+        ]);
+      await points.nth(2).locator("summary").click();
+      const fields = async () => (await points.nth(2).innerText()).replace(/\s+/gu, " ");
+      await expect.poll(fields).toContain("cost 420");
+      expect(await fields()).toContain("policy for water damage");
+      expect(await fields()).not.toContain("sdkCheckpoint");
+      expect(await fields()).toContain("Checkpoint Step 4");
+      // The map beside it says what was done by then.
+      await statuses({
+        __start__: "done",
+        classify: "done",
+        lookup: "done",
+        estimate: "done",
+        finish: "not-run",
+      });
+      await page.screenshot({
+        path: path.join(artifactsDir(), `python-history-${engine}.png`),
+      });
+      await startRun(page, { claim: "C-308" });
+      await waitForRunStatus(page, "succeeded");
+      await expect.poll(async () => (await titles()).length, { timeout: 15_000 }).toBe(12);
+      expect((await titles())[4]).toContain("C-308");
+    }, 90_000);
+
+    it("changes what a nested graph holds while it waits, and says that it asks again", async () => {
+      await open("nested_ask");
+      await startRun(page, CLAIM);
+      await waitForRunStatus(page, "waiting");
+      const waiting = /run=([^&]+)/u.exec(page.url())![1]!;
+      await page.getByTestId("map-history-tab").click();
+      const inside = page.getByTestId("thread-history-subgraphs").first();
+      if (!(await inside.isVisible())) await page.locator(".history-point summary").first().click();
+      await inside.click();
+      const sheet = page.getByTestId("nested-state-sheet");
+      const change = async (values: string) => {
+        await sheet.getByTestId("subgraph-edit-state").click();
+        const box = sheet.locator("textarea, .cm-content").first();
+        await box.click();
+        await page.keyboard.press("ControlOrMeta+A");
+        await page.keyboard.insertText(values);
+        await sheet.getByTestId("subgraph-save").click();
+      };
+      // A name that the graph does not have is refused with those it has, and blocks nothing.
+      await change('{"rebate": 150}');
+      await expect
+        .poll(() => sheet.innerText(), { timeout: 15_000 })
+        .toContain("This nested graph has no such field. It has: price, discount, said.");
+      await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+      for (const discount of ["100", "150"]) {
+        await change(`{"discount": ${discount}}`);
+        await expect
+          .poll(() => sheet.getByTestId("subgraph-list").innerText(), { timeout: 15_000 })
+          .toContain(discount);
+        expect(await words(page, "subgraph-saved")).toContain("asks once more with the new values");
+      }
+      await page.screenshot({
+        path: path.join(artifactsDir(), `nested-edit-saved-${engine}.png`),
+      });
+      // The page stays with the question.
+      expect(page.url()).toContain(waiting);
+      await sheet.getByTestId("nested-state-close").click();
+      const answer = async (asked: string) => {
+        const questions = async () =>
+          (
+            await dev.api<{ interrupts: { id: string; input: { question: string } }[] }>(
+              `/studio/v1/interrupts?runId=${waiting}`,
+            )
+          ).interrupts;
+        await expect
+          .poll(async () => (await questions())[0]?.input.question, { timeout: 15_000 })
+          .toBe(asked);
+        await dev.api(
+          `/studio/v1/interrupts/${encodeURIComponent((await questions())[0]!.id)}/resolve`,
+          { decision: "answer", answer: "yes" },
+        );
+      };
+      await answer("Offer 1000 minus 0?");
+      await answer("Offer 1000 minus 150?");
+      await waitForRunStatus(page, "succeeded");
+      expect(page.url()).toContain(waiting);
+      expect(JSON.stringify(await dev.api(`/studio/v1/runs/${waiting}`))).toContain('"price":850');
+    }, 120_000);
+
     it("tells a step named agent from the graph as a whole", async () => {
       await open("named_agent");
       await startRun(page, { messages: [{ type: "human", content: "Where is my refund?" }] });

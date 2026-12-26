@@ -111,7 +111,7 @@ it.each([
     'New in this project since you said yes, and left out: "touch new", when a chat starts (.omega/hooks.json).',
   );
   expect(frame()).toMatch(
-    /Yes, use it too ❯ Yes, but leave out what is new No, ask me before every step/u,
+    /Yes, use it too ❯ Yes, but leave out what is new No, do not trust this folder/u,
   );
   await press(...keys);
   expect(waits()).toEqual(left);
@@ -127,13 +127,13 @@ it("a check that is gone: the question says so, and Enter keeps every step askin
   const { frame, press } = await openTrust();
   expect(frame()).toContain('is gone: "check", before each step');
   expect(frame()).toMatch(
-    /Yes, go on without it ❯ Yes, but ask me before every step No, do not trust this folder/u,
+    /Yes, go on without it ❯ Yes, but ask me before each change No, do not trust this folder/u,
   );
   await press(ENTER);
   expect(reviewFolder(folder)).toMatchObject({ asks: false, missing: [{ name: "check" }] });
   expect(trusted()).toBe(true);
   expect(frame()).toContain(
-    "Nothing changed: the folder stays trusted, and Omega asks before every step.",
+    "Nothing changed: the folder stays trusted, and Omega asks before it does more than read.",
   );
 });
 
@@ -174,6 +174,6 @@ it("where nothing came later the question is the one it was", { timeout: 30_000 
   hooks({ SessionStart: ["touch known"] });
   trustFolderAsItIs(folder);
   const { frame } = await openTrust();
-  expect(frame()).toMatch(/❯ Yes Not now, ask me before every step/u);
+  expect(frame()).toMatch(/❯ Yes Not now, allow nothing more/u);
   expect(frame()).not.toContain("left out");
 });

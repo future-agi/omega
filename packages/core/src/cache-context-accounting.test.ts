@@ -29,6 +29,44 @@ const read = defineTool({
   execute: async () => ({ ok: true, value: "fixture text" })
 });
 
+describe("the tools in the context budget", () => {
+  it("count in full until the provider counts a request, and then as what it counted of them", async () => {
+    const big = defineTool({ ...read, description: "d".repeat(40_000) });
+    const SENT = 700;
+    const assembled: number[] = [];
+    class Manager extends CapturingManager {
+      override async assemble(input: ContextAssembleInput) {
+        assembled.push(input.promptOverheadTokens ?? 0);
+        return super.assemble(input);
+      }
+    }
+    let calls = 0;
+    const provider: ModelProvider = {
+      id: "fixture", supports: ["text"], keepsTurnHints: true,
+      async generate(request) {
+        calls += 1;
+        const usage = { inputTokens: estimateContextTokens(request.messages) + SENT, outputTokens: 5 };
+        return calls <= 2
+          ? { content: "Reading.", toolCalls: [{ id: `read-${calls}`, name: big.name, arguments: {} }], usage }
+          : { content: "Done.", usage };
+      }
+    };
+    const manager = new Manager({ windowMax: 100_000, thresholds: {
+      compactAtTokenFraction: 0.99, consolidateAtEpisodicPressure: 1_000_000,
+      stuckRepeatCount: 100, stallTurns: 100, maxFreshStarts: 0
+    } });
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      tools: new ToolRegistry().register(big), contextManager: manager, maxTurns: 9
+    });
+    const spec: AgentSpec = { id: "fixture", name: "Fixture", instructions: "Read and answer.", model: provider.id, tools: [big.name] };
+    expect((await runtime.run(spec, { input: "go" })).content).toBe("Done.");
+    expect(assembled[0]).toBeGreaterThan(10_000);
+    expect(assembled[1]).toBe(SENT);
+    expect(manager.reviews[0]!.promptOverheadTokens).toBe(SENT);
+  });
+});
+
 describe("context review hint accounting", () => {
   it.each([
     { name: "retained hints count only in the transcript", keepsTurnHints: true, optOut: false, maxTurns: 2, retained: true, hasHints: true },
@@ -134,7 +172,8 @@ describe("context review hint accounting", () => {
     expect(review.messages.filter((message) => message.metadata?.omegaTurnHint === true)).toEqual(checkpointHints);
     expect(JSON.stringify(review.messages).includes("[BUDGET]")).toBe(retained);
     expect(review.estTokens).toBe(estimateContextTokens(review.messages));
-    const staticOverhead = estimatePromptOverheadTokens({ tools: requests[0]!.tools });
+    // What only the host knows of a tool is not sent.
+    const staticOverhead = estimatePromptOverheadTokens({ tools: requests[0]!.tools.map(({ metadata: _host, ...tool }) => tool) });
     expect(staticOverhead).toBeGreaterThan(0);
     // Retained checkpoint hints are already in estTokens. The rebuilt warning was never sent;
     // preserve legacy transient accounting only for non-retaining / opted-out routes.

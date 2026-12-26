@@ -6,7 +6,7 @@
 const KEY_NAME =
   /(?:key|token|secret|passw|passphrase|auth|bearer|credential|cookie|signature)|pass$|(?:^|[_-])(?:pat|pwd|sig)$/i;
 const KEY_VALUE =
-  /^(?:bearer\s+)?(?:sk-|sk_|pk_|rk_|gh[a-z]_|github_pat_|glpat-|xox[a-z]-|AIza|AKIA|ya29\.|eyJ|ntn_|lin_api_|hf_|npm_|pat-)\S{6,}/i;
+  /^(?:bearer\s+)?(?:sk-|sk_|pk_|rk_|gh[a-z]_|github_pat_|glpat-|xox[a-z]-|AIza|AKIA|ASIA(?=[0-9A-Z]{16})|ya29\.|eyJ|ntn_|lin_api_|hf_|npm_|pat-)\S{6,}/i;
 /** `${NAME}`, `${env:NAME}`, `${config:NAME}`, `{env:NAME}`. One with a default stays text, because the default can be a key. */
 const REFERENCES = /\$\{(?:env:|input:|config:)?[\w.-]*(?::-)?\}|\{env:[^}]*\}/gi;
 const REFERENCE = /^(?:(?:bearer|basic|token)\s+)?\$X$/i;

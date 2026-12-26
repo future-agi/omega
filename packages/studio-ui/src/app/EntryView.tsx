@@ -378,7 +378,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   const [otherOptions, setOtherOptions] = useState<RunOptions>(DEFAULT_RUN_OPTIONS);
   const runOptions = useMemo(() => withProject(otherOptions, keptProject), [otherOptions, keptProject]);
   const setRunOptions = useCallback((next: RunOptions) => { keepChoice(runProjectOf(next) ?? ""); setOtherOptions(next); }, [keepChoice]);
-  const drawers = useRunDrawer(runId);
+  const drawers = useRunDrawer(runId, threadId);
   // A `subagent=<session>` link opens the run's Subagents drawer at that session (app/subagent-link.ts).
   useSubagentDeepLink({ route, runId, drawers, navigate });
   useCompareDeepLink(route, drawers);

@@ -116,6 +116,97 @@ export const saysNo = (text: string): boolean =>
 export const saysStop = (text: string): boolean =>
   bareWords(text).some((words) => STOP_WORDS.has(words));
 
+/** Words that ask for more of the same, and thanks. They say nothing about what it is. */
+const GO_ON_WORDS: ReadonlySet<string> = new Set([
+  "go on",
+  "go on please",
+  "please go on",
+  "go ahead",
+  "keep going",
+  "carry on",
+  "continue",
+  "continue please",
+  "please continue",
+  "proceed",
+  "resume",
+  "next",
+  "more",
+  "again",
+  "try again",
+  "thanks",
+  "thank you",
+  "weiter",
+  "mach weiter",
+  "bitte weiter",
+  "weitermachen",
+  "danke",
+  "continuez",
+  "vas y",
+  "merci",
+  "sigue",
+  "continúa",
+  "continua",
+  "gracias",
+  "obrigado",
+  "продолжай",
+  "дальше",
+  "спасибо",
+  "继续",
+  "谢谢",
+  "続けて",
+  "ありがとう",
+  "계속",
+  "고마워",
+  "जारी रखो",
+  "aage badho",
+  "تابع",
+]);
+export const isGoOn = (text: string): boolean =>
+  bareWords(text).some((words) => GO_ON_WORDS.has(words));
+
+const GREETINGS: ReadonlySet<string> = new Set([
+  "hi",
+  "hi there",
+  "hey",
+  "hey there",
+  "hello",
+  "hello there",
+  "good morning",
+  "good afternoon",
+  "good evening",
+  "good night",
+  "bye",
+  "goodbye",
+  "hallo",
+  "guten morgen",
+  "guten tag",
+  "guten abend",
+  "gute nacht",
+  "tschüss",
+  "bonjour",
+  "bonsoir",
+  "salut",
+  "hola",
+  "buenos días",
+  "buenas tardes",
+  "buenas noches",
+  "adiós",
+  "olá",
+  "bom dia",
+  "ciao",
+  "привет",
+  "здравствуйте",
+  "नमस्ते",
+  "namaste",
+  "こんにちは",
+  "你好",
+  "안녕하세요",
+  "مرحبا",
+]);
+/** The whole text is a greeting, also "hello Omega". */
+export const isGreeting = (text: string): boolean =>
+  bareWords(text).some((words) => GREETINGS.has(words.replace(/ omega$/u, "")));
+
 /** Words that allow no more than this one time. They count where a plain yes covers more: `only this time` stands there as a line. */
 const ONLY_NOW: ReadonlySet<string> = new Set([
   "o",
@@ -130,6 +221,9 @@ const ONLY_NOW: ReadonlySet<string> = new Set([
   "this time",
   "this time only",
   "only this run",
+  "only this one",
+  "just this one",
+  "yes only this one",
   "one time",
   "only one time",
 ]);
@@ -267,13 +361,7 @@ export const QUICK_PICK_QUESTION: YesInLine = {
   is: (answer) => ["once", "session"].includes(lineChoice(answer) ?? ""),
   listed: ["o", "once", "s", "session"],
 };
-/** The same where the answer for the chat stands first. A `y` that came before the question could be read is asked for once more. */
-export const CHAT_FIRST_QUESTION: YesInLine = {
-  ...QUICK_PICK_QUESTION,
-  keys: "Type y for yes in this chat, o for only this time, or d for no:",
-  is: (answer) => saysOnlyNow(answer) || QUICK_PICK_QUESTION.is(answer),
-};
-/** For one edit: `s` allows every later one as well, so it counts only once the question could be read. */
+/** For an edit, and for a command that is asked about again and again: `s` allows the later ones as well, so it counts only once the question could be read. */
 export const EDIT_QUICK_PICK_QUESTION: YesInLine = {
   ...QUICK_PICK_QUESTION,
   listed: ["o", "once"],

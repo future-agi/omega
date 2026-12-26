@@ -13,6 +13,7 @@ import { SPAWN_OBSERVER, type ObservedCommand } from "../second-signal.js";
 import { keepingResult } from "./kept-result.js"; import { withWordsForModel } from "./refusal-words.js"; import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 import { startToolWait } from "./tool-wait.js";
 import { withChangedRun } from "./changed-run.js";
+import { withOpenedFiles } from "./opened-files.js";
 import { hasYesToLine, withYesToLine } from "./unfinished-line.js";
 
 export interface ReadRootSandboxOptions {
@@ -81,7 +82,7 @@ export class ReadRootSandbox extends LocalSandbox {
         other?.(spawn);
       }
     };
-    const result = await withYesToLine(this, command, () => keepingResult(() => super.run(observed))).catch(throwWithWayToRead).finally(() => endWait());
+    const result = await withYesToLine(this, command, () => keepingResult(() => withOpenedFiles(this, command, observed, (opened) => super.run(opened)))).catch(throwWithWayToRead).finally(() => endWait());
     await Promise.all([stdout?.flush(), stderr?.flush()]);
     return { ...result, stdout: maskSecretValues(result.stdout, values), stderr: maskSecretValues(result.stderr, values) };
   }

@@ -1,5 +1,5 @@
 import { useInput, useStdin, useStdout } from "ink";
-import type { ReactElement } from "react";
+import { type ReactElement, useEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildTrustCeremony } from "../../directory-trust.js";
 import type { MigrationPlan } from "../../../migrate/types.js";
@@ -95,6 +95,7 @@ const trust =
       theme={defaultTuiTheme}
       draft={() => box.text}
       onStrayInput={(text) => void (box.text += text)}
+      onStrayErase={() => void (box.text = box.text.slice(0, -1))}
       ceremony={buildTrustCeremony({ workspaceRoot: "/work/repo", homeDir: "/home/dev" })}
       columns={100}
       opensOn={opensOn}
@@ -374,7 +375,7 @@ it.each(["before", "behind"])("a sentence typed while the chat was stopped is ke
   expect(granted).not.toHaveBeenCalled();
   expect(box.text).toBe("hello there");
   vi.advanceTimersByTime(2_000);
-  await press(UP); // a number would be a part of these words
+  await press("\u0015", UP); // while these words stand, no key answers
   await rest();
   vi.advanceTimersByTime(MARKED_MS + 100);
   await press(ENTER);
@@ -397,7 +398,7 @@ describe.each(CHOSEN)("$name, with an arrow that came too early", (kind) => {
     await press(ENTER);
     await rest();
     expect(granted).not.toHaveBeenCalled();
-    expect(frame()).toMatch(/arrow (?:came|was) too early/u);
+    expect(frame()).toMatch(/arrow (?:came|was) too early|Choose with Up or Down, then Enter/u);
     vi.advanceTimersByTime(1_000);
     await press(...kind.grant);
     await rest();
@@ -623,6 +624,29 @@ function Chat({ children }: { readonly children?: ReactElement }): ReactElement 
   return children ?? null;
 }
 
+/** A card that is drawn as wide as the window, as the chat does it. */
+function AsWideAsTheWindow({ card, granted }: {
+  readonly card: Partial<TuiApprovalRequest>;
+  readonly granted: () => void;
+}): ReactElement {
+  const { stdout } = useStdout();
+  const [columns, setColumns] = useState(100);
+  useEffect(() => {
+    const sized = (): void => setColumns(stdout.columns);
+    stdout.on("resize", sized);
+    return () => void stdout.off("resize", sized);
+  }, [stdout]);
+  return (
+    <ApprovalOverlay
+      theme={defaultTuiTheme}
+      request={{ id: "card", command: "touch built.txt", risk: "high", ...card }}
+      columns={columns}
+      rows={40}
+      onDecide={(decision) => void (decision !== "deny" && granted())}
+    />
+  );
+}
+
 /** A message, the card `card` ms after its Enter, and more keys at their times after that Enter (ms). How many yeses there are after each. */
 async function yesesAfterMessage(card: number, ...keys: readonly (readonly [at: number, key: string])[]) {
   noAnswerBefore();
@@ -689,13 +713,28 @@ describe("an Enter behind the one that sent the message, on the yes that the car
     const granted = vi.fn();
     const view = render(<Chat />);
     await settle();
-    view.stdin.write(ENTER);
+    // A message of its own: an Enter in the same moment as an answer is dropped, and then none was sent.
+    for (const key of ["h", "i", ENTER]) {
+      vi.advanceTimersByTime(100);
+      view.stdin.write(key);
+      await settle();
+    }
+    view.rerender(
+      <Chat>
+        <AsWideAsTheWindow card={EDIT} granted={granted} />
+      </Chat>,
+    );
     await settle();
-    view.rerender(<Chat>{edit(granted)}</Chat>);
-    await settle();
+    /** In 30 columns the name of the file has no room behind these words. */
+    const isNarrow = (): boolean => /^ *Omega wants to change *$/mu.test(view.lastFrame() ?? "");
+    expect(isNarrow()).toBe(false);
     vi.advanceTimersByTime(SEEN_MS - 100);
+    Object.defineProperty(view.stdout, "columns", { value: 30, configurable: true });
     view.stdout.emit("resize");
-    await settle();
+    // Until it is drawn, however long that takes. The clock of the card stands still meanwhile.
+    for (let turn = 0; turn < 500 && !isNarrow(); turn += 1)
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(isNarrow()).toBe(true);
     vi.advanceTimersByTime(200);
     view.stdin.write(ENTER);
     await rest();

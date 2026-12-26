@@ -134,7 +134,8 @@ function formatShellResultForModel(output: JsonValue): JsonValue {
   if (typeof networkIsolation === "string" && networkIsolation.length > 0) parts.push(`[network]\n${networkIsolation}`);
   const scratch = ownField(record, "scratchWriteRefused");
   const scratchMessage = typeof scratch === "object" && scratch !== null && !Array.isArray(scratch) ? ownField(scratch, "message") : undefined;
-  if (typeof scratchMessage === "string") parts.push(`[scratch write refused]\n${scratchMessage}`);
+  const isElsewhere = scratchMessage !== undefined && ownField(scratch as object, "status") === "write-refused";
+  if (typeof scratchMessage === "string") parts.push(`[${isElsewhere ? "" : "scratch "}write refused]\n${scratchMessage}`);
   const temporary = ownField(record, "temporaryFiles");
   const temporaryMessage = typeof temporary === "object" && temporary !== null && !Array.isArray(temporary) ? ownField(temporary, "message") : undefined;
   if (typeof temporaryMessage === "string") parts.push(`[temporary files]\n${temporaryMessage}`);

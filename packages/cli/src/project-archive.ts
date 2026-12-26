@@ -5,6 +5,7 @@ import { knownSecretValues, stringifyRedacted } from "./connect/known-secret-val
 import { projectChatConfigPath } from "./chat/config.js";
 import { peekChatSessions } from "./chat/session-controls.js";
 import { regExpTest } from "./own-fields.js";
+import { ANY_KEY } from "./secret-key-starts.js";
 
 export const PROJECT_ARCHIVE_PROTOCOL = "omega-project-snapshot/v1" as const;
 const WORKSPACE_PLACEHOLDER = "$OMEGA_WORKSPACE";
@@ -39,6 +40,7 @@ const SECRET_KEY =
   /(?:api[-_]?key|secret|password|passwd|credential|authorization|cookie|private[-_]?key|access[-_]?token|refresh[-_]?token|token$)/iu;
 const SECRET_VALUE =
   /(?:api[-_]?key|secret|password|passwd|credential|authorization|cookie|private[-_]?key)\s*(?:[:=]|\bis\b)|(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9_]{20,}|AIza[0-9A-Za-z_-]{30,}|xox[baprs]-[0-9A-Za-z-]{16,}|Bearer\s+\S+|-----BEGIN [A-Z ]*PRIVATE KEY-----)/u;
+const KNOWN_KEY = new RegExp(ANY_KEY);
 interface ProjectArchive {
   readonly protocol: typeof PROJECT_ARCHIVE_PROTOCOL;
   readonly createdAt: string;
@@ -92,7 +94,9 @@ function sanitizeValue(
       sourceRoot === undefined && targetRoot === undefined
         ? value
         : remapText(value, sourceRoot, targetRoot);
-    return regExpTest(SECRET_VALUE, remapped) ? "[redacted]" : remapped;
+    return regExpTest(SECRET_VALUE, remapped) || regExpTest(KNOWN_KEY, remapped)
+      ? "[redacted]"
+      : remapped;
   }
   if (Array.isArray(value)) {
     return value.map((entry) => sanitizeValue(entry, sourceRoot, targetRoot, omitWorktrees));

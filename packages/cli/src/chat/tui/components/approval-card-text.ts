@@ -4,6 +4,7 @@ import { mostCells } from "./approval-card-cells.js";
 import { withHiddenKeys } from "../../hidden-keys.js";
 import { styledCharsFromTokens, styledCharsToString, tokenize } from "@alcalzone/ansi-tokenize";
 import wrapAnsi from "wrap-ansi";
+import { laidOut } from "../../cell-width.js";
 import type { TuiApprovalDecision } from "../types.js";
 import type { CardYes } from "../../types.js";
 import { approvalAlwaysLine, approvalRunsLines } from "../../approval-runs-lines.js";
@@ -86,7 +87,8 @@ export function approvalCellWidth(text: string): number {
  * renderer's widest-line condition and Output styled-character advances.
  */
 export function wrapApprovalText(text: string, width: number): string[] {
-  return wrapAnsi(text, Math.max(1, Math.floor(width)), { hard: true, trim: false }).split("\n");
+  const cells = Math.max(1, Math.floor(width));
+  return laidOut(text, (line) => wrapAnsi(line, cells, { hard: true, trim: false })).split("\n");
 }
 
 // Body word wrapping and Ink paint wrapping must split oversized units identically.
@@ -545,14 +547,14 @@ export function approvalTaskOnly(command: string): string {
 export function approvalHeadlineIn(kind: ApprovalCardKind, yes: CardYes): string {
   const wants = yes.title ?? (kind === "file_edit" ? "change a file" : "run a command");
   const place = yes.place === undefined ? "" : ` in ${yes.place}`;
-  return yes.typed === true ? `⚠ You are about to run this${place}` : `⚠ Omega wants to ${wants}${place}`;
+  return yes.typed === true ? `⚠ You are about to run this${place}` : `⚠ ${yes.who === undefined ? "Omega wants" : `${yes.who} want`} to ${wants}${place}`;
 }
 
 /** The lines under the headline: what the command runs, why it is asked about, and what a yes for the chat would mean here. */
 export function approvalYesLines(yes: CardYes): readonly string[] {
   return [
     ...approvalRunsLines(yes),
-    ...(yes.always !== undefined ? [approvalAlwaysLine(yes)] : []),
+    ...(yes.always !== undefined ? [approvalAlwaysLine(yes)] : yes.warns !== undefined ? [yes.warns] : []),
     ...(yes.because !== undefined ? [`Omega asks because ${yes.because}.`] : []),
     ...(yes.again !== undefined ? (yes.beware ?? []) : [])
   ];

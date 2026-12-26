@@ -170,7 +170,7 @@ with Path(__file__).with_name("imports.jsonl").open("a") as log:
     }
     expect(imports[0]!.pid).not.toBe(imports[1]!.pid);
     expect(alive(imports[0]!.pid)).toBe(false);
-    expect(host.project.secretValues.includes("false")).toBe(true);
+    expect(host.project.secretValues, "an ordinary word is no secret").not.toContain("false");
     const events: AgentWorkflowStreamEvent[] = [];
     const result = await runStudioAttempt(entry.body!.fixture!, {
       input: { input: fixture.input, sessionId: "routing-native-state" },

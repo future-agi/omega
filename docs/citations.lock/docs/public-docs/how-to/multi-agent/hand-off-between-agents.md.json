@@ -7,9 +7,9 @@
       "packages/core/src/framework.ts:2787-2793": [{ "text": "clear(): Promise<void> { return this.app[clearThread](this.id, this.editActor()); } private editActor(): JsonObject { return { ...(this.userId !== undefined ? { userId: this.userId } : {}), ...(this.orgId !== undefined ? { orgId: this.orgId } : {}), ...(this.workspaceId !== undefined ? { workspaceId: this.workspaceId } : {}) }; }", "sha": "31ff326344bb" }],
       "packages/core/src/framework.ts:3010-3018": [{ "text": "const app = createOmega({", "sha": "8d1c1725c1ce" }],
       "packages/core/src/framework.ts:5264-5285": [{ "text": "/**", "sha": "ee99e4eb4836" }],
-      "packages/core/src/runtime.ts:11307-11348": [{ "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "a13bb679c9ef" }],
+      "packages/core/src/runtime.ts:11308-11349": [{ "text": "/** Synthetic schema for the reserved handoff tool, scoped to an agent's `handoffs` allowlist. */", "sha": "a13bb679c9ef" }],
       "packages/core/src/runtime.ts:4955-4964": [{ "text": "// Expose a reserved handoff tool to agents that declare a `handoffs` allowlist, so a real", "sha": "da0eb037aa40" }],
-      "packages/core/src/runtime.ts:9621-9635": [{ "text": "// A model-requested handoff ends this run; surface it so the app-layer router can route the", "sha": "a3b8528c6945" }]
+      "packages/core/src/runtime.ts:9622-9636": [{ "text": "// A model-requested handoff ends this run; surface it so the app-layer router can route the", "sha": "a3b8528c6945" }]
     }
   }
 }

@@ -94,7 +94,7 @@ describe("trust card: the folder's inventory", () => {
     expect(frame.split("\n").every((line) => line.length <= 80)).toBe(true);
     expectNoSecrets(frame);
     // The choices are still on the card.
-    expect(text).toContain("❯ Yes Not now, ask me before every step");
+    expect(text).toContain("Yes Not now, allow nothing more");
   });
 
   it("wraps at a 40-column card and drops the empty groups there", async () => {
@@ -132,7 +132,7 @@ describe("trust card: the folder's inventory", () => {
     expect(text).toContain("Loads from this folder (11 items):");
     expect(text).toMatch(/\+\d+ more rows · omega permissions trust-directory status/);
     expect(text).not.toContain("hooks (0)");
-    expect(text).toContain("Not now, ask me before every step");
+    expect(text).toContain("Not now, allow nothing more");
   });
 
   it("the App's launch card and its /trust card read the inventory of the workspace", async () => {

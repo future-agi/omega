@@ -950,7 +950,7 @@ describe("a paste on its way", () => {
     vi.useRealTimers();
   });
 
-  function screen(paste = createPasteHold()) {
+  function screen(paste = createPasteHold(), isQuestion = () => false) {
     const emitter = new EventEmitter();
     const seen: string[] = [];
     const slow: boolean[] = [];
@@ -959,7 +959,7 @@ describe("a paste on its way", () => {
     const install = (): (() => void) =>
       installTerminalInputGuard(
         emitter,
-        createTerminalInputGuard({ exitWindowMs: 1_500, onExit, paste }),
+        createTerminalInputGuard({ exitWindowMs: 1_500, onExit, paste, takesText: () => !isQuestion() }),
         () => undefined,
         undefined,
         (isSlow) => { slow.push(isSlow); },
@@ -1009,6 +1009,86 @@ describe("a paste on its way", () => {
       type(START, text, END);
       expect([text, seen]).toEqual([text, [START, ...given, END]]);
     }
+  });
+
+  it("answers no question with a line end that comes after it was given up", () => {
+    let isQuestion = false;
+    const { seen, type } = screen(createPasteHold(), () => isQuestion);
+    for (const late of ["\r", "yes\r", "\n"]) {
+      seen.length = 0;
+      isQuestion = false;
+      type(START, "text");
+      vi.advanceTimersByTime(PASTE_REST_MS + 10);
+      expect(seen).toEqual([START, "text", END]);
+      isQuestion = true; // it came in the meantime
+      vi.advanceTimersByTime(30_000);
+      type(late, END);
+      expect(seen.slice(3)).toEqual([START, late === "yes\r" ? late : "\n", END]);
+      type("\r"); // behind the end mark Enter is Enter
+      expect(seen.at(-1)).toBe("\r");
+      vi.advanceTimersByTime(1_000);
+    }
+  });
+
+  it("whose end mark is lost takes one Enter at a question, and the next one counts, as every key behind another one", () => {
+    const { seen, type } = screen(createPasteHold(), () => true);
+    const lose = (): void => {
+      type(START, "text");
+      vi.advanceTimersByTime(PASTE_REST_MS + 10);
+      seen.length = 0;
+    };
+    lose();
+    type("\r");
+    vi.advanceTimersByTime(200);
+    type("\r"); // still the paste
+    expect(seen).toEqual([START, "\n", END, START, "\n", END]);
+    vi.advanceTimersByTime(1_500);
+    type("\r");
+    expect(seen.slice(6)).toEqual(["\r"]);
+    lose();
+    for (let tap = 0; tap < 4; tap += 1) {
+      type("\r"); // somebody who taps is heard after a second, however quickly the taps follow each other
+      vi.advanceTimersByTime(350);
+    }
+    expect(seen.at(-1)).toBe("\r");
+    lose();
+    vi.advanceTimersByTime(1_500);
+    type(`${ESC}[B`);
+    vi.advanceTimersByTime(1_500);
+    type("\r"); // an arrow was pressed, so the paste is over
+    expect(seen).toEqual([`${ESC}[B`, "\r"]);
+    lose();
+    type(`${ESC}[I`, "\r"); // the window got the focus: nobody pressed a key
+    expect(seen).toEqual([START, "\n", END]);
+    lose();
+    vi.advanceTimersByTime(60_000);
+    type("\r");
+    expect(seen).toEqual(["\r"]);
+  });
+
+  it.each([150, 400, 2_000])("whose end mark is lost is over for somebody who presses Enter every %i ms from the first second on", (pause) => {
+    const { seen, type } = screen(createPasteHold(), () => true);
+    type(START, "text");
+    vi.advanceTimersByTime(1_000);
+    let waited = 1_000;
+    for (; waited < 20_000 && seen.at(-1) !== "\r"; waited += pause) {
+      type("\r");
+      if (seen.at(-1) !== "\r") vi.advanceTimersByTime(pause);
+    }
+    expect(seen.at(-1)).toBe("\r");
+    expect(waited).toBeLessThanOrEqual(11_000);
+  });
+
+  it("goes on at a question while text comes between its line ends, however slowly", () => {
+    const { seen, type } = screen(createPasteHold(), () => true);
+    type(START);
+    for (const piece of ["one", "\r", "1", "\r", "yes", "\r\n", "1\r"]) {
+      type(piece);
+      vi.advanceTimersByTime(2_400);
+    }
+    expect(seen).toEqual([]);
+    type(END);
+    expect(seen).toEqual([START, "one\r1\ryes\r\n1\r", END]);
   });
 
   it("is known when the terminal cuts its mark behind the bracket", () => {

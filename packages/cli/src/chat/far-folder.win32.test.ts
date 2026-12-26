@@ -58,6 +58,24 @@ describe.runIf(process.platform === "win32")("a folder on Windows", () => {
     expect(performance.now() - started).toBeLessThan(1_000);
   });
 
+  it("knows its own drive by its other name, and no share, pipe or Linux that is not there", () => {
+    writeFileSync(path.join(root, "notes.md"), "x\n");
+    const own = `\\\\localhost\\${root[0]}$\\${root.slice(3)}`;
+    link("AGENTS.md", `${own}\\notes.md`);
+    link("package.json", `${own}\\claude.md`);
+    link("CLAUDE.md", `${SHARE}\\x`); // behind the one before
+    link(".cursorrules", "\\\\localhost\\pipe\\x");
+    link("GEMINI.md", "\\\\wsl$\\No-Such-Linux\\x");
+    link("AGENTS.local.md", `\\\\localho\u017Ft\\${root[0]}$\\x`); // a long s is no s for Windows
+    expect(farNamesOf(root).map(({ name }) => name)).toEqual([
+      ".cursorrules",
+      "AGENTS.local.md",
+      "CLAUDE.md",
+      "GEMINI.md",
+      "package.json",
+    ]);
+  });
+
   it("names none in a folder whose links stay here, or that are not read at the start", () => {
     writeFileSync(path.join(root, "notes.md"), "x\n");
     link("AGENTS.md", "notes.md");

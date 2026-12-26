@@ -1,5 +1,6 @@
 /**
  * The question an ordinary start asks the terminal for its background (OSC 11, then DA1), without waiting for the answer.
+ * Before it stands how wide the terminal draws some signs (sign-widths.ts), which is counted with as soon as it is known.
  *
  * cli-fast-dispatch.ts asks before it loads the chat, which takes longer than a terminal needs, so the first picture has
  * the colours for this window. An answer that comes later changes the colours of the first screen; without one the chat
@@ -13,6 +14,15 @@
 import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
 import { readJsonFileSync } from "../../json-file.js";
+import {
+  awaitsPlaces,
+  expectWideSigns,
+  heardPlace,
+  startAsksWidths,
+  WIDTH_QUERY,
+  widthsAsked,
+  withoutPlaces,
+} from "./sign-widths.js";
 import {
   DA1_QUERY,
   type MeasuredBackground,
@@ -42,6 +52,9 @@ const REPLY_BEGUN = new RegExp(
   `^${ESC}(?:\\](?:1(?:1(?:;${COLOUR}${ESC}?)?)?)?|\\[(?:\\?[0-9;]{0,40})?)$`,
   "iu",
 );
+/** The same for a place of the cursor, while one is awaited. */
+const PLACE_FIRST = /^\x1b\[\d{1,5};\d{1,5}R/u;
+const PLACE_BEGUN = /^\x1b\[\d{1,5}(?:;\d{0,5})?$/u;
 
 export interface BackgroundQuestion {
   /** What the terminal said, or `undefined` so far. */
@@ -92,24 +105,29 @@ export function ordinaryStartAsks(options: {
 
 /**
  * Asks for a start that comes to the first screen of the full-screen chat (fast-boot-start.ts says so), in a terminal
- * that takes the question. With `--demo` and `--plain` there are no colours to choose.
+ * that takes the questions. With `--demo` and `--plain` there are no colours to choose.
  */
 export function askBeforeFirstScreen(
   args: readonly string[],
   env: NodeJS.ProcessEnv = process.env,
 ): BackgroundQuestion | undefined {
-  if (args.includes("--demo") || args.includes("--plain")) return undefined;
   const terminal = nodeTerminalBackgroundIo();
-  if (!ordinaryStartAsks({ theme: savedTheme(env), env, isTTY: terminal.isTTY })) return undefined;
+  const { isTTY } = terminal;
+  const theme = savedTheme(env);
+  const isPlain = args.includes("--demo") || args.includes("--plain");
+  const colour = !isPlain && ordinaryStartAsks({ theme, env, isTTY });
+  // Windows is asked by fast-boot.tsx, which waits for the answer: its console has it in three milliseconds.
+  const widths =
+    process.platform !== "win32" &&
+    startAsksWidths({ env, isTTY, isPlain: isPlain || theme === "plain" });
+  if (isTTY) expectWideSigns(env);
+  if (!colour && !widths) return undefined;
   const wasRaw = process.stdin.isRaw === true;
   const leave = (): void => {
     if (!wasRaw) process.stdin.setRawMode(false);
   };
-  return askBackground({
-    ...terminal,
-    leave,
-    interrupt: () => process.kill(process.pid, "SIGINT"),
-  });
+  const interrupt = (): void => void process.kill(process.pid, "SIGINT");
+  return askBackground({ ...terminal, leave, interrupt }, Date.now, { colour, widths });
 }
 
 function savedTheme(env: NodeJS.ProcessEnv): string | undefined {
@@ -129,17 +147,19 @@ function savedTheme(env: NodeJS.ProcessEnv): string | undefined {
 export function askBackground(
   io: BackgroundQuestionIo,
   now: () => number = Date.now,
+  asks: { readonly colour: boolean; readonly widths: boolean } = { colour: true, widths: false },
 ): BackgroundQuestion {
   let measured: MeasuredBackground | undefined;
   let expectedUntil = now() + ANSWER_EXPECTED_MS;
   let isHeard = false;
   const listeners = new Set<() => void>();
   const replied = (reply: string): void => {
+    if (heardPlace(reply)) return;
     isHeard = true;
     if (reply.startsWith(`${ESC}[`)) {
       expectedUntil = Math.min(
         expectedUntil,
-        measured === undefined ? now() + COLOUR_AFTER_DA1_MS : now(),
+        measured === undefined && asks.colour ? now() + COLOUR_AFTER_DA1_MS : now(),
       );
       return;
     }
@@ -151,19 +171,20 @@ export function askBackground(
   let read = "";
   const release = io.subscribe((chunk) => {
     // The pieces are searched together; what is left of them waits for the hand-over.
-    read = (read + chunk).replace(REPLIES, (reply) => {
+    read = withoutPlaces(read + chunk).replace(REPLIES, (reply) => {
       replied(reply);
       return "";
     });
     if (read.includes("\x03") && io.interrupt !== undefined) {
       question.giveUp();
       io.interrupt();
-    } else if (measured !== undefined && now() >= expectedUntil) {
+    } else if ((measured !== undefined || !asks.colour) && now() >= expectedUntil) {
       question.giveUp(); // all is said: until the first screen, keys mean again what they always mean
     }
   });
+  if (asks.widths) widthsAsked();
   try {
-    io.write(OSC11_QUERY + DA1_QUERY);
+    io.write((asks.widths ? WIDTH_QUERY : "") + (asks.colour ? OSC11_QUERY : "") + DA1_QUERY);
   } catch {
     expectedUntil = now(); // nobody was asked
   }
@@ -217,13 +238,13 @@ function replyReader(
       const text = (begun.length > 0 ? begun : escape ? ESC : "") + event;
       if (begun.length === 0) givenOn = escape;
       escape = false;
-      const reply = REPLY_FIRST.exec(text)?.[0];
+      const reply = (REPLY_FIRST.exec(text) ?? (awaitsPlaces() ? PLACE_FIRST.exec(text) : null))?.[0];
       if (reply !== undefined) {
         begun = "";
         replied(reply);
         return text.length > reply.length ? text.slice(reply.length) : undefined;
       }
-      if (REPLY_BEGUN.test(text)) {
+      if (REPLY_BEGUN.test(text) || (awaitsPlaces() && PLACE_BEGUN.test(text))) {
         begun = text;
         return undefined;
       }
@@ -242,6 +263,6 @@ function replyReader(
 /** What of the beginning of a reply can be keys; the rest is what is left of a reply that broke off. */
 function typedIn(begun: string, givenOn: boolean): string {
   if (givenOn && begun.startsWith(`${ESC}[`)) return begun.slice(1);
-  if (begun === `${ESC}[`) return begun; // an arrow key cut in two
+  if (/^\x1b\[[\d;]*$/u.test(begun)) return begun; // an arrow key cut in two
   return /^\x1b\](1{0,2})$/u.exec(begun)?.[1] ?? "";
 }

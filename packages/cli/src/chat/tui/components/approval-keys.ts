@@ -69,7 +69,7 @@ export function approvalOptionsForRequest(request: TuiApprovalRequest): readonly
 const SAFE_DECISION: TuiApprovalDecision = "deny";
 export { SAFE_DECISION as APPROVAL_SAFE_DECISION };
 
-/** The choice a card opens on (`approval-default-tier.ts`): `once` where a yes can be taken back, else `deny`. */
+/** The choice a card opens on (`approval-default-tier.ts`): the first yes where it can be taken back, else `deny`. */
 export function approvalOpeningIndex(opts: readonly TuiApprovalDecision[], request: ApprovalTierInput): number {
   const tiered = opts.indexOf(approvalEnterDefault(request));
   return tiered >= 0 ? tiered : Math.max(0, opts.indexOf(SAFE_DECISION));
@@ -153,6 +153,8 @@ export function keyNotUsedNotice(key: string, why: KeyNotUsed, keys: string): st
       return "left and right choose nothing while your message waits: use up and down";
     case "held":
       return `${it} is held down or came too fast: let go, wait a moment, then press it once`;
+    case "pasted":
+      return `that counted as a part of your paste and chose nothing: press ${it} again`;
     case "typing":
       return `your message is kept${key === ENTER_KEY ? ", not sent" : ""} · ${keys}`;
     case "alt":

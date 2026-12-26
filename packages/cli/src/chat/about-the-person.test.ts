@@ -74,9 +74,21 @@ describe("what the chat's memory gives for it", () => {
     expect(await ask(store, "Which colour has the sky?")).not.toContain("Sister Mira turns 31.");
   });
 
+  it("has what the search finds first, however old and long it is, and then the newest", async () => {
+    const store = new InMemoryMemoryStore();
+    const wish = `Always answer me in German. ${"This holds for each chat. ".repeat(115)}`.trim();
+    await save(store, wish);
+    for (let i = 0; i < 60; i += 1) await save(store, `Shelf number ${i} holds maps.`);
+    const given = await ask(store, "What do you know about me?");
+    expect(given).toHaveLength(FACTS_ABOUT_THE_PERSON);
+    expect(given[0]).toBe(wish);
+    expect(given).toContain("Shelf number 59 holds maps.");
+    expect(given).not.toContain("Shelf number 0 holds maps.");
+  });
+
   it("is not without an end", async () => {
     const store = new InMemoryMemoryStore();
-    for (let i = 0; i < 40; i += 1) await save(store, `Fact number ${i}.`);
+    for (let i = 0; i < 60; i += 1) await save(store, `Fact number ${i}.`);
     expect(await ask(store, "who am i?")).toHaveLength(FACTS_ABOUT_THE_PERSON);
     const long = new InMemoryMemoryStore();
     for (let i = 0; i < 5; i += 1) await save(long, `${i} ${"x".repeat(1_500)}`);

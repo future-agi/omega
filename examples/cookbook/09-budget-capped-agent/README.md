@@ -229,7 +229,7 @@ The ledger and its options: `packages/core/src/spend-budget.ts:711-754`, `packag
 
 <details><summary>Source</summary>
 
-The capability refusals: `packages/core/src/spend-budget.ts:788-803`. A price must be positive: `packages/core/src/spend-budget.ts:660-667`. A failed call is charged its reservation, a refused one is not: `packages/core/src/spend-budget.ts:986-998`, `packages/core/src/spend-budget.ts:1384-1388`, `packages/core/src/spend-budget.ts:1450-1462`. Warn mode: `packages/core/src/spend-budget.ts:218-244`, `packages/core/src/runtime.ts:5523-5540`; the ledger's mode check: `packages/core/src/spend-budget.ts:1618-1621`. The runtime's refusal for runs with their own model calls: `packages/core/src/runtime.ts:3211-3233`.
+The capability refusals: `packages/core/src/spend-budget.ts:788-803`. A price must be positive: `packages/core/src/spend-budget.ts:660-667`. A failed call is charged its reservation, a refused one is not: `packages/core/src/spend-budget.ts:986-998`, `packages/core/src/spend-budget.ts:1384-1388`, `packages/core/src/spend-budget.ts:1450-1462`. Warn mode: `packages/core/src/spend-budget.ts:218-244`, `packages/core/src/runtime.ts:5524-5541`; the ledger's mode check: `packages/core/src/spend-budget.ts:1618-1621`. The runtime's refusal for runs with their own model calls: `packages/core/src/runtime.ts:3211-3233`.
 
 </details>
 

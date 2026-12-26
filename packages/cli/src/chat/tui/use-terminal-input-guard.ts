@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { useStdin } from "ink";
 import { askedBackground } from "./background-question.js";
 import { keyRuns } from "./held-key.js";
-import { createTerminalInputGuard, installTerminalInputGuard, type GuardableEmitter, type TerminalInputGuard } from "./terminal-input-guard.js";
+import { createTerminalInputGuard, installTerminalInputGuard, type GuardableEmitter, type TerminalInputGuard, type TerminalInputGuardOptions } from "./terminal-input-guard.js";
 import { createPasteHold, type PasteHold } from "./terminal-input.js";
 
 /** The paste that is on its way in each terminal. The chat takes over from the first screen in the middle of one. */
@@ -27,6 +27,8 @@ export interface TerminalInputGuardHookOptions {
   readonly onCopy?: () => boolean;
   /** See {@link TerminalInputGuardOptions.onKey}. */
   readonly onKey?: () => void;
+  /** See {@link TerminalInputGuardOptions.find}; read when the guard is installed. */
+  readonly find?: NonNullable<TerminalInputGuardOptions["find"]>;
   /** Would Alt+`ch` act right now? False splits a merged ESC + `ch` into Esc then `ch` (rule 6). */
   readonly metaChordIsLive?: (ch: string) => boolean;
   /** See {@link TerminalInputGuardOptions.takesText}. */
@@ -75,6 +77,7 @@ export function useTerminalInputGuard(options: TerminalInputGuardHookOptions): T
       onKey: () => latest.current.onKey?.(),
       metaChordIsLive: (ch) => latest.current.metaChordIsLive?.(ch) ?? true,
       takesText: () => latest.current.takesText?.() === true,
+      ...(latest.current.find !== undefined ? { find: latest.current.find } : {}),
     });
     installed.current = guard;
     const uninstall = installTerminalInputGuard(emitter as unknown as GuardableEmitter, guard, (error) => {

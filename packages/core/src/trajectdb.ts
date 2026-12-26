@@ -22,7 +22,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { canonicalJson } from "./canonical-json.js";
 import { appendJsonl } from "./harness-os/runtime/jsonl-append-async.js";
 import { ownField } from "./own-fields.js";
-import type { PcaeProofCertificate } from "./pcae-kernel.js";
+import type { PcaeProofCertificate } from "./pcae-kernel.js"; import { ANY_KEY } from "./secret-key-starts.js";
 import {
   TrajectClient,
   deriveTrajectSpanId,
@@ -493,6 +493,7 @@ const PEM_PRIVATE_KEY_RE =
 const BASIC_AUTH_URL_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@[^\s"']+/gi;
 const URL_QUERY_SECRET_RE =
   /([?&](?:api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|id[_-]?token|auth[_-]?token|token|secret|client[_-]?secret|password|passwd|pwd|private[_-]?key|session[_-]?token|sig|signature)=)([^&#\s"']+)/gi;
+const KNOWN_KEY_RE = new RegExp(ANY_KEY, "g");
 const PROVIDER_SECRET_RE =
   /(?<![A-Za-z0-9])(?:sk-ant-[A-Za-z0-9_-]{12,}|sk-[A-Za-z0-9_-]{12,}|gh[pousr]_[A-Za-z0-9]{20,255}|github_pat_[A-Za-z0-9_]{22,255}|(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Za-z0-9])|AIza[0-9A-Za-z_-]{35}|[sr]k_live_[A-Za-z0-9]{16,}|whsec_[A-Za-z0-9]{24,}|xox[baprs]-[A-Za-z0-9-]{10,}|gsk_[A-Za-z0-9]{20,}|xai-[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{30,})/g;
 const AWS_SECRET_ASSIGN_RE =
@@ -547,6 +548,7 @@ function scrubPiiText(
     counter.count += 1;
     return `${prefix}[REDACTED_SECRET]`;
   });
+  replaceWithCount(KNOWN_KEY_RE, "[REDACTED_SECRET]");
   replaceWithCount(PROVIDER_SECRET_RE, "[REDACTED_SECRET]");
   out = out.replace(AWS_SECRET_ASSIGN_RE, (_full, prefix: string) => {
     counter.count += 1;

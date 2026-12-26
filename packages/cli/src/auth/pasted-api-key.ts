@@ -2,6 +2,7 @@ import { looksLikeSecretValue } from "../chat/credential-value.js";
 import type { ConnectVendor } from "../connect/store.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { regExpTest } from "../own-fields.js";
+import { WHOLE_KEY } from "../secret-key-starts.js";
 
 /**
  * What a person pastes for an API key, without what often comes along: a `NAME=value` line from a `.env` file or a
@@ -94,7 +95,8 @@ function signsInWithoutKey(vendor: string): boolean {
 function isKeyShaped(word: string): boolean {
   return (
     looksLikeSecretValue(word) &&
-    /^(?:\w+|(?:(?:sk|csk|xai|pplx|nvapi)-|AIza)[\w-]+|eyJ[\w.-]+)$/u.test(word)
+    (regExpTest(WHOLE_KEY, word) ||
+      /^(?:\w+|(?:(?:sk|csk|xai|pplx|nvapi)-|AIza)[\w-]+|eyJ[\w.-]+)$/u.test(word))
   );
 }
 
@@ -110,6 +112,7 @@ export async function keyUnlessStored(
   word: string | undefined,
   isStored: () => Promise<boolean>,
 ): Promise<string | undefined> {
-  if (word === undefined || regExpTest(KNOWN_KEY_START, word)) return word;
+  if (word === undefined || regExpTest(KNOWN_KEY_START, word) || regExpTest(WHOLE_KEY, word))
+    return word;
   return (await isStored().catch(() => true)) ? undefined : word;
 }
