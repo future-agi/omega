@@ -4,6 +4,14 @@
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
+  "files": [
+    "dist",
+    "bin",
+    "README.md"
+  ],
+  "bin": {
+    "omega-swarm": "./bin/omega-swarm.mjs"
+  },
   "description": "Standalone, open-source, embeddable hyperscale fractal swarm orchestration framework with atomic BigInt micro-USD budget sub-leases, scoped squad boards, semantic file leases, shared swarm drive, blind verifier proof packs, universal run-anywhere compute mesh, and 3-zoom O(visible) projections up to 1,000,000 nodes.",
   "exports": {
     ".": {

@@ -1,0 +1,72 @@
+name: Omega Swarm Hyperscale Benchmarks
+
+on:
+  pull_request:
+    paths:
+      - "packages/swarm/**"
+      - ".github/workflows/swarm-benchmarks.yml"
+  push:
+    branches: [develop, main]
+    paths:
+      - "packages/swarm/**"
+      - ".github/workflows/swarm-benchmarks.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: omega-swarm-benchmarks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
+
+permissions: {}
+
+jobs:
+  swarm-benchmarks:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 10.12.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22 >=22.15.0"
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Build @omega/swarm
+        run: pnpm --filter @omega/swarm build
+
+      - name: Typecheck @omega/swarm
+        run: pnpm --filter @omega/swarm typecheck
+
+      - name: Run @omega/swarm unit tests
+        run: pnpm --filter @omega/swarm test
+
+      - name: Run 7-suite hyperscale benchmark harness (up to 1,000,000 nodes)
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          mkdir -p "$RUNNER_TEMP/swarm-benchmarks"
+          node packages/swarm/bench/run-benchmarks.mjs \
+            --json "$RUNNER_TEMP/swarm-benchmarks/results.json" \
+            --markdown "$RUNNER_TEMP/swarm-benchmarks/scorecard.md"
+          cat "$RUNNER_TEMP/swarm-benchmarks/scorecard.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload hyperscale benchmark scorecard and JSON receipts
+        if: ${{ always() }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omega-swarm-hyperscale-benchmarks
+          path: ${{ runner.temp }}/swarm-benchmarks/
+          if-no-files-found: warn
+          retention-days: 30
