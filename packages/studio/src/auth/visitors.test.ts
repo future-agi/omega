@@ -306,7 +306,8 @@ describe("the visitors' door", () => {
 
   it("names no folder of this machine, whatever a run's own words hold, on its page and in its stream; the owner reads them whole", async () => {
     const said = `ENOENT: no such file, open '${dir}/ledger.db' (${homedir()}/notes.txt), not ${dir}-other/x`;
-    const run = await own("POST", "/studio/v1/runs", { entryId: "talk", input: { prompt: said } });
+    const talk = (await own("POST", "/studio/v1/threads", { entryId: "talk" })).id as string;
+    const run = await own("POST", `/studio/v1/threads/${talk}/runs`, { input: { prompt: said } });
     const id = (run.id ?? run.runId) as string;
     await expect.poll(() => statusOf(id), { timeout: 10_000 }).toBe("succeeded");
     for (const route of [`/studio/v1/runs/${id}`, `/studio/v1/runs/${id}/stream`]) {
