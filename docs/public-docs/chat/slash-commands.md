@@ -116,7 +116,7 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 168 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 179`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 169 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 180`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega's line mode, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
@@ -263,6 +263,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | --- | --- | --- | --- |
 | `/agents` |  | see the agents working for you and what each can do | instant |
 | `/society` |  | inspect or propose a team of agents — form does not launch; live toggle is `/society-mode` | instant |
+| `/swarm` |  | hyperscale swarm board, org tree, compute nodes, MCP config, fork, evolve & race | instant |
 | `/tasks` | `/bashes` | list background tasks and their latest results | instant |
 | `/claims` |  | files and resources that running agents have reserved | instant |
 | `/task-tree` | `/tree` | run or inspect a long task as a plan a team of agents works through | runs an AI workflow |

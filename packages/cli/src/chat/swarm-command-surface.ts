@@ -555,9 +555,7 @@ function baseReceiptEnvelope(
   };
 }
 
-export function createSwarmSlashCommand<Ctx>(
-  input: SwarmSlashCommandInput,
-): ChatSlashCommand<Ctx> {
+export function createSwarmSlashCommand<Ctx>(input: SwarmSlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/swarm",
     summary: "hyperscale swarm board, org tree, compute nodes, MCP config, fork, evolve & race",
@@ -636,10 +634,7 @@ export function createSwarmSlashCommand<Ctx>(
           });
           const moreLine =
             hiddenCount > 0 ? `\n    … ${formatCompactCount(hiddenCount)} more nodes` : "";
-          writeOut(
-            input.io,
-            `\n${formatRibbonText(snapshot)}\n${lines.join("\n")}${moreLine}\n\n`,
-          );
+          writeOut(input.io, `\n${formatRibbonText(snapshot)}\n${lines.join("\n")}${moreLine}\n\n`);
           return;
         }
 

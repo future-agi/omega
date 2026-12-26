@@ -1244,8 +1244,7 @@ export function createHyperscaleRollupProjection(
       seq: 1,
       author: "coordinator",
       squadId: "dept-1-sq-1",
-      text:
-        "@verifier-1 @builder-1 [handover] Partitioned platform-core leases across 4 ARM64 squads.",
+      text: "@verifier-1 @builder-1 [handover] Partitioned platform-core leases across 4 ARM64 squads.",
       mentions: ["@verifier-1", "@builder-1"],
       badges: ["handover"],
       timestamp: "2026-12-26T00:00:01.000Z",
@@ -1653,20 +1652,16 @@ function normalizeBaseUrl(raw: string): string {
 }
 
 type SwarmsListResponse =
-  | { readonly swarms?: readonly SwarmCommandRibbon[] }
-  | readonly SwarmCommandRibbon[];
+  { readonly swarms?: readonly SwarmCommandRibbon[] } | readonly SwarmCommandRibbon[];
 
 type NodesListResponse =
-  | { readonly nodes?: readonly SwarmComputeNodeRow[] }
-  | readonly SwarmComputeNodeRow[];
+  { readonly nodes?: readonly SwarmComputeNodeRow[] } | readonly SwarmComputeNodeRow[];
 
 type OrgsListResponse =
-  | { readonly orgs?: readonly SwarmOrgBlueprint[] }
-  | readonly SwarmOrgBlueprint[];
+  { readonly orgs?: readonly SwarmOrgBlueprint[] } | readonly SwarmOrgBlueprint[];
 
 type McpConfigsResponse =
-  | { readonly configs?: readonly SwarmMcpClientConfig[] }
-  | readonly SwarmMcpClientConfig[];
+  { readonly configs?: readonly SwarmMcpClientConfig[] } | readonly SwarmMcpClientConfig[];
 
 /**
  * Live HTTP + SSE client speaking `/workspace/swarms/fabric/*` (Console <-> TUI shared schema).
@@ -1729,15 +1724,11 @@ export function createSwarmFabricHttpClient(
     async scaleSwarm(swarmId, targetAgents, opts) {
       const optPool = opts !== undefined ? ownField(opts, "pool") : undefined;
       const optDryRun = opts !== undefined ? ownField(opts, "dryRun") : undefined;
-      return requestJson<SwarmScaleResult>(
-        "POST",
-        `/swarms/${encodeURIComponent(swarmId)}/scale`,
-        {
-          targetAgents,
-          ...(optPool !== undefined ? { pool: optPool } : {}),
-          ...(optDryRun !== undefined ? { dryRun: optDryRun } : {}),
-        },
-      );
+      return requestJson<SwarmScaleResult>("POST", `/swarms/${encodeURIComponent(swarmId)}/scale`, {
+        targetAgents,
+        ...(optPool !== undefined ? { pool: optPool } : {}),
+        ...(optDryRun !== undefined ? { dryRun: optDryRun } : {}),
+      });
     },
 
     async listNodes() {
