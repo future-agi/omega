@@ -8,7 +8,7 @@ import { ActionHost, click } from "../presets/actions.test-helpers.js";
 import { WaitingBadge } from "./WaitingBadge.js";
 
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
-vi.mock("../changes/ProjectProvider.js", () => ({ useWaiting: () => ({ pending, decisions: pending, known: {}, record: () => undefined }) }));
+vi.mock("../changes/ProjectProvider.js", () => ({ useProject: () => ({ project: { threads: { t1: { id: "t1", name: "Rent for Bergen" }, t2: { id: "t2", name: "t2" } }, runs: {} } }), useWaiting: () => ({ pending, decisions: pending, known: {}, record: () => undefined }) }));
 
 const asked: StudioInterrupt = {
   id: "run-a:wait:ship", runId: "workflow_run_14a5cb18ffff", threadId: null, entryId: "ship", workflowId: "ship", kind: "wait", nodeId: "ship",
@@ -28,6 +28,7 @@ function rows(items: StudioInterrupt[]) {
   click(host, "waiting-badge");
   const markup = renderToStaticMarkup(createElement("div", {}, host.tree)).replace(/<!-- -->/g, "");
   return {
+    where: [...markup.matchAll(/class="waiting-where">([^<]*)</g)].map((match) => match[1]),
     what: [...markup.matchAll(/class="waiting-what">([^<]*)</g)].map((match) => match[1]),
     question: [...markup.matchAll(/data-testid="waiting-question"[^>]*>([^<]*)</g)].map((match) => match[1])
   };
@@ -42,6 +43,12 @@ describe("the waiting list's row for a tool step's question", () => {
 
   it("keeps a step's own label", () => {
     expect(rows([{ ...asked, label: "Pick a carrier" }]).what).toEqual(["Pick a carrier needs an answer"]);
+  });
+
+  it("names the chat it waits in, and the run where the chat has no name of its own", () => {
+    expect(rows([{ ...asked, threadId: "t1" }]).where[0]).toMatch(/^“Rent for Bergen” · waiting /);
+    host!.unmount(); host = undefined;
+    expect(rows([{ ...asked, threadId: "t2" }]).where[0]).toMatch(/^run [0-9a-z]+ · waiting /);
   });
 
   it("cuts a long question to 80 characters", () => {

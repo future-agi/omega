@@ -23,6 +23,7 @@ import { refusedLineId, refusedProps } from "../interrupts/decision-refused.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { refusedReason } from "../connection/caller-may.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
+import { UnsentBeforeAll } from "../interrupts/UnsentChanges.js";
 import { WaitingLine } from "../interrupts/WaitingLine.js";
 import { declaredAttempts } from "../node-panel/node-record.js";
 import { answerShape, answerText, type AnswerShape } from "../render/answer-shape.js";
@@ -367,7 +368,7 @@ function Decisions({ decisions, view, title, onDecided, onSelectNode, canOpenRec
       ))}
       <div className="decisions-send">
         <WaitingLine open={shown.filter(isOpenDecision)} nameOf={(item) => decisionTitle(item, title(item.nodeId))} />
-        {batch.length > 1 && <ApproveAll batch={batch} onDecided={onDecided} card={shown.some((item) => isOpenDecision(item) && item.id === active) ? active : undefined} />}
+        {batch.length > 1 && <ApproveAll batch={batch} nameOf={(item) => decisionTitle(item, title(item.nodeId))} onDecided={onDecided} card={shown.some((item) => isOpenDecision(item) && item.id === active) ? active : undefined} />}
       </div>
     </>
   );
@@ -378,7 +379,7 @@ function Decisions({ decisions, view, title, onDecided, onSelectNode, canOpenRec
  * list refuses running resumes nothing: it is in the one refused look and sends nothing, pointing at the refusal line of the open
  * decision this turn shows as a card (`card`), else at a line of its own beside it.
  */
-function ApproveAll({ batch, onDecided, card }: { readonly batch: readonly StudioInterrupt[]; readonly onDecided: () => void; readonly card: string | undefined }): ReactElement {
+function ApproveAll({ batch, nameOf, onDecided, card }: { readonly batch: readonly StudioInterrupt[]; readonly nameOf: (item: StudioInterrupt) => string; readonly onDecided: () => void; readonly card: string | undefined }): ReactElement {
   const all = useDecideAll();
   const { connection } = useConnection();
   const reason = refusedReason(connection.info, "run");
@@ -393,6 +394,7 @@ function ApproveAll({ batch, onDecided, card }: { readonly batch: readonly Studi
           {refusal !== null && ownLine !== undefined && <>{" "}<span id={ownLine} data-testid="decision-refused"><RefusedNote reason={refusal.reason} /></span></>}
         </p>
       )}
+      {all.asking && !all.busy && refusal === null && <UnsentBeforeAll items={batch} nameOf={nameOf} keep={all.keepDeciding} approve={() => all.approveAll(batch, onDecided, true)} />}
       {all.problem !== undefined && <p className="problem" role="alert" data-testid="decision-all-error">{all.problem}</p>}
     </>
   );

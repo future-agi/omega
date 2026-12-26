@@ -173,7 +173,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
   // Only once the reply the URL names is the one on screen: while its read is in flight (or failed) the transcript still
   // shows another, so there is no card then, neither the URL run's ask nor the shown one's.
   const aligned = shownLeaf !== undefined && (route.runId === undefined || route.runId === shownLeaf);
-  const ask = appendOnly || !aligned ? undefined : pendingAsk(waiting.decisions, waiting.known, threadId, route.runId, shownLeaf);
+  const ask = appendOnly || !aligned ? undefined : pendingAsk(waiting.decisions, waiting.known, threadId, route.runId, shownLeaf, route.ask);
   // A spawn's ask a person rejected keeps its decided card on the reply shown once the change stream has it as decided.
   const rejectedSpawn = appendOnly || !aligned || ask !== undefined ? undefined : decidedSpawnAsk(waiting.known ?? {}, threadId, route.runId ?? shownLeaf);
   // A tool call approved with edited arguments keeps a decided card with the arguments it runs with, and how it goes.

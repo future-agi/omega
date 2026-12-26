@@ -19,6 +19,7 @@ import { useInputEditor } from "./useInputEditor.js";
 import { approvalBlockedWords, approveEditWords, type ApprovalBlock } from "./approval-blocked.js";
 import { EDITED_VALUE_WITHHELD } from "../receipts/withheld-labels.js";
 import { useRefusedProps } from "../interrupts/decision-refused.js";
+import { useKept, VIEW } from "../interrupts/kept-drafts.js";
 import "./calls.css";
 
 export interface ToolDecisionFormProps {
@@ -122,17 +123,19 @@ export function ArgumentList({ args, schema, was, withheld, testId }: {
 export function ToolDecisionForm({ interrupt, busy, problems, decide }: ToolDecisionFormProps): ReactElement {
   const original: JsonRecord = isJsonRecord(interrupt.input) ? interrupt.input as JsonRecord : {};
   const tool = interrupt.tool;
-  const [reason, setReason] = useState("");
+  // Kept by the question, as the other forms keep theirs: the card goes when the person looks at another page.
+  const [reason, setReason] = useKept(interrupt.id, "reason", () => "");
   const [needsReason, setNeedsReason] = useState(false);
   const reasonBox = useRef<HTMLTextAreaElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   // The form's own suffix on its ids keeps each label on this card's box.
   const [scope] = useState(() => `-${(formScopes += 1)}`);
-  const input = useInputEditor({ noun: "arguments", testId: "tool", id: `${interrupt.id}${scope}`, scope, schema: tool?.inputSchema, original, busy, problems });
+  const input = useInputEditor({ noun: "arguments", testId: "tool", id: `${interrupt.id}${scope}`, kept: interrupt.id, scope, schema: tool?.inputSchema, original, busy, problems });
   const canEdit = allowedTakes(interrupt, "edit");
-  // The editor opens on Edit arguments, or by itself when the server refused the edited arguments sent (its problems show there).
-  const [editing, setEditing] = useState(false);
-  const open = canEdit && (editing || problems.size > 0);
+  // The editor opens on Edit arguments, or by itself when the server refused the edited arguments sent (its problems show there)
+  // and when arguments changed before are still here: Approve never means the first ones again without a word.
+  const [editing, setEditing] = useKept(interrupt.id, `${VIEW}editing`, () => false);
+  const open = canEdit && (editing || input.edited || problems.size > 0);
   const withEdits = open && input.edited;
   // An edit names the value it approves when it can: "Approve EUR 25 (was EUR 80)"; else "Approve with edits".
   const approveWords = withEdits ? approveEditWords(tool?.inputSchema, original, input.value, input.changed) : "Approve";

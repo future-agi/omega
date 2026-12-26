@@ -29,7 +29,8 @@ import { ApprovalForm, ToolDecisionForm, WaitForm, waitCommandFor } from "./Deci
 import { approvable, useDecideAll } from "./useDecideAll.js";
 import { answerable } from "./answer-all.js";
 import { useAnswerAll } from "./useAnswerAll.js";
-import { clearDrafts } from "./kept-drafts.js";
+import { askedNow, clearDrafts, useDraftCameFrom } from "./kept-drafts.js";
+import { StartedAnew, UnsentBeforeAll } from "./UnsentChanges.js";
 import { WaitingLine } from "./WaitingLine.js";
 import { markDecidedHere, unmarkDecidedHere } from "./decided-here.js";
 import { COMMAND_SENT_WORDS, resumeRequestFor, type LangGraphCommandInput } from "./command-input.js";
@@ -107,7 +108,9 @@ export function DecisionPanel({ runId, run, graph, close, readOnly, onRunChanged
     decision.current = node;
     historyFocus.control("history-decision")(node);
   }, [historyFocus]);
-  const current: StudioInterrupt | undefined = seen.get(chosen ?? "") ?? pending[0] ?? decided[0];
+  const current: StudioInterrupt | undefined = seen.get(askedNow(chosen, pending) ?? "") ?? pending[0] ?? decided[0];
+  // A draft that was carried here opens its form anew, with it.
+  const formKey = `${current?.id ?? ""}:${useDraftCameFrom(current?.id) ?? ""}`;
   useEffect(() => { setProblem(undefined); setProblems(new Map()); }, [current?.id]);
   useEffect(() => {
     // Initial/live decisions and explicit choice keep their existing focus behavior. History completion itself
@@ -195,6 +198,8 @@ export function DecisionPanel({ runId, run, graph, close, readOnly, onRunChanged
                 onClick={() => all.approveAll(batch, () => { setChosen(undefined); onRunChanged?.(); })}>Approve all {batch.length}</button>
             </div>
           )}
+          {batch.length > 1 && !readOnly && all.asking && refusal === null && <UnsentBeforeAll items={batch} nameOf={decisionName} keep={all.keepDeciding}
+            approve={() => all.approveAll(batch, () => { setChosen(undefined); onRunChanged?.(); }, true)} />}
           {waits.length > 1 && !readOnly && !answeringHere && (
             <div className="decision-actions">
               <button type="button" className="button" data-variant="secondary" data-testid="decision-answer-all" {...off}
@@ -214,8 +219,9 @@ export function DecisionPanel({ runId, run, graph, close, readOnly, onRunChanged
           {answerAll.problem !== undefined && <p className="problem" role="alert" data-testid="answer-all-error">{answerAll.problem}</p>}
           {all.problem !== undefined && <p className="problem" role="alert" data-testid="decision-all-error">{all.problem}</p>}
           {resolution !== undefined && <DecidedNote resolution={resolution} runId={current.runId} />}
+          {resolution === undefined && !readOnly && <StartedAnew id={current.id} />}
           {resolution === undefined && current.kind === "approval" && !readOnly &&
-            <ApprovalForm key={current.id} interrupt={current} busy={busy} problems={problems} decide={decide} othersWaiting={Math.max(0, pending.filter((item) => item.id !== current.id).length)}
+            <ApprovalForm key={formKey} interrupt={current} busy={busy} problems={problems} decide={decide} othersWaiting={Math.max(0, pending.filter((item) => item.id !== current.id).length)}
               othersNames={pending.filter((item) => item.id !== current.id).map(decisionName)} />}
           {resolution === undefined && current.kind === "wait" && current.input !== null && (
             <>
@@ -226,7 +232,7 @@ export function DecisionPanel({ runId, run, graph, close, readOnly, onRunChanged
           {resolution === undefined && current.kind === "wait" && resumedIds.has(current.id) &&
             <p className="muted" data-testid="decision-sent">{COMMAND_SENT_WORDS}</p>}
           {resolution === undefined && current.kind === "wait" && !readOnly && !resumedIds.has(current.id) && !(answeringHere && waits.some((item) => item.id === current.id)) &&
-            <WaitForm key={current.id} interrupt={current} busy={busy} problems={problems} decide={decide}
+            <WaitForm key={formKey} interrupt={current} busy={busy} problems={problems} decide={decide}
               command={waitCommandFor(graph, resumeWithCommand)} />}
           {resolution === undefined && current.kind === "breakpoint" && (readOnly
             ? <p className="muted">Continue in the run bar runs it from here.</p>
@@ -237,7 +243,7 @@ export function DecisionPanel({ runId, run, graph, close, readOnly, onRunChanged
               </div>
             ))}
           {resolution === undefined && current.kind === "tool" && !readOnly && (
-            <ToolDecisionForm key={current.id} interrupt={current} busy={busy} problems={problems}
+            <ToolDecisionForm key={formKey} interrupt={current} busy={busy} problems={problems}
               decide={(decision, reason, edits, response) => decide(decision, reason, undefined, edits, undefined, response)} />
           )}
           {problem !== undefined && <p className="problem" role="alert" data-testid="decision-error">{problemLine("Something went wrong", problem)}</p>}
