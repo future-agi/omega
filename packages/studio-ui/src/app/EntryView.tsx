@@ -951,7 +951,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
             }))]} replaced={stepWithContinue} shown={showStory}
             onRunSettings={cannotRun !== undefined ? undefined : () => workspace.open("run-settings")}
             onRunMany={cannotRun !== undefined ? undefined : () => workspace.open("run-many")}
-            onEditStateAndFork={cannotRun !== undefined || !runsHere ? undefined : (id) => {
+            onEditStateAndFork={cannotRun !== undefined || !runsHere || (entry.state === "ready" && entry.value.kind === "bridge" && !Object.hasOwn(entry.value, "bridgeStateEditContinue")) ? undefined : (id) => {
               if (id === model?.runId) drawers.openDrawer("edit-state");
               else openDrawer(id, "edit-state");
             }}

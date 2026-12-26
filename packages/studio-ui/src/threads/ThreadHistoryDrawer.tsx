@@ -12,7 +12,7 @@ import { ValueView } from "../state/ValueView.js";
 import { ComparePanel } from "../compare/ComparePanel.js";
 import { useLoad } from "../app/hooks.js";
 import type { StudioEntryStateChannel } from "@omega/studio-protocol/client";
-import { StateValues, refusedNodeWords, refusedStateNodes, stateNodeChoices, stateWritable, useStateEditGate } from "../run-options/EditStateDrawer.js";
+import { GraphStateValues, graphStepChoices, NO_GRAPH_STATE, StateValues, refusedNodeWords, refusedStateNodes, stateNodeChoices, stateWritable, useStateEditGate } from "../run-options/EditStateDrawer.js";
 import { threadIdle } from "../run-options/menu-items.js";
 import { useProject } from "../changes/ProjectProvider.js";
 import { NestedStateSheet, SubgraphState } from "./SubgraphState.js";
@@ -139,7 +139,7 @@ export function ThreadHistoryDrawer(props: DrawerProps): ReactElement {
   const { project } = useProject();
   const thread = threadId === undefined ? undefined : project.threads[threadId];
   const idle = threadIdle(thread?.lastRunStatus) && typeof thread?.lastRunId === "string";
-  const [gate, setGate] = useState<Gate>({ writable: false, bridge: false, channels: [] });
+  const [gate, setGate] = useState<Gate>({ writable: false, bridge: false, channels: [], takesState: false });
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const canEdit = idle && gate.writable;
@@ -150,7 +150,7 @@ export function ThreadHistoryDrawer(props: DrawerProps): ReactElement {
   return <ModalDrawerFrame {...THREAD_HISTORY_FRAME} close={close} busy={hasThread && reading}>
     {!hasThread ? <p>Select a run with a thread to browse its history.</p> :
       <>{idle && <StateEditProbe entryId={props.entryId} threadId={threadId} report={setGate} />}
-        <ThreadHistory key={threadId} close={close} entryId={props.entryId} threadId={threadId} run={run} busy={!idle} reportReading={setReading} known={known} statuses={statuses} edit={canEdit ? { close, mounted, bridge: gate.bridge, channels: gate.channels, graph: props.graph } : undefined} /></>}
+        <ThreadHistory key={threadId} close={close} entryId={props.entryId} threadId={threadId} run={run} busy={!idle} reportReading={setReading} known={known} statuses={statuses} edit={canEdit ? { close, mounted, bridge: gate.bridge, channels: gate.channels, takesState: gate.takesState, graph: props.graph } : undefined} /></>}
   </ModalDrawerFrame>;
 }
 
@@ -231,18 +231,18 @@ function moveInHistory(from: HTMLElement, key: string): boolean {
 function StateEditProbe({ entryId, threadId, report }: {
   readonly entryId: string; readonly threadId: string; readonly report: (gate: Gate) => void;
 }): null {
-  const { writable, bridge, channels } = useStateEditGate(entryId, threadId);
+  const { writable, bridge, channels, takesState } = useStateEditGate(entryId, threadId);
   const latest = useRef(report);
   latest.current = report;
-  useEffect(() => { latest.current({ writable, bridge, channels }); }, [writable, bridge, channels]);
-  useEffect(() => () => { latest.current({ writable: false, bridge: false, channels: [] }); }, []);
+  useEffect(() => { latest.current({ writable, bridge, channels, takesState }); }, [writable, bridge, channels, takesState]);
+  useEffect(() => () => { latest.current({ writable: false, bridge: false, channels: [], takesState: false }); }, []);
   return null;
 }
 
 /** What a history row needs to edit state: closing the drawer after Save, and whether it is still open. */
-interface HistoryEdit { readonly close: () => void; readonly mounted: { readonly current: boolean }; readonly bridge: boolean; readonly channels: readonly StudioEntryStateChannel[]; readonly graph?: DrawerProps["graph"] }
+interface HistoryEdit { readonly close: () => void; readonly mounted: { readonly current: boolean }; readonly bridge: boolean; readonly takesState: boolean; readonly channels: readonly StudioEntryStateChannel[]; readonly graph?: DrawerProps["graph"] }
 /** What the page may do with the thread's state: whether it can write, the entry's kind, and its declared channels. */
-interface Gate { readonly writable: boolean; readonly bridge: boolean; readonly channels: readonly StudioEntryStateChannel[] }
+interface Gate { readonly writable: boolean; readonly bridge: boolean; readonly takesState: boolean; readonly channels: readonly StudioEntryStateChannel[] }
 
 function ThreadHistory({ close, entryId, threadId, run, edit, busy, reportReading, known, statuses }: { readonly close: () => void; readonly entryId: string; readonly known: ReadonlyMap<string, string>; readonly statuses: ReadonlyMap<string, string>; readonly threadId: string; readonly run: DrawerProps["run"]; readonly busy: boolean; readonly reportReading: (reading: boolean) => void; readonly edit: HistoryEdit | undefined }): ReactElement {
   const { connection, epoch } = useConnection();
@@ -620,12 +620,14 @@ function HistoryStateEdit({ threadId, runId, checkpointId, edit, cancel }: {
   if (loaded.state === "loading") return <p role="status">Reading this run…</p>;
   if (loaded.state === "failed") return <p role="alert">Could not read this run to edit its state: {loaded.message}</p>;
   const checkpoint = loaded.value.checkpoints.find((candidate) => candidate.id === checkpointId);
-  const choices = stateNodeChoices(loaded.value.steps, checkpoint);
+  const choices = edit.bridge ? graphStepChoices(loaded.value, checkpoint, edit.graph) : stateNodeChoices(loaded.value.steps, checkpoint);
   const nodeId = chosen !== undefined && choices.includes(chosen) ? chosen : choices[0];
-  const refused = refusedStateNodes(loaded.value.steps, checkpoint);
+  const refused = edit.bridge ? [] : refusedStateNodes(loaded.value.steps, checkpoint);
+  if (edit.bridge && !edit.takesState) return <p className="muted">{NO_GRAPH_STATE}</p>;
   if (checkpoint === undefined || nodeId === undefined) return refused.length > 0 ? <>{refused.map((node) => <p key={node.nodeId} className="muted" data-testid="edit-state-refused" data-node-id={node.nodeId}>{refusedNodeWords(node)}</p>)}</>
     : <p className="muted">No step finished at this checkpoint, so it has no node output to edit.</p>;
-  return <StateValues key={`${runId}:${checkpointId}:${nodeId}`} checkpoint={checkpoint} nodeId={nodeId} choices={choices} choose={choose}
+  const Values = edit.bridge ? GraphStateValues : StateValues;
+  return <Values key={`${runId}:${checkpointId}:${nodeId}`} checkpoint={checkpoint} nodeId={nodeId} choices={choices} choose={choose}
     threadId={threadId} runId={runId} close={edit.close} cancel={cancel} drawerMounted={edit.mounted} refused={refused} channels={edit.channels} graph={edit.graph} />;
 }
 
