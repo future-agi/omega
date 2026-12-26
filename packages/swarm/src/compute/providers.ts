@@ -40,6 +40,72 @@ const execFileAsync = promisify(execFile);
 const DEFAULT_EXEC_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
 const KILL_GRACE_MS = 500;
+const FORCE_SETTLE_AFTER_SIGKILL_MS = 1_500;
+const SAFE_ENV_KEYS = new Set([
+  "PATH",
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "TMPDIR",
+  "TEMP",
+  "TMP",
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "TERM",
+  "COLORTERM",
+  "NO_COLOR",
+  "CI",
+  "TZ",
+  "SYSTEMROOT",
+  "COMSPEC",
+  "PATHEXT",
+  "WINDIR",
+  "USERPROFILE",
+  "APPDATA",
+  "LOCALAPPDATA",
+]);
+
+function buildScrubbedChildEnv(
+  extraEnv?: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, val] of Object.entries(process.env)) {
+    if (val === undefined) continue;
+    if (SAFE_ENV_KEYS.has(key) || key.startsWith("NODE_")) {
+      out[key] = val;
+    }
+  }
+  if (extraEnv !== undefined) {
+    for (const [key, val] of Object.entries(extraEnv)) {
+      if (Object.hasOwn(extraEnv, key) && typeof val === "string") {
+        out[key] = val;
+      }
+    }
+  }
+  return out;
+}
+
+function signalProcessGroup(
+  child: ReturnType<typeof spawn>,
+  sig: NodeJS.Signals,
+): void {
+  const pid = child.pid;
+  if (pid !== undefined && process.platform !== "win32") {
+    try {
+      process.kill(-pid, sig);
+      return;
+    } catch {
+      // Fallback to direct child signal if process group already exited.
+    }
+  }
+  try {
+    child.kill(sig);
+  } catch {
+    // Process already exited.
+  }
+}
 
 /** Streaming chunk event emitted while a real subprocess is running. */
 export interface ProviderOutputChunk {
@@ -260,29 +326,61 @@ export async function executeBoundedCommand(options: {
     let aborted = false;
     let timedOut = false;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
+    let settleTimer: ReturnType<typeof setTimeout> | undefined;
 
     const child = spawn(options.command, args, {
       ...(cwd !== undefined ? { cwd } : {}),
-      env: extraEnv !== undefined ? { ...process.env, ...extraEnv } : process.env,
+      env: buildScrubbedChildEnv(extraEnv),
+      detached: process.platform !== "win32",
       shell: false,
       stdio: ["ignore", "pipe", "pipe"],
     });
 
-    const terminateChild = (): void => {
-      if (child.exitCode !== null || child.signalCode !== null) return;
+    const emitSafe = (event: ProviderOutputChunk): void => {
+      if (onOutput === undefined) return;
       try {
-        child.kill("SIGTERM");
+        onOutput(event);
       } catch {
-        // Process already exited.
+        // Never allow a listener exception to become an uncaught stream error.
       }
+    };
+
+    const finish = (exitCode: number, extraError?: string): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutHandle);
+      if (killTimer !== undefined) clearTimeout(killTimer);
+      if (settleTimer !== undefined) clearTimeout(settleTimer);
+      if (signal !== undefined) signal.removeEventListener("abort", onAbort);
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      const finalStderr =
+        extraError !== undefined && extraError.length > 0
+          ? stderr.length > 0
+            ? `${stderr}\n${extraError}`
+            : extraError
+          : stderr;
+      resolveRun({
+        exitCode,
+        stdout,
+        stderr: finalStderr,
+        aborted,
+        durationMs: Number((performance.now() - started).toFixed(3)),
+      });
+    };
+
+    const terminateChild = (): void => {
+      signalProcessGroup(child, "SIGTERM");
       if (killTimer === undefined) {
         killTimer = setTimeout(() => {
-          if (child.exitCode === null && child.signalCode === null) {
-            try {
-              child.kill("SIGKILL");
-            } catch {
-              // Process already exited.
-            }
+          signalProcessGroup(child, "SIGKILL");
+          if (settleTimer === undefined) {
+            settleTimer = setTimeout(() => {
+              if (aborted) finish(130, "command aborted (forced after SIGKILL)");
+              else if (timedOut) finish(124, `command timed out after ${timeoutMs}ms`);
+              else finish(137, "command killed (SIGKILL)");
+            }, FORCE_SETTLE_AFTER_SIGKILL_MS);
+            settleTimer.unref();
           }
         }, KILL_GRACE_MS);
         killTimer.unref();
@@ -304,27 +402,6 @@ export async function executeBoundedCommand(options: {
     }, timeoutMs);
     timeoutHandle.unref();
 
-    const finish = (exitCode: number, extraError?: string): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timeoutHandle);
-      if (killTimer !== undefined) clearTimeout(killTimer);
-      if (signal !== undefined) signal.removeEventListener("abort", onAbort);
-      const finalStderr =
-        extraError !== undefined && extraError.length > 0
-          ? stderr.length > 0
-            ? `${stderr}\n${extraError}`
-            : extraError
-          : stderr;
-      resolveRun({
-        exitCode,
-        stdout,
-        stderr: finalStderr,
-        aborted,
-        durationMs: Number((performance.now() - started).toFixed(3)),
-      });
-    };
-
     child.stdout?.on("data", (buf: Buffer) => {
       const text = buf.toString("utf8");
       if (stdoutBytes < maxBytes) {
@@ -332,7 +409,7 @@ export async function executeBoundedCommand(options: {
         stdout += buf.length <= remaining ? text : buf.subarray(0, remaining).toString("utf8");
         stdoutBytes += buf.length;
       }
-      if (onOutput !== undefined) onOutput({ stream: "stdout", chunk: text });
+      emitSafe({ stream: "stdout", chunk: text });
     });
 
     child.stderr?.on("data", (buf: Buffer) => {
@@ -342,7 +419,7 @@ export async function executeBoundedCommand(options: {
         stderr += buf.length <= remaining ? text : buf.subarray(0, remaining).toString("utf8");
         stderrBytes += buf.length;
       }
-      if (onOutput !== undefined) onOutput({ stream: "stderr", chunk: text });
+      emitSafe({ stream: "stderr", chunk: text });
     });
 
     child.once("error", (err) => {
@@ -492,6 +569,10 @@ export class LocalWorktreeProvider extends BaseComputeProvider {
     }
 
     const candidateRepo = ownField(options, "repoPath") ?? this.defaultRepoPath;
+    const requestedBranch = ownField(options, "branchName");
+    if (requestedBranch !== undefined) {
+      assertSafeGitRef(requestedBranch, "branchName");
+    }
     const parentDir =
       this.worktreeRootDir ?? realpathSync(mkdtempSync(join(tmpdir(), "omega-swarm-wt-")));
     const ownsParent = this.worktreeRootDir === undefined;
@@ -504,7 +585,7 @@ export class LocalWorktreeProvider extends BaseComputeProvider {
       const suffix = randomUUID().slice(0, 8);
       const wtDir = join(parentDir, `wt-${safeNode}-${suffix}`);
       const branch = assertSafeGitRef(
-        ownField(options, "branchName") ?? `swarm/${safeNode}-${suffix}`,
+        requestedBranch ?? `swarm/${safeNode}-${suffix}`,
         "branchName",
       );
       const args =

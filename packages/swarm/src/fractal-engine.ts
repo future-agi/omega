@@ -130,10 +130,24 @@ export class NdjsonFileEventStore implements SwarmEventStore {
     mkdirSync(dirname(filePath), { recursive: true });
     if (existsSync(filePath)) {
       const content = readFileSync(filePath, "utf8");
-      for (const line of content.split(/\r?\n/)) {
-        const trimmed = line.trim();
+      const lines = content.split(/\r?\n/);
+      let lastLineIdx = lines.length - 1;
+      while (lastLineIdx >= 0 && (lines[lastLineIdx] ?? "").trim().length === 0) {
+        lastLineIdx -= 1;
+      }
+      for (let i = 0; i <= lastLineIdx; i += 1) {
+        const trimmed = (lines[i] ?? "").trim();
         if (trimmed.length === 0) continue;
-        const parsed = JSON.parse(trimmed) as SwarmEvent;
+        let parsed: SwarmEvent;
+        try {
+          parsed = JSON.parse(trimmed) as SwarmEvent;
+        } catch (err) {
+          if (i === lastLineIdx) {
+            // Ignore a torn partial trailing line written during an abrupt crash.
+            break;
+          }
+          throw err;
+        }
         this.memory.append({
           eventId: parsed.eventId,
           swarmId: parsed.swarmId,
@@ -583,6 +597,9 @@ function growUint16(src: Uint16Array, nextSize: number): Uint16Array {
   return dst;
 }
 
+/** Listener invoked synchronously when a swarm is halted (`halt(swarmId, reason)`). */
+export type SwarmHaltListener = (swarmId: string, reason: string) => void;
+
 /** Hyperscale Fractal Holonic Swarm Engine supporting 1 to 1,000,000+ nodes. */
 export class FractalSwarmEngine {
   readonly eventStore: SwarmEventStore;
@@ -598,6 +615,8 @@ export class FractalSwarmEngine {
   private readonly stores = new Map<string, CompactSwarmStore>();
   private readonly drives = new Map<string, SwarmDrive>();
   private readonly checkpoints = new Map<string, SwarmCheckpoint[]>();
+  private readonly haltListeners = new Set<SwarmHaltListener>();
+  private readonly activeAbortControllers = new Map<string, Set<AbortController>>();
 
   constructor(options?: FractalSwarmEngineOptions) {
     this.eventStore = ownField(options, "eventStore") ?? new InMemoryEventStore();
@@ -608,6 +627,38 @@ export class FractalSwarmEngine {
     this.memory = ownField(options, "memory") ?? new SwarmMemory();
     this.blueprints = ownField(options, "blueprints") ?? new OrgBlueprintRegistry(true);
     this.compute = ownField(options, "compute") ?? new ComputeFabric();
+  }
+
+  /** Subscribe to emergency `halt()` invocations; returns an unsubscribe callback. */
+  onHalt(listener: SwarmHaltListener): () => void {
+    this.haltListeners.add(listener);
+    return () => {
+      this.haltListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Register an active `AbortController` tied to `swarmId` so `halt(swarmId)` immediately
+   * aborts all running worker subprocesses; returns an unregister callback.
+   */
+  registerAbortController(swarmId: string, controller: AbortController): () => void {
+    const swarm = this.swarms.get(swarmId);
+    if (swarm?.state === "halted") {
+      controller.abort("swarm already halted");
+      return () => {};
+    }
+    let set = this.activeAbortControllers.get(swarmId);
+    if (set === undefined) {
+      set = new Set<AbortController>();
+      this.activeAbortControllers.set(swarmId, set);
+    }
+    set.add(controller);
+    return () => {
+      set.delete(controller);
+      if (set.size === 0) {
+        this.activeAbortControllers.delete(swarmId);
+      }
+    };
   }
 
   /** Retrieve or create the shared `SwarmDrive` for a swarm. */
@@ -625,6 +676,10 @@ export class FractalSwarmEngine {
     const swarmId = ownField(input, "swarmId") ?? `swm_${randomUUID()}`;
     if (this.swarms.has(swarmId)) {
       throw new Error(`Swarm ${swarmId} already exists`);
+    }
+    const cap = ownField(input, "budgetCapMicroUsd") ?? 10n * MICRO_USD_PER_USD;
+    if (cap < 0n) {
+      throw new RangeError("budgetCapMicroUsd must be non-negative");
     }
     const branchingFactor = Math.max(
       2,
@@ -657,30 +712,36 @@ export class FractalSwarmEngine {
       ...(blueprintId !== undefined ? { blueprintId } : {}),
     };
 
-    this.swarms.set(swarmId, record);
-    this.stores.set(swarmId, store);
-
-    const drive = this.getDrive(swarmId);
-    drive.writeSwarmBrief(`# ${input.label}\n\n${input.objective}\n`, rootNodeId);
-
-    const cap = ownField(input, "budgetCapMicroUsd") ?? 10n * MICRO_USD_PER_USD;
+    // Allocate root budget BEFORE committing maps so failures leave zero ghost state.
     this.budget.createRoot(rootNodeId, cap);
+    try {
+      this.swarms.set(swarmId, record);
+      this.stores.set(swarmId, store);
 
-    this.eventStore.append({
-      eventId: `evt_${randomUUID()}`,
-      swarmId,
-      kind: "swarm.created",
-      timestampMs: now,
-      nodeId: rootNodeId,
-      payload: {
-        label: input.label,
-        objective: input.objective,
-        branchingFactor,
-        maxDepth,
-        budgetCapMicroUsd: cap.toString(),
-        ...(blueprintId !== undefined ? { blueprintId } : {}),
-      },
-    });
+      const drive = this.getDrive(swarmId);
+      drive.writeSwarmBrief(`# ${input.label}\n\n${input.objective}\n`, rootNodeId);
+
+      this.eventStore.append({
+        eventId: `evt_${randomUUID()}`,
+        swarmId,
+        kind: "swarm.created",
+        timestampMs: now,
+        nodeId: rootNodeId,
+        payload: {
+          label: input.label,
+          objective: input.objective,
+          branchingFactor,
+          maxDepth,
+          budgetCapMicroUsd: cap.toString(),
+          ...(blueprintId !== undefined ? { blueprintId } : {}),
+        },
+      });
+    } catch (err) {
+      this.swarms.delete(swarmId);
+      this.stores.delete(swarmId);
+      this.drives.delete(swarmId);
+      throw err;
+    }
 
     return { ...record };
   }
@@ -790,17 +851,44 @@ export class FractalSwarmEngine {
       throw new Error(`Node ${customId} already exists in swarm ${swarmId}`);
     }
 
-    const idx = store.appendNode(
-      parentIdx,
-      nextDepth,
-      kindCode,
-      stateCode,
-      tierCode,
-      provCode,
-      rId,
-      customId,
-      true,
-    );
+    // Validate and allocate budget sub-lease BEFORE mutating the columnar store so failures
+    // never leave ghost nodes or unlogged mutations behind.
+    const canonicalParentId = store.nodeIdFor(parentIdx);
+    const predictedNodeId = customId ?? `${swarmId}:n${store.count}`;
+    const subLease = ownField(input, "budgetSubLeaseMicroUsd");
+    if (subLease !== undefined && subLease < 0n) {
+      throw new RangeError("budgetSubLeaseMicroUsd must be non-negative");
+    }
+    let allocatedBudget = false;
+    if (
+      subLease !== undefined &&
+      subLease > 0n &&
+      this.budget.getAccount(canonicalParentId) !== undefined
+    ) {
+      this.budget.allocateSubLease(canonicalParentId, predictedNodeId, subLease);
+      allocatedBudget = true;
+    }
+
+    let idx: number;
+    try {
+      idx = store.appendNode(
+        parentIdx,
+        nextDepth,
+        kindCode,
+        stateCode,
+        tierCode,
+        provCode,
+        rId,
+        customId,
+        true,
+      );
+    } catch (err) {
+      if (allocatedBudget) {
+        this.budget.releaseUnused(predictedNodeId);
+      }
+      throw err;
+    }
+
     const now = Date.now();
     const label = ownField(input, "label");
     if (label !== undefined) store.labels.set(idx, label);
@@ -812,15 +900,6 @@ export class FractalSwarmEngine {
     store.updatedAtMs.set(idx, now);
 
     const nodeId = store.nodeIdFor(idx);
-    const subLease = ownField(input, "budgetSubLeaseMicroUsd");
-    if (
-      subLease !== undefined &&
-      subLease > 0n &&
-      this.budget.getAccount(input.parentId) !== undefined
-    ) {
-      this.budget.allocateSubLease(input.parentId, nodeId, subLease);
-    }
-
     swarm.updatedAtMs = now;
     this.eventStore.append({
       eventId: `evt_${randomUUID()}`,
@@ -829,7 +908,7 @@ export class FractalSwarmEngine {
       timestampMs: now,
       nodeId,
       payload: {
-        parentId: input.parentId,
+        parentId: canonicalParentId,
         kind: KIND_LIST[kindCode],
         role: input.role,
         state: STATE_LIST[stateCode],
@@ -964,7 +1043,7 @@ export class FractalSwarmEngine {
     };
   }
 
-  /** Elastic scale up (via `expand`) or scale down (hibernating excess leaves). */
+  /** Elastic scale up (waking hibernated nodes first, then `expand`) or scale down. */
   scale(
     swarmId: string,
     desiredActiveNodes: number,
@@ -974,17 +1053,53 @@ export class FractalSwarmEngine {
     const swarm = this.requireSwarm(swarmId);
     const store = this.requireStore(swarmId);
     const target = Math.max(1, Math.floor(desiredActiveNodes));
+    const previousCount = store.count;
+    let activeNow = (store.state[0] === STATE_RUNNING ? 1 : 0) + (store.activeDesc[0] ?? 0);
 
-    if (target > store.count) {
-      return this.expand(swarmId, {
-        targetTotalNodes: target,
-        ...(computeProvider !== undefined ? { computeProvider } : {}),
+    // Scale up: wake hibernated nodes first before spawning brand-new nodes.
+    if (activeNow < target) {
+      let woke = 0;
+      for (let i = 1; i < store.count && activeNow < target; i += 1) {
+        if (store.state[i] === STATE_HIBERNATED) {
+          store.state[i] = STATE_RUNNING;
+          activeNow += 1;
+          woke += 1;
+        }
+      }
+      if (woke > 0) {
+        store.recomputeAllRollups();
+      }
+      const deficit = target - activeNow;
+      if (deficit > 0) {
+        const expanded = this.expand(swarmId, {
+          targetTotalNodes: store.count + deficit,
+          ...(computeProvider !== undefined ? { computeProvider } : {}),
+        });
+        return {
+          ...expanded,
+          previousNodeCount: previousCount,
+        };
+      }
+      const now = Date.now();
+      swarm.updatedAtMs = now;
+      this.eventStore.append({
+        eventId: `evt_${randomUUID()}`,
+        swarmId,
+        kind: "swarm.scaled",
+        timestampMs: now,
+        payload: { desiredActiveNodes: target, currentNodeCount: store.count, wokeCount: woke },
       });
+      return {
+        swarmId,
+        previousNodeCount: previousCount,
+        currentNodeCount: store.count,
+        spawnedCount: 0,
+        maxDepthReached: store.maxDepthObserved,
+        durationMs: Number((performance.now() - start).toFixed(3)),
+      };
     }
 
     // Scale down: hibernate trailing active leaves beyond `target` without losing history.
-    const previousCount = store.count;
-    let activeNow = (store.state[0] === STATE_RUNNING ? 1 : 0) + (store.activeDesc[0] ?? 0);
     for (let i = store.count - 1; i >= 1 && activeNow > target; i -= 1) {
       if (store.state[i] === STATE_RUNNING && (store.childCount[i] ?? 0) === 0) {
         store.state[i] = STATE_HIBERNATED;
@@ -1197,7 +1312,7 @@ export class FractalSwarmEngine {
     return { ...swarm };
   }
 
-  /** Emergency halt a swarm: stops all non-terminal nodes and releases all active file leases. */
+  /** Emergency halt a swarm: aborts running workers, stops non-terminal nodes, releases leases. */
   halt(swarmId: string, reason = "operator halt"): SwarmRecord {
     const swarm = this.requireSwarm(swarmId);
     const store = this.requireStore(swarmId);
@@ -1210,6 +1325,25 @@ export class FractalSwarmEngine {
     store.recomputeAllRollups();
     swarm.state = "halted";
     swarm.updatedAtMs = Date.now();
+
+    // Immediately abort all registered in-flight worker AbortControllers for this swarm.
+    const controllers = this.activeAbortControllers.get(swarmId);
+    if (controllers !== undefined) {
+      for (const ctrl of [...controllers]) {
+        if (!ctrl.signal.aborted) {
+          ctrl.abort(`swarm halted: ${reason}`);
+        }
+      }
+      this.activeAbortControllers.delete(swarmId);
+    }
+    for (const listener of [...this.haltListeners]) {
+      try {
+        listener(swarmId, reason);
+      } catch {
+        // Never allow one halt subscriber failure to block swarm halt completion.
+      }
+    }
+
     for (const lease of this.leases.listActive(swarmId)) {
       this.leases.release(lease.leaseId);
     }

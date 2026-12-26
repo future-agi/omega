@@ -153,7 +153,9 @@ export interface SpeculativeWorktreeRaceInput {
   readonly repoPath: string;
   readonly verifyCommand: WorkerCommandSpec;
   readonly candidates: readonly SpeculativeWorktreeCandidateSpec[];
+  /** Preserve the winning worktree on disk (default `true`; call `releaseWinner()` to remove). */
   readonly keepWinnerWorktree?: boolean | undefined;
+  readonly signal?: AbortSignal | undefined;
   readonly signingKey?: string | undefined;
 }
 
@@ -182,8 +184,11 @@ export interface SpeculativeWorktreeRaceResult {
   readonly winnerCandidateId?: string | undefined;
   readonly winnerWorktreePath?: string | undefined;
   readonly winnerCommitSha?: string | undefined;
+  /** Cleanup callback releasing the preserved winning worktree when caller is done with it. */
+  readonly releaseWinner?: (() => Promise<void>) | undefined;
   readonly abortedCandidateIds: readonly string[];
   readonly candidates: readonly SpeculativeWorktreeCandidateOutcome[];
+  readonly totalSpentMicroUsd?: bigint | undefined;
   readonly proofPack?: ProofPack | undefined;
   readonly merkleRoot?: string | undefined;
   readonly proofCard?: MerkleProofCard | undefined;
@@ -267,6 +272,13 @@ export class SwarmWorkerRunner {
       throw new Error(
         `Blind verifier violation: worker (${input.nodeId}) cannot equal verifierNodeId`,
       );
+    }
+    if (input.reserveBudgetMicroUsd < 0n) {
+      throw new RangeError("reserveBudgetMicroUsd must be non-negative");
+    }
+    const swarmRecord = this.engine.getSwarm(input.swarmId);
+    if (swarmRecord !== undefined && swarmRecord.state === "halted") {
+      throw new Error(`Cannot execute worker task on halted swarm ${input.swarmId}`);
     }
 
     const postBoard = (
@@ -390,10 +402,19 @@ export class SwarmWorkerRunner {
 
     const repoPath = ownField(input, "repoPath") ?? this.defaultRepoPath;
     const branchName = ownField(input, "branchName");
-    const signal = ownField(input, "signal");
+    const externalSignal = ownField(input, "signal");
     const keepWorktree = ownField(input, "keepWorktree") === true;
     const onOutput = ownField(input, "onOutput");
     const placement = ownField(input, "placement");
+
+    const taskController = new AbortController();
+    const onExternalAbort = (): void => taskController.abort("external abort");
+    if (externalSignal !== undefined) {
+      if (externalSignal.aborted) taskController.abort("external abort");
+      else externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+    const unregisterHalt = this.engine.registerAbortController(input.swarmId, taskController);
+    const signal = taskController.signal;
 
     let fabricAssignment: ComputeAssignment | undefined;
     let localAssignment: ComputeAssignment | undefined;
@@ -552,7 +573,8 @@ export class SwarmWorkerRunner {
           checkName: "worker-execution",
           command: commandSpec !== undefined ? commandSpec.command : "agent-executor",
           passed: execExitCode === 0 && !aborted,
-          strong: verifyCommand === undefined,
+          // Never treat a worker's own exit code as strong blind verification!
+          strong: false,
           durationMs: execDurationMs,
           summary: `exit=${execExitCode} sha256=${artifactEntry.sha256.slice(0, 12)}`,
         },
@@ -613,18 +635,24 @@ export class SwarmWorkerRunner {
       });
       drive.writeProofPack(proofPack);
 
-      const boundedSpend =
-        actualCost < 0n
-          ? 0n
-          : actualCost > reservation.amountMicroUsd
-            ? reservation.amountMicroUsd
-            : actualCost;
+      // Enforce strict BigInt settlement without silently clamping overspend.
+      if (actualCost < 0n) {
+        throw new RangeError("actualCostMicroUsd must be non-negative");
+      }
+      if (!aborted && actualCost > reservation.amountMicroUsd) {
+        this.engine.budget.settle(reservation.reservationId, reservation.amountMicroUsd);
+        settledCostMicroUsd = reservation.amountMicroUsd;
+        settledBudget = true;
+        const over = actualCost.toString();
+        const cap = reservation.amountMicroUsd.toString();
+        throw new Error(`Worker spend ${over} micro-USD exceeded reserved cap ${cap}`);
+      }
       if (aborted) {
         this.engine.budget.cancelReservation(reservation.reservationId);
         settledCostMicroUsd = 0n;
       } else {
-        this.engine.budget.settle(reservation.reservationId, boundedSpend);
-        settledCostMicroUsd = boundedSpend;
+        this.engine.budget.settle(reservation.reservationId, actualCost);
+        settledCostMicroUsd = actualCost;
       }
       settledBudget = true;
       refundedMicroUsd = this.engine.budget.releaseUnused(input.nodeId);
@@ -654,14 +682,30 @@ export class SwarmWorkerRunner {
         input.nodeId,
         `${succeeded ? "VERIFIED" : "FAILED"} ${taskId} root=${envelope.merkleRoot.slice(0, 12)}`,
       );
-      this.engine.updateNodeStatus(input.swarmId, input.nodeId, succeeded ? "completed" : "failed");
-      postBoard(
-        input.verifierNodeId,
-        succeeded
-          ? `@${input.nodeId} [VERIFIED PASS] ${taskId} merkle=${envelope.merkleRoot.slice(0, 12)}`
-          : `@${input.nodeId} [blocked] verification failed for ${taskId}`,
-        [succeeded ? "[VERIFIED PASS]" : "[blocked]"],
-      );
+      const currentSwarm = this.engine.getSwarm(input.swarmId);
+      if (currentSwarm?.state !== "halted") {
+        this.engine.updateNodeStatus(
+          input.swarmId,
+          input.nodeId,
+          succeeded ? "completed" : "failed",
+        );
+      }
+      if (verifyCommand !== undefined) {
+        const shortRoot = envelope.merkleRoot.slice(0, 12);
+        postBoard(
+          input.verifierNodeId,
+          succeeded
+            ? `@${input.nodeId} [VERIFIED PASS] ${taskId} merkle=${shortRoot}`
+            : `@${input.nodeId} [blocked] verification failed for ${taskId}`,
+          [succeeded ? "[VERIFIED PASS]" : "[blocked]"],
+        );
+      } else {
+        postBoard(
+          input.nodeId,
+          `[blocked] ${taskId} finished without an independent verifier (keep-trying)`,
+          ["[blocked]"],
+        );
+      }
 
       return {
         taskId,
@@ -692,7 +736,9 @@ export class SwarmWorkerRunner {
         this.engine.budget.cancelReservation(reservation.reservationId);
         refundedMicroUsd = this.engine.budget.releaseUnused(input.nodeId);
       }
-      this.engine.updateNodeStatus(input.swarmId, input.nodeId, "failed");
+      if (this.engine.getSwarm(input.swarmId)?.state !== "halted") {
+        this.engine.updateNodeStatus(input.swarmId, input.nodeId, "failed");
+      }
       const message = err instanceof Error ? err.message : String(err);
       postBoard(input.nodeId, `[blocked] ${taskId} crashed: ${message}`, ["[blocked]"]);
       return {
@@ -701,7 +747,7 @@ export class SwarmWorkerRunner {
         nodeId: input.nodeId,
         verifierNodeId: input.verifierNodeId,
         succeeded: false,
-        aborted: signal?.aborted === true,
+        aborted: signal.aborted,
         ...(worktreePath !== undefined ? { worktreePath } : {}),
         execExitCode: 1,
         stdout: "",
@@ -713,6 +759,10 @@ export class SwarmWorkerRunner {
         durationMs: Number((performance.now() - started).toFixed(3)),
       };
     } finally {
+      unregisterHalt();
+      if (externalSignal !== undefined) {
+        externalSignal.removeEventListener("abort", onExternalAbort);
+      }
       releaseLeases();
       if (fabricAssignment !== undefined) {
         await this.engine.compute.release(fabricAssignment.assignmentId);
@@ -734,14 +784,25 @@ export class SwarmWorkerRunner {
     const started = performance.now();
     const raceId = `race_${randomUUID()}`;
     const taskId = ownField(input, "taskId") ?? raceId;
-    const scopeNodeId = ownField(input, "scopeNodeId") ?? input.swarmId;
-    const keepWinnerWorktree = ownField(input, "keepWinnerWorktree") === true;
+    const swarmRec = this.engine.getSwarm(input.swarmId);
+    if (swarmRec !== undefined && swarmRec.state === "halted") {
+      throw new Error(`Cannot run speculative race on halted swarm ${input.swarmId}`);
+    }
+    const scopeNodeId = ownField(input, "scopeNodeId") ?? swarmRec?.rootNodeId ?? input.swarmId;
+    const explicitKeep = ownField(input, "keepWinnerWorktree");
+    const keepWinnerWorktree = explicitKeep !== undefined ? explicitKeep : true;
+    const externalSignal = ownField(input, "signal");
     const signingKey = ownField(input, "signingKey");
 
     if (input.candidates.length === 0) {
       throw new Error("runSpeculativeWorktreeRace requires at least one candidate");
     }
+    const seenCandidateIds = new Set<string>();
     for (const candidate of input.candidates) {
+      if (seenCandidateIds.has(candidate.candidateId)) {
+        throw new Error(`Duplicate speculative candidateId: ${candidate.candidateId}`);
+      }
+      seenCandidateIds.add(candidate.candidateId);
       if (candidate.nodeId === input.verifierNodeId) {
         throw new Error(
           `Blind verifier violation: candidate ${candidate.nodeId} cannot equal verifierNodeId`,
@@ -751,6 +812,10 @@ export class SwarmWorkerRunner {
 
     const controllers = new Map<string, AbortController>();
     const assignments = new Map<string, ComputeAssignment>();
+    const reservations = new Map<
+      string,
+      { readonly reservationId: string; readonly cost: bigint }
+    >();
     const abortedIds = new Set<string>();
     const outcomes = new Map<string, SpeculativeWorktreeCandidateOutcome>();
     let winnerId: string | undefined;
@@ -759,9 +824,75 @@ export class SwarmWorkerRunner {
     let winnerVerifyStdout = "";
     let winnerVerifyStderr = "";
     let winnerCostMicroUsd = 0n;
+    let totalSpentMicroUsd = 0n;
+
+    const raceController = new AbortController();
+    const onExternalAbort = (): void => {
+      raceController.abort("external abort");
+      for (const [cid, ctrl] of controllers.entries()) {
+        if (!ctrl.signal.aborted) {
+          abortedIds.add(cid);
+          ctrl.abort("race aborted");
+        }
+      }
+    };
+    if (externalSignal !== undefined) {
+      if (externalSignal.aborted) onExternalAbort();
+      else externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+    const unregisterHalt = this.engine.registerAbortController(input.swarmId, raceController);
+    raceController.signal.addEventListener(
+      "abort",
+      () => {
+        for (const [cid, ctrl] of controllers.entries()) {
+          if (!ctrl.signal.aborted) {
+            abortedIds.add(cid);
+            ctrl.abort("swarm halted");
+          }
+        }
+      },
+      { once: true },
+    );
 
     for (const candidate of input.candidates) {
-      controllers.set(candidate.candidateId, new AbortController());
+      const ctrl = new AbortController();
+      if (raceController.signal.aborted) ctrl.abort("race aborted");
+      controllers.set(candidate.candidateId, ctrl);
+
+      // Atomically reserve candidate budget when an account exists on candidate.nodeId or root.
+      const estCost = ownField(candidate, "estimatedCostMicroUsd") ?? 25_000n;
+      if (estCost < 0n) {
+        throw new RangeError(`Negative estimatedCostMicroUsd for ${candidate.candidateId}`);
+      }
+      const hasRootAcct =
+        swarmRec !== undefined && this.engine.budget.getAccount(swarmRec.rootNodeId) !== undefined;
+      const budgetTarget =
+        this.engine.budget.getAccount(candidate.nodeId) !== undefined
+          ? candidate.nodeId
+          : hasRootAcct && swarmRec !== undefined
+            ? swarmRec.rootNodeId
+            : undefined;
+      if (budgetTarget !== undefined && estCost > 0n) {
+        const ticket = this.engine.budget.tryReserve(budgetTarget, estCost);
+        if (ticket === null) {
+          // Cancel any earlier candidate reservations before failing closed.
+          for (const prev of reservations.values()) {
+            this.engine.budget.cancelReservation(prev.reservationId);
+          }
+          unregisterHalt();
+          if (externalSignal !== undefined) {
+            externalSignal.removeEventListener("abort", onExternalAbort);
+          }
+          const need = estCost.toString();
+          throw new Error(
+            `Budget reservation denied for candidate ${candidate.candidateId} (${need} uUSD)`,
+          );
+        }
+        reservations.set(candidate.candidateId, {
+          reservationId: ticket.reservationId,
+          cost: estCost,
+        });
+      }
     }
 
     const abortLosers = (winningCandidateId: string): void => {
@@ -927,6 +1058,18 @@ export class SwarmWorkerRunner {
         .map((c) => outcomes.get(c.candidateId))
         .filter((o): o is SpeculativeWorktreeCandidateOutcome => o !== undefined);
 
+      // Settle reserved race budget atomically (winner/executed settled, early-aborted refunded).
+      for (const [cid, ticket] of reservations.entries()) {
+        const outcome = outcomes.get(cid);
+        if (outcome === undefined || outcome.abortedEarly) {
+          this.engine.budget.cancelReservation(ticket.reservationId);
+        } else {
+          this.engine.budget.settle(ticket.reservationId, ticket.cost);
+          totalSpentMicroUsd += ticket.cost;
+        }
+      }
+      reservations.clear();
+
       let proofPack: ProofPack | undefined;
       let merkleRoot: string | undefined;
       let proofCard: MerkleProofCard | undefined;
@@ -989,20 +1132,38 @@ export class SwarmWorkerRunner {
         }
       }
 
+      const winnerAssignment = winnerId !== undefined ? assignments.get(winnerId) : undefined;
+      const releaseWinner =
+        keepWinnerWorktree && winnerAssignment !== undefined
+          ? async (): Promise<void> => {
+              await this.localProvider.release(winnerAssignment);
+            }
+          : undefined;
+
       return {
         raceId,
         swarmId: input.swarmId,
         ...(winnerId !== undefined ? { winnerCandidateId: winnerId } : {}),
-        ...(winnerWorktreePath !== undefined ? { winnerWorktreePath } : {}),
+        ...(keepWinnerWorktree && winnerWorktreePath !== undefined ? { winnerWorktreePath } : {}),
         ...(winnerCommitSha !== undefined ? { winnerCommitSha } : {}),
+        ...(releaseWinner !== undefined ? { releaseWinner } : {}),
         abortedCandidateIds: [...abortedIds].sort(),
         candidates: orderedOutcomes,
+        totalSpentMicroUsd,
         ...(proofPack !== undefined ? { proofPack } : {}),
         ...(merkleRoot !== undefined ? { merkleRoot } : {}),
         ...(proofCard !== undefined ? { proofCard } : {}),
         durationMs: Number((performance.now() - started).toFixed(3)),
       };
     } finally {
+      unregisterHalt();
+      if (externalSignal !== undefined) {
+        externalSignal.removeEventListener("abort", onExternalAbort);
+      }
+      for (const ticket of reservations.values()) {
+        this.engine.budget.cancelReservation(ticket.reservationId);
+      }
+      reservations.clear();
       for (const [cid, assignment] of assignments.entries()) {
         if (keepWinnerWorktree && cid === winnerId) continue;
         await this.localProvider.release(assignment);

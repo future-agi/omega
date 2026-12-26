@@ -135,6 +135,60 @@ describe("FractalSwarmEngine core lifecycle & hyperscale expansion", () => {
       expect(engine.budget.verifyInvariant(launched.swarm.rootNodeId)).toBe(true);
     }
   });
+
+  it("rolls back failed creates/spawns, wakes hibernated nodes, and aborts on halt", () => {
+    const engine = new FractalSwarmEngine();
+
+    // Negative root budget must not leave ghost swarm or store entries.
+    expect(() =>
+      engine.createSwarm({
+        swarmId: "bad-budget-swarm",
+        label: "Bad Budget",
+        objective: "Should reject cleanly",
+        budgetCapMicroUsd: -1n,
+      }),
+    ).toThrow(/non-negative/);
+    expect(engine.getSwarm("bad-budget-swarm")).toBeUndefined();
+
+    const swarm = engine.createSwarm({
+      label: "Elastic Scale Swarm",
+      objective: "Verify scale down->up and halt abort",
+      budgetCapMicroUsd: 1_000_000n,
+    });
+    engine.expand(swarm.id, { targetTotalNodes: 20 });
+    expect(engine.getRootRollup(swarm.id).rollup.activeDescendants).toBe(19);
+
+    // Oversized sub-lease must not leave a ghost child node behind.
+    expect(() =>
+      engine.spawnNode(swarm.id, {
+        parentId: swarm.rootNodeId,
+        role: "too-expensive",
+        budgetSubLeaseMicroUsd: 5_000_000n,
+      }),
+    ).toThrow(/Insufficient budget headroom/);
+    expect(engine.getNodeCount(swarm.id)).toBe(20);
+
+    // Scale down to 6 active, then scale back up to 15 -> wakes hibernated nodes without spawning.
+    engine.scale(swarm.id, 6);
+    expect(engine.getRootRollup(swarm.id).rollup.activeDescendants).toBe(5);
+    expect(engine.getRootRollup(swarm.id).rollup.hibernatedDescendants).toBe(14);
+
+    engine.scale(swarm.id, 15);
+    expect(engine.getNodeCount(swarm.id)).toBe(20);
+    expect(engine.getRootRollup(swarm.id).rollup.activeDescendants).toBe(14);
+
+    // Registered AbortController and onHalt hook fire immediately on emergency halt().
+    const ctrl = new AbortController();
+    const haltEvents: string[] = [];
+    const unreg = engine.registerAbortController(swarm.id, ctrl);
+    const unsub = engine.onHalt((sid, reason) => haltEvents.push(`${sid}:${reason}`));
+    engine.halt(swarm.id, "emergency");
+    unreg();
+    unsub();
+
+    expect(ctrl.signal.aborted).toBe(true);
+    expect(haltEvents).toEqual([`${swarm.id}:emergency`]);
+  });
 });
 
 describe("HierarchicalBudgetLedger atomic micro-USD sub-leases", () => {
