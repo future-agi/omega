@@ -1186,11 +1186,10 @@ import { ownOptionCopy, type EveryField } from "../../sandbox-request.js";
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { ownField, regExpTest } from "../../own-fields.js";
-import { isDaemonNeverReached } from "./daemon-reach.js";
+import { isDaemonNeverReached, listContainersByLabels } from "./daemon-reach.js";
 import { DOCKER_DAEMON_SECURITY_OPTIONS_ARGS, dockerDaemonUserModeFromSecurityOptions, podmanUserModeFromInfo, type DockerDaemonUserMode } from "../../docker-daemon-user-mode.js";
 import { containerRuntimeFromExecutable, type ContainerRuntime } from "../../container-runtime.js";
 import { buildCliEnv, ownContainerPolicy, type ResolvedContainerPolicy } from "./run-args.js";
-import { listContainersByLabels } from "./engine-container-list.js";
 import { BUILD_FOLDER_ENV_NAMES } from "./build-folder.js";
 
 /**

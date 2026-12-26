@@ -261,6 +261,7 @@
       "packages/cli/src/ide-command.ts": 5,
       "packages/cli/src/serve-ready.ts": 1,
       "packages/core/src/harness-os/sandbox-conformance/service-cases.ts": 1,
+      "packages/core/src/harness-os/sandbox-docker/daemon-reach.ts": 1,
       "packages/core/src/harness-os/sandbox/service-support.ts": 2,
       "packages/core/src/harness-os/sandbox/session-transport.ts": 1,
       "packages/studio-adapter-bridge/src/asgi.ts": 3,
