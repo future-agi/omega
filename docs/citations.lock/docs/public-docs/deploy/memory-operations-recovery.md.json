@@ -32,8 +32,8 @@
       "packages/memory/src/stores/memory-file-encryption.ts:241-248": [{ "text": "/** The document in `raw` as parsed JSON: an empty file is a new store (`{}`), anything else goes through {@link open}. */", "sha": "979b56392aec" }],
       "packages/memory/src/stores/memory.ts:3952": [{ "text": "}, { replaceDocument: true, readFirst: options.expectedStateFingerprint !== undefined || !priorDocumentUnreadable });", "sha": "ae05aabbe748" }],
       "packages/memory/src/stores/memory.ts:4029": [{ "text": "this.adoptFileState(documentState(document)); this.checked.holdRead(text, this.records);", "sha": "06c388b7d3df" }],
-      "packages/memory/src/stores/memory.ts:4086-4099": [{ "text": "if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined;", "sha": "620dd2edaef8" }],
-      "packages/memory/src/stores/memory.ts:4089-4102": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "2572332edcaf" }],
+      "packages/memory/src/stores/memory.ts:4086-4099": [{ "text": "if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined;", "sha": "d9e5bb5e8719" }],
+      "packages/memory/src/stores/memory.ts:4089-4102": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "e92de9a366ae" }],
       "packages/memory/src/stores/memory.ts:4336-4352": [{ "text": "throw new Error(\"Memory snapshot bundle store is read-only: updateBlock\");", "sha": "26f49b5318d6" }],
       "packages/memory/src/stores/memory.ts:7300": [{ "text": "if (filter.reviewStatus !== undefined) {", "sha": "799389247227" }],
       "packages/memory/src/stores/memory.ts:7415-7536": [{ "text": "planFingerprint: plan.fingerprint,", "sha": "2698cfcbd9ac" }]

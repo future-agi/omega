@@ -436,3 +436,184 @@ async function dropUnwrittenLock(lockPath: string, handle: Awaited<ReturnType<ty
   if (own !== undefined && there !== undefined && own.dev === there.dev && own.ino === there.ino) await rm(lockPath, { force: true }).catch(() => undefined);
   throw error;
 }
+
+// ---- The opt-in memory journal (`stores/memory-file-journal.ts`). Declared last so the lines above keep their numbers (docs cite them). ----
+
+/**
+ * What one locked turn of {@link writeMemoryFileExclusively} does, decided by its `build` inside the lock:
+ *
+ * - `replace`: publish these bytes as the document (temp, fsync, rename, as {@link writeFileExclusively}), then empty the journal beside it
+ *   (`<file>.journal`, truncated to 0 and fsynced) in the same lock. A crash between the two leaves a journal the new document lists as taken in.
+ * - `append`: append one journal line at byte `at` (where the valid lines end): what lies past `at` (a line torn by a crash) is cut first. The
+ *   document is not touched.
+ */
+export type MemoryFileLockedWrite =
+  | { readonly replace: string }
+  | { readonly append: string; readonly at: number };
+
+/** The journal's name beside a document (`MEMORY_FILE_JOURNAL_SUFFIX` in `stores/memory-file-journal.ts`, not imported here: that module's imports lead back to this one). */
+const JOURNAL_SUFFIX = ".journal";
+
+/**
+ * @internal {@link writeFileExclusively} for a store that may keep a journal: the same lock (owned, heartbeated, broken only by age), the same
+ * in-process queue, temp sweep and held directory, and the same ownership and abort checks immediately before anything is published, whether
+ * that is the document's rename or the journal's append and fsync. See {@link MemoryFileLockedWrite}.
+ */
+export async function writeMemoryFileExclusively(
+  filePath: string,
+  build: () => Promise<MemoryFileLockedWrite>,
+  options: { readonly timeoutMs?: number; readonly signal?: AbortSignal; readonly pinnedRoot?: boolean } = {}
+): Promise<void> {
+  const signal = options.signal;
+  if (signal?.aborted) throw waitAborted(filePath, signal);
+  const key = await resolveStoreTarget(filePath, options.pinnedRoot === true);
+  const timeoutMs = options.timeoutMs ?? MEMORY_FILE_LOCK_TIMEOUT_MS;
+  await withInProcessTurn(key, () => inHeldDirectory(key, options.pinnedRoot === true ? writePinOf(options) ?? storeRootPin(path.dirname(key)) : undefined, async (held) => {
+    const name = path.basename(key), target = held.entry(name), lockPath = lockPathFor(target);
+    const token = await takeLock(lockPath, filePath, signal, Date.now() + timeoutMs, timeoutMs);
+    let stopHeartbeat: (() => Promise<void>) | undefined, tmpPath: string | undefined, createdTemp: string | undefined;
+    // Immediately before anything is published: the lock is still ours, and the caller has not stopped the write.
+    const mayPublish = async (): Promise<void> => {
+      if (!(await stillOwnsLock(lockPath, token))) {
+        throw new MemoryFileLockError("The memory file lock was broken by another writer while this write was in flight; refusing to publish over the document that writer produced. The write did NOT land.", filePath, "MEMORY_LOCK_LOST");
+      }
+      if (signal?.aborted) throw new MemoryFileLockError("The memory write was stopped (its signal was aborted) before it was published; the write did NOT land.", filePath, "MEMORY_WRITE_ABORTED", { cause: signal.reason });
+    };
+    try {
+      stopHeartbeat = startHeartbeat(lockPath);
+      await sweepOrphanedTempFiles(target, MEMORY_FILE_LOCK_STALE_MS);
+      const write = await heldLockKey.run(key, build);
+      if ("append" in write) {
+        await appendJournalLine(held, `${name}${JOURNAL_SUFFIX}`, write.append, write.at, mayPublish);
+        return;
+      }
+      createdTemp = tmpPath = uniqueTempPath(target);
+      const written = await writeSyncedInHeldDirectory(held, tmpPath, write.replace);
+      await mayPublish();
+      refuseLinkedTarget(target); held.refuseMovedSync(); const before = held.identityOfSync(name);
+      await onceFileIsFree(() => { notifyDocumentReplacing(key); return rename(tmpPath!, target); }, async () => { const ours = await stillOwnsLock(lockPath, token); refuseLinkedTarget(target); held.refuseMovedSync(); return ours && signal?.aborted !== true; });
+      tmpPath = undefined; confirmPublished(held, name, before, options.pinnedRoot === true ? written : undefined);
+      notifyDocumentPublished(key);
+      await syncDirectory(held.entry("."));
+      // The document now holds what the journal held. The write has landed: a journal that cannot be emptied now is not reported as a failed
+      // write. Its lines name the old document, so no reader replays them, and the next write empties it (or moves it aside).
+      await emptyJournal(held, `${name}${JOURNAL_SUFFIX}`).catch(() => undefined);
+    } finally {
+      if (createdTemp !== undefined) releaseStoreTemp(createdTemp);
+      await stopHeartbeat?.();
+      if (tmpPath !== undefined) { const left = tmpPath; await onceFileIsFree(() => rm(left, { force: true })); }
+      if (await stillOwnsLock(lockPath, token)) await onceFileIsFree(() => rm(lockPath, { force: true }));
+    }
+  }), signal, filePath);
+}
+
+/** @internal {@link writeFileExclusively} whose publish also empties the journal beside the document (a restore that replaces the whole store). */
+export async function writeFileExclusivelyEmptyingJournal(
+  filePath: string,
+  build: () => Promise<string>,
+  options: { readonly timeoutMs?: number; readonly signal?: AbortSignal; readonly pinnedRoot?: boolean } = {}
+): Promise<void> {
+  await writeMemoryFileExclusively(filePath, async () => ({ replace: await build() }), options);
+}
+
+/** Take the lock file at `lockPath` as {@link writeFileExclusively} does (exclusive create, broken by age only, a bounded wait); returns its token. */
+async function takeLock(lockPath: string, filePath: string, signal: AbortSignal | undefined, deadline: number, timeoutMs: number): Promise<string> {
+  let delayMs = 1;
+  for (;;) {
+    const token = newLockToken();
+    if (signal?.aborted) throw waitAborted(filePath, signal);
+    let handle: Awaited<ReturnType<typeof open>>;
+    try {
+      handle = await open(lockPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      refuseLinkedTarget(lockPath); const age = await lockAgeMs(lockPath);
+      if (age !== undefined && age > MEMORY_FILE_LOCK_STALE_MS) { await rm(lockPath, { force: true }); continue; } // safe only because a stopped holder re-checks ownership before it publishes
+      if (Date.now() >= deadline) throw new MemoryFileLockError(`Timed out after ${timeoutMs} ms waiting for the memory file lock; refusing to write without it.`, filePath, "MEMORY_LOCK_TIMEOUT");
+      await sleep(delayMs, signal, filePath);
+      delayMs = Math.min(delayMs * 2, 25);
+      continue;
+    }
+    try {
+      await handle.writeFile(token, Object.freeze(Object.assign(Object.create(null) as { encoding?: "utf8" }, { encoding: "utf8" as const }))).catch((error: unknown) => dropUnwrittenLock(lockPath, handle, error));
+    } finally {
+      await handle.close().catch(() => undefined);
+    }
+    return token;
+  }
+}
+
+/** The journal opened for writing in the held directory, no-follow; `created` when this open made it (0600). `undefined` when there is none and `create` is false. */
+async function openJournal(held: HeldStoreDirectory, name: string, create: boolean): Promise<{ readonly handle: Awaited<ReturnType<typeof open>>; readonly created: boolean } | undefined> {
+  const flags = constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+  let handle: Awaited<ReturnType<typeof open>> | undefined, created = false;
+  if (create) {
+    try {
+      handle = await open(held.entry(name), flags | constants.O_CREAT | constants.O_EXCL, 0o600);
+      created = true;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw journalRefusal(error);
+    }
+  }
+  if (handle === undefined) {
+    try {
+      handle = await open(held.entry(name), flags);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT" && !create) return undefined;
+      throw journalRefusal(error);
+    }
+  }
+  try {
+    held.verifyOpenedSync(handle.fd, name); // the descriptor lies in the held directory before a byte is written
+    if (!(await handle.stat()).isFile()) throw new StoreFileRefusedError("target_is_not_a_file");
+    return { handle, created };
+  } catch (error) {
+    await handle.close().catch(() => undefined);
+    throw error;
+  }
+}
+
+/** A link at the journal's name is refused (value-free), as one at the document's name is. */
+function journalRefusal(error: unknown): unknown {
+  const code = (error as NodeJS.ErrnoException | null)?.code;
+  return code === "ELOOP" || code === "EMLINK" ? new StoreFileRefusedError("target_is_symlink") : error;
+}
+
+/** Append `line` at byte `at` of the journal, cutting what lies past `at` first; `mayPublish` runs before anything changes. fsyncs the file, and the directory when the file is new. */
+async function appendJournalLine(held: HeldStoreDirectory, name: string, line: string, at: number, mayPublish: () => Promise<void>): Promise<void> {
+  const opened = (await openJournal(held, name, true))!;
+  try {
+    const stats = await opened.handle.stat();
+    if (stats.nlink > 1) throw new StoreFileRefusedError("target_is_hardlinked"); // a journal with a second name may be another store's
+    if (stats.size < at) throw new Error("The memory journal is shorter than when it was read under the lock; nothing was written.");
+    await mayPublish();
+    if (stats.size > at) await opened.handle.truncate(at); // a torn line past the valid ones
+    const bytes = Buffer.from(line, "utf8");
+    // A short write that does not throw (near ENOSPC) is continued from where it stopped, never taken for the whole line, as the
+    // event log's writeAll does. A write that makes no progress fails the append: the torn tail is then never replayed, and the
+    // next append cuts it.
+    for (let written = 0; written < bytes.length;) {
+      const { bytesWritten } = await opened.handle.write(bytes, written, bytes.length - written, at + written);
+      if (!(bytesWritten > 0)) throw Object.assign(new Error(`EIO: a memory journal write made no progress (${written} of ${bytes.length} bytes); the write did NOT land.`), { code: "EIO", syscall: "write" });
+      written += bytesWritten;
+    }
+    await opened.handle.sync();
+  } finally {
+    await opened.handle.close();
+  }
+  if (opened.created) await syncDirectory(held.entry("."));
+}
+
+/** Empty the journal (truncate to 0, fsync) when it has any byte. A second name of it is emptied too: the bytes are the same file's. */
+async function emptyJournal(held: HeldStoreDirectory, name: string): Promise<void> {
+  const opened = await openJournal(held, name, false);
+  if (opened === undefined) return;
+  try {
+    if ((await opened.handle.stat()).size > 0) {
+      await opened.handle.truncate(0);
+      await opened.handle.sync();
+    }
+  } finally {
+    await opened.handle.close();
+  }
+}

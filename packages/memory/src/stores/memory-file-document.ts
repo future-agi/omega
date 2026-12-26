@@ -124,3 +124,14 @@ export function parseMemoryFileDocument<R, B, L, O>(
 
 // S4c round 2. At the end, so that no line above moves (the docs cite this file by line number).
 import type { MemoryHeldTenantIdRecord } from "./memory-held-tenant-ids.js";
+
+// The opt-in journal (memory-file-journal.ts). Declared last so the lines above keep their numbers (docs cite them).
+/** What the last read of a `FileMemoryStore`'s file left out: the journals it does not replay. */
+export interface MemoryFileLoadReport {
+  /**
+   * The journals beside the document that the store does not replay: the journal itself when its lines were written over another version of
+   * the document (an older release rewrote it), and each such journal moved aside (`<file>.journal.stale-<hex>`). Their entries are not in
+   * the store; an erase check still scans them. Absent when there are none.
+   */
+  readonly staleJournals?: readonly string[];
+}

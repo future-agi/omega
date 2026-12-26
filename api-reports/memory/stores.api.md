@@ -686,6 +686,12 @@ export interface FileMemoryEncryptionKeySource {
 }
 
 // @public
+export interface FileMemoryJournalOptions {
+    readonly maxBytes?: number;
+    readonly maxEntries?: number;
+}
+
+// @public
 export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
     // (undocumented)
     [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{
@@ -776,6 +782,11 @@ export interface FileMemoryStore extends MemoryTombstoneStore {
 export interface FileMemoryStoreOptions extends MemoryStoreEmbeddingOptions, MemoryAutomaticRecordOptions {
     readonly encryption?: FileMemoryEncryption;
     readonly migratePlaintext?: boolean;
+}
+
+// @public
+export interface FileMemoryStoreOptions {
+    readonly journal?: boolean | FileMemoryJournalOptions;
 }
 
 // @public
@@ -2887,6 +2898,11 @@ export interface MemoryFileLoadReport {
     readonly heldTenantIds?: readonly MemoryHeldTenantIdRecord[];
     readonly path: string;
     readonly unreadable: readonly MemoryFileUnreadableEntry[];
+}
+
+// @public
+export interface MemoryFileLoadReport {
+    readonly staleJournals?: readonly string[];
 }
 
 // @public

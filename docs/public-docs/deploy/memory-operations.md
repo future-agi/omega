@@ -28,12 +28,14 @@ Back up, check, restore, prune and consolidate the files that hold agent memory,
 
 | File | Written by | Safe to copy while in use |
 | --- | --- | --- |
-| `.omega/memory.json` | `omega memory`, its default `--store` | Yes: each write replaces the whole file with one rename, so a copy holds one complete version |
+| `.omega/memory.json` | `omega memory`, its default `--store` | Yes: each write replaces the whole file with one rename, so a copy holds one complete version. With the journal on, copy `<store>.journal` first (see its row) |
 | `.omega/chat-memory.json` | `omega chat` | Yes, for the same reason |
 | `.omega/memory-consolidation-receipts.json`, `.omega/memory-consolidation-rollbacks.json` | `omega memory consolidation cycle`, `receipt` and `rollback` | Yes, for the same reason |
 | An event log's `.jsonl` file | `createMemoryEventLog({ filePath })` | Yes: it is only appended to, and a copy that ends inside a line loses that line when it is opened |
 | `<log>.vectors.jsonl` | the event log's embedding cache | Optional: it is rebuilt from the embedder |
 | A SQLite database (`SqliteMemoryStore`, the SQLite event store) | the store | Use SQLite's online backup, or stop the writer and copy the database with its `-wal` and `-shm` files |
+| `<store>.journal` | a `FileMemoryStore` with `journal: true`, or `omega chat` with `OMEGA_MEMORY_JOURNAL=1` | Yes, before the document: the writes since the document was last rewritten are only here, and a document copied after its journal lists every line it took in. Or turn the journal off and write once, and the journal is empty ([Append instead of rewriting](../memory/stores-options.md#append-instead-of-rewriting-journal)) |
+| `<store>.journal.stale-<hex>` | a store that found journal lines another release left out of the document | Optional: the store does not read it; keep it until you have checked it |
 | `<store>.lock`, `<store>.*.tmp` | a write in progress | No: leave them out |
 
 `omega memory` and `omega chat` keep separate files, so pass `--store` on every command.
@@ -180,7 +182,7 @@ after retention removes all 6: 6554 bytes, 12 events (6 tombstones), chain ok: t
 | What grows | With | Why |
 | --- | --- | --- |
 | Recall time | The records in the queried scopes | Every record a query admits is scored before the limit applies, however selective the text is |
-| A file-store write | The document | Each write rewrites the whole document |
+| A file-store write | The document | Each write rewrites the whole document. With the journal on, a write that only adds appends one line instead, and the write that fills the journal rewrites the document |
 | A file, deletes included | Every write | The operation log keeps every change, except those of the chat turns an `automaticRecordLimit` removed; a log keeps tombstones |
 | Process memory, with an embedder | Records × dimensions | In-memory and file stores hold each vector as a `number[]`: 6 KB per record at the default 768 dimensions. Divide your heap limit by 6 KB for the most records whose vectors fit, before the records and their operation log take their share. `node -p "v8.getHeapStatistics().heap_size_limit"` prints the limit; `NODE_OPTIONS=--max-old-space-size=<MB>` raises it |
 | Queries after a restart, with a local embedder | Uncached records admitted by each query | In-memory and file stores keep vectors only in the process and fill that cache lazily during search, not at restart. Exact lookups skip embedding |

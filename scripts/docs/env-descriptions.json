@@ -2123,6 +2123,10 @@
       "group": "Stores and paths",
       "description": "Supplies the 32-byte AES-256-GCM key for `FileMemoryStore` as base64 or 64 hexadecimal digits when neither `key` nor `keyFile` is configured; empty or unset uses the key file beside the store (`packages/memory/src/stores/memory-file-encryption.ts:295-301`). With it set, a chat also uses an encrypted project memory in a folder you have not [trusted](../chat/sandbox-and-safety-trust.md)."
     },
+    "OMEGA_MEMORY_JOURNAL": {
+      "group": "Stores and paths",
+      "description": "Set to `1` or `true` to turn on the journal of the memory store `omega chat` opens (`FileMemoryStoreOptions.journal`): a turn is appended to `<file>.journal` instead of the whole memory file being rewritten, and the file is rewritten for any write that is not an addition and once the journal holds 256 entries or 1 MiB. Unset (the default), no journal is written; one already beside the file is still read and taken in. Unset it and let one chat turn be written before you go back to an older release, which does not read the journal ([Append instead of rewriting](../memory/stores-options.md#append-instead-of-rewriting-journal))."
+    },
     "OMEGA_PGVECTOR_MAX_CONNECTIONS": {
       "group": "Stores and paths",
       "description": "Caps the `psql` processes, and so Postgres connections, that the pgvector and Supabase memory stores’ `psql` bridge runs at once per process and connection string (an integer from 1 to 128, default 4) when `psql.maxConnections` is not set; further statements queue. With `OMEGA_PGVECTOR_BRIDGE=tcp`, it sizes each store's TCP connection pool instead (`packages/memory/src/backends/memory-pgvector-client.ts:293`)."
