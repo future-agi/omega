@@ -22,7 +22,7 @@ import {
   type StudioTraceNode, type StudioTraceNodeStatus, type StudioTraceStep, type StudioTraceToolCall, type StudioTraceTree, type StudioTraceWait, type StudioAskedRun
 } from "@omega/studio-protocol";
 import { StudioCallSteps } from "../summary/call-steps.js";
-import { StudioStepMarks, wholeGraphKey } from "../summary/step-marks.js";
+import { graphValueOf, stepErrorOf, StudioStepMarks, wholeGraphKey } from "../summary/step-marks.js";
 import { askIdOf, askSettlements, scopedToolCallKey, settledAskCall, type StudioAskCollections } from "./ask-collections.js";
 import { endedToolRow, startedToolRow, type LoggedEvent } from "./node-calls.js";
 
@@ -62,6 +62,8 @@ export interface StudioTraceTreeInput {
   /** Retained children bound to their pending start sequence. */
   readonly pendingAsks?: ReadonlyMap<number, NonNullable<Parameters<typeof startedToolRow>[2]>>;
   readonly earlierSends?: StudioEarlierAskSends;
+  /** False: the runs of a graph's nodes come without what they were given, returned and failed with. */
+  readonly graphValues?: boolean;
 }
 
 /** The send of each handle a run collects but did not send, from the nearest earlier run of the same thread and session; null when that run sent it twice. */
@@ -70,6 +72,8 @@ export type StudioEarlierAskSends = ReadonlyMap<string, { readonly callId: strin
 interface Row {
   readonly nodeId: string;
   readonly unrecorded?: true;
+  /** What a run of a graph's node was given, returned and failed with, from its events. */
+  told?: { input?: JsonValue; output?: JsonValue; error?: string };
   readonly children: Array<{ readonly order: number; readonly node: StudioTraceNode; readonly parentOrder?: number }>;
 }
 
@@ -89,6 +93,8 @@ export function studioTraceTree(input: StudioTraceTreeInput): StudioTraceTree {
   const rows: Row[] = [];
   const placed = new StudioCallSteps<Row>();
   const marks = new StudioStepMarks();
+  /** The latest run under each task of a graph: its values come beside its start and after its end. */
+  const graphRows = new Map<string, Row>();
   // The calls no step of this turn made: at the turn's level.
   const loose: Row = { nodeId: "", children: [] };
   const rowFor = (event: JsonObject): Row => placed.ownerOf(event) ?? loose;
@@ -112,11 +118,22 @@ export function studioTraceTree(input: StudioTraceTreeInput): StudioTraceTree {
     }
     if (!Number.isFinite(time(event.timestamp as string))) continue;
     for (const { mark, nodeId: stepNode, key } of marks.of(event)) {
-      if (mark === "ended") { placed.ended(key); continue; }
+      if (mark === "ended") {
+        const row = graphRows.get(key), error = stepErrorOf(event);
+        if (row !== undefined && error !== undefined) row.told = { ...row.told, error };
+        placed.ended(key);
+        continue;
+      }
       // A run of a graph's node has no record of its own: Studio's record holds the graph as one step.
       const row: Row = { nodeId: stepNode, children: [], ...(key === stepNode || key === wholeGraphKey(stepNode) ? {} : { unrecorded: true as const }) };
       rows.push(row);
       placed.started(stepNode, row, key);
+      if (row.unrecorded === true && input.graphValues !== false) graphRows.set(key, row);
+    }
+    const value = graphValueOf(event), told = value === undefined ? undefined : graphRows.get(value.key);
+    if (value !== undefined && told !== undefined) {
+      const { key: _key, ...values } = value;
+      told.told = { ...told.told, ...values };
     }
     const nodeId = typeof event.nodeId === "string" && event.nodeId !== "" ? event.nodeId : undefined;
     if (nodeId === undefined) continue;
@@ -232,7 +249,7 @@ export function studioTraceTree(input: StudioTraceTreeInput): StudioTraceTree {
   const top: Array<{ readonly at: number; readonly order: number; readonly nodes: StudioTraceNode[] }> = [];
   rows.forEach((row, index) => {
     const totalsRow = alignedRow(totals.steps, index, row.nodeId);
-    const step = stepNode(totalsRow, row.nodeId, row.unrecorded === true ? NO_RECORDS : records, used, offset, span);
+    const step = stepNode(totalsRow, row.nodeId, row.unrecorded === true ? NO_RECORDS : records, used, offset, span, row.told);
     top.push({ at: startOf(step), order: index, nodes: [step, ...orderedCalls(row, step)] });
   });
   // A call no step of this turn made: its own node at the turn's level, in the order it began.
@@ -362,7 +379,8 @@ const STEP_STATUS: Readonly<Record<StudioStepTotals["status"], StudioTraceNodeSt
 
 function stepNode(
   row: StudioStepTotals | undefined, nodeId: string, records: ReadonlyMap<string, AgentWorkflowStepResult[]>, used: Set<AgentWorkflowStepResult>,
-  offset: (at: number) => number | null, span: (from: number, to: number | null) => number | null
+  offset: (at: number) => number | null, span: (from: number, to: number | null) => number | null,
+  told: Row["told"] = {}
 ): StudioTraceStep {
   const occurrence = row?.occurrence ?? 1;
   const startedAt = row?.startedAt ?? null;
@@ -373,8 +391,8 @@ function stepNode(
     kind: "step", id: `step:${nodeId}:${occurrence}`, parentId: null, nodeId, occurrence, status,
     startedAt, endedAt: row?.endedAt ?? null, offsetMs: offset(from), durationMs: span(from, row?.endedAt == null ? null : time(row.endedAt)),
     nodeKind: typeof record?.kind === "string" ? record.kind : null,
-    input: record === undefined ? null : jsonOf(record.input), output: record?.output === undefined ? null : jsonOf(record.output),
-    error: record?.status === "failed" ? record.error ?? null : null,
+    input: record === undefined ? told.input ?? null : jsonOf(record.input), output: record?.output === undefined ? told.output ?? null : jsonOf(record.output),
+    error: record?.status === "failed" ? record.error ?? null : told.error ?? null,
     agentMs: row?.agentMs ?? null, humanWaitMs: row?.humanWaitMs ?? 0, modelCalls: row?.modelCalls ?? 0, toolCalls: row?.toolCalls ?? 0,
     tokens: row?.tokens ?? { input: 0, output: 0, reasoning: 0, total: 0, reportedCalls: 0 },
     cost: row?.cost ?? { usd: null, pricedCalls: 0, unpriced: [] }

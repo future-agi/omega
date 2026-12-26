@@ -1,6 +1,6 @@
 // Rows of a run of a LangGraph graph in Python, from the events its process sends: the whole graph as one step called
 // `agent`, and a step for each run of a node. Both folds, the totals and the trace tree, must have the same rows.
-import type { JsonObject } from "@omega/core";
+import type { AgentWorkflowStepResult, JsonObject } from "@omega/core";
 import type { StudioTraceStep } from "@omega/studio-protocol";
 import { describe, expect, it } from "vitest";
 import { studioTraceTree } from "../calls/trace-tree.js";
@@ -80,9 +80,12 @@ const tooLong = (ms: number): Told => [
   },
 ];
 
-function rows(
+type Status = "succeeded" | "failed" | "waiting" | "cancelled";
+/** Both folds of the same events; `steps` are the record's, one for the whole graph. */
+function folds(
   told: readonly Told[],
-  status: "succeeded" | "failed" | "waiting" | "cancelled" = "succeeded",
+  status: Status = "succeeded",
+  steps: readonly AgentWorkflowStepResult[] = [],
 ) {
   const events = told.map(([ms, event], index) => ({
     seq: index + 1,
@@ -102,16 +105,22 @@ function rows(
     now: Date.parse(at(10_000)),
     pricedNow: () => false,
   });
-  const tree = studioTraceTree({
-    runId: "r",
-    contentLane: "local",
-    events,
-    steps: [],
-    waits: [],
+  return {
     totals,
-    now: Date.parse(at(10_000)),
-    pricedNow: () => false,
-  });
+    tree: studioTraceTree({
+      runId: "r",
+      contentLane: "local",
+      events,
+      steps,
+      waits: [],
+      totals,
+      now: Date.parse(at(10_000)),
+      pricedNow: () => false,
+    }),
+  };
+}
+function rows(told: readonly Told[], status?: Status) {
+  const { totals, tree } = folds(told, status);
   const listed = totals.steps.map((step) => [
     step.nodeId,
     step.occurrence,
@@ -374,6 +383,118 @@ describe("the steps of a graph that LangGraph runs", () => {
       ["agent", 1, "succeeded", 40],
       ["costs", 1, "succeeded", 20],
     ]);
+  });
+});
+
+describe("Timing's row of a graph's step", () => {
+  const whole = (input: JsonObject, output: JsonObject, ms = 0): AgentWorkflowStepResult => ({
+    nodeId: "agent",
+    kind: "agent",
+    status: "succeeded",
+    superstep: 0,
+    startedAt: at(ms),
+    endedAt: at(ms + 90),
+    input,
+    output,
+  });
+  const values = (
+    told: readonly Told[],
+    status?: Status,
+    steps?: readonly AgentWorkflowStepResult[],
+  ) =>
+    (folds(told, status, steps).tree.nodes as readonly StudioTraceStep[]).map(
+      ({ nodeId, occurrence, input, output, error }) => [nodeId, occurrence, input, output, error],
+    );
+
+  it("has what that run was given and returned, and the whole graph what its record says", () => {
+    expect(
+      values(
+        [
+          started(0, "agent"),
+          started(10, "agent", "a"),
+          task(10, "a", "agent", { round: 1 }),
+          finished(20, "agent"),
+          result(20, "a", "agent", { result: { round: 2 } }),
+          started(30, "agent", "b"),
+          task(30, "b", "agent", { round: 2 }),
+          finished(40, "agent"),
+          result(40, "b", "agent", { result: { round: 3 } }),
+          finished(90, "agent", { round: 3 }),
+        ],
+        "succeeded",
+        [whole({ start: true }, { round: 3 })],
+      ),
+    ).toEqual([
+      ["agent", 1, { start: true }, { round: 3 }, null],
+      ["agent", 2, { round: 1 }, { round: 2 }, null],
+      ["agent", 3, { round: 2 }, { round: 3 }, null],
+    ]);
+  });
+
+  it("never has the record of the graph's next attempt, though a node has the graph's name", () => {
+    expect(
+      values(
+        [
+          started(0, "agent"),
+          started(10, "agent", "a"),
+          task(10, "a", "agent"),
+          waiting(20, "agent"),
+          result(20, "a", "agent", { interrupts: [{ id: "i" }] }),
+          waiting(25, "agent", true),
+          started(200, "agent"),
+          started(210, "agent", "a"),
+          task(210, "a", "agent", { again: true }),
+          finished(220, "agent"),
+          result(220, "a", "agent", { result: { ok: true } }),
+          finished(230, "agent", {}),
+        ],
+        "succeeded",
+        [whole({ first: true }, {}), whole({ second: true }, { ok: true }, 200)],
+      ).map((row) => row.slice(0, 4)),
+    ).toEqual([
+      ["agent", 1, { first: true }, {}],
+      ["agent", 2, {}, {}],
+      ["agent", 3, { second: true }, { ok: true }],
+      ["agent", 4, { again: true }, { ok: true }],
+    ]);
+  });
+
+  it("has the error of the step that failed, and nothing where a value was not stored", () => {
+    expect(
+      values(
+        [
+          started(0, "agent"),
+          started(10, "boom", "b"),
+          task(10, "b", "boom", { claim: 7 }),
+          failed(30, "boom"),
+          failed(35, "agent", true),
+        ],
+        "failed",
+      ).at(-1),
+    ).toEqual(["boom", 1, { claim: 7 }, null, "no policy"]);
+    // Content capture off keeps a task's id and name; one that was too long loses those as well.
+    const off = part(10, "task", { id: "w", name: "write" }),
+      done = part(20, "task_result", { id: "w", name: "write", status: "ok" });
+    expect(
+      values([
+        started(0, "agent"),
+        started(10, "write", "w"),
+        off,
+        finished(20, "write"),
+        done,
+        finished(40, "agent", {}),
+      ]).at(-1),
+    ).toEqual(["write", 1, null, null, null]);
+    expect(
+      values([
+        started(0, "agent"),
+        started(10, "write", "w"),
+        tooLong(10),
+        finished(20, "write"),
+        tooLong(20),
+        finished(40, "agent", {}),
+      ]).at(-1),
+    ).toEqual(["write", 1, null, null, null]);
   });
 });
 

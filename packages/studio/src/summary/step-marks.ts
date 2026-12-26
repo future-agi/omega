@@ -11,7 +11,7 @@
 //   names none: it is the end of the node's one open run; with several open, the result that comes right after it says
 //   which. A result that was too long to be stored says nothing: then it is the oldest one's.
 
-import type { JsonObject } from "@omega/core";
+import type { JsonObject, JsonValue } from "@omega/core";
 import { STUDIO_LANGGRAPH_EVENT_KIND } from "@omega/studio-protocol";
 
 export interface StudioStepMark {
@@ -137,4 +137,43 @@ export class StudioStepMarks {
     );
     return { mark: "ended", nodeId, key, status };
   }
+}
+
+/** The error a step's own end tells of. */
+export function stepErrorOf(event: JsonObject): string | undefined {
+  const step = field(event, "step");
+  return field(step, "status") === "failed" ? text(field(step, "error")) : undefined;
+}
+
+/** What a graph's node was given or returned, as LangGraph's task events tell it; `key` is that of its step's marks. */
+export interface StudioGraphValue {
+  readonly key: string;
+  readonly input?: JsonValue;
+  readonly output?: JsonValue;
+}
+
+/**
+ * The value an event tells of one run of a graph's node. None where it was not stored: with content capture off, or when it
+ * was too long.
+ */
+export function graphValueOf({ kind, metadata }: JsonObject): StudioGraphValue | undefined {
+  const ns = field(metadata, "ns"),
+    data = field(metadata, "data"),
+    payload = field(data, "payload"),
+    id = text(field(payload, "id"));
+  if (
+    kind !== STUDIO_LANGGRAPH_EVENT_KIND ||
+    field(metadata, "mode") !== "debug" ||
+    !Array.isArray(ns) ||
+    ns.length > 0 ||
+    id === undefined
+  )
+    return undefined;
+  const type = field(data, "type");
+  const name = type === "task" ? "input" : type === "task_result" ? "result" : undefined;
+  if (name === undefined || !isObject(payload) || !Object.hasOwn(payload, name)) return undefined;
+  const value = payload[name] as JsonValue;
+  return name === "input"
+    ? { key: taskKey(id), input: value }
+    : { key: taskKey(id), output: value };
 }
