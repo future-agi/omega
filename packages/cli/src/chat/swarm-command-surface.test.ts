@@ -65,7 +65,12 @@ describe("swarm-projection-client — BigInt micro-USD, Merkle proofs, O(visible
     const snap = createHyperscaleRollupProjection({ totalAgents: 1_000_000 });
     expect(snap.protocol).toBe(SWARM_PROJECTION_PROTOCOL);
     expect(snap.ribbon.totalAgents).toBe(1_000_000);
-    const visible = buildVisibleOrgRows(snap.tree.nodes, new Set(["root"]), 6, snap.tree.totalNodeCount);
+    const visible = buildVisibleOrgRows(
+      snap.tree.nodes,
+      new Set(["root"]),
+      6,
+      snap.tree.totalNodeCount,
+    );
     expect(visible.rows).toHaveLength(6);
     expect(visible.hiddenCount).toBe(1_000_000 - 6);
   });
@@ -127,7 +132,10 @@ describe("swarm-projection-client — BigInt micro-USD, Merkle proofs, O(visible
             controller.close();
           },
         });
-        return new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } });
+        return new Response(stream, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
       }
       if (urlStr.includes("/tree")) {
         return new Response(JSON.stringify(sample), { status: 200 });
@@ -174,12 +182,39 @@ describe("swarm-projection-client — BigInt micro-USD, Merkle proofs, O(visible
     expect(seenEvents).toHaveLength(1);
     expect(seenEvents[0]?.type).toBe("ribbon.delta");
 
-    expect(calls.some((c) => c.url === "http://127.0.0.1:4319/workspace/swarms/fabric/swarms")).toBe(true);
-    expect(calls.some((c) => c.url.startsWith("http://127.0.0.1:4319/workspace/swarms/fabric/swarms/sw-1/tree"))).toBe(true);
-    expect(calls.some((c) => c.url === "http://127.0.0.1:4319/workspace/swarms/fabric/swarms/sw-1/scale" && c.method === "POST")).toBe(true);
-    expect(calls.some((c) => c.url === "http://127.0.0.1:4319/workspace/swarms/fabric/fork" && c.method === "POST")).toBe(true);
-    expect(calls.some((c) => c.url === "http://127.0.0.1:4319/workspace/swarms/fabric/evolve" && c.method === "POST")).toBe(true);
-    expect(calls.some((c) => c.url === "http://127.0.0.1:4319/workspace/swarms/fabric/race" && c.method === "POST")).toBe(true);
+    expect(
+      calls.some((c) => c.url === "http://127.0.0.1:4319/workspace/swarms/fabric/swarms"),
+    ).toBe(true);
+    expect(
+      calls.some((c) =>
+        c.url.startsWith("http://127.0.0.1:4319/workspace/swarms/fabric/swarms/sw-1/tree"),
+      ),
+    ).toBe(true);
+    expect(
+      calls.some(
+        (c) =>
+          c.url === "http://127.0.0.1:4319/workspace/swarms/fabric/swarms/sw-1/scale" &&
+          c.method === "POST",
+      ),
+    ).toBe(true);
+    expect(
+      calls.some(
+        (c) =>
+          c.url === "http://127.0.0.1:4319/workspace/swarms/fabric/fork" && c.method === "POST",
+      ),
+    ).toBe(true);
+    expect(
+      calls.some(
+        (c) =>
+          c.url === "http://127.0.0.1:4319/workspace/swarms/fabric/evolve" && c.method === "POST",
+      ),
+    ).toBe(true);
+    expect(
+      calls.some(
+        (c) =>
+          c.url === "http://127.0.0.1:4319/workspace/swarms/fabric/race" && c.method === "POST",
+      ),
+    ).toBe(true);
   });
 });
 
@@ -193,7 +228,7 @@ describe("createSwarmSlashCommand — /swarm CLI surface (all subcommands + JSON
       limit: 10,
       json: true,
     });
-    expect(parseSwarmArgs("/swarm fork #4 --goal \"alt branch\"")).toMatchObject({
+    expect(parseSwarmArgs('/swarm fork #4 --goal "alt branch"')).toMatchObject({
       ok: true,
       subcommand: "fork",
       sinceSeq: 4,
@@ -261,7 +296,9 @@ describe("createSwarmSlashCommand — /swarm CLI surface (all subcommands + JSON
     expect(Array.isArray((nodesRes.swarm as Record<string, unknown>).computeNodes)).toBe(true);
 
     const orgRes = await runSub("/swarm org --json");
-    expect(((orgRes.swarm as Record<string, unknown>).orgs as unknown[]).length).toBeGreaterThanOrEqual(4);
+    expect(
+      ((orgRes.swarm as Record<string, unknown>).orgs as unknown[]).length,
+    ).toBeGreaterThanOrEqual(4);
 
     const mcpRes = await runSub("/swarm mcp claude --json");
     const mcpSwarm = mcpRes.swarm as Record<string, unknown>;
@@ -272,7 +309,7 @@ describe("createSwarmSlashCommand — /swarm CLI surface (all subcommands + JSON
     expect((watchRes.swarm as Record<string, unknown>).watchZoom).toBe(2);
     expect(onOpenWatch).toHaveBeenCalledTimes(1);
 
-    const forkRes = await runSub("/swarm fork 2 --goal \"try merkle fastpath\" --json");
+    const forkRes = await runSub('/swarm fork 2 --goal "try merkle fastpath" --json');
     expect((forkRes.swarm as Record<string, unknown>).fork).toMatchObject({
       fromSeq: 2,
       goal: "try merkle fastpath",
@@ -286,7 +323,10 @@ describe("createSwarmSlashCommand — /swarm CLI surface (all subcommands + JSON
     });
 
     const raceRes = await runSub("/swarm race --candidates 4 --json");
-    const raceData = (raceRes.swarm as Record<string, unknown>).race as { candidates: unknown[]; winnerId: string };
+    const raceData = (raceRes.swarm as Record<string, unknown>).race as {
+      candidates: unknown[];
+      winnerId: string;
+    };
     expect(raceData.candidates).toHaveLength(4);
     expect(raceData.winnerId).toBe("race-c1");
 

@@ -1012,6 +1012,12 @@ Import from `@future-agi/omega-core/testing`; declared in `packages/core/src/tes
 
 Fields: `maxCalls`, `label`, `spendLog`, `stream`.
 
+## CapabilityAcquisitionEngineOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/autonomous-runtime.ts`; reached from `CapabilityAcquisitionEngine(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `registry`, `searchDeferredTools`, `providers`, `resolvers`, `forge`, `tier0MinScore`, `onEvolutionPublish`, `clock`.
+
 ## CapabilityHandlerOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/remote-capability-auth.ts`; reached from `createCapabilityPlaneHttpHandler(options) (@future-agi/omega-core API imported by a docs example)`.
@@ -1125,6 +1131,18 @@ Fields: `sandbox`, `languages`, `cwd`, `outputDir`, `timeoutMs`, `maxOutputChars
 Import from `@future-agi/omega-core`; declared in `packages/core/src/code-worker-patch-release-gate.ts`; reached from `enqueueCodeWorkerPatchMerge(input) (@future-agi/omega-core API imported by a docs example)`.
 
 Fields: `kind`, `at`, `actorRef`, `receiptRef`, `note`, `approved`, `blockedReason`, `evidenceRefs`, `metadata`.
+
+## CognitiveAutoRouterOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/autonomous-runtime.ts`; reached from `createCognitiveAutoRouter(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `latencyWeight`, `costWeight`, `defaultWorkspaceSignals`.
+
+## CognitiveRoutingInput
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/autonomous-runtime.ts`; reached from `createCognitiveAutoRouter().route(input) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `prompt`, `workspaceSignals`, `latencyWeight`, `costWeight`.
 
 ## CohereChatProviderOptions
 
@@ -6916,6 +6934,12 @@ Import from `@future-agi/omega-core`; declared in `packages/core/src/rerankers.t
 
 Fields: `score`, `minScore`, `topN (from Limit)`.
 
+## ResilientProviderRouterOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/autonomous-runtime.ts`; reached from `createResilientProviderRouter(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `id`, `cooldownMs`, `maxFailovers`, `detectEffortDrop`, `now`, `onFailover`.
+
 ## ResolvedContainerPolicy
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/sandbox-docker/run-args.ts`; reached from `buildRunArgs(policy) (@future-agi/omega-core API imported by a docs example)`.
@@ -7564,6 +7588,12 @@ Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/
 
 Fields: `containerPort`, `protocol`.
 
+## ShadowUndoManagerOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/autonomous-runtime.ts`; reached from `createShadowUndoManager(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `refPrefix`, `maxCheckpoints`, `gitBin`.
+
 ## SharedMemoryPlaneOptions
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/shared-memory-plane.ts`; reached from `createSharedMemoryPlane(options) (@future-agi/omega-core API imported by a docs example)`.
@@ -7683,6 +7713,18 @@ Fields: `maxPeerRounds`, `askMember`, `survivalPressure`, `mode`, `verifiedMaxDe
 Import from `@future-agi/omega-core`; declared in `packages/core/src/harness-os/sdk/types.ts`; reached from `HarnessHandle.defineSociety(definition) (documented by a fields region)`.
 
 Fields: `name`, `members`.
+
+## SocietyDeliberationAutoOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/society-deliberation.ts`; reached from `shouldAutoEnableDeliberation(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `enabled`, `minDistinctModels`, `mode`, `maxRounds`, `quorumThreshold`, `trigger`.
+
+## SocietyDeliberationOptions
+
+Import from `@future-agi/omega-core`; declared in `packages/core/src/society-deliberation.ts`; reached from `SocietyDeliberationOrchestrator(options) (PUBLIC_SDK_VALUE_EXPORTS)`.
+
+Fields: `members`, `patchMembers`, `synthesizer`, `fallbackSynthesizer`, `runPatchTest`, `patchSynthesizer`, `policyVerifier`, `quorumThreshold`, `maxRounds`, `answersEqual`, `maxDerivationChars`, `synthesizerSystemPrompt`, `onEvent`, `clock`.
 
 ## SocietyDissentRuntimeOptions
 

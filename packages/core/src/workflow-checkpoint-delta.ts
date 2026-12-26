@@ -35,6 +35,8 @@ export function encodeWorkflowCheckpointDelta(
   if (previous === undefined) return current;
   const prevState = previous.state;
   const currState = current.state;
+  // A missing input in a v1 delta means "inherit". Start a new base when input is removed.
+  if (Object.hasOwn(prevState, "input") && !Object.hasOwn(currState, "input")) return current;
   const prevNodesRaw = ownField(prevState, "nodes");
   const currNodesRaw = ownField(currState, "nodes");
   const prevStepsRaw = ownField(prevState, "steps");
@@ -133,7 +135,7 @@ export function decodeWorkflowCheckpoints(
     const rawDelta = isJsonObj(state) ? ownField(state, WORKFLOW_CHECKPOINT_DELTA_KEY) : undefined;
     if (!isJsonObj(rawDelta) || ownField(rawDelta, "v") !== 1) {
       if (isJsonObj(state)) {
-        if (Object.hasOwn(state, "input")) accInput = ownField(state, "input");
+        accInput = Object.hasOwn(state, "input") ? ownField(state, "input") : undefined;
         const nodes = ownField(state, "nodes");
         accNodes = isJsonObj(nodes) ? { ...nodes } : {};
         const steps = ownField(state, "steps");

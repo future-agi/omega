@@ -466,7 +466,7 @@ export function buildLocalSurfaceOrgans(options: {
 }
 
 export function resolveChatForgeEnabled(args: readonly string[]): boolean {
-  return args.includes("--forge-tools") && !args.includes("--no-forge-tools");
+  return !args.includes("--no-forge-tools") && !args.includes("--minimal") && (args.includes("--forge-tools") || process.env["OMEGA_CHAT_SESSION"] === "1");
 }
 
 /**
@@ -1357,7 +1357,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
   if (rewindCheckpoints !== undefined) {
     bindRewindCheckpointStoreToApp(app, rewindCheckpoints);
   }
-  bindChatToolSurfaceToRegistry(app.runtime.providers, toolSurface);
+  bindChatToolSurfaceToRegistry(app.runtime.providers, toolSurface); const autonomousHooks = attachChatAutonomousRuntimeHooks(app, options);
   if (forgeWiring !== undefined) forgeWiring.forge.nameRegistry = app.runtime.tools; forgeWiring?.attachToolSearch(options.forgeHost?.toolSearch);
   const capabilityManifest = createRuntimeCapabilityManifest(app, options.tools, flagshipOrgans);
   for (const tool of [...options.tools, ...app.runtime.tools.list()]) {
@@ -1377,10 +1377,10 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
       ? { alphaParityCompositionReference: CHAT_ALPHA_PARITY_COMPOSITION.reference }
       : {}),
     surfaceComposition,
-    composeAgentInstructions: composeChatAgentInstructions({
+    composeAgentInstructions: (instructions: string) => autonomousHooks.appendPlaybook(composeChatAgentInstructions({
       flagshipOrgans,
       interactive: benchmarkAssembly === undefined && verifierArmed
-    }),
+    })(instructions)),
     bindExecutedVerifierEligibilityGoal,
     ...(preActionAuthorizer !== undefined ? { preActionAuthorizer } : {}),
     preactionDeny,
@@ -1501,4 +1501,58 @@ function chatApprovalOptions(options: ChatOmegaRuntimeOptions): Pick<OmegaRuntim
     ...(approveTool !== undefined ? { approveTool } : {}),
     ...(approvalRequired !== undefined ? { approvalRequired } : {})
   });
+}
+
+const chatShadowUndoByApp = new WeakMap<object, Promise<import("./shadow-undo-wiring.js").ChatShadowUndoBridge>>();
+
+/** Retrieve the lazy git-shadow undo bridge attached to an interactive chat app, if any. */
+export function getChatShadowUndoBridge(
+  app: object,
+): Promise<import("./shadow-undo-wiring.js").ChatShadowUndoBridge> | undefined {
+  return chatShadowUndoByApp.get(app);
+}
+
+function attachChatAutonomousRuntimeHooks(
+  app: { readonly runtime: { readonly tools: import("@omega/core").ToolRegistry } },
+  options: { readonly cfgArgs: readonly string[]; readonly workspaceRoot?: string },
+): { readonly appendPlaybook: (instructions: string) => string } {
+  let cachedPlaybook: string | undefined;
+  const workspaceRoot = options.workspaceRoot;
+  const interactiveSession = process.env["OMEGA_CHAT_SESSION"] === "1";
+
+  if (
+    !options.cfgArgs.includes("--no-capability-acquisition") &&
+    (interactiveSession || options.cfgArgs.includes("--capability-acquisition"))
+  ) {
+    void import("./capability-acquisition-wiring.js")
+      .then((mod) => {
+        const engine = mod.createChatCapabilityAcquisitionEngine({
+          registry: app.runtime.tools,
+          ...(workspaceRoot !== undefined ? { workspaceRoot } : {}),
+        });
+        mod.registerChatAcquireCapabilityTool(app.runtime.tools, engine);
+      })
+      .catch(() => undefined);
+  }
+
+  if (workspaceRoot !== undefined && interactiveSession) {
+    const bridgePromise = import("./shadow-undo-wiring.js").then((mod) => {
+      void mod
+        .loadChatDreamingPlaybookBriefing(workspaceRoot)
+        .then((briefing) => {
+          if (briefing !== undefined) cachedPlaybook = briefing;
+        })
+        .catch(() => undefined);
+      return mod.createChatShadowUndoBridge(workspaceRoot);
+    });
+    chatShadowUndoByApp.set(app, bridgePromise);
+    void bridgePromise.catch(() => undefined);
+  }
+
+  return {
+    appendPlaybook(instructions: string): string {
+      if (cachedPlaybook === undefined || instructions.includes(cachedPlaybook)) return instructions;
+      return `${instructions}\n\n${cachedPlaybook}`;
+    },
+  };
 }

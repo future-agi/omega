@@ -5,7 +5,7 @@
     "docs/public-docs/reference/index.md": {
       "packages/sdk/src/index.ts:37": [{ "text": "export type { DefineAgentOptions, OmegaAgent, OmegaAppOptions, AgentSpec, RunOutput, OutputTruncation } from \"@omega/core\";", "sha": "e277df3f832c" }],
       "packages/sdk/src/index.ts:74": [{ "text": "export type { ManagedAgentSpecInput, ManagedApprovalPolicy } from \"@omega/core/harness-os-managed-agents\";", "sha": "63617c18c2a8" }],
-      "packages/sdk/src/surface.ts:215": [{ "text": "interface _PublicTypeSurface {", "sha": "fc0f821bfdf2" }]
+      "packages/sdk/src/surface.ts:249": [{ "text": "interface _PublicTypeSurface {", "sha": "fc0f821bfdf2" }]
     }
   }
 }

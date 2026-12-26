@@ -190,7 +190,7 @@ describe.each(e2eEngines())("U2 reloads and interruptions say what happened, and
       await page.waitForSelector(`[data-testid="turn"][data-run-id="${runId}"][data-status="interrupted"]`, { timeout: 45_000 });
       const line = page.locator('[data-testid="interrupted-line"]');
       await expect.poll(() => line.getAttribute("data-cause"), { timeout: 10_000 }).toBe("reload");
-      expect(await line.innerText()).toBe("Interrupted: your code reloaded during Assist. Every finished step is kept.");
+      expect(await line.innerText()).toBe("Interrupted: your code reloaded (entries/support-tools.ts changed) during Assist. Every finished step is kept.");
       expect(await page.locator('[data-testid="story"]').innerText()).not.toContain("omega dev stopped");
       await expect.poll(() => withdrawn(page), { timeout: 10_000 }).toEqual([{ text: expect.stringMatching(/^Nothing to decide: this turn stopped at .+\.$/), wentOn: "false" }]);
       expect(await filledButtons(page)).toEqual(["Continue"]);
@@ -232,7 +232,7 @@ describe.each(e2eEngines())("U2 reloads and interruptions say what happened, and
     await page.waitForSelector(`[data-testid="turn"][data-run-id="${runId}"][data-status="interrupted"]`, { timeout: 30_000 });
     const line = page.locator('[data-testid="interrupted-line"]');
     await expect.poll(() => line.getAttribute("data-cause"), { timeout: 10_000 }).toBe("stopped");
-    expect(await line.innerText()).toBe("Interrupted: omega dev stopped during Assist. Every finished step is kept.");
+    expect(await line.innerText()).toBe("Interrupted: omega dev stopped or reloaded your code during Assist. Every finished step is kept.");
     await expect.poll(() => withdrawn(page), { timeout: 10_000 }).toEqual([{ text: expect.stringMatching(/^Nothing to decide: this turn stopped at .+\.$/), wentOn: "false" }]);
     expect(await filledButtons(page)).toEqual(["Continue"]);
     measured.restartedInterrupted = { line: await line.innerText(), withdrawn: await withdrawn(page) };

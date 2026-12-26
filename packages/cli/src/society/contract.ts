@@ -37,7 +37,8 @@ export type SocietyEvent =
   | { readonly kind: "rollup"; readonly nodeId: string; readonly summary: string }
   // A node's execution check (`verifyNode`) gave its verdict, passed on as the check returned it.
   | { readonly kind: "check"; readonly nodeId: string; readonly ok: boolean; readonly verified?: boolean; readonly reason?: string }
-  | { readonly kind: "final"; readonly text: string } | { readonly kind: "lease"; readonly active: number; readonly conflicts: number; readonly violations?: number };
+  | { readonly kind: "final"; readonly text: string } | { readonly kind: "lease"; readonly active: number; readonly conflicts: number; readonly violations?: number }
+  | { readonly kind: "deliberation"; readonly round: number; readonly agents: number; readonly quorum?: number; readonly route?: string; readonly mode?: string };
 
 /**
  * The execution check's reason for an answer with no runnable block in it: there was nothing to run, so the answer is
@@ -122,4 +123,19 @@ export interface SocietyRegionLeaseSummary {
 export interface SocietyTree {
   /** Active file-region leases, conflicts, and pre-merge violations when multi-agent workspace leasing is on. */
   readonly regionLeases?: SocietyRegionLeaseSummary;
+}
+
+/** Live N-agent society deliberation status folded onto `SocietyTree` for the TUI activity panel. */
+export interface SocietyDeliberationSummary {
+  readonly round: number;
+  readonly agents: number;
+  readonly quorum?: number;
+  readonly route?: string;
+  readonly mode?: string;
+}
+
+/** `deliberation`, merged into `SocietyTree` at EOF so cited lines keep their numbers. */
+export interface SocietyTree {
+  /** Active multi-model deliberation panel status when N-agent deliberation is engaged. */
+  readonly deliberation?: SocietyDeliberationSummary;
 }

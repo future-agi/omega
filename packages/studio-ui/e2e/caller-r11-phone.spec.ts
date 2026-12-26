@@ -267,17 +267,32 @@ describe("a map card's refused Code", () => {
       const watched = await watchedContext(browser, { viewport: size.viewport, hasTouch: size.touch, isMobile: size.touch });
       const page = await watched.context.newPage();
       page.setDefaultTimeout(15_000);
-      try {
+      const card = page.locator(`[data-testid="studio-node"][data-node-id="${node!.id}"]`);
+      const code = card.locator('[data-testid="node-code"]');
+      const selected = () => card.evaluate((element) => element.closest(".react-flow__node")!.classList.contains("selected"));
+      const select = async () => {
         await page.goto(`${url}/#t=${VIEWER_KEY}`);
         await page.waitForSelector('[data-testid="caller-chip"]');
         await page.goto(`${url}/#/e/${encodeURIComponent(entry)}?node=${encodeURIComponent(node!.id)}`);
-        if (size.touch) {
-          await page.locator('[data-testid="map-open"]').first().click();
-        }
-        const card = page.locator(`[data-testid="studio-node"][data-node-id="${node!.id}"]`);
+        if (size.touch) await page.locator('[data-testid="map-open"]').first().click();
         await card.waitFor();
-        if (await page.locator(`[data-testid="studio-node"][data-node-id="${node!.id}"] [data-testid="node-code"]`).count() === 0) await card.click();
-        const code = card.locator('[data-testid="node-code"]');
+      };
+      try {
+        // omega serve keeps the code of a project to itself, so its page has no Code at all.
+        await select();
+        if (!(await selected())) await card.click();
+        await expect.poll(selected, { message: "the card is selected" }).toBe(true);
+        await page.waitForTimeout(400);
+        expect(await code.count(), "omega serve offers no Code").toBe(0);
+        // The same page before a host that does edit code, for a caller who may not open it.
+        await page.route("**/studio/v1/info", async (route) => {
+          const answer = await route.fetch();
+          const info = await answer.json() as { capabilities: string[] };
+          await route.fulfill({ response: answer, json: { ...info, capabilities: [...info.capabilities, "source-edit"] } });
+        });
+        await page.goto("about:blank");
+        await select();
+        if (await code.count() === 0) await card.click();
         await code.waitFor();
         await page.waitForTimeout(400);
         const found = await card.evaluate((element) => {

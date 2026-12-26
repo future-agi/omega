@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
-import type { SocietyBoardMember, SocietyBoardStatus, SocietyBoardView } from "@omega/studio-protocol";
+import type {
+  SocietyBoardMember,
+  SocietyBoardStatus,
+  SocietyBoardView,
+} from "@omega/studio-protocol";
 import { ownField } from "../../own-fields.js";
+import { pathSegment } from "../../path-segment.js";
+import { sameHostFetch } from "../../same-host-fetch.js";
 import type { SocietyStatus, SocietyTree, SocietyTreeNode } from "../../society/contract.js";
 import type { SocietyLaneTreeSummary } from "../society-lane-tree.js";
 
@@ -12,22 +18,10 @@ export const SWARM_FABRIC_BASE_PATH = "/workspace/swarms/fabric" as const;
 export type SwarmZoomLevel = 0 | 1 | 2;
 
 export type SwarmNodeState =
-  | "running"
-  | "idle"
-  | "done"
-  | "failed"
-  | "paused"
-  | "blocked"
-  | "awaiting_approval";
+  "running" | "idle" | "done" | "failed" | "paused" | "blocked" | "awaiting_approval";
 
 export type SwarmComputeProvider =
-  | "mac-arm64"
-  | "linux-arm64"
-  | "linux-x64"
-  | "e2b"
-  | "daytona"
-  | "cloud"
-  | "shared";
+  "mac-arm64" | "linux-arm64" | "linux-x64" | "e2b" | "daytona" | "cloud" | "shared";
 
 export interface SwarmComputeMix {
   readonly arm64: number;
@@ -88,14 +82,7 @@ export interface SwarmOrgTreeNode {
 }
 
 export type SwarmBoardBadge =
-  | "done"
-  | "verified_pass"
-  | "hitl"
-  | "blocked"
-  | "handover"
-  | "fork"
-  | "evolve"
-  | "race";
+  "done" | "verified_pass" | "hitl" | "blocked" | "handover" | "fork" | "evolve" | "race";
 
 export interface SwarmBoardMessage {
   readonly seq: number;
@@ -294,7 +281,11 @@ export interface SwarmFabricClient {
   readonly listSwarms: () => Promise<readonly SwarmCommandRibbon[]>;
   readonly fetchTree: (
     swarmId: string,
-    options?: { readonly zoom?: SwarmZoomLevel; readonly parentId?: string; readonly limit?: number },
+    options?: {
+      readonly zoom?: SwarmZoomLevel;
+      readonly parentId?: string;
+      readonly limit?: number;
+    },
   ) => Promise<SwarmProjectionSnapshot>;
   readonly scaleSwarm: (
     swarmId: string,
@@ -303,7 +294,10 @@ export interface SwarmFabricClient {
   ) => Promise<SwarmScaleResult>;
   readonly listNodes: () => Promise<readonly SwarmComputeNodeRow[]>;
   readonly listOrgs: () => Promise<readonly SwarmOrgBlueprint[]>;
-  readonly launchOrg: (blueprintId: string, options?: { readonly targetAgents?: number }) => Promise<SwarmCommandRibbon>;
+  readonly launchOrg: (
+    blueprintId: string,
+    options?: { readonly targetAgents?: number },
+  ) => Promise<SwarmCommandRibbon>;
   readonly fetchMerkleProof: (swarmId: string) => Promise<SwarmMerkleProofBadge>;
   readonly fetchMcpConfigs: () => Promise<readonly SwarmMcpClientConfig[]>;
   readonly forkSwarm: (
@@ -330,7 +324,8 @@ export const BUILTIN_SWARM_ORG_BLUEPRINTS: readonly SwarmOrgBlueprint[] = [
   {
     blueprintId: "engineering-org",
     title: "Autonomous Engineering Org",
-    summary: "Architects, implementers, security auditors, and CI verifiers with strict file leasing.",
+    summary:
+      "Architects, implementers, security auditors, and CI verifiers with strict file leasing.",
     defaultAgents: 24,
     maxAgents: 100_000,
     departments: ["architecture", "implementation", "verification", "release-ops"],
@@ -360,10 +355,20 @@ export const BUILTIN_SWARM_ORG_BLUEPRINTS: readonly SwarmOrgBlueprint[] = [
   {
     blueprintId: "hyperscale-fleet",
     title: "Hyperscale 1M-Agent Benchmark Fleet",
-    summary: "Hierarchical 4-tier department/squad/role/worker org with O(visible) rolled-up telemetry.",
+    summary:
+      "Hierarchical 4-tier department/squad/role/worker org with O(visible) rolled-up telemetry.",
     defaultAgents: 1_000_000,
     maxAgents: 1_000_000,
-    departments: ["platform", "data-mesh", "runtime", "verification", "security", "docs", "infra", "evals"],
+    departments: [
+      "platform",
+      "data-mesh",
+      "runtime",
+      "verification",
+      "security",
+      "docs",
+      "infra",
+      "evals",
+    ],
     recommendedPool: "heterogeneous-mesh",
     verificationMode: "merkle-strict",
   },
@@ -376,11 +381,15 @@ export function formatCompactCount(count: number): string {
   const safe = Number.isFinite(count) ? Math.max(0, Math.floor(count)) : 0;
   if (safe >= 1_000_000) {
     const millions = safe / 1_000_000;
-    return Number.isInteger(millions) ? `${millions}M` : `${millions.toFixed(1).replace(/\.0$/, "")}M`;
+    return Number.isInteger(millions)
+      ? `${millions}M`
+      : `${millions.toFixed(1).replace(/\.0$/, "")}M`;
   }
   if (safe >= 1_000) {
     const thousands = safe / 1_000;
-    return Number.isInteger(thousands) ? `${thousands}k` : `${thousands.toFixed(1).replace(/\.0$/, "")}k`;
+    return Number.isInteger(thousands)
+      ? `${thousands}k`
+      : `${thousands.toFixed(1).replace(/\.0$/, "")}k`;
   }
   return String(safe);
 }
@@ -602,7 +611,7 @@ export function projectFromSocietyTree(
   tree: SocietyTree,
   options: ProjectSocietyTreeOptions = {},
 ): SwarmProjectionSnapshot {
-  const swarmId = options.swarmId ?? (tree.rootId ?? "local-society");
+  const swarmId = options.swarmId ?? tree.rootId ?? "local-society";
   const rootNode = tree.rootId !== undefined ? tree.nodes.get(tree.rootId) : undefined;
   const title = options.title ?? rootNode?.title ?? "Local Omega Swarm";
   const modelTier = options.modelTier ?? "default";
@@ -618,7 +627,10 @@ export function projectFromSocietyTree(
   let doneAgents = 0;
   let failedAgents = 0;
 
-  const visit = (node: SocietyTreeNode, depth: number): { active: number; done: number; failed: number; total: number } => {
+  const visit = (
+    node: SocietyTreeNode,
+    depth: number,
+  ): { active: number; done: number; failed: number; total: number } => {
     let active = 0;
     let done = 0;
     let failed = 0;
@@ -700,11 +712,20 @@ export function projectFromSocietyTree(
   const proofPassPct =
     totalAgents === 0
       ? 100
-      : Math.max(0, Math.min(100, Math.round(((Math.max(1, totalAgents - failedAgents - unverifiedCount)) / totalAgents) * 1000) / 10));
+      : Math.max(
+          0,
+          Math.min(
+            100,
+            Math.round(
+              (Math.max(1, totalAgents - failedAgents - unverifiedCount) / totalAgents) * 1000,
+            ) / 10,
+          ),
+        );
 
   const messages: SwarmBoardMessage[] = (tree.messages ?? []).map((msg, idx) => {
     const seq = idx + 1;
-    const timestamp = msg.at !== undefined ? new Date(msg.at).toISOString() : "1970-01-01T00:00:00.000Z";
+    const timestamp =
+      msg.at !== undefined ? new Date(msg.at).toISOString() : "1970-01-01T00:00:00.000Z";
     const text = `@${msg.to} ${msg.content}`;
     const leaf = computeMerkleRootHex([`msg:${seq}:${msg.from}:${text}`]).slice(0, 12);
     merkleLeaves.push(`msg:${seq}:${msg.from}:${msg.to}`);
@@ -741,7 +762,10 @@ export function projectFromSocietyTree(
     activeAgents > 0 ? "running" : totalAgents > 0 ? "completed" : "idle";
 
   const visibleCap = options.maxVisibleNodes ?? 64;
-  const merkleProof = buildMerkleProofBadge(merkleLeaves, Math.min(merkleLeaves.length, verifiedLeaves + messages.length));
+  const merkleProof = buildMerkleProofBadge(
+    merkleLeaves,
+    Math.min(merkleLeaves.length, verifiedLeaves + messages.length),
+  );
 
   return {
     protocol: SWARM_PROJECTION_PROTOCOL,
@@ -800,6 +824,25 @@ export interface ProjectSocietyBoardOptions {
   readonly modelTier?: string;
 }
 
+function deriveNodeState(active: number, failed: number, completed: number): SwarmNodeState {
+  if (active > 0) return "running";
+  if (failed > 0) return "failed";
+  if (completed > 0) return "done";
+  return "idle";
+}
+
+function inferProviderFromPlacement(placement: string, arch: string): SwarmComputeProvider {
+  if (placement.includes("e2b")) return "e2b";
+  if (placement.includes("cloud")) return "cloud";
+  return arch === "arm64" ? "mac-arm64" : "linux-x64";
+}
+
+function boardLineBadgePrefix(kind: string): string {
+  if (kind === "approval") return "[HITL] ";
+  if (kind === "completed") return "[done] ";
+  return "";
+}
+
 /**
  * Elevate `@omega/studio-protocol`'s `SocietyBoardView` (used by `SocietyWatchOverlay`) into the
  * unified hyperscale `SwarmProjectionSnapshot`.
@@ -816,6 +859,8 @@ export function projectFromSocietyBoard(
   const failedAgents = view.totals.failed;
   const activeAgents = Math.max(0, totalAgents - doneAgents - failedAgents);
 
+  const rootState = deriveNodeState(activeAgents, failedAgents, totalAgents);
+
   const nodes: SwarmOrgTreeNode[] = [
     {
       id: swarmId,
@@ -823,7 +868,7 @@ export function projectFromSocietyBoard(
       label: title,
       tier: "root",
       depth: 0,
-      state: activeAgents > 0 ? "running" : failedAgents > 0 ? "failed" : totalAgents > 0 ? "done" : "idle",
+      state: rootState,
       agentCount: totalAgents,
       activeCount: activeAgents,
       doneCount: doneAgents,
@@ -860,14 +905,9 @@ export function projectFromSocietyBoard(
   const workers: SwarmWorkerRow[] = view.rows.map((member: SocietyBoardMember) => {
     const placement = member.placement ?? "local";
     const arch = placement.includes("arm64") ? "arm64" : process.arch;
-    const provider: SwarmComputeProvider = placement.includes("e2b")
-      ? "e2b"
-      : placement.includes("cloud")
-        ? "cloud"
-        : arch === "arm64"
-          ? "mac-arm64"
-          : "linux-x64";
+    const provider = inferProviderFromPlacement(placement, arch);
     const latestLine = member.lines[member.lines.length - 1];
+    const currentTask = member.task !== null ? member.task : latestLine?.text;
     merkleLeaves.push(`member:${member.id}:${member.status}:${member.spend.tokens}`);
     return {
       id: member.id,
@@ -878,7 +918,7 @@ export function projectFromSocietyBoard(
       computeNode: placement,
       arch,
       provider,
-      ...(member.task !== null ? { currentTask: member.task } : latestLine !== undefined ? { currentTask: latestLine.text } : {}),
+      ...(currentTask !== undefined ? { currentTask } : {}),
       toolCount: member.lines.length,
       spendMicroUsd: usdToMicroUsdString(member.spend.usd),
     };
@@ -889,12 +929,7 @@ export function projectFromSocietyBoard(
   for (const member of view.rows) {
     for (const line of member.lines) {
       seq += 1;
-      const badgePrefix =
-        line.kind === "approval"
-          ? "[HITL] "
-          : line.kind === "completed"
-            ? "[done] "
-            : "";
+      const badgePrefix = boardLineBadgePrefix(line.kind);
       const text = `${badgePrefix}${line.text}`;
       messages.push({
         seq,
@@ -909,10 +944,12 @@ export function projectFromSocietyBoard(
     }
   }
 
-  const proofPassPct =
-    totalAgents === 0
-      ? 100
-      : Math.max(0, Math.min(100, Math.round(((totalAgents - failedAgents) / totalAgents) * 1000) / 10));
+  const rawPct =
+    totalAgents === 0 ? 100 : Math.round(((totalAgents - failedAgents) / totalAgents) * 1000) / 10;
+  const proofPassPct = Math.max(0, Math.min(100, rawPct));
+  const capMicro =
+    view.totals.spendCapUsd !== null ? usdToMicroUsdString(view.totals.spendCapUsd) : "0";
+  const merkleVerified = Math.max(0, merkleLeaves.length - failedAgents);
 
   return {
     protocol: SWARM_PROJECTION_PROTOCOL,
@@ -927,11 +964,11 @@ export function projectFromSocietyBoard(
       failedAgents,
       computeMix: allocateComputeMix(totalAgents),
       spendMicroUsd: usdToMicroUsdString(view.totals.usd),
-      budgetCapMicroUsd: view.totals.spendCapUsd !== null ? usdToMicroUsdString(view.totals.spendCapUsd) : "0",
+      budgetCapMicroUsd: capMicro,
       proofPassPct,
       activeLeases: 0,
       leaseConflicts: 0,
-      merkleProof: buildMerkleProofBadge(merkleLeaves, Math.max(0, merkleLeaves.length - failedAgents)),
+      merkleProof: buildMerkleProofBadge(merkleLeaves, merkleVerified),
     },
     tree: {
       nodes,
@@ -975,9 +1012,17 @@ export function projectFromSocietyLaneSummary(
   const activeAgents = summary?.running ?? 0;
   const doneAgents = summary?.succeeded ?? 0;
   const failedAgents = summary?.failed ?? 0;
-  const leaves = totalAgents > 0
-    ? [`lanes:total=${totalAgents}`, `lanes:running=${activeAgents}`, `lanes:done=${doneAgents}`, `lanes:failed=${failedAgents}`]
-    : [`idle:${swarmId}`];
+  const leaves =
+    totalAgents > 0
+      ? [
+          `lanes:total=${totalAgents}`,
+          `lanes:running=${activeAgents}`,
+          `lanes:done=${doneAgents}`,
+          `lanes:failed=${failedAgents}`,
+        ]
+      : [`idle:${swarmId}`];
+
+  const laneState = deriveNodeState(activeAgents, failedAgents, doneAgents);
 
   const rootNode: SwarmOrgTreeNode = {
     id: swarmId,
@@ -985,7 +1030,7 @@ export function projectFromSocietyLaneSummary(
     label: title,
     tier: "root",
     depth: 0,
-    state: activeAgents > 0 ? "running" : failedAgents > 0 ? "failed" : doneAgents > 0 ? "done" : "idle",
+    state: laneState,
     agentCount: totalAgents,
     activeCount: activeAgents,
     doneCount: doneAgents,
@@ -997,10 +1042,9 @@ export function projectFromSocietyLaneSummary(
     arch: process.arch,
   };
 
-  const proofPassPct =
-    totalAgents === 0
-      ? 100
-      : Math.max(0, Math.min(100, Math.round(((totalAgents - failedAgents) / totalAgents) * 1000) / 10));
+  const lanePct =
+    totalAgents === 0 ? 100 : Math.round(((totalAgents - failedAgents) / totalAgents) * 1000) / 10;
+  const proofPassPct = Math.max(0, Math.min(100, lanePct));
 
   return {
     protocol: SWARM_PROJECTION_PROTOCOL,
@@ -1071,7 +1115,8 @@ export function createHyperscaleRollupProjection(
 ): SwarmProjectionSnapshot {
   const swarmId = options.swarmId ?? "swarm-hyperscale-1m";
   const title = options.title ?? "Hyperscale Engineering Fabric";
-  const totalAgents = Math.max(1, Math.min(10_000_000, Math.floor(options.totalAgents ?? 1_000_000)));
+  const requested = Math.floor(options.totalAgents ?? 1_000_000);
+  const totalAgents = Math.max(1, Math.min(10_000_000, requested));
   const deptCount = Math.max(1, Math.min(16, Math.floor(options.departmentCount ?? 8)));
   const squadsPerDept = Math.max(1, Math.min(16, Math.floor(options.squadsPerDepartment ?? 4)));
 
@@ -1463,11 +1508,12 @@ export function applySwarmProjectionEvent(
       };
     }
     case "worker.upsert": {
-      const idx = current.board.workers.findIndex((w) => w.id === evt.worker.id);
+      const prevWorkers = current.board.workers;
+      const idx = prevWorkers.findIndex((w) => w.id === evt.worker.id);
       const nextWorkers =
         idx >= 0
-          ? [...current.board.workers.slice(0, idx), evt.worker, ...current.board.workers.slice(idx + 1)]
-          : [...current.board.workers, evt.worker];
+          ? [...prevWorkers.slice(0, idx), evt.worker, ...prevWorkers.slice(idx + 1)]
+          : [...prevWorkers, evt.worker];
       return {
         ...current,
         cursor,
@@ -1478,11 +1524,12 @@ export function applySwarmProjectionEvent(
       };
     }
     case "lease.upsert": {
-      const idx = current.board.leases.findIndex((l) => l.leaseId === evt.lease.leaseId);
+      const prevLeases = current.board.leases;
+      const idx = prevLeases.findIndex((l) => l.leaseId === evt.lease.leaseId);
       const nextLeases =
         idx >= 0
-          ? [...current.board.leases.slice(0, idx), evt.lease, ...current.board.leases.slice(idx + 1)]
-          : [...current.board.leases, evt.lease];
+          ? [...prevLeases.slice(0, idx), evt.lease, ...prevLeases.slice(idx + 1)]
+          : [...prevLeases, evt.lease];
       const leaseConflicts = nextLeases.reduce((acc, row) => acc + row.conflictCount, 0);
       return {
         ...current,
@@ -1606,12 +1653,26 @@ function normalizeBaseUrl(raw: string): string {
   return raw.replace(/\/+$/u, "");
 }
 
+type SwarmsListResponse =
+  { readonly swarms?: readonly SwarmCommandRibbon[] } | readonly SwarmCommandRibbon[];
+
+type NodesListResponse =
+  { readonly nodes?: readonly SwarmComputeNodeRow[] } | readonly SwarmComputeNodeRow[];
+
+type OrgsListResponse =
+  { readonly orgs?: readonly SwarmOrgBlueprint[] } | readonly SwarmOrgBlueprint[];
+
+type McpConfigsResponse =
+  { readonly configs?: readonly SwarmMcpClientConfig[] } | readonly SwarmMcpClientConfig[];
+
 /**
- * Live HTTP + SSE client speaking `/workspace/swarms/fabric/*` (Console <-> TUI shared wire schema).
+ * Live HTTP + SSE client speaking `/workspace/swarms/fabric/*` (Console <-> TUI shared schema).
  */
-export function createSwarmFabricHttpClient(options: SwarmFabricHttpClientOptions): SwarmFabricClient {
+export function createSwarmFabricHttpClient(
+  options: SwarmFabricHttpClientOptions,
+): SwarmFabricClient {
   const base = normalizeBaseUrl(options.baseUrl);
-  const fetchFn = options.fetchImpl ?? globalThis.fetch;
+  const fetchFn = sameHostFetch(options.fetchImpl ?? globalThis.fetch, { what: "The swarm board" });
   const authToken = ownField(options, "bearerToken");
 
   const makeHeaders = (accept: string): Record<string, string> => {
@@ -1644,10 +1705,7 @@ export function createSwarmFabricHttpClient(options: SwarmFabricHttpClientOption
 
   return {
     async listSwarms() {
-      const payload = await requestJson<{ readonly swarms?: readonly SwarmCommandRibbon[] } | readonly SwarmCommandRibbon[]>(
-        "GET",
-        "/swarms",
-      );
+      const payload = await requestJson<SwarmsListResponse>("GET", "/swarms");
       if (Array.isArray(payload)) return payload;
       const swarms = ownField(payload, "swarms");
       return Array.isArray(swarms) ? (swarms as readonly SwarmCommandRibbon[]) : [];
@@ -1661,39 +1719,29 @@ export function createSwarmFabricHttpClient(options: SwarmFabricHttpClientOption
       const qs = params.toString();
       return requestJson<SwarmProjectionSnapshot>(
         "GET",
-        `/swarms/${encodeURIComponent(swarmId)}/tree${qs.length > 0 ? `?${qs}` : ""}`,
+        `/swarms/${pathSegment(swarmId)}/tree${qs.length > 0 ? `?${qs}` : ""}`,
       );
     },
 
     async scaleSwarm(swarmId, targetAgents, opts) {
       const optPool = opts !== undefined ? ownField(opts, "pool") : undefined;
       const optDryRun = opts !== undefined ? ownField(opts, "dryRun") : undefined;
-      return requestJson<SwarmScaleResult>(
-        "POST",
-        `/swarms/${encodeURIComponent(swarmId)}/scale`,
-        {
-          targetAgents,
-          ...(optPool !== undefined ? { pool: optPool } : {}),
-          ...(optDryRun !== undefined ? { dryRun: optDryRun } : {}),
-        },
-      );
+      return requestJson<SwarmScaleResult>("POST", `/swarms/${pathSegment(swarmId)}/scale`, {
+        targetAgents,
+        ...(optPool !== undefined ? { pool: optPool } : {}),
+        ...(optDryRun !== undefined ? { dryRun: optDryRun } : {}),
+      });
     },
 
     async listNodes() {
-      const payload = await requestJson<{ readonly nodes?: readonly SwarmComputeNodeRow[] } | readonly SwarmComputeNodeRow[]>(
-        "GET",
-        "/nodes",
-      );
+      const payload = await requestJson<NodesListResponse>("GET", "/nodes");
       if (Array.isArray(payload)) return payload;
       const nodes = ownField(payload, "nodes");
       return Array.isArray(nodes) ? (nodes as readonly SwarmComputeNodeRow[]) : [];
     },
 
     async listOrgs() {
-      const payload = await requestJson<{ readonly orgs?: readonly SwarmOrgBlueprint[] } | readonly SwarmOrgBlueprint[]>(
-        "GET",
-        "/orgs",
-      );
+      const payload = await requestJson<OrgsListResponse>("GET", "/orgs");
       if (Array.isArray(payload)) return payload;
       const orgs = ownField(payload, "orgs");
       return Array.isArray(orgs) ? (orgs as readonly SwarmOrgBlueprint[]) : [];
@@ -1702,7 +1750,7 @@ export function createSwarmFabricHttpClient(options: SwarmFabricHttpClientOption
     async launchOrg(blueprintId, opts) {
       return requestJson<SwarmCommandRibbon>(
         "POST",
-        `/orgs/${encodeURIComponent(blueprintId)}/launch`,
+        `/orgs/${pathSegment(blueprintId)}/launch`,
         opts?.targetAgents !== undefined ? { targetAgents: opts.targetAgents } : {},
       );
     },
@@ -1710,15 +1758,12 @@ export function createSwarmFabricHttpClient(options: SwarmFabricHttpClientOption
     async fetchMerkleProof(swarmId) {
       return requestJson<SwarmMerkleProofBadge>(
         "GET",
-        `/swarms/${encodeURIComponent(swarmId)}/merkle-proof`,
+        `/swarms/${pathSegment(swarmId)}/merkle-proof`,
       );
     },
 
     async fetchMcpConfigs() {
-      const payload = await requestJson<{ readonly configs?: readonly SwarmMcpClientConfig[] } | readonly SwarmMcpClientConfig[]>(
-        "GET",
-        "/mcp/configs",
-      );
+      const payload = await requestJson<McpConfigsResponse>("GET", "/mcp/configs");
       if (Array.isArray(payload)) return payload;
       const configs = ownField(payload, "configs");
       return Array.isArray(configs) ? (configs as readonly SwarmMcpClientConfig[]) : [];
@@ -1749,7 +1794,8 @@ export function createSwarmFabricHttpClient(options: SwarmFabricHttpClientOption
     },
 
     async subscribeStream(swarmId, onEvent, opts) {
-      const fullUrl = `${base}${SWARM_FABRIC_BASE_PATH}/swarms/${encodeURIComponent(swarmId)}/stream`;
+      const streamPath = `/swarms/${pathSegment(swarmId)}/stream`;
+      const fullUrl = `${base}${SWARM_FABRIC_BASE_PATH}${streamPath}`;
       const response = await fetchFn(fullUrl, {
         method: "GET",
         headers: makeHeaders("text/event-stream"),
