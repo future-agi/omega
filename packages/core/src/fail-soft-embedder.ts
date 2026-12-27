@@ -159,9 +159,10 @@ export function createFailSoftEmbedder(spec: FailSoftEmbedderSpec): BatchMemoryE
     return vector ?? fallback(text, kind);
   }
 
-  return { id, dimensions, embed, embedBatch, embedMany };
+  return keepsVectors({ id, dimensions, embed, embedBatch, embedMany });
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { isEmbeddingSendRefusal, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
 import { sentHeadersMasked } from "./sent-key-mask.js";
+import { keepsVectors } from "./embedder-keeps-vectors.js";

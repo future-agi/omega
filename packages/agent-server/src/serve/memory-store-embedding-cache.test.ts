@@ -3,7 +3,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { MemoryEmbedder, MemoryEmbedding, MemoryEmbeddingKind } from "@omega/core";
+import {
+  createAzureOpenAIEmbedder,
+  createOpenAIEmbedder,
+  createVertexEmbedder,
+  type MemoryEmbedder,
+  type MemoryEmbedding,
+  type MemoryEmbeddingKind,
+} from "@omega/core";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { deployEnvNameProblem } from "../deploy/protocol.js";
 import { startAgentServer, type AgentServerHandle } from "./agent-server.js";
@@ -261,9 +268,13 @@ describe("serve store opt-in embedding cache", () => {
   });
 
   it("a failed or degraded provider answer drops nothing, and keeps nothing of its own search", async () => {
-    let failure: "throws" | "degraded" | undefined;
+    let failure: "throws" | "degraded" | "degraded document" | undefined;
     const stub = countingEmbedder({
-      bad: (text) => (text === "q" && failure === "degraded" ? { degraded: true } : undefined),
+      bad: (text) =>
+        (text === "q" && failure === "degraded") ||
+        (text.startsWith("new text") && failure === "degraded document")
+          ? { degraded: true }
+          : undefined,
       before: (_texts, kind) => {
         if (kind === "query" && failure === "throws") throw new Error("429");
       },
@@ -273,7 +284,7 @@ describe("serve store opt-in embedding cache", () => {
     await served.put(["a"], "two", "second text");
     expect((await served.search("q")).status).toBe(200);
     expect(stub.take().texts).toBe(3);
-    for (const [index, kind] of (["throws", "degraded"] as const).entries()) {
+    for (const [index, kind] of (["throws", "degraded", "degraded document"] as const).entries()) {
       failure = kind;
       await served.put(["a"], `new-${index}`, `new text ${index}`);
       expect((await served.search("q")).status).toBe(503);
@@ -350,7 +361,7 @@ describe("serve store opt-in embedding cache", () => {
       },
     });
     const plain = countingEmbedder();
-    // Exactly room for the corpus: a vector counted twice would push another one out.
+    // Exactly room for the corpus.
     const served = await serve(stub.embedder, {
       maxEntries: texts,
       maxBytes: texts * (8 * DIM + 2 * 64 + 160),
@@ -485,6 +496,37 @@ describe("serve store opt-in embedding cache", () => {
     expect(counts).toEqual([21, 0, 1, 21, 0, 1]);
   });
 
+  it("an embedder of @omega/core keeps its vectors itself: the cache leaves it alone", async () => {
+    const options = {
+      apiKey: "test-key",
+      dimensions: DIM,
+      fetch: (async () => {
+        throw new Error("no network");
+      }) as typeof fetch,
+    };
+    const own = countingEmbedder().embedder;
+    const embedders: MemoryEmbedder[] = [
+      createOpenAIEmbedder(options),
+      createAzureOpenAIEmbedder({
+        ...options,
+        endpoint: "https://example.invalid",
+        deployment: "d",
+      }),
+      createVertexEmbedder({
+        dimensions: DIM,
+        fetch: options.fetch,
+        project: "p",
+        getToken: () => "t",
+      }),
+    ];
+    const cache = serveEmbeddingCache({ maxEntries: 10, maxBytes: 1_000_000 })!;
+    for (const embedder of embedders) {
+      expect(typeof embedder.embedMany, embedder.id).toBe("function");
+      expect(cache.open(embedder, embedder.id, [["[]", "x"]]), embedder.id).toBeUndefined();
+    }
+    expect(cache.open(own, own.id, [["[]", "x"]])).toBeDefined(); // One of your own without a cache.
+  });
+
   it("evicts by count and by bytes, and never stores an entry larger than maxBytes", async () => {
     const entryBytes = 8 * DIM + 2 * 64 + 160;
     for (const [bounds, warmTexts] of [
@@ -517,8 +559,60 @@ describe("serve store opt-in embedding cache", () => {
     expect(a[0]!.vector).toEqual(fresh[0]!.vector);
     expect(cache.open(stub.embedder, undefined, [["[]", "x"]])).toBeUndefined();
 
-    // Emptied by a query vector of another length: the full byte bound is free again.
     const entryBytes = 8 * DIM + 2 * 64 + 160;
+    const embedded = async (
+      target: typeof cache,
+      items: ReadonlyArray<readonly [string, string]>,
+      embedder: MemoryEmbedder = stub.embedder,
+      identity = "counting-stub-v1",
+    ) => {
+      stub.take();
+      const pass = target.open(embedder, identity, items)!;
+      await pass.documents;
+      pass.commit();
+      return stub.take().texts;
+    };
+
+    // The key: the declared dimensions, where one part ends, and every UTF-16 unit.
+    const keyed = serveEmbeddingCache({ maxEntries: 100, maxBytes: 1_000_000 })!;
+    const declared = (dimensions: number) => ({ ...stub.embedder, dimensions });
+    expect(await embedded(keyed, [["[]", "x"]])).toBe(1);
+    expect(await embedded(keyed, [["[]", "x"]], declared(DIM))).toBe(1);
+    expect(await embedded(keyed, [["[]", "x"]], declared(DIM))).toBe(0);
+    expect(await embedded(keyed, [["[]", "x"]], declared(1), "space-")).toBe(1);
+    expect(await embedded(keyed, [["[]", "x"]], stub.embedder, "space-1")).toBe(1);
+    expect(
+      await embedded(keyed, [
+        ["[]", "\ud800"],
+        ["[]", "\ud801"],
+      ]),
+    ).toBe(2);
+
+    // An entry that is too large pushes nothing out. Two searches that store the same text count it once.
+    const three = serveEmbeddingCache({ maxEntries: 10, maxBytes: 3 * entryBytes })!;
+    expect(await embedded(three, [["[]", "oldest"]])).toBe(1);
+    const large = countingEmbedder({ dim: () => 10 * DIM });
+    const oversized = three.open(large.embedder, "large-v1", [["[]", "large"]])!;
+    await oversized.documents;
+    oversized.commit();
+    const twice = [1, 2].map(
+      () =>
+        three.open(stub.embedder, "counting-stub-v1", [
+          ["[]", "x"],
+          ["[]", "y"],
+        ])!,
+    );
+    for (const pass of twice) await pass.documents;
+    for (const pass of twice) pass.commit();
+    expect(
+      await embedded(three, [
+        ["[]", "oldest"],
+        ["[]", "x"],
+        ["[]", "y"],
+      ]),
+    ).toBe(0);
+
+    // Emptied by a query vector of another length: the full byte bound is free again.
     const tight = serveEmbeddingCache({ maxEntries: 10, maxBytes: 2 * entryBytes })!;
     const items = [
       ["[]", "x"],

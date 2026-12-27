@@ -420,7 +420,7 @@ export function createVertexEmbedder(options: VertexEmbedderOptions): BatchMemor
     return vector ?? fallback(text, kind);
   }
 
-  return { id, dimensions, embed, embedBatch, embedMany: embedAnnotated };
+  return keepsVectors({ id, dimensions, embed, embedBatch, embedMany: embedAnnotated });
 }
 
 /**
@@ -456,3 +456,4 @@ import { embeddingField, observeEmbeddingRequest } from "./trace-context/active-
 import { vertexPath } from "./path-segment.js";
 import { wellFormedJson } from "./well-formed-json.js";
 import { readModelJson, sentHeadersMasked } from "./sent-key-mask.js";
+import { keepsVectors } from "./embedder-keeps-vectors.js";

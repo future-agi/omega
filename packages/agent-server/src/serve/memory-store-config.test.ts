@@ -105,6 +105,27 @@ describe("trusted memory embedder launch configuration", () => {
     expect(existsSync(path.join(root, "loads.txt"))).toBe(false);
   });
 
+  it("CONFIG-R7 an embedder from a file keeps its document vectors when both cache variables are set", async () => {
+    const root = await project(`import { appendFileSync } from 'node:fs';
+const count = (n) => appendFileSync(new URL('./calls.txt', import.meta.url), n + '\\n');
+const vector = (text, kind) => kind === 'query' || text.includes('rescue hound') ? [1, 0] : [0, 1];
+export const embedder = {
+  id: 'config-test-batched',
+  embed(text, kind) { count(1); return vector(text, kind); },
+  async embedMany(texts, kind) { count(texts.length); return texts.map((text) => ({ vector: vector(text, kind) })); }
+};
+`);
+    const served = await serve(root, { env: { OMEGA_STORE_EMBEDDER: REFERENCE,
+      OMEGA_STORE_EMBEDDING_CACHE_ENTRIES: "100", OMEGA_STORE_EMBEDDING_CACHE_BYTES: "1000000" } });
+    await seed(served);
+    for (let i = 0; i < 3; i++) {
+      expect((await served.call("POST", `${ITEMS}/search`, search)).body)
+        .toMatchObject({ mode: "semantic", items: [{ key: "z-pet", score: 1 }] });
+    }
+    // Two documents and the query, then only the query.
+    expect(await readFile(path.join(root, "calls.txt"), "utf8")).toBe("2\n1\n1\n1\n");
+  });
+
   it("CONFIG-C3 permits the setting name through the existing deploy transport", () => {
     expect(deployEnvNameProblem("OMEGA_STORE_EMBEDDER")).toBeUndefined();
   });

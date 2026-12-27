@@ -30,16 +30,19 @@ export interface ServeMemoryStoreEmbeddingCacheSetting {
    * only way an embedder can report a degraded vector. A search's new vectors are kept only after the route's
    * usability and identity checks pass. A failed provider call keeps nothing and drops nothing.
    *
+   * It is for an embedder of your own that keeps no vectors itself. It does nothing for the text embedders of
+   * `@omega/core`: they keep their vectors already, so the uncached call is made and nothing is held twice. An embedder
+   * of your own that caches per text gains nothing either, and its vectors are then held twice.
+   *
    * The embedder's `id` must change whenever its vectors change. A changed vector length under the same `id` is
    * noticed: that search answers 503, the whole cache is emptied and the next search embeds afresh. A model replaced
    * under the same `id` with the same vector length cannot be noticed: old and new vectors are then ranked together
    * until the old ones are evicted or the server restarts.
    *
    * Size it as rows x indexed fields x dimensions x 8 bytes. Vectors of deleted or expired rows stay in memory until
-   * evicted. It does not cover projects whose store is a Python LangGraph bridge Store. Do not turn it on over an
-   * embedder that already caches per text (such as core's Vertex or Azure OpenAI embedders): the win there is nil and
-   * the vectors are held twice. `OMEGA_STORE_EMBEDDING_CACHE_ENTRIES` and `OMEGA_STORE_EMBEDDING_CACHE_BYTES` set it from
-   * the environment (both are required); this option wins over them.
+   * evicted. It does not cover projects whose store is a Python LangGraph bridge Store.
+   * `OMEGA_STORE_EMBEDDING_CACHE_ENTRIES` and `OMEGA_STORE_EMBEDDING_CACHE_BYTES` set it from the environment (both are
+   * required); this option wins over them.
    */
   readonly embeddingCache?: ServeMemoryStoreEmbeddingCacheOptions | undefined;
 }
@@ -70,6 +73,8 @@ export interface ServeEmbeddingCache {
 const KEY_VERSION = "serve-memory-store-document-vector-v1";
 const ENTRY_OVERHEAD_BYTES = 160;
 const BOUNDS_ERROR = "Invalid memory store embedding cache bounds";
+/** Set by `@omega/core` on an embedder that keeps its vectors per text (`embedder-keeps-vectors.ts` there). */
+const KEEPS_VECTORS = Symbol.for("omega.embedder.keeps-vectors");
 
 interface Entry {
   readonly vector: readonly number[];
@@ -149,7 +154,8 @@ export function serveEmbeddingCache(
       if (
         typeof identity !== "string" ||
         identity.length === 0 ||
-        typeof embedder.embedMany !== "function"
+        typeof embedder.embedMany !== "function" ||
+        (embedder as { readonly [KEEPS_VECTORS]?: unknown })[KEEPS_VECTORS] === true
       )
         return undefined;
       const declared = (embedder as { readonly dimensions?: unknown }).dimensions;

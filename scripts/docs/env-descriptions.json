@@ -2045,7 +2045,7 @@
     },
     "OMEGA_STORE_EMBEDDING_CACHE_ENTRIES": {
       "group": "Stores and paths",
-      "description": "With `OMEGA_STORE_EMBEDDING_CACHE_BYTES`, turns on the memory store’s opt-in in-process cache of document vectors for semantic search and caps how many it holds; a positive decimal integer, required together with the byte cap, and either one alone or a bad value stops startup; an explicit `embeddingCache` option takes precedence (`packages/agent-server/src/serve/memory-store-config.ts:34-52`)."
+      "description": "With `OMEGA_STORE_EMBEDDING_CACHE_BYTES`, turns on the memory store’s opt-in in-process cache of document vectors for semantic search and caps how many it holds; a positive decimal integer, required together with the byte cap, and either one alone or a bad value stops startup; an explicit `embeddingCache` option takes precedence; it helps an embedder of your own that has an `id` and `embedMany` and keeps no vectors, and does nothing for others, the `@omega/core` ones included (`packages/agent-server/src/serve/memory-store-config.ts:34-52`)."
     },
     "OMEGA_STORE_EMBEDDING_CACHE_BYTES": {
       "group": "Stores and paths",

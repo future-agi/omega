@@ -229,7 +229,7 @@ It checks that the cron is created, listed as one of 50, paused with no next run
 > - A deployment takes at most the `limit` that `list()` returns (50 on `omega serve`); past it, a create is refused with 409 `cron_limit`.
 > - A namespace is an array of up to 8 non-empty strings (128 bytes each), a key is 1 to 256 bytes, and a value is a JSON object. `ttlSeconds` runs from 1 to 31536000.
 > - A `query` is semantic only when the server has an embedder (`OMEGA_STORE_EMBEDDER`, set to `./<file>.js#<export>`); otherwise it is a text match. `found.mode` says which ran.
-> - Setting both `OMEGA_STORE_EMBEDDING_CACHE_ENTRIES` and `OMEGA_STORE_EMBEDDING_CACHE_BYTES` caches document vectors in memory; a new model needs another `id`.
+> - For your own uncached embedder, `OMEGA_STORE_EMBEDDING_CACHE_ENTRIES` and `OMEGA_STORE_EMBEDDING_CACHE_BYTES` cache document vectors in memory; a new model needs another `id`.
 
 <details><summary>Source</summary>
 

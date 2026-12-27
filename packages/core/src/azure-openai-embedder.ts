@@ -218,7 +218,7 @@ export function createAzureOpenAIEmbedder(options: AzureOpenAIEmbedderOptions): 
     return vector ?? fallback(text);
   }
 
-  return { id, dimensions, embed, embedBatch, embedMany };
+  return keepsVectors({ id, dimensions, embed, embedBatch, embedMany });
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
@@ -226,3 +226,4 @@ import { sendEmbeddingRequest, isEmbeddingSendRefusal, type EmbedCallOptions } f
 import { embeddingField, observeEmbeddingRequest } from "./trace-context/active-embedding-recorder.js";
 import { wellFormedJson } from "./well-formed-json.js";
 import { readModelJson, sentHeadersMasked } from "./sent-key-mask.js";
+import { keepsVectors } from "./embedder-keeps-vectors.js";
