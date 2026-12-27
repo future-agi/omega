@@ -1,5 +1,6 @@
 import { mkdir, open, readFile, rename } from "node:fs/promises";
 import path from "node:path";
+import { syncDirectory } from "./audit-chain-anchor.js";
 import { digestsEqual, keyedDigestHex, stableJson } from "./audit-chain-digest.js";
 
 /**
@@ -259,10 +260,5 @@ async function writeWitnessFile(witnessPath: string, witness: OmegaAuditChainAnc
     await fh.close();
   }
   await rename(tmpPath, witnessPath);
-  const dirHandle = await open(dir, "r");
-  try {
-    await dirHandle.sync();
-  } finally {
-    await dirHandle.close();
-  }
+  await syncDirectory(dir);
 }
