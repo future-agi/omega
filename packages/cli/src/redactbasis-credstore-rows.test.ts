@@ -14,7 +14,8 @@ describe("CREDSTORE REDACTBASIS approved copy", () => {
   it("RB-OMEGA-0345: auth help states stored-preview suffix limits", async () => {
     const out = capture();
     expect(await authCommand(["--help"], { stdout: out.stdout, env: {} })).toBe(0);
-    expect(out.text().split("\n")).toContain("  status                                   show configured backends; stored credential previews show at most the final four characters (values shorter than eight show no tail)");
+    // The disclosure wraps over two help lines, so compare on whitespace-normalized text.
+    expect(out.text().replace(/\s+/g, " ")).toContain("stored credential previews show at most the final four characters (values shorter than eight show no tail)");
   });
 
   it("RB-OMEGA-0351: missing MCP key guidance scopes masking and local storage", () => {
