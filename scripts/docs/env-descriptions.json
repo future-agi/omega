@@ -2045,11 +2045,11 @@
     },
     "OMEGA_STORE_EMBEDDING_CACHE_ENTRIES": {
       "group": "Stores and paths",
-      "description": "With `OMEGA_STORE_EMBEDDING_CACHE_BYTES`, turns on the memory store’s opt-in in-process cache of document vectors for semantic search and caps how many it holds; a positive decimal integer, required together with the byte cap, and either one alone or a bad value stops startup; an explicit `embeddingCache` option takes precedence (`packages/agent-server/src/serve/memory-store-config.ts:34-50`)."
+      "description": "With `OMEGA_STORE_EMBEDDING_CACHE_BYTES`, turns on the memory store’s opt-in in-process cache of document vectors for semantic search and caps how many it holds; a positive decimal integer, required together with the byte cap, and either one alone or a bad value stops startup; an explicit `embeddingCache` option takes precedence (`packages/agent-server/src/serve/memory-store-config.ts:34-52`)."
     },
     "OMEGA_STORE_EMBEDDING_CACHE_BYTES": {
       "group": "Stores and paths",
-      "description": "With `OMEGA_STORE_EMBEDDING_CACHE_ENTRIES`, turns on the memory store’s opt-in in-process cache of document vectors and caps the bytes it holds (8 per vector number plus a small overhead per entry); a positive decimal integer, required together with the entry cap; vectors stay in memory only (`packages/agent-server/src/serve/memory-store-config.ts:34-50`)."
+      "description": "With `OMEGA_STORE_EMBEDDING_CACHE_ENTRIES`, turns on the memory store’s opt-in in-process cache of document vectors and caps the bytes it holds (8 per vector number plus a small overhead per entry); a positive decimal integer, required together with the entry cap; keep it well below the server’s JavaScript heap limit, since the vectors stay in memory only (`packages/agent-server/src/serve/memory-store-config.ts:34-52`)."
     },
     "OMEGA_ACCOUNT_TOKEN": {
       "group": "Integrations",

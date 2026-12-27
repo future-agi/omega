@@ -34,7 +34,7 @@
       "packages/agent-server/src/serve/memory-store.ts:38-57": [{ "text": "/**", "sha": "9a63e799a9a3" }],
       "packages/agent-server/src/serve/memory-store.ts:487-499": [{ "text": "} else result = await bridge(request);", "sha": "b15e587f490e" }],
       "packages/agent-server/src/serve/memory-store.ts:520-529": [{ "text": "if (context.method === \"PUT\") {", "sha": "587ea6631ab2" }],
-      "packages/agent-server/src/serve/memory-store.ts:547-598": [{ "text": "const selection = `SELECT namespace, key, value, expires_at AS expiresAt, created_at, updated_at,", "sha": "16c5e1515ec1" }],
+      "packages/agent-server/src/serve/memory-store.ts:547-598": [{ "text": "const selection = `SELECT namespace, key, value, expires_at AS expiresAt, created_at, updated_at,", "sha": "fedab695364e" }],
       "packages/agent-server/src/serve/memory-store.ts:96-98": [{ "text": "function namespaceParts(value: unknown): string[] {", "sha": "b4ae4eb03693" }],
       "packages/agent-server/src/serve/mounts/a2a.ts:1055-1066": [{ "text": "}", "sha": "4d0441e94d76" }],
       "packages/agent-server/src/serve/mounts/a2a.ts:1219-1220": [{ "text": "const blocking = typeof config.returnImmediately === \"boolean\" ? !config.returnImmediately", "sha": "36fdb9bfd97d" }],
