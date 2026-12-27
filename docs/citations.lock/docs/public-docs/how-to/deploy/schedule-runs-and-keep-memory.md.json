@@ -4,8 +4,10 @@
   "docs": {
     "docs/public-docs/how-to/deploy/schedule-runs-and-keep-memory.md": {
       "packages/agent-server/src/serve/crons.ts:531-538": [{ "text": "const list = async (context: ServeMountContext, scope?: Readonly<Record<string, string>>, owner?: CronOwnerDecision): Promise<void> => {", "sha": "cc7372484513" }],
-      "packages/agent-server/src/serve/memory-store-config.ts:12-32": [{ "text": "const reference = env.OMEGA_STORE_EMBEDDER;", "sha": "62906ac80a9c" }],
-      "packages/agent-server/src/serve/memory-store.ts:358-599": [{ "text": "matches: ({ pathname }) => pathname === ITEMS || pathname === `${ITEMS}/search` || pathname === NAMESPACES,", "sha": "9bca158c6089" }],
+      "packages/agent-server/src/serve/memory-store-config.ts:12-32": [{ "text": "const reference = env.OMEGA_STORE_EMBEDDER;", "sha": "6b5b5e489f5e" }],
+      "packages/agent-server/src/serve/memory-store-config.ts:34-52": [{ "text": "// Declared last so the lines above keep their numbers (docs cite them).", "sha": "dd97e6592433" }],
+      "packages/agent-server/src/serve/memory-store-embedding-cache.ts:22-44": [{ "text": "/**", "sha": "95eaefdba8bb" }],
+      "packages/agent-server/src/serve/memory-store.ts:358-599": [{ "text": "matches: ({ pathname }) => pathname === ITEMS || pathname === `${ITEMS}/search` || pathname === NAMESPACES,", "sha": "76bc0b34b4eb" }],
       "packages/agent-server/src/serve/memory-store.ts:400-411": [{ "text": "if (!search && !bounded(key, 256)) invalid(\"Key must have 1 to 256 bytes.\");", "sha": "b6e76a15e63f" }],
       "packages/agent-server/src/serve/memory-store.ts:571-571": [{ "text": "const mode = text ? (embedder === undefined ? \"lexical\" : \"semantic\") : \"list\";", "sha": "c8f181c18559" }],
       "packages/agent-server/src/serve/memory-store.ts:96-99": [{ "text": "function namespaceParts(value: unknown): string[] {", "sha": "0c34ddabe05d" }],
