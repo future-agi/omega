@@ -54,6 +54,13 @@ export const STUDIO_DEV_OPERATIONS: readonly StudioOperation[] = [
       409: error("Nothing is kept here: content capture is off, or this server keeps no program's output.") }
   },
   {
+    operationId: "letRunsFinish", method: "post", path: "/studio/v1/dev/reload/wait", tag: "Server", parameters: [],
+    summary: "After a save, lets the runs that are going finish: the changed code is loaded when they have ended, not after " +
+      "the ten seconds they had. For this one restart; new runs wait for the changed code too. It takes no body.",
+    responses: { 200: { description: "How many runs the changed code waits for.", body: "StudioReloadWaits" }, ...guarded,
+      409: error("No run is about to be stopped for changed code; always under omega serve, which watches no files.") }
+  },
+  {
     operationId: "getRunDrift", method: "get", path: "/studio/v1/runs/{runId}/drift", tag: "Runs",
     summary: "Whether the run ran on the graph its entry declares now (and which nodes changed since), and for each of its " +
       "checkpoints whether a run could be forked from it: `ok`, `warn` (code changed) or `blocked` (with the reason).",

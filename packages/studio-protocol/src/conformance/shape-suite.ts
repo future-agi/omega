@@ -270,6 +270,8 @@ export async function runStudioShapeSuite(options: StudioShapeSuiteOptions): Pro
   // What the project's code prints (replayed, then open), a query it does not take, and the 409 of a server that keeps none.
   await get("/studio/v1/dev/output"); await get("/studio/v1/dev/output?run=any");
   notApplicable.push(capabilities.includes("dev-output") ? "streamDevOutput 409" : "streamDevOutput 200");
+  // No run is about to be stopped for changed code here; the worker host's test exercises the answer when one is.
+  await call("POST", "/studio/v1/dev/reload/wait"); notApplicable.push("letRunsFinish 200");
   // The project change stream: the whole project, then open.
   await get("/studio/v1/changes/stream");
   if (samples?.runId !== undefined) await get(`/studio/v1/runs/${encodeURIComponent(samples.runId)}/drift`);

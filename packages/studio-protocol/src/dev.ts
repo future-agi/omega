@@ -35,7 +35,7 @@ export interface StudioWorkerInfo {
   readonly failure: StudioWorkerFailure | null;
 }
 
-/** A file under the project changed: a new worker is on its way. */
+/** A file under the project changed: a new worker is on its way. Sent again, with no limit, once somebody lets the runs finish. */
 export interface StudioWorkerReloadingEvent {
   readonly kind: "studio.worker.reloading";
   readonly at: string;
@@ -45,6 +45,11 @@ export interface StudioWorkerReloadingEvent {
   readonly inFlight: number;
   /** How long in-flight runs get before the worker restarts; null with `--reload=defer` (it waits for them). */
   readonly graceMs: number | null;
+}
+
+/** The answer of `POST /studio/v1/dev/reload/wait`: how many runs the changed code waits for now. */
+export interface StudioReloadWaits {
+  readonly runs: number;
 }
 
 /** A new worker loaded the project. Entries whose declaration changed are listed with their new fingerprints. */

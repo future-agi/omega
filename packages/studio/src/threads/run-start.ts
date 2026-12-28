@@ -20,6 +20,7 @@ import {
   type StudioCronRunRequest, type StudioEntryRunRequest, type StudioRunPolicy, type StudioRunWebhook
 } from "@omega/studio-protocol";
 import { keepReplicaIncarnation, startStudioExecution, type StudioExecutionContext } from "../run-execution.js";
+import { entryExecution } from "../runs/entry-execution.js";
 import { assertAdapterBreakpoints, assertStudioBreakpoints } from "../runs/breakpoint-source.js";
 import { applyMultitaskStrategy, busyRunsOf } from "../runs/multitask.js";
 import { studioScheduler, takePlace } from "../runs/schedule.js";
@@ -167,7 +168,7 @@ export async function startStudioV1Run(
   const entryId = runEntry(state, thread, request.entry);
   const { traceparent, tracestate } = extractTraceContext(req.headers);
   const traceState = formatTracestate(tracestate);
-  const served = executionContext(state, entryId), execution = keepReplicaIncarnation<StudioExecutionContext>({
+  const served = entryExecution(state, entryId), execution = keepReplicaIncarnation<StudioExecutionContext>({
     ...served, // A queued run stamps the incarnation current when it starts: the copy keeps the live accessor.
     ...(traceparent === undefined ? {} : { traceParent: {
       traceId: traceparent.traceId, spanId: traceparent.parentId, sampled: isTraceSampled(traceparent),
@@ -593,22 +594,6 @@ function runEntry(state: StudioServerState, thread: StudioThreadRow | undefined,
   const id = requested ?? state.defaultEntryId;
   if (id === undefined) throw new StudioProtocolError("invalid_request", "Name the entry to run: this project has no default runnable entry", 400);
   return id;
-}
-
-function executionContext(state: StudioServerState, entryId: string): StudioExecutionContext {
-  const entry = state.entries.get(entryId);
-  if (entry === undefined) throw new StudioProtocolError("entry_not_found", `No entry has the id ${JSON.stringify(entryId)}`, 404, { entryId });
-  const context = state.executions.get(entryId);
-  if (context !== undefined) return context;
-  if (entry.body === undefined) {
-    throw new StudioProtocolError("entry_unavailable", `Entry ${JSON.stringify(entryId)} failed to load: ${entry.loadError?.message ?? ""}`, 409, {
-      entryId, loadError: { ...(entry.loadError ?? { code: "module_failed", message: "unknown error", hint: null }) }
-    });
-  }
-  const reason = entry.kind === "agent"
-    ? "its module exports no `app` (createOmega) to chat with the agent"
-    : "its module exports no `app` (createOmega) to run its workflow with";
-  throw new StudioProtocolError("entry_unavailable", `Entry ${JSON.stringify(entryId)} cannot run here: ${reason}`, 409, { entryId });
 }
 
 /** What every refusal of a bridge run says first. */

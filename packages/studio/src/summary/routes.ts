@@ -14,6 +14,12 @@ import { isToolWaitRow, readRunInterruptRows } from "../calls/tool-waits.js";
 import { reviewerNotesForRun, type StudioReviewerNotes } from "../content-lane/reviewer-notes.js";
 import { studioRunTotals } from "./run-totals.js";
 
+/** When a run was cut off that this process executed. One that another process left behind is only marked at the next start. */
+function cutHereAt(view: Pick<StudioRunView, "interruptedAt">, events: readonly { readonly event: JsonObject }[]): number | undefined {
+  const cut = Date.parse(view.interruptedAt ?? ""), last = Date.parse(String(events.at(-1)?.event.timestamp));
+  return Number.isFinite(cut) && last >= Date.now() - process.uptime() * 1_000 ? cut : undefined;
+}
+
 /** When a wait for a person ended: its decision, the moment the run went on without one, or null while it waits. */
 export function studioWaitEnd(row: StudioInterruptRow): string | null {
   if (row.resolution !== null) return row.resolution.resolvedAt;
@@ -48,7 +54,7 @@ export async function readStudioRunTotals(state: StudioServerState, runId: strin
   // The totals and trace tree group and parse these events before projecting any display text.
   const events = asked !== undefined || logged.length > 0 ? logged : await recordEvents(state, runId);
   const totals = studioRunTotals({
-    runId, status, events, now,
+    runId, status, events, now, cutAt: status === "interrupted" && state.identity.mode === "dev" ? cutHereAt(view, events) : undefined,
     waits: waits.map((row) => ({ since: studioWaitStart(row), until: studioWaitEnd(row), nodeId: row.nodeId })),
     pricedNow: (model) => prices.priceOf(model) !== undefined
   });

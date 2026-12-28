@@ -146,6 +146,8 @@ export interface StudioWorkerSpawnOptions {
   readonly timeoutMs: number;
   /** The folder the worker keeps its tool journal in unless the project names a journal (dev-tool-journal.ts). */
   readonly toolJournalDir?: string;
+  /** How long a module of the project may take to load (tests; the worker's default when absent). */
+  readonly importLimitMs?: number;
   /** Operator-owned qualification only. Never enabled by an environment variable. */
   readonly observation?: StudioSpawnObservationOptions;
   /** Also gets what the worker prints, after the terminal has it (output-log.ts). */
@@ -184,6 +186,8 @@ function ignoreInspectorSignal(): void {
 
 function inspectorSignalIgnored(): void {}
 const REAP_MS = 5_000;
+/** How long a worker that is let go has until it is killed: its own code can keep it busy. */
+const LEAVE_MS = 1_000;
 /** Stands in for the project of an observed start revoked after ready: no load was sent. Never published (the host is stopped). */
 const REVOKED_UNLOADED_PROJECT: StudioWorkerProject = Object.freeze({
   name: "", root: "", source: "workflow", entries: Object.freeze([]), secretValues: Object.freeze([]), tracing: "off"
@@ -215,13 +219,20 @@ function revoked(stage: StartupStage): StudioLaunchRefusal {
   return new StudioLaunchRefusal("LAUNCH_GENERATION_REVOKED", stage, "host", "generation", "The Studio worker host stopped before this worker was ready.");
 }
 
-/** Kills a child that is still running and waits (bounded) for its actual exit. */
-function reap(child: ChildProcess): Promise<void> {
+/**
+ * Ends a child that is still running and waits (bounded) for its actual exit. Loading a project can start a process of the project's
+ * own (its bridge), and only the worker can end that one: a worker that was told to load is let go, upon which it ends what it
+ * started and exits. It is killed when it does not come to that, and at once when nothing was loaded.
+ */
+function reap(child: ChildProcess, wasLoading: boolean): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
   return new Promise<void>((resolve) => {
+    const kill = (): void => { child.kill("SIGKILL"); };
+    const isLetGo = wasLoading && child.connected;
+    const late = isLetGo ? setTimeout(kill, LEAVE_MS) : undefined;
     const timer = setTimeout(resolve, REAP_MS);
-    child.once("exit", () => { clearTimeout(timer); resolve(); });
-    child.kill("SIGKILL");
+    child.once("exit", () => { clearTimeout(late); clearTimeout(timer); resolve(); });
+    if (isLetGo) child.disconnect(); else kill();
   });
 }
 
@@ -326,6 +337,7 @@ export async function spawnStudioWorker(options: CancellableStudioWorkerSpawnOpt
   if (observationPlan === undefined) prepare(ipc);
   let observation: StudioObservationSession | undefined;
   let cancelReady: (() => void) | undefined;
+  let wasLoading = false;
   try {
     if (observationPlan !== undefined) prepare(ipc);
     const readyPromise = new Promise<StudioWorkerReady>((resolve, reject) => {
@@ -362,9 +374,10 @@ export async function spawnStudioWorker(options: CancellableStudioWorkerSpawnOpt
       child.once("exit", onExit);
     });
     try {
-      const request = { target: options.target, typescript: typescript.loader, startup, ...(options.toolJournalDir === undefined ? {} : { toolJournalDir: options.toolJournalDir }) } satisfies StudioWorkerLoadStartup & {
+      const request = { target: options.target, typescript: typescript.loader, startup, ...(options.toolJournalDir === undefined ? {} : { toolJournalDir: options.toolJournalDir }), ...(options.importLimitMs === undefined ? {} : { importLimitMs: options.importLimitMs }) } satisfies StudioWorkerLoadStartup & {
         readonly target: StudioWorkerTarget; readonly typescript: StudioTypeScriptChoice["loader"];
       };
+      wasLoading = true;
       const load = observation === undefined ? Promise.race([ipc.call("load", request), exitedWhileLoading, aborted]) :
         Promise.race([ipc.call("load", request), exitedWhileLoading]);
       const project = observation === undefined ? await load : await Promise.race([load, observation.failed]);
@@ -376,7 +389,7 @@ export async function spawnStudioWorker(options: CancellableStudioWorkerSpawnOpt
     cancelReady?.();
     observation?.abort(new Error("Studio observation: worker startup failed"));
     ipc.close(error instanceof Error ? error : new Error(String(error)));
-    await reap(child);
+    await reap(child, wasLoading);
     throw error;
   } finally {
     signal.removeEventListener("abort", onAbort!);

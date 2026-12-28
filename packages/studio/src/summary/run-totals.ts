@@ -27,6 +27,8 @@ export interface StudioTotalsInput {
    */
   readonly waits: ReadonlyArray<{ readonly since: string; readonly until: string | null; readonly nodeId?: string }>;
   readonly now: number;
+  /** When the run was cut off, where that is known: its time ends then, not with its last event. */
+  readonly cutAt?: number | undefined;
   /** Whether the price table has a price for a model now. */
   readonly pricedNow: (model: string) => boolean;
 }
@@ -162,6 +164,11 @@ export function studioRunTotals(input: StudioTotalsInput): StudioRunTotals {
       run.toolIds.add(callId);
       row?.tally.toolIds.add(callId);
     }
+  }
+  if (input.cutAt !== undefined && latestAttempt !== undefined && input.cutAt > last) {
+    last = input.cutAt;
+    attempts.get(latestAttempt)![1] = last;
+    for (const row of rows) if (row.endedAt === null) row.lastAt = Math.max(row.lastAt, last);
   }
   const empty = !Number.isFinite(start);
   const from = empty ? input.now : start;

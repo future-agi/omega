@@ -104,6 +104,8 @@ export interface ProtectedProjectLoadOptions {
   readonly beforeImport: (secretValues: readonly string[], exactValues?: readonly string[]) => Promise<void>;
   /** Worker-owned live session history, including exact inline values replayed by the parent handshake. */
   readonly secrets?: StudioSecretValues;
+  /** How long a module may take to load (project/load-limit.ts); the default in production. */
+  readonly importLimitMs?: number | undefined;
 }
 
 export interface ProtectedProjectLoader {
@@ -231,6 +233,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
     const rootUrl: FileUrl = pathToFileURL(source.root).href, canonicalRoot: string = realpathSync.native(source.root);
     const failures: Map<FileUrl, unknown> = new Map<FileUrl, unknown>();
     const modules: Map<string, ModuleNamespace> = new Map<string, ModuleNamespace>();
+    const loadLimit: StudioLoadLimit = new StudioLoadLimit(options.importLimitMs);
     let pythonDebugTaken = false;
 
     async function importChecked(file: string, route: RouteClass): Promise<ModuleNamespace> {
@@ -240,13 +243,14 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         targetFileUrl, route, phase: "project", format: formatOf(file)
       };
       const edge: LoadEdge = Object.freeze(fields);
+      const wait = loadLimit.begin();
       try {
-        return await after(checked((): Promise<ModuleNamespace> => imports.importFile(ticket, edge)));
+        return await after(checked((): Promise<ModuleNamespace> => imports.importFile(ticket, edge, wait.over)));
       } catch (error: unknown) {
         const unsupported: Error | undefined = checked((): Error | undefined => unsupportedSourceOf(error, canonicalRoot)); if (unsupported === undefined) fatal(error); // A project file of a kind Studio does not load is that entry's error; each other refusal is fatal.
         failures.set(targetFileUrl, unsupported ?? error);
         throw unsupported ?? error;
-      }
+      } finally { wait.end(); }
     }
 
     // Every env (project, then each entry's) is in place before any module runs.
@@ -802,3 +806,4 @@ function workflowDeclaredInputSchema(body: StudioEntryBody): JsonObject | undefi
 
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { unsupportedSourceOf } from "../project/unsupported-source.js";
+import { StudioLoadLimit } from "../project/load-limit.js";

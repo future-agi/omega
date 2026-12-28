@@ -107,7 +107,7 @@ export async function startWorkerRuntime(handoff: BootstrapHandoff): Promise<voi
       const typescript: StudioTypeScriptLoader = request.typescript;
       // Only the spawning parent knows the pre-preload fork inputs. Missing evidence is not inferred
       // from this process's current environment/argv; the bridge fails closed if it needs an import.
-      const { startup, toolJournalDir } = request as typeof request & StudioWorkerLoadStartup;
+      const { startup, toolJournalDir, importLimitMs }: StudioWorkerLoadStartup = request as typeof request & StudioWorkerLoadStartup;
       // Parent-computed project root from the bootstrap packet; synchronous, all-or-nothing.
       lifecycle.activate(ticket, handoff.packet);
       lifecycle.beginProjectLoad(ticket);
@@ -158,7 +158,7 @@ export async function startWorkerRuntime(handoff: BootstrapHandoff): Promise<voi
           // out; NODE_DEBUG=omega-studio prints it.
           if (registeredCopies > 1) debuglog("omega-studio")("Studio: project-core masking covers only core copies resolved by project entries; other copies are not registered.");
         }, secrets);
-        return protectedEntries.loadWorkerProject(ticket, target, typescript);
+        return protectedEntries.loadWorkerProject(ticket, target, typescript, importLimitMs);
       }));
       // The private loader commits as its last synchronous step; commit here only if it did not (never twice).
       if (lifecycle.view().state !== "PROJECT_READY") lifecycle.commitLoaded(ticket, project);

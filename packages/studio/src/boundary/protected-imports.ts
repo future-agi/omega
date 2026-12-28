@@ -61,12 +61,13 @@ export function createProtectedImports(capability: BootstrapCapability): Protect
     throw new StudioBoundaryRefusal(code, broker.generationId, broker.phase(), message);
   };
   const imports: ProtectedImports = Object.freeze({
-    async importFile(ticket: BoundaryTicket, edge: LoadEdge): Promise<ModuleNamespace> {
+    async importFile(ticket: BoundaryTicket, edge: LoadEdge, giveUp?: Promise<never>): Promise<ModuleNamespace> {
       const copied: LoadEdge = checkedEdge(lifecycle, ticket, edge, refuse);
       const location: AdmittedLocation = broker.locate(copied.targetFileUrl);
       if (location.kind !== "file") refuse("POLICY_INVALID", "Protected project imports load files; builtins are imported by the module itself.");
       lifecycle.checkHookSurface();
-      return lifecycle.afterAwait(ticket, IMPORT_STATES, importAdmittedModule(capability, location.canonicalFileUrl));
+      const imported: Promise<ModuleNamespace> = importAdmittedModule(capability, location.canonicalFileUrl);
+      return lifecycle.afterAwait(ticket, IMPORT_STATES, giveUp === undefined ? imported : Promise.race([imported, giveUp]));
     },
     callProject<T>(ticket: BoundaryTicket, action: () => T): T {
       return lifecycle.dispatch(ticket, action);

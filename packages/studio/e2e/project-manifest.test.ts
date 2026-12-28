@@ -292,7 +292,7 @@ describe("omega dev serves a project (built CLI, function model (deterministic))
     expect(broken.loadError).toEqual({
       code: "missing_dependency",
       message: 'Entry "broken" needs the package "@omega-fixture/not-installed", which is not installed in this project (imported from ./entries/broken.ts).',
-      hint: "Install it (for example `pnpm add @omega-fixture/not-installed` or `npm install @omega-fixture/not-installed`), then restart omega dev."
+      hint: "Install it (for example `pnpm add @omega-fixture/not-installed` or `npm install @omega-fixture/not-installed`), then save the file again or restart omega dev."
     });
     expect(broken.fingerprint).toBeNull();
     expect(list.body.entries.find((entry: any) => entry.id === "router")).toMatchObject({ kind: "workflow", runnable: true, default: true });

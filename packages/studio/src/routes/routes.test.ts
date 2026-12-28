@@ -130,7 +130,7 @@ describe("Studio /studio/v1 routes", () => {
       "putRunBreakpoints 422", "getThreadState 502", "getThreadHistory 502", "getChatSessionTranscript 200",
       "seedThread 200", "seedThread 502", "copyThread 422",
       // This server runs its code in-process, so no worker prints anything.
-      "streamDevOutput 200"]);
+      "streamDevOutput 200", "letRunsFinish 200"]);
     expect(report.ok).toBe(true);
     const info = await (await fetch(`${server.url}/studio/v1/info`)).json();
     expect(info).toMatchObject({ project: { name: "routes-test", source: "manifest", entries: 4, loadErrors: 1, found: ["langgraph.json"] }, tracing: { futureAgi: "off" } });

@@ -6,6 +6,9 @@
 // `GET /studio/v1/dev/output`: what the project's code prints (output-log.ts), the same way: the kept lines after
 // `Last-Event-ID`, `studio.replayed`, then each new line. A program may print anything, so only Studio's own page on
 // this machine gets it, and only from omega dev. It reads: no receipt, no write.
+//
+// `POST /studio/v1/dev/reload/wait`: after a save, the runs that are going may finish. It moves the restart of omega dev's worker, and
+// nothing of the project or its records, so it leaves no receipt.
 
 import type { IncomingMessage } from "node:http";
 import type { JsonValue } from "@omega/core";
@@ -29,6 +32,14 @@ function programOutput({ url, state }: StudioRouteContext): NonNullable<StudioDe
 }
 
 export const devRoutes: readonly StudioRoute[] = [
+  {
+    method: "POST", path: "/studio/v1/dev/reload/wait", group: "api", operationId: "letRunsFinish",
+    handle: ({ reply, state }) => {
+      const runs = state.identity.mode === "dev" ? state.dev?.letRunsFinish?.() : undefined;
+      if (runs === undefined) throw new StudioProtocolError("invalid_request", "No run is about to be stopped for changed code.", 409);
+      reply.json(200, { runs });
+    }
+  },
   {
     method: "GET", path: "/studio/v1/dev/output", group: "api", operationId: "streamDevOutput",
     handle: (context) => {
