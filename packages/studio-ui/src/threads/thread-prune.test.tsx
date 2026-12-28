@@ -102,6 +102,31 @@ describe("the rail's conversation count and deleting old conversations", () => {
     expect(prune).toHaveBeenCalledWith({ threadIds: ["old_a", "old_b"], strategy: "delete", updatedBefore: CUTOFF_30 });
   });
 
+  it("offers all chats, also one of just now on a server whose clock is ahead, and deletes none that changed since", async () => {
+    const ahead = new Date(NOW.getTime() + 60_000).toISOString();
+    list.mockImplementation(async (query?: Record<string, string>) => query?.order === "asc"
+      ? { threads: [...threads, thread("just_now", ahead)].map(({ id, updatedAt }) => ({ id, updatedAt })), total: 4, nextOffset: null } as unknown as StudioThreadList
+      : page);
+    const prune = spyPrune(context.connection).mockResolvedValue({ deleted: [], skipped: [], prunedCount: 0 });
+    await mount();
+    click(host!, "rail-menu");
+    click(host!, "rail-prune");
+    click(host!, "prune-all"); await settle();
+    expect(html()).toContain("Delete all of this agent&#x27;s chats (4)? Their runs are deleted with them. This can&#x27;t be undone.");
+    expect(prune).not.toHaveBeenCalled();
+    click(host!, "prune-confirm"); await settle();
+    expect(prune).toHaveBeenCalledWith({ threadIds: ["old_a", "old_b", "new_c", "just_now"], strategy: "delete", updatedBefore: new Date(Date.parse(ahead) + 1).toISOString() });
+  });
+
+  it("says so when the agent has no chats at all", async () => {
+    list.mockImplementation(async (query?: Record<string, string>) => query?.order === "asc" ? { threads: [], total: 0, nextOffset: null } as unknown as StudioThreadList : page);
+    await mount();
+    click(host!, "rail-menu");
+    click(host!, "rail-prune");
+    click(host!, "prune-all"); await settle();
+    expect(html()).toContain("This agent has no chats. Nothing was deleted.");
+  });
+
   it("the rail refreshes and says how many were deleted", async () => {
     spyPrune(context.connection).mockResolvedValue({
       deleted: [{ threadId: "old_a", deletedRunIds: [], keptRunIds: [] }, { threadId: "old_b", deletedRunIds: [], keptRunIds: [] }], skipped: [], prunedCount: 2

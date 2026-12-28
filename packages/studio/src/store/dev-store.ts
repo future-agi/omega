@@ -31,6 +31,7 @@ import { SqliteStudioRuntimeLeases } from "../runs/sqlite-runtime-leases.js";
 import { setupWriteKeySchema, StudioWriteKeys } from "../idempotency/write-keys.js";
 import { setupIdempotencySchema, StudioIdempotencyStore } from "../threads/idempotency.js";
 import { setupThreadSchema, StudioThreadStore } from "../threads/thread-store.js";
+import { clearOldDeletions, CLEARED_STORE, FreedSpace } from "./freed-space.js";
 import { applyStudioRetention, deleteLocalRunRows, deleteStudioRuns, type StudioRetentionPolicy, type StudioRetentionReport } from "./retention.js";
 import { assertWalStoreFile, openExistingWalStudioSqlite, openReadOnlyStudioSqlite, explainLockedStore, openStudioSqlite, readStudioStoreSnapshot, snapshotStudioSqlite, sqliteTransaction, StudioStoreChangedError, type SqliteConnection, type StudioStoreExclusion, type StudioStoreVolume } from "./sqlite.js";
 import { copyRuntimeIdentity, guardRevisionOwnership, OWNERSHIP_VERSION, readRevisionEvidence, RevisionOwnership, runtimeKey, setupRevisionOwnership, type ElectionRequest, type RevisionEvidence, type RuntimeIdentity } from "./revision-ownership.js";
@@ -111,6 +112,8 @@ export interface ManagedStoreEvidence extends RevisionEvidence {
 
 export class StudioDevStore {
   private closed = false;
+  /** Takes what a person deletes out of the file as well, right after the delete. */
+  private readonly freed: FreedSpace;
   readonly revisionOwnership: RevisionOwnership;
   /** The managed-revision ledger gates behind one async interface (revision-ledger.ts): the run store URL's database when the store has one, else this store's SQLite file. */
   readonly revisionLedger: RevisionLedger;
@@ -175,6 +178,8 @@ export class StudioDevStore {
     private readonly external?: NonNullable<StudioDevStoreOptions["runStore"]>,
     admission = false
   ) {
+    this.freed = new FreedSpace(db);
+    if (!admission && location !== ":memory:") this.freed.clearOld();
     this.askedRuns = external === undefined ? sqliteAskedRuns(db) : external.askedRuns;
     // Core's SQLite child checkpoint store creates its tables when it opens: a store opened for admission opens it in migrate().
     const children = admission ? new AdmissionChildCheckpoints() : undefined;
@@ -253,11 +258,13 @@ export class StudioDevStore {
 
   /** Deletes runs whole; external records are kept. withinTransaction requires the caller to hold this SQLite connection's write transaction. */
   deleteRuns(runIds: readonly string[], withinTransaction = false): { readonly deleted: readonly string[]; readonly kept: readonly string[] } {
+    this.freed.soon();
     return deleteStudioRuns(this.db, runIds, this.ownsCoreRecords, withinTransaction);
   }
 
   /** Removes the local rows (graph, lineage, policy, nested checkpoints) of runs deleted from a run store URL's database; best effort, after that delete. */
   deleteLocalRunRows(runIds: readonly string[]): void {
+    this.freed.soon();
     deleteLocalRunRows(this.db, runIds);
   }
 
@@ -267,6 +274,7 @@ export class StudioDevStore {
     let ownedRuns: SqliteWorkflowRunStore | undefined;
     try {
       setupStudioSchema(db);
+      if (location !== ":memory:") clearOldDeletions(db);
       const { runs: configuredRuns } = options;
       if (configuredRuns === undefined && location !== ":memory:" && !Object.hasOwn(options, "runStore")) {
         ownedRuns = await SqliteWorkflowRunStore.open(location, { workflowRunOwnershipGuard: guardRevisionOwnership });
@@ -432,6 +440,7 @@ export class StudioDevStore {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.freed.close();
     try { this.db.close(); } finally {
       this.ownedRuns?.close();
       void this.external?.close?.().catch(() => undefined);
@@ -768,7 +777,10 @@ function setupStudioSchema(db: SqliteConnection, admission?: { readonly check: (
       CREATE INDEX IF NOT EXISTS studio_run_shares_by_run ON studio_run_shares (run_id, created_at);
     `);
     const row = db.prepare("SELECT value FROM studio_meta WHERE key = 'schema_version'").get();
-    if (row === undefined) db.prepare("INSERT INTO studio_meta (key, value) VALUES ('schema_version', ?)").run(SCHEMA_VERSION);
+    if (row === undefined) {
+      db.prepare("INSERT INTO studio_meta (key, value) VALUES ('schema_version', ?)").run(SCHEMA_VERSION);
+      db.exec(`PRAGMA application_id = ${CLEARED_STORE};`);
+    }
     else if (row.value !== SCHEMA_VERSION) {
       throw new Error(`Studio dev store schema version is not supported by this omega dev (expects ${SCHEMA_VERSION}).`);
     }

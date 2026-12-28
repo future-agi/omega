@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-// One noun for a chat: the rail calls it a chat ("Chats", "Show chats", "Delete chats older than…", "No chats.
+// One noun for a chat: the rail calls it a chat ("Chats", "Show chats", "Delete chats…", "No chats.
 // Send a message to start one."), so a string a person reads anywhere in Studio says "chat" too, not "conversation" or
 // "thread". The census reads every source file under src (tests aside) and lists each user-visible string — a quoted or
 // template literal, or a line of JSX text — whose words say "conversation(s)" or "thread(s)". API names, routes, ids,
@@ -371,7 +371,7 @@ it("finds the rail's noun in the rail it takes it from", () => {
     'aria-label="Chats"',
     "Show chats",
     "Hide chats",
-    "Delete chats older than…",
+    "Delete chats…",
     "No chats. Send a message to start one.",
   ]) {
     expect(rail, text).toContain(text);
