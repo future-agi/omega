@@ -51,6 +51,25 @@ The test (`examples/docs/deploy/docker/container-command.test.ts`) checks the st
 
 </details>
 
+## Verify an image
+
+The release workflow signs the five images on GitHub Container Registry by digest with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) (keyless: the signer is the workflow itself, and the signature is in the public Rekor log). To check that an image was published by this repository's release, with cosign 3 and the version you run:
+
+<!-- verified-by: scripts/ci/publish/sign-images.test.mjs -->
+```sh
+OMEGA_VERSION=x.y.z   # the release you run
+cosign verify \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/future-agi/omega/\.github/workflows/publish\.yml@refs/(heads/main|tags/v.+)$' \
+  "ghcr.io/future-agi/omega-server:$OMEGA_VERSION"
+```
+
+It prints the signed digest and exits 0. Do the same for `omega-cli`, `omega-studio`, `omega-sandbox` and `omega-computer`. To be sure that you run the image you checked, pull it by that digest: `ghcr.io/future-agi/omega-server@sha256:<digest>`.
+
+- `no signatures found`: the image is not signed. Releases published before signing was added carry no signature.
+- `no matching CertificateIdentity found`: something other than this repository's release workflow signed it. Do not run it.
+- Only `ghcr.io/future-agi` holds signed images. Copies on Docker Hub are not signed.
+
 ## What the image contains
 
 | Part | In the image |
