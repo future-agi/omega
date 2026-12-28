@@ -2,8 +2,9 @@
 // member's state, in words; internal event names never reach a label.
 
 import type {
-  SocietyBoardMember, StudioSocietyBid, StudioSocietyFold, StudioSocietyFrame, StudioSocietyMemberFold, StudioSocietyMessage, StudioSocietyNodeFold
+  SocietyBoardMember, StudioSocietyBid, StudioSocietyControlAction, StudioSocietyFold, StudioSocietyFrame, StudioSocietyMemberFold, StudioSocietyMessage, StudioSocietyNodeFold
 } from "@omega/studio-protocol/client";
+import type { MemberTeam } from "./society-controls.js";
 
 /** A role's name as a lane title ("researcher" -> "Researcher"). */
 export function roleWord(role: string): string {
@@ -48,9 +49,40 @@ export function neverHadTask(member: SocietyBoardMember, folded: StudioSocietyMe
     && (member.status === "running" || member.status === "stalled");
 }
 
-/** The board's word for a member: waiting, seated without a task or not chosen when it never had one. */
-export function boardMemberWord(member: SocietyBoardMember, folded: StudioSocietyMemberFold | undefined, ended: boolean): string {
-  return neverHadTask(member, folded) ? memberStateWord(folded, ended) : member.status;
+/**
+ * The board's word for a member: waiting, seated without a task or not chosen when it never had one. Its row shows its latest
+ * task, so a member that is paused in one of its teams (`teams`) and works in another says so.
+ */
+export function boardMemberWord(
+  member: SocietyBoardMember, folded: StudioSocietyMemberFold | undefined, ended: boolean, teams: readonly MemberTeam[] = []
+): string {
+  if (neverHadTask(member, folded)) return memberStateWord(folded, ended);
+  const paused = ended ? 0 : teams.filter((team) => team.paused).length;
+  if (paused === 0 || member.status === "paused") return member.status;
+  return paused === teams.length ? "paused" : `${member.status}, paused in ${paused === 1 ? "one team" : `${paused} teams`}`;
+}
+
+/**
+ * What a member or a society spent, as its events told it. They tell it only when the member's own code or its provider does, so
+ * nothing told is not nothing spent.
+ */
+export function spendWords({ usd, tokens }: { readonly usd: number; readonly tokens: number }): string {
+  if (usd <= 0 && tokens <= 0) return "Spend not reported";
+  const counted = `${tokens.toLocaleString("en-US")} tok`;
+  return usd <= 0 ? `${counted} · cost not reported` : tokens <= 0 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(4)} · ${counted}`;
+}
+
+/** What a control did, once the run has taken it. */
+export function controlWords(action: StudioSocietyControlAction, status: string, where: string): string {
+  if (status === "not_running") return "Nothing was done: this work is over, or the run has ended.";
+  switch (action) {
+    case "pause": return `Paused in ${where}: no new step there until Resume. A model call that runs now is finished first.`;
+    case "resume": return `Goes on in ${where}.`;
+    case "stop": return `Stopped in ${where}.`;
+    case "steer": return `The note goes to the member with its next step in ${where}.`;
+    case "hold": return "Held: nobody starts a new task until Release swarm.";
+    case "release": return "Released: the society goes on.";
+  }
 }
 
 export function bidWords(bid: StudioSocietyBid): string {
