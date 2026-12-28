@@ -169,20 +169,21 @@ describe("Local experiments on router (scripted, deterministic function model)",
     await api.addDatasetRow("gate", { input: { question: "approve?" } });
     await api.addDatasetRow("gate", { input: { question: "and this one?" } });
     const started = await api.startExperiment({ dataset: "gate", entry: "review-gate", preset: null });
-    const first = await until(api, started.id, (experiment) => experiment.results[0]!.status === "waiting");
+    const first = await until(api, started.id, (experiment) => experiment.results.every((result) => result.status === "waiting"));
     expect(first).toMatchObject({ status: "running", done: 0, scored: 0, score: null, endedAt: null });
     expect(first.results[0]).toMatchObject({ status: "waiting", runStatus: "waiting", score: null, passed: null, judges: [] });
     const runId = first.results[0]!.runId!;
     const parked = await api.getRun(runId);
     expect(parked.status).toBe("waiting");
-    // A while later it still waits for that run: no score, nothing ended, the next row not started.
+    // A while later it still waits for both runs: no score, nothing ended.
     await new Promise((resolve) => setTimeout(resolve, 800));
     const later = await api.experiment(started.id);
-    expect([later.status, later.done, later.results.map((result) => result.status)]).toEqual(["running", 0, ["waiting", "pending"]]);
-    // A person approves it (as the canvas does): the run ends, and only then is it scored; the next row runs.
+    expect([later.status, later.done, later.results.map((result) => result.status)]).toEqual(["running", 0, ["waiting", "waiting"]]);
+    // A person approves the first (as the canvas does): the run ends, and only then is it scored; the other one waits on.
     await api.resume(runId, { checkpointId: parked.checkpoints.at(-1)!.id, approval: { nodeId: "review", approved: true } });
-    const second = await until(api, started.id, (experiment) => experiment.results[1]!.status === "waiting");
+    const second = await until(api, started.id, (experiment) => experiment.results[0]!.status === "scored");
     expect(second).toMatchObject({ status: "running", done: 1, scored: 1 });
+    expect(second.results[1]).toMatchObject({ status: "waiting", score: null });
     expect(second.results[0]).toMatchObject({ status: "scored", runId, runStatus: "succeeded", score: 1, passed: true });
     expect((await store.runs.get(runId))!.status).toBe("succeeded");
     // A person declines the second: cancelling its run ends it without it finishing, so that row is not scored.

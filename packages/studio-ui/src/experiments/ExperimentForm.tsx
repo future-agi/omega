@@ -101,7 +101,7 @@ export function ExperimentForm({ entryId, graph, dataset, datasetVersion, rows, 
       <h4 className="section-title">Run these tests</h4>
       {datasetVersion !== undefined && <p className="quiet" data-testid="experiment-form-dataset-version">{`Pinned to dataset v${datasetVersion}`}</p>}
       <p className="sheet-text" data-testid="experiment-about">{`Sends each of the ${rows} ${rows === 1 ? "test" : "tests"} to the agent${timesWords(repetitions, split === "" ? rows : undefined)}, ${atTheSameTime(concurrency)}, and checks every answer.`}</p>
-      <p className="quiet experiment-approvals" data-testid="experiment-approvals">In tests, every tool call that asks first is approved.</p>
+      <p className="quiet experiment-approvals" data-testid="experiment-approvals">In tests, every tool call that asks first is approved. A step that asks a person waits for the answer; the other tests go on.</p>
       <label className="preset-field">
         <span>Agent</span>
         <select className="preset-select" data-testid="experiment-preset" value={chosen} onChange={(event) => { setPresetId(event.target.value); setPinned(undefined); }}>

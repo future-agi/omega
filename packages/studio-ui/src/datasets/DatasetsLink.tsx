@@ -32,7 +32,7 @@ export function DatasetsLink({ entryId, agent, graph, readOnly = false, chipOnly
   const [open, setOpen] = useState<"sheet" | "experiment" | undefined>();
   const any = list.state === "ready" && agentDatasets(list.value.datasets, entryId).length > 0;
   if ((chipOnly || !any) && experiment === undefined) return null;
-  // A row whose run waits for a person holds the experiment up: the chip shows that, not a spinner.
+  // A row whose run waits for a person needs somebody, while the others run on: the chip shows that, not a spinner.
   const waiting = experiment?.status === "running" && experiment.results.some((result) => result.status === "waiting");
   const look = experiment === undefined ? undefined : waiting ? NODE_STATUS_LOOK.waiting
     : experiment.status === "running" ? NODE_STATUS_LOOK.running : experiment.status === "completed" ? NODE_STATUS_LOOK.done

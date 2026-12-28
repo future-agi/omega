@@ -2,7 +2,7 @@
 // what it sent (in words), its score and verdict, what each check said (check-words.ts: the page's words, never core's
 // "Workflow status was …"), and a link to the turn it became (which opens that turn in the workspace). It is read
 // again while it runs. A test whose turn waits for a person says so ("Waiting for you"), never a score, until someone
-// answers it and it ends. Each test shows the turn's answer beside its reference output (the read-only value view),
+// answers it and it ends; the line above says how many do, and once only those are left the test run itself waits. Each test shows the turn's answer beside its reference output (the read-only value view),
 // once there is either; a test a reference check could not score says "Not scored: no reference output". A run that
 // repeated each test shows a test's repetitions together, each with its score, under the mean of them.
 
@@ -12,6 +12,7 @@ import {
 } from "@omega/studio-protocol/client";
 import { testInputWords } from "../datasets/test-words.js";
 import { checkWords } from "./check-words.js";
+import { startedWords } from "./started-words.js";
 import { stoppedWords, testRunProgress } from "./stopped.js";
 import { routeHash } from "../router/routes.js";
 import { NODE_STATUS_LOOK, type StatusLook } from "../run/status.js";
@@ -38,6 +39,8 @@ const STATUS_WORD: Readonly<Record<StudioExperimentStatus, string>> = { running:
 export function ExperimentResults({ experiment, rows, openRun, graph, actions }: ExperimentResultsProps): ReactElement {
   const preset = experiment.preset === null ? "As written" : `${experiment.preset.name} v${experiment.preset.version}`;
   const repetitions = experiment.repetitions ?? 1, passMark = passMarkWords(experiment, experiment.evaluators.length);
+  const waiting = experiment.status === "running" ? experiment.results.filter((result) => result.status === "waiting").length : 0;
+  const onlyWaiting = waiting > 0 && waiting + experiment.done === experiment.total;
   const line = (result: StudioExperimentResult, label?: string) => (
     <ResultLine key={result.index} result={result} entryId={experiment.entryId} row={rows.find((row) => row.id === result.rowId)} openRun={openRun}
       evaluators={experiment.evaluators} graph={graph} {...(label === undefined ? {} : { label })} />
@@ -46,8 +49,10 @@ export function ExperimentResults({ experiment, rows, openRun, graph, actions }:
     <section className="experiment" data-testid="experiment" data-experiment-id={experiment.id} data-status={experiment.status}>
       <h4 className="section-title">{experiment.name}</h4>
       <p className="experiment-line" role="status">
-        <span data-testid="experiment-status">{STATUS_WORD[experiment.status]}</span>
+        <span data-testid="experiment-status">{onlyWaiting ? "Waiting for you" : STATUS_WORD[experiment.status]}</span>
         <span className="experiment-progress" data-testid="experiment-done">{testRunProgress(experiment)}</span>
+        {waiting > 0 && <span data-testid="experiment-waiting">{`${waiting} ${waiting === 1 ? "waits" : "wait"} for you`}</span>}
+        <time className="quiet" dateTime={experiment.createdAt} title={experiment.createdAt} data-testid="experiment-started">{startedWords(experiment, [])}</time>
         {experiment.datasetVersion !== undefined && <span className="quiet" data-testid="experiment-dataset-version">{`Dataset v${experiment.datasetVersion}`}</span>}
         <span className="quiet">{preset}</span>
         {repetitions > 1 && <span className="quiet" data-testid="experiment-repetitions-note">{`${repetitions} repetitions each`}</span>}
