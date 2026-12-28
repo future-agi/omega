@@ -66,9 +66,10 @@ export function projectEntryDisplayMetadata(entry: object): StudioEntryDisplayMe
   const rawRuntime = own(entry, "runtime");
   const language = typeof rawRuntime === "object" && rawRuntime !== null ? own(rawRuntime, "language") : undefined;
   const version = typeof rawRuntime === "object" && rawRuntime !== null ? own(rawRuntime, "version") : undefined;
+  const program = typeof rawRuntime === "object" && rawRuntime !== null ? own(rawRuntime, "path") : undefined;
   const runtime = typeof language === "string" && language.trim() !== "" && language.length <= 40 && language !== "unknown"
     && (version === null || (typeof version === "string" && version.trim() !== "" && version.length <= 40))
-    ? { language, version } : undefined;
+    ? { language, version, ...(typeof program === "string" && program.trim() !== "" && program.length <= 300 ? { path: program } : {}) } : undefined;
   return {
     ...(typeof framework === "string" || framework === null ? { framework } : {}),
     ...(state === "native" || state === "save" || state === "replay" ? { state } : {}),
