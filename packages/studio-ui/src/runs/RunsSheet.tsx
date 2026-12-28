@@ -23,7 +23,7 @@ import { ADD_TO_QUEUE_LABEL } from "../annotation-queues/AddToQueueRowItem.js";
 import { openStudioDrawer } from "../interrupts/drawer-events.js";
 import { readAllProjects } from "../projects/read-projects.js";
 import { deletedProjectOf } from "../projects/was-in.js";
-import { runHref } from "../projects/project-words.js";
+import { runHref, runPageHref } from "../projects/project-words.js";
 import { historyRowAction, openRunHistory } from "./history-row-action.js";
 import type { Navigate } from "../router/useRoute.js";
 import { isGraphRoute, parseRoute, routeHash, RUN_ERRORS, runsFilterOf, runsRouteOf, type CheckpointPair, type RunsFilter } from "../router/routes.js";
@@ -195,7 +195,7 @@ export function RunsScreen(props: ScreenProps): ReactElement {
   // Unlike the sheet frame, the page neither traps focus nor returns it to its launcher on unmount.
   useModalFocus(pageRef, close, false);
   return <RunsList {...props} mode="page" filter={runsFilterOf(props)} close={close} pageRef={pageRef}
-    openRun={(run) => { const href = runHref(run); if (href !== undefined) location.hash = href; }}
+    openRun={(run) => { location.hash = runPageHref(run); }}
     onFilter={(next) => navigate(runsRouteOf(next))} />;
 }
 

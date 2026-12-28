@@ -325,7 +325,7 @@ Save it as `refund-flow.ts` and run `omega dev --workflow ./refund-flow.ts` from
 3. Type `yes` in the **Answer** box and select **Send answer**. Plain text is sent as a string, so `yes` sends `"yes"`, as `--value yes` does. For any other value, write JSON, such as `{"approved": true}`.
 4. The run resumes and ends **Done** with `refunded: true`, `order: A-1042` and `amount: 40`.
 
-To read the run from the CLI, run `omega workflow list` or `omega workflow get <run id>` in the project folder with `--run-store .omega/studio/studio.sqlite`, the dev store that `omega dev` prints as `Runs are kept in <path>`. Without `--run-store`, these commands read `.omega/workflow-runs.json`, which `omega dev` does not write, so they list no run. The store is encrypted: run them as the user that ran `omega dev`, or with the same `OMEGA_STORE_KEY`. This script starts `omega dev`, runs the workflow to its question and reads it back:
+To read the run from the CLI, run `omega workflow list` or `omega workflow get <run id>` in the project folder with `--run-store .omega/studio/studio.sqlite`, the dev store that `omega dev` prints as `Runs are kept in <path>`. Without `--run-store`, these commands read `.omega/workflow-runs.json`, which `omega dev` does not write, so they list no run. That store is not encrypted: whoever can read the file can read what the runs were given and what they answered ([Encrypted stores](../deploy/encrypted-stores.md)). This script starts `omega dev`, runs the workflow to its question and reads it back:
 
 <!-- verified-by: examples/docs/orchestration/workflows/studio-run-from-cli.test.ts -->
 ```bash

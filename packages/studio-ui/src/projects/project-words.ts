@@ -69,3 +69,11 @@ const WHERE = "choose it in Project, in the toolbar above the conversation in a 
 export const JOIN_WORDS = `A run joins one when you send it: ${WHERE}.`;
 export const JOIN_EMPTY_WORDS = `Make one, then ${WHERE}, to record your next runs into it.`;
 export const PROJECT_RUNS_EMPTY_WORDS = "No runs in this project yet. Choose it when you send a run, then run an agent.";
+
+/**
+ * Where a listed run's page is: as `runHref`, and for a run of no agent or workflow of this project (one of an old run file, one
+ * that `omega workflow run` made) its own read-only trace, which needs none.
+ */
+export function runPageHref(run: Parameters<typeof runHref>[0] & { readonly workflowId: string }): string {
+  return runHref(run) ?? routeHash({ kind: "entry", entryId: run.workflowId, runId: run.id, view: "trace", xray: 0 });
+}
