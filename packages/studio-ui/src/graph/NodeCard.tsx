@@ -40,7 +40,7 @@ export function StudioNodeCard({ data, selected }: NodeProps<StudioFlowNode>): R
       <NodeCardBody card={card} error={data.onError === undefined ? undefined : { open: data.errorOpen === true, toggle: () => data.onError?.(node.id) }} />
       <NodeAssistant entryId={data.graph.entryId} node={node} />
       {data.facts?.tools !== undefined && data.facts.tools.length > 0 && dimmed !== true && (
-        <MapToolCalls agent={nodeName(node)} tools={data.facts.tools} open={data.onOpenCalls === undefined ? undefined : () => data.onOpenCalls?.(node.id)} />
+        <MapToolCalls agent={nodeName(node)} tools={data.facts.tools} open={data.onOpenCalls === undefined ? undefined : (callId) => data.onOpenCalls?.(node.id, callId)} />
       )}
       <BreakpointDots nodeId={node.id} name={nodeName(node)} paused={dimmed === true ? undefined : data.pause} />
       <NodeCardActions node={node} selected={selected === true} />

@@ -1,7 +1,8 @@
 // Where the map sits in its pane (STUDIO-10X §6.3 "Scale floor"): one concern, pure. The map is fitted to its pane
 // but never drawn below MAP_ZOOM_FLOOR of its size (13 px card text stays at least 11 px) and never above 1. A graph
-// that fits at that scale is centred; one too wide or too tall for it starts at its top-left corner and scrolls
-// inside the pane instead of shrinking. Down the pane, a graph that is taller than the usual padding leaves room for at
+// that fits at that scale is centred; one too tall for it starts at its top, and one too wide opens with its first step in
+// the middle of the pane (its left edge can be empty where the graph begins), and scrolls inside the pane instead of
+// shrinking. Down the pane, a graph that is taller than the usual padding leaves room for at
 // the floor keeps only MAP_TALL_PADDING above it (lane S2-GRAPH-B): centred when it then fits, else from its top, so
 // as much of it as the floor allows is in view on first open (Draft and review at 1440 × 900: every step's name and
 // every condition; the rest of its last card scrolls into view).
@@ -44,15 +45,22 @@ export function edgesPast(bounds: Bounds, viewport: MapViewport, width: number, 
   };
 }
 
-/** The viewport that shows `bounds` (graph units) in a `width` × `height` pane at a readable scale. */
-export function fitMap(bounds: Bounds, width: number, height: number, floor = MAP_ZOOM_FLOOR, ceiling = MAP_ZOOM_CEILING): MapViewport {
+/**
+ * The viewport that shows `bounds` (graph units) in a `width` × `height` pane at a readable scale. `start` is the box of the
+ * step the graph begins with: a graph too wide for the pane has it in the middle, or as near to it as leaves no room beside
+ * the graph; without it the graph starts at its left edge.
+ */
+export function fitMap(bounds: Bounds, width: number, height: number, floor = MAP_ZOOM_FLOOR, ceiling = MAP_ZOOM_CEILING, start?: Bounds): MapViewport {
   const roomX = Math.max(1, width - MAP_PADDING * 2);
   const roomY = Math.max(1, height - MAP_PADDING * 2);
   const fit = Math.min(roomX / Math.max(1, bounds.width), roomY / Math.max(1, bounds.height));
   const zoom = Math.min(ceiling, Math.max(floor, fit));
   const drawnX = bounds.width * zoom;
   const drawnY = bounds.height * zoom;
-  const x = drawnX <= roomX ? (width - drawnX) / 2 - bounds.x * zoom : MAP_PADDING - bounds.x * zoom;
+  const left = MAP_PADDING - bounds.x * zoom;
+  const right = width - MAP_PADDING - (bounds.x + bounds.width) * zoom;
+  const x = drawnX <= roomX ? (width - drawnX) / 2 - bounds.x * zoom
+    : start === undefined ? left : Math.min(left, Math.max(right, width / 2 - (start.x + start.width / 2) * zoom));
   const y = drawnY <= Math.max(roomY, height - MAP_TALL_PADDING * 2) ? (height - drawnY) / 2 - bounds.y * zoom : MAP_TALL_PADDING - bounds.y * zoom;
   return { x: Math.round(x), y: Math.round(y), zoom };
 }
@@ -61,8 +69,8 @@ export function fitMap(bounds: Bounds, width: number, height: number, floor = MA
  * The viewport of the Fit control: every node inside the pane with its padding, at any width. It is fitMap with no
  * readable floor (a graph wider than the pane at the floor is drawn smaller, down to the map's own minimum zoom).
  */
-export function fitWholeMap(bounds: Bounds, width: number, height: number): MapViewport {
-  return fitMap(bounds, width, height, MAP_ZOOM_MIN);
+export function fitWholeMap(bounds: Bounds, width: number, height: number, start?: Bounds): MapViewport {
+  return fitMap(bounds, width, height, MAP_ZOOM_MIN, MAP_ZOOM_CEILING, start);
 }
 
 /** The window width below which the zoom controls are a row along the map's bottom (map.css says the same). */
@@ -76,10 +84,23 @@ export const MAP_CONTROLS_INSET = 60;
  * under the controls, and centres a graph too wide for the pane across it: the start (the top of the middle lane) is in
  * view and both side lanes show as far as the floor allows, instead of only the right one being cut.
  */
-export function fitPane(bounds: Bounds, width: number, height: number, whole: boolean, narrow = width < 600): MapViewport {
-  if (!narrow) return whole ? fitWholeMap(bounds, width, height) : fitMap(bounds, width, height);
+export function fitPane(bounds: Bounds, width: number, height: number, whole: boolean, narrow = width < 600, start?: Bounds): MapViewport {
+  if (!narrow) return whole ? fitWholeMap(bounds, width, height, start) : fitMap(bounds, width, height, MAP_ZOOM_FLOOR, MAP_ZOOM_CEILING, start);
   const view = fitMap(bounds, width, height - MAP_CONTROLS_INSET, whole ? MAP_ZOOM_MIN : MAP_ZOOM_FLOOR);
   return { ...view, x: Math.round((width - bounds.width * view.zoom) / 2 - bounds.x * view.zoom) };
+}
+
+/**
+ * What to bring into view of the steps that run now: all of them where they fit into the pane together, else the first one;
+ * nothing while one of them is in view.
+ */
+export function runningBox(running: readonly Bounds[], viewport: MapViewport, width: number, height: number): Bounds | undefined {
+  const [first] = running;
+  if (first === undefined || running.some((box) => inView(box, viewport, width, height))) return undefined;
+  const x = Math.min(...running.map((box) => box.x)), y = Math.min(...running.map((box) => box.y));
+  const all = { x, y, width: Math.max(...running.map((box) => box.x + box.width)) - x, height: Math.max(...running.map((box) => box.y + box.height)) - y };
+  const fits = all.width * viewport.zoom <= width - MAP_PADDING * 2 && all.height * viewport.zoom <= height - MAP_PADDING * 2;
+  return fits ? all : first;
 }
 
 /** Whether a node's box (graph units) lies wholly inside the pane at `viewport`. */

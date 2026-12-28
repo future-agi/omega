@@ -173,8 +173,8 @@ describe("which cards get them", () => {
     expect(nodes).toHaveLength(GRAPH.nodes.length);
     const assist = nodes.find((node) => node.id === "assist")!;
     expect(assist.ariaLabel).toBe("Assist, agent node, done, called write_file (Done)");
-    assist.data.onOpenCalls?.("assist");
-    expect(open).toHaveBeenCalledWith("assist");
+    assist.data.onOpenCalls?.("assist", "call_1");
+    expect(open).toHaveBeenCalledWith("assist", "call_1");
     expect(nodes.find((node) => node.id === "export")!.data.onOpenCalls).toBeUndefined();
   });
 });
@@ -202,7 +202,7 @@ describe("drawn under the card", () => {
     toolCall("lookup_order", "succeeded", 200),
   ]);
 
-  it("is a group named for the agent with one labelled button per tool, each opening the step's Calls without selecting the card", () => {
+  it("is a group named for the agent with one labelled button per tool, each opening the step's Calls at its first call without selecting the card", () => {
     const open = vi.fn();
     const cardClick = vi.fn();
     const page = draw(
@@ -230,6 +230,7 @@ describe("drawn under the card", () => {
     expect(buttons[1]!.textContent).toContain("×2");
     act(() => buttons[1]!.click());
     expect(open).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledWith(tools[1]!.callIds[0]);
     expect(cardClick).not.toHaveBeenCalled();
   });
 
