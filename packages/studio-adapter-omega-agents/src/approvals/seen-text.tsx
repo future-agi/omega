@@ -116,6 +116,8 @@ export function Name({ children }: { readonly children: string }): ReactElement 
         borderRadius: 4,
         whiteSpace: "pre-wrap",
         overflowWrap: "anywhere",
+        // Letters that run from the right turn nothing outside the box.
+        unicodeBidi: "isolate",
       }}
     >
       <Seen text={children} place="name" />

@@ -41,6 +41,44 @@ describe("per-call approval form", () => {
 });
 
 
+describe("the calls beside their boxes", () => {
+  const lines = (...calls: { toolName: string; arguments: unknown }[]) => {
+    const requests = calls.map((call, at) => ({ callId: `c-${at}`, reason: "write", ...call }));
+    host = new ActionHost(() => createElement(ApprovalForm, { interrupt: { ...interrupt, input: { sessionId: "s", requests } as unknown as StudioInterrupt["input"] }, busy: false, problems: new Map(), decide: () => undefined }));
+    return controls(host.tree, "omega-agent-call-line").map((line) => renderToStaticMarkup(line).replace(/<[^>]+>/g, "").replace(/&quot;/g, '"'));
+  };
+
+  it("have the number and the words of the request above, with the file or the first argument", () => {
+    expect(lines(
+      { toolName: "file_write", arguments: { path: "out/a  b.txt", content: "x" } },
+      { toolName: "workspace_edit", arguments: { path: "out/b.txt", oldText: "1", newText: "2" } },
+      { toolName: "pay", arguments: { euro: 5, to: "Lind" } },
+      { toolName: "pay", arguments: { euro: "5" } },
+      { toolName: "list", arguments: {} },
+      { toolName: "odd", arguments: undefined }
+    )).toEqual([
+      "1 of 6: Write out/a␣␣b.txt",
+      "2 of 6: Change out/b.txt",
+      "3 of 6: Run pay with euro number 5",
+      "4 of 6: Run pay with euro text 5",
+      "5 of 6: Run list",
+      "6 of 6: Run odd"
+    ]);
+  });
+
+  it("show a direction mark as a box, and say where a long argument is cut", () => {
+    const [turned, long, list] = lines(
+      { toolName: "pay", arguments: { euro: "\u202E0001" } },
+      { toolName: "send", arguments: { body: `${"a".repeat(80)}\nTHE END` } },
+      { toolName: "send", arguments: { to: ["a@example.com", "b@example.com"] } }
+    );
+    expect(turned).toBe("1 of 3: Run pay with euro text U+202E0001");
+    expect(long).toBe(`2 of 3: Run send with body text ${"a".repeat(60)}…`);
+    expect(renderToStaticMarkup(controls(host!.tree, "omega-agent-call-line")[1]!)).toContain('aria-label="cut here; the whole of it stands above"');
+    expect(list).toBe('3 of 3: Run send with to list of 2 [ "a@example.com", "b@example.com" ]');
+  });
+});
+
 describe("server-listed review decisions", () => {
   it.each(["approve", "reject"] as const)("shows only %s on a restricted child approval", (kind) => {
     const decide = vi.fn();

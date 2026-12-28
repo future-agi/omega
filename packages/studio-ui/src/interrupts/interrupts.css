@@ -103,6 +103,9 @@ button.waiting-badge { border: 0; cursor: pointer; font: inherit; font-weight: 6
 }
 
 /* A rejection that ends the run says so before it is sent (ApprovalForm). */
+/* One call of several on a line of its own, its box beside the first line of its words. */
+.decision-call { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; }
+.decision-call > span { min-width: 0; overflow-wrap: anywhere; line-height: 1.6; }
 .decision-confirm { border-inline-start: 3px solid var(--warning, currentColor); padding-inline-start: 10px; }
 .decision-confirm p { margin: 0 0 4px; }
 
