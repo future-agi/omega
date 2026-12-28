@@ -17,7 +17,7 @@
 
 Implementation references at commit `67c4aea59f202a81865335045e7fdec73ef44620`, also supporting the packaging comparison below. These are source references, not runtime-test results.
 
-- **Local development:** `packages/cli/src/init-command.ts:239-268`; `packages/cli/src/cli-main.ts:890-951`; `packages/cli/src/dev/dev-command.ts:320-328`.
+- **Local development:** `packages/cli/src/init-command.ts:239-268`; `packages/cli/src/cli-main.ts:890-951`; `packages/cli/src/dev/dev-command.ts:321-329`.
 - **Local Docker and serving:** `packages/agent-server/src/deploy/local-docker.ts:1-7`; `packages/agent-server/src/deploy/local-docker.ts:1397`; `packages/agent-server/src/deploy/dockerfile.ts:178-201`; `packages/agent-server/src/serve/agent-server.ts:427-438`.
 - **Image build and export:** `packages/cli/src/deploy-build.ts:128-152`; `packages/cli/src/deploy-dockerfile.ts:20-73`.
 - **Source-bundle upload and status polling:** `packages/cli/src/deploy-control-plane.ts:90-164`; `packages/agent-server/src/deploy/control-plane.ts:352-406`.
