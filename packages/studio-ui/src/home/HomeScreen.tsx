@@ -32,6 +32,7 @@ import { EmptyProject } from "./EmptyProject.js";
 const LazyStartFromSample = lazyPart("Start from a sample", () => import("./StartFromSample.js").then((module) => module.StartFromSample));
 import { loadingView, NOTE_AFTER_MS, SKELETON_AFTER_MS } from "./loading-note.js";
 import { AttentionSection, RecentSection, WaitingSection } from "./HomeSections.js";
+import { switchedModelOf } from "../presets/useModelChoice.js";
 import { createConversationIntent, isSendRejection, sendNeedsReview, SEND_CHANGED, SEND_REVIEW, startConversation, type ConversationIntent } from "./start-conversation.js";
 import { captureSendIdentity, sendIdentityCurrent, type SendIdentity } from "./send-identity.js";
 import { HomeHistory } from "./HomeHistory.js";
@@ -85,7 +86,7 @@ function chatClient(api: StudioClient): StudioClient {
   let chat = chatClients.get(api);
   if (chat === undefined) {
     const runOnThread = (threadId: string, request: StudioEntryRunRequest, options?: StudioRunOptions) => api.sendChatMessage(threadId,
-      { message: typeof request.input === "string" ? request.input : JSON.stringify(request.input), after: null }, options);
+      { message: typeof request.input === "string" ? request.input : JSON.stringify(request.input), after: null, ...(request.model === undefined ? {} : { model: request.model }) }, options);
     chat = Object.create(api, { runOnThread: { value: runOnThread } }) as StudioClient;
     chatClients.set(api, chat);
   }
@@ -182,6 +183,8 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
       }
       if (!current()) throw new Error(SEND_CHANGED);
       setProblem(undefined);
+      if (send.intent.model === undefined) send.intent.model = await connection.call((api) => switchedModelOf(api, entry.id)) ?? null;
+      if (!current()) throw new Error(SEND_CHANGED);
       const started = await connection.call((api) => startConversation(send.chat ? chatClient(api) : api, entry.id, input as JsonValue,
         asked, `${entry.label} chat`, send.intent, current));
       if (!current()) throw new Error(SEND_CHANGED);

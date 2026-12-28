@@ -172,7 +172,10 @@ export function runLine({ status, totals, failedAt, rejected, parent, elsewhere 
   const word = (status === "failed" || status === "refused") && rejected !== undefined ? rejectedWords(failedAt, rejected)
     : status === "failed" && failedAt !== undefined ? `Failed at ${failedAt}` : WORDS[status];
   // A turn still under way (or queued to start) has no totals worth saying: its time grows and its calls are not all in.
-  if (totals === undefined || totals.live || isRunExecuting(status) || nothingMeasured(totals)) return { status, word, parts: [], costHint: undefined };
+  // One that waits for a person says which model it called: the way to a real model is wanted then, not only after the answer.
+  const calledEcho = totals !== undefined && (totals.models.some(isEchoModel) || totals.cost.unpriced.some((item) => isEchoModel(item.model)));
+  const echo = calledEcho && !isRunExecuting(status) ? { echo: true } : {};
+  if (totals === undefined || totals.live || isRunExecuting(status) || nothingMeasured(totals)) return { status, word, parts: [], costHint: undefined, ...echo };
   const cost = costWords(totals.cost, totals.modelCalls, totals.tokens.reportedCalls, totals.models);
   const tokens = tokenWords(totals);
   // A turn that waits for a person says that as its state: the time it has waited is not a duration of work.
@@ -184,9 +187,8 @@ export function runLine({ status, totals, failedAt, rejected, parent, elsewhere 
     ...(cost === undefined ? [] : [cost.text]),
     ...(parent === undefined || parent.totals.live ? [] : [deltaWords(totals, parent.totals, parent.number)])
   ];
-  const echo = totals.models.some(isEchoModel) || totals.cost.unpriced.some((item) => isEchoModel(item.model));
   const unpricedModels = modelsWithoutPrice(totals.cost.unpriced).filter((model) => !isEchoModel(model));
-  return { status, word, parts, costHint: cost?.hint, ...(unpricedModels.length === 0 ? {} : { unpricedModels }), ...(echo ? { echo: true } : {}) };
+  return { status, word, parts, costHint: cost?.hint, ...(unpricedModels.length === 0 ? {} : { unpricedModels }), ...echo };
 }
 
 /** "Rejected at Approve reply by the access token: Not today"; each part only when known. */

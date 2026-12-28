@@ -7,6 +7,7 @@ import { isStudioToken, StudioClient, StudioClientError, withStudioToken, type S
 import { isEmbedded } from "./embed.js";
 import { gateForFailure, gateForInfo, refusedOnSharedLink, serverOfRefusal, type GateState, type ServerKind } from "./gate.js";
 import { accountOf, setActiveAccount } from "./account.js";
+import { setActiveProject } from "./project-scope.js";
 import { SERVE_TOKEN_META } from "./key-facts-copy.js";
 import { loadKeyFacts } from "./key-facts-load.js";
 import { sharedRunStreams } from "./shared-run-stream.js";
@@ -363,7 +364,7 @@ export class StudioConnection {
     // Set before any listener reads the project: who opened a shared link is not told that something waits for them.
     if (gate.kind === "ready") setLooksOnly(onSharedLink(gate.info));
     // What this browser keeps per account follows the caller info names; a refused key reads as no one's.
-    if (gate.kind === "ready") setActiveAccount(accountOf(this.baseUrl, gate.info));
+    if (gate.kind === "ready") { setActiveProject(gate.info, !wasReady); setActiveAccount(accountOf(this.baseUrl, gate.info)); }
     else if (gate.kind === "no-token" || gate.kind === "rejected" || gate.kind === "forbidden") setActiveAccount(accountOf(this.baseUrl, undefined));
     if (gate.kind === "ready" && !wasReady) this.generation += 1;
     for (const listener of this.listeners) listener(gate, this.generation);
