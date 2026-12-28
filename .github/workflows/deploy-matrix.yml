@@ -1,5 +1,6 @@
 # Per-framework --local-docker live deployment matrix check.
-# Runs on RC tags and manual workflow_dispatch.
+# Runs on RC tags and manual workflow_dispatch. Record a run in the docs with its artifact:
+#   node scripts/docs/update-deploy-matrix.mjs --from deploy-matrix-results.json
 
 name: Deploy framework matrix
 
