@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { InMemoryTraceSink, OmegaRuntime, ProviderRegistry, ToolRegistry } from "@omega/core";
 import type { JsonObject, JsonValue, Message, ModelProvider, ModelRequest, ModelResponse, ToolDefinition, ToolExecutionContext } from "@omega/core";
 import { createHarnessAgent } from "./create-harness-agent.js";
 import { fullProfile, leanProfile } from "./profiles.js";
@@ -174,6 +175,65 @@ describe("write guard unit", () => {
     ]);
     await expect(u.by("cancel_booking").execute({ booking_id: "B-100" }, ctx)).rejects.toThrow(/^Refused:/);
     expect(u.guard.report().confirmRefusals).toBe(3);
+  });
+
+  it("a yes covers the arguments the prompt named: another value beside the same id needs a new confirmation", async () => {
+    const prompt = "I will call cancel_booking for booking_id: B-100 with refund: 20, notify: false, note: \"\" and options seat 14C, dry run: true. Shall I proceed?";
+    const agreed: JsonObject = { booking_id: "B-100", refund: 20, notify: false, note: "", options: { seats: ["14C"], dry_run: true } };
+    const verdict = async (input: JsonObject): Promise<string> => {
+      const u = unit(); await looked(u);
+      u.see([msg("user", "Please cancel my booking"), msg("assistant", prompt), msg("user", "yes")]);
+      try { await u.by("cancel_booking").execute(input, ctx); }
+      catch (error) {
+        expect((error as Error).message).toMatch(/^Refused: state this action/);
+        expect(u.f.executed).toEqual(["lookup_bookings:{}"]);
+        expect(u.guard.report()).toMatchObject({ provenanceRefusals: 0, confirmRefusals: 1 });
+        return "refused";
+      }
+      return "ran";
+    };
+    const cases: ReadonlyArray<readonly [string, JsonObject, string]> = [
+      ["as agreed", agreed, "ran"],
+      ["another number", { ...agreed, refund: 2000 }, "refused"],
+      ["a flag turned", { ...agreed, notify: true }, "refused"],
+      ["text for an empty text", { ...agreed, note: "free upgrade" }, "refused"],
+      ["an emptied value", { ...agreed, refund: "" }, "refused"],
+      ["null for a value", { ...agreed, refund: null }, "refused"],
+      ["another nested value", { ...agreed, options: { seats: ["14C"], dry_run: false } }, "refused"],
+      ["another list element", { ...agreed, options: { seats: ["14C", "15A"], dry_run: true } }, "refused"],
+      ["an emptied list", { ...agreed, options: { seats: [], dry_run: true } }, "refused"],
+      ["an argument not named", { ...agreed, reason: "duplicate" }, "refused"]
+    ];
+    const seen: [string, JsonObject, string][] = [];
+    for (const [label, input] of cases) seen.push([label, input, await verdict(input)]);
+    expect(seen).toEqual(cases);
+  });
+
+  it("in the loop, a write whose other argument changed after the yes does not run, and runs once the user confirmed the new one", async () => {
+    const f = fixture();
+    const guard = createWriteGuard();
+    const runs = async (prompt: string, refund: number) => {
+      const provider = scripted([call("c1", "cancel_booking", { booking_id: "B-100", refund }), { content: "done" }]);
+      const runtime = new OmegaRuntime({
+        providers: new ProviderRegistry().register(provider), tools: f.tools.reduce((registry, tool) => registry.register(tool), new ToolRegistry()),
+        trace: new InMemoryTraceSink(), middleware: [guard.middleware("booker", f.tools)]
+      });
+      await runtime.run({ id: "booker", name: "booker", instructions: "Help.", model: "scripted", tools: f.tools.map((tool) => tool.name), sandbox: { mode: "none" } }, {
+        input: "yes",
+        history: [
+          msg("user", "Cancel my booking"),
+          { role: "assistant", content: "", toolCalls: [{ id: "l1", name: "lookup_bookings", arguments: {} }] },
+          { role: "tool", content: JSON.stringify({ booking_id: "B-100" }), toolCallId: "l1", name: "lookup_bookings" },
+          msg("assistant", prompt)
+        ]
+      });
+    };
+    await runs("I will call cancel_booking for B-100 with a refund of 20. Shall I proceed?", 2000);
+    expect(f.executed).toEqual([]);
+    expect(guard.report()).toMatchObject({ writeGuardEvaluations: 1, provenanceRefusals: 0, confirmRefusals: 1 });
+    await runs("I will call cancel_booking for B-100 with a refund of 2000. Shall I proceed?", 2000);
+    expect(f.executed).toEqual(['cancel_booking:{"booking_id":"B-100","refund":2000}']);
+    expect(guard.report()).toMatchObject({ writeGuardEvaluations: 2, confirmRefusals: 1 });
   });
 
   it("refuses when the enumeration names a different tool or no user message follows it", async () => {
