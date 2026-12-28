@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioRunView } from "@omega/studio-protocol/client";
 import { ActionHost } from "../presets/actions.test-helpers.js";
 import { RunName } from "./RunName.js";
-import { pageTitle } from "./page-title.js";
+import { namesRefresh, pageTitle } from "./page-title.js";
 
 const SECRET_VALUE = "sk-live-AbC9xY2zQ8wV7uT6sR5pQ4";
 const PLAIN_VALUE = "Gamma parcel note";
@@ -55,4 +55,28 @@ describe("the shown fork's name in the tab title and crumb", () => {
     expect(plain.title.includes("Gamma"), "the title carries an ordinary edited value").toBe(false);
     expect(plain.run, "an ordinary edit is named by its key too").toBe("Branch 3 · Fork: note changed at Route");
   });
+});
+
+it("names a fork the same before and after a reload: once it ends, its name is read again", async () => {
+  const names: (string | undefined)[] = [];
+  const runs = (status: "running" | "succeeded") => [{ id: "parent", status: "succeeded" as const }, { id: "fork-p", relation: "fork", status }];
+  let status: "running" | "succeeded" = "running";
+  // It has just started: its record holds no checkpoint yet.
+  const ended = views.get("fork-p") as { readonly steps: readonly { readonly nodeId: string }[] };
+  views.set("fork-p", { ...ended, status, checkpoints: [], steps: [] });
+  host = new ActionHost(() => createElement(RunName, { threadId: "t", runId: "fork-p", refresh: namesRefresh(runs(status)), onName: (_thread, _run, name) => { names.push(name); } }));
+  await host.settle();
+  expect(names.at(-1)).toBe("Branch 3 · Fork: edited at Route");
+  views.set("fork-p", ended);
+  status = "succeeded";
+  host.render(); await host.settle();
+  expect(names.at(-1)).toBe("Branch 3 · Fork: note changed at Route");
+});
+
+it("reads the names again only for a run that is added and a fork that ends", () => {
+  const run = (id: string, status: "running" | "succeeded", relation?: string) => ({ id, status, relation });
+  expect(namesRefresh([run("a", "running")])).toBe(namesRefresh([run("a", "succeeded")]));
+  expect(namesRefresh([run("a", "running", "replay")])).toBe(namesRefresh([run("a", "succeeded", "replay")]));
+  expect(namesRefresh([run("a", "running", "fork")])).not.toBe(namesRefresh([run("a", "succeeded", "fork")]));
+  expect(namesRefresh([run("a", "succeeded")])).not.toBe(namesRefresh([run("a", "succeeded"), run("b", "succeeded")]));
 });

@@ -16,7 +16,7 @@ import { useProject } from "../changes/ProjectProvider.js";
 import { conversationTitle, workspaceName } from "../home/conversation-title.js";
 import { titleRunOf } from "../threads/title-run.js";
 import { useFirstInputs } from "../home/first-inputs.js";
-import { turnsOf } from "../story/turn-model.js";
+import { listedTurns } from "../story/turn-model.js";
 import { HomeScreen } from "../home/HomeScreen.js";
 import { LazyProjectScreen, LazyProjectsScreen } from "../projects/ProjectScreens.js";
 import { LazyRunsScreen } from "../runs/registrations.js";
@@ -35,7 +35,7 @@ import { MonitorAction } from "../monitor/MonitorAction.js";
 import { PageDrawers } from "./PageDrawers.js";
 import { Header } from "./Header.js";
 import { importChunk, lazyChunk } from "./lazy-chunk.js";
-import { pageTitle } from "./page-title.js";
+import { namesRefresh, pageTitle } from "./page-title.js";
 import { crumbRun, crumbTurn } from "./turn-crumb.js";
 import { HeaderSlotContext } from "./header-slot.js";
 import { useBootShellRelease } from "./boot-shell.js";
@@ -152,7 +152,7 @@ export function App(): ReactElement {
   const run = thread !== undefined && shown !== undefined && runNamed?.key === `${shown.id}\n${shownRun ?? ""}` ? runNamed.name : undefined;
   // The turn shown, once the conversation has more than one, so the crumb follows a second run: "Turn 2 beta" (its
   // number and the input of the version shown), the run in the address or else the latest turn, as the story shows.
-  const turns = shown === undefined ? [] : turnsOf(shown.runs.map((item) => ({ id: item.id, createdMs: Number.NaN, parentRunId: item.parentRunId, relation: item.relation })));
+  const turns = shown === undefined ? [] : listedTurns(shown.runs);
   const shownTurn = crumbTurn(turns, shownRun);
   // Named by the input of the version shown (a fork's edited input), not by the turn's first question.
   const turnRun = crumbRun(turns, shownRun);
@@ -180,7 +180,7 @@ export function App(): ReactElement {
   }, [seen, ready, modal]);
   return (
     <div className="studio" data-testid="studio" data-gate={gate.kind} data-banner={seen && (offline || look === "banner" || (ready && offerRefused !== undefined))}>
-      {shown !== undefined && <RunName entryId={entryId} threadId={shown.id} runId={shownRun} refresh={shown.runs.map((item) => item.id).join("\n")} onName={nameRun} />}
+      {shown !== undefined && <RunName entryId={entryId} threadId={shown.id} runId={shownRun} refresh={namesRefresh(shown.runs)} onName={nameRun} />}
       {seen && (
         <Header project={project} entry={entry} thread={thread} turn={turn} run={run} waiting={ready ? waiting : 0} live={ready} inert={modal} slot={setSlot}
           theme={theme.choice} onTheme={cycleTheme} onHelp={toggleHelp} status={ready ? <><ChangesStatus /><DevStatus /><DeployAction />{entry !== undefined && <DeployMenu />}

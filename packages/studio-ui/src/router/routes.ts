@@ -39,7 +39,12 @@ export const STEP_TABS: ReadonlySet<PanelTab> = new Set<PanelTab>(["state", "dif
 /** One saved checkpoint of one run. */
 export interface CheckpointRef { readonly runId: string; readonly checkpointId: string }
 /** The two checkpoints a comparison shows: `left` is the From side, `right` the To side. */
-export interface CheckpointPair { readonly left: CheckpointRef; readonly right: CheckpointRef }
+export interface CheckpointPair {
+  readonly left: CheckpointRef;
+  readonly right: CheckpointRef;
+  /** Shown in Compare saved points, with a sentence for each change (`cmpas=points`); absent: in Compare checkpoints across runs. */
+  readonly points?: true | undefined;
+}
 /** A comparison link: both checkpoints, or the left one alone while the right side is cleared. */
 export type CompareLink = CheckpointPair | { readonly left: CheckpointRef; readonly right?: undefined };
 
@@ -61,6 +66,8 @@ export interface RouteSelection {
   readonly view?: "graph" | "transcript" | "trace" | undefined;
   /** Two checkpoints compared side by side (`cmp=<run>,<checkpoint>,<run>,<checkpoint>`, each part encoded), or the left one alone (`cmp=<run>,<checkpoint>,,`). */
   readonly compare?: CompareLink | undefined;
+  /** The run whose comparison with the run it came from is open under its turn (`origin=<run id>`). */
+  readonly origin?: string | undefined;
   /** The waiting question whose card is open, of several in one run (`ask=<interrupt id>`): a row of the waiting list opens its own. */
   readonly ask?: string | undefined;
   /** A subagent of the selected run (its session id or row id): the Subagents drawer opens at it (`subagent=<id>`). */
@@ -155,7 +162,7 @@ function decoded(text: string): string | undefined {
   try { return decodeURIComponent(text); } catch { return undefined; }
 }
 
-function parseCompare(text: string | null): CompareLink | undefined {
+function parseCompare(text: string | null, as: string | null): CompareLink | undefined {
   const parts = (text ?? "").split(",").map(decoded);
   if (parts.length !== 4 || parts.some((part) => part === undefined)) return undefined;
   const [leftRun, leftCheckpoint, rightRun, rightCheckpoint] = parts as [string, string, string, string];
@@ -163,7 +170,7 @@ function parseCompare(text: string | null): CompareLink | undefined {
   const left = { runId: leftRun, checkpointId: leftCheckpoint };
   // Both right parts empty: the left side alone, its right side cleared.
   if (rightRun === "" && rightCheckpoint === "") return { left };
-  return rightRun === "" || rightCheckpoint === "" ? undefined : { left, right: { runId: rightRun, checkpointId: rightCheckpoint } };
+  return rightRun === "" || rightCheckpoint === "" ? undefined : { left, right: { runId: rightRun, checkpointId: rightCheckpoint }, ...(as === "points" ? { points: true } : {}) };
 }
 
 /** `<node>,<n>,<node>,<n>`, each node encoded and n from 1; undefined when it is anything else. */
@@ -188,7 +195,8 @@ function parseSelection(params: URLSearchParams, readFrom: boolean): RouteSelect
   const focus = params.get("focus");
   const tab = params.get("tab");
   const items = parseItems(params.get("item"));
-  const compare = parseCompare(params.get("cmp"));
+  const compare = parseCompare(params.get("cmp"), params.get("cmpas"));
+  const origin = params.get("origin");
   const subagent = params.get("subagent");
   const ask = params.get("ask");
   const from = readFrom ? fromOf(params.get("from")) : undefined;
@@ -207,6 +215,7 @@ function parseSelection(params: URLSearchParams, readFrom: boolean): RouteSelect
     tab: tab !== null && (PANEL_TABS as readonly string[]).includes(tab) ? tab as PanelTab : undefined,
     ...(view === undefined ? {} : { view }),
     ...(compare === undefined ? {} : { compare }),
+    ...(origin === null || origin === "" ? {} : { origin }),
     ...(ask === null || ask === "" ? {} : { ask }),
     ...(subagent === null || subagent === "" ? {} : { subagent }),
     ...(from === undefined ? {} : { from })
@@ -244,7 +253,9 @@ export function routeHash(route: StudioPageRoute): string {
     const { left, right } = route.compare;
     const parts = [left.runId, left.checkpointId, right?.runId ?? "", right?.checkpointId ?? ""];
     params.set("cmp", parts.map(encodeURIComponent).join(","));
+    if (right !== undefined && "points" in route.compare && route.compare.points === true) params.set("cmpas", "points");
   }
+  if (route.origin !== undefined && route.origin !== "") params.set("origin", route.origin);
   if (route.ask !== undefined && route.ask !== "") params.set("ask", route.ask);
   if (route.subagent !== undefined && route.subagent !== "") params.set("subagent", route.subagent);
   if (route.from !== undefined && route.from !== "") params.set("from", route.from);

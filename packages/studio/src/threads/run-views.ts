@@ -5,7 +5,7 @@
 // Lists come newest first. Nothing here writes, except recovering a run whose owner is gone as interrupted.
 
 import {
-  isJsonObject, parseStudioCheckpoint, StudioProtocolError, studioPresetRunOf, studioRunRecordStatus, studioSubagentModelOf, type JsonObject, type JsonValue, type StudioActiveRun, type StudioRun, type StudioRunListItem, type StudioRunRequestView, type StudioRunSummary, type StudioRunView, type StudioThreadRunState
+  isJsonObject, parseStudioCheckpoint, StudioProtocolError, studioPresetRunOf, studioRunRecordStatus, studioSubagentModelOf, type JsonObject, type JsonValue, type StudioActiveRun, type StudioRun, type StudioRunListItem, type StudioRunRequestView, type StudioRunSummary, type StudioRunView, type StudioThreadRun, type StudioThreadRunState
 } from "@omega/studio-protocol";
 import type { AgentWorkflow } from "@omega/core";
 import { isBridgeWorkflow } from "@omega/studio-adapter-bridge";
@@ -164,13 +164,15 @@ export async function listRunItems(
     .map((summary) => withDeleted(listItem(state, summary, identities.get(summary.id)!, projectOf(summary.id))));
 }
 
+/** What a thread says of a run beside its summary: its bridge evidence, and where its message stands in the chat. */
+export type ThreadRunEvidence = Pick<StudioThreadRunState, "nativeInterrupt" | "bridgeCheckpointAt"> & Pick<StudioThreadRun, "chat">;
 type BridgeCheckpointEvidence = Pick<StudioThreadRunState, "nativeInterrupt" | "bridgeCheckpointAt">;
 
 /** Every run's summary by id: status and bridge evidence come from the same selected listing snapshot. */
 export async function runSummaries(
   state: StudioServerState, isAborted: () => boolean = () => false
-): Promise<ReadonlyMap<string, StudioRunSummary & BridgeCheckpointEvidence>> {
-  let summaries = new Map<string, StudioRunSummary & BridgeCheckpointEvidence>();
+): Promise<ReadonlyMap<string, StudioRunSummary & ThreadRunEvidence>> {
+  let summaries = new Map<string, StudioRunSummary & ThreadRunEvidence>();
   for (let attempt = 0; attempt < 3; attempt += 1) {
     if (isAborted()) throw new DOMException("Request aborted", "AbortError");
     summaries = new Map();
@@ -178,8 +180,8 @@ export async function runSummaries(
     const close = state.reads.registry.onTouch(() => { changed = true; });
     try {
       await listStudioRuns(state.reads, (...observed) => {
-        const [summary] = observed, evidence = nativeInterruptOf(...observed);
-        summaries.set(summary.id, evidence === undefined ? summary : { ...summary, ...evidence });
+        const [summary, , , , chat] = observed, evidence = nativeInterruptOf(...observed);
+        summaries.set(summary.id, evidence === undefined && chat === undefined ? summary : { ...summary, ...evidence, ...(chat === undefined ? {} : { chat }) });
       });
     } finally { close(); }
     if (isAborted()) throw new DOMException("Request aborted", "AbortError");

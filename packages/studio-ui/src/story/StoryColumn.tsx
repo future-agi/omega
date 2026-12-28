@@ -241,10 +241,13 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   const [level, setLevel] = useReadingLevel(entryId);
   const chosen = useMemo(() => {
     const picked = new Map<number, string>();
+    // A link to a comparison with the run it came from shows that run's branch.
+    const compared = findVersion(conversation.turns, route.origin);
+    if (compared !== undefined && route.origin !== undefined) picked.set(compared.turn.number, route.origin);
     const turn = conversation.turns.find((item) => item.versions.some((version) => version.runId === route.runId));
     if (turn !== undefined && route.runId !== undefined) picked.set(turn.number, route.runId);
     return picked;
-  }, [conversation.turns, route.runId]);
+  }, [conversation.turns, route.runId, route.origin]);
   const plan = props.goneRun === true ? GONE_PLAN : storyPlan(conversation.turns, chosen);
   // A Chat retry (a new run keeping the chat turn id it repeats) is labelled with the turn it repeats.
   const repeats = repeatedTurns(plan.shown.map(({ turn, version }) => ({ number: turn.number, input: shownInput(conversation.runs.get(version.runId)?.view) })));
@@ -291,7 +294,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   // A turn that was cut off cannot go on once its agent is another one: the server says which, and says it anew after each save.
   const [lastDrift, setLastDrift] = useState<StudioRunDrift | undefined>();
   const lastChanged = lastDrift?.continues === false && lastDrift.runId === last?.version.runId;
-  const phase: ComposerPhase = plan.branch !== undefined
+  const phase: ComposerPhase = plan.branch !== undefined && plan.branch.inChat !== true
     ? { kind: "elsewhere", note: `Turn ${plan.branch.turnNumber} continues Branch ${plan.branch.continued.number}. Open that branch to send a message.` }
     : lastRecord === undefined ? { kind: "idle" }
       : isRunExecuting(lastRecord.status) ? { kind: "running" }
@@ -340,7 +343,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
     }), openCard);
   useEffect(() => { if (decision !== undefined) lastCard.current = decision; }, [decision]);
   const primary = storyPrimary({
-    elsewhere: props.sendSecondary === true, decision, anyRunning, branch: plan.branch !== undefined,
+    elsewhere: props.sendSecondary === true, decision, anyRunning, branch: plan.branch !== undefined && plan.branch.inChat !== true,
     last: last === undefined || lastRecord === undefined ? undefined : { runId: last.version.runId, status: lastRecord.status },
     canRetryLast: canRetry && last !== undefined && !refusedRetries.has(last.version.runId)
   });

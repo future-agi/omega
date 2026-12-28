@@ -273,9 +273,9 @@ export function useCompareDeepLink(route: GraphRoute, { open, openDrawer, close,
   const place = route.kind === "entry" ? route.entryId : route.threadId;
   const linked = route.compare !== undefined;
   const fromLink = useRef(false);
-  const id = compareRunCheckpointsMenuItem.id;
+  const id = route.compare?.right !== undefined && route.compare.points === true ? compareCheckpointsMenuItem.id : compareRunCheckpointsMenuItem.id;
   // Either Compare drawer already open (Compare saved points writes the same link) is kept, never swapped for the other.
-  const isCompare = open?.id === id || open?.id === compareCheckpointsMenuItem.id;
+  const isCompare = open?.id === compareRunCheckpointsMenuItem.id || open?.id === compareCheckpointsMenuItem.id;
   useEffect(() => {
     if (!isCompare) { fromLink.current = false; return; }
     const follow = (event: Event) => {
@@ -294,7 +294,7 @@ export function useCompareDeepLink(route: GraphRoute, { open, openDrawer, close,
     if (!linked) return;
     // Override the run-change close without capturing a new opener on picker writes.
     if (open !== undefined && isCompare) repoint?.(open);
-    // Two points picked in History open Compare saved points (journey); a cold link opens the cross-run drawer.
+    // The address says which of the two drawers it was made in; without a word (an older link) it is the cross-run one.
     else { fromLink.current = true; openDrawer(open?.id === threadHistoryMenuItem.id ? compareCheckpointsMenuItem.id : id); }
   }, [linked, route.kind, place, route.runId, route.view, openDrawer, repoint]);
 }

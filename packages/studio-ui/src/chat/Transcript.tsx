@@ -120,7 +120,7 @@ export function Transcript(props: TranscriptProps): ReactElement {
   const tail = navigation[messages.length - 1];
   const newest = loading || lastReply === undefined ? undefined : tail?.choices[tail.index]?.leaf;
   const later = newest !== undefined && newest !== lastReply?.runId ? newest : undefined;
-  // No number here: a retry or an edit is a turn of its own in the rail and in Graph, but not in this transcript.
+  // No number here: the turns of the rail and of Graph count every branch, this transcript shows one.
   const lastAt = items.findIndex((item) => item.kind === "message" && item.index === messages.length - 1);
   // Chat opened from a Graph run shows that run's row, in view; otherwise the end of the conversation, again as a reply grows
   // and when it settles (its Ran with and Retry row comes then), so the newest reply ends above the message box. What comes

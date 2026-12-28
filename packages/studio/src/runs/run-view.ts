@@ -7,7 +7,7 @@ import {
   workflowRunBreakpointPause, type AgentWorkflow, type AgentWorkflowCheckpoint, type JsonObject, type WorkflowRunRecord, type WorkflowRunStore
 } from "@omega/core";
 import {
-  parseStudioCheckpoint, publishedRequestMetadata, publicRunMetadata, runFromRecord, StudioProtocolError, type StudioRun, type StudioRunListItem, type StudioRunStatus, type StudioRunSummary
+  parseStudioCheckpoint, publishedRequestMetadata, publicRunMetadata, runFromRecord, studioChatTurnOf, StudioProtocolError, type StudioChatPosition, type StudioRun, type StudioRunListItem, type StudioRunStatus, type StudioRunSummary
 } from "@omega/studio-protocol";
 import type { ActiveStudioRun, StudioRunRegistry } from "../active-runs.js";
 import { recoverInterruptedRun, recoverInterruptedRuns, studioRunOwnerAlive, studioRunOwnerLeaseSync } from "./interrupted-recovery.js";
@@ -139,7 +139,7 @@ function listingOf(entry: StudioRunIndexEntry | undefined, record: WorkflowRunRe
 
 /** Inspects only the selected source, synchronously with its summary; no full run projection or additional read. */
 export type StudioRunSummaryObserver = (
-  summary: StudioRunSummary, workflow: AgentWorkflow, checkpoint: AgentWorkflowCheckpoint | undefined, traceId: string
+  summary: StudioRunSummary, workflow: AgentWorkflow, checkpoint: AgentWorkflowCheckpoint | undefined, traceId: string, chat: StudioChatPosition | undefined
 ) => void;
 
 /** Every run this Studio knows, newest first: indexed, core-only and legacy runs, one row per run id. */
@@ -150,18 +150,18 @@ export async function listStudioRuns(
   const records = await ctx.runs.list();
   const legacy = ctx.legacy === undefined ? [] : await ctx.legacy.list();
   const byId = new Map<string, StudioRunSummary>();
-  const add = (summary: StudioRunSummary, workflow: AgentWorkflow, checkpoints: readonly AgentWorkflowCheckpoint[], traceId: string) => {
+  const add = (summary: StudioRunSummary, workflow: AgentWorkflow, checkpoints: readonly AgentWorkflowCheckpoint[], traceId: string, input: unknown) => {
     byId.set(summary.id, summary);
-    observe?.(summary, workflow, checkpoints.at(-1), traceId);
+    observe?.(summary, workflow, checkpoints.at(-1), traceId, studioChatTurnOf(input)?.chat);
   };
   const recordById = new Map(records.map((record) => [record.id, record]));
   for (const entry of await ctx.index.list()) {
     const record = recordById.get(entry.id);
-    if (record !== undefined && !indexLeads(entry, record)) add(recordSummary(record), record.workflow, record.run.checkpoints, record.traceId);
-    else add(entrySummary(entry), entry.workflow, entry.checkpoints, entry.traceId);
+    if (record !== undefined && !indexLeads(entry, record)) add(recordSummary(record), record.workflow, record.run.checkpoints, record.traceId, record.input.input);
+    else add(entrySummary(entry), entry.workflow, entry.checkpoints, entry.traceId, entry.input.input);
   }
-  for (const record of records) if (!byId.has(record.id)) add(recordSummary(record), record.workflow, record.run.checkpoints, record.traceId);
-  for (const record of legacy) if (!byId.has(record.id)) add({ ...recordSummary(record), origin: "legacy" }, record.workflow, record.run.checkpoints, record.traceId);
+  for (const record of records) if (!byId.has(record.id)) add(recordSummary(record), record.workflow, record.run.checkpoints, record.traceId, record.input.input);
+  for (const record of legacy) if (!byId.has(record.id)) add({ ...recordSummary(record), origin: "legacy" }, record.workflow, record.run.checkpoints, record.traceId, record.input.input);
   return [...byId.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
 }
 

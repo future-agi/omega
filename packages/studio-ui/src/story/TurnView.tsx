@@ -10,6 +10,7 @@ import { STUDIO_RESTART_BEFORE_START_MESSAGE, STUDIO_RESTART_QUEUED_MESSAGE, typ
 import { interruptedNote, type InterruptionCause } from "../drift/interruption.js";
 import { NoCheckpointsNote, noCheckpointsSaved } from "../run-options/NoCheckpointsNote.js";
 import { OlderGraphNote } from "../drift/OlderGraphNote.js";
+import { linkedOrigin, writeOrigin } from "../compare/write-link.js";
 import { LineageNote } from "../fork/LineageNote.js";
 import { RawEvents } from "../events/RawEvents.js";
 import { FailureCard, type FailedStep } from "../failure/FailureCard.js";
@@ -322,10 +323,11 @@ export function TurnView(props: TurnViewProps): ReactElement {
 
 function TurnLineage({ props, children }: { readonly props: TurnViewProps; readonly children: (comparing: boolean, actions: readonly TurnAction[]) => ReactElement }): ReactElement {
   const origin = useParentRun({ view: props.record.view });
-  const [compared, setCompared] = useState<string>();
+  // The address says which comparison is open, so a reload and a link show it again.
+  const [compared, setCompared] = useState<string | undefined>(linkedOrigin);
   const comparing = compared === props.version.runId;
   const actions: TurnAction[] = isRunExecuting(props.record.status) ? runningTurnActions(props.actions, props.version.runId, props.record) : turnActionsFor(props.actions ?? [], props.record);
-  if (origin !== undefined) actions.push({ id: "compare-parent", group: "turn", label: comparing ? "Hide comparison with the run it came from" : "Compare with the run it came from", select: () => setCompared(comparing ? undefined : props.version.runId) });
+  if (origin !== undefined) actions.push({ id: "compare-parent", group: "turn", label: comparing ? "Hide comparison with the run it came from" : "Compare with the run it came from", select: () => { const next = comparing ? undefined : props.version.runId; setCompared(next); writeOrigin(next); } });
   if (origin !== undefined && origin.kind !== "gone") actions.push({ id: "open-parent", group: "turn", label: "Open the run it came from", select: () => props.onPickVersion(origin.runId) });
   return children(comparing, actions);
 }

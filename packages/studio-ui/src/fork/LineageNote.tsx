@@ -4,6 +4,7 @@
 // (named by its place on the thread, or "a stateless run"); a parent no longer on the thread is said to be gone.
 // Nothing for a run started from its entry.
 
+import { writeOrigin } from "../compare/write-link.js";
 import { Suspense, useEffect, useId, useState, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import type { RunModel } from "../run/run-model.js";
 import { EditedFields } from "./EditedFields.js";
@@ -32,6 +33,7 @@ export function LineageNote({ run, openRun, compared, parentNumber, unchanged }:
   // See what changed (a State changed line) opens the comparison too; the turn's ⋯ showing or hiding it takes over again.
   const [opened, setOpened] = useState<string>();
   useEffect(() => { setOpened(undefined); }, [compared]);
+  const see = (runId: string | undefined) => { setOpened(runId); writeOrigin(runId); };
   const stepName = useStepName();
   const view = run?.view;
   const lineage = view?.lineage;
@@ -58,7 +60,7 @@ export function LineageNote({ run, openRun, compared, parentNumber, unchanged }:
       {lineage.editedNodeIds.length === 0 && edit !== undefined && <> · edited state</>}
       {edit !== undefined && <EditedFields before={edit.before} after={edit.after} testId="lineage-edited" />}</>}
       {lineage.relation === "fork" && <StateChanged view={view} comparing={opened === view.id} controls={comparisonId}
-        onCompare={compared === view.id ? undefined : () => setOpened(opened === view.id ? undefined : view.id)} />}
+        onCompare={compared === view.id ? undefined : () => see(opened === view.id ? undefined : view.id)} />}
       {hint !== undefined && <span id={`${comparisonId}-hint`} className="sr-only">{hint}</span>}
         <div id={comparisonId}>{expanded && <Suspense fallback={<p className="quiet" role="status">Reading the run it came from…</p>}><RunCompare key={JSON.stringify([view.id, parent.runId])} child={view} parent={parent} parentNumber={parentNumber} /></Suspense>}</div>
     </div>

@@ -13,6 +13,13 @@ export function chatTurnMessage(input: unknown): string | undefined {
   return typeof turn === "string" && turn !== "" && (after === null || typeof after === "string") ? message : undefined;
 }
 
+/** Where a run input that is a chat turn stands: its turn, and the reply it follows; undefined for any other input. */
+export function chatPlace(input: unknown): { readonly turn: string; readonly after: string | null } | undefined {
+  if (chatTurnMessage(input) === undefined) return undefined;
+  const { turn, after } = (input as { readonly chat: { readonly turn: string; readonly after: string | null } }).chat;
+  return { turn, after };
+}
+
 /** The chat turn id (`chat.turn`) of a run input that is a chat turn; undefined for any other input. A retry keeps it. */
 export function chatTurnId(input: unknown): string | undefined {
   return chatTurnMessage(input) === undefined ? undefined : ((input as { readonly chat: { readonly turn: string } }).chat.turn);
