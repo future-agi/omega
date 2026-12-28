@@ -228,12 +228,14 @@ export class StudioConnection {
     if (embedded) return this.set({ kind: "no-token" });
     const facts = await loadKeyFacts();
     if (client !== this.client) return this.current;
+    // The project's own sign-in: the card asks for the person's access key, never for the server's token.
+    if (serveMeta === "sign-in") return this.set({ kind: "no-token", served: true });
     if (serveMeta.length > 0) return this.set({ kind: "no-token", via: "serve" });
     const read = await facts?.readServer(this.baseUrl);
     if (client !== this.client) return this.current;
     if (read?.refusal !== undefined && refusedOnSharedLink(read.refusal)) return this.set({ kind: "no-token", shared: true });
     // A server that names itself in its refusal gets its own card, as after a refused request (gateForFailure).
-    const via = read?.refusal === undefined ? undefined : serverOfRefusal(read.refusal);
+    const via = read?.refusal === undefined ? undefined : serverOfRefusal(read.refusal.message, read.refusal.expects);
     return this.set({ kind: "no-token", ...(via === undefined ? { server: read?.server ?? "dev" } : { via }) });
   }
 

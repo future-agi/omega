@@ -441,7 +441,8 @@ async function startWithProjectAuth(
       // sent to the running worker and held in memory until the deployment restarts.
       sessionKeys: new StudioSessionKeys({ env, apply: (values, sink) => worker.applySessionEnv(values, sink) }),
       disabledRouteGroups: studioPage ? [] : ["ui"],
-      ...(options.tokenSource === undefined ? {} : {
+      // With the project's own sign-in the page says that a person signs in, and nothing of the server's token.
+      ...(authenticate !== undefined ? { serveTokenSource: { kind: "sign-in" as const } } : options.tokenSource === undefined ? {} : {
         serveTokenSource: options.tokenSource.kind === "env" ? { kind: "env" } : { kind: "file", file: path.resolve(options.tokenSource.file), project: root }
       }),
       ...(langGraphHttp?.configurableHeaders === undefined ? {} : { configurableHeaders: langGraphHttp.configurableHeaders }), identity: { mode: "serve", deployment: stamp, authHandlers: storePolicy !== undefined || serveHasAuthFunctions(auth) }, defaultMultitaskStrategy: "enqueue"

@@ -5,7 +5,7 @@ A run request can name a webhook destination. The server records the end of each
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/agent-server.ts:293`, `packages/agent-server/src/serve/agent-server.ts:405-411` and `packages/agent-server/src/serve/agent-server.ts:572-573`: Startup loads delivery configuration, opens the persistent notice store and starts the configured sender.
+- `packages/agent-server/src/serve/agent-server.ts:293`, `packages/agent-server/src/serve/agent-server.ts:405-411` and `packages/agent-server/src/serve/agent-server.ts:573-574`: Startup loads delivery configuration, opens the persistent notice store and starts the configured sender.
 - `packages/studio/src/runs/run-index.ts`: `StudioRunIndex.settle` and `inOneWrite`: Terminal state changes and notice queueing share one transaction.
 
 </details>
@@ -96,7 +96,7 @@ The stored protocol prevents changing modes from reinterpreting an old central o
 - `packages/agent-server/src/serve/run-events/sender.ts:260-301`: Direct 2xx versus central 202 acknowledgement, permanent rejection, transport-derived codes, jittered backoff and housekeeping.
 - `packages/agent-server/src/serve/run-events/sender.ts:361-368`: Retry-After accepts seconds or dates, capped at 15 minutes.
 - `packages/studio/src/runs/run-index.ts`: `StudioRunNotices.due`, `sent`, `rejected`, `retryLater`, `expire`, `capPending` and `purge`: Environment-scoped delivery, saved acknowledgement status, insertion-age expiry, pending-cap eviction and settled-notice purge.
-- `packages/agent-server/src/serve/agent-server.ts:626-641`: Shutdown attempts a bounded flush before closing the store.
+- `packages/agent-server/src/serve/agent-server.ts:627-642`: Shutdown attempts a bounded flush before closing the store.
 
 </details>
 
