@@ -8,7 +8,7 @@ import type {
 import { STUDIO_MAX_AFTER_SECONDS } from "@omega/studio-protocol/client";
 
 export interface RunOptions {
-  /** "" runs the new run beside a busy one (the server's default). */
+  /** "" sends nothing for it: the page holds the next turn back while one runs. */
   readonly multitaskStrategy: StudioMultitaskStrategy | "";
   readonly onDisconnect: StudioOnDisconnect;
   /** Seconds to wait before starting; 0 starts at once. */
@@ -25,12 +25,16 @@ export interface RunOptions {
 export const DEFAULT_RUN_OPTIONS: RunOptions = { multitaskStrategy: "", onDisconnect: "continue", afterSeconds: 0, durability: "sync" };
 
 export const MULTITASK_CHOICES: ReadonlyArray<{ readonly value: RunOptions["multitaskStrategy"]; readonly label: string }> = [
-  { value: "", label: "Run alongside it" },
+  { value: "", label: "Wait until it ends" },
   { value: "reject", label: "Refuse the new turn" },
   { value: "enqueue", label: "Queue the new turn" },
   { value: "interrupt", label: "Cancel the running one" },
   { value: "rollback", label: "Cancel and delete the running one" }
 ];
+/** What the page says on Run beside Stop: the choices that send the next turn while one runs; undefined for those that hold it back. */
+export function sendsWhenBusy({ multitaskStrategy }: RunOptions): string | undefined {
+  return multitaskStrategy === "" || multitaskStrategy === "reject" ? undefined : MULTITASK_CHOICES.find((item) => item.value === multitaskStrategy)?.label;
+}
 export const DISCONNECT_CHOICES: ReadonlyArray<{ readonly value: StudioOnDisconnect; readonly label: string }> = [
   { value: "continue", label: "Keep running" },
   { value: "cancel", label: "Cancel the turn" }
@@ -89,8 +93,8 @@ export function reasoningEffortBody(options: RunOptions, shown: boolean): Record
   return shown && Object.hasOwn(options, "reasoningEffort") && options.reasoningEffort !== undefined ? { reasoningEffort: options.reasoningEffort } : {};
 }
 
-export const THREAD_STATE_LABEL = "Start from this conversation's saved state";
-export const THREAD_STATE_TITLE = "The next turn starts a new pass with what the last turn's steps produced. It doesn't continue the last turn. The chat must be idle.";
+export const THREAD_STATE_LABEL = "Give the next turn the last turn's results";
+export const THREAD_STATE_TITLE = "The next turn starts anew, and its tools find what the last turn's steps returned in context.metadata.threadState.values. The shared state begins from its defaults. The chat must be idle.";
 
 /** Whether the next turn is sent as a saved-state start: chosen in the sheet, and only where the control is offered. */
 export function seedsFromThreadState(options: RunOptions, seedable: boolean): boolean {
@@ -138,11 +142,16 @@ export function runOptionsNote(options: RunOptions, seedable = false, reasoning 
     options.onDisconnect === "cancel" ? "Cancel if this page closes" : undefined,
     options.afterSeconds > 0 ? `Starts after ${options.afterSeconds} s` : undefined,
     options.durability === "exit" ? "Steps kept only when the turn stops" : undefined,
-    seedsFromThreadState(options, seedable) ? "Starts from this conversation's saved state" : undefined,
+    seedsFromThreadState(options, seedable) ? "Gets the last turn's results" : undefined,
     reasoning && options.reasoningEffort !== undefined ? `Reasoning effort ${options.reasoningEffort}` : undefined,
     projectBeside || runProjectOf(options) === undefined ? undefined : `New runs go to ${runProjectOf(options)}`
   ].filter((part): part is string => part !== undefined);
   return parts.length === 0 ? undefined : parts.join(" · ");
+}
+
+/** Why a typed delay cannot be used, or undefined; an empty field is no delay. */
+export function afterSecondsProblem(text: string): string | undefined {
+  return text.trim() === "" || /^\d+$/.test(text.trim()) ? undefined : "Write whole seconds, for example 3. 0 starts at once.";
 }
 
 /** A delay typed in the sheet: whole seconds from 0 (no cap below the protocol's ceiling); anything else is 0. */

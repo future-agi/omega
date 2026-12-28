@@ -79,7 +79,7 @@ function seedRefusalWords(error: unknown): string | undefined {
   if (!(error instanceof StudioClientError) || error.status !== 409) return undefined;
   if (error.code === "thread_busy") return "This chat is still running a turn. Wait for it to finish, then send again.";
   if (error.code === "invalid_run" && error.details !== undefined && Object.hasOwn(error.details, "runId")) {
-    return "The last turn saved no step results to start from. Turn off \"Start from this conversation's saved state\" in Run settings, or send a turn that finishes a step first.";
+    return "The last turn saved no step results to give. Turn off \"Give the next turn the last turn's results\" in Run settings, or send a turn that finishes a step first.";
   }
   return undefined;
 }

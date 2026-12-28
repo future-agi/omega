@@ -93,7 +93,7 @@ import { awaitsBridgeAnswer, isRunContinuable, isRunStoppable } from "../run/sta
 import { useShownRun } from "../run/shown-run.js";
 import { ACTION_SETTLE_MS, useRun } from "../run/useRun.js";
 import {
-  canSeedFromThreadState, DEFAULT_RUN_OPTIONS, reasoningEffortBody, runOptionsNote, runningModels, runPolicyOf, runProjectOf, seedsFromThreadState, sendsReasoningEffort, withEffort, withProject, type RunOptions
+  canSeedFromThreadState, DEFAULT_RUN_OPTIONS, reasoningEffortBody, runOptionsNote, runningModels, runPolicyOf, runProjectOf, seedsFromThreadState, sendsReasoningEffort, sendsWhenBusy, withEffort, withProject, type RunOptions
 } from "../run-options/run-options.js";
 import { useEffortChoice } from "../run-options/effort-choice.js";
 import { noCheckpointsSaved } from "../run-options/NoCheckpointsNote.js";
@@ -946,7 +946,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
             onSend={send} onCancel={cancel} onStopAndUndo={undoOffered ? stopAndUndo : undefined} onRunAgain={runsHere ? runTurnAgain : undefined} onContinue={askContinue} onContinueBreakpoint={continueBreakpoint} continuingRuns={continuingIds} isContinuing={(id) => continuingIds.has(id) || run.isContinuing?.(id) === true} canContinue={canContinue} onShowRun={(id) => showRun(id, threadId)} onReadTurn={onReadTurn}
             onSelectNode={(id, nodeId, at) => atRun(id, nodeId, at)} onWhy={(id, nodeId) => atRun(id, nodeId, { step: undefined })} onRunChanged={run.refresh}
             onWhere={placeWhere} onReady={setStoryReady} onMapSend={onMapSend} onAsk={(id) => navigate({ ...route, ask: id }, { replace: true })} onUnchanged={setUnchangedRun} onOriginal={setOriginalRunId} onBarRun={setBarRunId} sendSecondary={selection?.kind === "fork" || editorView !== undefined} canOpenRecord stepper={stepper} stateless={stateless}
-            runNote={runNote} earlierMessages={chatAgent && !stateless && lastRunId !== undefined} messageAgent={chatAgent || isTextAgent(read)} startsFresh={startsFresh} composerExtra={cannotRun === undefined ? <><AssistantChoice entryId={entryId} entryName={agent} /><ProjectChoice value={runProjectOf(runOptions) ?? ""} onChange={(name) => setRunOptions(withProject(runOptions, name))} />{recordedRunId !== undefined && <LazyRunProjectLink runId={recordedRunId} label="Recorded in" />}</> : undefined} turnActions={[...workspace.actions, ...(runsHere ? [editStateTurnAction({
+            runNote={runNote} whenBusy={sendsWhenBusy(runOptions)} earlierMessages={chatAgent && !stateless && lastRunId !== undefined} messageAgent={chatAgent || isTextAgent(read)} startsFresh={startsFresh} composerExtra={cannotRun === undefined ? <><AssistantChoice entryId={entryId} entryName={agent} /><ProjectChoice value={runProjectOf(runOptions) ?? ""} onChange={(name) => setRunOptions(withProject(runOptions, name))} />{recordedRunId !== undefined && <LazyRunProjectLink runId={recordedRunId} label="Recorded in" />}</> : undefined} turnActions={[...workspace.actions, ...(runsHere ? [editStateTurnAction({
               model, lastRunId: project.threads[model?.view?.threadId ?? ""]?.lastRunId,
               threadIdle: threadIdle(project.threads[model?.view?.threadId ?? ""]?.lastRunStatus),
               bridge: entry.state === "ready" && entry.value.kind === "bridge", threadId: model?.view?.threadId ?? undefined,

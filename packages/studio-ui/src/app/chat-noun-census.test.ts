@@ -129,11 +129,6 @@ const PINNED = places([
     "e2e/gone-and-cut.spec.ts:221",
   ],
   [
-    "src/run-options/run-options.ts",
-    "Starts from this conversation's saved state",
-    "src/run-options/thread-state-seed.test.tsx:20",
-  ],
-  [
     "src/subagents/SubagentsView.tsx",
     "None of the latest ${turns.length} turns of this conversation started a subagent.",
     "src/subagents/subagents-r7.test.tsx:232",
@@ -240,16 +235,6 @@ const TIED = places([
     "src/connection/CallerPopover.tsx",
     "Rename conversations or edit their metadata",
     "Rename conversations and edit their metadata",
-  ],
-  [
-    "src/run-options/run-options.ts",
-    "Start from this conversation's saved state",
-    "Starts from this conversation's saved state",
-  ],
-  [
-    "src/threads/run-target.ts",
-    'The last turn saved no step results to start from. Turn off \\"Start from this conversation\'s saved state\\" in Run settings, or send a turn that finishes a step first.',
-    "Starts from this conversation's saved state",
   ],
   [
     "src/threads/DeleteThread.tsx",

@@ -4,7 +4,7 @@
 import type { ReactElement } from "react";
 import type { Json } from "../state/json-patch.js";
 import { conversationName } from "./composer-shape.js";
-import { recalledInputs } from "./recall.js";
+import { recalledInputs, useRecallList } from "./recall.js";
 import { isRecord } from "../util/shared-guards.js";
 
 const SHOWN = 5;
@@ -19,7 +19,7 @@ export function recentLabel(value: Json): string {
 }
 
 export function RecentInputs({ entryId, pick }: { readonly entryId: string; readonly pick: (value: Json) => void }): ReactElement | null {
-  const inputs = recalledInputs(entryId).slice(0, SHOWN);
+  const inputs = recalledInputs(useRecallList(entryId)).slice(0, SHOWN);
   if (inputs.length === 0) return null;
   return (
     <div className="recent-inputs" role="group" aria-labelledby={`recent-inputs-${entryId}`}>

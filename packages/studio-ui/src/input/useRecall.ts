@@ -1,12 +1,12 @@
 // ↑ and ↓ through earlier inputs (LG-030): one concern. `older` and `newer` step through this viewer's kept
-// inputs for the entry, newest first; stepping back past the newest returns what was being typed before the
+// inputs for the project's entry, newest first; stepping back past the newest returns what was being typed before the
 // first ↑. The list is read again each time an input is kept (a turn sent in this conversation is the newest at
 // once, with the composer still on screen), and a new list starts again from what is being typed. Nothing here
 // sends a request; the inputs come from this browser only.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Json } from "../state/json-patch.js";
-import { keptVersion, onInputKept, recalledInputs } from "./recall.js";
+import { keptVersion, onInputKept, recalledInputs, useRecallList } from "./recall.js";
 
 export interface Recall<T> {
   /** Which earlier input shows (0 is the newest), or -1 for what is being typed. */
@@ -19,9 +19,10 @@ export interface Recall<T> {
 }
 
 export function useRecall<T>(entryId: string, show: (value: Json) => void, restore: (typed: T) => void): Recall<T> {
+  const list = useRecallList(entryId);
   const version = useSyncExternalStore(onInputKept, keptVersion, keptVersion);
   // `version` is the reason to read the list again: it moves each time an input is kept.
-  const earlier = useMemo(() => recalledInputs(entryId), [entryId, version]);
+  const earlier = useMemo(() => recalledInputs(list), [list, version]);
   const [position, setPosition] = useState(-1);
   useEffect(() => { setPosition(-1); }, [earlier]);
   const typed = useRef<T | undefined>(undefined);

@@ -24,7 +24,7 @@ import { ComposerBox } from "./ComposerBox.js";
 import { jsonProblem, jsonProblemWords, lineRange, sendsNote } from "./json-problem.js";
 import { fieldsHint, fitProblem, fitRemark, schemaField } from "./json-fit.js";
 import { RecentInputs } from "./RecentInputs.js";
-import { rememberInput } from "./recall.js";
+import { rememberInput, useRecallList } from "./recall.js";
 import { commandKeyLabel } from "../app/platform-keys.js";
 import { fieldId, SchemaForm } from "./SchemaForm.js";
 import { clearSent, markSent } from "./send-focus.js";
@@ -70,6 +70,8 @@ export interface ComposerProps {
   readonly stateless?: boolean;
   /** The run options that differ from the defaults, in words (run-options/run-options.ts runOptionsNote): said under the box. */
   readonly runNote?: string | undefined;
+  /** What Run settings say to do when this chat is busy, where that sends the next turn while one runs: Run stays beside Stop and says it. */
+  readonly whenBusy?: string | undefined;
   /** Opens Run settings for the next turns (STUDIO-10X §6.4 composer footer); absent where they cannot change. */
   readonly onRunSettings?: (() => void) | undefined;
   /** Opens Run several inputs (one background run per pasted line). */
@@ -147,7 +149,7 @@ export function Composer(props: ComposerProps): ReactElement {
   return <ComposerEditor key={props.entryId} {...props} schema={props.schema} />;
 }
 
-function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, where, phase, onSend, onCancel, busy, problem: actionProblem, secondary = false, stateless = false, runNote, onRunSettings, onRunMany, extra,
+function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, where, phase, onSend, onCancel, busy, problem: actionProblem, secondary = false, stateless = false, runNote, whenBusy, onRunSettings, onRunMany, extra,
   inspecting = false, onStopAndUndo, earlierMessages = false, messageAgent = false, startsFresh = notAMessage, startsConversation = false }: ComposerProps & { readonly schema: InputSchema | null }): ReactElement {
   const shape = messageAgent && schema === null ? PLAIN_MESSAGE_SHAPE : composerShape(schema, lastInput);
   const plain = shape.kind === "message" && shape.plain === true;
@@ -281,6 +283,7 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
     setMode(typed.mode); writeMessage(typed.text); setDraftState(typed.draft); setRaw(typed.raw); clear();
   }, [writeMessage]);
   const recall = useRecall(entryId, show, restore);
+  const recallTo = useRecallList(entryId);
 
   // The box takes focus when the conversation is ready for a message (and nobody is typing elsewhere). A form just sent
   // is not ready: it folds to its summary once the turn's input is read, and its first field taking focus meanwhile held
@@ -298,7 +301,7 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
   const send = (event?: FormEvent) => {
     event?.preventDefault();
     if (busy || refused !== null) return;
-    if (running) { setProblem("This turn is still running: wait for it to end, or Stop it."); return; }
+    if (running && whenBusy === undefined) { setProblem("This turn is still running: wait for it to end, or Stop it."); return; }
     let value: Json;
     if (mode === "message" && shape.kind === "message") {
       const said = readMessage().trim();
@@ -333,7 +336,7 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
     clear();
     const unsent = unsentHere();
     touched.current = false;
-    rememberInput(entryId, value);
+    rememberInput(recallTo, value);
     // The box keeps focus for the next message, yet a card this turn raises may take it until the box is used again
     // (send-focus.ts, K5). Marked before the send: the turn can fail before the send's answer is in.
     markSent(box.current, document.activeElement);
@@ -546,10 +549,11 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
           {!messageAgent && choices}
         {running && refused === null && onStopAndUndo !== undefined && <StopAndUndo testId="run-stop-undo" onUndo={onStopAndUndo} />}
         {running
-          ? <button type="button" className="button" data-variant="secondary" data-testid="run-action" data-part="send" onClick={refused === null ? onCancel : undefined}
-            title={refused ?? "Stop this turn (⌘.)"} {...(refused === null ? {} : { "aria-disabled": true, "data-refused": "true" })}>Stop</button>
-          : <button type="submit" className="button" data-variant={secondary ? "secondary" : "primary"} data-testid="run-submit" data-part="send" aria-busy={busy}
-            disabled={refused !== null} title={refused ?? `${words} (${mode === "message" ? "Enter" : "⌘↵"})`} {...(refused === null ? {} : { "data-refused": "true" })}>
+          && <button type="button" className="button" data-variant="secondary" data-testid="run-action" data-part="send" onClick={refused === null ? onCancel : undefined}
+            title={refused ?? "Stop this turn (⌘.)"} {...(refused === null ? {} : { "aria-disabled": true, "data-refused": "true" })}>Stop</button>}
+        {(!running || whenBusy !== undefined)
+          && <button type="submit" className="button" data-variant={secondary || running ? "secondary" : "primary"} data-testid="run-submit" data-part="send" aria-busy={busy}
+            disabled={refused !== null} title={refused ?? (running ? whenBusy : `${words} (${mode === "message" ? "Enter" : "⌘↵"})`)} {...(refused === null ? {} : { "data-refused": "true" })}>
             {words} <span aria-hidden="true">↵</span></button>}
         </>}
         note={refused !== null ? <p id="composer-refused" className="quiet composer-note" data-testid="composer-refused"><RefusedNote reason={refused} /></p> : undefined} />

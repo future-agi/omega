@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActionHost, change, controls } from "../presets/actions.test-helpers.js";
 import { Composer } from "./Composer.js";
 import * as recall from "./recall.js";
-import { rememberInput } from "./recall.js";
+import { recallList, rememberInput } from "./recall.js";
 
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
 
@@ -120,7 +120,7 @@ describe("the status line", () => {
 describe("a recent input and the recall key", () => {
   it("carries its whole value, pretty-printed, for hover and focus", () => {
     const entryId = `guidance-chip-${++serial}`;
-    rememberInput(entryId, { topic: "a very long topic about refunds and returns and exchanges", depth: 2 });
+    rememberInput(recallList(undefined, entryId), { topic: "a very long topic about refunds and returns and exchanges", depth: 2 });
     composer(undefined, entryId);
     const chip = one("recent-input")!;
     expect(chip.props["data-full"]).toBe(JSON.stringify({ topic: "a very long topic about refunds and returns and exchanges", depth: 2 }, null, 2));

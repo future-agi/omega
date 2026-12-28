@@ -16,7 +16,7 @@ import { StudioConnection } from "../connection/connection.js";
 import { forgetRefusals } from "../connection/refusals-seen.js";
 import { Composer } from "./Composer.js";
 import { COMPOSER_REFUSED_WORDS } from "./composer-refusal.js";
-import { rememberInput } from "./recall.js";
+import { recallList, rememberInput } from "./recall.js";
 
 const info = (caller: StudioCaller): StudioInfo => ({
   protocol: "studio-protocol/1.0", supported: ["1.0"], server: { name: "omega serve", version: "0.0.1" },
@@ -35,7 +35,7 @@ let entry = 0;
 /** The story composer of a graph that declares no input (the JSON box), with one earlier input kept for it. */
 async function show(caller: StudioCaller, messageAgent = false): Promise<{ page: HTMLElement; entryId: string }> {
   const entryId = `graph-${entry += 1}`;
-  rememberInput(entryId, { topic: "refunds", depth: 2 });
+  rememberInput(recallList(info(caller), entryId), { topic: "refunds", depth: 2 });
   const connection = new StudioConnection("http://127.0.0.1:4190", undefined);
   vi.spyOn(connection.api, "info").mockResolvedValue(info(caller));
   await connection.probe();

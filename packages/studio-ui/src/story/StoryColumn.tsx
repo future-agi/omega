@@ -147,6 +147,8 @@ export interface StoryColumnProps {
   readonly stateless?: boolean;
   /** The run options set for the turns sent from here, in words (⋯ > Run settings); the composer says them. */
   readonly runNote?: string | undefined;
+  /** What Run settings say to do when this chat is busy, where the page sends the next turn while one runs (input/Composer.tsx). */
+  readonly whenBusy?: string | undefined;
   /** The workspace's items for every turn's ⋯ (turn-actions.ts). */
   readonly turnActions?: readonly TurnAction[];
   /** Opens Run settings (the composer's footer, or the turn's ⋯ below 1280 px while the story has a menu). */
@@ -583,7 +585,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
       {threadId !== undefined && <StopAllTurns threadId={threadId} executing={executing} onStopped={props.onRunChanged} />}
       {canRun && (
         <Composer entryId={entryId} thread={threadId} agent={agent} schema={schema} lastInput={composerLast} example={props.inputExample} where={props.inputWhere} phase={phase} busy={props.busy || bridgedBusy} problem={props.problem}
-          secondary={primary.kind !== "composer"} stateless={props.stateless === true} runNote={props.runNote}
+          secondary={primary.kind !== "composer"} stateless={props.stateless === true} runNote={props.runNote} whenBusy={threadId === undefined || props.stateless === true ? undefined : props.whenBusy}
           onRunSettings={foldRunSettings ? undefined : onRunSettings} onRunMany={foldRunSettings ? undefined : onRunMany} extra={props.composerExtra} earlierMessages={props.earlierMessages} messageAgent={props.messageAgent} startsFresh={props.startsFresh} inspecting={replacing || props.timing === true}
           startsConversation={threadId === undefined && props.stateless !== true}
           onSend={sendTurn} onCancel={() => { if (last !== undefined) props.onCancel(last.version.runId); }}

@@ -15,7 +15,7 @@ import { notJsonWhy, plainText, plainTextHint, textHome } from "./composer-shape
 import { formFromSchema, type FormField } from "./form-schema.js";
 import { draftFromValue, draftValue, emptyDraft, formValue, setDraft, textPath, valueProblems, type Draft } from "./form-value.js";
 import { jsonProblem, jsonProblemWords, lineRange } from "./json-problem.js";
-import { rememberInput } from "./recall.js";
+import { rememberInput, useRecallList } from "./recall.js";
 import { fieldId, SchemaForm } from "./SchemaForm.js";
 import { useRecall } from "./useRecall.js";
 import "./input.css";
@@ -55,6 +55,7 @@ interface EditorProps {
 function InputEditor({ entryId, field, note, readOnly, onRun, runNote }: EditorProps): ReactElement {
   const [mode, setMode] = useState<Mode>(field === undefined ? "raw" : "form");
   const [draft, setDraftState] = useState<Draft>(() => (field === undefined ? null : emptyDraft(field)));
+  const recallTo = useRecallList(entryId);
   const [text, setText] = useState("{}");
   const [problems, setProblems] = useState<ReadonlyMap<string, string>>(new Map());
   const [problem, setProblem] = useState<string | undefined>();
@@ -109,7 +110,7 @@ function InputEditor({ entryId, field, note, readOnly, onRun, runNote }: EditorP
       if (wrong.length > 0) { setProblem(wrong.map((item) => item.message).join(" ")); return; }
     }
     clear();
-    rememberInput(entryId, value);
+    rememberInput(recallTo, value);
     onRun(value);
   };
 
