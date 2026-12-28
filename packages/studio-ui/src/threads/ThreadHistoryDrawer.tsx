@@ -19,6 +19,7 @@ import { NestedStateSheet, SubgraphState } from "./SubgraphState.js";
 import { HistoryValue } from "./HistoryValue.js";
 import { mayHoldChildren, recordedChildren } from "./recorded-children.js";
 import { stateKeys } from "./history-value.js";
+import { graphPoints } from "./graph-points.js";
 import { writeLink } from "../compare/write-link.js";
 import { DrawerFollow } from "../app/drawer-follow.js";
 import { isGraphRoute, parseRoute, routeHash } from "../router/routes.js";
@@ -386,8 +387,11 @@ function ThreadHistory({ close, entryId, threadId, run, edit, busy, reportReadin
   const before = page !== undefined && Object.hasOwn(page, "before") ? page.before : null;
   const stateJson = useMemo(() => items.map((item): HistoryJson => {
     const text = Object.hasOwn(item, "checkpoint") && Object.hasOwn(item.checkpoint, "state") ? JSON.stringify(item.checkpoint.state, null, 2) : undefined;
-    return { text, large: text !== undefined && new TextEncoder().encode(text).byteLength > LARGE_VALUE_BYTES };
+    const native = Object.hasOwn(item, "native") ? JSON.stringify(item.native?.values) : undefined;
+    return { text, large: [text, native].some((value) => value !== undefined && new TextEncoder().encode(value).byteLength > LARGE_VALUE_BYTES) };
   }), [items]);
+  // A LangGraph chat: the steps and the values as the graph saved them.
+  const graphs = useMemo(() => graphPoints(items), [items]);
   const pageTurns = turnNumbers(items.flatMap((item) => Object.hasOwn(item, "runId") ? [item.runId] : []));
   // A turn with branches names each by the one name the conversation gives it ("Turn 1 · Branch 2 · Fork: content changed at Research").
   const places = useBranchNames([threadId], [...known.keys(), ...pageTurns.keys()].join("\n"));
@@ -488,11 +492,17 @@ function ThreadHistory({ close, entryId, threadId, run, edit, busy, reportReadin
         // The run's previous checkpoint is the next one of the same run on this page (newest first).
         const older = items.slice(index + 1).find((other) => Object.hasOwn(other, "runId") && other.runId === runId && Object.hasOwn(other, "checkpoint"));
         const olderCompleted = older === undefined || !Object.hasOwn(older.checkpoint, "completedNodeIds") ? undefined : nodeIdsOf(older.checkpoint.completedNodeIds);
-        const at = { superstep: Object.hasOwn(checkpoint, "superstep") ? checkpoint.superstep : 0, phase, completedNodeIds: newlyCompleted(completed, olderCompleted) };
+        const graph = graphs[index], ends = phase === "finished" || phase === "waiting" || phase === "failed";
+        const at = graph !== undefined && !ends ? { superstep: graph.start ? -1 : 0, phase, completedNodeIds: graph.ran }
+          : { superstep: Object.hasOwn(checkpoint, "superstep") ? checkpoint.superstep : 0, phase, completedNodeIds: newlyCompleted(completed, olderCompleted) };
+        // What the point shows, and what Compare compares: the graph's own values where it saved them.
+        const olderAt = older === undefined ? -1 : items.indexOf(older);
+        const recorded = Object.hasOwn(checkpoint, "state") ? checkpoint.state : undefined;
+        const shownState = graph?.values ?? recorded;
         const where = checkpointWords(at, name);
         // The title leads with its step as the map labels it ("After Output", not the id's "After Final").
-        const named = stepTitle(where) + savedPointTitle({ where: at, state: Object.hasOwn(checkpoint, "state") ? checkpoint.state : undefined,
-          previous: older !== undefined && Object.hasOwn(older.checkpoint, "state") ? older.checkpoint.state : undefined }).slice(stepTitle(checkpointWords(at)).length);
+        const named = stepTitle(where) + savedPointTitle({ where: at, state: ends ? recorded : shownState,
+          previous: ends || graph?.values === undefined ? older !== undefined && Object.hasOwn(older.checkpoint, "state") ? older.checkpoint.state : undefined : graphs[olderAt]?.values }).slice(stepTitle(checkpointWords(at)).length);
         const turn = turnOf(runId);
         const clock = Number.isFinite(timestamp) ? clockTime(timestamp) : "unknown time";
         const key = JSON.stringify([runId, id ?? index]), label = `${turn} · ${where} · ${clock}`;
@@ -502,7 +512,7 @@ function ThreadHistory({ close, entryId, threadId, run, edit, busy, reportReadin
         // Its name, by turn and step ("Turn 2, step 3: After Research"); each of its buttons says it acts on this checkpoint.
         const point = place !== undefined ? `${turn}, step ${place.step}` : phase === "finished" ? `${turn}, finished` : `${turn}, ${stepTitle(where).toLowerCase()}`;
         const choice: HistoryChoice | undefined = Object.hasOwn(item, "runId") && id !== undefined && Number.isFinite(timestamp) && Object.hasOwn(checkpoint, "state") ?
-          { key, runId, checkpointId: id, label, timestamp, position: pageOffset + index, state: checkpoint.state } : undefined;
+          { key, runId, checkpointId: id, label, timestamp, position: pageOffset + index, state: shownState as StudioCheckpoint["state"] } : undefined;
         const rowEdit = editing === key ? edit ?? opened.current : edit;
         // The run ended here (its Finished point, the thread idle): History says so in the fork refusal's notice box and
         // links the step before it.
@@ -549,9 +559,9 @@ function ThreadHistory({ close, entryId, threadId, run, edit, busy, reportReadin
               {!writable && <p className={ended ? "fork-refusal fork-notice" : "receipt-who"} role={ended ? "status" : undefined} data-testid="thread-history-edit-reason">Edit state is unavailable: {editReason({ threadBusy: busy, phase, next, runStatus: statuses.get(runId) })}.
                 {ended && openedPoints.has(key) && <EndedStepBefore runId={runId} shown={run !== undefined && run.runId === runId ? run.view : undefined}
                   kindOf={kindOf} nameOf={name} open={(before) => openStepBefore(runId, before)} />}</p>}
-              <HistoryFields point={point} turn={turn} runId={runId} superstep={Object.hasOwn(checkpoint, "superstep") ? checkpoint.superstep : undefined} phase={phase}
+              <HistoryFields point={point} turn={turn} runId={runId} superstep={graph !== undefined && place !== undefined ? place.step - 1 : Object.hasOwn(checkpoint, "superstep") ? checkpoint.superstep : undefined} phase={phase}
                 createdAt={Number.isFinite(timestamp) ? createdAt : undefined} timestamp={timestamp} now={now} ago={Number.isFinite(timestamp) ? relativeTime(timestamp, now) : undefined}
-                next={nextLabel} state={Object.hasOwn(checkpoint, "state") ? checkpoint.state : undefined} json={json} />
+                next={nextLabel} state={shownState} {...(graph?.values === undefined ? {} : { records: Object.keys(recorded ?? {}) })} json={json} />
               {id !== undefined && <div className="history-copy"><CopyReference testId="thread-history-copy-checkpoint-id" text={id} words="Copy checkpoint reference" label={`Copy checkpoint reference of ${point}`} /></div>}
             </div>
           </details>
@@ -581,14 +591,17 @@ function CopyReference({ testId, text, words, label, data }: { readonly testId: 
  * A saved checkpoint as labelled fields, each of the agent's own state values as labelled lines (HistoryValue); the run's
  * records and raw JSON are under Raw. Oversized JSON has its own Load control beside the point's summary.
  */
-function HistoryFields({ point, turn, runId, superstep, phase, createdAt, timestamp, now, ago, next, state, json }: {
+function HistoryFields({ point, turn, runId, superstep, phase, createdAt, timestamp, now, ago, next, state, records, json }: {
   readonly point: string; readonly turn: string; readonly runId: string; readonly superstep: number | undefined; readonly phase: StudioCheckpoint["phase"] | undefined;
   readonly createdAt: string | undefined; readonly timestamp: number; readonly now: number;
   readonly ago: string | undefined; readonly next: string | undefined; readonly state: unknown; readonly json: HistoryJson;
+  /** The names of the run's own record, read under Raw, where `state` is a LangGraph graph's values. */
+  readonly records?: readonly string[];
 }): ReactElement {
   const [raw, setRaw] = useState(false);
   const [showFields, setShowFields] = useState(false);
-  const { own: fields, runtime } = stateKeys(state);
+  const keys = stateKeys(state);
+  const fields = records === undefined ? keys.own : Object.keys(state as Record<string, unknown>), runtime = records ?? keys.runtime;
   return <>
     <dl className="history-fields">
       <dt>Turn</dt><dd>{turn}</dd>

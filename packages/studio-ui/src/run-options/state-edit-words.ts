@@ -27,6 +27,19 @@ export function channelEffect(reducer: string): EffectWords {
   }
 }
 
+const isRecordValue = (value: unknown): boolean => value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** Why a value cannot go through a declared channel's reducer, naming the channel and the kind it takes (the reducers' own rules, core's workflow-reducers.ts). */
+export function channelKindProblem(name: string, reducer: string, value: unknown): string | undefined {
+  switch (reducer) {
+    case "append": return Array.isArray(value) ? undefined : `${name} needs a list: put what you add in [ ].`;
+    case "messages": return Array.isArray(value) && value.every(isRecordValue) ? undefined : `${name} needs a list of messages: put each message, an object in { }, in [ ].`;
+    case "sum": return typeof value === "number" ? undefined : `${name} needs a number.`;
+    case "merge": return isRecordValue(value) ? undefined : `${name} needs an object: put the keys you set in { }.`;
+    default: return undefined;
+  }
+}
+
 /** What an edit of a node's output does: each key typed replaces the same key. */
 export function nodeOutputEffect(step: number, asJson = false): EffectWords {
   const [change, leave] = asJson ? ["key you write", "keys you leave out"] : ["field you change", "fields you leave alone"];

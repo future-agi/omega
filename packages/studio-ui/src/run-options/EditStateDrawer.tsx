@@ -22,12 +22,12 @@ import { useRoute } from "../router/useRoute.js";
 import { isGraphRoute } from "../router/routes.js";
 import { EditStateFrame, EditStateLine } from "./edit-state-menu.js";
 import { editStateMenuItem, stateWritable, threadIdle } from "./menu-items.js";
-import { channelEffect, editableStateNodes, editedSides, GRAPH_EFFECT_WORDS, graphSides, graphStateNames, nodeOutputEffect, refusedNodeWords, refusedStateNodes, type RefusedNode } from "./state-edit-words.js";
+import { channelEffect, channelKindProblem, editableStateNodes, editedSides, GRAPH_EFFECT_WORDS, graphSides, graphStateNames, nodeOutputEffect, refusedNodeWords, refusedStateNodes, type RefusedNode } from "./state-edit-words.js";
 import { ReadableState } from "../fork/ReadableState.js";
 import { ThreadBusyNote, threadBusyOf, type ThreadBusy } from "../fork/ThreadBusyNote.js";
 import { refusedActionOnAttempt, refusedOnAttempt, refusedReason, roleCant } from "../connection/caller-may.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
-import { planHidden, splitHidden, type HiddenPlan, type HiddenValue } from "./hidden-values.js";
+import { holdsRedacted, planHidden, REDACTED, splitHidden, type HiddenPlan, type HiddenValue } from "./hidden-values.js";
 import { own } from "../util/shared-guards.js";
 import "../fork/fork.css";
 import "../fork/fork-result.css";
@@ -144,11 +144,16 @@ function safeParse(text: string): unknown {
   try { return JSON.parse(text) as unknown; } catch { return undefined; }
 }
 
+/** The server's words for a value that a channel's reducer does not take. */
+const REDUCER_REFUSED = "Workflow reducer type mismatch.";
+
 /**
  * A refused fork in words: an edit the server's fork planner refuses (a field the output lacks, a decision, a step that is
  * not finished) says what to enter or pick instead; anything else keeps the server's own sentence.
  */
-function forkProblem(error: unknown): string {
+function forkProblem(error: unknown, reducers: readonly string[] = []): string {
+  // The server names no field for a value that an app's own reducer does not take: here are the ones it was given.
+  if (error instanceof StudioClientError && reducers.length > 0 && error.message === REDUCER_REFUSED) return `Could not fork from here: ${reducers.join(", ")} ${reducers.length === 1 ? "has a value of a kind that its reducer does" : "have values, of which one is of a kind that its reducer does"} not take.`;
   if (error instanceof StudioClientError && error.code.startsWith("patch_")) return `Could not fork from here: ${refusalWords(error.code, error.message, error.details).text}`;
   return `Could not fork from here: ${error instanceof Error ? error.message : String(error)}`;
 }
@@ -160,12 +165,28 @@ export function jsonWords(what: string): string {
 
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 
-/** Why a value entered for a channel that replaces its value cannot: it has another JSON type than the current one. */
+/**
+ * Why a value entered for a channel cannot be sent, naming the channel: it is no JSON, it carries the mark that stands for a hidden value
+ * (which would be stored in that value's place), or it is of another kind than the reducer takes (for `last`, than the current value).
+ */
 function channelProblem(channel: StudioEntryStateChannel, current: unknown, entered: string): string | undefined {
   if (entered.trim() === "") return undefined;
   const parsed = safeParse(entered);
   if (parsed === undefined) return jsonWords(channel.name);
-  return channelEffect(channel.reducer).effect !== "replaces" ? undefined : typeProblem(channel.name, jsonTypeOf(current), parsed);
+  const replaces = channelEffect(channel.reducer).effect === "replaces";
+  if (holdsRedacted(parsed)) return `${channel.name} holds ${REDACTED}, which stands for a hidden value and is not the value itself. ${replaces ? "What you enter replaces the whole value, so type the real one in its place." : "Type the real value, or leave it out."}`;
+  return replaces ? typeProblem(channel.name, jsonTypeOf(current), parsed) : channelKindProblem(channel.name, channel.reducer, parsed);
+}
+
+/** The same for a channel named as a key in the JSON of a step's output. */
+function typedChannelProblem(text: string, channels: readonly StudioEntryStateChannel[], shared: unknown): string | undefined {
+  const typed = safeParse(text);
+  if (!isObject(typed)) return undefined;
+  for (const channel of channels) {
+    const found = Object.hasOwn(typed, channel.name) ? channelProblem(channel, own(shared, channel.name), JSON.stringify(typed[channel.name])) : undefined;
+    if (found !== undefined) return found;
+  }
+  return undefined;
 }
 
 export interface StateValuesProps {
@@ -240,7 +261,8 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
   };
   const ids = `edit-state-${`${checkpoint.id}-${nodeId}`.replace(/[^\w-]/g, "_")}`;
   // As JSON, a value of another type than its key had is said under the editor while it is typed.
-  const jsonWrong = !asJson || plain ? undefined : safeParse(text) === undefined ? jsonWords("This") : valuesProblem(baseline, safeParse(text));
+  const shared = own(checkpoint.state, "state");
+  const jsonWrong = !asJson || plain ? undefined : safeParse(text) === undefined ? jsonWords("This") : valuesProblem(baseline, safeParse(text)) ?? typedChannelProblem(text, channels, shared);
   const toForm = () => {
     if (jsonWrong !== undefined) return;
     const edited = parseEdited(text);
@@ -302,7 +324,6 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
     // Once per fork made here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [forked]);
-  const shared = own(checkpoint.state, "state");
   const channelWrong = channels.some((channel) => channelProblem(channel, own(shared, channel.name), Object.hasOwn(adds, channel.name) ? adds[channel.name]! : "") !== undefined);
   const open = (answer: Pick<StudioThreadStateUpdateResult, "run">) => {
     navigate({ kind: "thread", threadId: answer.run.threadId ?? threadId, runId: answer.run.id, xray: 0 });
@@ -311,6 +332,7 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
   const save = async () => {
     if (pending.current || runRefused !== null) return;
     setProblem(undefined); setHeldBy(undefined);
+    let reducers: readonly string[] = [];
     try {
       const formProblem = asJson || form === undefined ? undefined : fields.map(fieldProblem).find((found) => found !== undefined);
       if (formProblem !== undefined) { setProblem(formProblem); return; }
@@ -340,6 +362,7 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
         return;
       }
       // With only hidden values left, the server writes the step's own output back (asNode alone): nothing is lost.
+      reducers = channels.filter((channel) => Object.hasOwn(values, channel.name) && channelEffect(channel.reducer).effect === "reducer").map((channel) => channel.name);
       const request = parseStudioThreadStateUpdate({ checkpointId: checkpoint.id, asNode: nodeId, ...(plan !== undefined && hidden.length > 0 && Object.keys(sent).length === 0 ? {} : { values: sent }) });
       pending.current = true; setBusy(true);
       // This base client exposes the endpoint through send; keep its authentication and error handling.
@@ -356,7 +379,7 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
     } catch (error) {
       const held = threadBusyOf(error);
       if (held !== undefined) { if (active.current) setHeldBy(held); return; }
-      if (active.current) setProblem(refusedActionOnAttempt(error, FORK_REFUSED_ACTION, connection.info, "runs:create") ?? forkProblem(error));
+      if (active.current) setProblem(refusedActionOnAttempt(error, FORK_REFUSED_ACTION, connection.info, "runs:create") ?? forkProblem(error, reducers));
     } finally { pending.current = false; if (active.current) setBusy(false); }
   };
   // The whole value as typed: plain text as it reads, anything else as JSON. Sent as the fork's one operation, which replaces
@@ -412,7 +435,8 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
   };
   // What a fork does with the hidden values for the values as typed: a change that would lose one waits for its replacement.
   const typedNow = asJson ? safeParse(text) : form === undefined ? undefined : formValue(form, fields);
-  const hiddenPlan = hidden.length > 0 && isObject(typedNow) ? planHidden(typedNow, baseline, hidden, replacements) : undefined;
+  // Planned with none hidden too: the mark typed or copied into another field is refused in words, not in silence.
+  const hiddenPlan = jsonWrong === undefined && isObject(typedNow) ? planHidden(typedNow, baseline, hidden, replacements) : undefined;
   const hiddenProblemId = `${ids}-hidden-problem`;
   // Fork from here is off while a value said wrong at its field (JSON that does not read, another type) is there.
   const refusedValue = (ofGraph && nodeId === NO_STEP) || (asJson ? jsonWrong !== undefined : fields.some(fieldProblem)) || channelWrong || hiddenPlan?.problem !== undefined;
@@ -487,7 +511,7 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
             aria-label={effect === "replaces" ? `${channel.name}: JSON value that replaces the current value` : `${channel.name}: JSON value to ${effect === "adds" ? "add" : "send"} through the ${channel.reducer} reducer`}
             onChange={(event) => { setAdds({ ...adds, [channel.name]: event.target.value }); setProblem(undefined); }} />
           {wrong !== undefined && <p className="form-problem" role="alert" id={wrongId}>{wrong}</p>}
-          {entered.trim() !== "" && <p className="muted" data-testid={`edit-state-channel-preview-${channel.name}`}>
+          {entered.trim() !== "" && wrong === undefined && <p className="muted" data-testid={`edit-state-channel-preview-${channel.name}`}>
             {effect === "replaces" ? <>Replaces the current value with <code>{entered.trim()}</code> when you fork.</>
               : <>{effect === "adds" ? "Adds" : "Sends"} <code>{entered.trim()}</code>, applied by {channel.reducer} when you fork.</>}</p>}
         </div>;

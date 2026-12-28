@@ -2797,6 +2797,30 @@ async def _static_breakpoint(graph, snapshot, updated, saver):
     return None
 
 
+def _edited_below(snapshot):
+    """Whether a subgraph that a pending task runs has an edited state as its newest checkpoint."""
+    return any(hasattr(task.state, "tasks") and ((task.state.metadata or {}).get("source") == "update" or _edited_below(task.state))
+               for task in snapshot.tasks)
+
+
+def _answer_at_edited_state(resume, interrupt_ids, snapshot):
+    """The answer to the one pending interrupt, freed of its ID once the state of the subgraph that asks was edited.
+
+    The edit gives the subgraph a new checkpoint, and the SDK asks from there under a new ID. An answer under the ID the root
+    still holds is then never taken: the node asks the same question again. The SDK gives an answer without an ID to the one
+    interrupt there is. Several pending interrupts, and an answer the SDK would read as a map of IDs, stay as they are.
+    """
+    fields = resume.get("__omega_command__") if isinstance(resume, dict) else None
+    answers = fields.get("resume_map") if isinstance(fields, dict) and "resume" not in fields else None
+    if (not isinstance(answers, dict) or len(interrupt_ids) != 1 or set(answers) != set(interrupt_ids)
+            or not _edited_below(snapshot)):
+        return resume
+    answer = next(iter(answers.values()))
+    if answer is None or isinstance(answer, dict) and all(re.fullmatch("[0-9a-f]{32}", key) for key in answer):
+        return resume
+    return {**resume, "__omega_command__": {**{key: value for key, value in fields.items() if key != "resume_map"}, "resume": answer}}
+
+
 def _resume_command(agent, value, interrupt_ids=(), *, wire_shapes=False):
     """Adapter-local envelope in resume; ordinary JSON answers stay opaque.
 
@@ -3673,8 +3697,8 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
                 # ID maps must validate even at static/completed checkpoints: no
                 # pending IDs means refusal, never an ordinary static continuation.
                 try:
-                    input = _resume_command(agent, resume, {pause.id for task in resumed_tasks for pause in task.interrupts},
-                                            wire_shapes=True)
+                    pending = {pause.id for task in resumed_tasks for pause in task.interrupts}
+                    input = _resume_command(agent, _answer_at_edited_state(resume, pending, snapshot), pending, wire_shapes=True)
                 except (TypeError, ValueError) as error:
                     repeated = str(error).startswith("A LangGraph channel without a reducer takes one value per step")
                     result = {"kind": "error", "code": "invalid_resume_command",

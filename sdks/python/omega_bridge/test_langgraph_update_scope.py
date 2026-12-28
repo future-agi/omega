@@ -740,6 +740,13 @@ async def persisted_namespaces(root, thread="stable"):
     return sorted({row.config["configurable"]["checkpoint_ns"] for row in rows} - {""})
 
 
+async def root_pause_id(root, thread="stable"):
+    """The ID of the one interrupt the root checkpoint holds as pending."""
+    async with bridge_saver(root, thread) as saver:
+        saved = await saver.aget_tuple({"configurable": {"thread_id": thread, "checkpoint_ns": ""}})
+    return next(pauses[0].id for _task, channel, pauses in saved.pending_writes if channel == "__interrupt__")
+
+
 def cases():
     class ScopeCases(S.Assertions):
         def test_subgraph_namespace_update_matches_native_and_resume_continues(self):
@@ -761,6 +768,23 @@ def cases():
                     self.assertEqual(asyncio.run(bridge_namespace(root))[1], head)  # Root head did not advance.
                     status, frames = request(runtime, resume="R")
                     self.assertEqual(self.terminal(frames)["output"], oracle["final"])
+
+        def test_an_answer_by_id_after_a_subgraph_edit_is_taken_at_once(self):
+            for source, level in ((SUBGRAPH_SOURCE, 0), (NESTED_SOURCE, -1)):
+                with S.project(source, GRAPHS) as root:
+                    with S.child(root) as runtime:
+                        self.ready(runtime, ["chosen"])
+                        request(runtime)
+                        namespace = sorted(asyncio.run(persisted_namespaces(root)), key=len)[level]
+                        _status, frames = request(runtime, resume=envelope(update=EDIT, as_node="sa", checkpoint_ns=namespace))
+                        self.terminal(frames)
+                        pause = asyncio.run(root_pause_id(root))
+                        # The ID stays the root's pending one, and an unknown one is still refused.
+                        _status, frames = request(runtime, resume=envelope(resume_map={"0" * 32: "R"}))
+                        self.assertEqual(self.terminal(frames, "error")["code"], "invalid_resume_command")
+                        _status, frames = request(runtime, resume=envelope(resume_map={pause: "R"}))
+                        output = self.terminal(frames)["output"]
+                        self.assertEqual([step for step in output["steps"] if step.startswith("sb:")], ["sb:R:" + EDIT["note"]])
 
         def test_unknown_subgraph_namespace_is_refused_atomically(self):
             with S.project(SUBGRAPH_SOURCE, GRAPHS) as root:
