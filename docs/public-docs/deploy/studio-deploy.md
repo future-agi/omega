@@ -38,6 +38,7 @@ The dev-only endpoint is `GET /studio/v1/deploy/token?attempt=<current-attempt>&
 - **Failed or timed-out deployment:** The panel withholds the token. CLI persistence saves newly issued tokens first for CLI recovery.
 - **Token rejected:** A token matching management auth or matching the redactor fails with a constant, value-free error.
 - **Read refused:** Missing, stale, unsuccessful, closed, or unavailable attempts (including legacy snapshots without `attemptId`). The endpoint never issues, rotates, or recovers credentials.
+- **Docker is not installed:** The panel says so before you deploy. Install Docker and choose **Try again**, or run the project without Docker with `omega serve`.
 - **Deployment did not finish:** Check `Studio Deploy:` lines in the `omega dev` terminal or run `omega deploy --local-docker` (`packages/cli/src/dev/dev-start.ts`). Installed `omega` deploys to local Docker just like a checkout.
 - **Same-port restart:** Reconnect existing client connections.
 - **Runs refused as stopped:** Studio shows `Not sent: this deployment is stopped, so nothing ran.` See [What Studio shows while a deployment is stopped](deployment-operations.md#what-studio-shows-while-a-deployment-is-stopped).

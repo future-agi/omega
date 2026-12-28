@@ -81,7 +81,7 @@ const PREFLIGHT_EXEMPT = new Set(["deleteRun", "verifyReceipts", "stopDeployment
 export interface StudioServerOptions {
   readonly startStopped?: boolean;
   readonly deploy?: StudioDeploy;
-  readonly deployTarget?: "self-hosted";
+  readonly deployTarget?: "self-hosted"; /** Why no deploy can start on this computer now, asked at each read before the first deploy. */ readonly deployRefusal?: () => "docker_missing" | undefined;
   /** A project of entries (`omega dev`). */
   readonly project?: StudioProject;
   /** One workflow in-process, served as a one-entry project. Give a project, a fixture or a worker host. */
@@ -550,7 +550,7 @@ function serverState(
   return {
     ...projectState(project, devStore, registry, serverId, options, secrets, controls, calls, replica), reads, controls, calls, secrets,
     ...(runEventsDisabledReason === undefined ? {} : { runEventsDisabledReason }),
-    deploy: createStudioDeploy(options.identity?.mode === "serve" ? undefined : options.deploy, options.deployTarget),
+    deploy: createStudioDeploy(options.identity?.mode === "serve" ? undefined : options.deploy, options.deployTarget, options.deployRefusal),
     ...(options.configurableHeaders === undefined ? {} : { configurableHeaders: options.configurableHeaders }),
     ...(Object.hasOwn(options, "projectMemory") && options.projectMemory !== undefined ? { projectMemory: options.projectMemory } : {}),
     devStore, disabled, maxBodyBytes, ...(Object.hasOwn(options, "trustedRunBodyBytes") && options.trustedRunBodyBytes !== undefined ? { trustedRunBodyBytes: options.trustedRunBodyBytes } : {}), outputTruncationBytes, serverVersion: options.serverVersion ?? STUDIO_SERVER_VERSION,
