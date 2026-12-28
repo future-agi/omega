@@ -23,7 +23,7 @@ vi.mock("./memory-menu.js", () => ({
 
 let host: HTMLElement;
 let root: Root;
-let records: Record<string, readonly string[] | "unread">;
+let records: Record<string, readonly string[] | "unread" | "earlier code">;
 let asked: string[];
 const outer = vi.fn();
 const get = (id: string): HTMLElement | null => host.querySelector(`[data-testid="${id}"]`);
@@ -52,6 +52,7 @@ beforeEach(() => {
     asked.push(runId);
     const of = records[runId] ?? [];
     if (of === "unread") throw new Error("no answer");
+    if (of === "earlier code") return { available: false, reason: "Your code was loaded again." };
     return { available: true, records: of };
   };
   mocks.connection = {
@@ -69,10 +70,12 @@ afterEach(async () => {
   host.remove();
 });
 
+const ANY = "Anything the agent saved to its memory stays.";
+
 it("says nothing without a memory, and asks at most ten runs until one has something", async () => {
   records = {};
-  await show(Array.from({ length: 30 }, (_, at) => `run_${at}`));
-  expect([asked.length, get("memory-stays")]).toEqual([10, null]);
+  await show(["a", "b"]);
+  expect([asked.length, get("memory-stays")]).toEqual([2, null]);
   asked = [];
   records = { b: "unread", c: ["a fact"] };
   await show(["a", "b", "c", "d"]);
@@ -80,6 +83,20 @@ it("says nothing without a memory, and asks at most ten runs until one has somet
   expect(get("memory-stays")!.textContent).toBe(
     "What the agent saved to its memory stays. See its memories",
   );
+});
+
+it("says that the memory stays, without a way to it, where these runs do not tell what is in it", async () => {
+  // More runs than are asked: one of the others may have a memory.
+  records = {};
+  await show(Array.from({ length: 11 }, (_, at) => `run_${at}`));
+  expect([asked.length, get("memory-stays")!.textContent]).toEqual([10, ANY]);
+  // The memory of a run of earlier code is there, but is not read through that run.
+  records = { a: "earlier code" };
+  await show(["a", "b"]);
+  expect([get("memory-stays")!.textContent, get("memory-stays-open")]).toEqual([ANY, null]);
+  records = { c: "unread" };
+  await show(["c"]);
+  expect(get("memory-stays")!.textContent).toBe(ANY);
 });
 
 it("opens the memories over the question; Esc closes only them and gives the focus back", async () => {

@@ -286,8 +286,8 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
     // the newest one's own time: this browser's clock may be behind the server's.
     const age = days === PRUNE_ALL ? Number.POSITIVE_INFINITY : Date.now() - days * DAY_MS;
     connection.call((api) => oldThreadsBefore(api, entryId, age, isAlive)).then(
-      ({ ids, capped, newest }) => setPrune((now) => now?.step === "reading" && now.days === days
-        ? { step: "confirm", days, before: days === PRUNE_ALL ? newest + 1 : age, ids, capped } : now),
+      ({ ids, lastRuns, capped, newest }) => setPrune((now) => now?.step === "reading" && now.days === days
+        ? { step: "confirm", days, before: days === PRUNE_ALL ? newest + 1 : age, ids, lastRuns, capped } : now),
       (error: unknown) => setPrune((now) => now?.step === "reading" && now.days === days ? { step: "failed", message: problemWords(error) } : now)
     );
   };
@@ -362,7 +362,6 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
       <div className="rail-body">
         {prune !== undefined && !readOnly && (
           <PrunePanel step={prune} keepsRuns={keepsRuns} choose={choosePrune}
-            lastRuns={prune.step === "confirm" ? shown.flatMap(({ thread: { id, lastRunId } }) => lastRunId !== null && prune.ids.includes(id) ? [lastRunId] : []) : []}
             confirm={confirmPrune} close={() => setPrune(undefined)} />
         )}
         {pruned !== undefined && <p className="quiet rail-note" role="status" data-testid="prune-result">{pruned}</p>}
@@ -463,7 +462,7 @@ const PRUNE_BATCH = 100;
 type PruneStep =
   | { readonly step: "age" }
   | { readonly step: "reading"; readonly days: number }
-  | { readonly step: "confirm"; readonly days: number; readonly before: number; readonly ids: readonly string[]; readonly capped: boolean }
+  | { readonly step: "confirm"; readonly days: number; readonly before: number; readonly ids: readonly string[]; readonly lastRuns: readonly string[]; readonly capped: boolean }
   | { readonly step: "deleting"; readonly days: number; readonly ids: readonly string[] }
   | { readonly step: "failed"; readonly message: string };
 
@@ -495,7 +494,7 @@ function useThreadCount(entryId: string, refresh: string): number | undefined {
   return ready && result?.target === target ? result.count : undefined;
 }
 
-/** The agent's conversations last updated before `days` ago, oldest first, read a page at a time (ids and times only). */
+/** The agent's conversations last updated before `days` ago, oldest first, read a page at a time (without their content). */
 export async function oldThreadIds(api: StudioClient, entryId: string, days: number, now: number): Promise<string[]> {
   return (await oldThreadsBefore(api, entryId, now - days * DAY_MS)).ids;
 }
@@ -505,18 +504,18 @@ export const PRUNE_CAP = 1000;
 
 /**
  * The agent's conversations last updated before `before` (ms), oldest first, at most PRUNE_CAP (`capped`: there were
- * more); reading stops early once `alive` says the rail went away.
+ * more); reading stops early once `alive` says the rail went away. `lastRuns`: the last run of each that has one, newest first.
  */
 export async function oldThreadsBefore(
   api: StudioClient, entryId: string, before: number, alive: () => boolean = () => true
-): Promise<{ readonly ids: string[]; readonly capped: boolean; readonly newest: number }> {
-  const ids: string[] = [];
+): Promise<{ readonly ids: string[]; readonly lastRuns: string[]; readonly capped: boolean; readonly newest: number }> {
+  const ids: string[] = [], runs: string[] = [];
   /** When the newest of them was updated; 0 for none. */
   let newest = 0;
-  const done = (capped = false) => ({ ids, capped, newest });
+  const done = (capped = false) => ({ ids, lastRuns: runs.reverse(), capped, newest });
   for (let offset = 0; ;) {
     if (!alive()) return done();
-    const page = await api.listThreads({ entry: entryId, select: "updatedAt", sort: "updatedAt", order: "asc", limit: String(PRUNE_BATCH), offset: String(offset) });
+    const page = await api.listThreads({ entry: entryId, select: "updatedAt,lastRunId", sort: "updatedAt", order: "asc", limit: String(PRUNE_BATCH), offset: String(offset) });
     const rows: readonly unknown[] = Object.hasOwn(page, "threads") && Array.isArray(page.threads) ? page.threads : [];
     for (const row of rows) {
       if (typeof row !== "object" || row === null) return done();
@@ -528,6 +527,8 @@ export async function oldThreadsBefore(
       if (ids.length === PRUNE_CAP) return done(true);
       ids.push(id);
       newest = time;
+      const lastRun: unknown = Object.hasOwn(row, "lastRunId") ? (row as { lastRunId: unknown }).lastRunId : undefined;
+      if (typeof lastRun === "string") runs.push(lastRun);
     }
     const next: unknown = Object.hasOwn(page, "nextOffset") ? page.nextOffset : null;
     if (typeof next !== "number" || !Number.isSafeInteger(next) || next <= offset) return done();
@@ -591,15 +592,13 @@ export function prunedWords(outcome: PruneOutcome): string {
 interface PrunePanelProps {
   readonly step: PruneStep;
   readonly keepsRuns: boolean;
-  /** The last run of each chat that is to go, as far as the list shows it. */
-  readonly lastRuns: readonly string[];
   readonly choose: (days: number) => void;
   readonly confirm: (days: number, before: number, ids: readonly string[]) => void;
   readonly close: () => void;
 }
 
 /** "Delete conversations older than…", inline at the top of the rail: pick an age, see how many, confirm. */
-function PrunePanel({ step, keepsRuns, lastRuns, choose, confirm, close }: PrunePanelProps): ReactElement {
+function PrunePanel({ step, keepsRuns, choose, confirm, close }: PrunePanelProps): ReactElement {
   const keep = (label: string) => <button type="button" className="button" data-variant="secondary" onClick={close} data-testid="prune-cancel">{label}</button>;
   return (
     <div className="rail-prune" role="group" aria-label="Delete old chats" data-testid="prune-panel"
@@ -626,7 +625,7 @@ function PrunePanel({ step, keepsRuns, lastRuns, choose, confirm, close }: Prune
           {" "}This can't be undone.
           {step.capped && ` These are the oldest ${PRUNE_CAP.toLocaleString("en-US")}; run it again for more.`}
         </p>
-        <MemoryStays runIds={lastRuns} />
+        <MemoryStays runIds={step.lastRuns} />
         <div className="rail-prune-actions">
           <button type="button" className="button" data-variant="danger" onClick={() => confirm(step.days, step.before, step.ids)} data-testid="prune-confirm">
             Delete {chats(step.ids.length)}
