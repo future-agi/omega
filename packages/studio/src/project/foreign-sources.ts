@@ -484,7 +484,7 @@ export function isJavaScriptBridge(source: BridgeSource): boolean {
   if (isPythonDiscoveryBridge(source)) return false;
   return isNodeDiscoveryBridge(source) || JAVASCRIPT_LAUNCHERS.test(path.win32.basename(source.argv[0] ?? ""));
 }
-const NODE_EXCLUDED = new Set([...PYTHON_EXCLUDED, "test", "spec", "__tests__"]);
+export const NODE_EXCLUDED: ReadonlySet<string> = new Set([...PYTHON_EXCLUDED, "test", "spec", "__tests__"]);
 /** Candidate metadata only; the trusted child owns SDK selection and project imports. */
 export function discoverNodeBridge(location: string, trustedRoot?: string): BridgeSource | undefined {
   const root = realpathSync(location);
@@ -553,7 +553,7 @@ function nodeProjectOf(root: string): { readonly sdk: string } | { readonly modu
 }
 
 /** The first Node bridge SDK the project's own package.json depends on, or undefined (no package.json, or none named). */
-function nodeBridgeSdkOf(root: string): string | undefined {
+export function nodeBridgeSdkOf(root: string): string | undefined {
   let manifest: unknown;
   try { manifest = readProjectJson(path.join(root, "package.json")); }
   catch { return undefined; }
@@ -563,6 +563,32 @@ function nodeBridgeSdkOf(root: string): string | undefined {
     if (isJsonObject(deps)) for (const name of Object.keys(deps)) named.add(name);
   }
   return NODE_BRIDGE_SDKS.find((sdk) => named.has(sdk));
+}
+
+/** Whether the project's own package.json names its JavaScript agents (`"omega": { "agents": [...] }`, bridge-runtime-node registry.mjs); undefined when it has no such list. */
+export function namesJavaScriptAgents(root: string): boolean | undefined {
+  let manifest: unknown;
+  try { manifest = readProjectJson(path.join(root, "package.json")); }
+  catch { return undefined; }
+  const omega: unknown = isJsonObject(manifest) && Object.hasOwn(manifest, "omega") ? manifest.omega : undefined;
+  if (!isJsonObject(omega) || !Object.hasOwn(omega, "agents")) return undefined;
+  return !Array.isArray(omega.agents) || omega.agents.length > 0;
+}
+
+/**
+ * The processes that look for the agents of a folder without a manifest: Python's, Node's, or both. To look for an agent in a JavaScript file is
+ * to run it, and the JavaScript beside Python agents is often a web page, a bot or a script that nobody asked for. So beside them only the agents
+ * that package.json names are started; for the rest omega dev and omega serve say what to write there (javascript-agents.ts).
+ * Python comes first: when the same id is in both, its agent has it.
+ */
+export function discoverBridges(location: string): readonly BridgeSource[] {
+  const python = discoverPythonBridge(location);
+  if (python !== undefined && namesJavaScriptAgents(python.cwd) !== true) return [python];
+  let node: BridgeSource | undefined;
+  try { node = discoverNodeBridge(location); }
+  // An Omega without the Node runtime still opens the Python agents.
+  catch (error: unknown) { if (python === undefined || !(error instanceof NodeBridgeMissingError)) throw error; }
+  return [python, node].filter((bridge) => bridge !== undefined);
 }
 
 /** The code of the refusal a Node agent project gets from an Omega without the Node bridge runtime. */
