@@ -18,6 +18,7 @@ import { isStudioCancellation } from "./runs/cancel.js";
 import { type StudioRecordedEvent, type StudioRecordedEventResult, type StudioRunAttempt } from "./runs/checkpoint-persistence.js";
 import { createStudioAttemptRecorder, type StudioAttemptRecorder } from "./runs/async-checkpoint-persistence.js";
 import { claimStudioContinuation, indexResumeApprovals, releaseStudioContinuation, type StudioContinueAnswer, sameStudioContinuationWorkflow, saveStudioContinuation } from "./runs/continue.js";
+import { releaseGoneClaim } from "./runs/gone-claim.js";
 import { savesCheckpointsAsTheyHappen } from "./runs/durability.js";
 import { NOBODY, runStudioAttempt, type StudioResumePoint } from "./runs/executor.js";
 import { importLegacyRun, type LegacyStudioRuns } from "./runs/legacy-runs.js";
@@ -567,8 +568,15 @@ async function resumeRun(
     }
   }
   let claim;
-  try { claim = await claimWaitingWorkflowRun(store, runId, { expectedCheckpointId: request.checkpointId, source: "omega-studio" }); }
-  catch (error) {
+  const take = () => claimWaitingWorkflowRun(store, runId, { expectedCheckpointId: request.checkpointId, source: "omega-studio" });
+  try {
+    claim = await take().catch(async (error: unknown) => {
+      // The index still has the run waiting here, so no attempt began: the claim of a process that ended first is let go.
+      const waits = error instanceof WorkflowRunClaimError && error.refusal === "already_claimed" ? await ctx.index.get(runId) : undefined;
+      if (waits?.status !== "waiting" || waits.lastCheckpointId !== request.checkpointId || !await releaseGoneClaim(store, runId)) throw error;
+      return take();
+    });
+  } catch (error) {
     if (error instanceof WorkflowRunClaimError) throw new StudioProtocolError("invalid_run", error.message, 409);
     // A thrown write may have committed its claim. Do not release or execute on an unknown outcome.
     throw new StudioProtocolError("storage_unavailable", `Could not claim run: ${error instanceof Error ? error.message : String(error)}`, 503, { retryable: true, operation: "claim", outcome: "unknown" });

@@ -1271,6 +1271,8 @@ If a Studio worker exits after claiming a workflow approval but before the resum
 | **Continue** (`POST /studio/v1/runs/<runId>/continue`) | `Run <runId> is waiting for an approval or reply; answer it with resume.` |
 | Approval retry (`POST /studio/v1/runs/<runId>/resume`) | `Workflow run <runId> is already being resumed by another caller.` |
 
+Studio lets go of such a claim by itself, at the next answer, when the Studio process that took it ran on the same machine and is gone. The recovery below is for the other cases: a worker that ended while its server went on, a server on another machine, and a run store that other programs claim runs in.
+
 A live caller can cause the same HTTP `409`. Record the run ID and its last checkpoint ID. Before clearing the claim, confirm both that the worker exited and that the run has no `workflow.started` for the approval attempt after the waiting checkpoint. Check the run's **Events**, or read the event stream with `curl -sS -N -H "Authorization: Bearer $TOKEN" "$URL/studio/v1/runs/$RUN_ID/stream?streamMode=events"`. If either check is inconclusive, give both IDs to the Studio operator to reconcile possible side effects; do not clear the claim. For a confirmed stranded claim, stop every process that can write to the run store before running recovery.
 
 #### Recover a stuck Studio approval after a worker exit

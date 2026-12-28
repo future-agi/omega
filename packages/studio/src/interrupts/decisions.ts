@@ -51,6 +51,8 @@ type Taking = Extract<StudioExecutionRequest, { readonly kind: "resume" | "conti
 type Taken = Pick<StudioExecution, "completed"> & { readonly update?: StudioDecisionUpdate };
 
 const NEVER = new AbortController().signal;
+/** A decision another process holds for longer than this was left behind. */
+const ABANDONED_MS = 30_000;
 /** How many decisions' actor displays a server keeps in memory (the oldest goes first). */
 const ACTOR_DISPLAYS_KEPT = 10_000;
 
@@ -94,6 +96,12 @@ export class StudioDecisions {
       if (row === undefined) throw new StudioProtocolError("interrupt_not_found", `No interrupt has the id ${JSON.stringify(interruptId)}`, 404);
       if (row.status === "resolving") {
         const winner = this.deciding.get(interruptId);
+        if (winner === undefined && this.interrupts.external === undefined && Date.parse(row.updatedAt) < this.clock().getTime() - ABANDONED_MS) {
+          // Its process ended before the run took the decision. Core's claim on the run still lets only one of two answers through.
+          this.interrupts.store.release(row.id, row.claimId ?? "", this.now());
+          await this.interrupts.syncRun(row.runId);
+          continue;
+        }
         if (winner === undefined) {
           throw new StudioProtocolError("idempotency_in_flight", "Another decision on this interrupt is being taken; retry shortly", 409,
             { interruptId, retryable: true });
