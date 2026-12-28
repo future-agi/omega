@@ -5,6 +5,7 @@ import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { startStudioServer } from "../server.js";
 import { StudioDevStore } from "./dev-store.js";
 import { clearOldDeletions, CLEARED_STORE, FreedSpace, giveBackFreedSpace } from "./freed-space.js";
 
@@ -33,7 +34,12 @@ const found = (): number =>
 
 const AT = "2026-06-01T12:00:00.000Z";
 /** Runs with the words in them, each saved three times, longer each time, as a run in progress is. */
-function write(store: StudioDevStore, ids: readonly string[], words = WORDS): void {
+function write(
+  store: StudioDevStore,
+  ids: readonly string[],
+  words = WORDS,
+  threadId: string | null = null,
+): void {
   for (const id of ids) {
     store.sqlite
       .prepare(`INSERT INTO studio_runs (id, workflow_id, status, attempt, trace_id, created_at, started_at, updated_at,
@@ -44,7 +50,7 @@ function write(store: StudioDevStore, ids: readonly string[], words = WORDS): vo
         .prepare("UPDATE studio_runs SET steps_json = ? WHERE id = ?")
         .run(JSON.stringify([{ text: `You said ${words}${more}` }]), id);
     }
-    store.threads.link({ runId: id, threadId: null, entryId: "echo", createdAt: AT });
+    store.threads.link({ runId: id, threadId, entryId: "echo", createdAt: AT });
   }
 }
 const ids = (name: string, count: number): string[] =>
@@ -90,6 +96,62 @@ describe("runs that a person deletes", () => {
       reader.close();
     }
     await vi.waitFor(() => expect(found()).toBe(0), { timeout: 10_000 });
+  });
+});
+
+describe("chats that a person deletes", () => {
+  it.each([
+    [
+      "one by one",
+      async (call: (method: string, route: string, body?: unknown) => Promise<number>) => {
+        for (const id of ids("chat", 3))
+          expect(await call("DELETE", `/studio/v1/threads/${id}`)).toBe(200);
+      },
+    ],
+    [
+      "several at once",
+      async (call: (method: string, route: string, body?: unknown) => Promise<number>) => {
+        const request = { threadIds: ids("chat", 3), strategy: "delete" };
+        expect(await call("POST", "/studio/v1/threads/prune", request)).toBe(200);
+      },
+    ],
+  ])("are gone from the file with their names and messages, %s", async (_how, remove) => {
+    const store = await open();
+    for (const [index, id] of ids("chat", 3).entries()) {
+      store.threads.create({
+        id,
+        entryId: "echo",
+        name: `About ${WORDS}`,
+        metadata: { note: WORDS },
+        createdAt: AT,
+        updatedAt: AT,
+      });
+      write(store, ids(`turn-${index}`, 3), WORDS, id);
+    }
+    const project = {
+      name: "p",
+      root,
+      source: "manifest" as const,
+      secretValues: [],
+      entries: [],
+    };
+    const server = await startStudioServer({ project, devStore: store, keepAllRuns: true });
+    try {
+      expect(found()).toBeGreaterThan(20);
+      await remove(async (method, route, body) => {
+        const answer = await fetch(server.url + route, {
+          method,
+          headers: { authorization: `Bearer ${server.token}`, "content-type": "application/json" },
+          ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        });
+        return answer.status;
+      });
+      for (const table of ["studio_threads", "studio_runs"])
+        expect(store.sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n, table).toBe(0);
+      await vi.waitFor(() => expect(found()).toBe(0), { timeout: 5_000 });
+    } finally {
+      await server.close();
+    }
   });
 });
 
