@@ -64,7 +64,7 @@ function mount(first: string | undefined) {
   let made = 0;
   const createThread = vi.spyOn(connection.api, "createThread").mockImplementation(async (body) => {
     const id = `new_${String((made += 1))}`;
-    names.set(id, body.name ?? id);
+    names.set(id, body?.name ?? id);
     return { id, entryId: "e", name: names.get(id) } as StudioThread;
   });
   const send = vi.spyOn(connection.api, "sendChatMessage").mockResolvedValue(run);
