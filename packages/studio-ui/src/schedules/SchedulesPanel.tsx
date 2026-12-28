@@ -23,6 +23,7 @@ const DEFAULT_LIMIT = 50;
 const RECENT_RUNS = 5;
 /** Said beside Last firing, and after Run now: a manual run is not one of the schedule's firings. */
 export const RUN_NOW_NOT_A_FIRING = "Run now does not count as a scheduled firing.";
+type Agent = { readonly id: string; readonly label: string; readonly default: boolean };
 type RecentRuns = { readonly runs: readonly StudioRunListItem[] } | "reading" | "unavailable";
 
 function localZone(): string {
@@ -68,6 +69,9 @@ export function scheduleRefusal(error: unknown, info: StudioInfo | undefined, ki
       : typeof kind === "string" ? refusedOnAttempt(error, kind, info) : refusedActionOnAttempt(error, kind.action, info, kind.ability);
   if (role !== undefined) return { text: role, missing: false };
   if (error instanceof StudioClientError) {
+    // A new schedule cannot be gone: what the server did not find, or could not read, is the agent it names.
+    if (kind === "create" && Object.hasOwn(error, "code") && error.code === "entry_not_found") return { text: "This project has no agent with that id. Nothing was added.", missing: false };
+    if (kind === "create" && Object.hasOwn(error, "status") && (error.status === 400 || error.status === 422)) return { text: `Nothing was added: ${error.message}`, missing: false };
     if (Object.hasOwn(error, "code") && (error.code === "invalid_cron" || error.code === "cron_limit")) return { text: error.message, missing: false };
     if (Object.hasOwn(error, "status") && error.status === 404) return { text: "This schedule no longer exists.", missing: true };
   }
@@ -89,6 +93,8 @@ export function SchedulesPanel({ close }: { close: () => void }): ReactElement {
   const [focused, setFocused] = useState<string | undefined>(() => scheduleFocus());
   useEffect(() => { takeScheduleFocus(); }, []);
   useOpenedFromPopover("schedules", () => { const id = takeScheduleFocus(); if (id !== undefined) setFocused(id); });
+  // The project's agents, read when a new schedule is made: one is chosen from the list. Where they cannot be read, its id is typed.
+  const [agents, setAgents] = useState<readonly Agent[] | undefined>();
   // Each schedule's Recent runs, read only when asked (GET /studio/v1/runs?cron=<id>): opening the dialog reads the schedules alone.
   const [recent, setRecent] = useState<Readonly<Record<string, RecentRuns>>>({});
   // StrictMode runs mount, cleanup, mount: a remount must restore the flag its cleanup cleared.
@@ -119,7 +125,8 @@ export function SchedulesPanel({ close }: { close: () => void }): ReactElement {
     });
     return () => { live = false; };
   }, [scope, reads]);
-  const refresh = () => setReads((count) => count + 1);
+  // The runs that are listed are read again too: one that said Running can have ended.
+  const refresh = () => { setReads((count) => count + 1); setRecent({}); };
   useEffect(() => {
     if (focused === undefined || root.current === null || typeof root.current.querySelectorAll !== "function") return;
     const row = [...root.current.querySelectorAll<HTMLElement>("[data-cron-id]")].find((item) => item.getAttribute("data-cron-id") === focused);
@@ -175,8 +182,13 @@ export function SchedulesPanel({ close }: { close: () => void }): ReactElement {
     const open = base[kind];
     return open === null ? base : { ...base, [kind]: { ...open, form: { ...open.form, [name]: value } } };
   });
-  const openCreate = () => patch({ notice: null, edit: null, confirm: null,
-    create: { key: crypto.randomUUID(), form: { schedule: "", timezone: localZone(), entry: "", input: "{}", newThread: false } } });
+  const openCreate = () => {
+    patch({ notice: null, edit: null, confirm: null,
+      create: { key: crypto.randomUUID(), form: { schedule: "", timezone: localZone(), entry: "", input: "{}", newThread: false } } });
+    void connection.call((client) => client.entries()).then(({ entries }) => {
+      if (active()) setAgents(entries.filter((entry) => entry.runnable).map(({ id, label, default: first }) => ({ id, label, default: first })));
+    }).catch(() => undefined);
+  };
   const addSchedule = () => {
     const open = ui?.create;
     if (!open) return;
@@ -238,7 +250,10 @@ export function SchedulesPanel({ close }: { close: () => void }): ReactElement {
       {crons && ui.create !== null && <div>
         {field("create", ui.create.form, "schedule", "Schedule", "Five fields (minute hour day-of-month month day-of-week), or @hourly, @daily, @weekly, @monthly.")}
         {field("create", ui.create.form, "timezone", "Timezone")}
-        {field("create", ui.create.form, "entry", "Entry", "Agent id; leave empty for the project's default agent.")}
+        {agents === undefined || agents.length === 0
+          ? field("create", ui.create.form, "entry", "Agent", "Its id; leave empty for the project's default agent.")
+          : <p><label>Agent<select className="select" name="entry" value={ui.create.form.entry} onChange={(event) => change("create", "entry", event.currentTarget.value)}>
+            {agentChoices(agents).map(({ id, words }) => <option key={id} value={id}>{words}</option>)}</select></label></p>}
         {inputField("create", ui.create.form, "JSON the run starts with.")}
         <p><label><input type="checkbox" name="newThread" checked={ui.create.form.newThread}
           onChange={(event) => change("create", "newThread", event.currentTarget.checked === true)} />Start a new chat for each run</label></p>
@@ -254,7 +269,7 @@ export function SchedulesPanel({ close }: { close: () => void }): ReactElement {
           <dt>Schedule</dt><dd><code>{cron.schedule}</code></dd>
           <dt>Timezone</dt><dd>{cron.timezone}</dd>
           <dt>Entry</dt><dd>{cron.entry}</dd>
-          <dt>Next firing</dt><dd>{cron.paused ? "Paused" : <Moment at={cron.nextRunAt} />}</dd>
+          <dt>Next firing</dt><dd>{cron.paused ? "Paused" : <><Moment at={cron.nextRunAt} />{thereWords(cron.nextRunAt, cron.timezone)}</>}</dd>
           <dt>Last firing</dt><dd><Moment at={cron.lastRunAt} /><span className="muted"> {RUN_NOW_NOT_A_FIRING}</span></dd>
           <dt>Last skipped time</dt><dd><Moment at={cron.lastSkippedAt} /></dd>
           {cron.threadId !== null && <><dt>Chat</dt><dd>
@@ -303,6 +318,22 @@ export function SchedulesPanel({ close }: { close: () => void }): ReactElement {
 
 function without<T>(record: Readonly<Record<string, T>>, key: string): Record<string, T> {
   return Object.fromEntries(Object.entries(record).filter(([name]) => name !== key));
+}
+
+/** What can be chosen for a new schedule: the project's default agent first, then every agent by its name, with its id where two share one. */
+export function agentChoices(agents: readonly Agent[]): readonly { readonly id: string; readonly words: string }[] {
+  const named = ({ id, label }: Agent) => agents.some((other) => other.id !== id && other.label === label) ? `${label} (${id})` : label;
+  const first = agents.find((agent) => agent.default);
+  return [{ id: "", words: first === undefined ? "The project's default agent" : `The default agent (${named(first)})` }, ...agents.map((agent) => ({ id: agent.id, words: named(agent) }))];
+}
+
+/** Beside a time, which is in the reader's own zone: the same moment in the schedule's zone, where the two differ. */
+export function thereWords(at: string | null, timezone: string): string {
+  if (at === null) return "";
+  try {
+    const clock = (timeZone?: string) => new Intl.DateTimeFormat("en-US", { weekday: "short", hour: "numeric", minute: "2-digit", ...(timeZone === undefined ? {} : { timeZone }) }).format(new Date(at));
+    return clock() === clock(timezone) ? "" : ` your time, ${clock(timezone)} in ${timezone}`;
+  } catch { return ""; }
 }
 
 /** A firing time in house style (When: the ISO value as dateTime, the full timestamp as title), or "Not reported". */
