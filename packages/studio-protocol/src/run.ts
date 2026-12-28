@@ -229,9 +229,9 @@ function rejectReservedMetadata(candidate: Record<string, unknown>, reserved: re
 const RUN_REQUEST_MAX_DEPTH = 1_000;
 
 export function parseStudioRunRequest(value: unknown): StudioRunRequest {
-  assertJsonDepth(value, RUN_REQUEST_MAX_DEPTH);
   refuseProviderFileId(value);
   refuseMcpServers(value);
+  assertJsonDepth(value, RUN_REQUEST_MAX_DEPTH);
   const candidate = parseObject(value, "run request");
   if (!("input" in candidate) || !isRunInput(candidate.input)) {
     throw new StudioProtocolError("invalid_run", "run request input must be JSON-safe or a valid ContentPart[]");
