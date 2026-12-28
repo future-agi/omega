@@ -137,7 +137,7 @@ describe("omega dev in a folder with only langgraph.json", () => {
   });
 
   it.each([
-    { graphs: { agent: "./src/agent.ts:graph" }, image_distro: "wolfi", dependencies: ["."] },
+    { graphs: { agent: "./src/agent.ts:graph" }, base_image: "langchain/langgraphjs-api:22", dependencies: ["."] },
     { graphs: { agent: "./src/agent.mjs:graph" }, dockerfile_lines: ["RUN echo sample"] },
     { graphs: { agent: "./graph.py:graph", other: "./src/agent.ts:graph" } }
   ])("opens a LangGraph.js folder it cannot run (%j) as an empty project", (config) => {

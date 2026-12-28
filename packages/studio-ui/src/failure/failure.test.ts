@@ -20,6 +20,9 @@ describe("failureCause", () => {
     expect(failureDisplayText(error, cause)).toBe(error);
     expect(failureDisplayText(error, cause)).not.toContain("refused");
     expect(failureCause("Vertex credentials are required; set one of GOOGLE_APPLICATION_CREDENTIALS.", "agent").credentials).toBe("missing");
+    // The Support sample's (packages/studio/samples/support-desk/entries/house-model.ts).
+    expect(failureCause("vertex:gemini-3.5-flash needs model credentials, and none were found: set ANTHROPIC_API_KEY, OPENAI_API_KEY, or ...", "agent"))
+      .toMatchObject({ kind: "credentials", credentials: "missing", model: "vertex:gemini-3.5-flash" });
   });
 
   it("refused credentials: one sentence naming the provider and its own short reason, never its raw response; the node's model when the error names none", () => {
@@ -39,6 +42,17 @@ describe("failureCause", () => {
     expect(failureCause('openai:gpt-5 failed: 401 {"error":{"message":"Incorrect API key provided"}}', "agent", "vertex:gemini-3.5-flash").model).toBe("openai:gpt-5");
     expect(failureDisplayText('openai:gpt-5 failed: 401 {"error":{"message":"Incorrect API key provided"}}',
       failureCause('openai:gpt-5 failed: 401 {"error":{"message":"Incorrect API key provided"}}', "agent"))).toBe("OpenAI refused the credentials Studio found on this machine (Incorrect API key provided).");
+  });
+
+  it("a key the provider turned down, in core's own sentence: the card offers another key, and shows the sentence as written", () => {
+    const error = "OpenAI refused the key (401: Incorrect API key provided). Set OPENAI_API_KEY to a valid key and run again. See https://docs.futureagi.com/x.";
+    const cause = failureCause(error, "agent", "openai:gpt-5");
+    expect(cause).toMatchObject({ kind: "credentials", credentials: "refused", model: "openai:gpt-5", headline: "openai:gpt-5 could not be reached with the credentials this machine has." });
+    expect(failureDisplayText(error, cause)).toBe(error);
+    expect(failureCause("Anthropic refused the key (403). Set ANTHROPIC_API_KEY to a valid key and run again.", "agent").credentials).toBe("refused");
+    // A tool that says the same of its own service, and a locksmith's order, are no matter of the model's key.
+    expect(failureCause("CRM refused the key (401: expired).", "tool").kind).toBe("tool");
+    expect(failureCause("The customer refused the key (4011) for flat 3.", "agent").kind).toBe("step");
   });
 
   it("a key added from the card before the retry's plan is in runs the retry once the plan is in, never nothing", () => {

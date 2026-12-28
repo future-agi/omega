@@ -27,7 +27,7 @@ try {
   const manifest = await buildStudioUiApp({ packageRoot, appDir: path.join(outDir, "app") });
   const kb = (bytes) => `${(bytes / 1024).toFixed(1)} KB`;
   process.stdout.write(
-    `@omega/studio-ui: page built (${manifest.files.length} assets; initial ${kb(manifest.budgets.initialGzipBytes)} gz, ` +
+    `@omega/studio-ui: page built (${manifest.files.length} assets; initial ${kb(manifest.budgets.initialGzipBytes)} gz, agent ${kb(manifest.budgets.agentGzipBytes)} gz, ` +
       `total ${kb(manifest.budgets.totalGzipBytes)} gz)\n`
   );
 } catch (error) {

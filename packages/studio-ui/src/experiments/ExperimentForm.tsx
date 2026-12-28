@@ -94,7 +94,7 @@ export function ExperimentForm({ entryId, graph, dataset, datasetVersion, rows, 
     <form className="experiment-form" data-testid="experiment-form" onSubmit={submit}>
       <h4 className="section-title">Run these tests</h4>
       {datasetVersion !== undefined && <p className="quiet" data-testid="experiment-form-dataset-version">{`Pinned to dataset v${datasetVersion}`}</p>}
-      <p className="sheet-text">{`Sends each of the ${rows} ${rows === 1 ? "test" : "tests"} to the agent, ${atTheSameTime(concurrency)}, and checks every answer.`}</p>
+      <p className="sheet-text" data-testid="experiment-about">{`Sends each of the ${rows} ${rows === 1 ? "test" : "tests"} to the agent${timesWords(repetitions, split === "" ? rows : undefined)}, ${atTheSameTime(concurrency)}, and checks every answer.`}</p>
       <p className="quiet experiment-approvals" data-testid="experiment-approvals">In tests, every tool call that asks first is approved.</p>
       <label className="preset-field">
         <span>Agent</span>
@@ -160,6 +160,12 @@ function wholeNumber(text: string, most: number): number | undefined {
   if (!/^\d+$/.test(text.trim())) return undefined;
   const value = Number(text.trim());
   return value >= 1 && value <= most ? value : undefined;
+}
+
+/** " 10 times: 30 runs", each of them paid like a message; the sum only where all tests run (`rows`), not one split of them. */
+function timesWords(text: string, rows: number | undefined): string {
+  const times = wholeNumber(text, STUDIO_EXPERIMENT_REPETITIONS_MAX);
+  return times === undefined || times === 1 ? "" : ` ${times} times${rows === undefined ? "" : `: ${rows * times} runs`}`;
 }
 
 function atTheSameTime(text: string): string {

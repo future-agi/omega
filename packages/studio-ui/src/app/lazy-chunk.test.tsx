@@ -108,11 +108,10 @@ describe("a component loaded as its own chunk", () => {
   });
 
   it("the Runs, Evaluators, Memory and Keyed store chunks carry their own loading shell", () => {
-    // These chunks start loading when their menu module is imported (Runs, a sheet of Home's, when it is first opened);
-    // the shell each one shows while it is held is read from the chunk itself.
+    // These chunks start loading when their sheet is first opened; the shell each one shows while it is held is read from the chunk itself.
     const chunks = [RunsSheet, EvaluatorsSheet, memoryDrawer.Drawer, KeyedStoreSheet] as const;
     expect(chunks.map((chunk) => (chunk as { readonly shell?: unknown }).shell)).toEqual([
-      { label: "Runs", whenShown: true, Shell: RunsShell }, { label: "Evaluators", Shell: EvaluatorsShell }, { label: "Memory", Shell: MemoryShell }, { label: "Keyed store", Shell: KeyedStoreShell }
+      { label: "Runs", whenShown: true, Shell: RunsShell }, { label: "Evaluators", whenShown: true, Shell: EvaluatorsShell }, { label: "Memory", whenShown: true, Shell: MemoryShell }, { label: "Keyed store", whenShown: true, Shell: KeyedStoreShell }
     ]);
   });
 

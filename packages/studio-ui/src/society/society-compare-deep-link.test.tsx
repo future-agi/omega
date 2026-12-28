@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import type { StudioCheckpointState } from "@omega/studio-protocol/client";
 import { parseRoute } from "../router/routes.js";
 import { SocietyEntryView } from "./SocietyEntryView.js";
+import { loadDrawer } from "../app/drawer-load.test-helpers.js";
 
 vi.mock("../connection/ConnectionProvider.js", () => {
   const api = {
@@ -24,6 +25,7 @@ vi.mock("../connection/ConnectionProvider.js", () => {
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+beforeAll(() => loadDrawer("compare-run-checkpoints"));
 it("reopens a linked checkpoint comparison on the first render of the Society workspace", async () => {
   const host = document.body.appendChild(document.createElement("div"));
   const root = createRoot(host);

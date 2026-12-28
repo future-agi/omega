@@ -5,6 +5,24 @@
   font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto;
   max-width: min(420px, 40vw);
 }
+/* Why no worker runs: the line is a button, and what it opens hangs under the header, over the page only while it is asked for. */
+.dev-problem-place { position: relative; display: inline-flex; min-width: 0; flex: 0 1 auto; }
+.dev-problem-button { padding: 4px 6px; border: 0; border-radius: var(--radius); background: none; font-family: inherit; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.dev-problem-button:hover { background: var(--ds-bg-hover); }
+.dev-problem-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.dev-problem-short { display: none; }
+.dev-problem-reason {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 20; display: flex; flex-direction: column; gap: 8px; box-sizing: border-box;
+  width: min(560px, calc(100vw - 32px)); max-height: 60vh; overflow: auto; padding: 12px 14px; font-size: 13px; line-height: 20px; color: var(--text);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.dev-problem-reason code { font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 639px) {
+  .dev-problem-line { display: none; }
+  .dev-problem-short { display: inline; }
+  .dev-problem-place { flex: none; }
+  .dev-problem-reason { position: fixed; top: 56px; right: 16px; left: 16px; width: auto; }
+}
 /* It appears at full contrast in its first frame (no fade-in): quiet by its colour and size, readable at once. */
 .reload-line { margin: 0; min-width: 0; font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .drift-note { position: relative; font-size: 13px; white-space: nowrap; }

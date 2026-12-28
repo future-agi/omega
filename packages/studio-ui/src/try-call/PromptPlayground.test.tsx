@@ -205,6 +205,8 @@ describe("PromptPlayground variables, overrides, and execution", () => {
     await setInput('[data-testid="playground-temperature"]', "0.5");
     await setInput('[data-testid="playground-max-tokens"]', "30");
     expect(host.querySelector('[data-testid="playground-override-problem"]')).toBeNull();
+    // It is no limit: the request below has no such field, and the page says so.
+    expect(host.querySelector('[data-testid="playground-max-tokens-note"]')?.textContent).toBe("The model is not told: the answer's length is only compared with 30 afterwards.");
 
     await click('[data-testid="playground-run-a"]');
     expect(fixture.send).toHaveBeenCalledTimes(1);

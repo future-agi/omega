@@ -11,7 +11,7 @@ import { SUBAGENTS_SHORTCUT } from "./subagent-keys.js";
 
 const label = "Subagents";
 const chunk = (retry: boolean) => importChunk(retry, "subagentsview", () => import("./SubagentsView.js"));
-const shell = { label, Shell: ({ close, failed, retry }: { readonly close: () => void } & ChunkShellState) =>
+const shell = { label, whenShown: true as const, Shell: ({ close, failed, retry }: { readonly close: () => void } & ChunkShellState) =>
   createElement(DrawerChunkShell, { title: label, close, failed, retry }) };
 
 /** The id Chat's workspace names while the conversation's panel is open (`data-drawer`). */

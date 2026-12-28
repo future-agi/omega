@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { sendsReasoningEffort } from "./run-options.js";
 
 describe("Run settings: Reasoning effort with inline agents", () => {
-  it("is offered when the inline agents are on openai: models too", () => {
+  it("is offered when the inline agents are on models that take one too", () => {
     expect(sendsReasoningEffort("openai:o4-mini", ["anthropic:claude-x"], ["openai:gpt-5"])).toBe(true);
     expect(sendsReasoningEffort(undefined, ["openai:o4-mini"], [])).toBe(true);
   });

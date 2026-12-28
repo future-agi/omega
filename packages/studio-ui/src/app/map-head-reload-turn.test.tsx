@@ -111,7 +111,7 @@ vi.mock("./lazy-chunk.js", async () => {
   return {
     ChunkNote: createContext<string | undefined>(undefined),
     importChunk: () => new Promise<never>(() => undefined),
-    lazyChunk: () => () => null,
+    lazyChunk: () => Object.assign(() => null, { load: async () => undefined }),
     lazyRouteChunk: () => () => null
   };
 });

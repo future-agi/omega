@@ -196,7 +196,8 @@ export async function watchedContext(browser: Browser, options: BrowserContextOp
       return route.abort();
     }
     watched.requests.push({ url: target.href, authorization: request.headers().authorization });
-    return route.continue();
+    // A page that takes its own routes off while a file is on its way gives that request to this handler twice.
+    return route.continue().catch((error: unknown) => { if (!String(error).includes("already handled")) throw error; });
   });
   await context.exposeBinding("__studioCspViolation", (_source, text: string) => { watched.violations.push(text); });
   await context.addInitScript(() => {

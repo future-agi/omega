@@ -29,7 +29,7 @@ export function InputPanel({ entryId, readOnly, onRun, runNote, close }: PanelPr
     return <PanelFrame title="Input" close={close} testId="input-panel"><p className="muted">Loading the input…</p></PanelFrame>;
   }
   const declared = schemas.state === "ready" ? schemas.value.input : null;
-  const form = declared === null ? undefined : formFromSchema(declared.schema);
+  const form = declared === null ? undefined : formFromSchema(declared.schema, true);
   const note = schemas.state === "failed"
     ? `The entry's schemas could not be read (${schemas.message}), so its input is edited as JSON.`
     : declared === null
