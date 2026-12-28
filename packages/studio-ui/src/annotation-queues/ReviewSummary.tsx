@@ -3,7 +3,7 @@ import type { StudioRunFeedback } from "@omega/studio-protocol/client";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { callerActorWords } from "../interrupts/decision-words.js";
 import { openStudioDrawer } from "../interrupts/drawer-events.js";
-import { ago, criterionTitle, judgementWords } from "./queue-scales.js";
+import { ago, criterionTitle, judgementWords, THUMBS_KEY } from "./queue-scales.js";
 import { onReviewSaved } from "./review-events.js";
 import { ownOf } from "../util/shared-guards.js";
 import { correctionOf, RightAnswer } from "../evaluators/RightAnswer.js";
@@ -41,7 +41,7 @@ export function ReviewSummary(props: { readonly runId: string | undefined }): Re
           const words = judgementWords(ownOf(item, "value"), ownOf(item, "score"));
           return (
             <li key={ownOf(item, "id") ?? index}>
-              <p><strong>{criterionTitle(key)}</strong>{words !== undefined && `: ${words}`}</p>
+              <p>{key === THUMBS_KEY && words !== undefined ? <strong>{words}</strong> : <><strong>{criterionTitle(key)}</strong>{words !== undefined && `: ${words}`}</>}</p>
               {typeof comment === "string" && comment !== "" && <p>{comment}</p>}
               {correctionOf(item) !== undefined && <RightAnswer correction={correctionOf(item)!} />}
               <p className="muted">

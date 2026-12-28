@@ -5,7 +5,7 @@ import { refusedReason } from "../connection/caller-may.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
 import { openStudioDrawer } from "../interrupts/drawer-events.js";
-import { addedWords, queueErrorWords } from "./queue-words.js";
+import { addedWords, leftOutWords, queueErrorWords, queueNameProblem } from "./queue-words.js";
 import { ownOf } from "../util/shared-guards.js";
 import "../presets/presets.css";
 import "./add-to-queue.css";
@@ -28,6 +28,8 @@ export function AddToQueue(props: {
   readonly onDone?: (result: string, queueId: string) => void;
   /** Run id to the names of the queues already holding it; runs already in the chosen queue are left out of the add. */
   readonly queued?: ReadonlyMap<string, readonly string[]>;
+  /** The runs among `runIds` that have not ended: they have no answer to review and are left out. */
+  readonly unfinished?: ReadonlySet<string>;
 }): ReactElement {
   const queuedIn = ownOf(props, "queued");
   const onDone = ownOf(props, "onDone");
@@ -73,8 +75,11 @@ export function AddToQueue(props: {
   const selected = chosen ?? (queues[0]?.id ?? NEW);
   const creating = none || selected === NEW;
   const chosenName = creating ? undefined : queues.find((queue) => queue.id === selected)?.name;
-  const runIds = chosenName === undefined || queuedIn === undefined ? props.runIds : props.runIds.filter((id) => !(queuedIn.get(id) ?? []).includes(chosenName));
-  const already = props.runIds.length - runIds.length;
+  const unfinished = ownOf(props, "unfinished");
+  const ended = unfinished === undefined ? props.runIds : props.runIds.filter((id) => !unfinished.has(id));
+  const leftOut = props.runIds.length - ended.length;
+  const runIds = chosenName === undefined || queuedIn === undefined ? ended : ended.filter((id) => !(queuedIn.get(id) ?? []).includes(chosenName));
+  const already = ended.length - runIds.length;
   const count = runIds.length;
   const label = `Add ${count} ${count === 1 ? "run" : "runs"} to queue`;
   const refused = addRefused ?? (creating ? createRefused : null);
@@ -82,6 +87,8 @@ export function AddToQueue(props: {
 
   const add = async () => {
     if (!canAdd) return;
+    const badName = creating ? queueNameProblem(name.trim()) : undefined;
+    if (badName !== undefined) { setProblem(badName); return; }
     setBusy(true); setProblem(undefined); setResult(undefined);
     let target = creating ? undefined : selected;
     let targetName = chosenName ?? name.trim();
@@ -99,7 +106,7 @@ export function AddToQueue(props: {
       const answer = await connection.call((api) => api.annotationQueues.addRuns(id, [...runIds]));
       if (!live.current) return;
       const added = ownOf(answer, "added") ?? 0;
-      const words = addedWords(targetName, added, ownOf(answer, "skipped") ?? [], already);
+      const words = `${addedWords(targetName, added, ownOf(answer, "skipped") ?? [], already)}${leftOut === 0 ? "" : ` ${leftOutWords(leftOut)}`}`;
       setResult({ words, queueId: id, added });
       if (added > 0) onDone?.(words, id);
     } catch (error) {
@@ -123,6 +130,7 @@ export function AddToQueue(props: {
       <input className="field" type="text" data-testid="aq-new-name" value={name} maxLength={128} autoComplete="off"
         onChange={(event) => setName(event.target.value)} /></label>}
     {problem !== undefined && <p className="form-problem" role="alert">{problem}</p>}
+    {leftOut > 0 && result === undefined && <p className="muted" data-testid="aq-left-out">{leftOutWords(leftOut)}</p>}
     {!loading && already > 0 && <p className="muted" data-testid="aq-already">{`${already} already in this queue`}</p>}
     {!loading && <button type="button" className="button aq-add" data-testid="aq-add" disabled={!canAdd} title={refused ?? undefined} onClick={() => { void add(); }}>{label}</button>}
     {!loading && <RefusedNote reason={refused} />}

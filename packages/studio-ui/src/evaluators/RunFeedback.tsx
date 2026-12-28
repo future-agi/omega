@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactElement } from "react";
 import { STUDIO_RUN_FEEDBACK_LIMITS, StudioClientError, type StudioRunFeedback, type StudioRunFeedbackRequest } from "@omega/studio-protocol/client";
 import { useConnection } from "../connection/ConnectionProvider.js";
-import { ago, criterionTitle, judgementWords, parseCriterion } from "../annotation-queues/queue-scales.js";
+import { ago, criterionTitle, judgementWords, parseCriterion, THUMBS_KEY } from "../annotation-queues/queue-scales.js";
+import { announceReviewSaved } from "../annotation-queues/review-events.js";
 import { callerActorWords } from "../interrupts/decision-words.js";
 import { refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
@@ -13,7 +14,7 @@ import { correctionOf, RightAnswer, RightAnswerField, typedCorrection, useRunAns
 type History = { readonly state: "loading" } | { readonly state: "failed"; readonly message: string } |
   { readonly state: "ready"; readonly items: readonly StudioRunFeedback[] };
 
-export const THUMBS_KEY = "thumbs";
+export { THUMBS_KEY };
 const NOT_OWNED = "Only the person who left this feedback can remove it.";
 
 export function RunFeedback(props: { readonly runId: string }): ReactElement | null {
@@ -63,6 +64,7 @@ export function RunFeedback(props: { readonly runId: string }): ReactElement | n
         setSaving(false); setComment(""); setRight("");
         setWritten((ids) => new Set([...ids, item.id]));
         update((items) => [item, ...items]);
+        announceReviewSaved();
       },
       (error: unknown) => { setSaving(false); fail(error, words(error)); }
     );
@@ -72,7 +74,7 @@ export function RunFeedback(props: { readonly runId: string }): ReactElement | n
     if (id === undefined || refused !== null) return;
     setProblem(undefined); setRefusal(undefined);
     connection.call((api) => api.deleteRunFeedback(runId, id)).then(
-      () => update((items) => items.filter((other) => ownOf(other, "id") !== id)),
+      () => { update((items) => items.filter((other) => ownOf(other, "id") !== id)); announceReviewSaved(); },
       (error: unknown) => { if (error instanceof StudioClientError && error.code === "feedback_not_owned") setProblem(NOT_OWNED); else fail(error, words(error)); }
     );
   };
