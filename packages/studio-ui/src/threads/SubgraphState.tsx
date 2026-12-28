@@ -240,7 +240,7 @@ function SubgraphEditor({ threadId, checkpointId, child, edit, cancel }: {
     } finally { pending.current = false; if (active.current) setBusy(false); }
   };
   return <section className="fork-stage" aria-label="Nested graph state values">
-    <p className="muted">Values are merged into {child.node}'s own state; omitted keys stay unchanged. The parent's state does not change. To continue, resume the original waiting run.</p>
+    <p className="muted">Values are merged into {child.node}'s own state; omitted keys stay unchanged. The parent's state does not change. To continue, answer the original waiting run. When the change leads the graph to another question, or to other words in it, that question is asked first.</p>
     <JsonEditor initial={text} label={`${child.node} state values`} onChange={setText} />
     {problem !== undefined && <p className="form-problem" role="alert">{problem}</p>}
     <div className="fork-actions">

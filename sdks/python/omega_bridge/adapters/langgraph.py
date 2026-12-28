@@ -2803,22 +2803,98 @@ def _edited_below(snapshot):
                for task in snapshot.tasks)
 
 
-def _answer_at_edited_state(resume, interrupt_ids, snapshot):
-    """The answer to the one pending interrupt, freed of its ID once the state of the subgraph that asks was edited.
+async def _first_question(graph, snapshot, saver):
+    """The one pending question of a declared subgraph as {"id", "asked", "moved"}, when it is the first one its node asks, else None.
 
-    The edit gives the subgraph a new checkpoint, and the SDK asks from there under a new ID. An answer under the ID the root
-    still holds is then never taken: the node asks the same question again. The SDK gives an answer without an ID to the one
-    interrupt there is. Several pending interrupts, and an answer the SDK would read as a map of IDs, stay as they are.
+    `asked` is the path of node names down to the node that asks and the question's wire value. The SDK hashes the whole
+    task namespace into the ID, so the ID proves the path. A later question of the same node is not described: after an
+    edit the node starts again from its first. `moved` says that a state edit has replaced a checkpoint the question
+    was asked from, so that no answer under this ID can be taken any more.
+    """
+    tasks = [task for task in snapshot.tasks if task.interrupts]
+    if len(tasks) != 1 or len(tasks[0].interrupts) != 1:
+        return None
+    pause, names, moved = tasks[0].interrupts[0], [tasks[0].name], False
+    thread_id = snapshot.config["configurable"]["thread_id"]
+    namespace, declared = f"{tasks[0].name}:{tasks[0].id}", dict(graph.get_subgraphs()).get(tasks[0].name)
+    while declared is not None:
+        saved, writer = await saver.aget_tuple({"configurable": {"thread_id": thread_id, "checkpoint_ns": namespace}}), None
+        while saved is not None:
+            writer = next((task_id for task_id, channel, pauses in saved.pending_writes or ()
+                           if channel == "__interrupt__" and isinstance(pauses, (tuple, list))
+                           and any(item.id == pause.id for item in pauses)), None)
+            if writer is not None or (saved.metadata or {}).get("source") != "update" or saved.parent_config is None:
+                break
+            saved, moved = await saver.aget_tuple(saved.parent_config), True
+        if writer is None:
+            return None
+        for name in declared.nodes:
+            if pause.id == _pause_id(f"{namespace}|{name}:{writer}", writer, ()):
+                if any(task_id == writer and channel == "__resume__" for task_id, channel, _ in saved.pending_writes):
+                    return None
+                try:
+                    value = json.dumps(_json_state(pause.value), sort_keys=True, allow_nan=False)
+                except (TypeError, ValueError):
+                    return None
+                return {"id": pause.id, "asked": ([*names, name], value), "moved": moved}
+        for name, child in dict(declared.get_subgraphs()).items():
+            nested = f"{namespace}|{name}:{writer}"
+            if await saver.aget_tuple({"configurable": {"thread_id": thread_id, "checkpoint_ns": nested}}) is not None:
+                namespace, declared = nested, child
+                names.append(name)
+                break
+        else:
+            return None
+    return None
+
+
+async def _answer_to_edited(graph, snapshot, saver, resume):
+    """{"asked", "answer"} when `resume` only answers, by ID, a question that a state edit of its subgraph has moved, else None.
+
+    The edit gives the subgraph a new checkpoint, and the SDK asks from there under a new ID: the answer under the ID the
+    root still holds is never taken. Which question the edited state leads to is known only once the graph has run to it.
     """
     fields = resume.get("__omega_command__") if isinstance(resume, dict) else None
-    answers = fields.get("resume_map") if isinstance(fields, dict) and "resume" not in fields else None
-    if (not isinstance(answers, dict) or len(interrupt_ids) != 1 or set(answers) != set(interrupt_ids)
-            or not _edited_below(snapshot)):
-        return resume
-    answer = next(iter(answers.values()))
-    if answer is None or isinstance(answer, dict) and all(re.fullmatch("[0-9a-f]{32}", key) for key in answer):
-        return resume
-    return {**resume, "__omega_command__": {**{key: value for key, value in fields.items() if key != "resume_map"}, "resume": answer}}
+    answers = fields.get("resume_map") if isinstance(fields, dict) and set(fields) == {"resume_map"} else None
+    if not isinstance(answers, dict) or len(answers) != 1 or not _edited_below(snapshot):
+        return None
+    question = await _first_question(graph, snapshot, saver)
+    if question is None or not question["moved"] or question["id"] not in answers:
+        return None
+    return {"asked": question["asked"], "answer": answers[question["id"]]}
+
+
+async def _run_to_answered(stream, input, answered, graph, state_config, saver):
+    """The SDK stream of `input`; when it stops at the very question `answered` answers, the answer is given there and the run goes on.
+
+    Another node, a later question or another text is a question nobody has answered: its pause is reported as usual.
+    """
+    from langgraph.types import Command
+
+    held, events = [], stream(input)
+    try:
+        async for part in events:
+            _, mode, value = part
+            if isinstance(value, dict) and (mode in ("values", "updates") and "__interrupt__" in value
+                                            or mode == "tasks" and value.get("interrupts")):
+                held.append(part)
+                continue
+            yield part
+    finally:
+        await events.aclose()
+    if held:
+        state = await graph.aget_state(state_config, subgraphs=True)
+        reached = (await _first_question(graph, state, saver)
+                   if await _interrupt_tasks(graph, state, saver, allow_runtime=True) else None)
+        if reached is not None and not reached["moved"] and reached["asked"] == answered["asked"]:
+            held, events = [], stream(Command(resume={reached["id"]: answered["answer"]}))
+            try:
+                async for part in events:
+                    yield part
+            finally:
+                await events.aclose()
+    for part in held:
+        yield part
 
 
 def _resume_command(agent, value, interrupt_ids=(), *, wire_shapes=False):
@@ -3574,7 +3650,7 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
     if any(path.is_symlink() for path in (refusal, static_pause, replay_pause, state_edit, state_edit_intent)):
         raise ValueError("Invalid adapter interrupt state file")
     # SDK copy reconstructs a reserved channel; isolate the mapping, not live SDK channel objects.
-    result, edit_frame = None, None
+    result, edit_frame, answered = None, None, None
     keep = {"paused": False}
     async with (_checkpointer(database, thread_state) as saver,
                 _stateless_checkpoints(saver, thread_state, keep),
@@ -3697,8 +3773,10 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
                 # ID maps must validate even at static/completed checkpoints: no
                 # pending IDs means refusal, never an ordinary static continuation.
                 try:
-                    pending = {pause.id for task in resumed_tasks for pause in task.interrupts}
-                    input = _resume_command(agent, _answer_at_edited_state(resume, pending, snapshot), pending, wire_shapes=True)
+                    input = _resume_command(agent, resume, {pause.id for task in resumed_tasks for pause in task.interrupts},
+                                            wire_shapes=True)
+                    if not functional and "checkpoint_id" not in config["configurable"]:
+                        answered = await _answer_to_edited(graph, snapshot, saver, resume)
                 except (TypeError, ValueError) as error:
                     repeated = str(error).startswith("A LangGraph channel without a reducer takes one value per step")
                     result = {"kind": "error", "code": "invalid_resume_command",
@@ -3736,15 +3814,18 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
             if edit_frame is not None:
                 yield edit_frame  # Publish the committed edit before executing its frontier.
                 edit_frame = None
-            if "events" in sdk_modes:
-                events = _native_events(graph, input, config, thread_state["contentLane"],
-                                        stream_mode=["messages", "updates", "values", "custom", *identity,
-                                                     *(mode for mode in sdk_modes if mode != "events"), *status_modes],
-                                        durability=durability, subgraphs=True, **context_options)
-            else:
-                events = graph.astream(input, config=config,
-                                       stream_mode=["messages", "updates", "values", "custom", *identity, *sdk_modes, *status_modes],
-                                       version="v1", durability=durability, subgraphs=True, **context_options)
+            def stream(given):
+                if "events" in sdk_modes:
+                    return _native_events(graph, given, config, thread_state["contentLane"],
+                                          stream_mode=["messages", "updates", "values", "custom", *identity,
+                                                       *(mode for mode in sdk_modes if mode != "events"), *status_modes],
+                                          durability=durability, subgraphs=True, **context_options)
+                return graph.astream(given, config=config,
+                                     stream_mode=["messages", "updates", "values", "custom", *identity, *sdk_modes, *status_modes],
+                                     version="v1", durability=durability, subgraphs=True, **context_options)
+
+            events = (stream(input) if answered is None else
+                      _run_to_answered(stream, input, answered, graph, _config(thread_state), saver))
             have_values, streamed_text, output = False, False, None
             updated = set()
             interrupted = False
