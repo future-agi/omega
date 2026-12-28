@@ -789,6 +789,9 @@
                 "semantic",
                 "lexical"
               ]
+            },
+            "semanticSearch": {
+              "const": true
             }
           }
         },

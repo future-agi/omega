@@ -86,6 +86,8 @@ describe("GET /studio/v1/runs/{runId}/memory search", () => {
     expect(semantic.available).toBe(true);
     if (!semantic.available) return;
     expect(semantic.searchMode).toBe("semantic");
+    expect(semantic.semanticSearch).toBe(true);
+    expect(await client.getRunMemory(runId)).toMatchObject({ available: true, semanticSearch: true });
     expect(semantic.records.map((record) => record.content)).not.toContain("Foreign tenant billing refund record");
     expect(semantic.records.map((record) => record.content)).not.toContain("Legacy payment term net 60");
     expect(semantic.records[0]?.content).toContain("duplicate invoice charge");
@@ -126,6 +128,29 @@ describe("GET /studio/v1/runs/{runId}/memory search", () => {
     expect(tagFallback.searchMode).toBe("lexical");
     expect(tagFallback.records).toHaveLength(1);
     expect(tagFallback.records[0]?.tags).toContain("alpha-tag");
+  });
+
+  it("says that a store without an embedder compares words, in the listing and for a search by meaning", async () => {
+    const memory = new InMemoryMemoryStore({ embedder: null });
+    const own = { scope: "session", sessionId: "session-a", ownerId: "alice", workspaceId: "ws-a", importance: 0.5, tags: [] } as const;
+    await memory.put({ ...own, content: "The learner lives in Lisbon and has a dog named Pastel." });
+    await memory.put({ ...own, content: "The exam is on 14 March, and she likes to learn in the mornings." });
+    const { client, runId } = await setupMemoryServer(memory);
+    expect(await client.getRunMemory(runId)).not.toHaveProperty("semanticSearch");
+    const found = await client.getRunMemory(runId, { q: "Which animal does she have?", mode: "semantic" });
+    expect(found).toMatchObject({ available: true, searchMode: "lexical" });
+    expect(found).not.toHaveProperty("semanticSearch");
+    if (!found.available) return;
+    expect(found.records.length).toBeGreaterThan(0);
+    expect(found.records.map((record) => record.matchMode)).not.toContain("semantic");
+  });
+
+  it("does not call words a match by meaning when the embedder could not answer", async () => {
+    const memory = new InMemoryMemoryStore({ embedder: { id: "down", embed: async () => { throw new Error("offline"); } } });
+    await memory.put({ scope: "session", sessionId: "session-a", ownerId: "alice", workspaceId: "ws-a", content: "Prefers compact bullet summaries", tags: [], importance: 0.8 });
+    const { client, runId } = await setupMemoryServer(memory);
+    expect(await client.getRunMemory(runId, { q: "bullet summaries", mode: "semantic" })).toMatchObject({
+      available: true, semanticSearch: true, searchMode: "lexical", records: [{ matchMode: "lexical" }] });
   });
 
   it("rejects invalid mode, invalid scope, over-long q and unknown parameters with 400", async () => {

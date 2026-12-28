@@ -36,8 +36,10 @@ export type StudioRunMemory = {
   readonly available: true;
   readonly records: readonly StudioMemoryRecord[];
   readonly writableScopes?: readonly StudioMemoryWriteScope[];
-  /** Effective retrieval mode used when a `q` query was supplied. */
+  /** Retrieval mode that found the records when a `q` query was supplied: `semantic` only when the store compared meanings. */
   readonly searchMode?: StudioMemorySearchMode;
+  /** This store can search by meaning (it has an embedder). Absent when it compares words, and on older servers. */
+  readonly semanticSearch?: true;
 } |
   { readonly available: false; readonly reason: string;
     /** The run's LangGraph bridge entry has a read-only Store: read it through the run's memory/store routes. */
