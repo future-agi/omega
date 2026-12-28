@@ -46,9 +46,11 @@ const RATE = new RegExp([
 ].join("|"), "i");
 /** The variables of the model providers and gateways that Omega calls: a missing one is the model's key. */
 const MODEL_KEY = /^(?:OPENAI|ANTHROPIC|GOOGLE|GEMINI|VERTEX|GROQ|OPENROUTER|XAI|DEEPSEEK|MISTRAL|AGENTCC|OMEGA|AZURE|AWS)_/;
+/** Core's own sentences about a model without a key (model-spec-hints.ts missingKeyMessage), whatever the variable is called there: a provider that a project adds has a name of its own. */
+const OF_THE_MODEL = /\bno api key for \S|needs? (?:google |\w+ )?credentials/i;
 /** The key of another service (a search, a store) that the step's code did not find: the error names its variable and none of a model's. */
 function serviceKeyOf(error: string): string | undefined {
-  if (!MISSING.test(error) || modelOf(error) !== undefined) return undefined;
+  if (!MISSING.test(error) || OF_THE_MODEL.test(error) || modelOf(error) !== undefined) return undefined;
   const names = new Set(error.match(/\b[A-Z][A-Z0-9]*_(?:[A-Z0-9]+_)*(?:KEY|TOKEN|SECRET)\b/g));
   return names.size !== 1 || [...names].some((name) => MODEL_KEY.test(name)) ? undefined : [...names][0];
 }

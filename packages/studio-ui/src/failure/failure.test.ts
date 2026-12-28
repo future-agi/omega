@@ -34,6 +34,13 @@ describe("failureCause", () => {
     expect(failureCause("No API key provided. Set the SEARCH_API_KEY environment variable.", "tool").kind).toBe("tool");
   });
 
+  it("the key of a model provider with any name is the model's, as core says it", () => {
+    for (const [vendor, name] of [["moonshotai", "MOONSHOT_API_KEY"], ["cerebras", "CEREBRAS_API_KEY"], ["fireworks-ai", "FIREWORKS_API_KEY"], ["nvidia", "NVIDIA_API_KEY"], ["my-gateway", "MY_GATEWAY_TOKEN"]]) {
+      const said = `No API key for ${vendor}. Set ${name} and run again. See https://docs.example.com/models-and-keys#no-api-key.`;
+      expect(failureCause(said, "agent", `${vendor}:some-model`), vendor).toMatchObject({ kind: "credentials", credentials: "missing", model: `${vendor}:some-model` });
+    }
+  });
+
   it("refused credentials: one sentence naming the provider and its own short reason, never its raw response; the node's model when the error names none", () => {
     // The live refusal (a well-formed key for a project that does not exist): it names no model.
     const raw = 'vertex token exchange failed: 400 {"error":"invalid_grant","error_description":"Invalid grant: account not found"}';
