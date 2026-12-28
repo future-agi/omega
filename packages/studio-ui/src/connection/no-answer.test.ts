@@ -36,7 +36,7 @@ it.each([["omega dev"], ["omega serve"]])(
       (error: unknown) => error as Error,
     );
     expect(failure!.message).toBe(
-      `${name} did not answer, so this may not have been done. Try again once this page is connected.`,
+      `${name} did not answer, so this may or may not have been done. Once this page is connected, look whether it was done before you try again.`,
     );
     expect(gateForFailure(failure, true)).toEqual({ kind: "unreachable" });
     await expect(connection.api.info()).rejects.toThrow(
@@ -44,7 +44,7 @@ it.each([["omega dev"], ["omega serve"]])(
     );
     await expect(
       connection.requestJson("/studio/v1/x", { method: "PUT", body: "{}" }),
-    ).rejects.toThrow("did not answer, so this may not have been done");
+    ).rejects.toThrow("did not answer, so this may or may not have been done");
   },
 );
 

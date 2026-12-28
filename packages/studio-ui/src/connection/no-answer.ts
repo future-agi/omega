@@ -14,7 +14,7 @@ export function noAnswer(
   if (!(error instanceof TypeError)) return error;
   const read = method === undefined || method.toUpperCase() === "GET";
   return new TypeError(
-    `${server === undefined ? "The server" : NAMES[server]} did not answer${read ? "" : ", so this may not have been done"}. Try again once this page is connected.`,
+    `${server === undefined ? "The server" : NAMES[server]} did not answer${read ? ". Try again once this page is connected." : ", so this may or may not have been done. Once this page is connected, look whether it was done before you try again."}`,
     { cause: error },
   );
 }
