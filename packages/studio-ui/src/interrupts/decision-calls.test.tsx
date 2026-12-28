@@ -4,7 +4,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioInterrupt } from "@omega/studio-protocol/client";
 import { ActionHost, controls } from "../presets/actions.test-helpers.js";
+import { questionsAsWait } from "./approval-calls.js";
 import { ApprovalForm, ToolDecisionForm } from "./DecisionForms.js";
+import { approvable } from "./useDecideAll.js";
 
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
 
@@ -90,6 +92,26 @@ describe("server-listed review decisions", () => {
       (controls(host.tree, "approval-form")[0]!.props as any).onSubmit({ preventDefault() {} });
       expect(decide).not.toHaveBeenCalled();
     }
+  });
+
+  it("gives an agent's question the form of its answer, and no Approve or Reject", () => {
+    const ask = { question: "Which color?", schema: { type: "object", properties: { color: { type: "string", enum: ["red", "blue"] } }, required: ["color"] } };
+    const question = { callId: "q1", toolName: "omega_ask_color", arguments: {}, reason: "Waits for a person's answer", ask };
+    const write = { callId: "w1", toolName: "file_write", arguments: { path: "a.txt", content: "x" }, reason: "Writes" };
+    const asking = (...requests: object[]): StudioInterrupt => ({ ...interrupt, input: { sessionId: "s", agent: "main", requests } as unknown as StudioInterrupt["input"] });
+    const render = (row: StudioInterrupt) => renderToStaticMarkup(createElement(ApprovalForm, { interrupt: row, busy: false, problems: new Map(), decide: () => undefined }));
+    const alone = render(asking(question));
+    expect(alone).toContain("Which color?");
+    expect(alone).toContain("decision-answer");
+    expect(alone).not.toMatch(/decision-approve|decision-reject|decision-reason|decision-calls/);
+    // The call of the same request keeps its box, with the number it has in the words above.
+    const beside = render(asking(question, write));
+    expect(beside.match(/data-testid="decision-call"/g)).toHaveLength(1);
+    expect(beside).toContain("2 of 2");
+    // What is sent: one answer per question, by its call. Approve all never takes it: it holds no answer.
+    expect(questionsAsWait(asking(question, write)).answerSchema).toEqual({ type: "object", required: ["q1"], additionalProperties: false,
+      properties: { q1: { ...ask.schema, title: "Which color?" } } });
+    expect(approvable([asking(question), asking(write)])).toHaveLength(1);
   });
 
   it("displays remote arguments without an editor but keeps ordinary tool arguments editable", () => {

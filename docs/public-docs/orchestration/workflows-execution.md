@@ -215,7 +215,7 @@ ask step records: 1
 
 <details><summary>Source</summary>
 
-`packages/core/src/workflow.ts:4061-4067`, `packages/studio/src/interrupts/decision.ts:61-72`, `packages/studio/src/interrupts/decision.ts:108-115`, `packages/studio-protocol/src/conformance/json-schema.ts:18-23`, `packages/studio-protocol/src/conformance/json-schema.ts:140-148`, `packages/studio-protocol/src/conformance/json-schema.ts:206-211`, `packages/studio-protocol/src/conformance/json-schema.ts:236`, `packages/studio/src/resume-input.ts:121-128`.
+`packages/core/src/workflow.ts:4061-4067`, `packages/studio/src/interrupts/decision.ts:64-75`, `packages/studio/src/interrupts/decision.ts:125-133`, `packages/studio-protocol/src/conformance/json-schema.ts:18-23`, `packages/studio-protocol/src/conformance/json-schema.ts:140-148`, `packages/studio-protocol/src/conformance/json-schema.ts:206-211`, `packages/studio-protocol/src/conformance/json-schema.ts:236`, `packages/studio/src/resume-input.ts:122-129`.
 
 </details>
 

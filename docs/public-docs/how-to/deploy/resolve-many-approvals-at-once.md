@@ -229,7 +229,7 @@ export async function main(
 
 <details><summary>Source</summary>
 
-Connecting: `packages/sdk/src/remote/client.ts:204-206`. Starting a run and waiting: `packages/sdk/src/remote/client.ts:1092-1102`, `packages/sdk/src/remote/client.ts:1103-1105`, `packages/sdk/src/remote/client.ts:1396-1399`. JavaScript list and batch calls: `packages/sdk/src/remote/client.ts:1575-1577`, `packages/sdk/src/remote/client.ts:1581-1592`. The request, receipt and options types: `packages/sdk/src/remote/types.ts:1481-1512`. List filtering and pending count: `packages/studio/src/interrupts/routes.ts:50-87`. Batch validation before the run resumes: `packages/studio/src/interrupts/decisions.ts:132-178`. Rejection reasons: `packages/studio/src/interrupts/decision.ts:30-35`, `packages/studio/src/interrupts/decision.ts:145-150`. Receipt fields: `packages/studio/src/interrupts/decisions.ts:243-268`. Receipt ordering: `packages/studio-protocol/src/interrupt.ts:181-182`.
+Connecting: `packages/sdk/src/remote/client.ts:204-206`. Starting a run and waiting: `packages/sdk/src/remote/client.ts:1092-1102`, `packages/sdk/src/remote/client.ts:1103-1105`, `packages/sdk/src/remote/client.ts:1396-1399`. JavaScript list and batch calls: `packages/sdk/src/remote/client.ts:1575-1577`, `packages/sdk/src/remote/client.ts:1581-1592`. The request, receipt and options types: `packages/sdk/src/remote/types.ts:1481-1512`. List filtering and pending count: `packages/studio/src/interrupts/routes.ts:50-87`. Batch validation before the run resumes: `packages/studio/src/interrupts/decisions.ts:132-178`. Rejection reasons: `packages/studio/src/interrupts/decision.ts:31-36`, `packages/studio/src/interrupts/decision.ts:163-170`. Receipt fields: `packages/studio/src/interrupts/decisions.ts:243-269`. Receipt ordering: `packages/studio-protocol/src/interrupt.ts:181-182`.
 
 </details>
 
@@ -270,7 +270,7 @@ Batch validation, starting one execution, and releasing the claims if the batch 
 
 <details><summary>Source</summary>
 
-Batch refusals: `packages/studio/src/interrupts/decisions.ts:132-160`, `packages/studio/src/interrupts/decisions.ts:168-188`. Invalid decisions: `packages/studio/src/interrupts/decision.ts:41-46`. Invalid answers: `packages/studio/src/interrupts/decision.ts:74-87`, `packages/studio/src/interrupts/decision.ts:126-127`. Bearer-token refusal: `packages/agent-server/src/serve/front-server.ts:524-530`.
+Batch refusals: `packages/studio/src/interrupts/decisions.ts:132-160`, `packages/studio/src/interrupts/decisions.ts:168-188`. Invalid decisions: `packages/studio/src/interrupts/decision.ts:42-47`. Invalid answers: `packages/studio/src/interrupts/decision.ts:77-90`, `packages/studio/src/interrupts/decision.ts:144-145`. Bearer-token refusal: `packages/agent-server/src/serve/front-server.ts:524-530`.
 
 </details>
 

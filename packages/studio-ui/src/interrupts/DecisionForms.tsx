@@ -16,7 +16,7 @@ import { isToolInterruptWait } from "./decision-words.js";
 import type { StudioGraphDocument } from "@omega/studio-protocol/client";
 import { buildCommand, commandNodesOf, commandSendPairsOf, emptyCommandDraft, type CommandDraft, type LangGraphCommandInput } from "./command-input.js";
 import { CommandEditor } from "./CommandEditor.js";
-import { approvalCalls, callsDecision } from "./approval-calls.js";
+import { approvalCalls, asksQuestions, callsDecision, questionsAsWait, type ApprovalCall } from "./approval-calls.js";
 import { useKept } from "./kept-drafts.js";
 import { useRefusedProps } from "./decision-refused.js";
 
@@ -44,12 +44,62 @@ export function waitCommandFor(graph: StudioGraphDocument | undefined, send: Wai
   return nodes === undefined ? undefined : { nodes, sendPairs: commandSendPairsOf(graph), send };
 }
 
-export function ApprovalForm({ interrupt, busy, problems, decide, othersWaiting = 0, othersNames = [] }: DecisionFormProps & {
+/** The calls of one approval, each with a checkbox: checked is run, unchecked denied. `at` is its number in the words above. */
+function CallsToRun({ calls, count, checked, check }: {
+  readonly calls: readonly { readonly call: ApprovalCall; readonly at: number }[]; readonly count: number;
+  readonly checked: ReadonlySet<string>; readonly check: (callId: string, on: boolean) => void;
+}): ReactElement {
+  return (
+    <fieldset className="decision-calls" data-testid="decision-calls">
+      <legend>Calls to run</legend>
+      {calls.map(({ call, at }) => (
+        <label key={call.callId} className="decision-call">
+          <input type="checkbox" data-testid="decision-call" data-call-id={call.callId} checked={checked.has(call.callId)}
+            onChange={(event) => check(call.callId, event.target.checked)} />
+          <CallLine call={call} at={at} count={count} />
+        </label>
+      ))}
+      <p className="quiet">Unchecked calls are denied; the agent sees the denial. Arguments cannot be edited.</p>
+    </fieldset>
+  );
+}
+
+/** Every call starts checked; the unchecked ones are kept with the question. */
+function useCheckedCalls(interruptId: string, calls: readonly ApprovalCall[]): readonly [ReadonlySet<string>, (callId: string, on: boolean) => void] {
+  const [uncheckedIds, setUnchecked] = useKept<readonly string[]>(interruptId, "unchecked", () => []);
+  const checked = new Set(calls.filter((call) => !uncheckedIds.includes(call.callId)).map((call) => call.callId));
+  return [checked, (callId, on) => setUnchecked((now) => on ? now.filter((id) => id !== callId) : [...now.filter((id) => id !== callId), callId])];
+}
+
+/**
+ * An agent's request that asks a question: the answer in the form a wait has, and beside it the calls of the same request.
+ * The agent goes on with the answer only, so it offers no Reject; a call is denied by unchecking it.
+ */
+function QuestionForm({ interrupt, busy, problems, decide }: DecisionFormProps): ReactElement {
+  const calls = approvalCalls(interrupt.input);
+  const acting = calls.map((call, at) => ({ call, at })).filter(({ call }) => call.ask === undefined);
+  const [checked, check] = useCheckedCalls(interrupt.id, acting.map(({ call }) => call));
+  return (
+    <div className="decision-form" data-testid="question-form">
+      {acting.length > 0 && <CallsToRun calls={acting} count={calls.length} checked={checked} check={check} />}
+      <WaitForm interrupt={questionsAsWait(interrupt)} busy={busy} problems={problems} agentChecks
+        decide={(_decision, _reason, answer) => decide("approve", "", answer, undefined, callsDecision(acting.map(({ call }) => call), checked))} />
+    </div>
+  );
+}
+
+export function ApprovalForm(props: ApprovalFormProps): ReactElement {
+  return asksQuestions(props.interrupt) ? <QuestionForm {...props} /> : <ReviewForm {...props} />;
+}
+
+type ApprovalFormProps = DecisionFormProps & {
   /** How many other questions this run waits for: a rejection ends the run, so they are withdrawn with it. */
   readonly othersWaiting?: number;
   /** Their names, for the confirm: it says which questions the rejection cancels. */
   readonly othersNames?: readonly string[];
-}): ReactElement {
+};
+
+function ReviewForm({ interrupt, busy, problems, decide, othersWaiting = 0, othersNames = [] }: ApprovalFormProps): ReactElement {
   const [reason, setReason] = useKept(interrupt.id, "reason", () => "");
   const [needsReason, setNeedsReason] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -69,10 +119,7 @@ export function ApprovalForm({ interrupt, busy, problems, decide, othersWaiting 
   const id = `reason-${interrupt.id}`;
   const calls = canApprove && interrupt.kind === "approval" ? approvalCalls(interrupt.input) : [];
   const separate = calls.length >= 2;
-  // Every call starts checked; what is unchecked is sent as denied.
-  const [uncheckedIds, setUnchecked] = useKept<readonly string[]>(interrupt.id, "unchecked", () => []);
-  const unchecked = new Set(uncheckedIds);
-  const checked = new Set(calls.filter((call) => !unchecked.has(call.callId)).map((call) => call.callId));
+  const [checked, check] = useCheckedCalls(interrupt.id, calls);
   const decision = separate ? callsDecision(calls, checked) : undefined;
   const none = separate && checked.size === 0;
   const refused = useRefusedProps();
@@ -96,19 +143,7 @@ export function ApprovalForm({ interrupt, busy, problems, decide, othersWaiting 
   };
   return (
     <form className="decision-form" data-testid="approval-form" onSubmit={(event) => { event.preventDefault(); approve(); }}>
-      {separate && (
-        <fieldset className="decision-calls" data-testid="decision-calls">
-          <legend>Calls to run</legend>
-          {calls.map((call, at) => (
-            <label key={call.callId} className="decision-call">
-              <input type="checkbox" data-testid="decision-call" data-call-id={call.callId} checked={checked.has(call.callId)}
-                onChange={(event) => setUnchecked((now) => event.target.checked ? now.filter((id) => id !== call.callId) : [...now.filter((id) => id !== call.callId), call.callId])} />
-              <CallLine call={call} at={at} count={calls.length} />
-            </label>
-          ))}
-          <p className="quiet">Unchecked calls are denied; the agent sees the denial. Arguments cannot be edited.</p>
-        </fieldset>
-      )}
+      {separate && <CallsToRun calls={calls.map((call, at) => ({ call, at }))} count={calls.length} checked={checked} check={check} />}
       {schema !== undefined && input.editor}
       {(canApprove || canReject) && <>
         <label htmlFor={id} className="field-label">Reason <span className="field-optional">({canReject ? "required to reject" : "optional"})</span></label>
@@ -164,7 +199,9 @@ export function rejectEndsWords(others: number, names: readonly string[] = []): 
 
 type Mode = "form" | "raw";
 
-export function WaitForm({ interrupt, busy, problems, decide, command: commandRoute }: DecisionFormProps & {
+export function WaitForm({ interrupt, busy, problems, decide, command: commandRoute, agentChecks = false }: DecisionFormProps & {
+  /** The agent checks the answer too, so a schema that Studio cannot check refuses none. */
+  readonly agentChecks?: boolean;
   /** Omit for an entry that is not LangGraph: no Command editor. */
   readonly command?: WaitCommand | undefined;
 }): ReactElement {
@@ -172,7 +209,7 @@ export function WaitForm({ interrupt, busy, problems, decide, command: commandRo
   // A LangGraph wait's answer is checked by the graph, not here: the form only guides and never stops a send.
   const langGraph = isLangGraphWait(interrupt, useLangGraphEntry());
   // A schema the server cannot check refuses every answer of an Omega workflow wait: say that, never "Answer in JSON instead".
-  const unchecked = langGraph ? undefined : uncheckedAnswerKeywordOf(interrupt);
+  const unchecked = langGraph || agentChecks ? undefined : uncheckedAnswerKeywordOf(interrupt);
   const field = form?.ok === true ? form.field : undefined;
   // What is typed or chosen stays with this question when another one is shown (kept-drafts.ts).
   const [mode, setMode] = useKept<Mode>(interrupt.id, "mode", () => (field === undefined ? "raw" : "form"));

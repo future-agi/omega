@@ -241,7 +241,8 @@ export class StudioDecisions {
       const update = execution.update;
       taken = true;
       const reason = typeof request.reason === "string" && request.reason.trim() !== "" ? request.reason.trim() : null;
-      const answer = request.answer ?? null;
+      // An answer to an agent's question goes to the agent alone (call-questions.ts); the record says that it was given.
+      const answer = row.kind === "approval" ? null : request.answer ?? null;
       const edits = (row.kind === "tool" || row.kind === "approval") && request.decision === "approve" ? editedArguments(row, request.edits) : undefined;
       // A tool call or approval answered in words (`respond`, or approvals-route `reject` with `response`): kept on the receipt and the row.
       const response = request.decision === "respond" && typeof request.response === "string" ? request.response.trim()
