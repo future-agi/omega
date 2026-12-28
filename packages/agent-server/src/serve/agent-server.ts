@@ -468,7 +468,7 @@ async function startWithProjectAuth(
       ...(dispatch !== undefined && Object.hasOwn(dispatch, "tenant") ? { dispatchTenant: dispatch.tenant } : {}),
       // The server a restart is: a deployed one by its name and revision (another revision on the store is another server).
       ...(options.crons?.server !== undefined ? { server: options.crons.server } : stamp === null ? {} : { server: `${stamp.name}@${stamp.revision}` }),
-      devStore, project: () => worker.project, tokenDigest, auth: boundAuth, runEvents: runEvents.notices !== undefined,
+      devStore, project: () => worker.project, tokenDigest, auth: boundAuth, runEvents: runEvents.notices !== undefined, runEventsOff: runEvents.state,
       upstream: studioUpstream, checkRun: (options.env ?? process.env).OMEGA_RUN_SOURCE === "check",
       onError: (error) => { process.stderr.write(`omega serve: a cron firing did not start a run: ${error instanceof Error ? error.message : String(error)}\n`); },
       ...(options.crons?.clock === undefined ? {} : { clock: options.crons.clock }), ...(options.crons?.tickMs === undefined ? {} : { tickMs: options.crons.tickMs })
