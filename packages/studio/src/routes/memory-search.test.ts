@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { createOmega, defineWorkflow, InMemoryMemoryStore, InMemoryTraceSink, inputStep, outputStep, workflowEdge, type MemoryEmbedder } from "@omega/core";
+import { createOmega, defineWorkflow, InMemoryMemoryStore, InMemoryTraceSink, inputStep, outputStep, SqliteVectorMemoryStore, workflowEdge, type MemoryEmbedder, type MemoryStore } from "@omega/core";
 import { StudioClient, studioAuthorization } from "@omega/studio-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import type { StudioProjectEntry } from "../project/types.js";
@@ -25,7 +25,7 @@ const conceptEmbedder: MemoryEmbedder = {
   }
 };
 
-async function setupMemoryServer(memory: InMemoryMemoryStore) {
+async function setupMemoryServer(memory: MemoryStore) {
   const dir = mkdtempSync(path.join(tmpdir(), "omega-studio-memory-search-"));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   const definition = defineWorkflow({
@@ -143,6 +143,22 @@ describe("GET /studio/v1/runs/{runId}/memory search", () => {
     if (!found.available) return;
     expect(found.records.length).toBeGreaterThan(0);
     expect(found.records.map((record) => record.matchMode)).not.toContain("semantic");
+  });
+
+  it("asks a vector database for its embedder, not for what the database could do", async () => {
+    for (const [embedder, front, able] of [[null, false, false], [null, true, false], [conceptEmbedder, false, true], [conceptEmbedder, true, true]] as const) {
+      const inner = await SqliteVectorMemoryStore.open(":memory:", { embedder });
+      expect(inner.describe().capabilities.vectorSearch).toBe(true);
+      await inner.put({ scope: "session", sessionId: "session-a", ownerId: "alice", workspaceId: "ws-a", content: "Asked about a refund for the invoice", tags: [], importance: 0.5 });
+      // A store in front of another one, as the OpenSearch store is: it holds no embedder of its own.
+      const memory: MemoryStore = front ? { inner, tenancy: inner.tenancy, describe: () => inner.describe(), put: inner.put.bind(inner),
+        list: inner.list.bind(inner), search: inner.search.bind(inner), delete: inner.delete.bind(inner) } as MemoryStore : inner;
+      const { client, runId } = await setupMemoryServer(memory);
+      const listed = await client.getRunMemory(runId), found = await client.getRunMemory(runId, { q: "refund payment", mode: "semantic" });
+      expect(Object.hasOwn(listed, "semanticSearch"), `embedder ${embedder?.id}, front ${front}`).toBe(able);
+      expect(found).toMatchObject({ available: true, searchMode: able ? "semantic" : "lexical", records: [{ content: "Asked about a refund for the invoice" }] });
+      expect(Object.hasOwn(found, "semanticSearch")).toBe(able);
+    }
   });
 
   it("does not call words a match by meaning when the embedder could not answer", async () => {

@@ -47,12 +47,16 @@ function normalizeScore(raw: number, maxRaw: number): number {
 }
 
 /**
- * Whether the store can compare meanings: it holds an embedder of its own, or its descriptor says a vector backend serves its searches.
- * Without one a search compares words, whatever mode was asked for.
+ * Whether the store can compare meanings. A store with a place for an embedder can when one is there: the descriptor of such a store
+ * names what its database can do, with or without one. The descriptor decides only for a store that has no such place.
+ * Without an embedder a search compares words, whatever mode was asked for.
  */
 function searchesByMeaning(store: object): boolean {
   try {
-    if (Object.hasOwn(store, "embedder") && Reflect.get(store, "embedder") != null) return true;
+    if (Object.hasOwn(store, "embedder")) return Reflect.get(store, "embedder") != null;
+    // A store in front of another one: the inner one searches.
+    const inner: unknown = Object.hasOwn(store, "inner") ? Reflect.get(store, "inner") : undefined;
+    if (inner !== null && typeof inner === "object" && Object.hasOwn(inner, "embedder")) return Reflect.get(inner, "embedder") != null;
     return describesVectorSearch(store);
   } catch { return false; }
 }
