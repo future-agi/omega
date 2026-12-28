@@ -16,6 +16,7 @@ vi.mock("../changes/ProjectProvider.js", () => ({ useProject: () => ({ ...EMPTY_
 vi.mock("../app/hooks.js", () => ({ useLoad: () => ({ state: "ready", value: [] }) }));
 vi.mock("../drift/DevEvents.js", () => ({ useDevState: () => ({ generation: 0 }) }));
 vi.mock("../run/shown-run.js", () => ({ useToolWaitingRuns: () => new Set<string>() }));
+vi.mock("../runs/RetentionNote.js", () => ({ RetentionNote: ({ of, rule }: { of: string; rule: boolean }) => <i>{`kept:${of}:${rule}`}</i> }));
 vi.mock("./ThreadRow.js", () => ({ ThreadRow: ({ shown }: { shown: RailThread }) => <li>{shown.thread.name}</li> }));
 
 const NOW = new Date("2026-11-19T12:00:00.000Z");
@@ -82,6 +83,14 @@ describe("the rail's conversation count and deleting old conversations", () => {
     count.mockRejectedValue(new Error("no count here"));
     props = { ...props, refresh: "run_3:succeeded" }; host!.render(); await settle();
     expect(controls(host!.tree, "rail-count")).toHaveLength(0);
+  });
+
+  it("says how long a chat is kept under the list, and only what went when no chat is left", async () => {
+    await mount();
+    expect(html()).toContain("kept:chats:true");
+    list.mockResolvedValue({ threads: [], total: 0, nextOffset: null });
+    props = { ...props, refresh: "run_2:succeeded" }; host!.render(); await settle();
+    expect(html()).toContain("kept:chats:false");
   });
 
   it("prune confirms and sends the age", async () => {

@@ -40,6 +40,7 @@ import { DELETED_PROJECT, NO_PROJECT, RUNS_LOADING, RunsFilters, RunsFrame, Runs
 import { RunsFiltersInUse, runsFilterChips, runsListQuery } from "./runs-filters.js";
 import { RunsMoreFilters } from "./runs-more-menu.js";
 import { DeleteRuns } from "./DeleteRuns.js";
+import { RetentionNote } from "./RetentionNote.js";
 import { isGoing, StopRuns } from "./StopRuns.js";
 import { awaited } from "../run/reader-words.js";
 import { useFollowedRuns } from "./use-followed-runs.js";
@@ -543,6 +544,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
     })}</ul>
     {loading && problem === undefined && <RunsLine text={RUNS_LOADING} />}
     {!loading && nextOffset !== null && <button type="button" className="button" data-variant="secondary" data-testid="runs-more" onClick={() => read(nextOffset, true)}>Load more</button>}
+    {!loading && problem === undefined && <RetentionNote of="runs" rule={rows.length > 0} className="quiet" />}
   </>;
   if (page) {
     return <main ref={props.pageRef} className="home-page projects-page runs-page" data-testid="runs-page">

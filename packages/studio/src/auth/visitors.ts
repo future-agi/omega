@@ -157,11 +157,12 @@ type VisitorInfo = StudioInfo & { readonly sharedLink: true };
 /** The server's information as a visitor gets it: without places on this machine, the worker, or what a visitor cannot do. */
 export function visitorInfo(info: StudioInfo): VisitorInfo {
   const { found: _found, skipped: _skipped, ...project } = info.project;
+  const { retention: _retention, ...store } = info.store;
   return {
     ...info,
     project,
     capabilities: info.capabilities.filter((name) => OPEN_CAPABILITIES.has(name)),
-    store: { ...info.store, location: null, deletesRuns: false },
+    store: { ...store, location: null, deletesRuns: false },
     worker: null,
     sharedLink: true,
   };

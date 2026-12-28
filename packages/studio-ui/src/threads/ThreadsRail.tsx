@@ -39,6 +39,7 @@ import { useFirstInputs } from "../home/first-inputs.js";
 import { ThreadRow } from "./ThreadRow.js";
 import { downloadText } from "../story/turn-actions.js";
 import { MemoryStays } from "../memory/MemoryStays.js";
+import { RetentionNote } from "../runs/RetentionNote.js";
 import { Menu } from "./Menu.js";
 import { useThreadList } from "./useThreads.js";
 import "./threads.css";
@@ -402,6 +403,8 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
               : `${chats(list.total)}.`}
           </p>
         )}
+        {/* How long these chats stay. An Omega Agents chat is never cleaned up. */}
+        {!byFeedback && list.state === "ready" && !harnessSessionOf(entries, entryId) && <RetentionNote of="chats" rule={shown.length > 0} className="quiet rail-note" />}
         {/* Only a page step that can act is shown (calm: no disabled control on screen); one page shows none. */}
         {!byFeedback && streamed && (read.canPrevious || read.canNext) && (
           <nav className="rail-note" aria-label="Chat pages">

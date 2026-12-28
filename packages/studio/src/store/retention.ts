@@ -22,6 +22,7 @@ import { deleteChildCheckpointRows, sweepUnreachableChildRows } from "@omega/cor
 import { revokeThreadShares } from "../shares/share-store.js";
 import { recordDeletedThreadId } from "../threads/deleted-thread-ids.js";
 import { newestUpdate, type RetentionGroup, retentionGroups, runsIn } from "./retention-chats.js";
+import { RemovalCount, type StudioRetentionRemoval } from "./retention-setting.js";
 import { SubstringSet } from "./substring-set.js";
 import { statSync } from "node:fs";
 import { types as utilTypes } from "node:util";
@@ -481,10 +482,11 @@ export function assertStudioRetentionInterval(intervalMs: number): void {
  * The first pass completes before this function returns. Further passes yield through setImmediate while candidates remain and the last pass deleted runs.
  * stop() prevents later passes. Periodic and continuation failures are reported to onFailure; a later timer tick retries unless stopped.
  * A transaction failure rolls back that pass. A failure after commit does not undo its deletions.
+ * onRemoved is told once after each clean-up that deleted runs, with the number of all its passes.
  */
 export function scheduleStudioRetention(
   store: Pick<StudioDevStore, "applyRetention">, intervalMs = DEFAULT_RETENTION_INTERVAL_MS,
-  options: { readonly onFailure?: (error: unknown) => void } = {}
+  options: { readonly onFailure?: (error: unknown) => void; readonly onRemoved?: (removal: StudioRetentionRemoval) => void } = {}
 ): { readonly first: StudioRetentionReport; stop(): void } {
   assertStudioRetentionInterval(intervalMs);
   let stopped = false;
@@ -492,19 +494,23 @@ export function scheduleStudioRetention(
   // One loop at a time: an hourly tick while the last loop still has runs due leaves it to finish them.
   const passes = async (start: StudioRetentionReport | undefined): Promise<void> => {
     running = true;
+    const removed = new RemovalCount(start !== undefined);
     try {
       // The pass a tick starts runs before any await, so a failure reaches onFailure within the tick.
       let report = start ?? store.applyRetention();
+      removed.add(report);
       // A pass that deleted nothing would only repeat itself: the rest waits for the next interval.
       while (!stopped && report.remaining > 0 && report.deletedRunIds.length > 0) {
         await new Promise<void>((resolve) => setImmediate(resolve));
         if (stopped) return;
         report = store.applyRetention();
+        removed.add(report);
       }
     } catch (error) {
       try { options.onFailure?.(error); } catch { /* a listener's own failure never stops retention */ }
     } finally {
       running = false;
+      removed.tell(options.onRemoved);
     }
   };
   const first = store.applyRetention();

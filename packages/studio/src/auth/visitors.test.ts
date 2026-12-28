@@ -278,6 +278,7 @@ describe("the visitors' door", () => {
       worker: null,
       store: { location: null, deletesRuns: false },
     });
+    expect(info.store).not.toHaveProperty("retention");
     for (const does of [
       "deploy",
       "source-edit",
@@ -291,7 +292,10 @@ describe("the visitors' door", () => {
       expect(info.capabilities).not.toContain(does);
     const here = await own("GET", "/studio/v1/info");
     expect(here).not.toHaveProperty("sharedLink");
-    expect(here.store).toMatchObject({ location: path.join(dir, "studio.sqlite") });
+    expect(here.store).toMatchObject({
+      location: path.join(dir, "studio.sqlite"),
+      retention: { maxAgeDays: 30 },
+    });
     for (const route of [
       "/studio/v1/entries",
       "/studio/v1/entries/broken",

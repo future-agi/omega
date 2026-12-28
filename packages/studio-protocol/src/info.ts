@@ -28,6 +28,17 @@ export interface StudioSkippedConfig {
   readonly fix: string;
 }
 
+/**
+ * The rule of the timed clean-up. A run that ended goes when it is older than `maxAgeDays`, and the oldest go first while the store
+ * holds more than `maxBytes`. A chat is kept or goes as a whole, by the age of its last message.
+ */
+export interface StudioRetentionInfo {
+  readonly maxAgeDays: number;
+  readonly maxBytes: number;
+  /** The last clean-up since this server started that removed runs: when, and how many. */
+  readonly removed?: { readonly at: string; readonly runs: number };
+}
+
 export interface StudioInfo {
   readonly protocol: typeof STUDIO_PROTOCOL_ID;
   readonly supported: readonly string[];
@@ -57,6 +68,8 @@ export interface StudioInfo {
      * run store, which Studio does not delete from (a delete then keeps them, `keptRunIds`).
      */
     readonly deletesRuns: boolean;
+    /** The timed clean-up of this store; null when it removes nothing, absent from older servers. */
+    readonly retention?: StudioRetentionInfo | null;
   };
   /** Whether this process sends traces to Future AGI; `off` means nothing leaves the machine. */
   readonly tracing: { readonly futureAgi: "on" | "off" };

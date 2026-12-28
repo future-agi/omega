@@ -96,7 +96,10 @@ export const STUDIO_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
       skipped: { type: "array", items: object({ file: { enum: ["langgraph.json"] }, reason: text, fix: text }) }
     }, ["found", "skipped"]),
     capabilities: list(text),
-    store: object({ kind: { enum: ["sqlite", "memory"] }, location: nullableText, deletesRuns: bool }),
+    store: object({ kind: { enum: ["sqlite", "memory"] }, location: nullableText, deletesRuns: bool,
+      // The timed clean-up's rule and what it last removed; null: it removes nothing.
+      retention: nullable(object({ maxAgeDays: { type: "integer", minimum: 1 }, maxBytes: { type: "integer", minimum: 1 },
+        removed: object({ at: text, runs: { type: "integer", minimum: 1 } }) }, ["removed"])) }, ["retention"]),
     tracing: object({ futureAgi: { enum: ["on", "off"] } }),
     docs: object({ openapi: nullableText, html: nullableText }),
     limits: object({ maxBodyBytes: { type: "integer", minimum: 1 }, outputTruncationBytes: { anyOf: [{ type: "integer", minimum: 1 }, { const: false }] } }),

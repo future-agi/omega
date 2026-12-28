@@ -64,7 +64,7 @@ A definite busy or not-dispatched refusal returns 409 and clears only a fresh in
 
 - Graph ids, locations, default export and language classification: `packages/studio/src/langgraph/config.ts:267-285`.
 - Portable paths and source-record fields: `packages/studio-protocol/src/manifest.ts:216-229`.
-- Public exports: `packages/studio/src/index.ts:54`.
+- Public exports: `packages/studio/src/index.ts:55`.
 - Reader result and re-reading of contained JSON are bound in the preceding import section; no module import occurs there.
 
 </details>

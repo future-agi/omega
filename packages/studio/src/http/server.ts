@@ -56,6 +56,7 @@ import { sweepStudioDevToolJournal } from "../store/dev-tool-journal-sweep.js";
 import { studioDevToolJournalDir } from "../worker/dev-tool-journal.js";
 import { applyStudioRetention, assertStudioRetentionInterval, scheduleStudioRetention, type StudioRetentionReport } from "../store/retention.js";
 import { scheduleStudioRetentionOnUrl } from "../store/retention-url.js";
+import { KEEP_ALL_RUNS, keepsAllRuns, type StudioRetentionRemoval } from "../store/retention-setting.js";
 import { DEFAULT_HEARTBEAT_MS, StudioOpenStreams } from "../stream/sse-writer.js";
 import type { StudioWorkflowFixture } from "../server.js";
 import { drainRequest } from "./body.js";
@@ -156,6 +157,10 @@ export interface StudioServerOptions {
   readonly retentionIntervalMs?: number;
   /** Told about periodic or continuation failures; a failure may follow committed deletions. Later timer ticks retry unless stopped. */
   readonly onRetentionFailure?: (error: unknown) => void;
+  /** Told once after each clean-up that removed runs, at start and later: how many went, over all its passes. */
+  readonly onRetentionRemoved?: (removal: StudioRetentionRemoval) => void;
+  /** Keeps every run and chat, whatever its age and the store's size. Unset: `OMEGA_STUDIO_RETENTION` (`off` keeps everything). */
+  readonly keepAllRuns?: boolean;
   /** How many runs execute at once; more wait `queued` (default: no limit). */
   readonly maxConcurrentRuns?: number;
   /**
@@ -275,6 +280,12 @@ function outputTruncationLimitOf(options: StudioServerOptions): number | false {
   catch { throw new StudioProtocolError("invalid_request", "outputTruncationBytes must be a positive integer byte limit or false"); }
 }
 
+/** Whether this server keeps every run: the start option, else the environment's. */
+function keepsAllRunsOf(options: StudioServerOptions): boolean {
+  try { return keepsAllRuns(Object.hasOwn(options, "keepAllRuns") ? options.keepAllRuns : undefined, process.env); }
+  catch (error) { throw new StudioProtocolError("invalid_request", error instanceof TypeError ? error.message : "OMEGA_STUDIO_RETENTION is not valid."); }
+}
+
 /**
  * Starts Studio on a TCP address. If listening fails or produces no TCP address, shutdown fences and joins
  * issued recovery before disposing owned stores. An incomplete drain leaves storage open and reports both errors.
@@ -291,6 +302,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     throw new StudioProtocolError("invalid_request", "trustedRunBodyBytes must be a positive integer");
   }
   const outputTruncationBytes = outputTruncationLimitOf(options);
+  const retained: { readonly keepsAll: boolean; removed?: StudioRetentionRemoval } = { keepsAll: keepsAllRunsOf(options) };
   options = { ...options, outputTruncationBytes };
   if (options.retentionIntervalMs !== undefined) assertStudioRetentionInterval(options.retentionIntervalMs);
   const sweepInterval = Object.hasOwn(options, "orphanSweepIntervalMs") ? options.orphanSweepIntervalMs : undefined;
@@ -341,19 +353,21 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
   configureStudioScheduler(registry, options.maxConcurrentRuns, options.revisionDigest);
   // On a run store URL retention deletes aged runs in Postgres (a managed owner's pass is its revision gate); a pass that cannot run is reported, never fatal.
   let retention: { readonly first: StudioRetentionReport; stop(): void | Promise<void> };
+  const keepAll = retained.keepsAll ? { policy: KEEP_ALL_RUNS } : {};
+  const onRemoved = (removal: StudioRetentionRemoval) => { retained.removed = removal; options.onRetentionRemoved?.(removal); };
   if (devStore.runStoreExternal) {
     try {
       retention = await scheduleStudioRetentionOnUrl(devStore, options.retentionIntervalMs, {
-        ...(options.onRetentionFailure === undefined ? {} : { onFailure: options.onRetentionFailure }),
+        ...keepAll, onRemoved, ...(options.onRetentionFailure === undefined ? {} : { onFailure: options.onRetentionFailure }),
         ...(Object.hasOwn(options, "runtime") && options.runtime !== undefined ? { runtime: options.runtime } : {})
       });
     } catch (error) { await replica?.release(); unregister(); controls.close(); ownedStore?.close(); throw error; }
   } else {
     // In omega dev a chat goes with its name. A program that talks to omega serve may hold a chat's id: there its row stays.
     const { sqlite, ownsCoreRecords, location } = devStore, deletesChats = options.identity?.mode !== "serve";
-    const applyRetention = () => applyStudioRetention(sqlite, { ownsCoreRecords, location, now: devStore.clock(), deletesChats });
+    const applyRetention = () => applyStudioRetention(sqlite, { ownsCoreRecords, location, now: devStore.clock(), deletesChats, ...keepAll });
     retention = scheduleStudioRetention({ applyRetention }, options.retentionIntervalMs,
-      options.onRetentionFailure === undefined ? {} : { onFailure: options.onRetentionFailure });
+      { onRemoved, ...(options.onRetentionFailure === undefined ? {} : { onFailure: options.onRetentionFailure }) });
   }
   // So do the files of omega dev's own tool journal that no run can need any more.
   if (options.dev !== undefined && options.identity?.mode !== "serve" && !devStore.runStoreExternal) sweepStudioDevToolJournal(studioDevToolJournalDir(project.root), devStore.sqlite, devStore.clock());
@@ -369,7 +383,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
   // Env values only accumulate: one a save rotated out stays redacted in the runs that echoed it.
   const secrets = new StudioSecretValues(project.secretValues, project.exactSecretValues);
   const redact: StudioRedactor = secrets.redact;
-  const telemetry = createStudioTelemetry({ ...(Object.hasOwn(options, "telemetry") && options.telemetry !== undefined ? options.telemetry : {}), serverMode: options.identity?.mode === "serve" ? "serve" : "dev" }); let startedAtMs: number | undefined; const state = serverState(project, devStore, registry, serverId, options, disabled, maxBodyBytes, outputTruncationBytes, origins.embedders, secrets, controls, calls, replica);
+  const telemetry = createStudioTelemetry({ ...(Object.hasOwn(options, "telemetry") && options.telemetry !== undefined ? options.telemetry : {}), serverMode: options.identity?.mode === "serve" ? "serve" : "dev" }); let startedAtMs: number | undefined; const state = serverState(project, devStore, registry, serverId, options, disabled, maxBodyBytes, outputTruncationBytes, origins.embedders, secrets, controls, calls, retained, replica);
   bindStudioDeploymentStop(state, (runId) => cancelStudioRunWith(state, runId, "interrupt"));
   // Queued runs of a gone server: adopted and started here (or cancelled, with "cancel"). The scheduler is configured and the
   // state built, since an adopted run starts through them; but the sweep starts only once this server listens (below), so a
@@ -545,7 +559,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
 function serverState(
   project: StudioProject, devStore: StudioDevStore, registry: StudioRunRegistry, serverId: string, options: StudioServerOptions,
   disabled: ReadonlySet<StudioRouteGroup>, maxBodyBytes: number, outputTruncationBytes: number | false, embedders: readonly string[], secrets: StudioSecretValues,
-  controls: StudioControls, calls: StudioCallsState, replica?: StudioReplicaLease
+  controls: StudioControls, calls: StudioCallsState, retained: NonNullable<StudioServerState["retained"]>, replica?: StudioReplicaLease
 ): StudioServerState {
   const runEventsDisabledReason = Object.hasOwn(options, "runEventsDisabledReason") ? options.runEventsDisabledReason : undefined;
   const identity = options.identity ?? { mode: "dev" as const };
@@ -561,7 +575,7 @@ function serverState(
     deploy: createStudioDeploy(options.identity?.mode === "serve" ? undefined : options.deploy, options.deployTarget, options.deployRefusal),
     ...(options.configurableHeaders === undefined ? {} : { configurableHeaders: options.configurableHeaders }),
     ...(Object.hasOwn(options, "projectMemory") && options.projectMemory !== undefined ? { projectMemory: options.projectMemory } : {}),
-    devStore, disabled, maxBodyBytes, ...(Object.hasOwn(options, "trustedRunBodyBytes") && options.trustedRunBodyBytes !== undefined ? { trustedRunBodyBytes: options.trustedRunBodyBytes } : {}), outputTruncationBytes, serverVersion: options.serverVersion ?? STUDIO_SERVER_VERSION,
+    devStore, disabled, maxBodyBytes, ...(Object.hasOwn(options, "trustedRunBodyBytes") && options.trustedRunBodyBytes !== undefined ? { trustedRunBodyBytes: options.trustedRunBodyBytes } : {}), outputTruncationBytes, retained, serverVersion: options.serverVersion ?? STUDIO_SERVER_VERSION,
     heartbeatMs: options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS, streams: new StudioOpenStreams(), dev: options.dev, embedders,
     ...(options.serveTokenSource === undefined ? {} : { serveTokenSource: options.serveTokenSource }),
     identity, societyApprovers, defaultMultitaskStrategy: options.defaultMultitaskStrategy,

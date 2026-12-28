@@ -1,10 +1,12 @@
 // A chat is kept or goes as a whole on the Postgres run store too (store/retention-chats.test.ts has the SQLite store's cases).
 // Runs only when OMEGA_TEST_POSTGRES_URL names a database; otherwise reported as skipped. The URL is not printed.
 import { randomUUID } from "node:crypto";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import pg from "pg";
 import { StudioDevStore } from "../store/dev-store.js";
 import { DEFAULT_STUDIO_RETENTION, type StudioRetentionPolicy } from "../store/retention.js";
+import { KEEP_ALL_RUNS } from "../store/retention-setting.js";
+import { scheduleStudioRetentionOnUrl } from "../store/retention-url.js";
 import { openStudioRunStoreUrl } from "./run-store-url.js";
 
 const url = process.env.OMEGA_TEST_POSTGRES_URL;
@@ -71,7 +73,7 @@ async function open() {
     devStore.applyRetentionOnUrl({ ...DEFAULT_STUDIO_RETENTION, ...policy });
   const left = async () =>
     (await db.query("SELECT id FROM studio_runs ORDER BY id")).rows.map((row) => String(row.id));
-  return { db, own, thread, turn, pass, left };
+  return { devStore, db, own, thread, turn, pass, left };
 }
 
 describe.skipIf(url === undefined || url === "")(
@@ -147,6 +149,29 @@ describe.skipIf(url === undefined || url === "")(
       expect([...report.deletedRunIds].sort()).toEqual(["s1", "s2"]);
       expect([...report.graceKeptRunIds].sort()).toEqual(["t1", "t2"]);
       expect(await left()).toEqual(["t1", "t2"]);
+    }, 60_000);
+
+    it("names the runs of all passes of one clean-up, and a store that keeps everything loses none", async () => {
+      const { devStore, db, turn } = await open();
+      await turn("first", 60, null);
+      await db.query(`INSERT INTO studio_runs SELECT (jsonb_populate_record(r, jsonb_build_object('id', 'more_' || n))).*
+        FROM studio_runs r, generate_series(1, 619) n WHERE r.id = 'first'`);
+      const count = async () =>
+        Number((await db.query("SELECT COUNT(*) AS count FROM studio_runs")).rows[0].count);
+      const told = vi.fn();
+      const keeping = await scheduleStudioRetentionOnUrl(devStore, undefined, {
+        policy: KEEP_ALL_RUNS,
+        onRemoved: told,
+      });
+      await keeping.stop();
+      expect(keeping.first).toMatchObject({ applied: true, deletedRunIds: [], overBudget: false });
+      expect(await count()).toBe(620);
+      expect(told).not.toHaveBeenCalled();
+      const cleaning = await scheduleStudioRetentionOnUrl(devStore, undefined, { onRemoved: told });
+      await cleaning.stop();
+      expect(await count()).toBe(0);
+      expect(cleaning.first.deletedRunIds).toHaveLength(620);
+      expect(told.mock.calls).toEqual([[{ at: cleaning.first.at, runs: 620, atStart: true }]]);
     }, 60_000);
   },
 );

@@ -13,6 +13,17 @@ const info = (extra: Record<string, unknown>) => ({
 });
 const problems = (value: unknown) => validateStudioJsonSchema(schema, value, document as unknown as Record<string, unknown>);
 
+describe("the info document's timed clean-up", () => {
+  const store = (retention: unknown) => info({ store: { kind: "sqlite", location: "/p/studio.sqlite", deletesRuns: true, retention } });
+  const rule = { maxAgeDays: 30, maxBytes: 2 * 1024 ** 3 };
+  it("accepts the rule, what was removed last, and null for a store that keeps everything", () => {
+    for (const retention of [rule, { ...rule, removed: { at: "2026-06-01T12:00:00.000Z", runs: 880 } }, null]) expect(problems(store(retention))).toEqual([]);
+  });
+  it("refuses a rule without its age and a clean-up that removed nothing", () => {
+    for (const retention of [{ maxBytes: 1 }, { ...rule, removed: { at: "2026-06-01T12:00:00.000Z", runs: 0 } }]) expect(problems(store(retention)).length).toBeGreaterThan(0);
+  });
+});
+
 describe("the info document's caller", () => {
   it("accepts a named caller of each kind", () => {
     for (const kind of ["user", "key", "service"]) expect(problems(info({ caller: { name: "Ada", kind } }))).toEqual([]);

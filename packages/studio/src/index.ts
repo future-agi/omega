@@ -23,6 +23,7 @@ export { STUDIO_ENTRY_KINDS } from "./project/entry-kinds.js";
 export { STUDIO_OPTIONAL_ROUTE_GROUPS, type StudioRouteGroup } from "./routes/route.js";
 export { STUDIO_SERVER_VERSION } from "./routes/info.js";
 export { DEFAULT_STUDIO_RETENTION, type StudioRetentionPolicy, type StudioRetentionReport } from "./store/retention.js";
+export type { StudioRetentionRemoval } from "./store/retention-setting.js";
 /** Validates and normalizes an `--allow-origin` value (re-exported for the CLI). */
 export { normalizeStudioOrigin, studioPlatformLink } from "@omega/studio-protocol";
 export { StudioWorkerHost, DEFAULT_RELOAD_GRACE_MS, type StudioWorkerHostOptions } from "./worker/host.js";
