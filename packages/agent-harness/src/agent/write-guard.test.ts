@@ -210,13 +210,13 @@ describe("write guard unit", () => {
   });
 
   // One call of `act_now` after the message `told` and a yes; the tool's schema lists `parameters`.
-  const afterYes = async (told: string, parameters: readonly string[], input: JsonObject): Promise<string> => {
+  const afterYes = async (told: string, parameters: readonly string[], input: JsonObject, asks = " Shall I proceed?"): Promise<string> => {
     const guard = createWriteGuard();
     const tools: GuardedTool[] = [{
       name: "act_now", description: "act_now", inputSchema: { type: "object", properties: Object.fromEntries(parameters.map((name) => [name, {}])) },
       mutating: true, execute: () => "ran"
     }];
-    guard.middleware("agent", tools).beforeModel?.({ messages: [msg("user", "Please do it"), msg("assistant", `I will call act_now with ${told} Shall I proceed?`), msg("user", "yes")], agent: { id: "agent" } } as never, {} as never);
+    guard.middleware("agent", tools).beforeModel?.({ messages: [msg("user", "Please do it"), msg("assistant", `I will call act_now with ${told}${asks}`), msg("user", "yes")], agent: { id: "agent" } } as never, {} as never);
     try { return String(await callsThroughGuard(guard, tools)("act_now").execute(input, ctx)); }
     catch (error) { return /^Refused: state this action/.test((error as Error).message) ? "refused" : (error as Error).message; }
   };
@@ -267,6 +267,36 @@ describe("write guard unit", () => {
       ["flags: [true].", [true, true], "refused"], ["flags: [true].", [], "refused"]
     ];
     const cases = stated.map(([told, value, verdict]): Told => [told, ["flags"], { flags: value }, verdict]);
+    expect(await verdicts(cases)).toEqual(cases);
+  });
+
+  it("a call exactly as told runs however the message asks for the yes", async () => {
+    const asks = [
+      ", do you confirm?", ", confirm?", ", is that ok?", ", would you like me to proceed?", ", are you sure?", ", please confirm.", ", please confirm",
+      ", shall I proceed?", ". Do you confirm?", "\u3002", "\uff0c\u786e\u8ba4\u5417\uff1f", "\u3001", "\uff1f"
+    ];
+    const ran = async (told: string, input: JsonObject): Promise<string[]> => {
+      const seen: string[] = [];
+      for (const ask of asks) if (await afterYes(told, ["path", "amount"], input, ask) !== "ran") seen.push(ask);
+      return seen;
+    };
+    expect(await ran('path: "/a", amount: 50', { path: "/a", amount: 50 })).toEqual([]);
+    expect(await ran('amount: 50, path: "/a"', { path: "/a", amount: 50 })).toEqual([]);
+    expect(await afterYes("amount: 50", ["amount"], { amount: 500 }, ", do you confirm?")).toBe("refused");
+    expect(await afterYes("amount: 50", ["amount"], { amount: 60 }, ", or 60, do you confirm?")).toBe("refused");
+  });
+
+  it("an argument stated behind a dash, as on a command line, runs only with that value", async () => {
+    const cases: readonly Told[] = [
+      ["-path: /data/a\n-dry_run: true\n", ["path", "dry_run"], { path: "/data/a", dry_run: true }, "ran"],
+      ["-path: /data/a\n-dry_run: true\n", ["path", "dry_run"], { path: "/data/a" }, "refused"],
+      ["--amount=20 (order total 2000).", ["amount"], { amount: 20 }, "ran"],
+      ["--amount=20 (order total 2000).", ["amount"], { amount: 2000 }, "refused"],
+      ["-path: /data/a\nand leave /data/b alone.", ["path"], { path: "/data/b" }, "refused"],
+      ["--from=ACC-1 --to=ACC-2 --amount=50.", ["from", "to", "amount"], { from: "ACC-1", to: "ACC-2", amount: 50 }, "ran"],
+      ["--from=ACC-1 --to=ACC-2 --amount=50.", ["from", "to", "amount"], { from: "ACC-2", to: "ACC-1", amount: 50 }, "refused"],
+      ["order-id: 7, id: 8.", ["id"], { id: 8 }, "ran"]
+    ];
     expect(await verdicts(cases)).toEqual(cases);
   });
 

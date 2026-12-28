@@ -377,13 +377,13 @@ function statedArguments(text: string, args: ReadonlyMap<string, unknown>, param
   const names = [...byName.values()].sort((a, b) => b.length - a.length)
     .map((name) => name.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&").replaceAll("_", "[_ ]")).join("|");
   const statement = `(${names})${NAME_MARKS}\\s*(?::(?!//)|=(?!>))`;
-  const next = new RegExp(`(?<![\\p{L}\\p{N}\\p{M}_./-])${statement}\\s*`, "giu");
+  const next = new RegExp(`(?:(?<=(?:^|\\s)--?)|(?<![\\p{L}\\p{N}\\p{M}_./-]))${statement}\\s*`, "giu");
   // What may follow a value: the end of the line or sentence, a remark in brackets or behind a dash, the next statement.
-  const over = `[*"'\`)\\]}]*(?:\\s*$|[,;]?[^\\S\\n]*\\n|[.!?;]+(?=\\s|$)|\\s+\\(|\\s+[-\u2013\u2014|](?=\\s)|(?:[,;]\\s*|\\s+)(?:(?:and|with)\\s+)?${NAME_MARKS}${statement}`;
+  const over = `[*"'\`)\\]}]*(?:\\s*$|[,;]?[^\\S\\n]*\\n|[.!?;]+(?=\\s|$)|\\s*[\u3002\uff0c\u3001\uff1b\uff1f\uff01]|\\s+\\(|\\s+[-\u2013\u2014|](?=\\s)|(?:[,;]\\s*|\\s+)(?:(?:and|with)\\s+)?-{0,2}${NAME_MARKS}${statement}`;
   const ended = new RegExp(`${over})`, "iuy");
   // A value that shows its own end (a number, an id, a path, a flag, anything quoted or in brackets) may also run on in the sentence
   // or into the closing question (`, shall I proceed?`), not in a second value.
-  const runsOn = new RegExp(`${over}|[,;]\\s*(?:shall|should|may|can|ok|okay|proceed|right)\\b[^,;:?\\n]*\\?|,?\\s+(?:and|with|for|from|to|in|on|at|by|as|then)\\b(?!\\s+(?:["'\`]|\\S*[\\d/@])))`, "iuy");
+  const runsOn = new RegExp(`${over}|[,;]\\s*(?:shall|should|may|can|ok|okay|proceed|right)\\b[^,;:?\\n]*\\?|[,;]\\s*(?!or\\b)[^,;:?=\\n\\d/@"'\`]*(?:\\?|\\bconfirm[^\\S\\n]*(?:[.!](?=\\s|$)|$|\\n))|,?\\s+(?:and|with|for|from|to|in|on|at|by|as|then)\\b(?!\\s+(?:["'\`]|\\S*[\\d/@])))`, "iuy");
   for (let match = next.exec(text); match !== null; match = next.exec(text)) {
     const name = byName.get(plainName(match[1]!))!;
     if (!args.has(name)) return undefined;
