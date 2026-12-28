@@ -97,6 +97,7 @@ import {
 } from "../run-options/run-options.js";
 import { noCheckpointsSaved } from "../run-options/NoCheckpointsNote.js";
 import { compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, copyAsCodeMenuItem, editStateTurnAction, threadHistoryMenuItem, threadIdle } from "../run-options/menu-items.js";
+import { checkedInput, isTextAgent } from "../input/framework-input.js";
 import { onHistoryAsk, takeHistoryAsk } from "./history-ask.js";
 import { memoryMenuItem } from "../memory/memory-menu.js";
 import { SubagentsRunningReader } from "../subagents/subagent-chip-loader.js";
@@ -345,7 +346,8 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
     forgetChildDeclaration(api, entryId, declarationRead);
     return { ...view, childBreakpointsUnavailable: true };
   });
-  const schemas = useLoad(`schemas:${entryId}:${generation}`, (api) => api.entrySchemas(entryId)); const stateNames = useMemo(() => stateNamesOf(schemas.state === "ready" ? schemas.value : undefined), [schemas]);
+  const schemas = useLoad(`schemas:${entryId}:${generation}`, (api) => api.entrySchemas(entryId)); const inputSchema = schemas.state === "ready" ? checkedInput(read, schemas.value.input?.schema ?? null) : schemas.state === "failed" ? null : undefined;
+  const stateNames = useMemo(() => stateNamesOf(schemas.state === "ready" ? schemas.value : undefined), [schemas]);
   const wide = useMediaQuery(TWO_COLUMNS_QUERY);
   const segmented = useMediaQuery(SEGMENTED_QUERY);
   const slot = useHeaderSlot();
@@ -799,7 +801,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
     canSeedFromThreadState: seedable,
     reasoning,
     schemas,
-    inputSchema: schemas.state === "ready" ? schemas.value.input?.schema ?? null : schemas.state === "failed" ? null : undefined,
+    inputSchema,
     openRun: (id) => showRun(id, undefined)
   });
   // The project the shown run was recorded in, as chat says it ("Recorded in"), once that run has ended (paused or waiting on a person is not ended): while it runs, the run line
@@ -930,7 +932,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
           )}
           {readRunId !== undefined && capabilities.includes("trace") && <SubagentsRunningReader runIds={[readRunId]} statuses={{ [readRunId]: model?.runId === readRunId ? model.status : undefined }} onCount={setSubagentsRunning} />}
           <StoryColumn entryId={entryId} agent={agent} purpose={typeof purpose === "string" ? purpose : undefined} graph={named}
-            schema={schemas.state === "ready" ? schemas.value.input?.schema ?? null : schemas.state === "failed" ? null : undefined}
+            schema={inputSchema}
             inputExample={read === undefined ? undefined : exampleInput(read.examples)}
             inputWhere={read?.source === undefined ? undefined : read.source.export === null ? read.source.module : `${read.source.module} (export ${read.source.export})`}
             threadId={threadId} route={route} goneRun={run.gone !== undefined && route.runId !== undefined} live={model} canRun={canRun} agentReading={agentReading} timing={timing}
@@ -940,7 +942,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
             onSend={send} onCancel={cancel} onStopAndUndo={undoOffered ? stopAndUndo : undefined} onContinue={askContinue} onContinueBreakpoint={continueBreakpoint} continuingRuns={continuingIds} isContinuing={(id) => continuingIds.has(id) || run.isContinuing?.(id) === true} canContinue={canContinue} onShowRun={(id) => showRun(id, threadId)} onReadTurn={onReadTurn}
             onSelectNode={(id, nodeId, at) => atRun(id, nodeId, at)} onWhy={(id, nodeId) => atRun(id, nodeId, { step: undefined })} onRunChanged={run.refresh}
             onWhere={placeWhere} onReady={setStoryReady} onMapSend={onMapSend} onAsk={(id) => navigate({ ...route, ask: id }, { replace: true })} onUnchanged={setUnchangedRun} onOriginal={setOriginalRunId} onBarRun={setBarRunId} sendSecondary={selection?.kind === "fork" || editorView !== undefined} canOpenRecord stepper={stepper} stateless={stateless}
-            runNote={runNote} earlierMessages={chatAgent && !stateless && lastRunId !== undefined} messageAgent={chatAgent} startsFresh={startsFresh} composerExtra={cannotRun === undefined ? <><AssistantChoice entryId={entryId} entryName={agent} /><ProjectChoice value={runProjectOf(runOptions) ?? ""} onChange={(name) => setRunOptions(withProject(runOptions, name))} />{recordedRunId !== undefined && <LazyRunProjectLink runId={recordedRunId} label="Recorded in" />}</> : undefined} turnActions={[...workspace.actions, ...(runsHere ? [editStateTurnAction({
+            runNote={runNote} earlierMessages={chatAgent && !stateless && lastRunId !== undefined} messageAgent={chatAgent || isTextAgent(read)} startsFresh={startsFresh} composerExtra={cannotRun === undefined ? <><AssistantChoice entryId={entryId} entryName={agent} /><ProjectChoice value={runProjectOf(runOptions) ?? ""} onChange={(name) => setRunOptions(withProject(runOptions, name))} />{recordedRunId !== undefined && <LazyRunProjectLink runId={recordedRunId} label="Recorded in" />}</> : undefined} turnActions={[...workspace.actions, ...(runsHere ? [editStateTurnAction({
               model, lastRunId: project.threads[model?.view?.threadId ?? ""]?.lastRunId,
               threadIdle: threadIdle(project.threads[model?.view?.threadId ?? ""]?.lastRunStatus),
               bridge: entry.state === "ready" && entry.value.kind === "bridge", threadId: model?.view?.threadId ?? undefined,

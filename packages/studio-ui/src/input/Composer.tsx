@@ -18,8 +18,8 @@ import type { Json } from "../state/json-patch.js";
 import type { FormField } from "./form-schema.js";
 import { draftFromValue, draftHolding, draftValue, editedDraftValue, emptyDraft, formValue, setDraft, textPath, valueProblems, type Draft } from "./form-value.js";
 import {
-  composerShape, foldedSummary, PLAIN_MESSAGE_SHAPE, jsonRows, messageBack, messageInput, messageOf, notJsonMessage, plainText, plainTextHint, textHome, type InputSchema
-} from "./composer-shape.js";
+  composerShape, foldedSummary, PLAIN_MESSAGE_SHAPE, jsonRows, messageBack, messageInput, messageOf, notJsonMessage, plainText, plainTextHint, textHome, type InputSchema, type TextHome } from "./composer-shape.js";
+import { useLangGraphEntry } from "../interrupts/langgraph-entry.js";
 import { ComposerBar, type ComposerPhase } from "./ComposerBar.js";
 import { ComposerBox } from "./ComposerBox.js";
 import { jsonProblem, jsonProblemWords, lineRange, sendsNote } from "./json-problem.js";
@@ -138,6 +138,7 @@ export function sendNote(stateless: boolean, runNote: string | undefined): strin
 }
 
 type Mode = "message" | "form" | "raw";
+const MESSAGES_EXAMPLE = '{"messages": [{"role": "user", "content": "Hello"}]}';
 
 
 export function Composer(props: ComposerProps): ReactElement {
@@ -150,6 +151,7 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
   inspecting = false, onStopAndUndo, earlierMessages = false, messageAgent = false, startsFresh = notAMessage, startsConversation = false }: ComposerProps & { readonly schema: InputSchema | null }): ReactElement {
   const shape = messageAgent && schema === null ? PLAIN_MESSAGE_SHAPE : composerShape(schema, lastInput);
   const plain = shape.kind === "message" && shape.plain === true;
+  const byMessage = plain || (shape.kind === "message" && shape.list === true);
   // What the JSON box is checked against and its hint names: the declared schema's fields (any shape of composer).
   // A LangGraph graph starts with any part of its state.
   const graphState = useLangGraphEntry() === true;
@@ -157,7 +159,9 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
   const field: FormField | undefined = shape.kind === "form" ? checked : undefined;
   // Where a sentence typed in the JSON box goes, and the mode that takes it as it is (none with no schema). A form's
   // example is a sketch of the fields it asks for.
-  const home = textHome(shape.kind === "message" && !plain ? shape.key : undefined, field, field === undefined && graphState && lastInput === undefined ? { messages: [{ role: "user", content: "…" }] } : undefined, lastInput);
+  const written = textHome(shape.kind === "message" && !plain ? shape.key : undefined, field, field === undefined && graphState && lastInput === undefined ? { messages: [{ role: "user", content: "…" }] } : undefined, lastInput);
+  // A LangGraph graph is started with an object, never with a text: the hint names no text it would refuse.
+  const home: TextHome = graphState && written.kind === "whole" ? { kind: "fields", example: MESSAGES_EXAMPLE } : written;
   const textAt = field === undefined ? undefined : textPath(field);
   const textMode: Mode | undefined = shape.kind === "message" ? "message" : textAt !== undefined ? "form" : undefined;
   const initial: Mode = shape.kind === "message" ? "message" : field !== undefined ? "form" : "raw";
@@ -238,12 +242,12 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new last input moves them
   }, [lastKey]);
 
-  // A graph that declares nothing is found to take messages once its last input is read: the box becomes a message box,
+  // An agent that declares nothing is found to take messages once its last input is read: the box becomes a message box,
   // unless the person has already begun typing JSON.
   useEffect(() => {
-    if (shape.kind === "message" && shape.list === true && mode === "raw" && !touched.current) setMode("message");
+    if (byMessage && mode === "raw" && !touched.current) setMode("message");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the shape moving matters
-  }, [shape.kind === "message" && shape.list === true]);
+  }, [byMessage]);
 
   const unsentHere = (): Unsent | undefined => {
     if (mode === "message" && shape.kind === "message") {
@@ -310,7 +314,12 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
         return;
       }
       value = result.value;
-      if (graphState && JSON.stringify(value) === "{}") { setEditing(true); setProblem("Fill in at least one field."); return; }
+      if (graphState && Object.keys(value as object).length === 0) {
+        // Any part of a graph's state starts it, but not none.
+        setEditing(true); setProblem("Fill in at least one field.");
+        box.current?.querySelector<HTMLElement>(".composer-form textarea, .composer-form input, .composer-form select")?.focus();
+        return;
+      }
     } else {
       try { value = JSON.parse(raw) as Json; } catch (error) {
         // Said at the box, and the box takes focus back: the fix is typed there.
@@ -460,7 +469,7 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
       )}
       {mode === "form" && field !== undefined && !folded && (
         <div className="composer-form">
-          <SchemaForm field={field} draft={draft} problems={problems} readOnly={refused !== null} collapseOptional
+          <SchemaForm field={field} draft={draft} problems={problems} readOnly={refused !== null} collapseOptional={!graphState}
             onChange={(path, next) => { touched.current = true; setDraftState((current) => setDraft(current, path, next)); recall.leave(); }} />
         </div>
       )}
