@@ -110,7 +110,7 @@ beforeEach(() => {
   deletesRuns = true;
   host = document.createElement("div");
   document.body.append(host);
-  const api = new StudioClient({ baseUrl: "http://127.0.0.1:4190" });
+  const api = new StudioClient({ baseUrl: "http://127.0.0.1:4190", token: "t" });
   vi.spyOn(api, "listRuns").mockImplementation(
     async () => ({ runs: rows, total: rows.length, nextOffset: null }) as never,
   );

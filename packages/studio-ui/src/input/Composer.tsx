@@ -19,7 +19,6 @@ import type { FormField } from "./form-schema.js";
 import { draftFromValue, draftHolding, draftValue, editedDraftValue, emptyDraft, formValue, setDraft, textPath, valueProblems, type Draft } from "./form-value.js";
 import {
   composerShape, foldedSummary, PLAIN_MESSAGE_SHAPE, jsonRows, messageBack, messageInput, messageOf, notJsonMessage, plainText, plainTextHint, textHome, type InputSchema, type TextHome } from "./composer-shape.js";
-import { useLangGraphEntry } from "../interrupts/langgraph-entry.js";
 import { ComposerBar, type ComposerPhase } from "./ComposerBar.js";
 import { ComposerBox } from "./ComposerBox.js";
 import { jsonProblem, jsonProblemWords, lineRange, sendsNote } from "./json-problem.js";

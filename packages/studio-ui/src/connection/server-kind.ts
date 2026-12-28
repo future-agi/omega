@@ -19,6 +19,6 @@ export async function readServer(baseUrl: string): Promise<{ readonly server: St
   try {
     const response = await fetch(`${baseUrl}/health`, { method: "GET", cache: "no-store" });
     const body = await response.json().catch(() => undefined) as unknown;
-    return { server: serverFromHealth(response.status, body), refusal: response.status === 401 ? refusalIn(body) : undefined };
+    return { server: serverFromHealth(response.status, body), refusal: response.status === 401 || response.status === 403 ? refusalIn(body) : undefined };
   } catch { return { server: "dev" }; }
 }

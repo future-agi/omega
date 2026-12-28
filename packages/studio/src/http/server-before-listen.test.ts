@@ -123,7 +123,7 @@ describe("Studio synchronous before-listen boundary", () => {
     // close, and the fixed list a visitor's request is held to before the gate (auth/visitors.ts). The previous pin was 028eeccf.
     // Plus the words for a route of a group this server was started without (switchedOffWords, in place of "route not found"). The previous pin was 96522e80.
     // Plus the rule of the timed clean-up: omega dev deletes a chat with its last runs, a served Studio keeps its row. The previous pin was 69d34001.
-    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("PIN_TO_MAKE");
+    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("1f53fa475c304523901e29e7905dc38ec406abb224cc7fcec52083cefb331ac2");
   });
 
   it("server-before-listen-absent-preserves-listen-and-handle", async () => {

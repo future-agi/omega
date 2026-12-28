@@ -33,7 +33,7 @@ export interface FailureCause {
 const STATUS = (codes: string, words: string) => `(?:\\b(?:${codes})\\s+(?:${words})\\b|\\b(?:status|http|code|error)["']?\\s*[:=]?\\s*["']?(?:${codes})\\b)`;
 const CREDENTIALS = new RegExp([
   "needs? (?:google |model )?credentials", "credentials (?:are|is) (?:required|missing|not set)", "credentials file is not readable",
-  "refused the credentials", "refused the key \\(", "no api key", "api key (?:is )?(?:missing|invalid|not valid|not set|expired)", "(?:invalid|incorrect) api key",
+  "refused the credentials", "no api key", "api key (?:is )?(?:missing|invalid|not valid|not set|expired)", "(?:invalid|incorrect) api key",
   "invalid_grant", "\\bunauthenticated\\b", "permission_denied", "authentication_error", STATUS("401|403", "unauthori[sz]ed|forbidden")
 ].join("|"), "i");
 // Core's sentence for a key that the provider turned down (model-spec-hints.ts refusedKeyMessage). It names the provider, its

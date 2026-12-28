@@ -52,7 +52,7 @@ describe("a shared link", () => {
   });
 
   it("promises neither Send nor a file to save on the card of an agent that does not load", () => {
-    const error = { code: "module_failed", message: "This agent did not load.", hint: null };
+    const error = { code: "module_failed" as const, message: "This agent did not load.", hint: null };
     const next = () => loadProblemWords(error, "./a.ts", { hadTurns: true }).next;
     expect(next()).toContain("Send comes back");
     setLooksOnly(true);

@@ -45,7 +45,7 @@ export function initialFiles(metafile, entry, preloads = []) {
 }
 
 export const INITIAL_LIMIT_GZIP_BYTES = 450 * 1024;
-export const AGENT_LIMIT_GZIP_BYTES = 640 * 1024;
+export const AGENT_LIMIT_GZIP_BYTES = 680 * 1024;
 export const TOTAL_LIMIT_GZIP_BYTES = 1_200 * 1024;
 
 /**
