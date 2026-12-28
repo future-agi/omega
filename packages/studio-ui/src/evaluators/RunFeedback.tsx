@@ -11,6 +11,7 @@ import { correctionOf, RightAnswer, RightAnswerField, typedCorrection, useRunAns
 
 // Human feedback on a run: thumbs up or down with an optional comment and the right answer, and the run's feedback, newest first.
 // Only the person who left an item can remove it: the server marks the caller's own items `mine`; an item written from this page counts too.
+// A person has one thumb on a run: a new one takes the place of the one they gave on the page before. What a script sent stays.
 type History = { readonly state: "loading" } | { readonly state: "failed"; readonly message: string } |
   { readonly state: "ready"; readonly items: readonly StudioRunFeedback[] };
 
@@ -50,20 +51,31 @@ export function RunFeedback(props: { readonly runId: string }): ReactElement | n
   // Fence the render as well as the completion: a new target cannot briefly show the old run's feedback.
   const current = loaded?.runId === runId && loaded.connection === connection ? loaded : undefined;
   const history: History = current?.history ?? { state: "loading" };
+  const mine = (item: StudioRunFeedback) => ownOf(item, "mine") === true || written.has(ownOf(item, "id") ?? "");
+  const before = (history.state === "ready" ? history.items : []).filter((item) =>
+    ownOf(item, "key") === THUMBS_KEY && ownOf(item, "source") === "studio" && ownOf(item, "id") !== undefined && mine(item));
   const update = (change: (items: readonly StudioRunFeedback[]) => readonly StudioRunFeedback[]) => setLoaded((previous) =>
     previous === current && previous !== undefined && previous.history.state === "ready"
       ? { ...previous, history: { state: "ready", items: change(previous.history.items) } } : previous);
   const send = (up: boolean) => {
     if (refused !== null) return;
-    const text = comment.trim(), { correction, problem: tooLong } = typedCorrection(right);
+    const text = comment.trim(), { correction: typed, problem: tooLong } = typedCorrection(right);
     if (tooLong !== undefined) { setProblem(tooLong); return; }
+    const correction = typed ?? before.map(correctionOf).find((one) => one !== undefined);
     const request: StudioRunFeedbackRequest = { key: THUMBS_KEY, value: up, score: up ? 1 : 0, ...(text === "" ? {} : { comment: text }), ...(correction === undefined ? {} : { correction }) };
     setSaving(true); setProblem(undefined); setRefusal(undefined);
     connection.call((api) => api.addRunFeedback(runId, request, { source: "studio" })).then(
-      (item) => {
+      async (item) => {
+        // The new one is saved first: whatever fails after it, the run is never left without the rating.
+        const gone = new Set<string>();
+        for (const { id } of before) {
+          await connection.call((api) => api.deleteRunFeedback(runId, id)).then(() => { gone.add(id); },
+            (error: unknown) => { if (error instanceof StudioClientError && error.status === 404) gone.add(id); });
+        }
         setSaving(false); setComment(""); setRight("");
         setWritten((ids) => new Set([...ids, item.id]));
-        update((items) => [item, ...items]);
+        update((items) => [item, ...items.filter((other) => !gone.has(ownOf(other, "id") ?? ""))]);
+        if (gone.size < before.length) setProblem("your earlier rating could not be removed, so both count. Remove it below.");
         announceReviewSaved();
       },
       (error: unknown) => { setSaving(false); fail(error, words(error)); }
@@ -82,7 +94,6 @@ export function RunFeedback(props: { readonly runId: string }): ReactElement | n
     const said = refusedOnAttempt(error, "feedback:create", connection.info);
     if (said === undefined) setProblem(otherwise); else setRefusal(said);
   };
-  const mine = (item: StudioRunFeedback) => ownOf(item, "mine") === true || written.has(ownOf(item, "id") ?? "");
   return (
     <section aria-label="Feedback">
       <h3>Feedback</h3>
@@ -96,6 +107,9 @@ export function RunFeedback(props: { readonly runId: string }): ReactElement | n
             <RefusedNote reason={refused} id="run-feedback-why" className="refused-line" />
           </div>
           {refused === null && <div id="run-feedback-form" className="run-feedback-form" hidden={!rating}>
+            {before.length > 0 && <p className="quiet" data-testid="run-feedback-replaces">
+              You rated this run already: {judgementWords(ownOf(before[0]!, "value"), ownOf(before[0]!, "score")) ?? "a thumb"}. A new rating takes its place{before.some((item) => correctionOf(item) !== undefined) && "; the right answer you wrote stays"}.
+            </p>}
             <label>
               <span>Comment (optional)</span>
               <textarea value={comment} maxLength={STUDIO_RUN_FEEDBACK_LIMITS.comment} rows={2}

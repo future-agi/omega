@@ -99,9 +99,57 @@ describe("feedback on a run", () => {
     change(mounted, "run-feedback-comment", "  Exactly right  ");
     click(mounted, "run-feedback-up"); await mounted.settle();
     expect(api.addRunFeedback).toHaveBeenCalledExactlyOnceWith("A", { key: "thumbs", value: true, score: 1, comment: "Exactly right" }, { source: "studio" });
-    expect(rows()).toHaveLength(3);
+    // The caller's own thumb from before gave way to it; the other person's judgement stays.
+    expect(rows()).toHaveLength(2);
     expect(rows()[0]).toContain("Exactly right");
+    expect(rows()[1]).toContain("correctness");
     expect(controls(mounted.tree, "run-feedback-comment")[0]!.props.value).toBe("");
+  });
+  it("a person who changes their mind has one rating: the new thumb is saved first, then the page's earlier one goes", async () => {
+    const order: string[] = [];
+    vi.stubGlobal("window", new EventTarget());
+    try {
+      const { onReviewSaved } = await import("../annotation-queues/review-events.js");
+      const stop = onReviewSaved(() => order.push("told"));
+      vi.mocked(api.addRunFeedback).mockImplementation(async (runId, request) => { order.push("add"); return item(`feedback_new_${order.length}`, { ...request, runId }, runId); });
+      vi.mocked(api.deleteRunFeedback).mockImplementation(async (runId, id) => { order.push(`delete ${id}`); return { protocol: "studio-run-feedback/1", id, runId, deleted: true }; });
+      const mounted = await mount();
+      expect(renderToStaticMarkup(controls(mounted.tree, "run-feedback-replaces")[0]!)).toContain("You rated this run already: Thumbs up. A new rating takes its place.");
+      click(mounted, "run-feedback-down"); await mounted.settle();
+      click(mounted, "run-feedback-up"); await mounted.settle();
+      expect(order).toEqual(["add", "delete feedback_2", "told", "add", "delete feedback_new_1", "told"]);
+      expect(rows().map((row) => /Thumbs (up|down)/.exec(row)?.[0])).toEqual(["Thumbs up", undefined]);
+      stop();
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("leaves the thumb of another person, of a script and any other judgement of the caller", async () => {
+    vi.mocked(api.listRunFeedback).mockResolvedValue(list(
+      item("feedback_other", { actor: "user:ada", mine: false }), item("feedback_script", { source: "api", mine: true }), item("feedback_quality", { key: "Answer quality", mine: true })
+    ));
+    const mounted = await mount();
+    expect(controls(mounted.tree, "run-feedback-replaces")).toHaveLength(0);
+    click(mounted, "run-feedback-down"); await mounted.settle();
+    expect(api.deleteRunFeedback).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(4);
+  });
+  it("keeps the right answer of the rating it replaces, unless another one is written", async () => {
+    vi.mocked(api.listRunFeedback).mockResolvedValue(list(item("feedback_2", { value: false, score: 0, correction: "Today.", mine: true })));
+    const mounted = await mount();
+    expect(renderToStaticMarkup(controls(mounted.tree, "run-feedback-replaces")[0]!)).toContain("the right answer you wrote stays");
+    click(mounted, "run-feedback-up"); await mounted.settle();
+    expect(vi.mocked(api.addRunFeedback).mock.calls[0]?.[1]).toEqual({ key: "thumbs", value: true, score: 1, correction: "Today." });
+  });
+  it("says that both count when the earlier rating cannot be removed, and removes nothing when the new one is not saved", async () => {
+    vi.mocked(api.deleteRunFeedback).mockRejectedValue(new Error("offline"));
+    const mounted = await mount();
+    click(mounted, "run-feedback-down"); await mounted.settle();
+    expect(html()).toContain("your earlier rating could not be removed, so both count");
+    expect(rows()).toHaveLength(3);
+    vi.mocked(api.deleteRunFeedback).mockClear();
+    vi.mocked(api.addRunFeedback).mockRejectedValue(new Error("offline"));
+    click(mounted, "run-feedback-up"); await mounted.settle();
+    expect(api.deleteRunFeedback).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(3);
   });
   it("sends a thumbs down without a comment when none is written", async () => {
     const mounted = await mount();
