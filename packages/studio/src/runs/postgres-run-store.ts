@@ -14,6 +14,7 @@
 import { postgresAskedRuns, type StudioAskedRunStore } from "./asked-run-store.js";
 import { revisionOverlapEnabled } from "../store/revision-work.js";
 import { barrierPool, openPostgresPool, postgresAdmin, postgresSchemaName, type PostgresContentBarrier, type PostgresPool } from "./postgres-connection.js";
+import { PostgresStudioCoreRunRows } from "./postgres-core-run-rows.js";
 import { PostgresStudioCronStore, type PostgresStudioCronOptions } from "./postgres-crons.js";
 import { PostgresStudioChatStarts } from "./postgres-run-chat-starts.js";
 import { PostgresStudioInterruptStore } from "./postgres-interrupts.js";
@@ -76,6 +77,8 @@ export class PostgresStudioRunStore implements StudioRunStore, StudioRunRecords 
   readonly policies: PostgresStudioRunPolicyStore;
   /** Retention on this database: aged runs are selected and deleted here, in one transaction per pass (postgres-run-retention.ts). */
   readonly retention: PostgresStudioRunRetention;
+  /** Core's run records in this schema, as a list of runs reads them (postgres-core-run-rows.ts). */
+  readonly coreRunRows: PostgresStudioCoreRunRows;
   /** The evaluations of runs, read and listed by every server (postgres-run-evaluations.ts). */
   readonly evaluations: PostgresStudioRunEvaluations;
   /**
@@ -106,6 +109,7 @@ export class PostgresStudioRunStore implements StudioRunStore, StudioRunRecords 
     this.policies = new PostgresStudioRunPolicyStore(pool, options.runEvents?.held);
     this.retention = new PostgresStudioRunRetention(pool, this.deletion);
     this.evaluations = new PostgresStudioRunEvaluations(pool, this.writeKeys);
+    this.coreRunRows = new PostgresStudioCoreRunRows(pool);
   }
 
   /**

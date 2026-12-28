@@ -571,7 +571,7 @@ function serverState(
     .map((approver) => approver.trim()).filter((approver) => approver.length > 0);
   const reads = {
     runs: devStore.runs, index: devStore.runStore.index, events: devStore.runStore.events, registry,
-    ...(options.legacyRuns === undefined ? {} : { legacy: options.legacyRuns })
+    ...(options.legacyRuns === undefined ? {} : { legacy: options.legacyRuns }), ...(devStore.coreRuns === undefined ? {} : { coreRuns: devStore.coreRuns })
   };
   return {
     ...projectState(project, devStore, registry, serverId, options, secrets, controls, calls, replica), reads, controls, calls, secrets,

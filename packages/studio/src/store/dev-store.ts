@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { setupOmegaAgentSessionSchema } from "../chat/omega-agent-sessions.js";
 import { setupDeletedThreadIdSchema } from "../threads/deleted-thread-ids.js";
-import { InMemoryWorkflowRunStore, SqliteWorkflowChildCheckpointStore, SqliteWorkflowRunStore, type WorkflowChildCheckpointStore, type WorkflowRunStore } from "@omega/core";
+import { InMemoryWorkflowRunStore, PostgresWorkflowRunStore, SqliteWorkflowChildCheckpointStore, SqliteWorkflowRunStore, type WorkflowChildCheckpointStore, type WorkflowRunStore } from "@omega/core";
 import { setupRunGraphSchema, StudioRunGraphStore } from "../drift/run-graphs.js";
 import { studioLineage } from "../lineage/lineage-store.js";
 import { sqliteRunGraphRecords, sqliteRunLineageRecords } from "../lineage/sqlite-lineage-records.js";
@@ -20,6 +20,7 @@ import { setupTracingProjectSchema } from "../projects/store.js";
 import { sqliteRunProjectMap, type StudioRunProjectMap } from "../projects/run-projects.js";
 import { setupPromptSchema, StudioPromptStore } from "../prompts/store.js";
 import { setupAnnotationQueueStampColumn } from "../annotation-queues/store.js";
+import { sqliteCoreRunRows, StudioCoreRuns, type StudioCoreRunRows } from "../runs/core-run-rows.js";
 import { StudioEventLog } from "../runs/event-log.js";
 import { StudioRunIndex, StudioRunNotices, type StudioRunEventsOptions } from "../runs/run-index.js";
 import type { PostgresStudioCronOptions, PostgresStudioCronStore } from "../runs/postgres-crons.js";
@@ -96,6 +97,8 @@ export interface StudioDevStoreOptions {
     readonly graphs?: StudioRunGraphRecords;
     readonly lineage?: StudioRunLineageRecords;
     readonly forks?: StudioForkRecords;
+    /** Light rows of core's run records, which stand beside the runs on this database (`runs` is then core's Postgres store). */
+    readonly coreRunRows?: StudioCoreRunRows;
     /** The managed-revision gates on the database that holds these runs (`openPostgresRevisionLedger`); closed with this store. Absent: the SQLite file's ledger. */
     readonly revisionLedger?: RevisionLedger & { close?(): Promise<void> };
     /** Opens a server's cron store on the database that holds these runs (the run store's `crons`). Absent: crons are not available with this run store. */
@@ -151,6 +154,8 @@ export class StudioDevStore {
   readonly lineageRecords: StudioRunLineageRecords;
   /** The fork and thread copy writes of the run store URL's database; absent without one (those surfaces then write the SQLite file themselves). */
   readonly forkRecords: StudioForkRecords | undefined;
+  /** Core's run records as a list of runs reads them; absent for a run store that is not this file's or the run store URL's. */
+  readonly coreRuns: StudioCoreRuns | undefined;
   /**
    * Set only on a store from openForAdmission: the admission claim its own CAS committed (none before it), and its child
    * checkpoint store, which migrate() opens once that claim is found current.
@@ -207,6 +212,8 @@ export class StudioDevStore {
     this.graphRecords = external?.graphs ?? sqliteRunGraphRecords(runGraphs);
     this.lineageRecords = external?.lineage ?? sqliteRunLineageRecords(() => studioLineage(this));
     this.forkRecords = external?.forks;
+    const coreRows = ownedRuns !== undefined ? sqliteCoreRunRows(db) : runs instanceof PostgresWorkflowRunStore ? external?.coreRunRows : undefined;
+    this.coreRuns = coreRows === undefined ? undefined : new StudioCoreRuns(runs, coreRows);
     if (this.admission === undefined) {
       this.revisionOwnership = new RevisionOwnership(db);
       this.revisionLedger = external?.revisionLedger ?? new SqliteRevisionLedger(db, location);

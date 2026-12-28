@@ -409,7 +409,7 @@ async function startWithProjectAuth(
           runStore: {
             index: external.store.index, events: external.store.events, threads: external.store.threads, idempotency: external.store.idempotency,
             writeKeys: external.store.writeKeys, notices: external.store.notices, runProjects: external.store.runProjects, chatStarts: external.store.chatStarts,
-            graphs: external.store.graphs, lineage: external.store.lineage, askedRuns: external.store.askedRuns,
+            graphs: external.store.graphs, lineage: external.store.lineage, askedRuns: external.store.askedRuns, coreRunRows: external.store.coreRunRows,
             forks: external.store.forks, interrupts: external.store.interrupts, deletion: external.store.deletion,
             crons: (cronOptions) => external.store.crons(cronOptions),
             policies: external.store.policies, retention: external.store.retention, evaluations: external.store.evaluations,

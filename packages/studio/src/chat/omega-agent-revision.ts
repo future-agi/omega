@@ -28,7 +28,7 @@ export async function omegaAgentLedgerRevision(
 ): Promise<number | undefined> {
   const positions = [];
   for (const row of rows) {
-    const start = (await events.list(row.id)).find(({ event }) => event.kind === "workflow.started")?.event;
+    const start = (await events.list(row.id, 0, ["workflow.started"]))[0]?.event;
     const admission = field(field(start, "metadata"), "omegaAgentAdmission");
     const before = revision(field(admission, "sessionRevision"));
     const turn = studioChatTurnOf(row.input.input);

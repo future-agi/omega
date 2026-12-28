@@ -341,11 +341,20 @@ function textOf(value: unknown): string | undefined {
   }
   return undefined;
 }
+/** The text a record takes its title from: what the run was asked, in full. */
+export function runRecordAskedText(run: Pick<RunRecordRun, "steps">): string | undefined {
+  return textOf(own(run.steps?.find((step) => own(step, "kind") === "input"), "input") ?? own(run.steps?.[0], "input"));
+}
 function oneLine(text: string): string {
   const line = text.split(/\r?\n/).map((part) => part.trim()).find((part) => part !== "") ?? "";
   const chars = [...line];
   return chars.length > TITLE_CHARS ? `${chars.slice(0, TITLE_CHARS - 1).join("")}…` : line;
 }
+
+/** The kinds of event a record is derived from: a host with a long event log reads only these. */
+export const RUN_RECORD_EVENT_KINDS: readonly string[] = [
+  "studio.tool.started", "studio.tool.progress", "studio.tool.finished", "studio.subagent", "studio.model.called", "studio.promotion.decided", "promotion.decided"
+];
 
 interface Action { finished: boolean; failed: boolean; timedOut: boolean; started: boolean }
 
@@ -542,8 +551,7 @@ export function deriveRunRecord(run: RunRecordRun, events: readonly RunRecordEve
   const startedAt = status === "queued" ? undefined : str(run.startedAt);
   const endedAt = terminal ? str(run.endedAt) ?? str(run.updatedAt) : undefined;
   const span = startedAt !== undefined && endedAt !== undefined ? Date.parse(endedAt) - Date.parse(startedAt) : NaN;
-  const firstInput = own(run.steps?.find((step) => own(step, "kind") === "input"), "input") ?? own(run.steps?.[0], "input");
-  const asked = facts.title ?? textOf(firstInput);
+  const asked = facts.title ?? runRecordAskedText(run);
   const title = asked !== undefined && oneLine(asked) !== "" ? oneLine(asked) : str(run.entryId) ?? run.workflowId;
   const modelCalled = ordered.find((event) => own(event, "kind") === "studio.model.called");
   const effective = str(run.model?.effective) ?? str(own(own(own(modelCalled, "metadata"), "modelCall"), "model"));
