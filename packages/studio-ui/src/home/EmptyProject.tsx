@@ -51,7 +51,7 @@ function PythonSeen({ files, frameworks }: { readonly files: readonly string[]; 
       it. <a href={OWN_PROCESS_DOCS} target="_blank" rel="noreferrer">How to run any agent</a></p>
   ) : (
     <p className="skipped-config" role="status" data-testid="python-seen">Looked in the Python files of this project, such as <code>{listed(files)}</code>, and found no agent
-      that Studio knows. The terminal that runs <code>omega dev</code> says more. <a href={PYTHON_DOCS} target="_blank" rel="noreferrer">What Studio looks for in Python files</a></p>
+      that Studio knows. <a href={PYTHON_DOCS} target="_blank" rel="noreferrer">What Studio looks for in Python files</a></p>
   );
 }
 

@@ -89,8 +89,14 @@ export const infoRoutes: readonly StudioRoute[] = [
 import { servingVisitor, visitorInfo } from "../auth/visitors.js";
 import { pythonSeen } from "../project/python-seen.js";
 
-/** Only where the page has no agent to show, on the developer's own machine. */
+/**
+ * Only where the page has no agent to show, on the developer's own machine. Discovery looks in Python files only without a manifest and
+ * without a langgraph.json (project/manifest.ts, foreign-sources.ts). A langgraph.json that was not loaded gives its own reason
+ * (`skipped`); beside a manifest only a framework without an adapter is worth a word, since the manifest is the way to run it.
+ */
 function pythonOf(state: StudioServerState): Pick<StudioInfo["project"], "python"> {
-  const python = state.identity.mode === "serve" || state.project.entries.length > 0 ? undefined : pythonSeen(state.project.root);
-  return python === undefined ? {} : { python };
+  const { root, entries, source } = state.project;
+  if (state.identity.mode === "serve" || entries.length > 0 || existsSync(path.join(root, "langgraph.json"))) return {};
+  const python = pythonSeen(root);
+  return python === undefined || (source === "manifest" && python.frameworks.length === 0) ? {} : { python };
 }

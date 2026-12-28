@@ -30,8 +30,10 @@ describe("an empty project with Python files", () => {
 
   it("names the files where no framework was recognized", () => {
     const said = notice(page({ files: ["a.py", "b.py", "src/c.py"], frameworks: [] }));
-    expect(text(said)).toContain(
-      "Looked in the Python files of this project, such as a.py, b.py and src/c.py, and found no agent that Studio knows.",
+    // The whole notice: it does not send anybody to the terminal, which says nothing about files that import no known framework.
+    expect(text(said)).toBe(
+      "Looked in the Python files of this project, such as a.py, b.py and src/c.py, and found no agent that Studio knows. " +
+        "What Studio looks for in Python files",
     );
     expect(said).toContain(`href="${PYTHON_DOCS}"`);
   });

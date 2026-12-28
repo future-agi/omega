@@ -66,7 +66,7 @@ export interface StudioInfo {
     readonly found?: readonly StudioForeignProjectFile[];
     /** Config files found but not loaded, each with why and how to fix it; absent when none was skipped. */
     readonly skipped?: readonly StudioSkippedConfig[];
-    /** Under omega dev, for a project without entries: the Python files in it. Absent when there is none. */
+    /** Under omega dev, for a project without entries: the Python files in it. Absent when there is none, or when Studio did not look in them. */
     readonly python?: StudioPythonSeen;
   };
   readonly capabilities: readonly string[];

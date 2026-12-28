@@ -321,8 +321,6 @@ The API refuses with one sentence each and stores nothing:
 > [!WARNING]
 > **Limits.**
 > - A run a cron starts reads as started through the API: its run notice's `run.trigger.kind` is `api` and `cron_id` is null.
-> - The OpenAPI document and `/docs` describe both cron-create routes and delete. The other cron routes are not listed there.
-> - The cron routes are not in the served OpenAPI document or `/docs`.
 > - A server that stops after claiming a firing and before its run starts loses that firing. It shows as skipped after 10 minutes, or, when the stop came after the run start recorded its `Idempotency-Key`, once that key expires (24 hours). A deployed server stamps each claim with its name, revision and process, so when it starts again it settles at once the unstarted claims its earlier process left, and leaves the claims of other servers on the store to the 10 minutes. A run that was executing when the server stopped ends `interrupted` and stays so: starting the server does not resume it, the firing stays a started firing that names the run, and the next scheduled time fires a new run. Continue the interrupted run through the Continue API.
 > - A cron has no end time and no run cap.
 > - Omega Enterprise: a deployment scaled to zero keeps one replica running (and billed) while it has crons when its schedule cannot be read in full: when it uses its own sign-in, runs an image-sourced revision, or runs a revision deployed before this release. Listing the deployment's crons once lets it stop between firings. See [Deployment operations](deployment-operations.md#defaults-and-limits).

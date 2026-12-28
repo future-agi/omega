@@ -379,7 +379,7 @@ The response is one JSON object, about 450 KB on this server, with the keys `ope
 }
 ```
 
-The document had 119 paths and 284 schemas on the server of this capture. The checked-in copy, `packages/studio-protocol/openapi/studio-v1.openapi.json`, grows as operations are added: with the [orchestration script run](#orchestration-script-runs) operations it has 139 paths and 339 schemas. The `createRun` operation lists the responses `200, 202, 400, 401, 403, 404, 409, 422`, and `cancelRun` lists `200, 202, 400, 401, 403, 404, 409, 503`. Every operation uses the `studioToken` bearer scheme.
+The document had 119 paths and 284 schemas on the server of this capture. The checked-in copy, `packages/studio-protocol/openapi/studio-v1.openapi.json`, grows as operations are added, such as the [orchestration script run](#orchestration-script-runs) operations. The `createRun` operation lists the responses `200, 202, 400, 401, 403, 404, 409, 422`, and `cancelRun` lists `200, 202, 400, 401, 403, 404, 409, 503`. Every operation uses the `studioToken` bearer scheme.
 
 <details><summary>Source</summary>
 
