@@ -25,7 +25,8 @@ import { Icon } from "../icons/icons.js";
 import type { Navigate } from "../router/useRoute.js";
 import { STATELESS_LABEL, STATELESS_TITLE } from "../input/stateless-words.js";
 import { DeleteThread, deletingNow, harnessSessionOf, THREAD_BUSY } from "./DeleteThread.js";
-import { DEPLOYMENT_CHAT_OPENS, ImportThreadAction } from "./ImportThreadAction.js";
+import { ChatFileRefusal, chatFileName, chatFileText, chatSaveUnavailable, readChat } from "./chat-file.js";
+import { ImportThreadAction } from "./ImportThreadAction.js";
 import { RailFilters } from "./RailFilters.js";
 import { createNamedThread } from "./run-target.js";
 import { useToolWaitingRuns } from "../run/shown-run.js";
@@ -36,6 +37,7 @@ import { feedbackRunQuery, filtersActive, NO_FILTERS, noMatchWords, threadLabels
 import { titleRun } from "./title-run.js";
 import { useFirstInputs } from "../home/first-inputs.js";
 import { ThreadRow } from "./ThreadRow.js";
+import { downloadText } from "../story/turn-actions.js";
 import { Menu } from "./Menu.js";
 import { useThreadList } from "./useThreads.js";
 import "./threads.css";
@@ -240,6 +242,18 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
     const copied = await connection.call((api) => api.copyThread(thread.id));
     go({ kind: "thread", threadId: copied.id, runId: copied.lastRunId ?? undefined, xray: 0 });
   }, "threads:create");
+  // The chat as a file for another Studio (chat-file.ts); the notice says what to do with it there.
+  const saveFile = (thread: StudioThread) => void act(async () => {
+    try {
+      const chat = await connection.call((api) => readChat(api, thread, new URL(connection.pageLink("/")).origin));
+      const file = chatFileName(titleOf(thread));
+      downloadText(file, chatFileText(chat));
+      setNotice(`Saved as ${file}. In the other Studio, choose “Open a saved chat…” under its chats.`);
+    } catch (error) {
+      if (!(error instanceof ChatFileRefusal)) throw error;
+      setNotice(error.message);
+    }
+  });
   // The page stays on the thread until the server agrees (a refusal is said in the dialog, on the thread, which stays).
   // Meanwhile the thread is marked as leaving, so the change stream's word that it was deleted shows its entry, where the
   // page then goes, and never a "deleted" screen.
@@ -367,6 +381,8 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
                   ? "Entry details are unavailable; copying is disabled"
                   : entries.value.find((entry) => entry.id === item.thread.entryId)?.kind === "omega-agent"
                     ? "Omega Agents sessions are append-only; start a new chat instead" : undefined)}
+                saveFile={saveFile} saveUnavailable={chatSaveUnavailable(entries.state === "ready"
+                  ? entries.value.find((entry) => entry.id === item.thread.entryId)?.kind : undefined, item.runs)}
                 openThread={(item) => go({ kind: "thread", threadId: item.id, runId: item.lastRunId ?? undefined, xray: 0 })}
                 openRun={(item, runId) => go({ kind: "thread", threadId: item.id, runId, xray: 0 })}
               />
@@ -390,8 +406,8 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
           </nav>
         )}
         {problem !== undefined && deleting === undefined && <p className="problem rail-note" role="alert">{isRefusalWords(problem) ? problem : `Something went wrong: ${problem}`}</p>}
-        {/* omega dev only: a deployment's thread, read from its page link, opened here as a new thread. */}
-        {DEPLOYMENT_CHAT_OPENS && <ImportThreadAction navigate={go} />}
+        {/* A chat saved as a file in another Studio, opened here as a new chat. */}
+        <ImportThreadAction navigate={go} />
       </div>
       {/* Over the foot of the list, so it never pushes a row. */}
       {notice !== undefined && deleting === undefined && <p className="rail-notice" role="status" data-testid="rail-notice">{notice}</p>}
