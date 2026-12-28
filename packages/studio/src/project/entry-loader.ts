@@ -10,7 +10,7 @@ import { pathToFileURL } from "node:url";
 import path from "node:path";
 import { PROJECT_CAPABILITIES_FILENAME } from "@omega/core";
 import { STUDIO_ENTRY_ID_PATTERN, type StudioEntryLoadError } from "@omega/studio-protocol";
-import { modelObjectHint } from "./entry-model-hint.js";
+import { aKind, modelObjectHint, rightKindHint } from "./entry-model-hint.js";
 import { STUDIO_ENTRY_KINDS, recognisedEntryKind, studioEntryKind } from "./entry-kinds.js";
 import { readConfinedManifestEnv, StudioEnvironment } from "./env.js";
 import { jsonEntryModule } from "./init-capabilities.js";
@@ -160,10 +160,10 @@ async function loadEntry(
     const actual = recognisedEntryKind(value);
     return failed(declaration, {
       code: "kind_mismatch",
-      message: `Entry "${declaration.id}" is declared as a ${kind.kind}, but ${where} is ` +
-        `${actual === undefined ? "not an entry Studio knows" : `a ${actual}`}.` +
+      message: `Entry "${declaration.id}" is declared as ${aKind(kind.kind)}, but ${where} is ` +
+        `${actual === undefined ? "not an entry Studio knows" : aKind(actual)}.` +
         (actual === undefined ? modelObjectHint(value) : ""),
-      hint: null
+      hint: rightKindHint(actual, source.source)
     });
   }
   let body: StudioEntryBody;

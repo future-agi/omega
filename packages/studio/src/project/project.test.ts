@@ -74,7 +74,7 @@ describe("Studio project loading", () => {
     expect(byId.get("badpath")!.loadError!.message).toContain("imports ./missing-helper.mjs, which does not exist");
     expect(byId.get("throws")!.loadError!.message).toContain("TypeError: boom at load");
     expect(byId.get("noexport")!.loadError!.hint).toBe("It exports `workflow`.");
-    expect(byId.get("mismatch")!.loadError!.message).toBe('Entry "mismatch" is declared as a agent, but ./good.mjs#workflow is a workflow.');
+    expect(byId.get("mismatch")!.loadError!.message).toBe('Entry "mismatch" is declared as an agent, but ./good.mjs#workflow is a workflow.');
     expect(loaded).toMatchObject({ name: "demo", source: "manifest", root: dir });
   });
 

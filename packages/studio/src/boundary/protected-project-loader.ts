@@ -25,7 +25,7 @@ import {
   BRIDGE_PROXY_VARIABLES, bridgeProxyUserinfoSecrets, projectChildEnvironment, startBridge, type BridgeEntryValue, type BridgeProcess, type BridgeSource, type BridgeStart
 } from "@omega/studio-adapter-bridge";
 import { modelProviders } from "../project/model-providers.js";
-import { modelObjectHint } from "../project/entry-model-hint.js";
+import { aKind, modelObjectHint, rightKindHint } from "../project/entry-model-hint.js";
 import { STUDIO_ENTRY_KINDS, recognisedEntryKind, studioEntryKind, type StudioEntryKind } from "../project/entry-kinds.js";
 import { readConfinedManifestEnv, StudioEnvironment } from "../project/env.js";
 import { jsonEntryModule } from "../project/init-capabilities.js";
@@ -400,10 +400,10 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         const actual: string | undefined = checked((): string | undefined => recognisedEntryKind(entryValue));
         return failed(declaration, {
           code: "kind_mismatch",
-          message: `Entry "${declaration.id}" is declared as a ${kind.kind}, but ${where} is ` +
-            `${actual === undefined ? "not an entry Studio knows" : `a ${actual}`}.` +
+          message: `Entry "${declaration.id}" is declared as ${aKind(kind.kind)}, but ${where} is ` +
+            `${actual === undefined ? "not an entry Studio knows" : aKind(actual)}.` +
             (actual === undefined ? checked((): string => modelObjectHint(entryValue)) : ""),
-          hint: null
+          hint: rightKindHint(actual, source.source)
         });
       }
       let guard: FactoryGuard | undefined;

@@ -22,6 +22,7 @@ import { StudioSessionKeys } from "../keys/session-keys.js";
 import { countProjectKeys } from "../keys/project-keys.js";
 import { StudioPriceBook } from "../prices/price-book.js";
 import { StudioOriginPolicy } from "../auth/origins.js";
+import { langGraphClientRefusal } from "../auth/other-clients.js";
 import { RUN_SHARE_PRIVATE_OPERATIONS } from "../shares/routes.js";
 import { runShareEnabled } from "../shares/mode.js";
 import { StudioRequestGate } from "../auth/request-gate.js";
@@ -416,7 +417,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
   let runMasks: StudioRunMasks | undefined;
   const stopDev = () => { stopProject?.(); stopRuns?.(); stopSecrets?.(); stopKeys(); runMasks?.close(); };
   const gate = new StudioRequestGate({
-    bindHost, token: tokenCheck, origins, ...(options.onAuthenticatedOrigin === undefined ? {} : { onAuthenticatedOrigin: options.onAuthenticatedOrigin })
+    bindHost, token: tokenCheck, origins, served: options.identity?.mode === "serve", ...(options.onAuthenticatedOrigin === undefined ? {} : { onAuthenticatedOrigin: options.onAuthenticatedOrigin })
   });
   const connections = new Set<ServerResponse>();
   let closing = false;
@@ -693,7 +694,7 @@ async function handleRequest(
     }
     await drainRequest(req);
     if (!["GET", "POST", "PATCH", "PUT", "DELETE"].includes(req.method ?? "")) throw new StudioProtocolError("method_not_allowed", "method not allowed", 405);
-    throw new StudioProtocolError("not_found", switchedOffWords(COMPILED_ROUTES, req.method ?? "", url.pathname, state.disabled) ?? "route not found", 404);
+    throw new StudioProtocolError("not_found", switchedOffWords(COMPILED_ROUTES, req.method ?? "", url.pathname, state.disabled) ?? (state.identity.mode === "serve" ? undefined : langGraphClientRefusal(url.pathname)) ?? "route not found", 404);
   } catch (error) { reply.error(error); }
 }
 
