@@ -384,17 +384,18 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
       }
       active.finish(); // Save has resolved: a completion subscriber may now GET the record.
       return record;
-    } catch (error) {
-      rejectStarted(error);
+    } catch (thrown) {
+      const held = active !== undefined && isStoreHeld(thrown), error = held ? new HeldStoreRunError() : thrown; rejectStarted(error);
       // The attempt is over, so the run is not running: whether its worker went away or its result could not
       // be saved, it keeps its last durable checkpoint and is interrupted (Continue finishes it), or cancelled
       // when a cancel decided its result (that decision stands, so nothing continues it). A cancel that came
       // after the runner returned decided nothing; one before it returned (or threw) did.
       const runId = active?.snapshot.id ?? recorder?.runId;
-      if (runId !== undefined) await endUnsettledAttempt(ctx, runId, owner, cancelDecided ?? isStudioCancellation(controller.signal));
+      const end = async () => runId === undefined || await endUnsettledAttempt(ctx, runId, owner, cancelDecided ?? isStudioCancellation(controller.signal)), ended = await end();
       if (active !== undefined) {
-        // Any error but a worker exit is also the attempt's failure, which a read of the run reports.
-        if (!isStudioWorkerExit(error)) ctx.registry.fail(active.snapshot.id, error);
+        // Any error but a worker exit is also the attempt's failure, which a read of the run reports. A run cut by a held store is only interrupted, once that is written.
+        if (!isStudioWorkerExit(error) && !(held && ended)) ctx.registry.fail(active.snapshot.id, error); const { id } = active.snapshot;
+        if (!ended) endWhenStoreAnswers(ctx.registry, end, () => { if (held && !ctx.registry.active.has(id)) ctx.registry.failures.delete(id); ctx.registry.touch(id); });
         active.finish(error);
       }
       throw error;
@@ -422,10 +423,10 @@ type Execute = (plan: AttemptPlan) => Promise<AgentWorkflowRunOutput>;
  * one already settled, is left alone): cancelled when the attempt was cancelled; else as core's saved record says
  * when core saved the attempt's result and only Studio's settle of it failed, or interrupted (StudioRunIndex.endGone).
  * Never after an abandoned shutdown, whose store may be closed: the next read finds the owner gone instead. A failing
- * write leaves the row to that same recovery.
+ * write says false: it is made again when the store answers (store/held-store.ts), else left to that same recovery.
  */
-async function endUnsettledAttempt(ctx: StudioExecutionContext, runId: string, owner: StudioRunOwner, cancelled: boolean): Promise<void> {
-  if (ctx.registry.abandoned) return;
+async function endUnsettledAttempt(ctx: StudioExecutionContext, runId: string, owner: StudioRunOwner, cancelled: boolean): Promise<boolean> {
+  if (ctx.registry.abandoned) return true;
   const at = new Date().toISOString();
   try {
     if (revisionOwner(owner) !== undefined) {
@@ -433,8 +434,8 @@ async function endUnsettledAttempt(ctx: StudioExecutionContext, runId: string, o
       await ctx.index.endOwnedRevision(runId, owner, at, cancelled);
       if (cancelled && owner.runtime !== undefined && revisionOverlapEnabled()) await ctx.index.settleWork(runId, owner.runtime, "cancelled");
     } else if (cancelled) await ctx.index.cancelOwned(runId, owner.attempt, at);
-    else await ctx.index.endGone(runId, owner.attempt, at);
-  } catch { /* recovered on a later read */ }
+    else await ctx.index.endGone(runId, owner.attempt, at); return true;
+  } catch { return false; }
 }
 
 function finalRun(run: AgentWorkflowRunOutput, ctx: StudioExecutionContext, signal: AbortSignal): AgentWorkflowRunOutput {
@@ -708,3 +709,4 @@ function graphChangedRefusal(error: unknown): StudioProtocolError | undefined {
 
 // Declared last so the line numbers above are unchanged (the docs cite this file by line number).
 import { boundApprovalReceipts } from "./interrupts/bound-approvals.js";
+import { endWhenStoreAnswers, HeldStoreRunError, isStoreHeld } from "./store/held-store.js";

@@ -4,6 +4,7 @@
 import type { ServerResponse } from "node:http";
 import { protocolErrorBody, StudioProtocolError, studioRunStartFailure } from "@omega/studio-protocol";
 import { redactStudioValue, type StudioRedactor } from "./redaction.js";
+import { heldStoreRefusal, isStoreHeld } from "../store/held-store.js";
 
 /** Optional representation writer for a rendered, masked HTML success response. */
 type HtmlTransfer = (res: ServerResponse, body: Buffer, headers: Record<string, string>) => Promise<void>;
@@ -151,7 +152,7 @@ export function createStudioReply(res: ServerResponse, redact: StudioRedactor, f
       if (res.destroyed || res.writableEnded || (res.headersSent && !headed) || (committed && !headed)) return;
       const protocolError = error instanceof StudioProtocolError
         ? error
-        : new StudioProtocolError("run_failed", error instanceof Error ? error.message : String(error), 500);
+        : isStoreHeld(error) ? heldStoreRefusal() : new StudioProtocolError("run_failed", error instanceof Error ? error.message : String(error), 500);
       // After an early head the status is sent: the body is the run start failure in place of the run, with the status
       // this answer has without the early head and its error document (StudioRunStartFailure).
       if (headed) reply.json(protocolError.status, studioRunStartFailure(protocolError));

@@ -64,7 +64,7 @@ function deliverActive(registry: StudioRunRegistry, runId: string, sink: StudioR
   const active = registry.active.get(runId);
   if (active !== undefined) { sink.active(active); return true; }
   const failure = registry.failures.get(runId);
-  if (failure !== undefined) throw new StudioProtocolError("run_failed", failure.message, 500);
+  if (failure !== undefined) throw failure instanceof HeldStoreRunError ? failure : new StudioProtocolError("run_failed", failure.message, 500);
   return false;
 }
 
@@ -224,3 +224,6 @@ function recordSummary(record: WorkflowRunRecord): StudioRunSummary {
     ...(lastCheckpointId === undefined ? {} : { lastCheckpointId })
   };
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { HeldStoreRunError } from "../store/held-store.js";
