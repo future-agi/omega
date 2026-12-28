@@ -5,11 +5,15 @@
 // The list names what is open. Every other request is refused before any of it is read, a route added later too.
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
 import {
   StudioProtocolError,
   type StudioEntryLoadError,
   type StudioInfo,
 } from "@omega/studio-protocol";
+import type { StudioRedactor } from "../http/redaction.js";
 
 /**
  * What passes between `omega dev` and this server without being in a public type: the wish for the door (an own `true` on the start
@@ -161,6 +165,46 @@ export function visitorInfo(info: StudioInfo): VisitorInfo {
     worker: null,
     sharedLink: true,
   };
+}
+
+/**
+ * The mask of a visitor's answers: the server's own, and then the project's folder reads as "." and the home folder as "~". An error
+ * of the project's own code names the files it was at, and a visitor learns no place on this machine from it.
+ */
+export function withoutPlaces(redact: StudioRedactor, root: string): StudioRedactor {
+  const shown = new Map<string, string>();
+  for (const [place, name] of [
+    [homedir(), "~"],
+    [root, "."],
+  ] as const) {
+    const full = path.resolve(place);
+    let real = full;
+    try {
+      real = realpathSync(full);
+    } catch {
+      // It is not there: only the name it was given can show up.
+    }
+    for (const form of [full, real])
+      if (form !== path.parse(form).root) {
+        shown.set(form, name);
+        shown.set(form.replaceAll("\\", "/"), name);
+      }
+  }
+  if (shown.size === 0) return redact;
+  // The longer one first: the project is often inside the home folder.
+  const forms = [...shown.keys()].sort((a, b) => b.length - a.length);
+  const places = new RegExp(
+    `(?<![\\w.-])(?:${forms.map((form) => form.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")).join("|")})(?![\\w-]|\\.\\w)`,
+    "g",
+  );
+  const hide = (text: string) => text.replace(places, (place) => shown.get(place)!);
+  const { ordinary, clippedPrefix } = redact;
+  return Object.assign((text: string) => hide(redact(text)), {
+    ...(ordinary === undefined ? {} : { ordinary: (text: string) => hide(ordinary(text)) }),
+    ...(clippedPrefix === undefined
+      ? {}
+      : { clippedPrefix: (text: string) => hide(clippedPrefix(text)) }),
+  });
 }
 
 /** Why an agent did not load, as the asker may read it: the reason can hold a path or a line of the project's own error. */

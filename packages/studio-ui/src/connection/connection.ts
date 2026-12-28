@@ -233,7 +233,7 @@ export class StudioConnection {
     if (serveMeta.length > 0) return this.set({ kind: "no-token", via: "serve" });
     const read = await facts?.readServer(this.baseUrl);
     if (client !== this.client) return this.current;
-    if (read?.refusal !== undefined && refusedOnSharedLink(read.refusal)) return this.set({ kind: "no-token", shared: true });
+    if (read?.refusal !== undefined && refusedOnSharedLink(read.refusal.message)) return this.set({ kind: "no-token", shared: true });
     // A server that names itself in its refusal gets its own card, as after a refused request (gateForFailure).
     const via = read?.refusal === undefined ? undefined : serverOfRefusal(read.refusal.message, read.refusal.expects);
     return this.set({ kind: "no-token", ...(via === undefined ? { server: read?.server ?? "dev" } : { via }) });

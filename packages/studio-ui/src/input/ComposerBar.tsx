@@ -13,6 +13,7 @@ import { interruptedLead, type InterruptionCause } from "../drift/interruption.j
 import { Icon } from "../icons/icons.js";
 import { useCancelKey } from "./useCancelKey.js";
 import { useCallerRefusal } from "../connection/caller-may.js";
+import { RefusedNote } from "../connection/RefusedNote.js";
 
 export type ComposerPhase =
   | { readonly kind: "idle" }
@@ -47,7 +48,7 @@ export function ComposerBar({ agent, phase, onCancel, onContinue, onEditStateAnd
   const variant = secondary ? "secondary" : "primary";
   // A caller whose list refuses running cannot stop the waiting turn either: Stop is off with the reason as its title (the
   // decision card above says it as a line), and nothing asks him for the decision. A bridged pause's Continue and Stop are
-  // off for him the same way.
+  // off for him the same way, and so are those of a turn that was cut off, with the reason beside them: nothing else says it there.
   const refused = useCallerRefusal("run");
   const pauseRefused = phase.kind === "paused" && phase.bridged === true && refused !== null ? refused : null;
   // ⌘. is the pause bar's Stop, wherever the cursor is.
@@ -93,12 +94,16 @@ export function ComposerBar({ agent, phase, onCancel, onContinue, onEditStateAnd
                 {agent} was waiting for an answer to its question, and Continue cannot send one. Stop this turn to send a new message.
               </p>
               <div className="composer-foot">
-                <button type="button" className="button" data-variant={variant} onClick={onCancel} data-testid="run-stop" title="Stop this turn">Stop</button>
+                <button type="button" className="button" data-variant={variant} onClick={refused === null ? onCancel : undefined} data-testid="run-stop"
+                  title={refused ?? "Stop this turn"} {...(refused === null ? {} : { "aria-disabled": true, "data-refused": "true" })}>Stop</button>
+                <RefusedNote reason={refused} />
               </div>
             </>
           ) : (
             <div className="composer-foot">
-              <button type="button" className="button" data-variant={variant} onClick={onContinue} data-testid="run-action" aria-busy={busy} disabled={busy} title="Continue (⌘↵)">Continue</button>
+              <button type="button" className="button" data-variant={variant} onClick={refused === null ? onContinue : undefined} data-testid="run-action" aria-busy={busy} disabled={busy}
+                title={refused ?? "Continue (⌘↵)"} {...(refused === null ? {} : { "aria-disabled": true, "data-refused": "true" })}>Continue</button>
+              <RefusedNote reason={refused} />
             </div>
           )}
         </>
