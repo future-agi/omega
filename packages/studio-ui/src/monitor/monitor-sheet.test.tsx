@@ -162,6 +162,9 @@ describe("the Monitor sheet's states", () => {
     const html = render();
     expect(root(html)).toMatch(/data-state="loading"/);
     expect(words(part(html, "monitor-loading"))).toContain("Figures shown: May 1 – May 3 · UTC");
+    // For screen readers alone: a line that is there only while it loads would push the charts down and up again.
+    expect(part(html, "monitor-status")).toMatch(/class="sr-only"/);
+    expect(words(part(html, "monitor-subtitle")).trim()).toBe("Figures shown: May 1 – May 3 · UTC");
     expect(part(html, "monitor-body")).toMatch(/aria-busy="true"/);
     expect(part(html, "monitor-body")).toMatch(/opacity:0\.5/);
     expect(part(html, "monitor-body")).toContain('data-testid="monitor-chart-runs"');

@@ -117,7 +117,7 @@ export interface StoryColumnProps {
   /** Moves the page to another run of the conversation (a version, a retry). */
   readonly onShowRun: (runId: string) => void;
   /** The turn the reader scrolled to (read-turn.ts), for the map to show it. */
-  readonly onReadTurn?: ((runId: string) => void) | undefined;
+  readonly onReadTurn?: ((runId: string) => boolean) | undefined;
   /**
    * A node selected in a turn, at the step that shows its run there (`at.step`, 1-based as the route has it): a step
    * row's own run of its node, undefined for its newest run (and for a selection that names no run, a decision's link).
@@ -423,7 +423,9 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   const { onScroll, follow, newSteps, waiting, following, holdAt } = useStoryFollow(scroller, steps, held, shownKey, plan.shown.length, anyRunning);
   // The turn picked (the route's run) is shown, and marked (TurnView); the newest one by following the end again.
   const picked = route.runId !== undefined && plan.shown.some(({ version }) => version.runId === route.runId) ? route.runId : undefined;
-  useShowPicked(scroller, picked, holdAt, picked !== undefined && picked === last?.version.runId, follow);
+  // The turn the address was just moved to because the reader scrolled to it (read-turn.ts): it is not brought into view again.
+  const readHere = useRef<string | undefined>(undefined);
+  useShowPicked(scroller, picked, holdAt, picked !== undefined && picked === last?.version.runId, follow, readHere);
   // Back to following from the pill: a decision that waits there takes focus then, so `a` and `r` work on what is seen.
   // The pill that says it waits is asked for that card, so it takes focus from a message being written too (its text stays).
   const followFromPill = () => {
@@ -476,7 +478,8 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   const statusRunId = pageStatusRunId(route.runId, last?.version.runId, live?.runId);
   // The step view takes the turns' place and gives it back where the reader was (the scroll is kept while it is out of sight).
   const replacing = props.replaced !== undefined;
-  useReadTurn(scroller, shownKey, props.onReadTurn, !replacing);
+  const { onReadTurn } = props;
+  useReadTurn(scroller, shownKey, onReadTurn === undefined ? undefined : (id) => { readHere.current = onReadTurn(id) ? id : undefined; }, !replacing);
   // Below 1280, keep Send in place and put secondary Run settings in the existing ⋯ (calm rule 14).
   // Before a turn's menu can render, or while a step replaces the story, the footer remains its way in. An Agent's Graph
   // keeps them in its composer's Options, before and after a turn.

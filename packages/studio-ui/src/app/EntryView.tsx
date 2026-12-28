@@ -516,8 +516,10 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
     if (was.threadId !== threadId || was.lastRunId === lastRunId || lastRunId === undefined) return;
     if (mapFree && was.lastRunId !== undefined && route.runId === was.lastRunId) navigate({ ...route, runId: lastRunId }, { replace: true });
   }, [threadId, lastRunId, route, mapFree, navigate]);
-  const onReadTurn = (id: string) => {
-    if (mapFree && id !== route.runId) navigate({ ...route, runId: id, step: undefined, nodeId: undefined }, { replace: true });
+  const onReadTurn = (id: string): boolean => {
+    if (!mapFree || id === route.runId) return false;
+    navigate({ ...route, runId: id, step: undefined, nodeId: undefined }, { replace: true });
+    return true;
   };
 
   // Every turn sent from here first asks whether the agent's model has a key (Add a model, §6.16); a stopped sheet
