@@ -24,7 +24,10 @@ vi.mock("react", async (original) =>
     await original<typeof import("react")>(),
   ),
 );
-vi.mock("../connection/ConnectionProvider.js", () => ({ useConnection: () => context }));
+vi.mock("../connection/ConnectionProvider.js", () => ({
+  useOptionalConnection: () => undefined,
+  useConnection: () => context,
+}));
 vi.mock("../changes/ProjectProvider.js", () => ({
   useProject: () => ({ ...EMPTY_PROJECT_STORE, ready: true, setLeaving: vi.fn() }),
 }));

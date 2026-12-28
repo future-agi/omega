@@ -1533,7 +1533,7 @@
     },
     "OMEGA_STUDIO_RETENTION": {
       "group": "Stores and paths",
-      "description": "`off` makes `omega dev` and `omega serve` keep every run and chat in Studio's store. Unset or `on`: ended runs older than 30 days are removed at start and every hour, and the oldest first while the store holds more than 2 GB; a chat is kept or goes as a whole, by the age of its last message. Any other value refuses to start. Set it in the shell that starts the server, not in the project's manifest."
+      "description": "`off` makes `omega dev` and `omega serve` keep every run and chat in Studio's store. Unset, empty or `on`: ended runs older than 30 days are removed at start and every hour, and the oldest first while the store holds more than 2 GB; a chat is kept or goes as a whole, by the age of its last message. Any other value refuses to start. Set it in the shell that starts the server, not in the project's manifest."
     },
     "OMEGA_STUDIO_RUN_STORE_URL": {
       "group": "Stores and paths",

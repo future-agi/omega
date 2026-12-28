@@ -127,6 +127,7 @@ describe("Studio synchronous before-listen boundary", () => {
     // Plus the count of the model keys that the project's own env gives (countProjectKeys), at the start and at each reload. The previous pin was 1f53fa47.
     // Plus the refusals that name what works: the gate's served flag, and the answer to a client of LangGraph's own API. The previous pin was 9a6df264.
     // Plus core's light run rows in the reads of a list of runs (StudioDevStore.coreRuns). The previous pin was 1f53fa47.
+    // Plus the clean-up of the server's own file, with the sweep of its trace files, moved behind the listen. The previous pin was 1a64dddd.
     expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("51998a8d9518293b4d1edab5b547c98ecae02337e260c9211a3292b980c114e1");
   });
 
@@ -225,7 +226,9 @@ describe("Studio synchronous before-listen boundary", () => {
       failed = true; release();
       expect(await result).toBe(refusal); expect(beforeListen).toHaveBeenCalledOnce();
       expect(transport.listen).not.toHaveBeenCalled(); expect(transport.address).not.toHaveBeenCalled();
-      for (const close of [m.retentionStop, m.stopProject, m.stopSecrets, m.stopRuns, m.stopKeys, m.unregister, m.controlsClose, m.stopToken]) expect(close).toHaveBeenCalledOnce();
+      // The clean-up starts once the server listens: here there is none to stop.
+      expect(m.retentionStop).not.toHaveBeenCalled();
+      for (const close of [m.stopProject, m.stopSecrets, m.stopRuns, m.stopKeys, m.unregister, m.controlsClose, m.stopToken]) expect(close).toHaveBeenCalledOnce();
       expect(m.storeClose).toHaveBeenCalledTimes(owned ? 1 : 0);
     }
   });

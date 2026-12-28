@@ -21,14 +21,16 @@ export interface StudioRetentionRemoval {
   readonly atStart: boolean;
 }
 
-/** Whether this server keeps everything: its start option, else the environment. Any value but `on` and `off` throws. */
+/** Whether this server keeps everything: its start option, else the environment, where any value but `on`, `off` and an empty one throws. */
 export function keepsAllRuns(
   given: boolean | undefined,
   env: Readonly<Record<string, string | undefined>>,
 ): boolean {
   if (given !== undefined) return given;
-  const value = Object.hasOwn(env, RETENTION_ENV) ? env[RETENTION_ENV]?.trim() : undefined;
-  if (value === undefined || value === "on") return false;
+  const value = Object.hasOwn(env, RETENTION_ENV)
+    ? env[RETENTION_ENV]?.trim().toLowerCase()
+    : undefined;
+  if (value === undefined || value === "" || value === "on") return false;
   if (value === "off") return true;
   // A mistyped "off" must not cost anybody their chats.
   throw new TypeError(`${RETENTION_ENV} must be on or off.`);

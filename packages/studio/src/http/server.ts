@@ -354,7 +354,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     : reconstructRevisionQueue(state, startStudioExecution, options.runtime, options.revisionDigest, serverId, (runId) => contextForRun(state, runId));
   configureStudioScheduler(registry, options.maxConcurrentRuns, options.revisionDigest);
   // On a run store URL retention deletes aged runs in Postgres (a managed owner's pass is its revision gate); a pass that cannot run is reported, never fatal.
-  let retention: { readonly first: StudioRetentionReport; stop(): void | Promise<void> };
+  let retention: { readonly first: StudioRetentionReport; stop(): void | Promise<void> } | undefined;
   const keepAll = retained.keepsAll ? { policy: KEEP_ALL_RUNS } : {};
   const onRemoved = (removal: StudioRetentionRemoval) => { retained.removed = removal; options.onRetentionRemoved?.(removal); };
   if (devStore.runStoreExternal) {
@@ -364,24 +364,22 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
         ...(Object.hasOwn(options, "runtime") && options.runtime !== undefined ? { runtime: options.runtime } : {})
       });
     } catch (error) { await replica?.release(); unregister(); controls.close(); ownedStore?.close(); throw error; }
-  } else {
+  }
+  // In this server's own file it starts only once the server listens (below): omega dev tries one port after the other, and a
+  // start that fails must not take chats that nobody is then told of.
+  const startLocalRetention = () => {
     // In omega dev a chat goes with its name. A program that talks to omega serve may hold a chat's id: there its row stays.
     const { sqlite, ownsCoreRecords, location } = devStore, deletesChats = options.identity?.mode !== "serve";
     const applyRetention = () => applyStudioRetention(sqlite, { ownsCoreRecords, location, now: devStore.clock(), deletesChats, ...keepAll });
-    retention = scheduleStudioRetention({ applyRetention }, options.retentionIntervalMs,
+    return scheduleStudioRetention({ applyRetention }, options.retentionIntervalMs,
       { onRemoved, ...(options.onRetentionFailure === undefined ? {} : { onFailure: options.onRetentionFailure }) });
-  }
-  // So do the files of omega dev's own tool journal that no run can need any more.
-  if (options.dev !== undefined && options.identity?.mode !== "serve" && !devStore.runStoreExternal) sweepStudioDevToolJournal(studioDevToolJournalDir(project.root), devStore.sqlite, devStore.clock());
-  // Trace files of runs that are gone (retention, a deleted thread) go when Studio starts.
+  };
   const calls: StudioCallsState = {
     contentLane,
     trace: StudioLocalTrace.forStore(devStore.location),
     prices: StudioPriceBook.forStore(devStore.location, project.root),
     keys: options.sessionKeys ?? new StudioSessionKeys({ ...(options.dev?.applySessionEnv === undefined ? {} : { apply: (values, sink) => options.dev!.applySessionEnv!(values, sink) }) })
   };
-  // sync: StudioLocalTrace.sweep takes a synchronous exists predicate.
-  try { const core = sqliteRunCore(devStore.runStore.index, devStore.runStore.events).index; calls.trace.sweep((runId) => core.get(runId) !== undefined); } catch { /* a trace file is best effort */ }
   // Env values only accumulate: one a save rotated out stays redacted in the runs that echoed it.
   const secrets = new StudioSecretValues(project.secretValues, project.exactSecretValues);
   countProjectKeys(calls.keys, project);
@@ -465,7 +463,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     let outcomes: PromiseSettledResult<unknown>[] = [];
     let storageWorkTimedOut = false;
     try {
-      const retentionStopped = retention.stop();
+      const retentionStopped = retention?.stop();
       stopDev();
       state.streams.closeAll();
       registry.abort();
@@ -517,6 +515,12 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
       const boundAddress = server.address();
       if (boundAddress === null || typeof boundAddress === "string") throw new Error("Studio server did not receive a TCP address");
       address = boundAddress;
+      retention ??= startLocalRetention();
+      // Trace files of runs that are gone (retention, a deleted thread) go when Studio starts.
+      // sync: StudioLocalTrace.sweep takes a synchronous exists predicate.
+      try { const core = sqliteRunCore(devStore.runStore.index, devStore.runStore.events).index; calls.trace.sweep((runId) => core.get(runId) !== undefined); } catch { /* a trace file is best effort */ }
+      // So do the files of omega dev's own tool journal that no run can need any more.
+      if (options.dev !== undefined && options.identity?.mode !== "serve" && !devStore.runStoreExternal) sweepStudioDevToolJournal(studioDevToolJournalDir(project.root), devStore.sqlite, devStore.clock());
     } catch (error) {
       try { await shutdown(); }
       catch (cleanupError) {

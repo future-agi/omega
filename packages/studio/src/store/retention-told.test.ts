@@ -1,6 +1,7 @@
 // The timed clean-up says what it removed, also while the server runs, and removes nothing where it is told to keep everything:
 // on the real SQLite store through a started server with a clock that is moved on.
 import { mkdtemp, rm } from "node:fs/promises";
+import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -29,8 +30,8 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
 
-/** A server on a store with `count` single runs that ended `days` before it starts. */
-async function start(count: number, days: number, options: Partial<StartStudioServerOptions> = {}) {
+/** A store with `count` single runs that ended `days` ago, and the project a server on it shows. */
+async function store(count: number, days: number) {
   const dir = await mkdtemp(path.join(tmpdir(), "omega-studio-retention-told-"));
   cleanups.push(() => rm(dir, { recursive: true, force: true }));
   const clock = { now: START };
@@ -62,6 +63,14 @@ async function start(count: number, days: number, options: Partial<StartStudioSe
       },
     ],
   };
+  const left = () =>
+    Number(devStore.sqlite.prepare("SELECT COUNT(*) AS count FROM studio_runs").get()?.count);
+  return { clock, devStore, project, left };
+}
+
+/** A server on such a store. */
+async function start(count: number, days: number, options: Partial<StartStudioServerOptions> = {}) {
+  const { clock, devStore, project, left } = await store(count, days);
   const told = vi.fn();
   const server = await startStudioServer({
     project,
@@ -70,15 +79,14 @@ async function start(count: number, days: number, options: Partial<StartStudioSe
     ...options,
   });
   cleanups.push(() => server.close());
-  const left = () =>
-    Number(devStore.sqlite.prepare("SELECT COUNT(*) AS count FROM studio_runs").get()?.count);
-  const rule = async (): Promise<unknown> => {
-    const answer = await fetch(`${server.url}/studio/v1/info`, {
-      headers: { authorization: `Bearer ${server.token}` },
-    });
-    return ((await answer.json()) as { store: { retention?: unknown } }).store.retention;
-  };
-  return { clock, server, told, left, rule };
+  return { clock, server, told, left, rule: () => ruleOf(server) };
+}
+
+async function ruleOf(server: { readonly url: string; readonly token: string }): Promise<unknown> {
+  const answer = await fetch(`${server.url}/studio/v1/info`, {
+    headers: { authorization: `Bearer ${server.token}` },
+  });
+  return ((await answer.json()) as { store: { retention?: unknown } }).store.retention;
 }
 
 const RULE = { maxAgeDays: 30, maxBytes: 2 * 1024 ** 3 };
@@ -111,6 +119,34 @@ describe("what the clean-up says", () => {
     expect(told.mock.calls).toEqual([[{ at, runs: 620, atStart: false }]]);
   });
 
+  it.each([
+    [3, 3],
+    [880, 500],
+  ])(
+    "removes nothing for a start that finds its port taken; the next start says all %i",
+    async (count, firstPass) => {
+      const { devStore, project, left } = await store(count, 40);
+      const other = createServer();
+      await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
+      cleanups.push(() => new Promise<void>((resolve) => other.close(() => resolve())));
+      const told = vi.fn();
+      const options = { project, devStore, onRetentionRemoved: told };
+      await expect(
+        startStudioServer({ ...options, port: (other.address() as AddressInfo).port }),
+      ).rejects.toMatchObject({ code: "EADDRINUSE" });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect([left(), told.mock.calls]).toEqual([count, []]);
+      const server = await startStudioServer(options);
+      cleanups.push(() => server.close());
+      await vi.waitFor(() => expect(told).toHaveBeenCalled());
+      const at = new Date(START).toISOString();
+      expect(told.mock.calls).toEqual([[{ at, runs: count, atStart: true }]]);
+      expect(server.retention.deletedRunIds).toHaveLength(firstPass);
+      expect(left()).toBe(0);
+      expect(await ruleOf(server)).toEqual({ ...RULE, removed: { at, runs: count } });
+    },
+  );
+
   it("goes on when the listener fails", async () => {
     const { left, rule } = await start(2, 40, {
       onRetentionRemoved: () => {
@@ -126,6 +162,7 @@ describe("a server that is told to keep everything", () => {
   it.each([
     ["by its start option", { keepAllRuns: true }, undefined],
     ["by the environment", {}, "off"],
+    ["by the environment in capitals", {}, " OFF "],
   ])("removes nothing, %s", async (_how, options, env) => {
     vi.stubEnv("OMEGA_STUDIO_RETENTION", env);
     const { clock, server, told, left, rule } = await start(3, 400, {
@@ -143,6 +180,11 @@ describe("a server that is told to keep everything", () => {
   it("follows its start option before the environment", async () => {
     vi.stubEnv("OMEGA_STUDIO_RETENTION", "off");
     expect((await start(3, 40, { keepAllRuns: false })).left()).toBe(0);
+  });
+
+  it("applies the rule where the environment has the name without a value", async () => {
+    vi.stubEnv("OMEGA_STUDIO_RETENTION", "");
+    expect((await start(3, 40)).left()).toBe(0);
   });
 
   it("does not start on a value it does not know, and removes nothing then", async () => {
