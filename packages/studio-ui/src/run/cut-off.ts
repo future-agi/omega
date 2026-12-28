@@ -10,12 +10,16 @@ export interface CutOffStep {
   readonly name: string;
   /** Whether it can do something outside the run: a step that only reads the run's own state, or waits, cannot. */
   readonly acts: boolean;
-  /** An agent's step: the one kind whose calls a journal keeps from being sent again. */
-  readonly agent: boolean;
+  /**
+   * Whether a journal keeps its calls from being sent again: an agent's or a tool's step of a run that was cut off hard. After an
+   * ordinary stop, which closes the run with a "failed" checkpoint, Continue runs it under a new number and the journal does not
+   * know the call.
+   */
+  readonly journaled: boolean;
 }
 
 /**
- * Whether the calls of an entry's agent steps are kept in a journal, so that one with an unknown outcome is not sent again:
+ * Whether the calls of an entry's agent and tool steps are kept in a journal, so that one with an unknown outcome is not sent again:
  * what the server says of the entry (`toolJournal`; "none" is no), else what omega serve does by itself.
  */
 export function keepsCalls(entry: object | undefined, server: string | undefined): boolean {
@@ -59,16 +63,17 @@ export function cutOffSteps(
 ): readonly CutOffStep[] {
   if (view?.status !== "interrupted") return [];
   const ids = startsWith(view);
+  const closed = view.checkpoints.at(-1)?.phase === "failed";
   const known =
     graph === undefined ? ids : ids.filter((id) => graph.nodes.some((node) => node.id === id));
-  if (known.length === 0 && ids.length > 0) return [{ id: "", name: "", acts: true, agent: false }];
+  if (known.length === 0 && ids.length > 0) return [{ id: "", name: "", acts: true, journaled: false }];
   return known.map((id) => {
     const kind = graph?.nodes.find((node) => node.id === id)?.kind;
     return {
       id,
       name: nodeTitle(graph, id),
       acts: kind === undefined || !STAYS_INSIDE.has(kind),
-      agent: kind === "agent",
+      journaled: !closed && (kind === "agent" || kind === "tool"),
     };
   });
 }

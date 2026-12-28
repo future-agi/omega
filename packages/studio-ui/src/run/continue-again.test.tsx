@@ -24,6 +24,7 @@ const graph = {
     { id: "ben", kind: "tool", label: "Pay Ben" },
     { id: "route", kind: "decision", label: "Route" },
     { id: "mail", kind: "agent", label: "Write mail" },
+    { id: "ship", kind: "workflow", label: "Ship" },
   ],
 } as unknown as StudioGraphDocument;
 const view = (id: string, next: string[], status = "interrupted") =>
@@ -150,7 +151,7 @@ describe("Continue of a run that was cut off", () => {
     expect(go).not.toHaveBeenCalled();
   });
 
-  it("does not ask about an agent's step where a journal keeps its calls, and always about any other step", async () => {
+  it("does not ask about an agent's or a tool's step where a journal keeps their calls, and always about any other step", async () => {
     await draw(view("run_1", ["mail"]));
     await act(async () => ask("run_1"));
     expect(sheet()?.textContent).toContain("Run Write mail again?");
@@ -161,8 +162,22 @@ describe("Continue of a run that was cut off", () => {
     expect(go).toHaveBeenCalledTimes(1);
     await draw(view("run_1", ["mail", "ben"]));
     await act(async () => ask("run_1"));
+    expect(go).toHaveBeenCalledTimes(2);
+    expect(sheet()).toBeNull();
+    const stopped = view("run_1", ["ben"]);
+    await draw({ ...stopped, checkpoints: [...stopped.checkpoints, { id: "c2", phase: "failed", nextNodeIds: [] }] } as unknown as StudioRunView);
+    await act(async () => ask("run_1"));
     expect(sheet()?.textContent).toContain("Run Pay Ben again?");
-    expect(go).toHaveBeenCalledTimes(1);
+    await press("continue-again-keep");
+    await draw(view("run_1", ["mail", "ship"]));
+    await act(async () => ask("run_1"));
+    expect(sheet()?.textContent).toContain("Run Ship again?");
+    h.entry = { toolJournal: "none" };
+    await press("continue-again-keep");
+    await draw(view("run_1", ["ben"]));
+    await act(async () => ask("run_1"));
+    expect(sheet()?.textContent).toContain("Run Pay Ben again?");
+    expect(go).toHaveBeenCalledTimes(2);
   });
 
   it("does not ask where nothing outside can happen twice: a paused run, a step inside the run, an agent under omega serve", async () => {

@@ -38,6 +38,7 @@ import { createProtectedImports } from "../boundary/protected-imports.js";
 import { allowBridgesAfterErase, stopBridgesForErase, stopProtectedProjectBridges } from "../boundary/protected-project-loader.js";
 import { createProtectedWorkerEntries } from "./protected-entries.js";
 import { installWorkerToolJournal } from "./tool-journal.js";
+import { useStudioDevToolJournal } from "./dev-tool-journal.js";
 import { installQuietSqliteWarning } from "./quiet-sqlite-warning.js";
 
 const LOAD_REQUEST: string = "load-1";
@@ -106,7 +107,7 @@ export async function startWorkerRuntime(handoff: BootstrapHandoff): Promise<voi
       const typescript: StudioTypeScriptLoader = request.typescript;
       // Only the spawning parent knows the pre-preload fork inputs. Missing evidence is not inferred
       // from this process's current environment/argv; the bridge fails closed if it needs an import.
-      const startup: StudioWorkerStartup | undefined = (request as typeof request & StudioWorkerLoadStartup).startup;
+      const { startup, toolJournalDir } = request as typeof request & StudioWorkerLoadStartup;
       // Parent-computed project root from the bootstrap packet; synchronous, all-or-nothing.
       lifecycle.activate(ticket, handoff.packet);
       lifecycle.beginProjectLoad(ticket);
@@ -115,6 +116,8 @@ export async function startWorkerRuntime(handoff: BootstrapHandoff): Promise<voi
       const project: LoadedWorkerProject = await lifecycle.afterAwait(ticket, LOADED_STATES, withProjectCoreEntries(target, async (entries) => {
         const protectedEntries = createProtectedWorkerEntries(capability, async (values: readonly string[], exactValues?: readonly string[]): Promise<void> => {
           secrets.add(values, exactValues);
+          // The project's env is in place and none of its code has run.
+          if (toolJournalDir !== undefined) useStudioDevToolJournal(toolJournalDir);
           await lifecycle.afterAwait(ticket, LOADING_STATES, ipc.call("secrets", { values, ...(exactValues === undefined ? {} : { exactValues }) }));
           // The parent replays history during the awaited handshake above. Share the LIVE source,
           // never copy history into process.env, and finish every registration before any entry import.

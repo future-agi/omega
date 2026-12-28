@@ -31,7 +31,7 @@ const view = (steps: unknown[], next: string[], status = "interrupted") =>
 describe("the steps a cut-off run was at", () => {
   it("names the step after a kill, which leaves no record of it", () => {
     expect(cutOffSteps(view([step("ana", "succeeded")], ["ben"]), graph)).toEqual([
-      { id: "ben", name: "Pay Ben", acts: true, agent: false },
+      { id: "ben", name: "Pay Ben", acts: true, journaled: true },
     ]);
   });
 
@@ -58,6 +58,8 @@ describe("the steps a cut-off run was at", () => {
       ],
     } as unknown as StudioRunView;
     expect(cutOffSteps(closed, graph).map((item) => item.id)).toEqual(["ben"]);
+    // Continue then runs the step under a new number: a journal does not know the call that was cut off.
+    expect(cutOffSteps(closed, graph)[0]!.journaled).toBe(false);
     const done = {
       ...closed,
       checkpoints: [closed.checkpoints[1]!, { id: "c3", phase: "finished", nextNodeIds: [] }],
@@ -72,7 +74,7 @@ describe("the steps a cut-off run was at", () => {
       ),
     ).toEqual(["Pay Ben"]);
     const alone = cutOffSteps(view([], ["agent"]), graph);
-    expect(alone).toEqual([{ id: "", name: "", acts: true, agent: false }]);
+    expect(alone).toEqual([{ id: "", name: "", acts: true, journaled: false }]);
     expect(stepNames(alone)).toBe("");
   });
 

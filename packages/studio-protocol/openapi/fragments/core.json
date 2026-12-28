@@ -1882,6 +1882,14 @@
             }
           }
         },
+        "toolJournal": {
+          "enum": [
+            "explicit",
+            "default",
+            "run-store",
+            "none"
+          ]
+        },
         "interrupts": {
           "type": "boolean"
         },

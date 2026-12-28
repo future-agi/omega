@@ -24,6 +24,8 @@ export interface StudioWorkerStartup {
 /** Additive load payload, kept here with the internal handshake rather than the public messages. */
 export interface StudioWorkerLoadStartup {
   readonly startup?: StudioWorkerStartup;
+  /** omega dev only: the folder of the tool journal it keeps by itself (dev-tool-journal.ts). */
+  readonly toolJournalDir?: string;
 }
 
 /** Call methods to [request, reply]. */

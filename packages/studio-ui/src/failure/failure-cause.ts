@@ -12,7 +12,7 @@
 // code beside its word, "API key", "credentials"), never from a bare number or word that a step's data can contain.
 // The model a step calls is the one its error names, else the one its graph node declares (`config.model`).
 
-export type FailureCauseKind = "credentials" | "no-credit" | "too-long" | "unknown-model" | "overloaded" | "rate-limit" | "timeout" | "code" | "tool" | "step" | "denied-tool";
+export type FailureCauseKind = "credentials" | "no-credit" | "too-long" | "unknown-model" | "overloaded" | "rate-limit" | "timeout" | "code" | "tool" | "step" | "denied-tool" | "unknown-outcome";
 
 export interface FailureCause {
   readonly kind: FailureCauseKind;
@@ -77,6 +77,9 @@ export function modelOf(error: string): string | undefined {
 /** "Agent a denies web_search, but provider p searched anyway (…). The run stops.": the denied tool's name. */
 const DENIED_RAN = /\bdenies ([a-z][a-z0-9_]*), but provider \S+ [^.]*\banyway\b/;
 
+/** Core's words when the journal holds a call that had begun, or had failed, before this run went on: it was not sent again. */
+const UNKNOWN_OUTCOME = /\bDurable tool step \S+ is (started|failed); its external effect is indeterminate\b/;
+
 /**
  * `declared` is the model the step's node declares (its graph `config.model`), used when the error names none (a
  * provider's token exchange names no model).
@@ -84,6 +87,13 @@ const DENIED_RAN = /\bdenies ([a-z][a-z0-9_]*), but provider \S+ [^.]*\banyway\b
 export function failureCause(error: string | undefined, nodeKind: string, declared?: string): FailureCause {
   const text = error ?? "";
   const callsModel = MODEL_STEPS.has(nodeKind);
+  const begun = UNKNOWN_OUTCOME.exec(text);
+  if (begun !== null) {
+    return { kind: "unknown-outcome", headline: begun[1] === "started"
+      ? "This call had begun when the run was cut off, and whether it was done is not known. It was not sent again."
+      : "This call failed before, and what it had done by then is not known. It was not sent again.",
+      next: "Look whether it was done before you run it again.", waitSeconds: undefined };
+  }
   // Core's words when the provider ran a tool the agent denies (DeniedToolUnavailableError): the error says it all; the
   // next step is what removes the conflict.
   const denied = callsModel ? DENIED_RAN.exec(text) : null;

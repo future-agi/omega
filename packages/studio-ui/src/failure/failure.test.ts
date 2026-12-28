@@ -73,6 +73,18 @@ describe("failureCause", () => {
     expect(failureCause("HTTP 403 Forbidden", "agent").next).toBe(credentialsNext(false));
   });
 
+  it("a call whose outcome is not known, as the journal stopped it: what that means and to look first, for a tool's and an agent's step", () => {
+    const error = (status: string) => `Durable tool step tool-node-1f0c is ${status}; its external effect is indeterminate, so Omega will not execute it again.`;
+    for (const kind of ["tool", "agent"]) {
+      expect(failureCause(error("started"), kind)).toEqual({
+        kind: "unknown-outcome", waitSeconds: undefined, next: "Look whether it was done before you run it again.",
+        headline: "This call had begun when the run was cut off, and whether it was done is not known. It was not sent again."
+      });
+      expect(failureCause(error("failed"), kind).headline).toBe("This call failed before, and what it had done by then is not known. It was not sent again.");
+    }
+    expect(failureCause("The bank's answer is indeterminate.", "tool").kind).toBe("tool");
+  });
+
   it("never reads a status code as a model id", () => {
     expect(modelOf("status:400 code:403")).toBeUndefined();
     expect(modelOf("vertex:gemini-3.5-flash failed")).toBe("vertex:gemini-3.5-flash");

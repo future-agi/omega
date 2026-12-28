@@ -52,6 +52,8 @@ import {
 import type { LegacyStudioRuns } from "../runs/legacy-runs.js";
 import { StudioDevStore } from "../store/dev-store.js";
 import { copyRuntimeIdentity, runtimeKey, type RuntimeIdentity } from "../store/revision-ownership.js";
+import { sweepStudioDevToolJournal } from "../store/dev-tool-journal-sweep.js";
+import { studioDevToolJournalDir } from "../worker/dev-tool-journal.js";
 import { applyStudioRetention, assertStudioRetentionInterval, scheduleStudioRetention, type StudioRetentionReport } from "../store/retention.js";
 import { scheduleStudioRetentionOnUrl } from "../store/retention-url.js";
 import { DEFAULT_HEARTBEAT_MS, StudioOpenStreams } from "../stream/sse-writer.js";
@@ -353,6 +355,8 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     retention = scheduleStudioRetention({ applyRetention }, options.retentionIntervalMs,
       options.onRetentionFailure === undefined ? {} : { onFailure: options.onRetentionFailure });
   }
+  // So do the files of omega dev's own tool journal that no run can need any more.
+  if (options.dev !== undefined && options.identity?.mode !== "serve" && !devStore.runStoreExternal) sweepStudioDevToolJournal(studioDevToolJournalDir(project.root), devStore.sqlite, devStore.clock());
   // Trace files of runs that are gone (retention, a deleted thread) go when Studio starts.
   const calls: StudioCallsState = {
     contentLane,

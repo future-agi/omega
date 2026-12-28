@@ -29,6 +29,7 @@ import { STUDIO_PYTHON_DEBUG_VARIABLE } from "./python-debug.js";
 import { chooseStudioTypeScript, type StudioTypeScriptChoice } from "./typescript.js";
 import { studioProjectContextRepairPolicyEnv } from "./context-repair-policy-env.js";
 import { studioTypeScriptPlan } from "./native-launch.js";
+import { studioDevToolJournalDir } from "./dev-tool-journal.js";
 import { projectEntryUi, withEntryUi } from "../ui/project-ui.js";
 import type { StudioWorkerLaunchMode } from "./launch-policy.js";
 import { modelRefusalAnswers, type StudioModelRefusal } from "./model-policy.js";
@@ -382,6 +383,8 @@ export class StudioWorkerHost implements StudioDevControl {
         entry: this.entry, target: this.options.target, typescript: this.typescript, timeoutMs: READY_WAIT_MS,
         generationId: String(generation), signal, sessionRevision: this.sessionRevision,
         ...(this.options.startupMode === undefined ? {} : { startupMode: this.options.startupMode }),
+        // omega serve journals into its run store instead (tool-journal.ts).
+        ...(this.options.startupMode === "serve" ? {} : { toolJournalDir: studioDevToolJournalDir(this.options.root) }),
         ...(this.options.inspectPort === undefined ? {} : { inspectPort: this.options.inspectPort }),
         ...(this.options.execArgv === undefined ? {} : { execArgv: this.options.execArgv }),
         ...(this.workerEnv() === undefined ? {} : { env: this.workerEnv()! }),

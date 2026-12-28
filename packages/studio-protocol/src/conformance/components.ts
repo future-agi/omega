@@ -130,10 +130,11 @@ export const STUDIO_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
     bridgeStateEditContinue: { enum: [true] },
     stateChannels: list(object({ name: text, reducer: text, description: text }, ["description"])),
     agents: list(STUDIO_ENTRY_AGENT_SCHEMA),
+    toolJournal: { enum: ["explicit", "default", "run-store", "none"] },
     interrupts: bool,
     streams: list({ enum: ["message", "update", "custom"] }),
     runtime: object({ language: text, version: nullableText, path: text }, ["path"])
-  }, ["description", "examples", "framework", "state", "requiredEnv", "optionalEnv", "bridgeStateEdit", "bridgeStateEditContinue", "stateChannels", "agents", "interrupts", "streams", "runtime"]),
+  }, ["description", "examples", "framework", "state", "requiredEnv", "optionalEnv", "bridgeStateEdit", "bridgeStateEditContinue", "stateChannels", "agents", "toolJournal", "interrupts", "streams", "runtime"]),
   StudioEntryList: object({ entries: list(ref("StudioEntry")) }),
   StudioGraphCondition: object({ path: str, equals: {}, exists: bool, truthy: bool, not: bool }, ["path", "equals", "exists", "truthy", "not"]),
   StudioGraphSubgraph: object({

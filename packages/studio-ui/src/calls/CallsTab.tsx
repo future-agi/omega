@@ -65,7 +65,7 @@ export function CallsTab({ state, running, lineage, expanded = false }: CallsTab
       )}
       {calls.calls.length === 0 && live === null && nested.length === 0 && empty !== undefined && <p className="muted" data-testid="calls-empty">{empty}</p>}
       <ol className="call-list">
-        {calls.calls.map((row) => <CallRow key={`${row.kind}:${row.call.callId}`} row={row} expanded={expanded} />)}
+        {calls.calls.map((row) => <CallRow key={`${row.kind}:${row.call.callId}`} row={row} expanded={expanded} live={running} />)}
         {live !== null && (
           <li className="call" data-testid="call-streaming" data-turn={live.turn}>
             <div className="call-line">
@@ -126,7 +126,10 @@ function askRowStatus(ask: NonNullable<StudioNodeToolCall["ask"]>): StudioNodeTo
   return ask.status === "done" ? "succeeded" : ask.status === "failed" ? "failed" : "waiting";
 }
 
-function CallRow({ row, expanded }: { readonly row: StudioNodeCall; readonly expanded: boolean }): ReactElement {
+/** A call still open in a run that is not at work: the run was cut off during it, and its end was never recorded. */
+const CUT_OFF_WORDS = "Cut off";
+
+function CallRow({ row, expanded, live }: { readonly row: StudioNodeCall; readonly expanded: boolean; readonly live: boolean }): ReactElement {
   const [toggled, setOpen] = useState(false);
   const open = expanded || toggled;
   const model = row.kind === "model" ? row.call as StudioModelCall : undefined;
@@ -140,7 +143,7 @@ function CallRow({ row, expanded }: { readonly row: StudioNodeCall; readonly exp
         <span className="call-name">{model?.model ?? tool?.toolName}</span>
         {tool?.tag != null && <span className="tool-tag" data-tag={tool.tag} title={TAG_WORDS[tool.tag].about}>{TAG_WORDS[tool.tag].word}</span>}
         {tool !== undefined && (tool.ask === undefined
-          ? <span className="call-status" data-status={tool.status}>{TOOL_STATUS_WORDS[tool.status]}</span>
+          ? <span className="call-status" data-status={tool.status}>{!live && tool.status === "running" ? CUT_OFF_WORDS : TOOL_STATUS_WORDS[tool.status]}</span>
           : <span className="call-status" data-status={askRowStatus(tool.ask)} data-ask={tool.ask.status}>{askOutcomeWords(tool.ask, askCallTimeoutMs(tool), tool.toolName)}</span>)}
         <span className="call-time">{model !== undefined ? durationWords(model.durationMs) : tool!.status === "running" || tool!.status === "waiting"
           ? "" : durationWords(tool!.durationMs)}</span>

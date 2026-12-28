@@ -34,6 +34,16 @@ it("labels a failed model request rather than saying the model replied", () => {
   expect(details).not.toContain("content lane off");
 });
 
+it("says of a call that is still open that it was cut off once its run is not at work, and Running while it is", () => {
+  const open = { ...tool({ path: "a.md" }) } as Extract<StudioNodeCall, { kind: "tool" }>;
+  const calls: StudioNodeCalls = { runId: "run_1", nodeId: "assist", contentLane: "local", throughSeq: 2, streaming: null,
+    calls: [{ ...open, call: { ...open.call, status: "running", durationMs: null } }] };
+  const at = (running: boolean) => renderToStaticMarkup(<CallsTab state={{ calls, live: null, problem: undefined }} running={running} />);
+  expect(at(true)).toContain(">Running</span>");
+  expect(at(false)).toContain(">Cut off</span>");
+  expect(at(false)).not.toContain("Running");
+});
+
 describe("M04 M05", () => {
   it("M04-01", () => {
     const problem = ["read", "unavailable", String(4)].join(" ");

@@ -144,6 +144,8 @@ export interface StudioWorkerSpawnOptions {
   /** Explicit host intent; absent means dev/refuse. Never inferred from env or reload mode. */
   readonly startupMode?: StudioWorkerLaunchMode;
   readonly timeoutMs: number;
+  /** The folder the worker keeps its tool journal in unless the project names a journal (dev-tool-journal.ts). */
+  readonly toolJournalDir?: string;
   /** Operator-owned qualification only. Never enabled by an environment variable. */
   readonly observation?: StudioSpawnObservationOptions;
   /** Also gets what the worker prints, after the terminal has it (output-log.ts). */
@@ -359,7 +361,7 @@ export async function spawnStudioWorker(options: CancellableStudioWorkerSpawnOpt
       child.once("exit", onExit);
     });
     try {
-      const request = { target: options.target, typescript: typescript.loader, startup } satisfies StudioWorkerLoadStartup & {
+      const request = { target: options.target, typescript: typescript.loader, startup, ...(options.toolJournalDir === undefined ? {} : { toolJournalDir: options.toolJournalDir }) } satisfies StudioWorkerLoadStartup & {
         readonly target: StudioWorkerTarget; readonly typescript: StudioTypeScriptChoice["loader"];
       };
       const load = observation === undefined ? Promise.race([ipc.call("load", request), exitedWhileLoading, aborted]) :
