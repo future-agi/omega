@@ -14,7 +14,7 @@ import type { StudioLocalDeployment } from "@omega/studio-protocol/client";
 import { StudioClientError } from "@omega/studio-protocol/client";
 import { readModelNeed, type StudioModelNeed } from "../add-model/model-access.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
-import { served, servedForProject, serveOwnStop } from "./header-actions.js";
+import { served, servedForProject, serveOwnStop } from "./header-actions.js"; import { stoppingLine } from "../deployment/stop-words.js";
 import { refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
 import { SheetClose } from "./chunk-frame.js";
 import { useModalFocus } from "./useModalFocus.js";
@@ -514,13 +514,13 @@ function StopControls({ project }: { project: string | null }): ReactElement | n
   const subject = deployment !== null ? `The ${deployment.name} deployment (revision ${deployment.revision})` : null;
   if (refusedStop !== null) return <div className="deploy-stop"><p className="muted">{refusedStop}</p></div>;
   return <div className="deploy-stop">
-    <p className="muted">{serveOwn ? (halt.stopped === true ? "This omega serve server is stopped. New runs are refused while it is stopped."
+    {!(halt.busy && halt.stopped === false) && <p className="muted">{serveOwn ? (halt.stopped === true ? "This omega serve server is stopped. New runs are refused while it is stopped."
       : halt.stopped === false ? "This omega serve server is accepting new runs. Stop and Resume here act on this server, not on the project's local deployments." : "")
       : halt.stopped === true ? (subject === null ? "This deployment is stopped. New runs are refused until you resume it." : `${subject} is stopped. New runs are refused while it is stopped.`)
-      : halt.stopped === false ? (subject === null ? "This deployment is accepting new runs." : `${subject} is accepting new runs.`) : ""}</p>
+      : halt.stopped === false ? (subject === null ? "This deployment is accepting new runs." : `${subject} is accepting new runs.`) : ""}</p>}
     {halt.note !== null && <p role="status">{halt.note}</p>}
     {halt.refusal !== null && <p role="alert">{halt.refusal}</p>}
-    {halt.busy ? <p role="status">{halt.stopped === true ? "Resuming…" : "Stopping…"}</p>
+    {halt.busy ? <p role="status">{halt.stopped === true ? "Resuming…" : stoppingLine("plain")}</p>
       : halt.stopped === false && (halt.confirming ? <div className="deploy-confirm">
         <p>{serveOwn ? "Stop this omega serve server? It refuses new runs while it is stopped." : `Stop ${named}? It refuses new runs until you resume it.`} Runs already in progress keep going.</p>
         <div className="deploy-actions">

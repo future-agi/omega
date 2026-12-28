@@ -102,3 +102,9 @@ export function stopModeOf(value: unknown): DeploymentStopMode | null {
   if (typeof stopped !== "object" || Array.isArray(stopped)) return null;
   return Reflect.get(stopped, "cancelInFlight") === true ? "emergency" : "plain";
 }
+
+/** What a window says while a stop is under way, in the place of the state before it: that new runs are taken is no longer true. */
+export function stoppingLine(stop: "plain" | "emergency"): string {
+  return stop === "emergency" ? "Stopping… New runs are refused. Running turns are being cancelled, then requests that are still open are waited for."
+    : "Stopping… New runs are refused. Requests that are still open are waited for, and runs already in progress keep going.";
+}
