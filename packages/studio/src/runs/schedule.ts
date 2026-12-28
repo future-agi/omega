@@ -532,7 +532,7 @@ export class StudioRunScheduler {
   }
 
   /** Runs executing here now (running, or starting): what `--max-concurrent-runs` limits. Read-only. */
-  executing(): number { return this.state.reads.registry.active.size + this.starting.size; }
+  executing(): number { return this.state.reads.registry.active.size + this.starting.size + (places.get(this)?.size ?? 0); }
   private atCapacity(): boolean { return this.maxConcurrentRuns !== undefined && this.executing() >= this.maxConcurrentRuns; }
   /** A run waits only for a slot: a new run queues behind it rather than taking the next slot first. */
   private blockedOnCapacity(): boolean {
@@ -565,6 +565,21 @@ export class StudioRunScheduler {
     }
     return false;
   }
+}
+
+/** The places of runs let through at once that no first event counts as active yet (takePlace). */
+const places = new WeakMap<StudioRunScheduler, Set<symbol>>();
+
+/**
+ * A place for a run that starts at once, taken in the step in which it is asked for: requests that arrive together would
+ * otherwise all see the same free one. Undefined when the run must wait. Give it back as the run becomes active, or when it
+ * did not start; a second time does nothing.
+ */
+export function takePlace(scheduler: StudioRunScheduler, options: { readonly afterSeconds?: number; readonly afterThread: boolean }): (() => void) | undefined {
+  if (scheduler.mustWait(options)) return undefined;
+  const place = Symbol("place"), taken = places.get(scheduler) ?? new Set<symbol>();
+  places.set(scheduler, taken.add(place));
+  return () => { taken.delete(place); };
 }
 
 /** How often a running server repeats the orphan sweep (default 30 s). */
