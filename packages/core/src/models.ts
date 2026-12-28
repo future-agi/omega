@@ -76,7 +76,7 @@ import { createOneKeyGatewayReplayScope, isOneKeyResendForbidden, oneKeyGatewayE
 import { modelCall, modelCallDeadlineOptions, type ModelCall } from "./model-call-deadline.js";
 import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { registerAnthropicBatchRoute } from "./anthropic-batch-route.js";
-import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, sentInsteadOfEvents, streamErrorChunk } from "./model-stream-integrity.js";
+import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesFailedError, responsesStreamError, sentInsteadOfEvents, streamErrorChunk } from "./model-stream-integrity.js";
 import { modelProviderStreamIntegrityGate, type ModelProviderStreamIntegrityOptions } from "./model-stream-integrity-kit.js";
 export type { ModelProviderStreamIntegrityOptions, ModelProviderStreamIntegrityWire } from "./model-stream-integrity-kit.js";
 import { createRetryingModelProvider, modelErrorHttpStatus, type ModelRetryOptions } from "./model-retry.js";
@@ -9592,7 +9592,7 @@ class ResponsesStreamState {
     }
 
     if (type === "response.incomplete" || type === "response.failed" || type === "error") {
-      this.terminalError = new Error(responseErrorMessage(event));
+      this.terminalError = type === "response.failed" ? responsesFailedError(event, responseErrorMessage(event)) : new Error(responseErrorMessage(event));
       if (type === "response.incomplete" && isObject(response?.incomplete_details)
         && response.incomplete_details.reason === "content_filter") {
         markModelRefusalFailure(this.terminalError, "content_filter");
@@ -9602,7 +9602,7 @@ class ResponsesStreamState {
           kind: "model.stream.failed",
           error: this.terminalError.message,
           metadata: {
-            source: type
+            source: type, ...providerCodeOf(this.terminalError)
           }
         }
       ];
@@ -10792,3 +10792,9 @@ function anthropicFailureMask(response: Response): (text: string) => string {
 import { carryCappedCacheReport, noteCappedCacheReport } from "./spend-usage.js";
 import { wellFormedJson } from "./well-formed-json.js";
 import { textStart } from "./society-text-cut.js";
+
+/** The provider's own code of a failure, for the metadata of its event. */
+function providerCodeOf(error: Error): { readonly code?: string } {
+  const code = (error as { readonly providerCode?: unknown }).providerCode;
+  return typeof code === "string" ? { code } : {};
+}
