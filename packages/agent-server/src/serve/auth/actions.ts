@@ -303,6 +303,9 @@ export type ServeResourceContext =
   | { readonly kind: "run"; readonly state: "orphan"; readonly runId: string; readonly threadId: string }
   | { readonly kind: "unsupported" };
 
+/** The item a Store operation names: its namespace, or the prefix that a search or a listing asks for (without a key). */
+export interface ServeStoreTarget { readonly namespace: readonly string[]; readonly key?: string }
+
 /** What a handler is asked: the operation and how the caller proved who it is. */
 export interface ServeAuthRequest extends ServeOperationAction {
   readonly operationId: string;
@@ -312,6 +315,8 @@ export interface ServeAuthRequest extends ServeOperationAction {
   readonly principal: ServePrincipal;
   /** Detached persisted metadata, supplied by startAgentServer when an authorization handler runs. */
   readonly resourceContext?: ServeResourceContext;
+  /** What a Store operation names, exactly as the operation then uses it; absent when the request cannot be read (it is then refused as malformed, after the handler allowed it). */
+  readonly storeTarget?: ServeStoreTarget;
   /** Set by the server only, on the ask that computes the caller's stamp for a run naming a filtered entry: a check, nothing is created. */
   readonly stampCheck?: true;
 }

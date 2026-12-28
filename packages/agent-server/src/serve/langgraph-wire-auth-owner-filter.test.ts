@@ -88,7 +88,17 @@ const VARIANTS = {
   E: TIERED(`        return False if ctx.user.identity == "bob" else {"tier": "admin"}`),
   LA: `${HEAD}\n@auth.on\nasync def owner(ctx: Auth.types.AuthContext, value: dict):\n${ASK_LOG}${ADD_OWNER}`,
   LD: TIERED(`        return {"tier": "admin"}`, ASK_LOG),
-  LDR: TIERED(`        return {"tier": "admin"}`, ASK_LOG + RAISE_CREATE)
+  LDR: TIERED(`        return {"tier": "admin"}`, ASK_LOG + RAISE_CREATE),
+  // The filter for all, and LangGraph's own example of a Store handler beside it.
+  S: `${HEAD}
+@auth.on
+async def owner(ctx, value):
+${ADD_OWNER}
+@auth.on.store
+async def own_namespace(ctx, value):
+    namespace = value["namespace"]
+    assert namespace and namespace[0] == ctx.user.identity, "Not authorized"
+`
 } as const;
 type Variant = keyof typeof VARIANTS;
 
@@ -207,6 +217,29 @@ describe.skipIf(!ready)("a global owner filter answers over the LangGraph wire",
       expect(put).toEqual(failure);
       expect(get).toEqual(failure);
     }
+  }, 90_000);
+
+  it("a store handler that checks the namespace opens each caller's own part of the Store and nothing else", async () => {
+    const call = await serve("S");
+    const item = (who: string) => ({ namespace: [who, "prefs"], key: "color", value: { of: who } });
+    for (const who of ["alice", "bob"]) {
+      expect(await call("PUT", "/store/items", who, item(who))).toEqual({ status: 204, body: undefined });
+      expect((await call("GET", `/store/items?namespace=${who}.prefs&key=color`, who)).body).toMatchObject(item(who));
+      expect((await call("POST", "/store/items/search", who, { namespace_prefix: [who] })).body.items).toMatchObject([item(who)]);
+      expect((await call("POST", "/store/namespaces", who, { prefix: [who] })).body.namespaces).toEqual([[who, "prefs"]]);
+    }
+    for (const [method, route, body] of [
+      ["GET", "/store/items?namespace=bob.prefs&key=color"], ["PUT", "/store/items", { ...item("bob"), value: { of: "alice" } }],
+      ["DELETE", "/store/items", { namespace: ["bob", "prefs"], key: "color" }], ["POST", "/store/items/search", { namespace_prefix: ["bob"] }],
+      ["POST", "/store/items/search", { namespace_prefix: [] }], ["POST", "/store/namespaces", {}]
+    ] as const) {
+      const answer = await call(method, route, "alice", body);
+      expect(answer.status, `${method} ${route}`).toBe(403);
+      expect(JSON.stringify(answer.body)).not.toContain('"of"');
+    }
+    expect((await call("GET", "/store/items?namespace=bob.prefs&key=color", "bob")).body).toMatchObject(item("bob"));
+    // The global owner filter of the same project still decides its threads.
+    expect((await call("POST", "/threads/search", "alice", {})).status).toBe(200);
   }, 90_000);
 
   it("WIRE-AUTH-OWNER-ENTRIES-DIRECT-FAILCLOSED the filter does not turn Studio's entry list into every entry", async () => {

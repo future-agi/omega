@@ -7,7 +7,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { StudioRunCandidateFilter, StudioRunCandidatePage } from "@omega/studio";
 import type { createMcpContinuationStore } from "./mcp-continuation.js";
-import type { ServeAction, ServePrincipal, ServeResource } from "../auth/actions.js";
+import type { ServeAction, ServePrincipal, ServeResource, ServeStoreTarget } from "../auth/actions.js";
 import type { ServeHealthBody } from "../health.js";
 import type { A2aExtension } from "./a2a-card.js";
 import type { ServeUpstream } from "../proxy.js";
@@ -90,7 +90,7 @@ export interface ServeMountContext extends ServeMountRequest {
    */
   decisionFilter?(request: { readonly operationId: string; readonly resource: ServeResource; readonly action: ServeAction; readonly method: string; readonly pathname: string }):
     Promise<{ readonly refused?: 403 | 404 | undefined; readonly filtered: boolean; readonly stampSatisfies?: boolean | undefined }>;
-  authorizeAction(request: { readonly operationId: string; readonly resource: ServeResource; readonly action: ServeAction }): Promise<403 | 404 | undefined>;
+  authorizeAction(request: { readonly operationId: string; readonly resource: ServeResource; readonly action: ServeAction; readonly storeTarget?: ServeStoreTarget }): Promise<403 | 404 | undefined>;
   readonly draining: () => boolean;
   /** The health body; `activity: true` (a request with a valid serve token) adds `activity.inFlight`. */
   readonly health: (request?: { readonly activity?: boolean }) => { readonly status: number; readonly body: ServeHealthBody };

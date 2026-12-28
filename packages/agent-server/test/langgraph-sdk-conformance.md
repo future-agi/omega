@@ -135,7 +135,7 @@ These rows are pinned by `src/serve/langgraph-wire-auth-owner-filter.test.ts` (r
 | `assistants.get`, `get_graph`, `get_schemas`, `get_subgraphs` of a graph id under a global owner filter | 404 | fixed (502 and 500) |
 | `assistants.create` under a global owner filter | 200; the creator reads, lists and counts it and another caller gets 404 | fixed (500) |
 | `runs.wait(thread, graph)` under a global owner filter | 200 on the caller's own thread, 404 on another caller's thread, and 404 when the run names another caller's assistant | fixed (502) |
-| `store.put_item`, `get_item` under a global owner filter | Under a global owner filter, wire PUT and GET return 500 `{"detail":"Internal Server Error"}`; with the handler scoped to threads only, PUT returns 204 and GET returns 200 with the stored item. | documented limit: Store authorization fails closed because the namespace and key are unavailable to check a handler's allow decision. |
+| `store.put_item`, `get_item` under a global owner filter | Under a global owner filter, wire PUT and GET return 500 `{"detail":"Internal Server Error"}`; with the handler scoped to threads only, PUT returns 204 and GET returns 200 with the stored item. With a Store handler (`@auth.on.store`) that checks `value["namespace"]`, both answer 204 and 200 for the caller's own namespace and 403 for another. | documented limit: an allow of a global handler does not open the Store, because it does not say that it looks at namespaces. |
 
 ## Totals (per client flavor; sync and async agree)
 

@@ -296,8 +296,30 @@ def value_for(request, resource, stamping):
     if request.get("stampCheck") is True:
         value["omega_stamp_check"] = True
     if resource == "store":
-        value.setdefault("namespace", ())
+        value["namespace"] = ()
+        named = store_target(request)
+        if named is not None:
+            value["namespace"], key = named
+            if key is not None:
+                value["key"] = key
     return value
+
+
+def store_target(request):
+    """The namespace (a prefix, for a search or a listing) and the key of a Store operation as the host read them from the request;
+    None when it could not: then a handler's allow has nothing it was checked against."""
+    named = request.get("storeTarget")
+    if not isinstance(named, dict):
+        return None
+    namespace, key = named.get("namespace"), named.get("key")
+    if not isinstance(namespace, list) or not all(isinstance(part, str) for part in namespace) or not (key is None or isinstance(key, str)):
+        return None
+    return tuple(namespace), key
+
+
+def store_handler(auth, action):
+    """The handler that the project wrote for the Store itself (@auth.on.store, or one of its actions), or None."""
+    return next((auth._handlers[key][-1] for key in (("store", action), ("store", "*")) if key in auth._handlers), None)
 
 
 def _filter(value):
@@ -328,14 +350,27 @@ def _decide(auth, request, user, resource, action, stamping):
     except HTTPException as error:
         status = 404 if error.status_code == 404 else 403
         return {"allow": False, "status": status, "reason": str(error.detail)}
+    except AssertionError:
+        # LangGraph's own example of a Store handler: assert namespace[0] == ctx.user.identity.
+        if resource != "store":
+            raise
+        return dict(FORBIDDEN)
     if result is False:
         return dict(FORBIDDEN)
     if result is not None and result is not True and not isinstance(result, dict):
         raise ValueError("a handler returns None, a bool or a filter dict")
     found = _filter(result) if isinstance(result, dict) else {}
     if resource == "store":
-        # The store's namespace and key are not known here, so an allow cannot be checked (fail-closed).
-        raise ValueError("omega serve cannot show store handlers the namespace; only a refusal applies")
+        # Fail-closed: an allow counts only from a handler of the Store that was shown the namespace. A filter has no metadata to match,
+        # a namespace that the handler wrote anew is not used by the operation, and an any-resource or global handler that allows has
+        # not said that it looks at namespaces.
+        if store_target(request) is None or store_handler(auth, action) is not handler:
+            raise ValueError("a store operation is allowed only by a store handler that sees its namespace")
+        if isinstance(value.get("namespace"), list):
+            value["namespace"] = tuple(value["namespace"])
+        if isinstance(result, dict) or value != before:
+            raise ValueError("omega serve applies neither a filter nor a changed value to a store operation")
+        return "allow", {}, {}
     if value != before:
         changed = {key for key in set(value) | set(before) if value.get(key) != before.get(key)}
         metadata = value.get("metadata")
