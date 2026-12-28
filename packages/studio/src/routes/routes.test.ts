@@ -260,6 +260,10 @@ describe("Studio /studio/v1 routes", () => {
     for (const path of ["/docs", "/studio/v1/openapi.json", "/", "/index.html", "/assets/main.js"]) {
       expect((await fetch(server.url + path)).status, path).toBe(404);
     }
+    // Who opens the address reads why there is no page; a route no server has stays "route not found".
+    const words = async (path: string) => ((await (await fetch(server.url + path)).json()) as { error: { message: string } }).error.message;
+    expect([await words("/"), await words("/docs"), await words("/nothing-here")])
+      .toEqual(["The Studio page is switched off on this server.", "The API document is switched off on this server.", "route not found"]);
     const info = await (await fetch(`${server.url}/studio/v1/info`)).json();
     expect(info.docs).toEqual({ openapi: null, html: null });
     // Runs, threads, streams, resume and Continue are all /studio/v1 (group `api`); there are no /api/* routes.

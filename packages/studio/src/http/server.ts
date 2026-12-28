@@ -42,7 +42,7 @@ import { withStudioWriteReceipts } from "../receipts/write-receipts.js";
 import { admitServeKey } from "../threads/idempotency.js";
 import { STUDIO_ROUTES } from "../routes/index.js";
 import { STUDIO_SERVER_VERSION } from "../routes/info.js";
-import { compileStudioRoutes, matchStudioRoute, type StudioLegacyView, type StudioRouteGroup, type StudioServerState } from "../routes/route.js";
+import { compileStudioRoutes, matchStudioRoute, switchedOffWords, type StudioLegacyView, type StudioRouteGroup, type StudioServerState } from "../routes/route.js";
 import { recoverInterruptedRuns, registerLiveStudioServer } from "../runs/interrupted-recovery.js";
 import { startReplicaLease, withReplicaIncarnation, type StudioReplicaLease } from "../runs/replica-lease.js";
 import { sqliteRunCore } from "../runs/sqlite-run-store.js";
@@ -668,7 +668,7 @@ async function handleRequest(
     }
     await drainRequest(req);
     if (!["GET", "POST", "PATCH", "PUT", "DELETE"].includes(req.method ?? "")) throw new StudioProtocolError("method_not_allowed", "method not allowed", 405);
-    throw new StudioProtocolError("not_found", "route not found", 404);
+    throw new StudioProtocolError("not_found", switchedOffWords(COMPILED_ROUTES, req.method ?? "", url.pathname, state.disabled) ?? "route not found", 404);
   } catch (error) { reply.error(error); }
 }
 

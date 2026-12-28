@@ -150,3 +150,13 @@ export function matchStudioRoute(
   }
   return undefined;
 }
+
+const GROUP_WORDS: Readonly<Record<StudioRouteGroup, string>> = { api: "The API", meta: "The API document", ui: "The Studio page" };
+
+/** What a request gets whose route this server was started without, or undefined for a route no server has. */
+export function switchedOffWords(
+  routes: readonly CompiledRoute[], method: string, pathname: string, disabled: ReadonlySet<StudioRouteGroup>
+): string | undefined {
+  const off = disabled.size === 0 ? undefined : matchStudioRoute(routes, method, pathname, new Set());
+  return off === undefined ? undefined : `${GROUP_WORDS[off.route.group]} is switched off on this server.`;
+}

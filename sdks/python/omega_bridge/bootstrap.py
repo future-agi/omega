@@ -53,7 +53,8 @@ def acquire_data_owner():
     # reservations are safe only when one child owns this native data directory. POSIX locks the directory
     # itself, so owning it adds no file (a refused request still leaves the directory empty). msvcrt cannot
     # lock a directory handle, so Windows locks a marker file inside it that must never be unlinked.
-    refused = "bridge_data_already_owned: stop the other bridge child before opening this data directory"
+    refused = ("bridge_data_already_owned: another omega dev or omega serve already runs this project's Python code. "
+               "Use that one, or stop it first and then start this one again.")
     if os.name == "nt":
         import msvcrt
         owner = (DATA_ROOT / ".owner.lock").open("a+b")
@@ -65,7 +66,7 @@ def acquire_data_owner():
             msvcrt.locking(owner.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError:
             owner.close()
-            raise RuntimeError(refused) from None
+            raise SystemExit(refused) from None
         return owner
     import fcntl
     owner = os.open(DATA_ROOT, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))  # Not inherited by subprocesses.
@@ -73,7 +74,7 @@ def acquire_data_owner():
         fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         os.close(owner)
-        raise RuntimeError(refused) from None
+        raise SystemExit(refused) from None
     return owner
 
 
