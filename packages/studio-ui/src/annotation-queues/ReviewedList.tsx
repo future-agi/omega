@@ -7,6 +7,7 @@ import { criterionTitle, judgementWords } from "./queue-scales.js";
 import { runFallbackTitle, useRunRowTitles } from "../runs/run-title.js";
 import { mapAtMost, READS_AT_ONCE } from "../connection/reads-at-once.js";
 import { own } from "../util/shared-guards.js";
+import { correctionOf, correctionText } from "../evaluators/RightAnswer.js";
 
 export type ReviewedRow = Row;
 type Row = { readonly runId: string; readonly threadId: string | null; readonly failed: boolean; readonly feedback: readonly StudioRunFeedback[] };
@@ -71,6 +72,7 @@ export function ReviewedList(props: { readonly queueId: string; readonly refresh
                     <span key={index}>
                       {key === "team_note" ? "Note" : criterionTitle(key)}{words !== undefined ? `: ${words}` : ""}
                       {typeof comment === "string" && comment !== "" ? ` ${comment}` : ""}
+                      {correctionOf(entry) !== undefined ? ` Right answer: ${correctionText(correctionOf(entry)!)}` : ""}
                     </span>
                   );
                 })}

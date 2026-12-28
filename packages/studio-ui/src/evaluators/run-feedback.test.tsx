@@ -31,6 +31,7 @@ beforeEach(() => {
     item("feedback_1", { key: "correctness", value: "partly", score: 0.5, actor: "user:ada", createdAt: "2026-11-19T00:00:01Z" })
   ));
   vi.spyOn(api, "addRunFeedback").mockImplementation(async (runId, request) => item("feedback_3", { ...request, runId, createdAt: "2026-11-19T00:00:03Z" }, runId));
+  vi.spyOn(api, "getRun").mockImplementation(async (runId) => ({ id: runId, status: "succeeded", output: { content: "Tomorrow." } }) as never);
   vi.spyOn(api, "deleteRunFeedback").mockImplementation(async (runId, id) => ({ protocol: "studio-run-feedback/1", id, runId, deleted: true }));
 });
 afterEach(() => { host?.unmount(); host = undefined; vi.restoreAllMocks(); });
@@ -166,5 +167,32 @@ describe("feedback on a run", () => {
     vi.mocked(api.listRunFeedback).mockResolvedValue(list(forged));
     await mount();
     expect(html()).not.toContain("forged comment");
+  });
+
+  it("keeps the right answer with the rating, begun from the run's own, and shows the two beside each other", async () => {
+    const mounted = await mount();
+    expect(api.getRun).not.toHaveBeenCalled();
+    click(mounted, "run-feedback-open"); await mounted.settle();
+    expect(controls(mounted.tree, "run-feedback-correction")).toHaveLength(0);
+    click(mounted, "run-feedback-correction-open");
+    click(mounted, "run-feedback-correction-start");
+    const field = () => (controls(mounted.tree, "run-feedback-correction")[0]!.props as { value: string }).value;
+    expect(field()).toBe("Tomorrow.");
+    expect(controls(mounted.tree, "run-feedback-correction-start")).toHaveLength(0);
+    change(mounted, "run-feedback-correction", "Today, at 5 pm.");
+    click(mounted, "run-feedback-down"); await mounted.settle();
+    expect(vi.mocked(api.addRunFeedback).mock.calls[0]?.[1]).toEqual({ key: "thumbs", value: false, score: 0, correction: "Today, at 5 pm." });
+    expect(field()).toBe("");
+    expect(rows()[0]).toMatch(/It answered.*Tomorrow\..*The right answer.*Today, at 5 pm\./s);
+    expect(rows()[1]).not.toContain("The right answer");
+  });
+  it("says that a right answer is too long, and keeps it", async () => {
+    const mounted = await mount(), long = "\u00e9".repeat(40_000);
+    click(mounted, "run-feedback-correction-open");
+    change(mounted, "run-feedback-correction", long);
+    click(mounted, "run-feedback-down"); await mounted.settle();
+    expect(api.addRunFeedback).not.toHaveBeenCalled();
+    expect(html()).toContain("The right answer is too long: at most 64 KB are kept.");
+    expect((controls(mounted.tree, "run-feedback-correction")[0]!.props as { value: string }).value).toBe(long);
   });
 });

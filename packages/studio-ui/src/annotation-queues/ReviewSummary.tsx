@@ -6,6 +6,7 @@ import { openStudioDrawer } from "../interrupts/drawer-events.js";
 import { ago, criterionTitle, judgementWords } from "./queue-scales.js";
 import { onReviewSaved } from "./review-events.js";
 import { ownOf } from "../util/shared-guards.js";
+import { correctionOf, RightAnswer } from "../evaluators/RightAnswer.js";
 import "./review-summary.css";
 
 // What reviewers said about a run, next to its answer. It stays small: the Review pages load only when the button is used.
@@ -42,6 +43,7 @@ export function ReviewSummary(props: { readonly runId: string | undefined }): Re
             <li key={ownOf(item, "id") ?? index}>
               <p><strong>{criterionTitle(key)}</strong>{words !== undefined && `: ${words}`}</p>
               {typeof comment === "string" && comment !== "" && <p>{comment}</p>}
+              {correctionOf(item) !== undefined && <RightAnswer correction={correctionOf(item)!} />}
               <p className="muted">
                 By {callerActorWords(ownOf(item, "actor") ?? "someone", ready ? gate.info?.caller : null)}
                 {typeof at === "string" && <> · <time dateTime={at}>{ago(at, now)}</time></>}

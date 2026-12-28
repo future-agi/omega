@@ -15,6 +15,7 @@ import { useEntryNames } from "../presets/run-assistants.js";
 import { ReviewedList, type ReviewedRow } from "./ReviewedList.js";
 import { AddRunsPicker } from "./AddRunsPicker.js";
 import { own } from "../util/shared-guards.js";
+import { correctionOf, correctionText, RightAnswerField, typedCorrection } from "../evaluators/RightAnswer.js";
 import { EMPTY_READING, readInput, readOutput, type Reading } from "./run-reading.js";
 import "./reviewer.css";
 
@@ -82,6 +83,8 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
   const [showSkipped, setShowSkipped] = useState(false);
   const [skippedProblem, setSkippedProblem] = useState<string | undefined>();
   const [note, setNote] = useState("");
+  /** The right answer as it is typed, and as a reviewed run held it. */
+  const [right, setRight] = useState<{ readonly text: string; readonly before?: ReturnType<typeof correctionOf> }>({ text: "" });
   const [saved, setSaved] = useState<string | undefined>();
   const [ratings, setRatings] = useState<Record<string, string>>({});
   const [comments, setComments] = useState<Record<string, string>>({});
@@ -115,7 +118,7 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
 
   useEffect(() => { if (showSkipped && typeof document !== "undefined") document.querySelector('[data-testid="reviewer-skipped-list"]')?.scrollIntoView?.({ block: "nearest" }); }, [showSkipped]);
 
-  const resetForm = () => { setNote(""); setRatings({}); setComments({}); setClaimedByOther(false); };
+  const resetForm = () => { setNote(""); setRight({ text: "" }); setRatings({}); setComments({}); setClaimedByOther(false); };
   const titles = useRunRowTitles(held === undefined ? skipped.map((entry) => entry.run) : [...skipped.map((entry) => entry.run), { id: held.runId, threadId: held.threadId } as StudioRunListItem]);
   const rate = (name: string, value: string) => { setProblem((now) => now === emptyForm ? undefined : now); setRatings((now) => ({ ...now, [name]: value })); };
 
@@ -191,7 +194,9 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
       } else if (typeof score === "number" && score >= 1 && score <= 5) filled[key] = String(score);
       if (comment !== "") { if (keys === null) kept = kept === "" ? comment : kept; else said[key] = comment; }
     }
-    setRatings(filled); setComments(said); setNote(kept);
+    // A right answer the review holds is filled in too, so that saving it again does not lose it.
+    const before = [...ownHere].sort((a, b) => (ownText(b, "createdAt") ?? "").localeCompare(ownText(a, "createdAt") ?? "")).map(correctionOf).find((found) => found !== undefined);
+    setRatings(filled); setComments(said); setNote(kept); setRight(before === undefined ? { text: "" } : { text: correctionText(before), before });
     show({ run: { id: row.runId, threadId: row.threadId } as StudioRunListItem, itemId: `reopened:${row.runId}`, runId: row.runId, threadId: row.threadId, status: "", entry: "", reopened: ownHere });
   };
   const closeReopened = () => { if (saving) return; setHeld(undefined); setDetail(undefined); resetForm(); setProblem(undefined); };
@@ -220,6 +225,10 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
     const carried = feedback.length > 0 && keys === null;
     // The note also goes on the run as feedback, so it stays with the run when the queue is deleted.
     if (extra !== "" && !carried) feedback.push({ key: NOTE_KEY, comment: extra });
+    // The right answer goes with the first thing that is said, or alone under the note's key.
+    const { correction, problem: tooLong } = typedCorrection(right.text, right.before);
+    if (tooLong !== undefined) { setProblem(tooLong); return; }
+    if (correction !== undefined) feedback[0] = { ...(feedback[0] ?? { key: NOTE_KEY }), correction };
     // Done with nothing entered asks for a verdict beside the button; nothing is sent and the run stays pending.
     if (feedback.length === 0) {
       setProblem(emptyForm);
@@ -393,6 +402,7 @@ export function QueueReviewer(props: QueueReviewerProps): ReactElement {
           <label className="preset-field">{keys === null ? "Note (optional)" : "Overall note (optional)"}
             <textarea value={note} onChange={(event) => { const value = event.target.value; setProblem((now) => now === emptyForm ? undefined : now); setNote(value); }} rows={3} data-testid="reviewer-note" />
           </label>
+          <RightAnswerField value={right.text} onChange={(text) => { setProblem((now) => now === emptyForm ? undefined : now); setRight((now) => ({ ...now, text })); }} answer={shown?.state === "ready" && shown.output.kind === "text" && shown.output.text !== "" ? shown.output.text : undefined} testId="reviewer-correction" />
           <div className="reviewer-actions" data-testid="reviewer-actions">
             {problem !== undefined ? <p ref={problemRef} className="problem reviewer-alert" role="alert" data-testid="reviewer-problem">{problem}</p> : null}
             <button type="button" className="button" data-variant="primary" onClick={() => { void done(); }} disabled={lock} data-testid="reviewer-done">Done</button>
