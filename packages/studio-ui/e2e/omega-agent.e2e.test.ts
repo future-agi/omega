@@ -114,7 +114,23 @@ for (const engine of e2eEngines()) it(`built CLI ${engine}: actual ids, todos, c
   expect(await page.locator('[data-testid="decision"]').innerText()).toContain("guarded call");
   await page.waitForSelector('[data-testid="omega-agent-approval-requests"]');
   expect(await page.locator('[data-testid="omega-agent-approval-requests"]').innerText()).toContain("counter.txt");
+  // The change in words: the file, the line that goes and the line that comes; the exact request is behind one press.
+  const asked = page.locator('[data-testid="omega-agent-request"]');
+  expect(await asked.locator("h3").innerText()).toBe("Change out/counter.txt");
+  expect(await asked.locator('[data-kind="removed"]').allInnerTexts()).toEqual([expect.stringContaining("counter:")]);
+  expect(await asked.locator('[data-kind="added"]').allInnerTexts()).toEqual([expect.stringContaining("counter:1")]);
+  const exact = page.locator('[data-testid="omega-agent-exact-request"]');
+  expect(await exact.isVisible()).toBe(false);
+  await page.getByText("The exact request, with the ids of the session and its calls", { exact: true }).click();
+  expect(JSON.parse(await exact.innerText())).toEqual((await listInterrupts(client, { runId: waiting.id })).interrupts[0]!.input);
+  await page.getByText("The exact request, with the ids of the session and its calls", { exact: true }).click();
   await screenshotAsIs(page, engine, path.join(artifactsDir(), `${engine}-decision.png`), watched);
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await asked.scrollIntoViewIfNeeded();
+  await screenshotAsIs(page, engine, path.join(artifactsDir(), `${engine}-decision-390.png`), watched);
+  await page.setViewportSize(size);
   const interrupt = (await listInterrupts(client, { runId: waiting.id })).interrupts[0]!;
   // UI approval plus a concurrent API approval: exactly one wins. UI still displays the winner if it loses.
   const resolvePath = `/interrupts/${encodeURIComponent(interrupt.id)}/resolve`;

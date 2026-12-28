@@ -2,6 +2,9 @@
 import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import { listInterrupts, type StudioClient, type StudioInterrupt } from "@omega/studio-protocol/client";
 import type { OmegaAgentObservation } from "@omega/agent-harness/agents";
+import { PendingRequests } from "./approvals/pending-requests.js";
+
+export { PendingRequests };
 
 export interface OmegaAgentObservedProps {
   readonly client: StudioClient;
@@ -48,6 +51,12 @@ export function OmegaAgentObserved({ client, runId, onChat, decision }: OmegaAge
         ? `Output cut at ${truncation.limitBytes} bytes (of ${truncation.originalBytes})`
         : <>The answer was cut at the model's output limit (provider stop: <code>{truncation.providerStopReason}</code>).</>}
     </p>}
+    {/* What waits for the person comes first, with its decision; what has happened stands under it. */}
+    {pending.map((interrupt) => <section key={interrupt.id} aria-label="Exact guarded requests" data-testid="omega-agent-approval-requests" style={{ marginBottom: 24 }}>
+      <h2>{interrupt.label}</h2>
+      <PendingRequests input={interrupt.input} />
+    </section>)}
+    {decision}
     <section aria-label="Plan and todos" data-testid="omega-agent-todos">
       <h2>Plan and todos</h2>
       {todos.length === 0 ? <p className="muted">No todo update observed.</p> : <ul>{todos.map((item, index) => {
@@ -55,12 +64,6 @@ export function OmegaAgentObserved({ client, runId, onChat, decision }: OmegaAge
         return <li key={todo.id ?? index}>{todo.title} · {Object.hasOwn(todo, "status") ? todo.status : undefined}</li>;
       })}</ul>}
     </section>
-    {pending.map((interrupt) => <section key={interrupt.id} aria-label="Exact guarded requests" data-testid="omega-agent-approval-requests">
-      <h2>{interrupt.label}</h2>
-      <p>Approving applies to every exact call below, once. Rejecting denies every call.</p>
-      <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(interrupt.input, null, 2)}</pre>
-    </section>)}
-    {decision}
     <section aria-label="Observed events">
       <h2>Tool and child timeline</h2>
       <ol>{events.map((event) => <li key={event.id} data-testid="omega-agent-event" data-event-id={event.id}>
