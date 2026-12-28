@@ -124,6 +124,7 @@ describe("Studio synchronous before-listen boundary", () => {
     // Plus the words for a route of a group this server was started without (switchedOffWords, in place of "route not found"). The previous pin was 96522e80.
     // Plus the rule of the timed clean-up: omega dev deletes a chat with its last runs, a served Studio keeps its row. The previous pin was 69d34001.
     // Plus the clean-up's say: keepAllRuns (else OMEGA_STUDIO_RETENTION), onRetentionRemoved and the state's `retained`. The previous pin was 1f53fa47.
+    // Plus the count of the model keys that the project's own env gives (countProjectKeys), at the start and at each reload. The previous pin was 1f53fa47.
     expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("1a64ddddc9e53ca29f421e22a3879620352b5e00258ef8125a38dad2723d705f");
   });
 

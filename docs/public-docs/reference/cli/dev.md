@@ -205,6 +205,19 @@ The API's `401` for a missing or invalid key names `.omega/studio.key` and gives
 - **If it fails:** `No such file or directory` means the key comes from `OMEGA_STUDIO_TOKEN`; run `echo "http://127.0.0.1:<port>/#t=$OMEGA_STUDIO_TOKEN"` in place of it. For API requests, send the key as a bearer token in the `Authorization` header.
 - **Source:** `packages/cli/src/dev/dev-print.ts` (`keylessLinkLines`), `packages/studio-ui/src/connection/reconnect-copy.ts` (`DEV_KEY_FILE_LINE`, `KEY_COMMAND`).
 
+## Model keys in Studio
+
+A project's agents read a vendor's key from the variable your code names, such as `OPENAI_API_KEY`, in the environment `omega dev` started with. You can also paste a key in Studio:
+
+- **When it counts.** An API key counts from the next message on, with no restart and no saved file. A key you forget in Studio is no longer sent from the next message on, and a run under way that has no other key fails at its next model call. A key that the project had before counts again, whether it comes from the environment `omega dev` started with or from `env` in `omega.studio.json`. This needs a project whose `@omega/core` is as new as the CLI; with an older one, save a file of the project after each change of a key. A `vertex:` or `futureagi:` model needs its credential while the project loads, so save a file after you give that one too. A pasted key is kept in memory only and is gone when `omega dev` stops, so set the variable to keep it for good.
+- **Which key is taken.** The one pasted in Studio goes first, then the one in the environment `omega dev` started with, then the one that `env` in `omega.studio.json` gives. A `.env` in the project is not read by itself: start with `omega --env-file .env dev`, and its variables count as that environment, except one that is set there already.
+- **Which calls it is for.** Those of a provider that your code made with no key, with the key the project started with, or with an earlier key from the page. A key that your code puts into the variable itself or passes as `apiKey` stays with the provider made from it.
+- **Where it is checked.** At the vendor's own address, also when `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` sends your runs to another one.
+- **When it cannot be checked.** Offline, or behind a company's firewall, Studio keeps the key, says that it could not check it, and offers **Send anyway**. A key the vendor refused is not kept.
+- **`omega login`.** A key kept by `omega login` is for `omega chat` and the CLI's own commands. A project does not read it.
+
+**Source:** `packages/studio/src/keys/session-keys.ts`, `packages/studio/src/keys/key-check.ts`, `packages/core/src/model-key-hint.ts`.
+
 ## Run webhooks under `omega dev`
 
 A run started with `POST /studio/v1/runs` that names an `https` `webhook` gets a direct callback from `omega dev`, with no environment setup. The body is the same `omega-run-callback/v1` notice [`omega serve` sends](../../deploy/run-webhooks.md), but without an `x-omega-signature` header, and `omega dev` refuses webhook endpoint ids (`whep_...`).

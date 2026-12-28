@@ -11,15 +11,15 @@ import type { JsonObject } from "@omega/core";
 // package) stay that entry's named load error, as in the public loader.
 
 import { bridgeChildEnvironment } from "./bridge-child-environment.js";
-import { workerSessionEnvironment } from "../worker/worker-env.js";
+import { followSessionModelKeys, workerSessionEnvironment } from "../worker/worker-env.js";
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   createOmega, PROJECT_CAPABILITIES_FILENAME, SkillRegistry,
-  type ModelProvider, type SkillManifest, type ToolDefinition
+  type ProviderRegistry, type SkillManifest, type ToolDefinition
 } from "@omega/core";
-import { STUDIO_ENTRY_ID_PATTERN, studioHostEnvNameClass, type StudioEntryLoadError } from "@omega/studio-protocol";
+import { STUDIO_ENTRY_ID_PATTERN, studioHostEnvNameClass, type StudioEntryLoadError, type StudioManifestEnv } from "@omega/studio-protocol";
 import {
   BRIDGE_ENTRY_KIND, BRIDGE_MAX_VARIABLES, BRIDGE_PASSED_VARIABLES, allowBridgeStarts, bridgeDataRoot, bridgeDeployDeclaredEnv, bridgeEnvPassthrough, bridgeHostConfiguration, bridgeLoadError, stopAllBridgeProcesses, bridgeVariableProblem,
   BRIDGE_PROXY_VARIABLES, bridgeProxyUserinfoSecrets, projectChildEnvironment, startBridge, type BridgeEntryValue, type BridgeProcess, type BridgeSource, type BridgeStart
@@ -235,8 +235,14 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
 
     // Every env (project, then each entry's) is in place before any module runs.
     const environment: StudioEnvironment = new StudioEnvironment();
+    const manifestEnv = new Map<string, string>();
+    const applyManifestEnv = (env: StudioManifestEnv, by: string): void => {
+      const values = readConfinedManifestEnv(env, source.root);
+      environment.apply(values, by);
+      for (const [name, value] of Object.entries(values)) if (!manifestEnv.has(name)) manifestEnv.set(name, value);
+    };
     if (source.env !== undefined) {
-      try { environment.apply(readConfinedManifestEnv(source.env, source.root), "The project env"); }
+      try { applyManifestEnv(source.env, "The project env"); }
       catch (error: unknown) { throw new Error(error instanceof Error ? error.message : String(error)); }
     }
     const inlineExactValues = new Set<string>();
@@ -254,9 +260,11 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
     const envErrors: Map<string, StudioEntryLoadError> = new Map<string, StudioEntryLoadError>();
     for (const declaration of source.declarations) {
       if (declaration.type !== "module" || declaration.env === undefined) continue;
-      try { environment.apply(readConfinedManifestEnv(declaration.env, source.root), `Entry "${declaration.id}"`); }
+      try { applyManifestEnv(declaration.env, `Entry "${declaration.id}"`); }
       catch (error: unknown) { envErrors.set(declaration.id, failureOf(error)); }
     }
+    // The variables as they stand before any project code can write to them, and before this session's keys are sent again.
+    followSessionModelKeys(manifestEnv);
     // The values the PROJECT supplied (manifest env, entry env, langgraph.json env and its env file), captured before any bridge
     // runs: a value the loader later copies from this process's environment for a bridge (requiredEnv/optionalEnv) is staged
     // too, but it is the server's, and under an operator limit it reaches a child only through the operator's list.
@@ -299,7 +307,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         });
         lifecycle.assertLive(ticket, LOAD_STATES);
       }
-      const providers: ModelProvider[] = modelProviders(specs);
+      const providers: ProviderRegistry = modelProviders(specs);
       const app = (studio: StudioRuntimeHooks): unknown => createOmega({
         providers, ...(tools.length === 0 ? {} : { tools }), ...(skills.length === 0 ? {} : { skills: skillRegistryOf(skills) }), ...studio
       });

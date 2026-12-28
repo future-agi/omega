@@ -31,6 +31,7 @@ import { studioProjectContextRepairPolicyEnv } from "./context-repair-policy-env
 import { studioTypeScriptPlan } from "./native-launch.js";
 import { studioDevToolJournalDir } from "./dev-tool-journal.js";
 import { projectEntryUi, withEntryUi } from "../ui/project-ui.js";
+import { keepProjectKeys } from "../keys/project-keys.js";
 import type { StudioWorkerLaunchMode } from "./launch-policy.js";
 import { modelRefusalAnswers, type StudioModelRefusal } from "./model-policy.js";
 import type { StudioObservationOptions, StudioObservationSession } from "./observation-carrier.js";
@@ -567,6 +568,7 @@ export class StudioWorkerHost implements StudioDevControl {
         } catch { return { status: "failed" }; } // A read is never replayed into a replacement generation.
         finally { clearTimeout(timer); }
       }), entryUi);
+    keepProjectKeys(this.loaded, spawned.project.keyEnv);
     this.fingerprints = projectFingerprints(this.loaded);
     this.generationFingerprints.set(generation, this.fingerprints);
     this.state = "ready";
