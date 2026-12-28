@@ -85,6 +85,15 @@ describe("aggregateStudioRunAnalytics on recorded rows", () => {
     expect(bucket.groups.reduce((sum, g) => sum + Math.round((g.cost.usd ?? 0) * 1e12), 0)).toBe(Math.round(bucket.total.cost.usd! * 1e12));
   });
 
+  it("counts what asked agents used as the run's money and tokens, under their own models, and never as a run", () => {
+    const own = priced("main", 10, 0.01), other = priced("helper", 5, 0.02);
+    const rows = [row("a", { totals: { modelCalls: 1, models: ["main"], byModel: [own], cost: own.cost, tokens: own.tokens,
+      asked: { runs: 1, modelCalls: 1, toolCalls: 0, byModel: [other], tokens: other.tokens, cost: other.cost } } })];
+    const { total, buckets } = aggregate(rows, { ...window, by: "model" });
+    expect(total).toMatchObject({ runs: 1, tokens: { total: 21 }, cost: { usd: 0.03, pricedCalls: 2 } });
+    expect(buckets[0]!.groups.map(({ key, runs, cost }) => [key, runs, cost.usd]).sort()).toEqual([["helper", 1, 0.02], ["main", 1, 0.01]]);
+  });
+
   it("averages numeric and boolean feedback in the run's bucket; skips absent and null scores", () => {
     // More metadata than the aggregate needs: a later feedback write must not move the score to another bucket.
     const later = { key: "quality", score: -4, createdAt: instant(hour) };

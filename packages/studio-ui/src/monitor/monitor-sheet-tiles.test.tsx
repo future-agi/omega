@@ -33,6 +33,18 @@ it("keeps the cost caveat and precision within the Cost tile", () => {
   host.unmount();
 });
 
+it("says what the tokens are made of when a model reported thinking tokens, and not otherwise", () => {
+  const tokens = { ...fixture.total.tokens, input: 11092, output: 653, reasoning: 277, total: 12022 };
+  state.load = { kind: "ready", query, data: { ...fixture, total: { ...fixture.total, tokens } } };
+  let host = mount();
+  expect(words(host, "monitor-stat-tokens")).toBe("Tokens 12,022 11,092 input, 653 output, 277 thinking");
+  host.unmount();
+  state.load = { kind: "ready", query, data: { ...fixture, total: { ...fixture.total, tokens: { ...tokens, reasoning: 0, total: 11745 } } } };
+  host = mount();
+  expect(words(host, "monitor-stat-tokens")).toBe("Tokens 11,745");
+  host.unmount();
+});
+
 it("pins one clock and announces the chart split rather than the table grouping", () => {
   const host = mount();
   expect(words(host, "monitor-subtitle")).toBe("May 1 – May 3 · UTC");

@@ -20,12 +20,25 @@ export function yourPrice(table: StudioPriceTable, model: string): StudioModelPr
   return prices.find((row) => Object.hasOwn(row, "model") && row.model === model && Object.hasOwn(row, "source") && row.source === "you");
 }
 
-/** A rate typed into a price field: a plain number of US dollars from 0 to the server's bound, else undefined. */
+/** A comma before exactly three digits: one thousand to one reader, one to another. "0,075" can only be a decimal. */
+const TWO_READINGS = /^[1-9]\d{0,2},\d{3}$/;
+
+/**
+ * A rate typed into a price field: a plain number of US dollars from 0 to the server's bound, its decimals after a point or
+ * a comma ("2.5", "2,5"), else undefined. A text that can be read two ways ("1,000") is no number here, never a guess.
+ */
 export function parseRate(text: string): number | undefined {
   const trimmed = text.trim();
-  if (trimmed === "") return undefined;
-  const value = Number(trimmed);
-  return Number.isFinite(value) && value >= 0 && value <= STUDIO_MAX_PRICE_PER_MILLION_USD ? value : undefined;
+  if (!/^(\d+([.,]\d*)?|[.,]\d+)$/.test(trimmed) || TWO_READINGS.test(trimmed)) return undefined;
+  const value = Number(trimmed.replace(",", "."));
+  return Number.isFinite(value) && value <= STUDIO_MAX_PRICE_PER_MILLION_USD ? value : undefined;
+}
+
+/** Why the two typed rates are not taken: the one that can be read two ways, with both ways to write it, else what a rate is. */
+function rateProblem(typed: readonly string[]): string {
+  const unclear = typed.map((text) => text.trim()).find((text) => TWO_READINGS.test(text));
+  return unclear === undefined ? `Enter a number from 0 to ${STUDIO_MAX_PRICE_PER_MILLION_USD} for both rates, like 2.5 or 2,5.`
+    : `${unclear} can be read two ways. Write ${unclear.replace(",", "")} or ${unclear.replace(",", ".")}.`;
 }
 
 const RECORDED_WORDS = "Calls recorded from now on use it; calls already recorded keep the cost they were recorded with.";
@@ -88,7 +101,7 @@ export function ModelPrice({ model, unpriced, refresh, say = false, offer = fals
     const inputRate = parseRate(input);
     const outputRate = parseRate(output);
     if (inputRate === undefined || outputRate === undefined) {
-      setLine({ text: `Enter a number from 0 to ${STUDIO_MAX_PRICE_PER_MILLION_USD} for both rates.`, problem: true });
+      setLine({ text: rateProblem([input, output]), problem: true });
       setFocusNext("input");
       return;
     }
@@ -148,11 +161,11 @@ export function ModelPrice({ model, unpriced, refresh, say = false, offer = fals
       aria-labelledby={`${id}-title`} data-testid="model-price">
       <p id={`${id}-title`} className="muted">Your price for {model}, in US dollars per million tokens. Thinking is billed as output.</p>
       <label className="model-price-field">Input, per 1M tokens
-        <input ref={inputRef} type="number" min={0} max={STUDIO_MAX_PRICE_PER_MILLION_USD} step="any" inputMode="decimal" value={input}
+        <input ref={inputRef} type="text" inputMode="decimal" autoComplete="off" value={input}
           onChange={(event) => setInput(event.target.value)} data-testid="model-price-input" />
       </label>
       <label className="model-price-field">Output, per 1M tokens
-        <input type="number" min={0} max={STUDIO_MAX_PRICE_PER_MILLION_USD} step="any" inputMode="decimal" value={output}
+        <input type="text" inputMode="decimal" autoComplete="off" value={output}
           onChange={(event) => setOutput(event.target.value)} data-testid="model-price-output" />
       </label>
       <div className="model-price-actions">

@@ -55,6 +55,14 @@ export interface TurnStepTotals {
   readonly cost: TurnCostTotals;
 }
 
+/** What agents used that the run asked, in runs of their own: in no other number of the run. */
+export interface TurnAskedTotals {
+  readonly runs: number;
+  readonly modelCalls: number;
+  readonly tokens: TurnTokenTotals;
+  readonly cost: TurnCostTotals;
+}
+
 /** A run's totals: wall time split into agent time, time a person took and idle time, which add up exactly. */
 export interface TurnTotals {
   readonly runId: string;
@@ -72,6 +80,8 @@ export interface TurnTotals {
   readonly models: readonly string[];
   readonly tokens: TurnTokenTotals;
   readonly cost: TurnCostTotals;
+  /** Absent when the run asked no agent, and from an older server. */
+  readonly asked?: TurnAskedTotals;
   /** In the order the steps began; their calls, tokens and cost add up to the run's. */
   readonly steps: readonly TurnStepTotals[];
 }

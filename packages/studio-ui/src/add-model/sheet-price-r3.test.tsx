@@ -81,7 +81,7 @@ describe.each(Object.entries(sheets))("the %s and the model's price", (_name, ma
     f.table = table();
     const page = await render(make());
     await act(async () => { button(page, "Set a price")!.click(); });
-    const inputs = page.querySelectorAll<HTMLInputElement>("input[type=number]");
+    const inputs = page.querySelectorAll<HTMLInputElement>("input[inputmode=decimal]");
     await act(async () => { type(inputs[0]!, "0.3"); type(inputs[1]!, "2.5"); });
     await act(async () => { button(page, "Save price")!.click(); });
     await settle();
@@ -119,7 +119,7 @@ describe("no raw permission id on the price surfaces", () => {
     f.table = table();
     const call = await render(<TraceDetails node={UNPRICED} tree={tree(UNPRICED)} actions={{ refresh: vi.fn() }} />);
     await act(async () => { button(call, "Set a price")!.click(); });
-    const inputs = call.querySelectorAll<HTMLInputElement>("input[type=number]");
+    const inputs = call.querySelectorAll<HTMLInputElement>("input[inputmode=decimal]");
     await act(async () => { type(inputs[0]!, "0.3"); type(inputs[1]!, "2.5"); });
     await act(async () => { button(call, "Save price")!.click(); });
     await settle();
@@ -129,7 +129,7 @@ describe("no raw permission id on the price surfaces", () => {
     const line = { status: "succeeded", word: "Done", parts: ["1 model call", `No price set for ${MODEL_ID}`], costHint: undefined, unpricedModels: [MODEL_ID] } as never;
     const run = await render(<RunLineView line={line} selected={false} />);
     await act(async () => { button(run, "Set a price")!.click(); });
-    const fields = run.querySelectorAll<HTMLInputElement>("input[type=number]");
+    const fields = run.querySelectorAll<HTMLInputElement>("input[inputmode=decimal]");
     await act(async () => { type(fields[0]!, "0.3"); type(fields[1]!, "2.5"); });
     await act(async () => { button(run, "Save price")!.click(); });
     await settle();

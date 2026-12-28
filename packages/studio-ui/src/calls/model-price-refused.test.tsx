@@ -62,7 +62,7 @@ describe("a price edit refused 403", () => {
     f.table = table();
     const page = await show();
     await act(async () => { button(page, "Set a price")!.click(); });
-    const inputs = page.querySelectorAll<HTMLInputElement>("input[type=number]");
+    const inputs = page.querySelectorAll<HTMLInputElement>("input[inputmode=decimal]");
     await act(async () => { type(inputs[0]!, "0.3"); type(inputs[1]!, "2.5"); });
     await act(async () => { button(page, "Save price")!.click(); });
     await settle();

@@ -244,7 +244,9 @@ function Report({ data, whole, by, view, setView, split, enableSplit, missingBuc
           <span style={{ display: "flex", flexDirection: "column" }}><span className="muted" style={statLabel}>Slowest run</span>{statDuration(total.latency.maxMs)}</span>
         </Stat>
         : <Stat id="latency" label="Latency" span>{latencyWords(total.latency)}</Stat>}
-      <Stat id="tokens" label="Tokens">{formatCount(total.tokens.total)}</Stat>
+      {/* The charts and the table draw input and output; the thinking tokens are the rest of this number. */}
+      <Stat id="tokens" label="Tokens" detail={total.tokens.reasoning === 0 ? undefined
+        : `${formatCount(total.tokens.input)} input, ${formatCount(total.tokens.output)} output, ${formatCount(total.tokens.reasoning)} thinking`}>{formatCount(total.tokens.total)}</Stat>
       <CostStat cost={total.cost} narrow={narrow} />
     </dl>
     {partialNote !== undefined && <p data-testid="monitor-partial" className="muted" style={{ margin: 0, fontSize: 12 }}>{partialNote}</p>}

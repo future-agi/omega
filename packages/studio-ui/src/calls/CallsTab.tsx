@@ -12,7 +12,7 @@ import { callsLineageWords, type NodeOrigins, type ParentRun } from "../fork/lin
 import { Icon } from "../icons/icons.js";
 import { SafeText } from "../render/SafeText.js";
 import {
-  approvalWords, compact, costHint, costWords, costWorkWords, durationWords, modelRequestFailed, modelSummary, priceWords, PROMPT_SOURCE_WORDS, tokenWords, toolSummary,
+  approvalWords, compact, costHint, costWords, costWorkWords, durationWords, exactCostWords, modelRequestFailed, modelSummary, priceWords, PROMPT_SOURCE_WORDS, tokenWords, toolSummary,
   TOOL_STATUS_WORDS, UNKNOWN_USAGE_COST
 } from "./call-words.js";
 import { couldNotAsk, CouldNotAsk } from "./CouldNotAsk.js";
@@ -174,7 +174,7 @@ export function ModelDetails({ call }: { readonly call: StudioModelCall }): Reac
         <Fact term="Tokens" testId="call-tokens">{tokenWords(call.usage)}</Fact>
         {call.price !== undefined && <Fact term="Price" testId="call-price">{priceWords(call.price)}</Fact>}
         <Fact term="Cost" testId="call-cost" title={costHint(call)}>
-          {call.usage === null ? UNKNOWN_USAGE_COST : costWords(call.costUsd)}{work !== undefined && <span className="quiet" data-testid="call-cost-work"> = {work}</span>}
+          {call.usage === null ? UNKNOWN_USAGE_COST : work !== undefined && call.costUsd !== null ? exactCostWords(call.costUsd) : costWords(call.costUsd)}{work !== undefined && <span className="quiet" data-testid="call-cost-work"> = {work}</span>}
         </Fact>
         {call.toolCalls.length > 0 && <Fact term="Asked for">{call.toolCalls.map((tool) => tool.name).join(", ")}</Fact>}
         {call.appliedDefaults !== undefined && (

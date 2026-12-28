@@ -33,7 +33,11 @@ export interface StudioAskedRunStore {
   parentOf(id: string): Promise<string | undefined>;
   read(id: string): Promise<{ readonly run: StudioAskedRunRecord; readonly events: StudioLoggedEvent[] } | undefined>;
   children(callerId: string): Promise<StudioAskedRunRecord[]>;
+  /** Every run asked on behalf of the indexed run `parentId`, at any depth, with its events. */
+  under(parentId: string): Promise<StudioAskedRunEvidence[]>;
 }
+
+export interface StudioAskedRunEvidence { readonly run: StudioAskedRunRecord; readonly events: StudioLoggedEvent[] }
 
 export const ASKED_RUN_SCHEMA = `
   CREATE TABLE IF NOT EXISTS studio_asked_runs (
@@ -60,6 +64,14 @@ const snapshot = (rows: readonly Row[]) => rows[0] === undefined ? undefined : {
 };
 const READ = `SELECT r.parent_id, r.run_json, e.seq, e.event_json FROM studio_asked_runs r
   LEFT JOIN studio_asked_run_events e ON e.run_id = r.id WHERE r.id = `;
+const UNDER = `SELECT r.id, r.parent_id, r.run_json, e.seq, e.event_json FROM studio_asked_runs r
+  LEFT JOIN studio_asked_run_events e ON e.run_id = r.id WHERE r.parent_id = `;
+/** The rows of several runs, each run's together and in order. */
+function snapshots(rows: readonly Row[]): StudioAskedRunEvidence[] {
+  const byRun = new Map<string, Row[]>();
+  for (const row of rows) { const id = String(row.id), known = byRun.get(id); if (known === undefined) byRun.set(id, [row]); else known.push(row); }
+  return [...byRun.values()].flatMap((each) => snapshot(each) ?? []);
+}
 const CHILDREN = "SELECT parent_id, run_json FROM studio_asked_runs WHERE caller_id = ";
 const PARENT = "SELECT parent_id FROM studio_asked_runs WHERE id = ";
 
@@ -85,7 +97,8 @@ export function sqliteAskedRuns(db: SqliteConnection): StudioAskedRunStore {
     },
     async parentOf(id) { return db.prepare(PARENT + "?").get(id)?.parent_id as string | undefined; },
     async read(id) { return snapshot(db.prepare(READ + "? ORDER BY e.seq").all(id)); },
-    async children(id) { return db.prepare(CHILDREN + "? ORDER BY id").all(id).map(runOf); }
+    async children(id) { return db.prepare(CHILDREN + "? ORDER BY id").all(id).map(runOf); },
+    async under(id) { return snapshots(db.prepare(UNDER + "? ORDER BY r.id, e.seq").all(id)); }
   };
 }
 
@@ -119,6 +132,7 @@ export function postgresAskedRuns(pool: PostgresPool): StudioAskedRunStore {
     },
     async parentOf(id) { return (await query(pool, "read an asked run owner", PARENT + "$1", [id])).rows[0]?.parent_id as string | undefined; },
     async read(id) { return snapshot((await query(pool, "read asked run evidence", READ + "$1 ORDER BY e.seq", [id])).rows); },
-    async children(id) { return (await query(pool, "list asked runs", CHILDREN + "$1 ORDER BY id", [id])).rows.map(runOf); }
+    async children(id) { return (await query(pool, "list asked runs", CHILDREN + "$1 ORDER BY id", [id])).rows.map(runOf); },
+    async under(id) { return snapshots((await query(pool, "read asked runs under a run", UNDER + "$1 ORDER BY r.id, e.seq", [id])).rows); }
   };
 }

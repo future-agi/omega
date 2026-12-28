@@ -19,6 +19,11 @@ it("admits descendants of a retained caller only under its own root and attempt"
     expect(await store.record("root", "first", start("late-root-ask", "root"))).toBe(false);
     expect(await store.record("root", "first", start("descendant", "child"))).toBe(true);
     expect(await store.children("child")).toMatchObject([{ id: "descendant", parentId: "root" }]);
+    // With the events of each, in order, however deep it stands.
+    for (const [id, seq] of [["descendant", 2], ["child", 1], ["descendant", 1]] as const) await store.record("root", "first", { kind: "event", id, seq, event: { kind: `${id}-${seq}` } });
+    expect((await store.under("root")).map(({ run, events }) => [run.id, run.parentId, events.map(({ seq, event }) => [seq, event.kind])]))
+      .toEqual([["child", "root", [[1, "child-1"]]], ["descendant", "root", [[1, "descendant-1"], [2, "descendant-2"]]]]);
+    expect(await store.under("other-root")).toEqual([]);
     db.exec("UPDATE studio_runs SET status = 'running', owner_attempt = 'replacement' WHERE id = 'root'");
     expect(await store.record("root", "replacement", start("wrong-attempt", "child"))).toBe(false);
     expect(await store.record("other-root", "other", start("wrong-root", "child"))).toBe(false);
