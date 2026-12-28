@@ -11,6 +11,7 @@
 
 import { studioAuthorization } from "../auth.js";
 import { validateStudioJsonSchema, type StudioJsonSchema, type StudioSchemaViolation } from "./json-schema.js";
+import { studioMountedOperations } from "./openapi-modules.js";
 import { isPublicStudioOperation, STUDIO_OPERATIONS, studioOpenApiDocument, type StudioOperation } from "./openapi.js";
 import type { StudioDocumentIdentity } from "./openapi-voice.js";
 import { approvalEntryOf, exerciseRunActions } from "./shape-actions.js";
@@ -381,7 +382,7 @@ function isRefused(document: StudioJsonSchema, operation: StudioOperation): bool
 export function checkResponse(
   document: StudioJsonSchema, method: StudioOperation["method"], url: string, status: number, contentType: string, body: string
 ): Omit<StudioShapeCheck, "method" | "url" | "status"> {
-  const operation = findOperation(method, url);
+  const operation = findOperation(method, url) ?? matching(studioMountedOperations(), method, url);
   if (operation === undefined) {
     return { operationId: null, ok: false, violations: [{ path: "$", message: `no operation matches ${method.toUpperCase()} ${url}` }] };
   }
@@ -445,9 +446,14 @@ function eventStreamViolations(contentType: string, body: string): StudioSchemaV
 const capturedApply = Reflect.apply, REGEXP_EXEC = RegExp.prototype.exec;
 const regExpMatches = (pattern: RegExp, value: string): boolean => capturedApply(REGEXP_EXEC, pattern, [value]) !== null;
 
+/** One of Studio's own operations. The mounted ones are not among them: their mount authorizes them (openapi-mounted.ts). */
 export function findOperation(method: string, url: string): StudioOperation | undefined {
+  return matching(STUDIO_OPERATIONS, method, url);
+}
+
+function matching(operations: readonly StudioOperation[], method: string, url: string): StudioOperation | undefined {
   const pathname = url.split("?")[0]!;
-  return STUDIO_OPERATIONS.find((operation) => operation.method === method && regExpMatches(templateRegExp(operation.path, operation.emptySegments), pathname));
+  return operations.find((operation) => operation.method === method && regExpMatches(templateRegExp(operation.path, operation.emptySegments), pathname));
 }
 
 function templateRegExp(template: string, emptySegments: readonly string[] = []): RegExp {

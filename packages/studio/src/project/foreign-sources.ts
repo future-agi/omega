@@ -407,10 +407,10 @@ function nodeGraphSelection(
 // Never copied from project JSON: explicit bridge sources always name their manifest instead.
 const PYTHON_DISCOVERY = "omega:python-discovery";
 export function isPythonDiscoveryBridge(source: BridgeSource): boolean { return source.module === PYTHON_DISCOVERY; }
-const PYTHON_EXCLUDED = new Set(["venv", "env", "node_modules", "__pycache__", "build", "dist", "tests"]);
+export const PYTHON_EXCLUDED = new Set(["venv", "env", "node_modules", "__pycache__", "build", "dist", "tests"]);
 const PYTHON_IDENTIFIER = /^[_\p{ID_Start}][\p{ID_Continue}]*$/u;
 // Capture exec itself: a captured test would still look up the mutable exec method.
-const pythonIdentifierExec = RegExp.prototype.exec.bind(PYTHON_IDENTIFIER);
+export const pythonIdentifierExec = RegExp.prototype.exec.bind(PYTHON_IDENTIFIER);
 const PYTHON_BRIDGE_LAUNCHER_PATHS = [
   "packages/studio-adapter-bridge/dist/runtimes.js",
   "@omega/studio-adapter-bridge/dist/runtimes.js",

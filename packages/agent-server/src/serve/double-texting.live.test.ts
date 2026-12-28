@@ -13,7 +13,7 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir, loadavg } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { countStudioOperations, STUDIO_OPERATIONS } from "@omega/studio-protocol";
+import { countStudioOperations, STUDIO_OPERATIONS, studioMountedOperations } from "@omega/studio-protocol";
 import { StudioClient } from "@omega/studio-protocol/client";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expectedFinishedHolds, runDoubleTextingTrials, type StrategyReport } from "../../e2e/double-texting-trials.js";
@@ -84,7 +84,7 @@ describe.skipIf(!LIVE)("omega serve in a real container: self-description and do
     expect(document.status).toBe(200);
     const text = await document.text();
     expect(text).not.toMatch(/omega dev/i);
-    expect(countStudioOperations(JSON.parse(text) as Record<string, unknown>)).toBe(STUDIO_OPERATIONS.length);
+    expect(countStudioOperations(JSON.parse(text) as Record<string, unknown>)).toBe(STUDIO_OPERATIONS.length + studioMountedOperations().length);
     const docs = await fetch(`${deployed.url}/docs`);
     expect(docs.status).toBe(200);
     expect(await docs.text()).not.toMatch(/omega dev/i);

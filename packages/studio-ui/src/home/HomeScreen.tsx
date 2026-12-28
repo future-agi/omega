@@ -325,7 +325,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
         {live && <DeploymentStopNotice />}
         {live && historyEntry !== undefined && <HomeHistory entryId={historyEntry} asked={historyAsked} navigate={navigate} />}
         {agents.length === 0 && attention.length === 0 ? (
-          <EmptyProject project={projectName} found={connection.info?.project.found ?? []} skipped={connection.info?.project.skipped ?? []}
+          <EmptyProject project={projectName} found={connection.info?.project.found ?? []} skipped={connection.info?.project.skipped ?? []} python={connection.info?.project.python}
             start={<Suspense fallback={null}><LazyStartFromSample project={projectName} /></Suspense>} />
         ) : (
           <>

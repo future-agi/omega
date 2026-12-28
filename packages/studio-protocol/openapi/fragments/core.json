@@ -1447,6 +1447,31 @@
                 ],
                 "additionalProperties": false
               }
+            },
+            "python": {
+              "type": "object",
+              "properties": {
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "maxItems": 3
+                },
+                "frameworks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "files",
+                "frameworks"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [

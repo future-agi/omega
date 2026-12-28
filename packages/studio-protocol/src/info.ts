@@ -39,6 +39,14 @@ export interface StudioRetentionInfo {
   readonly removed?: { readonly at: string; readonly runs: number };
 }
 
+/** Python files of a project in which no agent was found, and the frameworks they import that Studio has no adapter for. */
+export interface StudioPythonSeen {
+  /** At most three, relative to the project: those that import such a framework, else the first ones. */
+  readonly files: readonly string[];
+  /** By the names people know them by, such as `LlamaIndex`; empty when none was recognized. */
+  readonly frameworks: readonly string[];
+}
+
 export interface StudioInfo {
   readonly protocol: typeof STUDIO_PROTOCOL_ID;
   readonly supported: readonly string[];
@@ -58,6 +66,8 @@ export interface StudioInfo {
     readonly found?: readonly StudioForeignProjectFile[];
     /** Config files found but not loaded, each with why and how to fix it; absent when none was skipped. */
     readonly skipped?: readonly StudioSkippedConfig[];
+    /** Under omega dev, for a project without entries: the Python files in it. Absent when there is none. */
+    readonly python?: StudioPythonSeen;
   };
   readonly capabilities: readonly string[];
   readonly store: {

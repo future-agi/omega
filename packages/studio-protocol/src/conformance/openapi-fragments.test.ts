@@ -5,7 +5,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { assembleStudioOpenApi, countStudioOperations, studioOpenApiFragmentNames, studioOpenApiFragments, type StudioOpenApiFragment } from "./openapi-fragments.js";
-import { STUDIO_OPENAPI_MODULES } from "./openapi-modules.js";
+import { STUDIO_OPENAPI_MODULES, studioMountedOperations } from "./openapi-modules.js";
 import { STUDIO_OPERATIONS, studioOpenApiDocument } from "./openapi.js";
 
 const dir = new URL("../../openapi/fragments/", import.meta.url);
@@ -44,7 +44,7 @@ describe("OpenAPI fragments (openapi/fragments/*.json)", () => {
 
   it("the document declares at least 52 operations, the fragments together exactly the operation table's", () => {
     const assembled = assembleStudioOpenApi(onDisk());
-    expect(countStudioOperations(assembled)).toBe(STUDIO_OPERATIONS.length);
+    expect(countStudioOperations(assembled)).toBe(STUDIO_OPERATIONS.length + studioMountedOperations().length);
     expect(STUDIO_OPERATIONS.length).toBeGreaterThanOrEqual(52);
   });
 

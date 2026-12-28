@@ -65,7 +65,7 @@ export function studioInfo(state: StudioServerState, caller?: StudioCaller | nul
       loadErrors: state.project.entries.filter((entry) => entry.loadError !== undefined).length,
       // Named only (Home says Studio does not open it yet); never read, never written.
       ...(state.project.skippedConfigs === undefined || state.project.entries.length > 0 ? {} : { skipped: state.project.skippedConfigs }),
-      found: STUDIO_FOREIGN_PROJECT_FILES.filter((file) => existsSync(path.join(state.project.root, file)))
+      ...pythonOf(state), found: STUDIO_FOREIGN_PROJECT_FILES.filter((file) => existsSync(path.join(state.project.root, file)))
     },
     capabilities: studioCapabilities(state),
     store: { kind: memory ? "memory" : "sqlite", location: memory ? null : state.devStore.location, deletesRuns: state.devStore.ownsCoreRecords, ...retentionInfo(state) },
@@ -87,3 +87,10 @@ export const infoRoutes: readonly StudioRoute[] = [
 
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { servingVisitor, visitorInfo } from "../auth/visitors.js";
+import { pythonSeen } from "../project/python-seen.js";
+
+/** Only where the page has no agent to show, on the developer's own machine. */
+function pythonOf(state: StudioServerState): Pick<StudioInfo["project"], "python"> {
+  const python = state.identity.mode === "serve" || state.project.entries.length > 0 ? undefined : pythonSeen(state.project.root);
+  return python === undefined ? {} : { python };
+}

@@ -7,7 +7,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { InMemoryWorkflowRunStore, type AgentWorkflow } from "@omega/core";
-import { checkResponse, runStudioShapeSuite, studioOpenApiDocument, STUDIO_OPERATIONS } from "@omega/studio-protocol";
+import { checkResponse, runStudioShapeSuite, studioMountedOperations, studioOpenApiDocument, STUDIO_OPERATIONS } from "@omega/studio-protocol";
 import { startStudioServer, type StudioServerHandle } from "../server.js";
 import { StudioDevStore } from "../store/dev-store.js";
 import type { StudioProject } from "../project/types.js";
@@ -299,7 +299,7 @@ describe("Studio /studio/v1 routes", () => {
     const response = await fetch(`${server.url}/docs`);
     expect(response.headers.get("content-security-policy")).toContain("default-src 'none'");
     const page = await response.text();
-    for (const operation of STUDIO_OPERATIONS) expect(page).toContain(`id="op-${operation.operationId}"`);
+    for (const operation of [...STUDIO_OPERATIONS, ...studioMountedOperations()]) expect(page).toContain(`id="op-${operation.operationId}"`);
     expect(page).not.toMatch(/<script|<link|@import|url\(|src=/i);
   });
 

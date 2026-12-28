@@ -38,10 +38,29 @@ export const NOT_YET: ReadonlyArray<readonly [what: string, until: string, page?
   ["Attaching a Python debugger to non-LangGraph Python bridges", "Python LangGraph supports --debug-port (debugpy); Node uses --inspect"]
 ];
 
-export function EmptyProject({ project, found = [], skipped = [], start }: {
+/** What Studio looks for in Python files, and why a file gives no agent. */
+export const PYTHON_DOCS = "https://github.com/future-agi/omega/blob/main/docs/public-docs/deploy/python-discovery.md";
+
+const listed = (names: readonly string[]): string => names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`;
+
+/** A Python project without an agent: the files that were looked at, and the way on for a framework that Studio has no adapter for. */
+function PythonSeen({ files, frameworks }: { readonly files: readonly string[]; readonly frameworks: readonly string[] }): ReactElement {
+  return frameworks.length > 0 ? (
+    <p className="skipped-config" role="status" data-testid="python-seen">Found {listed(frameworks)} in <code>{listed(files)}</code>. Studio has no adapter for {listed(frameworks)},
+      so it does not find this agent by itself. Run it in a process of its own: <code>omega.studio.json</code> names the command that starts
+      it. <a href={OWN_PROCESS_DOCS} target="_blank" rel="noreferrer">How to run any agent</a></p>
+  ) : (
+    <p className="skipped-config" role="status" data-testid="python-seen">Looked in the Python files of this project, such as <code>{listed(files)}</code>, and found no agent
+      that Studio knows. The terminal that runs <code>omega dev</code> says more. <a href={PYTHON_DOCS} target="_blank" rel="noreferrer">What Studio looks for in Python files</a></p>
+  );
+}
+
+export function EmptyProject({ project, found = [], skipped = [], python, start }: {
   readonly project: string; readonly found?: readonly string[];
   /** Config files Studio found and did not load, each with why and how to fix it (`/info` project.skipped). */
   readonly skipped?: ReadonlyArray<{ readonly file: string; readonly reason: string; readonly fix: string }>;
+  /** The Python files of a project without entries (`/info` project.python). */
+  readonly python?: { readonly files: readonly string[]; readonly frameworks: readonly string[] } | undefined;
   /** The "Start from a sample" card, when omega dev can create one here. */
   readonly start?: ReactNode;
 }): ReactElement {
@@ -55,8 +74,9 @@ export function EmptyProject({ project, found = [], skipped = [], start }: {
           <code>{item.file}</code> was not loaded: {item.reason} Fix: {item.fix}
         </p>
       ))}
+      {python !== undefined && <PythonSeen {...python} />}
       <div className="start-cards">
-        {start}
+        {python === undefined && start}
         <section className="start-card" aria-labelledby="start-add">
           <h2 id="start-add" className="start-card-title">{ADD_STUDIO_TITLE}</h2>
           <p>Save this as <code>omega.studio.json</code> in the project folder, pointing at your own module and export. Studio reloads on its own
@@ -83,6 +103,8 @@ export function EmptyProject({ project, found = [], skipped = [], start }: {
             </ul>
           </details>
         </section>
+        {/* A new TypeScript agent is the last thing that somebody with Python files looks for. */}
+        {python !== undefined && start}
       </div>
     </div>
   );

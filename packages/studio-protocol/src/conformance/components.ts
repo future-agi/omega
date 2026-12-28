@@ -93,8 +93,9 @@ export const STUDIO_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
     project: object({
       name: text, source: { enum: ["manifest", "fallback", "workflow"] }, entries: count, loadErrors: count,
       found: { type: "array", items: { enum: ["langgraph.json"] } },
-      skipped: { type: "array", items: object({ file: { enum: ["langgraph.json"] }, reason: text, fix: text }) }
-    }, ["found", "skipped"]),
+      skipped: { type: "array", items: object({ file: { enum: ["langgraph.json"] }, reason: text, fix: text }) },
+      python: object({ files: { ...list(text), maxItems: 3 }, frameworks: list(text) })
+    }, ["found", "skipped", "python"]),
     capabilities: list(text),
     store: object({ kind: { enum: ["sqlite", "memory"] }, location: nullableText, deletesRuns: bool,
       // The timed clean-up's rule and what it last removed; null: it removes nothing.
