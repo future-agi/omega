@@ -187,6 +187,22 @@ function ownBridgeGroup(signalTree: (signal: NodeJS.Signals) => void): () => voi
   };
 }
 
+const exitWork = new Set<() => void>();
+function runExitWork(): void {
+  for (const work of exitWork) {
+    try { work(); } catch { /* One group that cannot be signalled must not leave the others behind. */ }
+  }
+}
+
+/** Runs `work` when this process exits. One listener stands for every child: Node warns of a leak from the eleventh on. */
+function atOwnerExit(work: () => void): () => void {
+  exitWork.add(work);
+  if (exitWork.size === 1) process.once("exit", runExitWork);
+  return () => {
+    if (exitWork.delete(work) && exitWork.size === 0) process.removeListener("exit", runExitWork);
+  };
+}
+
 /** The command `bridge.command` names, resolved against the project. */
 export interface BridgeCommand {
   /** The program, then its arguments. */
@@ -723,14 +739,14 @@ export async function startHandOffProcess(
   };
   const onExit = (): void => { if (ended === undefined) killGroup("SIGKILL"); };
   const releaseGroup = ownBridgeGroup(killGroup);
-  process.once("exit", onExit);
+  const releaseExit = atOwnerExit(onExit);
   const exited = new Promise<BridgeExit>((resolve) => {
     const settle = (code: number | null, signal: NodeJS.Signals | null): void => {
       if (ended !== undefined) return;
       killGroup("SIGKILL");
       ended = { code, signal };
       clearTimeout(stopTimer);
-      process.removeListener("exit", onExit);
+      releaseExit();
       releaseGroup();
       liveBridgeProcesses.delete(handle);
       resolve(ended);
@@ -898,7 +914,7 @@ export async function startBridgeProcessWithSeams(options: BridgeProcessOptions,
     try { if (ended === undefined) signalTree("SIGKILL"); } catch { /* Exit cleanup cannot recover a refused group signal. */ }
   };
   const releaseGroup = ownBridgeGroup(signalTree);
-  process.once("exit", onWorkerExit);
+  const releaseExit = atOwnerExit(onWorkerExit);
   const exited = new Promise<BridgeExit>((resolve) => {
     const settle = (code: number | null, signal: NodeJS.Signals | null): void => {
       if (ended !== undefined) return;
@@ -908,7 +924,7 @@ export async function startBridgeProcessWithSeams(options: BridgeProcessOptions,
       clearTimeout(stopTimer);
       tracing?.close();
       database?.cleanup();
-      process.removeListener("exit", onWorkerExit);
+      releaseExit();
       releaseGroup();
       closeOutput();
       resolve(ended);

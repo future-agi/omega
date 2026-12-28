@@ -144,6 +144,18 @@ Use that build step for explicit `bridge` entries and for discovery without `lan
 
 Direct `omega serve` can keep valid graphs from a root config when a sibling fails execution selection. It reports that entry in `entryDiagnostics`. A malformed descriptor or an unsupported project setting can instead prevent the whole config from loading.
 
+`omega dev` lists a graph that does not load with the reason, its place and the next step. It never shows the text of the error itself, because that can hold what your project read:
+
+| Reason shown | Next step |
+| --- | --- |
+| `agent.ts:<line> does not compile` | Correct that line and save |
+| `Cannot find the package '<name>' (agent.ts)` | Install the package in the project |
+| `TypeError (agent.ts:<line>)` | Run the file yourself to see the whole error |
+| `` `<export>` in agent.ts does not exist `` | Write the name of an export in `langgraph.json` |
+| `is a StateGraph that is not compiled`, `is a function, not a compiled graph` | Export and name the compiled graph itself |
+| `is compiled with a checkpointer of its own`, `is compiled with pauses` | Compile without them; Omega keeps the state of its threads |
+| `is made with another copy of @langchain/langgraph` | Look at `npm ls @langchain/langgraph` |
+
 From the project directory, start the server with a writable private token path:
 
 <!-- verified-by: packages/cli/src/serve-command.langgraph-refusal.test.ts -->

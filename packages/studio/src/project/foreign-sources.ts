@@ -195,6 +195,11 @@ export function importedLangGraphBridge(
       if (inlineEnv === undefined) return undefined;
     }
     const selections: LangGraphSelection[] = [];
+    // A graph whose file is not there is refused alone, by the Python child, which names it: the others still open. A config with no
+    // graph left is refused here, as before.
+    const absent: Error[] = [];
+    const exists = (file: string): boolean => { try { lstatSync(file); return true; } catch { return false; } };
+    const localFolders = (Array.isArray(raw.dependencies) ? raw.dependencies as string[] : []).filter((item) => item.startsWith(".")).map((item) => path.resolve(root, item));
     for (const id of Object.keys(graphMap)) {
       if (entryIdExec(id) === null) return undefined;
       // LangGraph's { "path", "description" } graph object selects as its path does; the child reads the description.
@@ -206,11 +211,14 @@ export function importedLangGraphBridge(
       if (target === undefined) return undefined;
       const moduleSpec = langGraphModuleSpec(target);
       if (moduleSpec !== undefined) {
-        // `module.path:attr`: a package's __init__.py first, as Python's finder does, else the module file; only inside the root.
-        const stem = path.join(root, ...moduleSpec.parts);
-        const exists = (file: string): boolean => { try { lstatSync(file); return true; } catch { return false; } };
-        const file = exists(path.join(stem, "__init__.py")) ? path.join(stem, "__init__.py") : `${stem}.py`;
-        if (!exists(file)) throw new Error(`langgraph.json graphs.${id}: module ${moduleSpec.parts.join(".")} was not found inside the project.`);
+        // `module.path:attr`: a package's __init__.py first, as Python's finder does, else the module file; only inside the root: the
+        // project, its src folder, then each local dependency and its src folder (the child's registry.py _module_file).
+        const file = [root, ...localFolders].flatMap((folder) => [folder, path.join(folder, "src")]).map((folder) => path.join(folder, ...moduleSpec.parts))
+          .flatMap((stem) => [path.join(stem, "__init__.py"), `${stem}.py`]).find(exists);
+        if (file === undefined) {
+          absent.push(new Error(`langgraph.json graphs.${id}: module ${moduleSpec.parts.join(".")} was not found inside the project.`));
+          continue;
+        }
         selections.push({ config, module: relativeTo(root, file), export: moduleSpec.export, id });
         continue;
       }
@@ -223,10 +231,15 @@ export function importedLangGraphBridge(
       const parts = selectedModule.slice(2, -3).split("/");
       if (parts.some((part) => pythonIdentifierExec(part) === null)) return undefined;
       if (selectedModule === "./__init__.py") return undefined;
+      if (!exists(path.resolve(root, selectedModule))) {
+        absent.push(new Error(`langgraph.json graphs.${id}: ${selectedModule} was not found inside the project.`));
+        continue;
+      }
       selections.push({ config, module: selectedModule, export: exported, id });
     }
     // Unsupported collections stay inspection-only regardless of selector order or missing files.
     // The child additionally validates every Python selector before importing any selected module.
+    if (selections.length === 0 && absent[0] !== undefined) throw absent[0];
     for (const selection of selections) fileInside(path.resolve(root, selection.module));
     // A provider string names no file: the Python child resolves it when the Store opens.
     if (embed !== undefined && langGraphEmbedIsPath(embed)) fileInside(path.resolve(root, embed.split(":")[0]!));
@@ -240,7 +253,7 @@ export function importedLangGraphBridge(
       } catch { throw new Error(`${app.module} must be a regular file inside the project without symbolic links.`); }
     }
     if (typeof raw.env === "string") inlineEnv = dotenvVariables(root, raw.env);
-    const selection = selections.length === 1 ? selections[0] : undefined;
+    const selection = selections.length === 1 && absent.length === 0 ? selections[0] : undefined;
     // A collection has one discovery transport, but no single selected-graph identity.
     // Inline env applies to the one discovery child, for a single graph or a collection.
     const env = { ...(inlineEnv === undefined ? {} : { inlineEnv }), ...(threadTtl === undefined ? {} : { threadTtl }), ...(app === undefined ? {} : { httpApp: { config, ...app } }) };

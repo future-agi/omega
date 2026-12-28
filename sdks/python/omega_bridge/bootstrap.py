@@ -22,7 +22,8 @@ watch_parent(); sys.stdout.reconfigure(line_buffering=True)  # Each line that th
 from omega_bridge._orjson_compat import ensure_orjson
 ensure_orjson()
 from omega_bridge.store_migrate import migrate as migrate_legacy_stores, project_store
-from omega_bridge.registry import (ThreadCopySourceEmpty, UnsafeThreadPath, keep_pause_as_thread, kept_pause_expired, checkpoint_rollback, copy_thread, discover, erase_deployment, forget_thread, json_value, shown_path,
+from omega_bridge._load_errors import LoadRefused, asked_for, load_error
+from omega_bridge.registry import (ContractError, ThreadCopySourceEmpty, UnsafeThreadPath, keep_pause_as_thread, kept_pause_expired, checkpoint_rollback, copy_thread, discover, erase_deployment, forget_thread, json_value, shown_path,
                                    load_adapters, recover_checkpoint_rollbacks, state_parts, supports_native_replay, supports_pending_interrupts, supports_thread_copy, supports_thread_fork, ThreadForkRefused,
                                    supports_state_edit_continue,
                                    thread_scope, thread_state, content_free_native, valid_checkpoint_namespace, valid_replay_namespace, valid_configurable, valid_recursion_limit, validate_frame,
@@ -82,7 +83,7 @@ DATA_OWNER = acquire_data_owner()
 PROJECT_ROOT = Path.cwd().resolve()
 from omega_bridge import persistence
 from omega_bridge import store_filter
-from omega_bridge._error_text import error_text, one_line, run_strings
+from omega_bridge._error_text import error_text, one_line, own_words, run_strings
 persistence.configure(os.environ, DATA_ROOT)  # the database URI is the process's own: read once, then hidden
 # `omega dev --debug-port <n> [--wait-for-client]`: read before the scrub below deletes every OMEGA_* name.
 DEBUG_PORT = os.environ.get("OMEGA_BRIDGE_DEBUG_PORT") or None  # "" is no debug port
@@ -141,10 +142,23 @@ try:
         for entry_id, (selected, adapter, agent) in catalog.items():
             if "loadError" not in selected and hasattr(adapter, "own_store_notice"):
                 adapter.own_store_notice(entry_id, agent)
-except Exception:
-    entry["loadError"] = ({"code": "module_failed", "message": "Callable import failed",
-                           "hint": "Check the module and exported callable in the project."} if explicit else
-                          {"code": "discovery_failed", "message": "Adapter discovery failed", "hint": None})
+except (Exception, SystemExit) as error:
+    if explicit:
+        entry["loadError"] = {"code": "module_failed", "message": "Callable import failed",
+                              "hint": "Check the module and exported callable in the project."}
+    elif isinstance(error, ContractError):
+        entry["loadError"] = {"code": "discovery_failed", "message": "Adapter discovery failed", "hint": None}
+    else:
+        entry["loadError"] = (error, None)
+# The exceptions of discovery become words here. They hold no text of the error; the masking is for the name of a file or a folder.
+for selected, _, _ in catalog.values():
+    if isinstance(selected.get("loadError"), tuple):
+        error, subject = selected["loadError"]
+        asked = None if isinstance(error, (LoadRefused, ModuleNotFoundError, SyntaxError, SystemExit)) else asked_for(error)
+        selected["loadError"] = {key: value if key == "code" or value is None else own_words(value)
+                                 for key, value in load_error(PROJECT_ROOT, error, subject, asked).items()}
+        if selected is entry:
+            entry["loadError"]["code"] = "discovery_failed"  # The reason of the whole catalog, not of one graph.
 
 CONTROL = Lock()
 from omega_bridge._event_loop import run_on_bridge_loop as _run_on_bridge_loop
@@ -417,7 +431,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise asyncio.CancelledError
             if "loadError" in selected:
                 code = selected["loadError"]["code"]
-                terminal = ("error", {"message": "Callable is unavailable" if explicit else "Adapter discovery failed",
+                terminal = ("error", {"message": "Callable is unavailable" if explicit else selected["loadError"]["message"],
                                       "code": code})
             elif explicit:
                 output = invoke(body)

@@ -46,8 +46,8 @@ EXPECTED_PROJECT = {
 # These pins and DESCRIPTOR must be updated in the same commit as any edit to bootstrap.py,
 # registry.py or adapters/claude_agent_sdk.py; a stale pin fails INPUTS before the child starts.
 EXPECTED_ASSETS = {
-    "bootstrap.py": "760a2dcfef2250382023434dfe05d683eac36b28531606d3117ce69de78f4931",
-    "registry.py": "cf07223a690ca242aae3a7d1bf66db63b4450d98f1cae16c36546ea6867a2122",
+    "bootstrap.py": "3de2bbaf40f98c3dc7d304bd235f193f12164422e82b79f45bf6ed03eb8e3aad",
+    "registry.py": "b262f7749ce7944f6321b69d0067b74871b2d655ef5b11f1d39d6c3f316c4ad5",
     "adapters/claude_agent_sdk.py": "cebc3ac3e33a7bcfce37d16529e80184836e760039760a67481f10e99fa7dbe6",
 }
 MODEL_SHA256 = "61a5360b8531b0d6f89192388bd7f20c2d06fcad7f92e9e51dafed3b5e1a8265"

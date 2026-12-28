@@ -41,7 +41,7 @@ Each selected graph becomes a Studio entry. The config accepts `$schema`, valid 
 
 ## Graph descriptions
 
-A configuration must contain a nonempty `graphs` map. A graph can use a string location or an object containing `path` and an optional string `description`. Write a location as a relative module path followed by a colon and the export name. For example, a TypeScript module at `./src/agent.ts` with export `graph` is described by the location `./src/agent.ts:graph`. A Python module at `./worker.py` can omit the export. These are configuration-field instructions, not an included project or executed example.
+A configuration must contain a nonempty `graphs` map. A graph can use a string location or an object containing `path` and an optional string `description`. Write a location as a relative module path followed by a colon and the export name. For example, a TypeScript module at `./src/agent.ts` with export `graph` is described by the location `./src/agent.ts:graph`. A Python module at `./worker.py` can omit the export. A dotted Python module (`my_agent.graph:graph`) is looked for in the project folder, in its `src` folder, then in each local folder that `dependencies` names and in that folder's `src`. These are configuration-field instructions, not an included project or executed example.
 
 An omitted export means `default`. TypeScript and JavaScript extensions (`.ts`, `.js`, `.mts`, `.cts`, `.mjs`, `.cjs`, `.tsx`, `.jsx`) are described as Node; `.py` is described as Python. Description does not require the module or its SDK to be installed. Graph ids contain 1–64 letters, digits, dots, underscores, or dashes and start with a letter or digit.
 
