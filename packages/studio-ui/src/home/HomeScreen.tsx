@@ -11,7 +11,7 @@
 
 import { refusedOnAttempt, onSharedLink } from "../connection/caller-may.js";
 import { useComposerRefusal } from "../input/composer-refusal.js";
-import { heldText, holdText, takeReloaded, type HeldText } from "../input/carried-text.js";
+import { heldText, holdText, takeReloaded, takeReturned, type HeldText } from "../input/carried-text.js";
 import { Suspense, useEffect, useRef, useState, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import type { StudioClient, StudioEntry, StudioEntryRunRequest, StudioRunOptions } from "@omega/studio-protocol/client";
 import type { JsonValue } from "@omega/studio-protocol";
@@ -71,6 +71,9 @@ function bookFor(connection: object): HomeBook {
   if (book === undefined) { book = { sends: [], drafts: heldText(connection), listeners: new Set() }; homeBooks.set(connection, book); }
   return book;
 }
+/** Whether this text went out with a send that is still kept for review. */
+const sentBy = (book: HomeBook, draft: HeldText): boolean =>
+  book.sends.some((send) => send.identity === draft.identity && send.entry.id === draft.entry.id && send.asked === draft.text.trim());
 function changed(book: HomeBook): void { for (const listener of book.listeners) listener(); }
 function forgetConfirmed(book: HomeBook, send: PendingSend): void {
   const index = book.sends.indexOf(send);
@@ -122,6 +125,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
   const [historyAsked, setHistoryAsked] = useState(0);
   const [problem, setProblem] = useState<(HomeProblem & { identity: SendIdentity }) | undefined>();
   const identity = captureSendIdentity(connection); takeReloaded(connection, identity);
+  if (connection.gate.kind === "ready") takeReturned(connection, identity, (draft) => sentBy(book, draft));
   const pending = book.sends.find((send) => !send.reviewOnly && sendIdentityCurrent(connection, send.identity));
   const sending = pending?.busy === true ? pending.entry.id : undefined;
   // The loading words count only while the page can reach omega dev: stopped, nothing is loading.
@@ -247,12 +251,12 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
     </section>
   );
 
-  // No durable project UUID is available: even a same-descriptor reacceptance gets a new, empty send field.
-  // Retired drafts stay separately selectable/copyable, including when their original card no longer exists.
+  // After a lost connection a draft is on its card again where the same key opens the same stored project (takeReturned); no send
+  // is ever taken over. Every other retired draft gets a new, empty send field. Retired drafts stay separately selectable/copyable, including when their original card no longer exists.
   // Submitted text already retained by the pending-send review is shown there, not as a second recovery record.
   const savedDrafts = book.drafts.filter((draft) =>
     (draft.identity !== identity || !live || !agents.some((entry) => entry.id === draft.entry.id))
-    && !book.sends.some((send) => send.identity === draft.identity && send.entry.id === draft.entry.id && send.asked === draft.text.trim()));
+    && !sentBy(book, draft));
   const wordsOf = (draft: HeldText) => draft.text !== "" ? draft.text : draft.raw ?? JSON.stringify(draft.input, null, 2);
   const draftReview = savedDrafts.length === 0 ? null : (
     <section className="home-section" data-testid="home-draft-review" aria-label="Saved input">

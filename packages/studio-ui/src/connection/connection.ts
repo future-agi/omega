@@ -6,7 +6,7 @@
 import { isStudioToken, StudioClient, StudioClientError, withStudioToken, type StudioInfo } from "@omega/studio-protocol/client";
 import { isEmbedded } from "./embed.js";
 import { gateForFailure, gateForInfo, refusedOnSharedLink, serverOfRefusal, type GateState, type ServerKind } from "./gate.js";
-import { accountOf, setActiveAccount } from "./account.js";
+import { accountOf, setActiveAccount } from "./account.js"; import { noAnswer } from "./no-answer.js";
 import { setActiveProject } from "./project-scope.js";
 import { SERVE_TOKEN_META } from "./key-facts-copy.js";
 import { loadKeyFacts } from "./key-facts-load.js";
@@ -298,7 +298,7 @@ export class StudioConnection {
    */
   async fetchText(path: string, signal?: AbortSignal): Promise<string> {
     return this.call(async () => {
-      const response = await fetch(this.baseUrl + path, withStudioToken(this.key ?? "", { method: "GET", ...(signal === undefined ? {} : { signal }) }));
+      const response = await this.fetch(this.baseUrl + path, withStudioToken(this.key ?? "", { method: "GET", ...(signal === undefined ? {} : { signal }) }));
       if (!response.ok) throw new StudioClientError(response.status, "invalid_request", `Request failed (${String(response.status)})`);
       return response.text();
     });
@@ -380,12 +380,18 @@ export class StudioConnection {
     if (init.body !== undefined && !headers.has("content-type")) {
       headers.set("content-type", "application/json");
     }
-    return fetch(`${this.baseUrl}${path}`, { ...init, headers });
+    return this.fetch(`${this.baseUrl}${path}`, { ...init, headers });
+  }
+
+  /** Every request of the page: one that got no answer says so in the page's words. */
+  private async fetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+    try { return await fetch(input, init); }
+    catch (error) { throw noAnswer(error, this.server, init?.method); }
   }
 
   private makeClient(): StudioClient {
     // The page's own client: the runs it starts are stamped as a person's Studio start, not an API client's (startedBy).
-    const client = new StudioClient({ baseUrl: this.baseUrl, token: this.key ?? "", fetch: (input, init) => fetch(input, init), startedIn: "graph" });
+    const client = new StudioClient({ baseUrl: this.baseUrl, token: this.key ?? "", fetch: (input, init) => this.fetch(input, init), startedIn: "graph" });
     // Every part of the page that follows a run reads one server stream of it (shared-run-stream.ts).
     client.streamRun = sharedRunStreams(client.streamRun.bind(client));
     return client;
