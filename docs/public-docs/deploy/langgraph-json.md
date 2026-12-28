@@ -206,7 +206,7 @@ The Python bridge's configured-graph path accepts only `graphs`, an optional str
 
 ## Generative UI (`ui`)
 
-For a Python project, `ui` maps a graph name to a component file in the project. Studio renders the components that graph pushes with `push_ui_message` in the chat, each with the message it belongs to. When the project loads, Studio bundles each file (TypeScript, TSX, JavaScript or JSX, with the CSS it imports); a file that does not build is a load error naming it. Studio builds these files itself; the Python bridge does not read them. `ui_config` is an object, and Studio supplies React, so `shared` needs no React entry.
+For a Python project, `ui` maps a graph name to a component file in the project. Studio renders the components that graph pushes with `push_ui_message` in the chat, each with the message it belongs to. When the project loads, Studio bundles each file (TypeScript, TSX, JavaScript or JSX, with the CSS it imports); a file that does not build is a load error naming it. This works in `omega dev` run from a clone of the repository: the package on npm does not include the bundler, so an installed Studio says so in the place of the component. Studio builds these files itself; the Python bridge does not read them. `ui_config` is an object, and Studio supplies React, so `shared` needs no React entry.
 
 <!-- include: examples/docs/deploy/langgraph-json/ui-config.json#L1-L4 -->
 ```json

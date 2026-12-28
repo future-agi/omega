@@ -214,9 +214,10 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
   }, [toggle, show]);
 
   // A refusal for the caller's role (403) is said in the one reason a control the caller's list turns off says.
-  const act = async (what: () => Promise<void>, ability?: "threads:create" | "threads:delete" | "threads:update") => {
+  // `busy` is what this action says when a run of the chat works or waits.
+  const act = async (what: () => Promise<void>, ability?: "threads:create" | "threads:delete" | "threads:update", busy?: string) => {
     setProblem(undefined);
-    try { await what(); setChanges((count) => count + 1); } catch (error) { setProblem((ability === undefined ? undefined : refusedOnAttempt(error, ability, connection.info)) ?? problemWords(error)); }
+    try { await what(); setChanges((count) => count + 1); } catch (error) { setProblem((ability === undefined ? undefined : refusedOnAttempt(error, ability, connection.info)) ?? problemWords(error, busy)); }
   };
   // What the caller's list refuses is off where it shows, with the reason (caller-controls.ts).
   // Read from the rail's own connection (useConnection), as the rest of the rail reads it.
@@ -243,7 +244,7 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
   const copy = (thread: StudioThread) => void act(async () => {
     const copied = await connection.call((api) => api.copyThread(thread.id));
     go({ kind: "thread", threadId: copied.id, runId: copied.lastRunId ?? undefined, xray: 0 });
-  }, "threads:create");
+  }, "threads:create", COPY_BUSY);
   // The chat as a file for another Studio (chat-file.ts); the notice says what to do with it there.
   const saveFile = (thread: StudioThread) => void act(async () => {
     try {
@@ -272,7 +273,7 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
     setNotice(`Deleted “${titleOf(thread)}”. It can't be brought back.`);
     if (shown) navigate({ kind: "entry", entryId, runId: undefined, xray: 0 });
     props.onChange();
-  }, "threads:delete");
+  }, "threads:delete", THREAD_BUSY);
   const readOnly = props.readOnly === true;
   // Only a menu that can act is shown: something to delete, and a screen that may change things.
   // Not while a prune reads or deletes: one at a time. The list counts only when it shows this agent's conversations.
@@ -369,7 +370,7 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
         {!byFeedback && list.state === "loading" && <p className="quiet rail-note">Loading chats…</p>}
         {!byFeedback && list.state === "failed" && <p className="problem rail-note" role="alert">Something went wrong: {list.message}</p>}
         {!byFeedback && list.state === "ready" && shown.length === 0 && (
-          <div className="quiet rail-note" data-testid="rail-empty">
+          <div className="quiet rail-note" data-testid="rail-empty" {...(filtersActive(filters) ? { "data-filtered": "true" } : {})}>
             {/* Whatever emptied the list (the server's answer, or this page's own rules for status and recency), a filter in use is named and cleared in place. */}
             <p>{!filtersActive(filters) ? "No chats. Send a message to start one."
               : noMatchWords(filters).replace("s match", list.total > 0 ? "s on this page match" : "s match")}</p>
@@ -382,7 +383,7 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
               <ThreadRow
                 key={item.thread.id} labelled={labels.get(item.thread.id)} name={titles.get(item.thread.id)} shown={item} current={item.thread.id === currentThreadId}
                 currentRunId={item.thread.id === currentThreadId ? currentRunId : undefined}
-                showEntry={filters.scope === "all"} shownField={filters.shownField.trim() || undefined} rename={rename} saveMetadata={saveMetadata} askDelete={setDeleting} copy={copy}
+                showEntry={filters.scope === "all"} shownField={filters.shownField.trim() || undefined} rename={rename} saveMetadata={saveMetadata} askDelete={(asked) => { setProblem(undefined); setDeleting(asked); }} copy={copy}
                 copyUnavailable={createRefused ?? (entries.state !== "ready" || !entries.value.some((entry) => entry.id === item.thread.entryId)
                   ? "Entry details are unavailable; copying is disabled"
                   : entries.value.find((entry) => entry.id === item.thread.entryId)?.kind === "omega-agent"
@@ -413,7 +414,7 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
             {read.canNext && <button type="button" className="link-button" onClick={page(read.next)} data-testid="thread-next-page">Next</button>}
           </nav>
         )}
-        {problem !== undefined && deleting === undefined && <p className="problem rail-note" role="alert">{isRefusalWords(problem) ? problem : `Something went wrong: ${problem}`}</p>}
+        {problem !== undefined && deleting === undefined && <p className="problem rail-note" role="alert">{isRefusalWords(problem) || problem === COPY_BUSY ? problem : `Something went wrong: ${problem}`}</p>}
         {/* A chat saved as a file in another Studio, opened here as a new chat. */}
         <ImportThreadAction navigate={go} />
       </div>
@@ -642,9 +643,12 @@ function PrunePanel({ step, keepsRuns, lastRuns, choose, confirm, close }: Prune
   );
 }
 
-/** A refusal in words: the server's `thread_busy` as the dialog says it (UX spec §5.2), anything else as it came. */
-function problemWords(error: unknown): string {
-  if (error instanceof StudioClientError && error.code === "thread_busy") return THREAD_BUSY;
+/** What a refused copy of a chat says while a run of it works or waits for a person. */
+export const COPY_BUSY = "This chat can't be copied while a turn runs or waits for you. Answer it or stop it, then copy the chat.";
+
+/** A refusal in words: the server's `thread_busy` as the action asked for says it, anything else as it came. */
+function problemWords(error: unknown, busy?: string): string {
+  if (busy !== undefined && error instanceof StudioClientError && error.code === "thread_busy") return busy;
   return error instanceof Error ? error.message : String(error);
 }
 

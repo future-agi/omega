@@ -142,10 +142,19 @@ export function validShownField(path: string): boolean {
   return parts.length <= 32 && parts.every((part) => part !== "");
 }
 
+/** The server's `values` query for a state key = value pair: a dot path (`state.title`) reaches a value inside another. */
+function stateQuery(key: string, value: string): string | undefined {
+  const [first, ...rest] = validShownField(key) ? key.trim().split(".") : [key];
+  const query = metadataQuery(first!, value);
+  if (query === undefined || rest.length === 0) return query;
+  const matched = Object.values(JSON.parse(query) as Record<string, unknown>)[0];
+  return JSON.stringify({ [first!]: rest.reduceRight<unknown>((inner, part) => ({ [part]: inner }), matched) });
+}
+
 /** The thread list query the server answers (`GET /studio/v1/threads`). */
 export function threadQuery(entryId: string, filters: ThreadFilters, limit = 100, offset = 0): Record<string, string> {
   const metadata = metadataQuery(filters.metadataKey, filters.metadataValue);
-  const values = metadataQuery(filters.stateKey, filters.stateValue);
+  const values = stateQuery(filters.stateKey, filters.stateValue);
   return {
     ...(filters.scope === "entry" ? { entry: entryId } : {}),
     ...(filters.status === "" ? {} : { status: filters.status }),

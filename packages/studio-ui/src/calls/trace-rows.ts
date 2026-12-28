@@ -302,10 +302,24 @@ export const isProblemRow = (row: Pick<TraceRow, "status" | "ask">): boolean =>
   PROBLEM_STATUSES.has(row.status) || (row.ask !== undefined && isAskProblem(row.ask));
 
 export interface TraceFilter {
-  /** Matched, case-insensitively, against a row's label, title and name; blank matches every row. */
+  /** Matched, case-insensitively, against a row's label, title and name and what came out of it (cameOut); blank matches every row. */
   readonly text: string;
   /** Keep only the rows that failed, errored or were cancelled. */
   readonly problemsOnly: boolean;
+}
+
+/** The words that came out of a step or a call: its answer or result, and its error. */
+function cameOut(node: StudioTraceNode | undefined): readonly string[] {
+  if (node?.kind === "step") return [...valueWords(node.output), node.error ?? ""];
+  if (node?.kind === "model") return [node.call.content?.response ?? "", node.call.refused ?? ""];
+  return node?.kind === "tool" ? [...valueWords(node.call.result), ...valueWords(node.call.error)] : [];
+}
+
+/** The texts and numbers in a value, however deep. */
+function valueWords(value: unknown): readonly string[] {
+  if (typeof value === "string") return [value];
+  if (typeof value === "number") return [String(value)];
+  return typeof value === "object" && value !== null ? Object.values(value).flatMap(valueWords) : [];
 }
 
 /**
@@ -317,7 +331,7 @@ export function filterTraceRows(rows: readonly TraceRow[], filter: TraceFilter):
   const needle = filter.text.trim().toLowerCase();
   if (needle === "" && !filter.problemsOnly) return rows;
   const matches = (row: TraceRow) => (!filter.problemsOnly || isProblemRow(row))
-    && (needle === "" || [row.label, row.title, row.name].some((words) => words.toLowerCase().includes(needle)));
+    && (needle === "" || [row.label, row.title, row.name, ...cameOut(row.node)].some((words) => words.toLowerCase().includes(needle)));
   const keep = new Set<string>();
   const byId = new Map(rows.map((row) => [row.id, row]));
   let step: TraceRow | undefined;

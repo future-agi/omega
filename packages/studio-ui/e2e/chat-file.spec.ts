@@ -113,11 +113,11 @@ describe.each(e2eEngines())("a chat as a file, in %s", (engine: EngineName) => {
     await expect.poll(() => item.isEnabled()).toBe(true);
     await picture(page, "menu");
     const [download] = await Promise.all([page.waitForEvent("download"), item.click()]);
-    expect(download.suggestedFilename()).toBe("chat-1.chat.json");
+    expect(download.suggestedFilename()).toBe("where-is-order-7.chat.json");
     saved = path.join(spaces[0]!.dir, "saved.chat.json");
     await download.saveAs(saved);
     expect(await rail.getByTestId("rail-notice").innerText()).toBe(
-      "Saved as chat-1.chat.json. In the other Studio, choose “Open a saved chat…” under its chats.",
+      "Saved as where-is-order-7.chat.json. In the other Studio, choose “Open a saved chat…” under its chats.",
     );
     await picture(page, "saved");
     const text = readFileSync(saved, "utf8");
@@ -144,7 +144,7 @@ describe.each(e2eEngines())("a chat as a file, in %s", (engine: EngineName) => {
     const sheet = page.getByTestId("import-thread");
     await sheet.getByTestId("import-thread-file").setInputFiles(saved);
     expect(await sheet.getByTestId("import-thread-preview").innerText()).toBe(
-      "Chat 1 · desk · 2 turns",
+      "Where is order 7? · desk · 2 turns",
     );
     await picture(page, "sheet");
     await sheet.getByTestId("import-thread-confirm").click();

@@ -93,8 +93,9 @@ import { awaitsBridgeAnswer, isRunContinuable, isRunStoppable } from "../run/sta
 import { useShownRun } from "../run/shown-run.js";
 import { ACTION_SETTLE_MS, useRun } from "../run/useRun.js";
 import {
-  canSeedFromThreadState, DEFAULT_RUN_OPTIONS, reasoningEffortBody, runOptionsNote, runningModels, runPolicyOf, runProjectOf, seedsFromThreadState, sendsReasoningEffort, withProject, type RunOptions
+  canSeedFromThreadState, DEFAULT_RUN_OPTIONS, reasoningEffortBody, runOptionsNote, runningModels, runPolicyOf, runProjectOf, seedsFromThreadState, sendsReasoningEffort, withEffort, withProject, type RunOptions
 } from "../run-options/run-options.js";
+import { useEffortChoice } from "../run-options/effort-choice.js";
 import { noCheckpointsSaved } from "../run-options/NoCheckpointsNote.js";
 import { compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, copyAsCodeMenuItem, editStateTurnAction, threadHistoryMenuItem, threadIdle } from "../run-options/menu-items.js";
 import { checkedInput, isTextAgent } from "../input/framework-input.js";
@@ -378,8 +379,9 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   // The project beside Run is kept per entry in this browser and seeds the options; Run settings changes the same choice.
   const [keptProject, keepChoice] = useKeptProject(entryId);
   const [otherOptions, setOtherOptions] = useState<RunOptions>(DEFAULT_RUN_OPTIONS);
-  const runOptions = useMemo(() => withProject(otherOptions, keptProject), [otherOptions, keptProject]);
-  const setRunOptions = useCallback((next: RunOptions) => { keepChoice(runProjectOf(next) ?? ""); setOtherOptions(next); }, [keepChoice]);
+  const [effort, chooseEffort] = useEffortChoice(entryId);
+  const runOptions = useMemo(() => withEffort(withProject(otherOptions, keptProject), effort), [otherOptions, keptProject, effort]);
+  const setRunOptions = useCallback((next: RunOptions) => { keepChoice(runProjectOf(next) ?? ""); chooseEffort(next.reasoningEffort); setOtherOptions(next); }, [keepChoice, chooseEffort]);
   const drawers = useRunDrawer(runId);
   // A `subagent=<session>` link opens the run's Subagents drawer at that session (app/subagent-link.ts).
   useSubagentDeepLink({ route, runId, drawers, navigate });

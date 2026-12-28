@@ -554,7 +554,7 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
         </>}
         note={refused !== null ? <p id="composer-refused" className="quiet composer-note" data-testid="composer-refused"><RefusedNote reason={refused} /></p> : undefined} />
       {actionProblem !== undefined && <p className="form-problem" role="alert" data-testid="run-problem">{actionProblem}</p>}
-      {earlierMessages && startsFresh(mode === "raw" ? rawValue(raw) : mode === "message" && shape.kind === "message" ? messageInput(shape, "message") : {}) && <p className="quiet composer-note" data-testid="run-fresh-note">{FRESH_RUN_NOTE}</p>}
+      {earlierMessages && startsFresh(mode === "raw" ? rawValue(raw) : mode === "message" && shape.kind === "message" ? messageInput(shape, "message") : field?.kind === "text" ? "message" : {}) && <p className="quiet composer-note" data-testid="run-fresh-note">{FRESH_RUN_NOTE}</p>}
       {sendNote(stateless, runNote) !== undefined && <p className="quiet composer-note" data-testid="run-note">{sendNote(stateless, runNote)}</p>}
     </form>
   );

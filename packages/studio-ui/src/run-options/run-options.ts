@@ -51,11 +51,11 @@ export const REASONING_EFFORT_CHOICES: ReadonlyArray<{ readonly value: StudioRea
 ];
 
 /**
- * The models a run's reasoning effort reaches: every `openai:` one, and those of Anthropic and Google that think by an
- * effort (Claude 4.6 and newer, Gemini 2.5 and newer). An older one answers such a request with an error. Left out too:
- * Gemini 3 Pro, which has no medium, and Gemini's image and speech models, which have no effort.
+ * The models a run's reasoning effort reaches: those of OpenAI but the ones before it had an effort (GPT-3.5, GPT-4, 4o, 4.1
+ * and 4.5) and GPT-5's chat model, and those of Anthropic and Google that think by an effort (Claude 4.6 and newer, Gemini
+ * 2.5 and newer). Any other answers such a request with an error. Left out too: Gemini 3 Pro, which has no medium, and Gemini's image and speech models, which have no effort.
  */
-const TAKES_EFFORT = /^(?:openai:|anthropic:claude-(?:(?:opus|sonnet)-4[-.][6-9]|[a-z]+-[5-9])(?!\d)|(?:google|gemini):gemini-(?!3-pro|.*-(?:image|tts|audio))(?:2\.5|[3-9])(?!\d))/;
+const TAKES_EFFORT = /^(?:openai:(?!(?:chat)?gpt-(?:3|4)|gpt-5-chat)|anthropic:claude-(?:(?:opus|sonnet)-4[-.][6-9]|[a-z]+-[5-9])(?!\d)|(?:google|gemini):gemini-(?!3-pro|.*-(?:image|tts|audio))(?:2\.5|[3-9])(?!\d))/;
 
 /**
  * Whether a run on these models sends a reasoning effort that they take.
@@ -111,6 +111,12 @@ export function runProjectOf(options: RunOptions): string | undefined {
 export function withProject(options: RunOptions, name: string): RunOptions {
   const { project: _kept, ...rest } = options;
   return name === "" ? rest : { ...rest, project: name };
+}
+
+/** The options with the reasoning effort set, or without one. */
+export function withEffort(options: RunOptions, effort: StudioReasoningEffort | undefined): RunOptions {
+  const { reasoningEffort: _kept, ...rest } = options;
+  return effort === undefined ? rest : { ...rest, reasoningEffort: effort };
 }
 
 /** What the run request carries: only the options that differ from the defaults. */

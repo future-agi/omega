@@ -50,4 +50,16 @@ describe("a model call's provider defaults and reasoning summary", () => {
     await options.onModelResponse({ content: "Sunny." } as ModelResponse, context as never);
     expect(recorded[0]!.content?.reasoningSummary).toBe("The user asked about Lisbon.");
   });
+
+  it("keeps the parts of a streamed reasoning summary apart, as a finished response does", async () => {
+    const recorded: StudioModelCall[] = [];
+    const ctx = { runInput: { input: "Weather in Lisbon?" } } as unknown as WorkflowAgentStepHookContext;
+    const options = modelCallRunOptions(ctx, { called: async (call) => { recorded.push(call); }, delta: async () => undefined }, () => 0);
+    const context = { runId: "r1", turn: 0, model: "openai:o4-mini", agent: { instructions: "Answer." } };
+    for (const [outputIndex, summaryIndex, content] of [[0, 0, "**Planning"], [0, 0, " the route**"], [0, 1, "**Timing**"], [2, 0, "**Checking**"]] as const) {
+      await options.onModelStreamEvent({ kind: "model.stream.reasoning", content, metadata: { source: "openai.responses.reasoning_summary", outputIndex, summaryIndex } } as never, context as never);
+    }
+    await options.onModelResponse({ content: "Sunny." } as ModelResponse, context as never);
+    expect(recorded[0]!.content?.reasoningSummary).toBe("**Planning the route**\n\n**Timing**\n\n**Checking**");
+  });
 });

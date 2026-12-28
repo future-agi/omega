@@ -21,7 +21,7 @@
 
 import { WaitLine } from "../drift/ReloadLine.js";
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
-import { STUDIO_CHAT_MESSAGE_LIMIT, type StudioChatAgentMessage, type StudioReasoningEffort } from "@omega/studio-protocol/client";
+import { STUDIO_CHAT_MESSAGE_LIMIT, type StudioChatAgentMessage } from "@omega/studio-protocol/client";
 import { useModelGateContext } from "../add-model/useModelGate.js";
 import type { EntryViewProps } from "../app/EntryView.js";
 import { useMediaQuery } from "../app/hooks.js";
@@ -59,6 +59,7 @@ import { assistantConfig, assistantModel } from "../presets/assistant-words.js";
 import { RunSettingsBar } from "../presets/RunSettingsBar.js";
 import { runBlocked } from "../presets/required-context.js";
 import { ReasoningEffortPicker } from "../run-options/ReasoningEffortPicker.js";
+import { useEffortChoice } from "../run-options/effort-choice.js";
 import { runningModels, sendsReasoningEffort } from "../run-options/run-options.js";
 import { useChatProject } from "../projects/project-choice-store.js";
 import { LazyRunProjectLink } from "../projects/ProjectScreens.js";
@@ -93,7 +94,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
   const model = useModelChoice(entryId);
   // The reasoning effort, as Graph's Run settings offer it: only where every model the run's agents run on takes one.
   const reasoning = sendsReasoningEffort(undefined, runningModels(presets.catalog?.options.agents, assistantConfig(presets.chosen, presets.version), model.chosen));
-  const [effort, setEffort] = useState<StudioReasoningEffort | undefined>();
+  const [effort, setEffort] = useEffortChoice(entryId);
   // Opening a conversation shows the project its latest run went to (the reply it opens at); a new one starts with the kept choice.
   const [openedAt, setOpenedAt] = useState<string>();
   const [project, setProject] = useChatProject(entryId, threadId, openedAt);

@@ -1,6 +1,6 @@
 // The transcript (UX spec §4.13): user messages right, the agent's left, centred at most 760 px wide. A
 // message with branches (an edit) or attempts (a retry) shows "‹ 2 / 2 ›" to move between them; hovering a
-// user message offers Edit (send it again changed: a new branch), an agent message Retry (answer it again: a
+// user message offers Edit (send it again changed: a new branch), an agent message Copy answer and Retry (answer it again: a
 // new attempt; the earlier one stays). What the person wrote is shown as it was typed; a reply is shown with its headings,
 // lists and bold words, as Graph shows it (render/Markdown.tsx: every part is a text node, no HTML of it is ever read).
 // A reply whose run started subagents shows their chip (subagents/subagent-chip.tsx), which opens the Subagents drawer
@@ -14,6 +14,7 @@ import { Suspense, useEffect, useRef, useState, type ReactElement } from "react"
 import type { StudioChatAgentMessage, StudioChatMessage, StudioChatNavigation, StudioChatUserMessage, StudioInterrupt, StudioRunStarter } from "@omega/studio-protocol/client";
 import { StartedByLine, startedInGraph, starterNoun } from "../run/StartedBy.js";
 import { runStatusLook } from "../run/status.js";
+import { CopyButton } from "../connection/CopyButton.js";
 import { ReplyInterrupted } from "./ReplyInterrupted.js";
 import { StatusMark } from "../run/StatusMark.js";
 import { failureCause } from "../failure/failure-cause.js";
@@ -330,6 +331,7 @@ function AgentMessage({
         setting={message.preset !== undefined || entryId !== undefined ? ranWithLabel(entryId ?? "", message.preset, title) : undefined} />}
       <div className="chat-tools">
         <Choices navigation={choices} what="Attempt" onChoose={onChoose} />
+        {!running && message.text !== "" && <CopyButton text={message.text} label="Copy answer" testId="chat-copy" look="chat-action" />}
         {actions && !running && (
           <button type="button" className="chat-action" onClick={() => onRetry(message.runId)} data-testid="chat-retry" disabled={refused !== null} title={refused ?? undefined} aria-describedby={refused === null ? undefined : "chat-note"}>Retry answering this message</button>
         )}

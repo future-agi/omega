@@ -186,6 +186,10 @@ describe("Copy as code sheet and registration", () => {
     expect(html).toContain("Python");
     expect(html).toContain("curl");
     expect(html).toContain("Set OMEGA_TOKEN");
+    // Where its value is, and what the code imports.
+    expect(html).toContain(".omega/studio.key");
+    expect(html).toContain("<code>npm install @future-agi/omega-studio-protocol</code>");
+    expect(html).toContain("<code>pip install httpx</code>");
   });
 
   it("renders stored input as text and never embeds the page credential", () => {

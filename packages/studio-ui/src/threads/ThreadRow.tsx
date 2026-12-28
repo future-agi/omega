@@ -95,8 +95,9 @@ export function ThreadRow(props: ThreadRowProps): ReactElement {
   useEffect(() => {
     if (feedback === undefined) return;
     const away = (event: MouseEvent) => { if (!root.current?.contains(event.target as Node)) setCopyResult(undefined); };
-    document.addEventListener("mousedown", away);
-    return () => document.removeEventListener("mousedown", away);
+    // Not on the press: the rows below would move up under the pointer, and the browser would make no click of it.
+    document.addEventListener("click", away, true);
+    return () => document.removeEventListener("click", away, true);
   }, [feedback]);
   useEffect(() => { if (current) setOpen(true); }, [current]);
   const name = props.name ?? threadName(thread);

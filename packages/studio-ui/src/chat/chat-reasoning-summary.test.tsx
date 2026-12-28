@@ -15,7 +15,7 @@ vi.mock("../connection/ConnectionProvider.js", () => {
   const api = {
     getRun: async () => ({ steps: [{ kind: "input", nodeId: "input" }, { kind: "agent", nodeId: "agent" }] }),
     send: async (_method: string, path: string) => ({ calls: !path.includes("nodeId=agent") ? []
-      : path.includes("run-1") ? [callOf("m1", SUMMARY), callOf("m2")] : [callOf("m3")] })
+      : path.includes("run-1") ? [callOf("m1", `${SUMMARY}\n\n**Weighing the route**`), callOf("m2")] : [callOf("m3")] })
   };
   const value = { connection: { call: <T,>(read: (client: typeof api) => Promise<T>) => read(api) }, epoch: 1, gate: { kind: "ready" } };
   return { useConnection: () => value, useOptionalConnection: () => value };
@@ -49,6 +49,9 @@ describe("Chat's reply reasoning summary", () => {
     expect(details!.querySelector("summary")!.textContent).toBe("Reasoning summary");
     expect(details!.textContent).toContain(SUMMARY);
     expect(details!.querySelector("img")).toBeNull();
+    // Its headings read as headings, as the reply above it is drawn.
+    expect(details!.querySelector("strong")?.textContent).toBe("Weighing the route");
+    expect(details!.textContent).not.toContain("**Weighing");
     const order = [...message.children].map((child) => child.getAttribute("data-testid") ?? child.className);
     expect(order.indexOf("chat-reasoning-summary")).toBeGreaterThan(order.indexOf("chat-text"));
   });

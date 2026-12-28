@@ -12,6 +12,7 @@ import {
 import { ConnectionProvider } from "../connection/ConnectionProvider.js";
 import { StudioConnection } from "../connection/connection.js";
 import { ActionHost } from "../presets/actions.test-helpers.js";
+import { usePresets, type PresetControls } from "../presets/usePresets.js";
 import { BUSY_COPY, useChat, type ChatControls } from "./useChat.js";
 
 vi.mock("react", async (original) =>
@@ -67,10 +68,23 @@ function mount(first: string | undefined) {
     );
   const send = vi.spyOn(connection.api, "sendChatMessage").mockResolvedValue(run);
   const edit = vi.spyOn(connection.api, "editChatMessage").mockResolvedValue(run);
+  const presets = vi.spyOn(connection.api, "presets").mockResolvedValue({
+    entryId: "e",
+    defaultPresetId: "desk",
+    options: { agents: [] },
+    presets: [{ id: "desk", name: "Weekend desk", activeVersion: 1, latestVersion: 1, versions: [] }],
+  } as never);
+  const names = new Map<string, string>([["A", "Chat 3"]]);
+  vi.spyOn(connection.api, "getThread").mockImplementation(
+    async (id) => ({ id, name: names.get(id) ?? "Chat 4" }) as StudioThread,
+  );
+  const rename = vi.spyOn(connection.api, "updateThread").mockResolvedValue({} as StudioThread);
   let threadId = first,
+    agents: PresetControls | undefined,
     controls: ChatControls | undefined;
   const open = vi.fn();
   const Probe = ({ id }: { readonly id: string | undefined }): ReactElement | null => {
+    agents = usePresets("e");
     controls = useChat("e", id, undefined, open);
     return null;
   };
@@ -86,6 +100,10 @@ function mount(first: string | undefined) {
     createThread,
     send,
     edit,
+    presets,
+    names,
+    rename,
+    agents: () => agents!,
     open,
     controls: () => controls!,
     settle: () => host.settle(),
@@ -196,4 +214,56 @@ it("sends the next try of a first message into the conversation made for it", as
   await chat.controls().send("five");
   expect(chat.createThread).toHaveBeenCalledTimes(3);
   chat.unmount();
+});
+
+it("names a saved agent that was deleted meanwhile, and shows what goes next", async () => {
+  const chat = mount("A");
+  await chat.settle();
+  expect(chat.agents().chosen?.name).toBe("Weekend desk");
+  chat.presets.mockResolvedValue({
+    entryId: "e",
+    defaultPresetId: null,
+    options: { agents: [] },
+    presets: [],
+  } as never);
+  chat.send.mockRejectedValueOnce(
+    new StudioClientError(404, "preset_not_found" as never, 'No preset has the id "desk"', {
+      presetId: "desk",
+    }),
+  );
+  expect(await chat.controls().send("Can I send back R-2004?")).toBe(false);
+  await chat.settle();
+  expect(chat.controls().problem).toBe(
+    "Weekend desk was deleted. Choose another agent, or send again with the one shown.",
+  );
+  expect(chat.agents().chosen).toBeNull();
+  expect(await chat.controls().send("Can I send back R-2004?")).toBe(true);
+  await chat.settle();
+  expect(chat.controls().problem).toBeUndefined();
+  chat.unmount();
+});
+
+it("goes by its first message, unless someone named it", async () => {
+  const fresh = mount(undefined);
+  await fresh.settle();
+  await fresh.controls().send("Which orders are over 50 euros?");
+  await fresh.settle();
+  expect(fresh.createThread).toHaveBeenCalledWith({
+    entryId: "e",
+    name: "Which orders are over 50 euros?",
+  });
+  expect(fresh.rename).not.toHaveBeenCalled();
+  fresh.unmount();
+  for (const [name, renamed] of [
+    ["Chat 3", true],
+    ["Refunds", false],
+  ] as const) {
+    const chat = mount("A");
+    chat.names.set("A", name);
+    await chat.settle();
+    await chat.controls().send("Are dogs allowed?");
+    await chat.settle();
+    expect(chat.rename.mock.calls).toEqual(renamed ? [["A", { name: "Are dogs allowed?" }]] : []);
+    chat.unmount();
+  }
 });
