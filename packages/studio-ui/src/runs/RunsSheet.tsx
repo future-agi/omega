@@ -39,6 +39,7 @@ import { RunsFiltersInUse, runsFilterChips, runsListQuery } from "./runs-filters
 import { RunsMoreFilters } from "./runs-more-menu.js";
 import { isGoing, StopRuns } from "./StopRuns.js";
 import { awaited } from "../run/reader-words.js";
+import { useFollowedRuns } from "./use-followed-runs.js";
 import "../presets/presets.css";
 import "./runs.css";
 
@@ -217,7 +218,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
   /** The caller's tracing projects, for the filter and the names on rows; absent when they cannot be read (the rows then show no project). */
   const [projects, setProjects] = useState<readonly StudioTracingProject[]>([]);
   const [projectsRead, setProjectsRead] = useState(false);
-  const [rows, setRows] = useState<readonly StudioRunListItem[]>([]);
+  const [listed, setRows] = useState<readonly StudioRunListItem[]>([]);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -235,6 +236,21 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
   const [toolbarAsked, setToolbarAsked] = useState(0);
   const [noticeAsked, setNoticeAsked] = useState(0);
   const [picked, setPicked] = useState<readonly string[]>([]);
+  // Each read is numbered: a page that answers after the filter changed is dropped.
+  const reads = useRef(0);
+  /** What the list was read with: Load more goes on in the same list, also when "last hour" has moved since. */
+  const query = useRef(runsListQuery(filter, 0));
+  const looked = useRef(query.current), listBox = useRef<HTMLUListElement>(null);
+  // The list follows the project while it is open: how each run stands, and the runs that are new.
+  const { rows, news, showNews, changed: listChanged } = useFollowedRuns({
+    listed, idle: ready && !loading, byStatus: status !== "", whole: nextOffset === null && Object.values(filter).every((value) => value === ""),
+    held: menuFor !== undefined || confirming !== undefined || deleting !== undefined, atTop: () => (listBox.current?.getBoundingClientRect?.().top ?? 0) >= 0,
+    look: () => {
+      looked.current = runsListQuery(filter, Date.now());
+      return connection.call((api) => (onSharedLink(connection.info) ? listRunsOnly : listRunsWithChatSessions)(api, { ...looked.current, limit: Math.min(1000, Math.max(PAGE_SIZE, listed.length)), offset: 0 }));
+    },
+    show: (page) => { query.current = looked.current; takePage(page, false); }
+  });
   // The saved omega chat sessions in the list (chat-session-rows.tsx) have no title, assistant, totals or branch to read.
   const runRows = studioRuns(rows);
   const titles = useRunRowTitles(runRows, true);
@@ -264,10 +280,6 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
   const { queued, failed: queueCheckFailed, refresh: refreshQueued } = useQueuedRuns();
   const toolbar = useRef<HTMLParagraphElement>(null), noticeLine = useRef<HTMLParagraphElement>(null);
   const heading = useRef<HTMLHeadingElement>(null), keep = useRef<HTMLButtonElement>(null), active = useRef(true);
-  // Each read is numbered: a page that answers after the filter changed is dropped.
-  const reads = useRef(0);
-  /** What the list was read with: Load more goes on in the same list, also when "last hour" has moved since. */
-  const query = useRef(runsListQuery(filter, 0));
   const [moreOpen, setMoreOpen] = useState(false);
   /** Counts Clear all filters: the fields begin anew with it, also without what was typed and not taken yet. */
   const [cleared, setCleared] = useState(0);
@@ -280,17 +292,21 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
   // After an add the toolbar goes away with its button; focus moves to the words saying what was added.
   useEffect(() => { if (noticeAsked > 0) bringIn(noticeLine.current); }, [noticeAsked]);
 
+  const takePage = (page: StudioRunListPage, append: boolean) => {
+    const runs = Object.hasOwn(page, "runs") && Array.isArray(page.runs) ? page.runs : [];
+    setRows((shown) => append ? [...shown, ...runs.filter((run) => !shown.some((row) => row.id === run.id))] : runs);
+    setNextOffset(Object.hasOwn(page, "nextOffset") && typeof page.nextOffset === "number" ? page.nextOffset : null);
+    setTotal(Object.hasOwn(page, "total") && typeof page.total === "number" ? page.total : runs.length);
+  };
   const read = (offset: number, append: boolean, limit = PAGE_SIZE) => {
     const id = ++reads.current;
+    listChanged(!append);
     if (!append) query.current = runsListQuery(filter, Date.now());
     setLoading(true); setProblem(undefined);
     connection.call((api) => (onSharedLink(connection.info) ? listRunsOnly : listRunsWithChatSessions)(api, { ...query.current, limit, offset })).then(
       (page: StudioRunListPage) => {
         if (!active.current || id !== reads.current) return;
-        const runs = Object.hasOwn(page, "runs") && Array.isArray(page.runs) ? page.runs : [];
-        setRows((shown) => append ? [...shown, ...runs.filter((run) => !shown.some((row) => row.id === run.id))] : runs);
-        setNextOffset(Object.hasOwn(page, "nextOffset") && typeof page.nextOffset === "number" ? page.nextOffset : null);
-        setTotal(Object.hasOwn(page, "total") && typeof page.total === "number" ? page.total : runs.length);
+        takePage(page, append);
         setLoading(false);
       },
       (error: unknown) => { if (active.current && id === reads.current) { setProblem(words(error)); setLoading(false); } }
@@ -347,9 +363,10 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
   /** The project a run was in before it was deleted: the server's deletedProject, or the id of a project the server does not list. */
   const wasInOfRun = (run: StudioRunListItem): string | undefined => deletedProjectOf(run);
   const deletedProject = (run: StudioRunListItem) => wasInOfRun(run) !== undefined || (run.project !== null && projectsRead && projectName(run.project) === undefined);
-  const shown = projectId === NO_PROJECT ? rows.filter((run) => run.project === null && wasInOfRun(run) === undefined)
-    : projectId === DELETED_PROJECT ? (projectsRead ? rows.filter(deletedProject) : rows.filter((run) => wasInOfRun(run) !== undefined))
-    : rows;
+  const ofProject = (from: readonly StudioRunListItem[]) => projectId === NO_PROJECT ? from.filter((run) => run.project === null && wasInOfRun(run) === undefined)
+    : projectId === DELETED_PROJECT ? (projectsRead ? from.filter(deletedProject) : from.filter((run) => wasInOfRun(run) !== undefined))
+    : from;
+  const shown = ofProject(rows), newRuns = ofProject(news).length;
   // The open menu belongs to its run (menuFor is a run id, rows are keyed by id), never to a row position. Should the list come
   // back from a read in another order, it closes rather than sit over rows that moved under it; a run it named that is gone
   // closes it too.
@@ -373,7 +390,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
     try {
       await connection.call((api) => api.deleteRun(runId));
       if (!active.current) return;
-      setRows((shown) => shown.filter((row) => row.id !== runId));
+      setRows((shown) => shown.filter((row) => row.id !== runId)); listChanged(false);
       setPicked((ids) => ids.includes(runId) ? ids.filter((id) => id !== runId) : ids);
       setConfirming((open) => open === runId ? undefined : open);
       if (list !== reads.current) return;
@@ -457,7 +474,9 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
     </div>}
     {/* The checkboxes that pick runs for a review queue are off for a caller who may not add to one: the reason is said once, in words, above them. */}
     {!readOnly && pickRefused !== null && shown.length > 0 && <p className="quiet refused-note runs-select-refused" data-testid="runs-select-refused">{pickRefused}</p>}
-    <ul className="runs-list" aria-label="Runs">{shown.map((run) => {
+    {newRuns > 0 && <p className="runs-news" role="status"><button type="button" className="button" data-variant="secondary" data-testid="runs-news"
+      onClick={() => { showNews(); setMenuFor(undefined); bringIn(heading.current); }}>{newRuns === 1 ? "1 new run: show it" : `${newRuns} new runs: show them`}</button></p>}
+    <ul ref={listBox} className="runs-list" aria-label="Runs">{shown.map((run) => {
       if (isStudioChatSessionRun(run)) return <ChatSessionRow key={run.id} run={run} />;
       const thread = run.threadId ?? null, agent = (run.entryId == null ? undefined : entryNames.get(run.entryId)) ?? run.entryId ?? run.workflowId, time = times.get(run.id), duration = durationOf(run, time, timed);
       const deletable = writable && !loading && FINISHED.has(run.status) && (deleting === undefined || deleting === run.id);

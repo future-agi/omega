@@ -20,6 +20,8 @@
 .runs-filter-control:hover { border-color: var(--text-2); }
 .runs-filter-control:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 
+/* New runs for a person who has scrolled down or has a menu open: in view wherever they are in the list. */
+.runs-news { position: sticky; top: 8px; z-index: 2; margin: 0; align-self: center; }
 .runs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 /* A row: its checkbox, the run (title over one wrapping line of details), and its ⋯ at the end, all on one line. */
 .runs-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; align-items: center; }
