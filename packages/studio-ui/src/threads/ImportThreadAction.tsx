@@ -8,6 +8,12 @@ import { IMPORT_THREAD_ABILITIES, ImportThreadLauncher, importThreadChunk } from
 
 export { IMPORT_THREAD_ABILITIES };
 
+/**
+ * Whether the rail offers it. Not now: the sheet reads the other deployment from this page, and the page's own rule
+ * (`connect-src 'self'`, studio routes/ui-assets.ts) stops every request to another server, so it never opened a chat.
+ */
+export const DEPLOYMENT_CHAT_OPENS: boolean = false;
+
 const ImportThreadSheet = importThreadChunk(() => import("./ImportThread.js").then((module) => module.ImportThreadSheet));
 
 /** The rail's link, with the sheet loaded as its own chunk (ImportThreadLauncher.tsx says when it is on or off). */

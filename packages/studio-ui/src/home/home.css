@@ -156,6 +156,7 @@ a.recent-row:hover { background: var(--ds-bg-hover); }
   gap: 8px; align-items: flex-start; min-width: 0;
 }
 .start-card p { margin: 0; color: var(--text-2); }
+.start-card a { color: var(--primary-ink, var(--primary)); }
 .start-card-title { font-size: 14px; font-weight: 600; margin: 0; }
 /* Start from a sample: first and the full width (the way in most people take), its agents, then the one question
    before anything is written. */

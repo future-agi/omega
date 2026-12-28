@@ -14,23 +14,26 @@ import { CopyButton } from "../connection/CopyButton.js";
 /** The card that adds Studio to existing code; the first card's next step names it, as on this page. */
 export const ADD_STUDIO_TITLE = "Add Studio to my code";
 
+/** How an agent that Studio does not find by itself is run by a command of the project. */
+export const OWN_PROCESS_DOCS = "https://github.com/future-agi/omega/blob/main/docs/public-docs/deploy/any-language.md";
+
 export const MANIFEST_SNIPPET = `{ "entries": [
   { "id": "support", "kind": "workflow",
     "module": "./src/support.ts",
     "export": "workflow" }
 ] }`;
 
-/** Why a found project file left the list empty: the configs of its framework that still do not open here. */
+/** What a langgraph.json may hold here, setting by setting. */
+export const LANGGRAPH_JSON_DOCS = "https://github.com/future-agi/omega/blob/main/docs/public-docs/deploy/langgraph-json.md";
+
+/** A project file that is there while the list is empty. The server says only that it is there, so the reason is not known here. */
 const FOUND_WORDS: Readonly<Record<string, string>> = {
-  "langgraph.json": "LangGraph configs that use dotted module selectors, object-form Python graph locations, a Python env file path, Python dependencies, "
-    + "python_version or other settings Studio does not apply don't open here yet."
+  "langgraph.json": "Studio got no agent from it. It may hold a setting or a graph location that Studio does not take."
 };
 
-/** STUDIO-10X §9.1, the public "Not yet" list: what Studio can't do yet, and until when. */
-export const NOT_YET: ReadonlyArray<readonly [string, string]> = [
-  ["Opening a LangGraph config with dotted module selectors, object-form Python graph locations, a Python env file path, Python dependencies, "
-    + "python_version or other settings Studio does not apply",
-    "until each is proven on an unmodified project"],
+/** STUDIO-10X §9.1, the public "Not yet" list: what Studio can't do yet, and until when, or the page that says more. */
+export const NOT_YET: ReadonlyArray<readonly [what: string, until: string, page?: string]> = [
+  ["Opening every langgraph.json", "which settings and graph locations Studio takes", LANGGRAPH_JSON_DOCS],
   ["Hosted review of tests", "not planned for the local Studio"],
   ["Attaching a Python debugger to non-LangGraph Python bridges", "Python LangGraph supports --debug-port (debugpy); Node uses --inspect"]
 ];
@@ -69,10 +72,14 @@ export function EmptyProject({ project, found = [], skipped = [], start }: {
           <p>Studio opens Omega projects, and a LangGraph project whose root <code>langgraph.json</code> names Python <code>./file.py:graph</code> graphs
             or JavaScript or TypeScript graphs. It also finds Python agents made with OpenAI Agents, CrewAI and other frameworks in the project's files,
             once their packages are installed. An OpenAI Agents project also needs <code>OPENAI_API_KEY</code> set where you start <code>omega dev</code>.</p>
+          <p data-testid="own-process">An agent in another framework or another language can run in a process of its own: <code>omega.studio.json</code> names
+            the command that starts it. <a href={OWN_PROCESS_DOCS} target="_blank" rel="noreferrer">How to run any agent</a></p>
           <details className="not-yet" data-testid="not-yet">
             <summary>What Studio can't do yet</summary>
             <ul className="not-yet-list">
-              {NOT_YET.map(([what, until]) => <li key={what}>{what} <span className="quiet">· {until}</span></li>)}
+              {NOT_YET.map(([what, until, page]) => (
+                <li key={what}>{what} <span className="quiet">· {page === undefined ? until : <a href={page} target="_blank" rel="noreferrer">{until}</a>}</span></li>
+              ))}
             </ul>
           </details>
         </section>

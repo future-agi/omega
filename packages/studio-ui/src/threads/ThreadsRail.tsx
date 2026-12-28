@@ -25,7 +25,7 @@ import { Icon } from "../icons/icons.js";
 import type { Navigate } from "../router/useRoute.js";
 import { STATELESS_LABEL, STATELESS_TITLE } from "../input/stateless-words.js";
 import { DeleteThread, deletingNow, harnessSessionOf, THREAD_BUSY } from "./DeleteThread.js";
-import { ImportThreadAction } from "./ImportThreadAction.js";
+import { DEPLOYMENT_CHAT_OPENS, ImportThreadAction } from "./ImportThreadAction.js";
 import { RailFilters } from "./RailFilters.js";
 import { createNamedThread } from "./run-target.js";
 import { useToolWaitingRuns } from "../run/shown-run.js";
@@ -391,7 +391,7 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
         )}
         {problem !== undefined && deleting === undefined && <p className="problem rail-note" role="alert">{isRefusalWords(problem) ? problem : `Something went wrong: ${problem}`}</p>}
         {/* omega dev only: a deployment's thread, read from its page link, opened here as a new thread. */}
-        <ImportThreadAction navigate={go} />
+        {DEPLOYMENT_CHAT_OPENS && <ImportThreadAction navigate={go} />}
       </div>
       {/* Over the foot of the list, so it never pushes a row. */}
       {notice !== undefined && deleting === undefined && <p className="rail-notice" role="status" data-testid="rail-notice">{notice}</p>}
