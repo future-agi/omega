@@ -17,7 +17,7 @@ import type { StudioTypeScriptChoice } from "./typescript.js";
 import type { StudioSpawnObservationOptions, StudioObservationSession } from "./observation-carrier.js";
 import {
   StudioLaunchRefusal, canonicalStartupToken, classifyNodeOptions, classifyStartupArgv, rebuildNodeOptions,
-  startupEnvironmentValue as profileEnvironmentValue, validateStartup, filterServeNodeOptions, type StartupStage, type StudioWorkerLaunchMode
+  startupEnvironmentValue as profileEnvironmentValue, validateStartup, filterServeNodeOptions, STUDIO_DEV_WORKER_VARIABLE, type StartupStage, type StudioWorkerLaunchMode
 } from "./launch-policy.js";
 import { studioHostEnvNameClass } from "@omega/studio-protocol";
 import { workerEnvWriteProblem } from "./worker-env.js";
@@ -267,6 +267,7 @@ export async function spawnStudioWorker(options: CancellableStudioWorkerSpawnOpt
   const installed = resolveInstalledRuntime(import.meta.url, options.entry, host.stage);
   const env = studioWorkerEnvironment(source);
   if (nodeOptions !== undefined) env.NODE_OPTIONS = nodeOptions;
+  if (options.startupMode === "serve") delete env[STUDIO_DEV_WORKER_VARIABLE]; else env[STUDIO_DEV_WORKER_VARIABLE] = "1";
   // Bind the exact fork inputs BEFORE child code can change its process view. The copy survives
   // the ready wait and manifest/history handshakes; no late worker environment is authoritative.
   const startup: StudioWorkerStartup = Object.freeze({

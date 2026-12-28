@@ -36,6 +36,7 @@ import type { StudioEntryDeclarationSource, StudioProjectSource } from "../proje
 import { importLoadError, reasonOf } from "../project/module-errors.js";
 import { projectEntryDisplayMetadata, type StudioEntryBody, type StudioProject, type StudioProjectEntry } from "../project/types.js";
 import type { StudioRuntimeHooks } from "../tool-approvals/attempt-scope.js";
+import { STUDIO_DEV_WORKER_VARIABLE } from "../worker/launch-policy.js";
 import { parseStudioPythonDebug, STUDIO_PYTHON_DEBUG_VARIABLE, type StudioPythonDebug } from "../worker/python-debug.js";
 import { isBoundaryFailure } from "./contracts.js";
 import { captureHostLaunchEnvironment } from "./host-launch-environment.js";
@@ -108,6 +109,12 @@ export interface ProtectedProjectLoader {
   load(ticket: BoundaryTicket, source: StudioProjectSource, options: ProtectedProjectLoadOptions): Promise<ProtectedLoadedProject>;
 }
 
+/** What a LangGraph graph may use of the shell omega dev starts in without naming it: OPTIONAL_ENV of sdks/python/omega_bridge/adapters/langgraph.py. */
+export const LANGGRAPH_OPTIONAL_ENV: readonly string[] = Object.freeze([
+  "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL",
+  "LANGSMITH_TRACING", "LANGSMITH_API_KEY", "LANGSMITH_ENDPOINT", "LANGSMITH_PROJECT"
+]);
+
 type Companion =
   | { readonly ok: true; readonly module: ModuleNamespace }
   | { readonly ok: false; readonly error: (entryId: string) => StudioEntryLoadError };
@@ -125,6 +132,8 @@ const COMPANION_BASES: readonly ("tools" | "skills")[] = Object.freeze(["tools",
 
 /** What the worker's boot environment fixes for every bridge start. Module-private; see bootEnvironment. */
 interface BootEnvironment {
+  /** This is a worker of `omega dev`: its environment is the shell of the person who runs it, not a server's. */
+  readonly ownShell: boolean;
   /** The operator's OMEGA_BRIDGE_ENV_PASSTHROUGH list: undefined (omega dev, or a server that neither names child identities nor sets the list) means a declared name takes the server's value as before. */
   readonly operatorPassthrough: ReadonlySet<string> | undefined;
   /** User variable names explicitly declared to `omega deploy` via `--secret` / `--env` / `--env-file` (OMEGA_BRIDGE_DEPLOY_DECLARED_ENV). */
@@ -161,7 +170,8 @@ function bootEnvironment(env: Readonly<Record<string, string | undefined>>, laun
   const dataRootEnvironment: Readonly<Record<string, string | undefined>> = Object.freeze({
     OMEGA_DEPLOY_NAME: Object.hasOwn(env, "OMEGA_DEPLOY_NAME") ? env["OMEGA_DEPLOY_NAME"] : undefined
   });
-  return Object.freeze({ operatorPassthrough, deployDeclaredEnv, serverEnvironment, hostConfiguration, bootHostConfiguration, launchEnvironment: launch, proxyOutputSecrets, dataRootEnvironment });
+  const ownShell = Object.hasOwn(env, STUDIO_DEV_WORKER_VARIABLE) && env[STUDIO_DEV_WORKER_VARIABLE] === "1";
+  return Object.freeze({ ownShell, operatorPassthrough, deployDeclaredEnv, serverEnvironment, hostConfiguration, bootHostConfiguration, launchEnvironment: launch, proxyOutputSecrets, dataRootEnvironment });
 }
 
 /**
@@ -190,7 +200,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
   const lifecycle: WorkerLifecycle = lifecycleFor(capability);
   const imports: ProtectedImports = protectedImportsFor(capability);
   const {
-    operatorPassthrough: OPERATOR_PASSTHROUGH, deployDeclaredEnv: DEPLOY_DECLARED_ENV, serverEnvironment: SERVER_ENVIRONMENT, hostConfiguration: HOST_CONFIGURATION,
+    ownShell: OWN_SHELL, operatorPassthrough: OPERATOR_PASSTHROUGH, deployDeclaredEnv: DEPLOY_DECLARED_ENV, serverEnvironment: SERVER_ENVIRONMENT, hostConfiguration: HOST_CONFIGURATION,
     launchEnvironment: BOOT_LAUNCH_ENVIRONMENT, proxyOutputSecrets: PROXY_OUTPUT_SECRETS, dataRootEnvironment: BOOT_DATA_ROOT_ENVIRONMENT
   } = boot;
 
@@ -463,9 +473,6 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       const explicitDeployDeclared = selectedNodeLangGraph
         ? DEPLOY_DECLARED_ENV.filter((name) => bridgeVariableProblem(name) === undefined && !/^(?:PYTHON|NODE_)/i.test(name))
         : [];
-      const effectiveBridge = explicitDeployDeclared.length > 0
-        ? { ...bridge, env: [...new Set([...bridge.env, ...explicitDeployDeclared])].sort() }
-        : bridge;
       const useStagedEnvironment = automatic || selectedNodeLangGraph;
       // The shell's value, else the langgraph.json env value staged for this process (never in process.env).
       const stagedEnv = environment.staged();
@@ -474,6 +481,17 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       const childEnvironment = bridgeChildEnvironment({ launch: BOOT_LAUNCH_ENVIRONMENT, applied: environment.appliedValues(), session: workerSessionEnvironment() });
       const valueOf = (name: string): string | undefined => Object.hasOwn(childEnvironment, name)
         ? childEnvironment[name] : Object.hasOwn(stagedEnv, name) ? stagedEnv[name] : undefined;
+      const listed = [...new Set([...bridge.env, ...explicitDeployDeclared])];
+      // A JavaScript graph of langgraph.json gets the model keys a Python one names for itself (adapters/langgraph.py), when they are set in the shell of
+      // omega dev. On a server its config names what it gets.
+      const modelKeys = selectedNodeLangGraph && OWN_SHELL && OPERATOR_PASSTHROUGH === undefined
+        ? LANGGRAPH_OPTIONAL_ENV.filter((name) => !listed.includes(name) && (valueOf(name) ?? "") !== "").slice(0, Math.max(0, BRIDGE_MAX_VARIABLES - listed.length)) : [];
+      if (modelKeys.length > 0) {
+        environment.declareValues(modelKeys.filter((name) => name.endsWith("_KEY")).map((name) => valueOf(name)!));
+        const declared: readonly string[] = Object.freeze(environment.secretValues());
+        await after(checked((): Promise<void> => announceSecrets(declared)));
+      }
+      const effectiveBridge = explicitDeployDeclared.length > 0 || modelKeys.length > 0 ? { ...bridge, env: [...listed, ...modelKeys].sort() } : bridge;
       const osEnvironment: Record<string, string> = Object.create(null) as Record<string, string>;
       if (useStagedEnvironment) for (const name of [...BRIDGE_PASSED_VARIABLES, ...effectiveBridge.env]) {
         const value = valueOf(name);

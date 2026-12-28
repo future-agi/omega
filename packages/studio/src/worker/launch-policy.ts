@@ -4,6 +4,8 @@
 // rebuilding). Dev gets permitted options or a typed refusal; serve also gets names of omitted flags, never operands.
 
 export type StudioWorkerLaunchMode = "dev" | "serve";
+/** Set to "1" by the launch on a worker of `omega dev`, never on one of `omega serve`: this process runs in its person's own shell. */
+export const STUDIO_DEV_WORKER_VARIABLE = "OMEGA_STUDIO_DEV_WORKER";
 export type StartupStage = "cli-start" | "fork" | "restart" | "env-revision";
 export type StartupSource = "process.execArgv" | "options.execArgv" | "process.NODE_OPTIONS" | "supplied.NODE_OPTIONS" | "effective.NODE_OPTIONS";
 export type StartupRefusalCode = "STARTUP_PRELOAD_FORBIDDEN" | "STARTUP_OPTIONS_UNSUPPORTED" | "STARTUP_INPUT_AMBIGUOUS";
