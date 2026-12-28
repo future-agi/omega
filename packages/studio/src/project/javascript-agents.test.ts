@@ -76,7 +76,7 @@ describe("JavaScript beside Python agents", () => {
     expect(javaScriptAgentsLine(root)).toBeUndefined();
   });
 
-  it("starts when package.json names its agents, a list that is wrong too: the runtime says what is wrong with it", () => {
+  it("starts when package.json names its agents, a list that is wrong too: the runtime refuses that one", () => {
     const named = { framework: "vercel-ai", module: "./src/agent.ts", export: "agent" };
     for (const agents of [[named], [named, {}], "agent", null])
       expect(languages(project({ "src/agent.ts": agent }, { omega: { agents } }))).toEqual([

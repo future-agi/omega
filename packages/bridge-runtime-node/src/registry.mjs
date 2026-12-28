@@ -102,7 +102,7 @@ async function declaredCatalog(root, adapters) {
     requireContract(record(row) && Object.keys(row).sort().join(',') === 'export,framework,module');
     requireContract(['framework', 'module', 'export'].every(key => typeof row[key] === 'string' && row[key].length > 0));
     const adapter = adapters.find(item => item.ADAPTER_ID === row.framework);
-    requireContract(adapter && typeof adapter.select === 'function');
+    requireContract(adapter !== undefined);
     requireContract(row.module.startsWith('./') && !/[\\:\x00]/.test(row.module));
     const parts = row.module.slice(2).split('/');
     requireContract(parts.length > 0 && parts.every(part => part && part !== '.' && part !== '..'));
@@ -131,7 +131,9 @@ async function declaredCatalog(root, adapters) {
       modules.set(plan.file, module);
     }
     requireContract(Object.hasOwn(module, plan.exportName));
-    const item = await plan.adapter.select(module, plan.exportName);
+    // An adapter without a selection of its own finds the agent among the exports: here that is the one export which is named.
+    const item = typeof plan.adapter.select === 'function' ? await plan.adapter.select(module, plan.exportName)
+      : (await plan.adapter.find(Object.freeze({ [plan.exportName]: module[plan.exportName], __name__: plan.name, __file__: plan.file })))[0];
     requireContract(record(item) && Reflect.ownKeys(item).length === 2 && Object.hasOwn(item, 'agent') && Object.hasOwn(item, 'entry'));
     validateEntry(item.entry);
     requireContract(item.entry.id === plan.id && module[plan.exportName] === item.agent && !catalog.has(plan.id));
