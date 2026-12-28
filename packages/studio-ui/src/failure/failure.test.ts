@@ -25,6 +25,15 @@ describe("failureCause", () => {
       .toMatchObject({ kind: "credentials", credentials: "missing", model: "vertex:gemini-3.5-flash" });
   });
 
+  it("the key of another service, which a step's code did not find: that key and where to set it, never the model's", () => {
+    const cause = failureCause("Error: No API key provided. Set the SEARCH_API_KEY environment variable.", "agent", "openai:gpt-5");
+    expect(cause).toEqual({ kind: "step", headline: "This step did not find SEARCH_API_KEY.", waitSeconds: undefined,
+      next: 'Set SEARCH_API_KEY where the agent is started, and start it again. A LangGraph graph gets it only when langgraph.json names it under "env" too: "env": { "SEARCH_API_KEY": "" }.' });
+    for (const model of ["No API key for Groq. Set GROQ_API_KEY and run again.", "No API key provided. Set OPENAI_API_KEY or SEARCH_API_KEY.", "No API key provided.",
+      "Incorrect API key provided: SEARCH_API_KEY"]) expect(failureCause(model, "agent").kind, model).toBe("credentials");
+    expect(failureCause("No API key provided. Set the SEARCH_API_KEY environment variable.", "tool").kind).toBe("tool");
+  });
+
   it("refused credentials: one sentence naming the provider and its own short reason, never its raw response; the node's model when the error names none", () => {
     // The live refusal (a well-formed key for a project that does not exist): it names no model.
     const raw = 'vertex token exchange failed: 400 {"error":"invalid_grant","error_description":"Invalid grant: account not found"}';

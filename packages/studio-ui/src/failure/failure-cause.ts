@@ -44,6 +44,14 @@ const MISSING = /needs? (?:google |\w+ )?credentials|none were found|credentials
 const RATE = new RegExp([
   "rate.?limit", "resource.?exhausted", "quota exceeded", "too many requests", STATUS("429", "too many requests")
 ].join("|"), "i");
+/** The variables of the model providers and gateways that Omega calls: a missing one is the model's key. */
+const MODEL_KEY = /^(?:OPENAI|ANTHROPIC|GOOGLE|GEMINI|VERTEX|GROQ|OPENROUTER|XAI|DEEPSEEK|MISTRAL|AGENTCC|OMEGA|AZURE|AWS)_/;
+/** The key of another service (a search, a store) that the step's code did not find: the error names its variable and none of a model's. */
+function serviceKeyOf(error: string): string | undefined {
+  if (!MISSING.test(error) || modelOf(error) !== undefined) return undefined;
+  const names = new Set(error.match(/\b[A-Z][A-Z0-9]*_(?:[A-Z0-9]+_)*(?:KEY|TOKEN|SECRET)\b/g));
+  return names.size !== 1 || [...names].some((name) => MODEL_KEY.test(name)) ? undefined : [...names][0];
+}
 /** Omega's error for a provider's refusal (core model-provider-http-error.ts): whose it is, the status, and its response. */
 const ANSWERED = /\bmodel provider (\S+) failed: (\d{3})\b\s*([\s\S]*)/i;
 /** What a provider refuses that waiting does not cure, or that is no fault of the request; read in its own answer only. */
@@ -102,6 +110,11 @@ export function failureCause(error: string | undefined, nodeKind: string, declar
     const does = tool === "web_search" ? "search" : tool === "web_fetch" ? "fetch pages" : `run ${tool}`;
     return { kind: "denied-tool", headline: undefined, next: `Remove ${tool} from deniedTools, or use a model that does not ${does}.`, waitSeconds: undefined };
   }
+  const serviceKey = callsModel ? serviceKeyOf(text) : undefined;
+  if (serviceKey !== undefined) {
+    return { kind: "step", headline: `This step did not find ${serviceKey}.`, waitSeconds: undefined,
+      next: `Set ${serviceKey} where the agent is started, and start it again. A LangGraph graph gets it only when langgraph.json names it under "env" too: "env": { "${serviceKey}": "" }.` };
+  }
   if (callsModel && (CREDENTIALS.test(text) || REFUSED_KEY.test(text))) {
     const model = modelOf(text) ?? (declared === undefined || declared === "" ? undefined : declared);
     return {
@@ -156,6 +169,10 @@ export function credentialsNext(canAddModel: boolean, deployment = false): strin
     ? "Whoever runs this deployment sets the model's key in its environment and deploys again. Then press Retry this step: the steps before it are reused."
     : "Set the model's key for omega dev, then press Retry this step: the steps before it are reused.";
 }
+
+/** What to do next where this step cannot be retried: the same, and then the whole run again. */
+export const nextWithoutRetry = (next: string): string =>
+  next.replace(/\b([Tt])hen press Retry this step(?:: the steps before it are reused)?\./, "$1hen run it again from the start.");
 
 /** The company behind a model id's provider prefix, as people call it (`vertex:` and `google:` are Google). */
 export function providerName(model: string | undefined): string {

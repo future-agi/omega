@@ -35,7 +35,7 @@ import { seconds, type RunLineInput } from "../story/run-line.js";
 import { ValueBlock } from "../story/ValueBlock.js";
 import { answerShape, answerText } from "../render/answer-shape.js";
 import { valueText } from "../render/SafeText.js";
-import { credentialsNext, failureCause, failureDisplayText } from "./failure-cause.js";
+import { credentialsNext, failureCause, failureDisplayText, nextWithoutRetry } from "./failure-cause.js";
 import { pendingRetry, retriesNewCode, retryCheckpoint, retryPlanLine } from "./retry-plan.js";
 import { GatewayEvidencePanel } from "../gateway-evidence/GatewayEvidence.js";
 import { onlyLooks } from "../run/reader-words.js";
@@ -183,7 +183,8 @@ export function FailureCard({ runId, view, agent, failed, rejected, title, canRe
   };
   // A server that reads credential status but takes no key (omega serve) is a deployment: its environment holds them.
   const capabilities = connection.info?.capabilities;
-  const next = cause.kind === "credentials" ? credentialsNext(canAdd, readsKeyStatus(capabilities) && !takesKeys(capabilities)) : cause.next;
+  const advice = cause.kind === "credentials" ? credentialsNext(canAdd, readsKeyStatus(capabilities) && !takesKeys(capabilities)) : cause.next;
+  const next = advice !== undefined && (!canRetry || checkpoint === undefined || plan.state === "refused") ? nextWithoutRetry(advice) : advice;
 
   // Enter does the card's primary: it takes focus once it can act (Add a model at once; Retry once its plan is in),
   // unless someone is typing. The box this turn was sent from, untouched since, is not someone typing (send-focus.ts, K5).
