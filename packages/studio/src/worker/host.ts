@@ -32,6 +32,8 @@ import { studioTypeScriptPlan } from "./native-launch.js";
 import { studioDevToolJournalDir } from "./dev-tool-journal.js";
 import { projectEntryUi, withEntryUi } from "../ui/project-ui.js";
 import { keepProjectKeys } from "../keys/project-keys.js";
+import { STUDIO_SERVER_VERSION } from "../routes/info.js";
+import { linkedCoreRefusal } from "./linked-core.js";
 import type { StudioWorkerLaunchMode } from "./launch-policy.js";
 import { modelRefusalAnswers, type StudioModelRefusal } from "./model-policy.js";
 import type { StudioObservationOptions, StudioObservationSession } from "./observation-carrier.js";
@@ -418,6 +420,11 @@ export class StudioWorkerHost implements StudioDevControl {
         // Unlike default reload's recoverable load error, an observed generation refusal must
         // reject the initiating reload AND any close waiting for this startup.
         throw this.observationFailure;
+      }
+      // omega serve makes its own refusal of the general sentence (cli serve-project-core.ts), so that one stays as it is there.
+      if (error instanceof Error && this.options.startupMode !== "serve" && (error as { readonly code?: unknown }).code === "ERR_OMEGA_MODULE_SCOPE"
+        && error.message.startsWith("Studio refused this project's own Omega core")) {
+        error.message = linkedCoreRefusal(this.options.root, STUDIO_SERVER_VERSION) ?? error.message;
       }
       if (reason === undefined) throw error;
       // Ledger L10 seam: a start revoked by close reports nothing after close.
