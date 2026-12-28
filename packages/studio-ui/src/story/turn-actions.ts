@@ -10,6 +10,8 @@ import type { StudioCheckpoint } from "@omega/studio-protocol/client";
 export interface TurnAction {
   readonly id: string;
   readonly label: string;
+  /** What it does beyond what its label says, read under the label. */
+  readonly note?: string;
   /** The key that does the same, shown beside the label. */
   readonly key?: string;
   /** "turn": about this turn (beside Copy); "agent": about the agent and the next turn (after a divider). */
