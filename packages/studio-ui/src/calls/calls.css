@@ -169,3 +169,8 @@
 .provider-defaults-list code { overflow-wrap: anywhere; }
 .reasoning-summary { margin-top: 12px; }
 .reasoning-summary > summary { font-weight: 600; }
+
+/* A call that nobody could be asked about, with the line to change (CouldNotAsk.tsx): in Chat and in a step's calls. */
+.could-not-ask { display: grid; gap: 8px; justify-items: start; padding: 12px; border: 1px solid var(--border); border-left: 3px solid var(--warning, var(--border-strong)); border-radius: 6px; background: var(--surface); }
+.could-not-ask p { margin: 0; }
+.could-not-ask pre { margin: 0; padding: 8px 12px; max-width: 100%; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; }

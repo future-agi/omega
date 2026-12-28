@@ -15,6 +15,7 @@ import {
   approvalWords, compact, costHint, costWords, costWorkWords, durationWords, modelRequestFailed, modelSummary, priceWords, PROMPT_SOURCE_WORDS, tokenWords, toolSummary,
   TOOL_STATUS_WORDS, UNKNOWN_USAGE_COST
 } from "./call-words.js";
+import { couldNotAsk, CouldNotAsk } from "./CouldNotAsk.js";
 import { ProviderDefaults, ReasoningSummary } from "./ProviderDefaults.js";
 import { TAG_WORDS } from "./tool-decision.js";
 import { askCallTimeoutMs, askOutcomeWords } from "./ask-words.js";
@@ -206,8 +207,10 @@ export function ModelDetails({ call }: { readonly call: StudioModelCall }): Reac
 }
 
 function ToolDetails({ call, plain }: { readonly call: StudioNodeToolCall; readonly plain: boolean }): ReactElement {
+  const unasked = couldNotAsk(call);
   return (
     <div className="call-body" data-testid="call-body">
+      {unasked && <CouldNotAsk tools={[call.toolName]} />}
       <dl className="facts">
         <Fact term="Called by">{call.source === "model" ? "The model" : "This step"}</Fact>
         {call.approval !== undefined && (
@@ -218,7 +221,7 @@ function ToolDetails({ call, plain }: { readonly call: StudioNodeToolCall; reado
         {!plain && <Fact term="Call id">{call.callId}</Fact>}
       </dl>
       <Section title="Arguments" testId="call-arguments">
-        {call.arguments === null ? <p className="muted">Not kept (content lane off), or none.</p> : <SafeText value={call.arguments} />}
+        {call.arguments === null ? <p className="muted">{unasked ? "Not kept: the call was refused before it ran." : "Not kept (content lane off), or none."}</p> : <SafeText value={call.arguments} />}
       </Section>
       {call.progress.length > 0 && (
         <Section title="Progress" testId="call-progress">
