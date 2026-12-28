@@ -808,7 +808,7 @@ Agent evals, workflow evals, both optimizers' eval suites and `omega experiment 
 
 <details><summary>Source</summary>
 
-A Studio experiment starts a pool of `concurrency` workers (default 1) over its rows, with `repetitions` runs per row (default 1) (`packages/studio/src/experiments/runner.ts:131-150`), and its start request takes `repetitions` (1 to 10) and `concurrency` (1 to 16) (`packages/studio-protocol/src/experiment.ts:76-93`). The optimizer runs each scenario once (`packages/core/src/optimization.ts:196-199`); its eval suites take `repeats` (`packages/core/src/optimization.ts:193`).
+A Studio experiment starts a pool of `concurrency` workers (default 1) over its rows, with `repetitions` runs per row (default 1) (`packages/studio/src/experiments/runner.ts:133-152`), and its start request takes `repetitions` (1 to 10) and `concurrency` (1 to 16) (`packages/studio-protocol/src/experiment.ts:76-98`). The optimizer runs each scenario once (`packages/core/src/optimization.ts:196-199`); its eval suites take `repeats` (`packages/core/src/optimization.ts:193`).
 
 </details>
 

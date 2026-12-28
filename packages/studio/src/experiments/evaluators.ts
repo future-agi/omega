@@ -26,9 +26,9 @@ export interface StudioRowScore {
 }
 
 /** The experiment as a core workflow eval suite: 422 naming what core refused. */
-export function experimentSuite(id: string, rows: readonly StudioDatasetRow[], evaluators: readonly StudioExperimentEvaluator[]): WorkflowEvalSuite {
+export function experimentSuite(id: string, rows: readonly StudioDatasetRow[], evaluators: readonly StudioExperimentEvaluator[], passMark = PASS_THRESHOLD): WorkflowEvalSuite {
   const suite: WorkflowEvalSuite = {
-    id, passThreshold: PASS_THRESHOLD, judges: evaluators.map((evaluator) => judgeSpec(evaluator)), cases: rows.map((row) => ({ id: row.id, input: row.input }))
+    id, passThreshold: passMark, judges: evaluators.map((evaluator) => judgeSpec(evaluator)), cases: rows.map((row) => ({ id: row.id, input: row.input }))
   };
   try { assertWorkflowEvalSuite(suite); }
   catch (error) {

@@ -13,6 +13,7 @@ import { RefusedNote } from "../connection/RefusedNote.js";
 import { DEFAULT_EVALUATOR_FORM, EVALUATOR_CHOICES, evaluatorsOf, REFERENCE_CHOICE, type EvaluatorChoiceId, type EvaluatorForm, type StepResolver } from "./evaluator-choices.js";
 import { SavedEvaluatorPicker, type SavedCheck } from "./SavedEvaluatorPicker.js";
 import { PresetVersionPicker } from "./PresetVersionPicker.js";
+import { passMarkOf } from "./pass-mark.js";
 
 /** A step typed by its name on the map (or its id), any case: its node id. */
 export function stepResolver(graph: StudioGraphDocument | undefined): StepResolver {
@@ -45,6 +46,8 @@ export function ExperimentForm({ entryId, graph, dataset, datasetVersion, rows, 
   const [concurrency, setConcurrency] = useState("1");
   const [repetitions, setRepetitions] = useState("1");
   const [split, setSplit] = useState("");
+  /** How many of the checks a test needs to pass; undefined: all of them. */
+  const [needed, setNeeded] = useState<number>();
   const [problem, setProblem] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const write = useDatasetWrite("experiments:create");
@@ -56,6 +59,9 @@ export function ExperimentForm({ entryId, graph, dataset, datasetVersion, rows, 
     if (on) checked.add(id); else checked.delete(id);
     setForm({ ...form, checked });
   };
+  const checkCount = [...form.checked].filter((id) => references > 0 || id !== REFERENCE_CHOICE.id).length + saved.length;
+  // "At least 3" after a check was taken away again is all of them.
+  const enough = needed !== undefined && needed < checkCount ? needed : undefined;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (busy || refused !== null) return;
@@ -80,7 +86,7 @@ export function ExperimentForm({ entryId, graph, dataset, datasetVersion, rows, 
     const preset = chosen === "" ? null : { id: chosen, ...(version === undefined ? {} : { version }) };
     const controls = {
       ...(datasetVersion === undefined ? {} : { datasetVersion }),
-      ...(atOnce === 1 ? {} : { concurrency: atOnce }), ...(times === 1 ? {} : { repetitions: times }), ...(split === "" || !splits.includes(split) ? {} : { split })
+      ...(atOnce === 1 ? {} : { concurrency: atOnce }), ...(times === 1 ? {} : { repetitions: times }), ...(split === "" || !splits.includes(split) ? {} : { split }), ...(enough === undefined ? {} : { passMark: passMarkOf(enough, evaluators.length) })
     };
     void write.run((api) => api.startExperiment({ dataset, entry: entryId, preset, evaluators, ...controls })).then((started) => {
       setBusy(false);
@@ -144,6 +150,15 @@ export function ExperimentForm({ entryId, graph, dataset, datasetVersion, rows, 
         ))}
       </fieldset>
       <SavedEvaluatorPicker selected={saved} onChange={setSaved} />
+      {checkCount > 1 && (
+        <label className="preset-field">
+          <span>A test passes when</span>
+          <select className="preset-select" data-testid="experiment-pass-mark" value={enough ?? ""} onChange={(event) => setNeeded(event.target.value === "" ? undefined : Number(event.target.value))}>
+            <option value="">{checkCount === 2 ? "both checks pass" : `all ${checkCount} checks pass`}</option>
+            {Array.from({ length: checkCount - 1 }, (_, index) => checkCount - 1 - index).map((count) => <option key={count} value={count}>{`at least ${count} of the ${checkCount} pass`}</option>)}
+          </select>
+        </label>
+      )}
       <div className="sheet-actions">
         {busy
           ? <span className="quiet" role="status">Starting…</span>

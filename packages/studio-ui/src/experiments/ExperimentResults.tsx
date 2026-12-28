@@ -18,6 +18,7 @@ import { NODE_STATUS_LOOK, type StatusLook } from "../run/status.js";
 import { StatusMark } from "../run/StatusMark.js";
 import { ValueView } from "../state/ValueView.js";
 import type { StudioDatasetRow } from "@omega/studio-protocol/client";
+import { passMarkWords } from "./pass-mark.js";
 
 export interface ExperimentResultsProps {
   readonly experiment: StudioExperiment;
@@ -36,7 +37,7 @@ const STATUS_WORD: Readonly<Record<StudioExperimentStatus, string>> = { running:
 
 export function ExperimentResults({ experiment, rows, openRun, graph, actions }: ExperimentResultsProps): ReactElement {
   const preset = experiment.preset === null ? "As written" : `${experiment.preset.name} v${experiment.preset.version}`;
-  const repetitions = experiment.repetitions ?? 1;
+  const repetitions = experiment.repetitions ?? 1, passMark = passMarkWords(experiment, experiment.evaluators.length);
   const line = (result: StudioExperimentResult, label?: string) => (
     <ResultLine key={result.index} result={result} entryId={experiment.entryId} row={rows.find((row) => row.id === result.rowId)} openRun={openRun}
       evaluators={experiment.evaluators} graph={graph} {...(label === undefined ? {} : { label })} />
@@ -51,6 +52,7 @@ export function ExperimentResults({ experiment, rows, openRun, graph, actions }:
         <span className="quiet">{preset}</span>
         {repetitions > 1 && <span className="quiet" data-testid="experiment-repetitions-note">{`${repetitions} repetitions each`}</span>}
         {(experiment.concurrency ?? 1) > 1 && <span className="quiet">{`${experiment.concurrency} at a time`}</span>}
+        {passMark !== undefined && <span className="quiet" data-testid="experiment-pass-mark-note">{passMark}</span>}
         {experiment.split !== undefined && <span className="quiet">{`Split ${experiment.split}`}</span>}
         {experiment.score !== null && <span data-testid="experiment-score">Mean score {experiment.score.toFixed(2)} · {experiment.passed} passed</span>}
       </p>

@@ -81,8 +81,10 @@ export function startStudioExperiment(
   const evaluators = resolveEvaluators(state, Object.hasOwn(request, "evaluators") ? request.evaluators : undefined, scope);
   const id = createId("experiment");
   // Provenance belongs to the stored experiment, not core's judge spec.
-  const judges = evaluators.map((evaluator) => { const judge = { ...evaluator }; delete judge.source; return judge; });
-  const suite = experimentSuite(id, rows, judges);
+  // Below a full pass mark a check may fail, unless it says itself that it is required.
+  const optional = (request.passMark ?? 1) < 1 ? { required: false } : {};
+  const judges = evaluators.map((evaluator) => { const judge = { ...optional, ...evaluator }; delete judge.source; return judge; });
+  const suite = experimentSuite(id, rows, judges, request.passMark);
   checkEvaluators(judges, execution.fixture.workflow);
   // The preset as it resolves now (named, the entry's default, or none), pinned to that version for every row.
   const probe = withStudioPreset(state, request.entry, { input: rows[0]!.input, ...(request.preset === undefined ? {} : { preset: request.preset }) }, undefined, scope, decisions);
@@ -94,7 +96,7 @@ export function startStudioExperiment(
     name: request.name ?? `${request.dataset} · ${preset === undefined ? "as written" : `${preset.name} v${preset.version}`}`,
     preset: preset === undefined ? null : { id: preset.id, name: preset.name, version: preset.version },
     status: "running", total: runs.length, done: 0, scored: 0, passed: 0, score: null, createdAt: at, updatedAt: at, endedAt: null, problem: null,
-    ...(request.concurrency === undefined ? {} : { concurrency }), ...(request.repetitions === undefined ? {} : { repetitions }), ...(split === undefined ? {} : { split }),
+    ...(request.concurrency === undefined ? {} : { concurrency }), ...(request.repetitions === undefined ? {} : { repetitions }), ...(split === undefined ? {} : { split }), ...(request.passMark === undefined ? {} : { passMark: request.passMark }),
     evaluators: [...evaluators], results: runs.map((run, index) => pendingResult(run.row, index, run.repetition)),
     owner: { pid: process.pid, server: execution.server },
     ...(datasetScopeKey(scope) === UNSTAMPED_DATASET_KEY ? {} : { datasetKey: datasetScopeKey(scope) })

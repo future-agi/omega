@@ -21,6 +21,14 @@ describe("Experiment request controls", () => {
     expect(parseStudioExperimentCreate({ ...base, concurrency: 1, repetitions: 1 })).toEqual({ ...base, concurrency: 1, repetitions: 1 });
   });
 
+  it("takes a pass mark above 0 and at most 1", () => {
+    for (const passMark of [2 / 3, 1]) expect(parseStudioExperimentCreate({ ...base, passMark })).toEqual({ ...base, passMark });
+    for (const passMark of [0, -1, 1.01, "0.5", null]) {
+      const error = refusal(() => parseStudioExperimentCreate({ ...base, passMark }));
+      expect([error.status, error.details?.field], String(passMark)).toEqual([400, "passMark"]);
+    }
+  });
+
   it("refuses a control out of range, not a whole number, or a split that is not a split name, naming the field", () => {
     expect(parseStudioExperimentCreate({ ...base, concurrency: 2, repetitions: 3, split: "dev" })).toMatchObject({ concurrency: 2, repetitions: 3, split: "dev" });
     for (const [field, value] of [["concurrency", 0], ["concurrency", 17], ["concurrency", 1.5], ["concurrency", "2"], ["repetitions", 0], ["repetitions", 11], ["repetitions", -1],
@@ -117,7 +125,7 @@ describe("The OpenAPI table", () => {
 
   it("the experiment request and the dataset row schemas carry the new fields", () => {
     const schemas = (studioOpenApiDocument() as { components: { schemas: Record<string, { properties?: Record<string, unknown>; anyOf?: Array<{ properties?: Record<string, unknown> }> }> } }).components.schemas;
-    expect(Object.keys(schemas.StudioExperimentCreateRequest!.properties ?? {})).toEqual(expect.arrayContaining(["concurrency", "repetitions", "split"]));
+    expect(Object.keys(schemas.StudioExperimentCreateRequest!.properties ?? {})).toEqual(expect.arrayContaining(["concurrency", "repetitions", "split", "passMark"]));
     expect(Object.keys(schemas.StudioDatasetRow!.properties ?? {})).toContain("split");
     expect(Object.keys(schemas.StudioDatasetRowUpdate!.properties ?? {})).toContain("split");
   });

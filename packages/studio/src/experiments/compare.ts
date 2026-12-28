@@ -253,7 +253,7 @@ async function evalRunRecord(
   const inputs: JsonValue[] = results.map((_result, index) => (stored[index]?.input.input ?? null) as JsonValue);
   const suite = experimentSuite(`experiments-${experiment.dataset}`, results.map((result, index) => ({
     id: result.rowId, input: inputs[index] ?? null, output: null, source: null, createdAt: null
-  })), experiment.evaluators);
+  })), experiment.evaluators, experiment.passMark);
   const judgeSpecs = (suite.judges ?? []) as readonly WorkflowEvalJudgeSpec[];
   const caseResults: WorkflowEvalCaseResult[] = results.map((result, index) => {
     const output = stored[index]?.run ?? notRun(experiment, result, workflow);
