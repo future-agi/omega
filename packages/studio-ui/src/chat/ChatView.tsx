@@ -38,6 +38,7 @@ import { ChatAsk, ChatSpawnDecided, decidedSpawnAsk, pendingAsk } from "./ChatAs
 import { asksQuestions } from "../interrupts/approval-calls.js";
 import { hasAsks, useAgentNames } from "./ChatAskState.js";
 import { ChatToolDecided, decidedToolAsk } from "./ChatToolDecided.js";
+import { decidedInOrder } from "./ChatDecisions.js";
 import { collectMessageText, type CollectableAsk } from "./chat-asks.js";
 import { crossTurnCollects, isAnswering, isReplyUnderWay, withLiveReply } from "./chat-model.js";
 import { askCollectedLater } from "../threads/turn-subagents.js";
@@ -182,7 +183,13 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
     : decidedToolAsk(waiting.known ?? {}, threadId, route.runId ?? shownLeaf);
   // Each tool row reads its call's decided interrupt, when the change stream has it, else as read for its run
   // when the row opened with no arguments to show (a tab opened after the decision holds only pending requests).
-  const decidedRequests = useDecidedRequests();
+  const usedTools = messages.some((message) => message.role === "agent" && message.toolCalls.length > 0);
+  const decidedRequests = useDecidedRequests(usedTools ? threadId : undefined);
+  // What was decided in each reply: as read once for this chat, and since then as the change stream tells it. A rejected
+  // spawn that has its own card below says it there.
+  const decisions = new Map([...decidedRequests.all, ...Object.values(waiting.known ?? {})].map((item) => [item.id, item]));
+  if (rejectedSpawn !== undefined) decisions.delete(rejectedSpawn.id);
+  const decidedIn = (runId: string) => decidedInOrder(decisions.values(), runId);
   const reviewOf = (runId: string, callId: string) =>
     Object.values(waiting.known ?? {}).find((item) => isDecidedRequestOf(item, runId, callId)) ?? decidedRequests.of(runId, callId);
   // A message first asks whether the agent's model has a key (Add a model, §6.16); a stopped sheet sends nothing and the
@@ -278,7 +285,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
           onCollect={collect} collectDisabled={collectBusy}
           graphRuns={inGraph.graphRuns} runTimes={inGraph.runTimes} startedInGraph={inGraph.startedInGraph} startedBy={inGraph.startedBy} onOpenGraphRun={openGraphRun} focusRun={graphRun}
           startsConversation={threadId === undefined}
-          reviewOf={reviewOf} readReviews={decidedRequests.read} waitingOn={ask} captureOff={captureOff}
+          decidedIn={decidedIn} reviewOf={reviewOf} readReviews={decidedRequests.read} waitingOn={ask} captureOff={captureOff}
         />
         {/* On a phone the reply on screen says where it was recorded here, in the chat, not only in the Run settings sheet. */}
         {phone && moreChoices !== null && shownLeaf != null && <div className="chat-note chat-recorded"><LazyRunProjectLink runId={shownLeaf} label="Recorded in" /></div>}

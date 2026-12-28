@@ -315,7 +315,7 @@ export function DecisionCard({
       <p className="decided-line" data-testid="decided" data-receipt-id={resolution.receiptId} data-elsewhere={elsewhere} data-decision={resolution.decision}>
         <Icon name={resolution.decision === "reject" || resolution.decision === "respond" ? "cross" : "check"} size={14} className={resolution.decision === "reject" || resolution.decision === "respond" ? "tone-error" : "tone-success"} />
         <span>{elsewhere ? elsewhereWords(resolution) : decidedWords(interrupt, resolution)}</span>
-        {elsewhere && resolution.reason !== null && <span className="quiet">“{resolution.reason}”</span>}
+        {resolution.reason !== null && resolution.reason.trim() !== "" && <span className="quiet" data-testid="decided-reason">“{resolution.reason}”</span>}
         {rejected !== undefined && <span className="tone-error" data-testid="graph-rejected">{rejected}</span>}
         {!elsewhere && resolution.decision !== "reject" && (turnStatus === "running" || turnStatus === "starting") && (
           <span className="quiet" role="status" data-testid="decided-continuing">The run is working on it…</span>

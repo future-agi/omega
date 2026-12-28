@@ -13,8 +13,11 @@ export function runCrumb(places: ReadonlyMap<string, BranchPlace>, runId: string
   return place !== undefined && place.branches > 1 ? place.name : undefined;
 }
 
-/** "Branch 2 · Fork: title changed — Where is my parcel? — Support — support-desk — Studio". */
-export function pageTitle(parts: { readonly run: string | undefined; readonly thread: string | undefined; readonly entry: string | undefined; readonly project: string | undefined }): string {
-  return [parts.run, parts.thread, parts.entry, parts.project, STUDIO]
+/**
+ * "Branch 2 · Fork: title changed — Where is my parcel? — Support — support-desk — Studio". What waits for a person comes first
+ * ("2 waiting — Support — …"): a tab shows only the start of its title, and a page in the background says it nowhere else.
+ */
+export function pageTitle(parts: { readonly waiting?: number | undefined; readonly run: string | undefined; readonly thread: string | undefined; readonly entry: string | undefined; readonly project: string | undefined }): string {
+  return [parts.waiting === undefined || parts.waiting === 0 ? undefined : `${parts.waiting} waiting`, parts.run, parts.thread, parts.entry, parts.project, STUDIO]
     .filter((part): part is string => part !== undefined && part !== "").join(" — ");
 }

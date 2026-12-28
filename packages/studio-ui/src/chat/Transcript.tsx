@@ -25,6 +25,7 @@ import { SubagentChip } from "../subagents/subagent-chip-loader.js";
 import { TURN_COMPLETE } from "../threads/turn-subagents.js";
 import { ChatAddModel } from "./ChatAddModel.js";
 import { ChatAskState } from "./ChatAskState.js";
+import { ChatDecisions } from "./ChatDecisions.js";
 import type { CollectableAsk } from "./chat-asks.js";
 import type { LiveReply } from "./chat-model.js";
 import { ToolCallRow } from "./ToolCallRow.js";
@@ -89,6 +90,8 @@ export interface TranscriptProps {
   readonly collectDisabled?: boolean | undefined;
   /** A tool call's decided interrupt, when this page knows it: its row shows edited arguments. */
   readonly reviewOf?: ((runId: string, callId: string) => StudioInterrupt | undefined) | undefined;
+  /** What was decided in a reply's run, oldest first: one line each under its tool calls. */
+  readonly decidedIn?: ((runId: string) => readonly StudioInterrupt[]) | undefined;
   /** Reads a run's decided interrupts, for a tool row opened with no arguments and no decided interrupt. */
   readonly readReviews?: ((runId: string) => void) | undefined;
   /**
@@ -254,7 +257,7 @@ const LEFT_OUT: ReadonlySet<string> = new Set(["cancelled", "failed", "refused",
 
 function AgentMessage({
   message, choices, actions, showTools, entryId, threadId, title, onChoose, onRetry, onSubagents, picked, newest, live, names, onDraftQuestion, onCollect, collectDisabled,
-  reviewOf, readReviews, waitingOn, captureOff = false
+  reviewOf, readReviews, decidedIn, waitingOn, captureOff = false
 }: AgentRowProps): ReactElement {
   const running = message.status === "running";
   // The run is on, but it waits on the card under the transcript: the reply says so, not "Writing…" or "Running".
@@ -281,6 +284,7 @@ function AgentMessage({
             onNeedReview={readReviews === undefined ? undefined : () => readReviews(message.runId)} />)}
         </ul>
       )}
+      {decidedIn !== undefined && <ChatDecisions decided={decidedIn(message.runId)} />}
       <ChatAskState message={message} agent={title} tools={live?.runId === message.runId ? live.tools : undefined} names={names}
         toolsShown={showTools && message.toolCalls.length > 0} asked={asked} steers={steers} onDraftQuestion={onDraftQuestion} onCollect={onCollect} collectDisabled={collectDisabled} />
       {directSteers !== undefined && directSteers.length > 0 && <TurnSteers steers={directSteers} />}

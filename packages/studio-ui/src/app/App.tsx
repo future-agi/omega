@@ -159,7 +159,7 @@ export function App(): ReactElement {
   const turnInputs = useFirstInputs(turnRun === undefined ? [] : [turnRun]);
   const turnInput = turnRun === undefined ? undefined : turnInputs.get(turnRun) ?? undefined;
   const turn = thread === undefined || shownTurn === undefined ? undefined : turnInput === undefined ? `Turn ${shownTurn.number}` : `Turn ${shownTurn.number} ${turnInput}`;
-  const title = pageTitle({ run, thread, entry: entry?.label, project });
+  const title = pageTitle({ waiting: ready ? waiting : 0, run, thread, entry: entry?.label, project });
   useEffect(() => { if (typeof document !== "undefined") document.title = title; }, [title]);
   // Global `?` shortcut opens Help from any Studio screen (Home, Projects, Runs, or an agent workspace),
   // except while typing in an input (an agent's box on Home is one only once it holds something: Home puts the focus there
