@@ -161,14 +161,16 @@ export function App(): ReactElement {
   const title = pageTitle({ run, thread, entry: entry?.label, project });
   useEffect(() => { if (typeof document !== "undefined") document.title = title; }, [title]);
   // Global `?` shortcut opens Help from any Studio screen (Home, Projects, Runs, or an agent workspace),
-  // except while typing in an input, while disconnected/stopped, or when the view is inert / another modal holds focus.
+  // except while typing in an input (an agent's box on Home is one only once it holds something: Home puts the focus there
+  // by itself), while disconnected/stopped, or when the view is inert / another modal holds focus.
   useEffect(() => {
     if (!seen || !ready || modal || typeof window === "undefined") return;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.key !== "?") return;
       if (typeof document !== "undefined" && (document.activeElement?.closest('[aria-modal="true"]') || visibleModal() || document.querySelector(".view[inert]") !== null)) return;
-      const target = event.target as { closest?: (selector: string) => unknown } | null;
-      if (target !== null && typeof target.closest === "function" && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null) return;
+      const target = event.target as { closest?: (selector: string) => unknown; readonly value?: unknown } | null;
+      if (target !== null && typeof target.closest === "function" && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null
+        && !(target.closest('[data-testid="ask-box"]') !== null && target.value === "")) return;
       event.preventDefault();
       setHelpOpen(true);
     };
