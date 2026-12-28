@@ -32,7 +32,7 @@ export interface CardFacts {
   readonly wait?: string | undefined;
   /** A step that ran more than once by the moment shown: how many times, and each run (node-runs.ts). */
   readonly runs?: NodeRuns | undefined;
-  /** A step running now inside a loop: "pass 2 of 3". */
+  /** A step running now inside a loop: "pass 2 · max 3". */
   readonly pass?: string | undefined;
   /** A failed step a person's reject of its approval stopped: the card reads Rejected, not Failed. */
   readonly rejected?: true;

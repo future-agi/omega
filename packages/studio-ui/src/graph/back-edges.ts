@@ -107,7 +107,7 @@ function reach(edges: readonly StudioGraphEdge[], start: string, from: (edge: St
   return seen;
 }
 
-/** The innermost loop each step sits in (the one with the smallest body), for "pass 2 of 3" on a running card. */
+/** The innermost loop each step sits in (the one with the smallest body), for "pass 2 · max 3" on a running card. */
 export function nodeLoops(doc: Pick<StudioGraphDocument, "edges">, facts: LoopFacts): ReadonlyMap<string, NodeLoop> {
   const loops = new Map<string, { loop: NodeLoop; size: number }>();
   for (const edge of doc.edges) {
