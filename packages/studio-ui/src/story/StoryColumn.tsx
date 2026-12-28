@@ -445,6 +445,8 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   const shape = props.messageAgent === true && schema === null ? PLAIN_MESSAGE_SHAPE : composerShape(schema, composerLast);
   // A chat turn goes with the conversation's earlier messages (the branch shown), when the agent takes them.
   const historyField = shape.kind === "message" ? shape.history : undefined;
+  // The page puts those together as the message is sent, so while a turn runs its answer would be missing from them.
+  const needsAnswer = historyField !== undefined || (shape.kind === "message" && shape.list === true);
   // A message continues the branch shown, after its newest chat reply (as Chat sends).
   const sendAfter = () => shownChatLeaf(plan.shown.map(({ version }) => version.runId), (runId) => {
     const view = conversation.runs.get(runId)?.view;
@@ -588,7 +590,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
       {threadId !== undefined && <StopAllTurns threadId={threadId} executing={executing} onStopped={props.onRunChanged} />}
       {canRun && (
         <Composer entryId={entryId} thread={threadId} agent={agent} schema={schema} lastInput={composerLast} example={props.inputExample} where={props.inputWhere} phase={phase} busy={props.busy || bridgedBusy} problem={props.problem}
-          secondary={primary.kind !== "composer"} stateless={props.stateless === true} runNote={props.runNote} whenBusy={threadId === undefined || props.stateless === true ? undefined : props.whenBusy}
+          secondary={primary.kind !== "composer"} stateless={props.stateless === true} runNote={props.runNote} whenBusy={threadId === undefined || props.stateless === true || needsAnswer ? undefined : props.whenBusy} needsAnswer={needsAnswer}
           onRunSettings={foldRunSettings ? undefined : onRunSettings} onRunMany={foldRunSettings ? undefined : onRunMany} extra={props.composerExtra} earlierMessages={props.earlierMessages} messageAgent={props.messageAgent} startsFresh={props.startsFresh} inspecting={replacing || props.timing === true}
           startsConversation={threadId === undefined && props.stateless !== true}
           onSend={sendTurn} onCancel={() => { if (last !== undefined) props.onCancel(last.version.runId); }}

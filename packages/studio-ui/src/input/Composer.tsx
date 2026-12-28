@@ -72,6 +72,8 @@ export interface ComposerProps {
   readonly runNote?: string | undefined;
   /** What Run settings say to do when this chat is busy, where that sends the next turn while one runs: Run stays beside Stop and says it. */
   readonly whenBusy?: string | undefined;
+  /** The next message carries the conversation's earlier answers, so it waits for the running turn's (story/StoryColumn.tsx). */
+  readonly needsAnswer?: boolean;
   /** Opens Run settings for the next turns (STUDIO-10X §6.4 composer footer); absent where they cannot change. */
   readonly onRunSettings?: (() => void) | undefined;
   /** Opens Run several inputs (one background run per pasted line). */
@@ -149,7 +151,7 @@ export function Composer(props: ComposerProps): ReactElement {
   return <ComposerEditor key={props.entryId} {...props} schema={props.schema} />;
 }
 
-function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, where, phase, onSend, onCancel, busy, problem: actionProblem, secondary = false, stateless = false, runNote, whenBusy, onRunSettings, onRunMany, extra,
+function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, where, phase, onSend, onCancel, busy, problem: actionProblem, secondary = false, stateless = false, runNote, whenBusy, needsAnswer = false, onRunSettings, onRunMany, extra,
   inspecting = false, onStopAndUndo, earlierMessages = false, messageAgent = false, startsFresh = notAMessage, startsConversation = false }: ComposerProps & { readonly schema: InputSchema | null }): ReactElement {
   const shape = messageAgent && schema === null ? PLAIN_MESSAGE_SHAPE : composerShape(schema, lastInput);
   const plain = shape.kind === "message" && shape.plain === true;
@@ -301,7 +303,7 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
   const send = (event?: FormEvent) => {
     event?.preventDefault();
     if (busy || refused !== null) return;
-    if (running && whenBusy === undefined) { setProblem("This turn is still running: wait for it to end, or Stop it."); return; }
+    if (running && whenBusy === undefined) { setProblem(needsAnswer ? "The next message goes with this turn's answer: wait for it to end, or Stop it." : "This turn is still running: wait for it to end, or Stop it."); return; }
     let value: Json;
     if (mode === "message" && shape.kind === "message") {
       const said = readMessage().trim();
