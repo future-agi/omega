@@ -1,6 +1,7 @@
 // Where a handoff route is drawn: one concern, pure. A route is a curve from the source node's border to the target
 // node's border, bowed to its own right (so a route and its reverse never overlap, and a route never runs along the
-// workflow edge between the same two nodes or through a node between them), with its lock at the curve's middle.
+// workflow edge between the same two nodes), with its lock at the curve's middle. Where a card stands in its way, the
+// route is bowed less or more, by the smallest change that leads the line and its lock past every card.
 
 export interface Box { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 export interface Point { readonly x: number; readonly y: number }
@@ -22,13 +23,58 @@ export const ROUTE_MIN_BOW = 56;
  */
 const BOW_SHARE = 0.9;
 
-export function routePath(from: Box, to: Box): RoutePath {
+/** Room kept between a card and a route's line, and between a card and the middle of its lock. */
+const LINE_ROOM = 4;
+const LOCK_ROOM = 16;
+/** How much the bow changes at a time while a route looks for its way, and the parts of the curve looked at. */
+const BOW_STEP = 12;
+const PARTS = 40;
+
+/** The route between two cards, past the `others` (every box drawn; the two themselves and a group around them never count). */
+export function routePath(from: Box, to: Box, others: readonly Box[] = []): RoutePath {
+  const inTheWay = others.filter((box) => !holds(box, centre(from)) && !holds(box, centre(to)) && !holds(from, centre(box)) && !holds(to, centre(box)));
+  const a = centre(from);
+  const b = centre(to);
+  const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  const usual = Math.max(ROUTE_MIN_BOW, length * BOW_SHARE);
+  const first = bowed(from, to, usual);
+  let best = first;
+  let least = covered(first, inTheWay);
+  // Far enough out, a route is past every card.
+  const far = Math.max(0, ...inTheWay.map((box) => Math.hypot(centre(box).x - a.x, centre(box).y - a.y) + box.width)) * 4;
+  for (let change = BOW_STEP; least > 0 && change <= far; change += BOW_STEP) {
+    for (const bow of [usual - change, usual + change]) {
+      if (bow < ROUTE_MIN_BOW) continue;
+      const route = bowed(from, to, bow);
+      const count = covered(route, inTheWay);
+      if (count < least) { best = route; least = count; }
+    }
+  }
+  return best;
+}
+
+const holds = (box: Box, point: Point, room = 0): boolean =>
+  point.x > box.x - room && point.x < box.x + box.width + room && point.y > box.y - room && point.y < box.y + box.height + room;
+
+/** How many parts of the route lie on one of `boxes`; its lock counts as one more. */
+function covered({ start, middle, end }: RoutePath, boxes: readonly Box[]): number {
+  if (boxes.length === 0) return 0;
+  const control = { x: 2 * middle.x - (start.x + end.x) / 2, y: 2 * middle.y - (start.y + end.y) / 2 };
+  let count = boxes.some((box) => holds(box, middle, LOCK_ROOM)) ? 1 : 0;
+  for (let part = 0; part <= PARTS; part += 1) {
+    const t = part / PARTS;
+    const at = (axis: "x" | "y") => (1 - t) ** 2 * start[axis] + 2 * t * (1 - t) * control[axis] + t ** 2 * end[axis];
+    if (boxes.some((box) => holds(box, { x: at("x"), y: at("y") }, LINE_ROOM))) count += 1;
+  }
+  return count;
+}
+
+function bowed(from: Box, to: Box, bow: number): RoutePath {
   const a = centre(from);
   const b = centre(to);
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   const length = Math.hypot(dx, dy) || 1;
-  const bow = Math.max(ROUTE_MIN_BOW, length * BOW_SHARE);
   // The right-hand normal of the direction a -> b.
   const control = { x: (a.x + b.x) / 2 - (dy / length) * bow, y: (a.y + b.y) / 2 + (dx / length) * bow };
   const start = borderPoint(from, control);

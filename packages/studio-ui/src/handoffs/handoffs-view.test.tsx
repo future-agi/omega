@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { STUDIO_HANDOFFS_PROTOCOL, type StudioHandoffGraph, type StudioHandoffRoute } from "@omega/studio-protocol/client";
 import { instructionsSummary, INSTRUCTIONS_SUMMARY_MAX } from "../team/TeamAgentAbout.js";
 import { HandoffCard } from "./HandoffCard.js";
-import { borderPoint, ROUTE_MIN_BOW, routePath } from "./route-geometry.js";
+import { borderPoint, ROUTE_MIN_BOW, routePath, type Box } from "./route-geometry.js";
 
 const top = { x: 0, y: 0, width: 200, height: 60 };
 const bottom = { x: 0, y: 300, width: 200, height: 60 };
@@ -37,11 +37,38 @@ describe("the Handoffs overlay (hand-written, deterministic)", () => {
     expect(borderPoint(top, { x: 400, y: 30 })).toEqual({ x: 200, y: 30 });
   });
 
+  it("leads a route and its lock past the cards between its two steps, by the smallest change", () => {
+    const from = { x: 145, y: 0, width: 240, height: 76 }, to = { x: 145, y: 288, width: 240, height: 76 };
+    /** How many of 201 points of the drawn curve lie on one of the cards. */
+    const onCards = (d: string, cards: readonly Box[]) => {
+      const [x0, y0, x1, y1, x2, y2] = d.match(/-?\d+(\.\d+)?/g)!.map(Number) as [number, number, number, number, number, number];
+      return Array.from({ length: 201 }, (_, step) => step / 200).filter((t) => {
+        const x = (1 - t) ** 2 * x0 + 2 * t * (1 - t) * x1 + t ** 2 * x2, y = (1 - t) ** 2 * y0 + 2 * t * (1 - t) * y1 + t ** 2 * y2;
+        return cards.some((card) => x > card.x && x < card.x + card.width && y > card.y && y < card.y + card.height);
+      }).length;
+    };
+    for (const count of [1, 2, 3, 4, 5, 6]) {
+      // `count` steps side by side, 50 px apart, centred between the two.
+      const between = Array.from({ length: count }, (_, at) => ({ x: 265 - (count * 290 - 50) / 2 + at * 290, y: 144, width: 240, height: 76 }));
+      for (const [a, b] of [[from, to], [to, from]] as const) {
+        const path = routePath(a, b, [from, to, ...between]);
+        expect(onCards(path.d, between), `${count} side by side`).toBe(0);
+        // The lock (a circle of 11 px) touches none either.
+        expect(between.some((card) => path.middle.x + 11 > card.x && path.middle.x - 11 < card.x + card.width && path.middle.y + 11 > card.y && path.middle.y - 11 < card.y + card.height)).toBe(false);
+        // Still bowed to its own right.
+        expect(Math.sign(265 - path.middle.x)).toBe(a === from ? 1 : -1);
+      }
+      if (count === 2) expect(onCards(routePath(from, to).d, between), "two side by side stand in the usual way").toBeGreaterThan(20);
+    }
+    // A way that is free stays as it is, and a group around the two is no card in it.
+    expect(routePath(top, bottom, [top, bottom, { x: -400, y: -100, width: 1000, height: 600 }, { x: 900, y: 150, width: 240, height: 76 }])).toEqual(routePath(top, bottom));
+  });
+
   it("the card says the approval it needs, the policy, and this run's delegations", () => {
     const delegation = {
       protocol: STUDIO_HANDOFFS_PROTOCOL, kind: "delegated", taskId: "task-1", workflowRunId: "w", edgeId: "a-b", targetNodeId: "b",
       from: { kind: "agent", agentId: "researcher", name: "Researcher" }, to: { kind: "agent", agentId: "writer", name: "Writer" },
-      objective: "Execute workflow node 'b'.", approvalRequirements: ["handoff_route_approval"], timestamp: "2026-10-14T10:00:00.000Z"
+      objective: "Execute workflow node 'b' in 'Support handoffs'.", approvalRequirements: ["handoff_route_approval"], timestamp: "2026-10-14T10:00:00.000Z"
     } as const;
     const html = renderToStaticMarkup(<HandoffCard fold={{ route, delegations: [delegation] }} graph={graph} runId="run-1" close={() => undefined} />);
     expect(html).toContain("Researcher → Writer");
@@ -49,6 +76,11 @@ describe("the Handoffs overlay (hand-written, deterministic)", () => {
     expect(html).toContain("Hand the notes to the writer");
     expect(html).toContain('data-testid="handoff-delegation"');
     expect(html).not.toContain("handoff:");
+    // The runtime's own sentence for a step without a description names the code: the card says it by the agents' names.
+    expect(html).toContain("Researcher handed the work to Writer.");
+    expect(html).not.toContain("Execute workflow node");
+    const told = renderToStaticMarkup(<HandoffCard fold={{ route, delegations: [{ ...delegation, objective: "Write the answer." }] }} graph={graph} runId="run-1" close={() => undefined} />);
+    expect(told).toContain("Write the answer.");
     const none = renderToStaticMarkup(<HandoffCard fold={{ route, delegations: [] }} graph={graph} runId="run-1" close={() => undefined} />);
     expect(none).toContain("No delegation along this route in this run.");
   });

@@ -6,6 +6,9 @@ import type { ReactElement } from "react";
 import type { StudioHandoffGraph, StudioHandoffRouteFold } from "@omega/studio-protocol/client";
 import { Icon } from "../icons/icons.js";
 
+/** What the runtime writes for a step without a description of its own (core workflow.ts): names of the code, no words of a person. */
+const UNSAID = /^Execute workflow node '[^']*' in '.*'\.$/s;
+
 export interface HandoffCardProps {
   readonly fold: StudioHandoffRouteFold;
   readonly graph: StudioHandoffGraph;
@@ -44,7 +47,8 @@ export function HandoffCard({ fold, graph, runId, close }: HandoffCardProps): Re
               {delegations.map((delegation) => (
                 <li key={delegation.taskId} data-testid="handoff-delegation" data-task-id={delegation.taskId}>
                   <time dateTime={delegation.timestamp}>{new Date(delegation.timestamp).toLocaleTimeString("en-US", { hour12: false })}</time>
-                  <span> {delegation.objective ?? "No objective was recorded."}</span>
+                  <span> {delegation.objective === null ? "No objective was recorded."
+                    : UNSAID.test(delegation.objective) ? `${name(route.fromAgentId)} handed the work to ${name(route.toAgentId)}.` : delegation.objective}</span>
                 </li>
               ))}
             </ol>

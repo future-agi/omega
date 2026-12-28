@@ -18,7 +18,8 @@ vi.mock("../connection/ConnectionProvider.js", () => {
     // of a run that goes on; it says nothing here
     api: { streamRun: () => ({ done: new Promise(() => undefined) }) },
   };
-  return { useConnection: () => ({ connection, epoch: 0 }) };
+  // offline: what the agent may do (its own question) is not read here
+  return { useConnection: () => ({ connection, epoch: 0, gate: { kind: "offline" } }) };
 });
 vi.mock("../fork/useParentRun.js", () => ({ useParentRun: () => undefined }));
 vi.mock("../drift/useRunDrift.js", () => ({ useRunDrift: () => undefined }));

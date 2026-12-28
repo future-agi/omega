@@ -271,7 +271,7 @@ describe("drawn under the card", () => {
     const items = [...page.querySelectorAll('[data-testid="outline"] button')].map(
       (item) => item.textContent,
     );
-    expect(items).toContain("assist, agent, Done, called write_file (Done)");
+    expect(items).toContain("Assist, agent, Done, called write_file (Done)");
     expect(items).toHaveLength(GRAPH.nodes.length);
   });
 });

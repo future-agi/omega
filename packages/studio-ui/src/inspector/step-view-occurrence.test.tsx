@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ActionHost, click } from "../presets/actions.test-helpers.js";
 
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
-vi.mock("../connection/ConnectionProvider.js", () => ({ useConnection: () => ({ connection: { info: { capabilities: [] } } }) }));
+vi.mock("../connection/ConnectionProvider.js", () => ({ useConnection: () => ({ connection: { info: { capabilities: [] } }, gate: { kind: "offline" } }) }));
 vi.mock("../fork/useParentRun.js", () => ({ useParentRun: () => undefined }));
 vi.mock("../drift/useRunDrift.js", () => ({ useRunDrift: () => undefined }));
 vi.mock("./open-call.js", () => ({ usePendingCall: () => 0, takeOpenCall: () => undefined }));

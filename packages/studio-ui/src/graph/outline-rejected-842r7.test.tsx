@@ -26,7 +26,7 @@ describe("a rejected approval in the Map's words outside the card", () => {
   it("reads Rejected in the screen-reader outline, as the card does", () => {
     expect(rejected.cards?.get("hold")?.rejected).toBe(true);
     const markup = renderToStaticMarkup(createElement(Outline, { graph, statuses: rejected.statuses, cards: rejected.cards, onSelectNode: noop }));
-    expect(markup).toContain("hold, approval, Rejected");
+    expect(markup).toContain("Hold, approval, Rejected");
     expect(markup).not.toContain("Failed");
   });
 
@@ -37,13 +37,13 @@ describe("a rejected approval in the Map's words outside the card", () => {
   });
 
   it("announces the step as rejected", () => {
-    expect(statusAnnouncement({ input: "done", hold: "waiting" }, rejected.statuses!, rejected.cards)).toBe("hold rejected");
+    expect(statusAnnouncement({ input: "done", hold: "waiting" }, rejected.statuses!, rejected.cards, undefined, graph.nodes)).toBe("Hold rejected");
   });
 
   it("still reads Failed for an approval step that failed for another reason", () => {
     expect(broken.cards?.get("hold")?.rejected).toBeUndefined();
     expect(renderToStaticMarkup(createElement(Outline, { graph, statuses: broken.statuses, cards: broken.cards, onSelectNode: noop })))
-      .toContain("hold, approval, Failed");
+      .toContain("Hold, approval, Failed");
     expect(renderToStaticMarkup(createElement(MapList, { graph, statuses: broken.statuses, cards: broken.cards, onSelectNode: noop })))
       .toContain('<span class="map-list-status">Failed</span>');
   });

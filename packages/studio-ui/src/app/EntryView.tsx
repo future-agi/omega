@@ -1014,6 +1014,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
                 {route.focusId !== undefined && !focused.missing && (model === undefined
                   ? <p className="quiet" style={{ margin: "8px 16px" }}>Declared child graph; child run status is not available in this view.</p>
                   : <SubgraphStatusControls state={childStatus} onSelect={selectChildItem} />)}
+                {!focused.missing && <Outline graph={focused.graph} statuses={overlay.statuses} rejected={overlay.rejected} cards={mapOverlay.cards} onSelectNode={selectNode} />}
                 {focused.missing ? <div className="canvas map-problem"><p className="quiet">This child graph is no longer available. Choose Whole graph to return to the graph.</p></div> : (
                   <BreakpointsScope value={breakpoints} hint={route.focusId === undefined}>
                     <NodeActionsScope value={editors.actions}>
@@ -1022,7 +1023,6 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
                     </NodeActionsScope>
                   </BreakpointsScope>
                 )}
-                {!focused.missing && <Outline graph={focused.graph} statuses={overlay.statuses} rejected={overlay.rejected} cards={mapOverlay.cards} onSelectNode={selectNode} />}
               </>
             )}
           </div>

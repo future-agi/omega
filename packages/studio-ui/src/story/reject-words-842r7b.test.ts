@@ -52,12 +52,12 @@ describe("probe7: a branching reject in the screen-reader outline", () => {
   };
 
   it("names the reject and its reason, as the card does", () => {
-    expect(outlineFor({ kind: "approval", nodeId: "review", approved: false, reason: "Not eligible." })).toContain("review, approval, Done, Rejected: Not eligible.");
+    expect(outlineFor({ kind: "approval", nodeId: "review", approved: false, reason: "Not eligible." })).toContain("Review, approval, Done, Rejected: Not eligible.");
   });
 
   it("names an approval too, and says nothing more for a step that decided nothing", () => {
     const approved = outlineFor({ kind: "approval", nodeId: "review", approved: true });
-    expect(approved).toContain("review, approval, Done, Approved<");
-    expect(approved).toContain("input, input, Done<");
+    expect(approved).toContain("Review, approval, Done, Approved<");
+    expect(approved).toContain("Input, input, Done<");
   });
 });
