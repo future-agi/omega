@@ -10,7 +10,7 @@ import { StudioReviewerNotes } from "../content-lane/reviewer-notes.js";
 
 import {
   agentWorkflowStreamEventToJson, runWithContextRepairPolicies, SqliteWorkflowChildCheckpointStore,
-  type AgentWorkflowRunOutput, type WorkflowBreakpoints, type WorkflowBreakpointsSource
+  type AgentWorkflowRunOutput, type AgentWorkflowStepResult, type WorkflowBreakpoints, type WorkflowBreakpointsSource
 } from "@omega/core";
 import { contextRepairPolicyScopeFromEnv } from "./context-repair-policies.js";
 import { runStudioAttempt } from "../runs/executor.js";
@@ -123,10 +123,11 @@ export async function executeWorkerAttempt(ctx: StudioWorkerExecContext, request
     catch (error) {
       // An event refused for the budget ends the run failed with that reason, as a run the parent records, not a lost attempt.
       if (refused === undefined || error !== refused || head === undefined) throw error;
-      return { ...head, status: "failed", endedAt: new Date().toISOString(), supersteps: 0, output: { error: refused.message }, steps: [], checkpoints: [] };
+      return { ...head, status: "failed", endedAt: new Date().toISOString(), supersteps: 0, output: { error: `${refused.message}. ${KEEP_LARGE_VALUES_IN_A_FILE}` }, steps: [], checkpoints: [] };
     }
     // The run crosses the channel as JSON; a copy here keeps what arrives equal to what was returned. A run whose JSON
-    // is over the limit (or over the engine's longest string) is returned failed, with its size and the limit as the reason.
+    // is over the limit (or over the engine's longest string) is returned with its own end and output, and without the copies
+    // of its large values that its steps and checkpoints hold (returnableRun).
     return returnableRun(run, budget, sent);
   } finally {
     attempts.delete(request.attempt);
@@ -160,21 +161,52 @@ function jsonLength(value: unknown): number | undefined {
   catch (error) { if (error instanceof RangeError) return undefined; throw error; }
 }
 
+const KEEP_LARGE_VALUES_IN_A_FILE = "A run keeps a value again at each step it passes: have the step write it to a file and return the file's path.";
+/** A step's input or output longer than this (as JSON) is left out of a run that is too large to return whole. */
+const LARGE_STEP_VALUE = 64 * 1024;
+
 /**
- * The run as it crosses the channel: a JSON copy, or, when that copy and the `sent` event bytes before it are over `limit`
- * (or the copy is past the engine's longest string), the same run failed with no steps or checkpoints and `output.error`
- * naming the size and the limit.
+ * The run as it crosses the channel: a JSON copy. When that copy and the `sent` event bytes before it are over `limit` (or the
+ * copy is past the engine's longest string), what is too large is Studio's copies of the run's values, in each step and each
+ * checkpoint, not the run: a run that ended keeps its end and its own output, its steps say which value was not kept, and its
+ * last checkpoint stays when it fits. A run that waits needs its checkpoints to go on, and an output that does not fit alone
+ * cannot be returned: such a run ends failed, with no steps or checkpoints and `output.error` naming the size and the limit.
  */
 export function returnableRun(run: AgentWorkflowRunOutput, limit: number = STUDIO_WORKER_RUN_RESULT_MAX_BYTES, sent = 0): AgentWorkflowRunOutput {
-  let json: string | undefined;
-  try { json = JSON.stringify(run); }
-  catch (error) { if (!(error instanceof RangeError)) throw error; }
+  const json = jsonOf(run);
   // Length in UTF-16 units: equal to the bytes for ASCII JSON (base64 files), and a lower bound otherwise.
   if (json !== undefined && sent + json.length <= limit) return JSON.parse(json) as AgentWorkflowRunOutput;
+  if (run.status !== "waiting") {
+    const steps = run.steps.map(withoutLargeValues);
+    for (const checkpoints of [run.checkpoints.slice(-1), []]) {
+      const kept = jsonOf({ ...run, steps, checkpoints });
+      if (kept !== undefined && sent + kept.length <= limit) return JSON.parse(kept) as AgentWorkflowRunOutput;
+    }
+  }
   return {
     id: run.id, workflowId: run.workflowId, traceId: run.traceId, status: "failed", startedAt: run.startedAt, endedAt: run.endedAt,
-    supersteps: run.supersteps, output: { error: runResultTooLargeMessage(json === undefined ? undefined : sent + json.length, limit) }, steps: [], checkpoints: []
+    supersteps: run.supersteps, output: { error: `${runResultTooLargeMessage(json === undefined ? undefined : sent + json.length, limit)}. ${KEEP_LARGE_VALUES_IN_A_FILE}` },
+    steps: [], checkpoints: []
   };
+}
+
+function withoutLargeValues(step: AgentWorkflowStepResult): AgentWorkflowStepResult {
+  const kept: Record<string, unknown> = { ...step };
+  for (const [key, value] of Object.entries(step)) {
+    if (value === null || (typeof value !== "object" && typeof value !== "string")) continue;
+    const size = jsonLength(value);
+    if (size !== undefined && size <= LARGE_STEP_VALUE) continue;
+    const said = `Not kept here: ${size === undefined ? "a very large value" : `${(size / MB).toFixed(1)} MB`}. ${KEEP_LARGE_VALUES_IN_A_FILE}`;
+    // `input` and `output` hold any value; another field of a step (its child runs, its metadata) is read by its shape, so it goes.
+    if (key === "input" || key === "output") kept[key] = said; else delete kept[key];
+  }
+  return kept as unknown as AgentWorkflowStepResult;
+}
+
+/** A value's JSON, or undefined when it is past the engine's longest string. */
+function jsonOf(value: unknown): string | undefined {
+  try { return JSON.stringify(value); }
+  catch (error) { if (error instanceof RangeError) return undefined; throw error; }
 }
 
 /**
