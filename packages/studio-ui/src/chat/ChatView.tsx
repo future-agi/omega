@@ -19,6 +19,7 @@
 // says "No subagents in this conversation" for 3 s. ⋯ > "Show more choices" also shows or hides a row under the two with
 // the reasoning effort.
 
+import { WaitLine } from "../drift/ReloadLine.js";
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import { STUDIO_CHAT_MESSAGE_LIMIT, type StudioChatAgentMessage, type StudioReasoningEffort } from "@omega/studio-protocol/client";
 import { useModelGateContext } from "../add-model/useModelGate.js";
@@ -296,6 +297,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
           </p>
         )}
         {inGraph.older === true && <p className="quiet chat-note" data-testid="chat-older-graph-runs">Older runs started in Graph are not shown here.</p>}
+        <div className="chat-reload" role="status" aria-live="polite"><WaitLine /></div>
         {ask !== undefined && <ChatAsk ask={ask} agent={title} />}
         {rejectedSpawn !== undefined && <ChatSpawnDecided key={rejectedSpawn.id} ask={rejectedSpawn} />}
         {editedCall !== undefined && <ChatToolDecided key={editedCall.id} ask={editedCall} captureOff={captureOff}

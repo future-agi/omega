@@ -140,6 +140,14 @@ export function waitingWhat(item: StudioInterrupt, agent: string, shared = false
   return `${agent} ${shared && item.kind === "approval" ? "needs an approval" : KIND_WORDS[item.kind]}`;
 }
 
+const WITHDRAWN_WORDS = { approval: "had asked for your approval", wait: "had asked for an answer", breakpoint: "was paused", tool: "had asked to use a tool" } as const;
+
+/** What a question that was withdrawn had asked: "Support tools had asked to run write_file". */
+export function withdrawnWhat(item: StudioInterrupt, agent: string): string {
+  if (item.kind === "tool" && item.tool !== undefined && item.tool !== null) return `${agent} had asked to run ${item.tool.toolName}`;
+  return `${agent} ${WITHDRAWN_WORDS[item.kind]}`;
+}
+
 /** "just now", "4 min ago", "2 h ago", "3 days ago". */
 export function relativeTime(at: string, now: number): string {
   const seconds = Math.max(0, Math.round((now - Date.parse(at)) / 1000));

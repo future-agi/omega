@@ -89,7 +89,7 @@ export function RerunFromStep({ run, nodeId, index, extra, ready, version, nameO
       <h3 className="step-view-part-title">What will happen</h3>
       {preview.state === "idle" && <p className="quiet" data-testid="rerun-idle">Make a change to see what a rerun from step {step} would do.</p>}
       {preview.state !== "idle" && (
-        <ForkPreview preview={preview} acknowledged={acknowledged} acknowledge={setAcknowledged} moveTo={() => undefined} nameOf={nameOf} />
+        <ForkPreview turnBegan={run?.view?.createdAt} preview={preview} acknowledged={acknowledged} acknowledge={setAcknowledged} moveTo={() => undefined} nameOf={nameOf} />
       )}
       {problem !== undefined && <p className="form-problem" role="alert">{isRefusalWords(problem) ? problem : problemLine("The rerun did not start", problem)}</p>}
       {plan !== undefined && (plan.drift.status === "ok" || acknowledged) && (

@@ -14,6 +14,7 @@ import { useConnection } from "../connection/ConnectionProvider.js";
 import { useDevState } from "../drift/DevEvents.js";
 import { interruption } from "../drift/interruption.js";
 import { ReloadLine } from "../drift/ReloadLine.js";
+import { RunDriftOf } from "../drift/useRunDrift.js"; import type { StudioRunDrift } from "@omega/studio-protocol/client";
 import { chatTurnMessage } from "../chat/chat-turn.js";
 import { noCheckpointsSaved } from "../run-options/NoCheckpointsNote.js";
 import { CannotRunBar } from "../failure/CannotRunBar.js";
@@ -100,6 +101,8 @@ export interface StoryColumnProps {
   readonly onCancel: (runId: string) => void;
   /** Stops a running native LangGraph thread turn and deletes it (Stop and undo); absent where it cannot. */
   readonly onStopAndUndo?: ((runId: string) => void | Promise<void>) | undefined;
+  /** Runs a turn again from its beginning, as a version of it; absent where the agent does not run. */
+  readonly onRunAgain?: ((runId: string) => void) | undefined;
   readonly onContinue: (runId: string, view?: StudioRunView | undefined) => void; readonly continuingRuns?: ReadonlySet<string> | undefined; readonly isContinuing?: ((runId: string) => boolean) | undefined;
   /**
    * Continues a waiting run paused at a bridged LangGraph static breakpoint by deciding that breakpoint's row (the bar's
@@ -285,6 +288,9 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   const bridged = pausedRow ?? (lastContinuing && lastRecord?.status === "waiting" && keptBridge.current?.runId === last?.version.runId
     && !lastRecord.decisions.some(isOpenDecision) ? keptBridge.current : undefined);
   const bridgedAt = bridged === undefined ? undefined : pausedWhere(bridged, graph);
+  // A turn that was cut off cannot go on once its agent is another one: the server says which, and says it anew after each save.
+  const [lastDrift, setLastDrift] = useState<StudioRunDrift | undefined>();
+  const lastChanged = lastDrift?.continues === false && lastDrift.runId === last?.version.runId;
   const phase: ComposerPhase = plan.branch !== undefined
     ? { kind: "elsewhere", note: `Turn ${plan.branch.turnNumber} continues Branch ${plan.branch.continued.number}. Open that branch to send a message.` }
     : lastRecord === undefined ? { kind: "idle" }
@@ -296,7 +302,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
             // Cut off before it saved a checkpoint (Run options: saved only when a run stops), it has nothing to continue
             // from: the turn says so, and the composer sends again.
             : lastRecord.status === "interrupted" && !noCheckpointsSaved(lastRecord.view)
-              ? { kind: "interrupted", during: interruptedDuring(lastRecord, graph), cause: whyOf(lastRecord)?.cause, files: whyOf(lastRecord)?.files,
+              ? { kind: "interrupted", during: interruptedDuring(lastRecord, graph), cause: whyOf(lastRecord)?.cause, files: whyOf(lastRecord)?.files, exit: whyOf(lastRecord)?.exit, changed: lastChanged,
                 ...(awaitsBridgeAnswer(lastRecord.view) ? { answerPending: true } : {}) }
               : { kind: "idle" };
   const barRunId = canRun && phase.kind === "paused" ? last?.version.runId : undefined;
@@ -563,6 +569,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
         {/* The story's last line, always held open (one line high): a reload is said here, after the newest turn, and
             coming or going it moves nothing, for a reader at the end or one scrolled up (§6.4 "Reloading"). */}
         <div className="story-end" data-testid="story-end" role="status" aria-live="polite"><ReloadLine /></div>
+        {last !== undefined && lastRecord?.status === "interrupted" && <RunDriftOf key={last.version.runId} runId={last.version.runId} status={lastRecord.status} onDrift={setLastDrift} />}
       </div>
       {!replacing && <NewStepsPill count={newSteps} waiting={waiting} onFollow={followFromPill} />}
       {/* The composer is absent when the agent cannot run here (calm rule 5), and its place says why: never a silent gap. */}
@@ -579,6 +586,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
           onSend={sendTurn} onCancel={() => { if (last !== undefined) props.onCancel(last.version.runId); }}
           onStopAndUndo={props.onStopAndUndo === undefined || last === undefined ? undefined : () => props.onStopAndUndo?.(last.version.runId)}
           onEditStateAndFork={props.onEditStateAndFork === undefined || last === undefined ? undefined : () => props.onEditStateAndFork?.(last.version.runId)}
+          onRunAgain={props.onRunAgain === undefined || last === undefined ? undefined : () => props.onRunAgain?.(last.version.runId)}
           onContinue={() => {
             if (last === undefined) return;
             if (bridged !== undefined) props.onContinueBreakpoint?.(last.version.runId, bridged.id); else props.onContinue(last.version.runId, lastRecord?.view);

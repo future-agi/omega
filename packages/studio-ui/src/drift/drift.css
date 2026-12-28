@@ -25,6 +25,7 @@
 }
 /* It appears at full contrast in its first frame (no fade-in): quiet by its colour and size, readable at once. */
 .reload-line { margin: 0; min-width: 0; font-size: 13px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reload-wait { white-space: normal; }
 .drift-note { position: relative; font-size: 13px; white-space: nowrap; }
 .drift-note-button { color: var(--muted); font-size: 13px; }
 .drift-list {

@@ -106,6 +106,15 @@ a.wait-row:hover { border-color: var(--warning); }
 .wait-row-time { color: var(--muted); font-size: 13px; white-space: nowrap; }
 .wait-row-go { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; color: var(--primary-ink); font-weight: 500; white-space: nowrap; }
 
+/* A question that nobody can answer any more: news, not a call to act. */
+.wait-row[data-withdrawn] { flex-wrap: wrap; border-color: var(--border); background: var(--surface); }
+.wait-row[data-withdrawn] > .icon { color: var(--muted); }
+a.wait-row[data-withdrawn]:hover { border-color: var(--border-strong, var(--muted)); }
+.wait-row[data-withdrawn] .wait-row-what { font-weight: 400; }
+.wait-row-why { color: var(--text-2); font-size: 13px; }
+/* What a save does to the runs that are going (drift/ReloadLine.tsx): nothing stands here while there is nothing to say. */
+.home-reload .reload-wait { margin: 0 0 16px; }
+
 /* The existing conversation rail, opened from an agent's Home card. */
 .home-history { scroll-margin-top: 8px; }
 .home-history > [data-testid="chunk-retry"] { margin-bottom: 16px; }

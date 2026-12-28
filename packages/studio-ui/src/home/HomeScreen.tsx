@@ -23,6 +23,8 @@ import { noteDeploymentStopRefusal } from "../deployment/stop-state.js";
 import { deploymentRefusal, servedBy, STOP_REFUSED_AFTER_UNKNOWN, STOP_REFUSED_AFTER_UNKNOWN_SERVER, stopRefusalText } from "../deployment/stop-words.js";
 import { serveOwnStop } from "../app/header-actions.js";
 import { useDevState } from "../drift/DevEvents.js";
+import { interruptionCause, withdrawnLead } from "../drift/interruption.js";
+import { WaitLine } from "../drift/ReloadLine.js";
 import { releaseBootShell } from "../app/boot-shell.js";
 import { HOME_ORIENTATION_KEY, STUDIO_GUIDE_URL } from "../app/help-content.js";
 import type { Navigate } from "../router/useRoute.js";
@@ -321,6 +323,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
     <main className="home-page" data-testid="entries-home" data-state={agents.length === 0 && attention.length === 0 ? "empty" : "ready"} data-live={live}
       ref={page}>
       <div className="home-column">
+        {live && <div className="home-reload" role="status" aria-live="polite"><WaitLine /></div>}
         {recovery}
         {live && <DeploymentStopNotice />}
         {live && historyEntry !== undefined && <HomeHistory entryId={historyEntry} asked={historyAsked} navigate={navigate} />}
@@ -353,7 +356,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
                 )}
               </section>
             )}
-            <WaitingSection items={decisions} agentOf={(id) => (id === null ? "An agent" : labels.get(id) ?? "An agent")} titleOfThread={threadTitle}
+            <WaitingSection items={decisions} withdrawn={home.withdrawn?.map((item) => ({ item, why: withdrawnLead(interruptionCause(item.updatedAt, dev)) }))} agentOf={(id) => (id === null ? "An agent" : labels.get(id) ?? "An agent")} titleOfThread={threadTitle}
               now={home.now} live={live} known={home.known} />
             {agents.length > 0 && (
               <section className="home-section" aria-labelledby="home-agents">

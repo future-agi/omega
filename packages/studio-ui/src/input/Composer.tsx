@@ -60,6 +60,7 @@ export interface ComposerProps {
   readonly onSend: (input: Json) => void | Promise<boolean>;
   readonly onCancel: () => void;
   readonly onContinue: () => void;
+  readonly onRunAgain?: (() => void) | undefined;
   readonly busy: boolean;
   /** Why the last action did not go through, in words. */
   readonly problem: string | undefined;
