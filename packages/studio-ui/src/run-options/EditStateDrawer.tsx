@@ -12,6 +12,7 @@ import { entryLoadProblem } from "../failure/load-problem.js";
 import { EditedFields } from "../fork/EditedFields.js";
 import { JsonEditor } from "../fork/JsonEditor.js";
 import { StateFormFields } from "../fork/StateFormFields.js";
+import { defaultAsNode, stateEditRequest, takesEditedFork } from "../fork/state-edit-fork.js"; import { INPUT_NODE } from "../run/checkpoint-writer.js";
 import { formFor, formValue, fieldProblem, jsonTypeOf, typeProblem, valuesProblem, type FormField, type StateForm } from "../fork/state-form.js";
 import { rememberStateEdit } from "../fork/state-edit-record.js";
 import { parseEdited, refusalWords } from "../fork/fork-words.js";
@@ -21,7 +22,7 @@ import { useRoute } from "../router/useRoute.js";
 import { isGraphRoute } from "../router/routes.js";
 import { EditStateFrame, EditStateLine } from "./edit-state-menu.js";
 import { editStateMenuItem, stateWritable, threadIdle } from "./menu-items.js";
-import { channelEffect, editableStateNodes, editedSides, nodeOutputEffect, refusedNodeWords, refusedStateNodes, type RefusedNode } from "./state-edit-words.js";
+import { channelEffect, editableStateNodes, editedSides, GRAPH_EFFECT_WORDS, graphSides, graphStateNames, nodeOutputEffect, refusedNodeWords, refusedStateNodes, type RefusedNode } from "./state-edit-words.js";
 import { ReadableState } from "../fork/ReadableState.js";
 import { ThreadBusyNote, threadBusyOf, type ThreadBusy } from "../fork/ThreadBusyNote.js";
 import { refusedActionOnAttempt, refusedOnAttempt, refusedReason, roleCant } from "../connection/caller-may.js";
@@ -45,6 +46,8 @@ export function useStateEditGate(entryId: string, threadId: string | undefined):
   readonly bridge: boolean;
   /** The shared state channels the entry declares, each with its reducer's name (none for an entry that declares none). */
   readonly channels: readonly StudioEntryStateChannel[];
+  /** A bridge entry whose process takes a changed state and goes on from it (LangGraph's update_state, then its next steps). */
+  readonly takesState: boolean;
 } {
   const { gate } = useConnection();
   const { project } = useProject();
@@ -54,10 +57,26 @@ export function useStateEditGate(entryId: string, threadId: string | undefined):
   const entry = useLoad(`edit-state-entry:${entryId}:${generation}`, (api) => api.entry(entryId));
   const writable = gate.kind === "ready" && entry.state === "ready" && entry.value.runnable && entryLoadProblem(entry.value) === undefined;
   const declared = entry.state === "ready" && Object.hasOwn(entry.value, "stateChannels") ? entry.value.stateChannels : undefined;
-  return { writable, loading: gate.kind === "ready" && entry.state === "loading", lastRunId, idle, bridge: entry.state === "ready" && entry.value.kind === "bridge", channels: declared ?? NO_CHANNELS };
+  return { writable, loading: gate.kind === "ready" && entry.state === "loading", lastRunId, idle, bridge: entry.state === "ready" && entry.value.kind === "bridge", channels: declared ?? NO_CHANNELS,
+    takesState: entry.state === "ready" && takesEditedFork(entry.value) };
 }
 
 export { stateWritable, refusedStateNodes, refusedNodeWords };
+
+/** Said in place of the values for an agent in another framework whose process takes no changed state. */
+export const NO_GRAPH_STATE = "The state of this agent can't be changed here.";
+
+/** No step is known to have written the saved point (several ran at once): the person says after which one it goes on. */
+const NO_STEP = "";
+/** The end of a graph is a place on the map, not a step that something can follow. */
+const GRAPH_END = "__end__";
+
+/** After which step of a LangGraph graph a changed state goes on: the one that wrote the saved point first, then the graph's others. */
+export function graphStepChoices(view: StudioRunView | undefined, checkpoint: StudioCheckpoint | undefined, graph: DrawerProps["graph"]): string[] {
+  if (view === undefined || checkpoint === undefined) return [];
+  const writer = defaultAsNode(view, checkpoint, NO_STEP);
+  return [...new Set([writer, ...(graph?.nodes ?? []).map((node) => node.id).filter((id) => id !== GRAPH_END)])];
+}
 
 /** The nodes that finished in the checkpoint's step and take an edit (not a decision): what its values can be written as. */
 export function stateNodeChoices(steps: readonly StudioRunView["steps"][number][] | undefined, checkpoint: StudioCheckpoint | undefined): string[] {
@@ -73,22 +92,27 @@ export function RefusedNodes({ nodes }: { readonly nodes: readonly RefusedNode[]
 export function EditStateDrawer({ run: given, runId, entryId, close, graph }: DrawerProps): ReactElement {
   // The page's model can still be the previous turn's while the page moves to another: edit only the run the route names.
   const run = given !== undefined && given.runId === runId ? given : undefined;
-  const { writable: pageWritable, loading, lastRunId, idle, bridge, channels } = useStateEditGate(entryId, run?.view?.threadId ?? undefined);
+  const { writable: pageWritable, loading, lastRunId, idle, bridge, channels, takesState } = useStateEditGate(entryId, run?.view?.threadId ?? undefined);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   // update_state writes a node's output, not the workflow envelope. Match its newest-writable default.
   const checkpoint = run?.checkpoints.filter((item) => stateWritable(item, bridge ? run.view?.threadId ?? "" : undefined)).at(-1);
-  const choices = stateNodeChoices(run?.view?.steps, checkpoint);
-  const refused = refusedStateNodes(run?.view?.steps, checkpoint);
+  const choices = bridge ? graphStepChoices(run?.view, checkpoint, graph) : stateNodeChoices(run?.view?.steps, checkpoint);
+  const refused = bridge ? [] : refusedStateNodes(run?.view?.steps, checkpoint);
   const [chosen, choose] = useState<string>();
   const nodeId = chosen !== undefined && choices.includes(chosen) ? chosen : choices[0];
-  const writable = pageWritable && editStateMenuItem.available(run, lastRunId, idle);
-  const title = loading || nodeId === undefined ? "Edit state" : `Edit state: ${nodeId}`;
+  const values = `${run?.runId ?? ""}:${checkpoint?.id ?? ""}:${nodeId ?? ""}`;
+  // An edit of a graph's state is a run of its own on the conversation, refused or not, so the page is not writable for a moment:
+  // the values that were sent stay, with what was typed and why it was refused.
+  const [sent, setSent] = useState<string>();
+  const writable = sent === values || pageWritable && editStateMenuItem.available(run, lastRunId, idle);
+  const Values = bridge ? GraphStateValues : StateValues;
+  const title = loading || nodeId === undefined || bridge ? "Edit state" : `Edit state: ${nodeId}`;
   return <EditStateFrame title={title} close={close} busy={loading}>
-    {loading ? <EditStateLine /> : !writable ? <p className="muted">State can be edited when this run has stopped on a writable page.</p> :
+    {loading ? <EditStateLine /> : bridge && !takesState ? <p className="muted">{NO_GRAPH_STATE}</p> : !writable ? <p className="muted">State can be edited when this run has stopped on a writable page.</p> :
       checkpoint === undefined ? <p className="muted">This run has no checkpoint after a step with a next step.</p> :
         nodeId === undefined ? refused.length > 0 ? <RefusedNodes nodes={refused} /> : <p className="muted">No step finished at this checkpoint, so it has no node output to edit.</p> :
-          <StateValues key={`${run!.runId}:${checkpoint.id}:${nodeId}`} checkpoint={checkpoint} nodeId={nodeId} choices={choices} choose={choose} channels={channels}
+          <Values key={values} checkpoint={checkpoint} nodeId={nodeId} choices={choices} choose={choose} channels={channels} {...(bridge ? { onSend: () => setSent(values) } : {})}
             threadId={run!.view!.threadId!} runId={run!.runId} close={close} drawerMounted={mounted} refused={refused} graph={graph} />}
   </EditStateFrame>;
 }
@@ -144,10 +168,7 @@ function channelProblem(channel: StudioEntryStateChannel, current: unknown, ente
   return channelEffect(channel.reducer).effect !== "replaces" ? undefined : typeProblem(channel.name, jsonTypeOf(current), parsed);
 }
 
-/** The editors (by their host's step setter) that have been brought into view and focused once already. */
-const opened = new WeakSet<object>();
-
-export function StateValues({ checkpoint, nodeId, choices, choose, threadId, runId, close, cancel = close, drawerMounted, channels = [], refused = [], graph }: {
+export interface StateValuesProps {
   readonly checkpoint: StudioCheckpoint; readonly nodeId: string; readonly threadId: string; readonly close: () => void;
   /** The run the checkpoint is of: a step output that is not an object (a plain-text input) is forked from it, replaced whole. */
   readonly runId?: string;
@@ -160,7 +181,27 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
   readonly refused?: readonly RefusedNode[];
   /** The entry's graph as the page read it: each step to edit goes by its declared label, as the fork panel names it. */
   readonly graph?: DrawerProps["graph"];
-}): ReactElement {
+  /** A LangGraph graph's own state at the saved point (GraphStateValues); `nodeId` is then the step it goes on after. */
+  readonly graphValues?: Readonly<Record<string, unknown>>;
+  /** Called as the edit is sent. */
+  readonly onSend?: () => void;
+}
+
+/** The values of a LangGraph graph: its own state at the saved point, which its process holds (the run's record has none of it). */
+export function GraphStateValues(props: Omit<StateValuesProps, "graphValues">): ReactElement {
+  const { threadId, checkpoint } = props;
+  const read = useLoad(`graph-state:${threadId}:${checkpoint.id}`, (api) => api.threadState(threadId, { checkpointId: checkpoint.id }));
+  if (read.state === "loading") return <p role="status">Reading the graph's state…</p>;
+  const values = read.state === "ready" ? own(own(read.value, "native"), "values") : undefined;
+  return isObject(values) ? <StateValues {...props} graphValues={values} />
+    : <p role="alert" className="form-problem">The graph's state at this point could not be read. Close this and open it again.</p>;
+}
+
+/** The editors (by their host's step setter) that have been brought into view and focused once already. */
+const opened = new WeakSet<object>();
+
+export function StateValues({ checkpoint, nodeId, choices, choose, threadId, runId, close, cancel = close, drawerMounted, channels = [], refused = [], graph, graphValues, onSend }: StateValuesProps): ReactElement {
+  const ofGraph = graphValues !== undefined;
   const { connection } = useConnection();
   const [route, navigate] = useRoute();
   const follow = useContext(DrawerFollow);
@@ -171,7 +212,8 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
   // it. A 403 that still comes back says the same line (refusedActionOnAttempt with FORK_REFUSED_ACTION), never a raw error.
   const runRefused = forkRefusal(connection.info);
   const nodes = Object.hasOwn(checkpoint.state, "nodes") ? checkpoint.state.nodes : undefined;
-  const original = nodes !== null && typeof nodes === "object" && !Array.isArray(nodes) && Object.hasOwn(nodes, nodeId) ? nodes[nodeId] : {};
+  const original = ofGraph ? graphValues
+    : nodes !== null && typeof nodes === "object" && !Array.isArray(nodes) && Object.hasOwn(nodes, nodeId) ? nodes[nodeId] : {};
   // The step's own values: each edited value keeps the JSON type its key had here (a null or a new key takes anything).
   // A value the server hid ("[redacted]") is not a field: it is a locked row (HiddenValues), left out of the fork while its
   // key is as it was, so the server keeps it. Replace hidden value turns its row into a box (hidden-values.ts).
@@ -289,8 +331,16 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
           setProblem(jsonWords(channel.name)); return;
         }
       }
+      // A graph takes each field through its own reducer, so one that nobody changed is not sent: a list would be added to itself.
+      const sent = ofGraph ? Object.fromEntries(Object.entries(values).filter(([key, value]) => JSON.stringify(own(baseline, key)) !== JSON.stringify(value))) : values;
+      if (ofGraph) {
+        if (Object.keys(sent).length === 0) { setProblem("Change a value first: nothing here is different yet."); return; }
+        if (runId === undefined) { setProblem("Open this checkpoint from its run to edit its state."); return; }
+        await forkGraph(runId, sent);
+        return;
+      }
       // With only hidden values left, the server writes the step's own output back (asNode alone): nothing is lost.
-      const request = parseStudioThreadStateUpdate({ checkpointId: checkpoint.id, asNode: nodeId, ...(plan !== undefined && hidden.length > 0 && Object.keys(values).length === 0 ? {} : { values }) });
+      const request = parseStudioThreadStateUpdate({ checkpointId: checkpoint.id, asNode: nodeId, ...(plan !== undefined && hidden.length > 0 && Object.keys(sent).length === 0 ? {} : { values: sent }) });
       pending.current = true; setBusy(true);
       // This base client exposes the endpoint through send; keep its authentication and error handling.
       const answer = await connection.call((api) => api.send<StudioThreadStateUpdateResult>("POST", `/studio/v1/threads/${encodeURIComponent(threadId)}/state`, request));
@@ -328,6 +378,26 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
     if (active.current) setRan({ answer, ...sides }); else open(answer);
     if (active.current && follow !== undefined) follow(answer.run.id);
   };
+  // A graph's own process changes its state and goes on from there in one step: the new branch is a run of the next steps at once.
+  const forkGraph = async (from: string, sent: Readonly<Record<string, unknown>>) => {
+    pending.current = true; setBusy(true);
+    // A name the graph's state does not have would end the new branch at once: it is said here, with the names there are.
+    const added = Object.keys(sent).filter((key) => !Object.hasOwn(graphValues ?? {}, key));
+    const names = added.length === 0 ? undefined : await connection.call((api) => api.entrySchemas(String(own(own(checkpoint.state, "bridge"), "entryId")))).then(graphStateNames, () => undefined);
+    const wrong = names === undefined ? [] : added.filter((key) => !names.includes(key));
+    if (wrong.length > 0) { setProblem(`This graph's state has no ${wrong.join(" and no ")}. It has ${names!.join(", ")}.`); return; }
+    onSend?.();
+    const savedBreakpoints = breakpoints?.sendable();
+    const answer = await connection.call((api) => api.fork(from, {
+      ...stateEditRequest(checkpoint.id, Object.entries(sent).map(([channel, update]) => ({ channel, update: update as Json })), nodeId, ""),
+      ...(savedBreakpoints === undefined ? {} : { breakpoints: savedBreakpoints })
+    }, { background: true }));
+    const sides = graphSides(graphValues ?? {}, sent);
+    rememberStateEdit(answer.run.id, sides);
+    if (!drawerMounted.current) return;
+    if (active.current) setRan({ answer, ...sides }); else open(answer);
+    if (active.current && follow !== undefined) follow(answer.run.id);
+  };
   // Continue runs the steps after the edit and opens the run; if it cannot start, the run stays open to read and the page says why.
   const carryOn = async (answer: StudioThreadStateUpdateResult) => {
     setProblem(undefined); setContinuing(true);
@@ -345,7 +415,7 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
   const hiddenPlan = hidden.length > 0 && isObject(typedNow) ? planHidden(typedNow, baseline, hidden, replacements) : undefined;
   const hiddenProblemId = `${ids}-hidden-problem`;
   // Fork from here is off while a value said wrong at its field (JSON that does not read, another type) is there.
-  const refusedValue = (asJson ? jsonWrong !== undefined : fields.some(fieldProblem)) || channelWrong || hiddenPlan?.problem !== undefined;
+  const refusedValue = (ofGraph && nodeId === NO_STEP) || (asJson ? jsonWrong !== undefined : fields.some(fieldProblem)) || channelWrong || hiddenPlan?.problem !== undefined;
   if (ran !== undefined) {
     return <section className="fork-stage" aria-label="Forked state" data-testid="edit-state-result">
       <p role="status" tabIndex={-1} ref={forkedLine} className="edit-state-forked" data-testid="edit-state-forked">Forked from here with the new value. The new branch runs the next steps from it; Open run shows it.</p>
@@ -371,19 +441,19 @@ export function StateValues({ checkpoint, nodeId, choices, choose, threadId, run
   }
   return <section ref={stage} className="fork-stage" aria-label="State values">
     <div className="state-form-step">
-      <label className="state-form-step">Step to edit<select className="select" value={nodeId} disabled={busy} data-testid="edit-state-node" onChange={(event) => { if (!pending.current) choose(event.target.value); }}>
-        {choices.map((id) => <option key={id} value={id}>{stepLabel(graph, id)}</option>)}
+      <label className="state-form-step">{ofGraph ? "Go on after" : "Step to edit"}<select className="select" value={nodeId} disabled={busy} data-testid="edit-state-node" onChange={(event) => { if (!pending.current) choose(event.target.value); }}>
+        {choices.map((id) => <option key={id} value={id} disabled={id === NO_STEP}>{id === NO_STEP ? "Choose a step" : id === INPUT_NODE ? "Input" : stepLabel(graph, id)}</option>)}
       </select></label>
       {(asJson ? form !== undefined || formFor(safeParse(text)) !== undefined : true) &&
         <button type="button" className="text-button state-form-mode" data-testid={asJson ? "edit-state-as-form" : "edit-state-as-json"} disabled={busy}
           onClick={asJson ? toForm : toJson}>{asJson ? "Edit as a form" : "Edit as JSON"}</button>}
     </div>
-    <p className="muted" data-testid="edit-state-nested-note">Step to edit lists top-level steps. A nested step's state can't be edited here.</p>
+    {!ofGraph && <p className="muted" data-testid="edit-state-nested-note">Step to edit lists top-level steps. A nested step's state can't be edited here.</p>}
     <RefusedNodes nodes={refused} />
-    <p className="muted" data-testid="edit-state-node-effect" data-effect="replaces">{whole
+    <p className="muted" data-testid="edit-state-node-effect" data-effect={ofGraph ? "reducer" : "replaces"}>{ofGraph ? GRAPH_EFFECT_WORDS : whole
       ? `What you enter replaces this step's whole output at step ${checkpoint.superstep + 1}.${plain ? " Type the text as it reads, without quotes." : ""}`
       : nodeOutputEffect(checkpoint.superstep + 1, asJson).words}</p>
-    <p className="muted">{whole ? "Fork from here makes a new branch from this checkpoint and runs the next steps with what you enter. Open run shows it."
+    <p className="muted">{whole || ofGraph ? "Fork from here makes a new branch from this checkpoint and runs the next steps with what you enter. Open run shows it."
       : "Fork from here makes a new branch that stops before the next step. Once it is made, Continue runs the next steps and Open run shows the branch as it is."}</p>
     {plain
       ? <label className="state-form-label">{stepLabel(graph, nodeId)} text

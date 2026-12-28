@@ -3,7 +3,7 @@
 // key of a node's output replaces that key. Approval and wait nodes are decisions: the fork planner refuses to edit
 // them (core's workflow-fork.ts, patch_forbidden_node_kind), so they are not offered as edit targets.
 
-import type { StudioCheckpoint, StudioRunView } from "@omega/studio-protocol/client";
+import type { StudioCheckpoint, StudioEntrySchemas, StudioRunView } from "@omega/studio-protocol/client";
 
 export type EditEffect = "adds" | "replaces" | "reducer";
 
@@ -32,6 +32,9 @@ export function nodeOutputEffect(step: number, asJson = false): EffectWords {
   const [change, leave] = asJson ? ["key you write", "keys you leave out"] : ["field you change", "fields you leave alone"];
   return { effect: "replaces", words: `${REPLACES_WORDS} Each ${change} replaces the same key in this step's output at step ${step}; ${leave} stay as they are.` };
 }
+
+/** What an edit of a LangGraph graph's state does: only what was changed is sent, and the graph's own reducers decide. */
+export const GRAPH_EFFECT_WORDS = "Only the values you change are sent. Where your graph adds to a value (a reducer), what you write is added to it, so write only what is new; any other value is replaced.";
 
 /** Node kinds the fork planner refuses to edit. */
 export const REFUSED_EDIT_KINDS: ReadonlySet<string> = new Set(["approval", "wait"]);
@@ -80,4 +83,20 @@ export function editedSides(before: unknown, after: unknown, nodeId: string): { 
     return { ...(output === undefined ? {} : { nodes: { [nodeId]: output } }), ...(shared === undefined ? {} : { state: shared }) };
   };
   return { before: side(before), after: side(after) };
+}
+
+/**
+ * The values of a LangGraph graph's state that an edit replaced, before and after. A list is left out: the graph's reducer may have
+ * added what was sent to it, and only the new branch shows what became of it.
+ */
+export function graphSides(before: Readonly<Record<string, unknown>>, sent: Readonly<Record<string, unknown>>): { readonly before: unknown; readonly after: unknown } {
+  const known = Object.entries(sent).filter(([key, value]) => !Array.isArray(value) && !Array.isArray(own(before, key)));
+  return { before: Object.fromEntries(known.map(([key]) => [key, own(before, key)] as const).filter(([, value]) => value !== undefined)), after: Object.fromEntries(known) };
+}
+
+/** The names of a LangGraph graph's state, as its process describes them; undefined where it does not. */
+export function graphStateNames(schemas: Pick<StudioEntrySchemas, "state">): readonly string[] | undefined {
+  const { state } = schemas;
+  const properties = state?.source === "langgraph" ? own(state.schema, "properties") : undefined;
+  return typeof properties === "object" && properties !== null && !Array.isArray(properties) ? Object.keys(properties) : undefined;
 }
