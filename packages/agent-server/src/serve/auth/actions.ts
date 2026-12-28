@@ -130,6 +130,8 @@ export const SERVE_ACTION_TABLE: Readonly<Record<string, ServeOperationRow>> = {
   deleteRun: { resource: "runs", action: "delete" },
   evaluateRun: { resource: "runs", action: "update" },
   listRunEvaluations: { resource: "runs", action: "read" },
+  // Compares two runs: the caller must be able to read both (thread-resources.ts), else it is a verdict that does not exist.
+  getVerdict: { resource: "runs", action: "read" },
   addRunFeedback: { resource: "runs", action: "update" },
   listRunFeedback: { resource: "runs", action: "read" },
   deleteRunFeedback: { resource: "runs", action: "update" },

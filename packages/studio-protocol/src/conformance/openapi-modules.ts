@@ -36,6 +36,7 @@ import { STUDIO_PRESET_COMPONENT_SCHEMAS } from "./components-presets.js";
 import { STUDIO_RUN_COMPONENT_SCHEMAS } from "./components-runs.js";
 import { STUDIO_RUN_EVALUATION_COMPONENT_SCHEMAS } from "./components-run-evaluations.js";
 import { STUDIO_RUN_EVALUATION_OPERATIONS } from "./openapi-run-evaluations.js";
+import { STUDIO_VERDICT_COMPONENT_SCHEMAS, STUDIO_VERDICT_OPERATIONS } from "./openapi-verdicts.js";
 import { STUDIO_PROJECT_COMPONENT_SCHEMAS } from "./components-projects.js";
 import { STUDIO_PROJECT_OPERATIONS } from "./openapi-projects.js";
 import { STUDIO_RUN_FEEDBACK_COMPONENT_SCHEMAS } from "./components-run-feedback.js";
@@ -120,6 +121,7 @@ export const STUDIO_OPENAPI_MODULES: readonly StudioOpenApiModule[] = [
   { name: "evaluators", operations: STUDIO_EVALUATOR_OPERATIONS, schemas: STUDIO_EVALUATOR_COMPONENT_SCHEMAS, place: "after-meta" },
   { name: "projects", operations: STUDIO_PROJECT_OPERATIONS, schemas: STUDIO_PROJECT_COMPONENT_SCHEMAS, place: "after-meta" },
   { name: "run-evaluations", operations: STUDIO_RUN_EVALUATION_OPERATIONS, schemas: STUDIO_RUN_EVALUATION_COMPONENT_SCHEMAS, place: "after-meta" },
+  { name: "verdicts", operations: STUDIO_VERDICT_OPERATIONS, schemas: STUDIO_VERDICT_COMPONENT_SCHEMAS, place: "after-meta" },
   { name: "run-feedback", operations: STUDIO_RUN_FEEDBACK_OPERATIONS, schemas: STUDIO_RUN_FEEDBACK_COMPONENT_SCHEMAS, place: "after-meta" },
   {
     name: "annotation-queues", operations: STUDIO_ANNOTATION_QUEUE_OPERATIONS, schemas: STUDIO_ANNOTATION_QUEUE_COMPONENT_SCHEMAS, place: "after-meta",

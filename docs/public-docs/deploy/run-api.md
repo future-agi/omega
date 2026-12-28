@@ -398,6 +398,25 @@ The document had 119 paths and 284 schemas on the server of this capture. The ch
 
 If a call fails, check the run view first: its `status` must be `succeeded` and the index must be in `files`. The route is authorized as `runs:read`, like `GET /studio/v1/runs/{runId}`. Code: `packages/studio-protocol/src/conformance/openapi-runs.ts:275-284`.
 
+## Read why a candidate run was promoted
+
+A promotion gate can compare a candidate's run with a baseline's run. `GET /studio/v1/verdicts/{verdictId}` answers that comparison. The id is the promotion decision's id, which the candidate's run record names as `runRecord.promotionDecisionId`.
+
+The answer holds:
+
+- `verdictId`: the promotion decision's id.
+- `candidateRunId` and `baselineRunId`: the two runs that were compared.
+- `candidateScore` and `baselineScore`: their scores.
+- `metric`: what the scores measure, for example `accuracy`.
+- `bar`: the score the candidate had to reach.
+- `decision` and `reason`: what the gate decided, and why.
+
+`decision` is `promoted` or `rejected`, as the gate decided. A gate can reject a candidate whose score reached the bar. `metric` is absent when it was not recorded.
+
+The route is authorized as `runs:read`, and the caller must be able to read both runs. A caller who may read only one of them gets the same 404 as for an unknown id. Deleting either run deletes the verdict.
+
+No route stores a verdict, and `omega serve` does not store one by itself. The program that runs the gate calls `recordStudioVerdict(store, { decision, candidateRunId, baselineRunId, metric })` from `@omega/studio`, with a decision that carries a `candidateVerdict` and two runs of that store. Verdicts are not yet stored with `--run-store-url`: the route answers 404 there.
+
 ## Orchestration script runs
 
 `omega serve` also stores the orchestration script runs that `omega chat` records when `OMEGA_RUNS_SERVER` and `OMEGA_RUNS_TOKEN_FILE` point at it. These runs are kept apart from workflow runs: `GET /studio/v1/runs` does not list them. How to turn recording on, every field, example responses and what to do when the token is refused are in [See script runs in Studio](../chat/orchestration-script-runs.md#see-script-runs-in-studio).

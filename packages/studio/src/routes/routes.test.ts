@@ -116,6 +116,8 @@ describe("Studio /studio/v1 routes", () => {
       "getDeployToken 200", "getDeploy 200", "startDeploy 202", "startDeploy 400", "startDeploy 409", "startDeploy 413",
       // A fast single-row deterministic experiment can finish before /cancel arrives, and a 500 bulk write needs fault injection.
       "addDatasetRows 500", "cancelExperiment 200",
+      // No route stores a verdict; runs/verdicts.test.ts reads a stored one.
+      "getVerdict 200",
       // Reviewing an item another caller holds a live claim on needs a second caller.
       "reviewAnnotationQueueItem 409",
       // Deleting another actor's feedback needs a second caller.

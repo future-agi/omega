@@ -223,6 +223,9 @@ export async function runStudioShapeSuite(options: StudioShapeSuiteOptions): Pro
   notApplicable.push(...await exerciseDatasets(call, entries, options.run, datasetBodyLimit));
   await exerciseEvaluators(call);
   notApplicable.push(...await exerciseRunEvaluations(call, samples?.runId));
+  // No route stores a verdict (a promotion gate does), so the 200 is the Studio verdict test's.
+  await get("/studio/v1/verdicts/no-such-verdict");
+  notApplicable.push("getVerdict 200");
   notApplicable.push(...await exerciseProjects(call));
   notApplicable.push(...await exerciseAnnotationQueues(call, samples?.runId));
   notApplicable.push(...await exerciseRunShare(call, samples?.runId));

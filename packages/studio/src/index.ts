@@ -13,6 +13,7 @@ export { checkStudioRunStoreUrl, openStudioRunStoreUrl, StudioRunStoreUrlError, 
 export { MASK_KEY_ENV, mintStudioMaskKey, parseStudioMaskKey, studioSharedMaskScope, StudioMaskKeyError, type StudioSharedMasks } from "./runs/postgres-secret-masks.js";
 export { LEGACY_STUDIO_RUNS_PATH, LegacyStudioRuns } from "./runs/legacy-runs.js";
 export * from "./runs/crons.js";
+export { readStudioVerdict, recordStudioVerdict, type StudioVerdictInput } from "./runs/verdicts.js";
 export type { StudioWorkflowApp } from "./runs/executor.js";
 export { skippedConfigLine } from "./project/langgraph-refusal.js";
 export { discoverStudioProject, workflowModuleSource, NO_ENTRIES_MESSAGE, type StudioProjectSource } from "./project/manifest.js";

@@ -12,6 +12,7 @@ import type { StudioServerState } from "../routes/route.js";
 import { readRunRecordViews, readRunView } from "../threads/run-views.js";
 import { isToolWaitRow, readRunInterruptRows } from "../calls/tool-waits.js";
 import { publicInterruptStatus } from "../interrupts/interrupt-store.js";
+import { verdictIdOfRun } from "../runs/verdicts.js";
 
 /** The most rows of one list page whose records are read at once. */
 const LIST_READS_AT_ONCE = 8;
@@ -34,7 +35,8 @@ export async function studioRunRecord(state: StudioServerState, view: StudioRunV
   }));
   const turn = view.threadId === null ? -1 : (await state.devStore.records.threads.runsOf(view.threadId)).indexOf(view.id);
   const { runRecord: _previous, ...run } = view;
-  const control = view.status === "cancelled" ? await stoppedByOf(state, view.id) : undefined; return deriveRunRecord({ ...run, status }, recorded ?? await eventsOf(state, view.id), { interrupts, ...(turn < 0 ? {} : { turnIndex: turn + 1 }), ...(control === undefined ? {} : { control }) });
+  const promotionDecisionId = verdictIdOfRun(state.devStore, view.id);
+  const control = view.status === "cancelled" ? await stoppedByOf(state, view.id) : undefined; return deriveRunRecord({ ...run, status }, recorded ?? await eventsOf(state, view.id), { interrupts, ...(turn < 0 ? {} : { turnIndex: turn + 1 }), ...(control === undefined ? {} : { control }), ...(promotionDecisionId === undefined ? {} : { promotionDecisionId }) });
 }
 
 /**

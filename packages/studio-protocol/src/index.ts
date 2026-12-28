@@ -72,6 +72,7 @@ export * from "./dataset.js";
 export * from "./evaluator-registry.js";
 export * from "./experiment.js";
 export * from "./run-evaluation.js";
+export * from "./verdict.js";
 export * from "./project.js";
 export * from "./run-feedback.js";
 export * from "./annotation-queue.js";

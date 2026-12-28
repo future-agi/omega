@@ -205,7 +205,10 @@ export interface RunRecordV1 {
   readonly cost?: RunRecordCost;
   readonly memory?: { readonly writes: number; readonly erases: number };
   readonly evidence?: { readonly state: "verified" | "unverified" | "abstained" | "not_checked"; readonly reason?: string };
-  /** The `PromotionDecision.id` the caller recorded for this run. Omega does not set or check it, so it does not prove a decision. */
+  /**
+   * The `PromotionDecision.id` that compared this run as its candidate. Studio sets it for a verdict it stores (`GET /studio/v1/verdicts/{verdictId}`);
+   * else it is what the caller wrote in the run's metadata or events, which Omega does not check, so it does not prove a decision.
+   */
   readonly promotionDecisionId?: string;
   /** On a refused run, and on a failed or stopped one whose cause was a refusal. */
   readonly refusal?: RefusalEnvelope;
