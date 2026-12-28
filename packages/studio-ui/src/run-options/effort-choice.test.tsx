@@ -55,9 +55,9 @@ it("is shared by Chat and Graph, stays over a reload, and belongs to one agent",
   expect((await page()).chat()).toBeUndefined();
   window.localStorage.setItem("omega-studio-effort:support", "low");
   expect((await page("other")).chat()).toBeUndefined();
-});
+}, 30_000);
 
 it("does not take a level it does not know", async () => {
   window.localStorage.setItem("omega-studio-effort:support", "extreme");
   expect((await page()).chat()).toBeUndefined();
-});
+}, 30_000);

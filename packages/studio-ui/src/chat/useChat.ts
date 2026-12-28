@@ -75,8 +75,8 @@ export function useChat(entryId: string, threadId: string | undefined, leaf: str
   // A refusal belongs to the conversation that produced it, not the next conversation on this page.
   useEffect(() => { setStopRefusal(undefined); setRefused(undefined); setProblem(undefined); }, [threadId]);
   useEffect(() => { setAway(undefined); setProblem(undefined); }, [threadId, epoch]);
-  // The conversation made for a first message that was refused: the next try goes into it, so none is left empty in the list.
-  const made = useRef<{ readonly entryId: string; readonly connection: object; readonly thread: string } | undefined>();
+  // The conversation made for a first message that was refused, and the name it was given: the next try goes into it, so none is left empty in the list.
+  const made = useRef<{ readonly entryId: string; readonly connection: object; readonly thread: string; readonly name: string } | undefined>();
 
   // A chat read does not settle a refused write; a confirmed return to running does.
   useEffect(() => {
@@ -132,18 +132,19 @@ export function useChat(entryId: string, threadId: string | undefined, leaf: str
     setRefused(undefined);
     setAway(undefined);
     setProblem(undefined);
-    const waiting = made.current?.entryId === entryId && made.current.connection === connection ? made.current.thread : undefined;
+    const waiting = made.current?.entryId === entryId && made.current.connection === connection ? made.current : undefined;
     let creating = threadId === undefined && waiting === undefined;
     try {
       // The chat goes by its first message, in this list as on Home.
       const name = first === undefined ? "" : conversationName(first);
-      const thread = threadId ?? waiting
-        ?? (await connection.call((api) => name === "" ? createNamedThread(api, entryId) : api.createThread({ entryId, name }).then(rememberCreatedThread))).id;
+      const fresh = creating
+        ? await connection.call((api) => name === "" ? createNamedThread(api, entryId) : api.createThread({ entryId, name }).then(rememberCreatedThread)) : undefined;
       creating = false;
-      if (threadId === undefined) made.current = { entryId, connection, thread };
+      if (fresh !== undefined) made.current = { entryId, connection, thread: fresh.id, name: fresh.name };
+      const thread = threadId ?? fresh?.id ?? waiting!.thread;
       const run = await connection.call((api) => start(api, thread));
       made.current = undefined;
-      if (name !== "" && (threadId !== undefined || waiting !== undefined)) void connection.call((api) => nameByFirstMessage(api, thread, name, waiting !== undefined)).catch(() => undefined);
+      if (name !== "" && fresh === undefined) void connection.call((api) => nameByFirstMessage(api, thread, name, waiting?.thread === thread ? waiting.name : undefined)).catch(() => undefined);
       setStarted({ thread, run: run.id, after: readsNow.current + 1 });
       open(thread, run.id);
       reload();
@@ -187,9 +188,10 @@ export function useChat(entryId: string, threadId: string | undefined, leaf: str
   };
 }
 
-/** Names a chat made empty ("Chat 3", from New chat) by its first message; `asked`: it was made for one that was refused. A name someone gave it stays. */
-async function nameByFirstMessage(api: StudioClient, threadId: string, name: string, asked: boolean): Promise<void> {
-  if (asked || isMadeUpName((await api.getThread(threadId)).name)) await api.updateThread(threadId, { name });
+/** Names a chat made empty ("Chat 3", from New chat) by its first message; `given`: the name this page made it with, for a message that was refused. A name someone gave it stays. */
+async function nameByFirstMessage(api: StudioClient, threadId: string, name: string, given: string | undefined): Promise<void> {
+  const now = (await api.getThread(threadId)).name;
+  if (now !== name && (now === given || isMadeUpName(now))) await api.updateThread(threadId, { name });
 }
 
 /**

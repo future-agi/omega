@@ -60,25 +60,30 @@ function mount(first: string | undefined) {
     total: 3,
     nextOffset: null,
   });
+  const names = new Map<string, string>([["A", "Chat 3"]]);
   let made = 0;
-  const createThread = vi
-    .spyOn(connection.api, "createThread")
-    .mockImplementation(
-      async () => ({ id: `new_${String((made += 1))}`, entryId: "e" }) as StudioThread,
-    );
+  const createThread = vi.spyOn(connection.api, "createThread").mockImplementation(async (body) => {
+    const id = `new_${String((made += 1))}`;
+    names.set(id, body.name ?? id);
+    return { id, entryId: "e", name: names.get(id) } as StudioThread;
+  });
   const send = vi.spyOn(connection.api, "sendChatMessage").mockResolvedValue(run);
   const edit = vi.spyOn(connection.api, "editChatMessage").mockResolvedValue(run);
   const presets = vi.spyOn(connection.api, "presets").mockResolvedValue({
     entryId: "e",
     defaultPresetId: "desk",
     options: { agents: [] },
-    presets: [{ id: "desk", name: "Weekend desk", activeVersion: 1, latestVersion: 1, versions: [] }],
+    presets: [
+      { id: "desk", name: "Weekend desk", activeVersion: 1, latestVersion: 1, versions: [] },
+    ],
   } as never);
-  const names = new Map<string, string>([["A", "Chat 3"]]);
   vi.spyOn(connection.api, "getThread").mockImplementation(
     async (id) => ({ id, name: names.get(id) ?? "Chat 4" }) as StudioThread,
   );
-  const rename = vi.spyOn(connection.api, "updateThread").mockResolvedValue({} as StudioThread);
+  const rename = vi.spyOn(connection.api, "updateThread").mockImplementation(async (id, body) => {
+    if (body.name !== undefined) names.set(id, body.name);
+    return { id, name: names.get(id) } as StudioThread;
+  });
   let threadId = first,
     agents: PresetControls | undefined,
     controls: ChatControls | undefined;
@@ -267,3 +272,45 @@ it("goes by its first message, unless someone named it", async () => {
     chat.unmount();
   }
 });
+
+it.each([
+  ["is named by the message that went", undefined, [["new_1", { name: "two" }]]],
+  ["keeps the name someone gave it meanwhile", "Refunds", []],
+])("a chat made for a refused first message %s", async (_what, given, renamed) => {
+  for (const reopened of [false, true]) {
+    const chat = mount(undefined);
+    await chat.settle();
+    chat.send.mockRejectedValueOnce(refused(400, "invalid_request", "no"));
+    expect(await chat.controls().send("one")).toBe(false);
+    await chat.settle();
+    if (given !== undefined) chat.names.set("new_1", given);
+    if (reopened) await chat.show("new_1");
+    expect(await chat.controls().send("two")).toBe(true);
+    await chat.settle();
+    expect(chat.send.mock.calls.at(-1)![0]).toBe("new_1");
+    expect(chat.rename.mock.calls).toEqual(renamed);
+    chat.unmount();
+  }
+});
+
+it.each([
+  ["Refunds", []],
+  ["one", []],
+  ["Chat 3", [["A", { name: "Are dogs allowed?" }]]],
+])(
+  "after a refused first message, another empty chat called %s goes by the same rule",
+  async (name, renamed) => {
+    const chat = mount(undefined);
+    await chat.settle();
+    chat.send.mockRejectedValueOnce(refused(400, "invalid_request", "no"));
+    expect(await chat.controls().send("one")).toBe(false);
+    await chat.settle();
+    chat.names.set("A", name);
+    await chat.show("A");
+    expect(await chat.controls().send("Are dogs allowed?")).toBe(true);
+    await chat.settle();
+    expect(chat.send.mock.calls.at(-1)![0]).toBe("A");
+    expect(chat.rename.mock.calls).toEqual(renamed);
+    chat.unmount();
+  },
+);
