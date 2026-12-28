@@ -17,7 +17,7 @@ import { failureCause, failureDisplayText } from "../failure/failure-cause.js";
 import type { StepRecord } from "../graph/node-preview.js";
 import { inputSummary } from "../input/composer-shape.js";
 import { DecisionCard } from "../interrupts/DecisionCard.js";
-import { actorWords, childStepName, decisionTitle } from "../interrupts/decision-words.js";
+import { isGraphQuestion, waitingQuestion, actorWords, childStepName, decisionTitle } from "../interrupts/decision-words.js";
 import { approvable, useDecideAll } from "../interrupts/useDecideAll.js";
 import { refusedLineId, refusedProps } from "../interrupts/decision-refused.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
@@ -335,6 +335,12 @@ export function alsoWaiting(step: string, about: string | null): string {
   return about === null || about.trim() === "" || about.trim().toLowerCase() === step.trim().toLowerCase() ? step : `${step} · ${about}`;
 }
 
+/** What a LangGraph graph asks, in its own words: the label of one of several such questions is LangGraph's id of it. */
+const graphQuestion = (item: StudioInterrupt): string | undefined => {
+  const question = isGraphQuestion(item) ? waitingQuestion(item) : undefined;
+  return question === undefined ? undefined : `“${question}”`;
+};
+
 /**
  * The turn's decisions where it stopped: decided ones as their folded lines, and the open one the conversation shows as
  * a card (one at a time across every turn, calm rule 2: one filled button). Others that wait too are one line each,
@@ -363,7 +369,7 @@ function Decisions({ decisions, view, title, onDecided, onSelectNode, canOpenRec
       ))}
       {shown.filter((item) => isOpenDecision(item) && item.id !== active).map((item) => (
         <p key={item.id} className="decision-also">
-          <span className="quiet">Also waiting for {awaited()}: </span>{alsoWaiting(title(item.nodeId), item.tool?.toolName ?? childStepName(item) ?? item.label ?? null)}{" "}
+          <span className="quiet">Also waiting for {awaited()}: </span>{alsoWaiting(title(item.nodeId), item.tool?.toolName ?? childStepName(item) ?? graphQuestion(item) ?? item.label ?? null)}{" "}
           <button type="button" className="text-button" data-testid="decision-choice" data-interrupt-id={item.id} onClick={() => onChoose(item.id)}>Decide</button>
         </p>
       ))}

@@ -8,6 +8,7 @@ import type { ReactElement } from "react";
 import type { StudioInterrupt } from "@omega/studio-protocol/client";
 import { Icon } from "../icons/icons.js";
 import { decisionLink } from "../interrupts/WaitingBadge.js";
+import { waitingQuestion } from "../interrupts/decision-words.js";
 import { routeHash } from "../router/routes.js";
 import { StatusMark } from "../run/StatusMark.js";
 import { plural, relativeTime, titleOf, waitingWhat, type AttentionItem, type RecentRow } from "./home-model.js";
@@ -36,10 +37,14 @@ export function WaitingSection({ items, agentOf, titleOfThread, now, live = true
       <ul className="home-rows" data-density="content">
         {rows.map(({ item, count }) => {
           const title = titleOfThread(item.threadId);
+          const question = count > 1 ? undefined : waitingQuestion(item);
           const words = (
             <>
               <Icon name="hand" />
               <span className="wait-row-what">{count > 1 ? (shared ? `${agentOf(item.entryId)} has ${count} questions waiting` : `${agentOf(item.entryId)} has ${count} questions waiting for you`) : waitingWhat(item, agentOf(item.entryId), shared)}</span>
+              {question !== undefined && (
+                <span className="wait-row-title wait-row-question" title={question} data-testid="home-waiting-question">“<span className="wait-row-words">{question}</span>”</span>
+              )}
               {title !== undefined && (
                 // The quotes sit outside the cut words, so a title cut to fit still closes its quote.
                 <span className="wait-row-title" title={title}>“<span className="wait-row-words">{titleOf(title, 48)}</span>”</span>

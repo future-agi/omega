@@ -181,7 +181,7 @@ export function useConversation(threadId: string | undefined, routeRunId: string
         runId, status, view, live: mine,
         // Totals of an older attempt are not this one's: shown only while the run is where they were read.
         totals: cached !== undefined && cached.key === keyOf(runId) ? cached.totals : undefined,
-        decisions: decisions.filter((item) => item.runId === runId).map((item) => { const nodeId = askingNode(view, item.nodeId, item.createdAt); return nodeId === item.nodeId ? item : { ...item, nodeId }; })
+        decisions: decisions.filter((item) => item.runId === runId).map((item) => { const nodeId = askingNode(view, item.nodeId, item.createdAt, item.key); return nodeId === item.nodeId ? item : { ...item, nodeId }; })
           .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
         unread: view === undefined && !notRead.current.has(runId)
       });

@@ -12,7 +12,7 @@ import { SchemaForm } from "../input/SchemaForm.js";
 import { stillRefused } from "./answer-fields-clear.js";
 import { useLangGraphEntry, useStateNames } from "./langgraph-entry.js";
 import { answerFormOf, answerFromRawText, graphChecksWords, rawAnswerPlaceholder, rawAnswerWords, isLangGraphWait, uncheckedAnswerKeywordOf, uncheckedSchemaWords, unbuiltFormWords } from "./answer-schema.js";
-import { isToolInterruptWait } from "./decision-words.js";
+import { answerChoices, isToolInterruptWait } from "./decision-words.js";
 import type { StudioGraphDocument } from "@omega/studio-protocol/client";
 import { buildCommand, commandNodesOf, commandSendPairsOf, emptyCommandDraft, type CommandDraft, type LangGraphCommandInput } from "./command-input.js";
 import { CommandEditor } from "./CommandEditor.js";
@@ -272,6 +272,8 @@ export function WaitForm({ interrupt, busy, problems, decide, command: commandRo
     send(read.value as JsonValue);
   };
   const refused = useRefusedProps();
+  // The answers that the question lists itself: one press sends that word. Any other answer is typed as before.
+  const choices = field === undefined ? answerChoices(interrupt) : [];
   return (
     <form ref={formRef} className="decision-form" data-testid="wait-form" data-mode={mode} onSubmit={submit}>
       {unchecked !== undefined && <p className="muted" data-testid="answer-schema-unchecked">{uncheckedSchemaWords(unchecked)}</p>}
@@ -280,6 +282,14 @@ export function WaitForm({ interrupt, busy, problems, decide, command: commandRo
           onClick={() => { setMode(mode === "form" ? "raw" : "form"); setLocal(new Map()); }}>
           {mode === "form" ? "Raw JSON" : "Form"}
         </button>
+      )}
+      {choices.length > 0 && (
+        <div className="decision-choices" role="group" aria-label="Answers" data-testid="answer-choices">
+          {choices.map((choice) => (
+            <button key={choice} type="button" className="button" data-variant="secondary" data-testid="answer-choice" {...(busy ? { "aria-disabled": true } : {})} {...refused}
+              onClick={(event) => { if (busy) event.preventDefault(); else send(choice); }}>{choice}</button>
+          ))}
+        </div>
       )}
       {mode === "form" && field !== undefined
         ? <SchemaForm field={field} draft={draft} problems={shown} readOnly={busy} markRequired

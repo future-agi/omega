@@ -65,3 +65,28 @@ it("plain Stop still sends a plain cancel with no rollback", () => {
   expect(cancel).toHaveBeenCalledTimes(1);
   expect(undo).not.toHaveBeenCalled();
 });
+
+it("the second press of a double click on Undo turn opens nothing that slid under it, and the words say what stays", () => {
+  vi.useFakeTimers();
+  const listeners = new Set<(event: unknown) => void>();
+  vi.stubGlobal("window", {
+    addEventListener: (kind: string, listener: (event: unknown) => void, capture: unknown) => { if (kind === "click" && capture === true) listeners.add(listener); },
+    removeEventListener: (kind: string, listener: (event: unknown) => void) => { if (kind === "click") listeners.delete(listener); }
+  });
+  const press = (detail: number) => {
+    const event = { detail, preventDefault: vi.fn(), stopPropagation: vi.fn() };
+    for (const listener of listeners) listener(event);
+    return event.preventDefault.mock.calls.length > 0 && event.stopPropagation.mock.calls.length > 0;
+  };
+  mount({ kind: "running" }, vi.fn());
+  click(host!, "run-stop-undo");
+  expect(JSON.stringify(host!.tree)).toContain("What the steps did outside this chat stays.");
+  expect(press(2)).toBe(false);
+  click(host!, "run-stop-undo-confirm");
+  expect(press(2)).toBe(true);
+  // A press of its own, and one a while later, is the person's.
+  expect(press(1)).toBe(false);
+  vi.advanceTimersByTime(1_000);
+  expect(press(2)).toBe(false);
+  vi.useRealTimers();
+});

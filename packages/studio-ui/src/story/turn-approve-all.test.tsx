@@ -124,3 +124,13 @@ describe("Approve all on the story page", () => {
     expect(decided).toBe(0);
   });
 });
+
+describe("the other questions of a LangGraph run", () => {
+  it("are named by what they ask, not by LangGraph's id of them", () => {
+    const question = (id: string, input: unknown): StudioInterrupt => ({ ...wait(id), nodeId: "price", key: `langgraph:id:${id}`, label: `LangGraph · ${id}`, input: input as never });
+    const page = render([question("5621d313", { question: "Is the price right?" }), question("9f00aa11", { question: "Which day?" }), question("77", { amount: 4 })]);
+    expect(page).toContain("Price · “Which day?”");
+    expect(page).not.toContain("9f00aa11<");
+    expect(page).toContain("LangGraph · 77");
+  });
+});

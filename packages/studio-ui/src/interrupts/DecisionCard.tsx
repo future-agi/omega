@@ -23,6 +23,7 @@ import { seconds } from "../story/run-line.js";
 import { AnswerView } from "../story/AnswerView.js";
 import { answerFromRawText, graphRejectionWords, isLangGraphWait } from "./answer-schema.js";
 import { useLangGraphEntry } from "./langgraph-entry.js";
+import { LangGraphQuestion } from "./langgraph-question.js";
 import { actorWords, childStepName, decisionBackWords, decisionTitle, handoffWords, isHandoffGate, stepReason, toolInterruptAsk, toolReason } from "./decision-words.js";
 import { rejectedGate } from "../run/status.js";
 import { ApprovalForm, ToolDecisionForm, WaitForm, waitCommandFor, offersReviewDecision } from "./DecisionForms.js";
@@ -431,6 +432,7 @@ export function DecisionCard({
             )}
           </div>
         )}
+        <LangGraphQuestion interrupt={interrupt} inLangGraphEntry={inLangGraphEntry} />
         {ownInput && !inputInForm && (
           <div className="decision-approving" data-testid="decision-approving">
             <span className="field-label">{onlyLooks() ? "What is to be decided on" : canApprove ? "What you are approving" : "What you are reviewing"}</span>
