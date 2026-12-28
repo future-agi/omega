@@ -4,6 +4,7 @@
 import { lstatSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { PUBLISHED_CORE } from "../module-scope.js";
+import { regExpTest } from "../own-fields.js";
 import { readProjectJson } from "../project/project-text.js";
 
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u;
@@ -25,12 +26,12 @@ export function linkedCoreRefusal(folder: string, version: string): string | und
     const linked =
       Object.hasOwn(found, "version") &&
       typeof found.version === "string" &&
-      VERSION.test(found.version)
+      regExpTest(VERSION, found.version)
         ? ` ${found.version}`
         : "";
     return (
       `Studio refused this project's own Omega core${linked}: node_modules/${PUBLISHED_CORE} is a link to a folder outside the project, and Studio loads a project's core only from a real folder in it. ` +
-      `Install the published one with npm install ${PUBLISHED_CORE}@${version}, or put a copy of the linked one in its place with npm install --install-links ${SHELL_SAFE.test(way) ? way : "<its folder>"}.`
+      `Install the published one with npm install ${PUBLISHED_CORE}@${version}, or put a copy of the linked one in its place with npm install --install-links ${regExpTest(SHELL_SAFE, way) ? way : "<its folder>"}.`
     );
   } catch {
     return undefined;
