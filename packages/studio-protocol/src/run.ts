@@ -12,7 +12,7 @@ import { publicRunMetadata } from "./public-value.js";
 import { parseStudioCheckpoint } from "./checkpoint.js";
 import { studioRunOutputTruncation, type StudioChatOutputTruncation } from "./chat.js";
 import { studioRunStopReason, type StudioRunStopReason } from "./loops.js";
-import { isJsonObject, isJsonValue, type JsonObject, type JsonValue } from "./json.js";
+import { assertJsonDepth, isJsonObject, isJsonValue, type JsonObject, type JsonValue } from "./json.js";
 
 /**
  * Statuses only Studio knows. They live in Studio's own run index beside the core record (whose status
@@ -225,7 +225,11 @@ function rejectReservedMetadata(candidate: Record<string, unknown>, reserved: re
   throw new StudioProtocolError("invalid_run", `${label} metadata.${key} is reserved: it ${reason}`, 400, { field: `metadata.${key}`, reserved: true });
 }
 
+/** How deep a run's request may nest. A deeper one could be stored, but its run could not be read again: every reader walks it. */
+const RUN_REQUEST_MAX_DEPTH = 1_000;
+
 export function parseStudioRunRequest(value: unknown): StudioRunRequest {
+  assertJsonDepth(value, RUN_REQUEST_MAX_DEPTH);
   refuseProviderFileId(value);
   refuseMcpServers(value);
   const candidate = parseObject(value, "run request");

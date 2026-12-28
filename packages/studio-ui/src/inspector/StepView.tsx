@@ -60,6 +60,7 @@ import { clampText } from "../threads/history-value.js";
 import "../compare/compare.css";
 import { StateDiff } from "./StateDiff.js";
 import { diffState } from "./state-diff.js";
+import { edgeText } from "../graph/model.js";
 import "./inspector.css";
 import "./edit-mark.css";
 
@@ -292,6 +293,7 @@ function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, vis
     child !== undefined ? "" : footOrigin(recordOrigin(run?.view?.lineage, record), parent)
   ].filter((part) => part !== "").join(" · ");
   const about = node === undefined || graph === undefined ? undefined : aboutLine(node, graph);
+  const wentTo = node?.kind !== "decision" || graph === undefined || after === undefined ? [] : routesTaken(graph, nodeId, after.matchedEdgeIds);
   // What the ⋯ shows, reset when another step is shown.
   const [raw, setRaw] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -371,7 +373,7 @@ function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, vis
       )}
       {run !== undefined && !calling && record !== undefined && (
         <StepParts node={node} record={record} rows={[]} failedState={failedStateOf(run, record)} cancelled={status === "cancelled"} verbs={verbs} raw={raw} edited={edited} didEdit={didEdit}
-          started={inputStarter(run, record)} />
+          started={inputStarter(run, record)} wentTo={wentTo} />
       )}
       {after !== undefined && <StateDiff key={pointKey} before={checkpoints[afterIndex - 1]?.state} after={after.state} shown={changesShown} />}
       {record === undefined && verbs}
@@ -469,6 +471,16 @@ function CallingParts({ run, node, nodeId, record, child, cancelled, openRunCall
     started={inputStarter(run, record)} />;
 }
 
+interface RouteTaken { readonly id: string; readonly to: string; readonly when: string | undefined }
+
+/** The ways a decision took at its saved point: the step each leads to and the condition that led there, in the map's words. */
+function routesTaken(graph: Pick<StudioGraphDocument, "nodes" | "edges">, nodeId: string, matched: readonly string[]): readonly RouteTaken[] {
+  return graph.edges.filter((edge) => edge.source === nodeId && matched.includes(edge.id)).map((edge) => {
+    const to = graph.nodes.find((node) => node.id === edge.target);
+    return { id: edge.id, to: to === undefined ? edge.target : nodeName(to), when: edgeText(edge)?.full };
+  });
+}
+
 /** The state when a failed step failed (its `failed` checkpoint, else the one before), for Show raw events. */
 function failedStateOf(run: RunModel, record: NodeStepRecord): unknown {
   return record.status === "failed" ? failureState(run.checkpoints, record)?.state : undefined;
@@ -493,7 +505,7 @@ function notKept(what: "given" | "returned", known: KeptValue | undefined): stri
 }
 
 /** What it did (with the verbs under it), Why, What it used, and the raw record when the ⋯ shows it. */
-function StepParts({ node, record, rows, extra, failedState, cancelled = false, verbs, raw, edited, didEdit, started }: {
+function StepParts({ node, record, rows, extra, failedState, cancelled = false, verbs, raw, edited, didEdit, started, wentTo = [] }: {
   readonly node: Node | undefined; readonly record: NodeStepRecord; readonly rows: readonly StudioNodeCall[]; readonly extra?: ReactNode;
   readonly failedState?: unknown;
   /** A cancel stopped it (the turn's own words; its record says failed, with the cancel as its error). */
@@ -507,6 +519,8 @@ function StepParts({ node, record, rows, extra, failedState, cancelled = false, 
   readonly didEdit?: ReactNode;
   /** The input step's caller (inputStarter), said under Why. */
   readonly started?: { readonly runId: string; readonly starter: StudioRunStarter } | undefined;
+  /** Where a decision sent the turn, and on which condition. */
+  readonly wentTo?: readonly RouteTaken[];
 }): ReactElement {
   const declaredModel = typeof node?.config?.model === "string" ? node.config.model : undefined;
   const used = usedWords(rows, declaredModel);
@@ -518,6 +532,9 @@ function StepParts({ node, record, rows, extra, failedState, cancelled = false, 
     <>
       <Part title="What it did" testId="step-did">
         {!cancelled && record.status !== "failed" && didEdit}
+        {!cancelled && record.status !== "failed" && wentTo.map((route) => (
+          <p key={route.id} data-testid="step-went-to">Went to <strong>{route.to}</strong>{route.when === undefined ? "" : `: ${route.when}`}</p>
+        ))}
         {cancelled ? <p className="quiet" data-testid="step-did-cancelled">Stopped before it finished.</p>
           : record.status === "failed" ? <p className="problem" data-testid="step-did-error">{record.error ?? "It failed."}</p>
           : record.status === "waiting" && graphStepValues(record) !== undefined ? <p className="quiet">It has returned nothing yet: it waits for you.</p>

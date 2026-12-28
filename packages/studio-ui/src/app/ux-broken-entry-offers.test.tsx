@@ -19,7 +19,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioEntry, StudioInterrupt, StudioRunView } from "@omega/studio-protocol/client";
 import { ChatScreen } from "../chat/ChatScreen.js";
-import { ChatView, type ChatViewProps } from "../chat/ChatView.js";
+import { ChatView } from "../chat/ChatView.js";
 import { CodeEditor } from "../editor/CodeEditor.js";
 import { CannotRunBar, type CannotRunBarProps } from "../failure/CannotRunBar.js";
 import { LazyForkPanel } from "../fork/lazy-fork-panel.js";
@@ -535,13 +535,12 @@ describe("a broken entry offers nothing that cannot work", () => {
   it("a broken agent's chat names the file that does not load", () => {
     const at = entryRoute("helper");
     h.entry = loaded("helper", "agent", "Support helper");
-    expect((screen(ChatScreen, at).props as ChatViewProps).load).toBeUndefined();
+    expect(propsOf(screen(ChatScreen, at), ChatView)).toMatchObject({ entryId: "helper", load: undefined });
 
     const error = syntaxError("helper", "entries/helper.ts", 7);
     h.entry = broken("helper", "agent", error);
     const shown = screen(ChatScreen, at);
-    expect(shown.type).toBe(ChatView);
-    expect((shown.props as ChatViewProps).load).toEqual({ error, module: "./entries/helper.ts" });
+    expect(propsOf(shown, ChatView)?.load).toEqual({ error, module: "./entries/helper.ts" });
     const markup = renderToStaticMarkup(shown);
     // The composer's place is the cause card, centred in the message box's frame: the file and the line, never createOmega.
     expect(markup).toContain('<div class="chat-composer"><section class="composer composer-bar code-not-loading" data-testid="cannot-run" data-cause="code"');
