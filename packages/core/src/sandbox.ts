@@ -737,7 +737,7 @@ export class LocalSandbox implements Sandbox {
       this.toolOutputDir = path.resolve(toolOutputDir);
     }
     const givenReadOnly = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "extraReadOnlyPaths");
-    const rawExtraReadOnly = this.toolOutputDir === undefined ? givenReadOnly : [...(Array.isArray(givenReadOnly) ? givenReadOnly : []), this.toolOutputDir];
+    const rawExtraReadOnly = toolOutputDir === undefined ? givenReadOnly : [...(Array.isArray(givenReadOnly) ? givenReadOnly : []), path.resolve(toolOutputDir)];
     this.extraReadOnlyRoots = Array.isArray(rawExtraReadOnly)
       ? [...new Set(rawExtraReadOnly
           .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0 && path.isAbsolute(entry))
