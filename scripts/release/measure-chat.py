@@ -14,7 +14,10 @@ moves every row of the window, so what a frame costs too much would not be seen.
   answer     bytes that the terminal gets for each row of an answer that comes in 200 pieces a second
   wakeups    how often the main thread wakes up in a second while nobody touches the chat
   requests   requests to the model for one message
-  stall      the longest time in ms in which the chat reads no key, from its first picture until a first answer has come
+  stall      the longest time in ms in which a chat in a window of 80 x 24 reads no key, from its launch until a first answer has settled. On a
+             machine that needs longer for the fixed piece of work than FAST_WORK_S it counts for so much less
+  waited     programs that it waited for in that time, with the event loop held
+  json       the largest JSON text in KB that it read or wrote in one piece in that time
 """
 import fcntl, http.server, json, os, pty, re, select, shutil, signal, struct, subprocess, tempfile, termios, threading, time
 
@@ -24,7 +27,7 @@ PROGRAM = os.path.join(BUNDLE, "omega-launch.cjs")
 NODE = os.path.realpath(shutil.which("node"))
 STARTS, LETTERS, REST_S = 5, "the quick brown fox jumps over", 10
 WORK = "let n=0;for(let i=0;i<60;i++){const o=JSON.parse(JSON.stringify(Array.from({length:2e4},(_,k)=>({k,s:'a'+k}))));n+=o.filter(x=>/7$/.test(x.s)).length}process.exit(n>0?0:1)"
-FIRST_PICTURE_MS = 400  # before it there is no message box to type into
+FAST_WORK_S = 1.7  # the fixed piece of work on the server of 2026 where the limit was set
 TICK = os.sysconf("SC_CLK_TCK")
 arrived = []
 
@@ -93,11 +96,11 @@ class Chat:
                "DO_NOT_TRACK": "1", "OMEGA_NO_AUTO_UPDATE": "1", "OMEGA_MODEL_BASE_URL": f"http://127.0.0.1:{server.server_address[1]}/v1", "OMEGA_MODEL_API_KEY": "fake-key-000"}
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
-            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 34, 120, 0, 0))
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", *((34, 120) if gaps is None else (24, 80)), 0, 0))
             os.chdir(home + "/shop")
             if gaps is not None:
                 env.update(OMEGA_MEASURE_GAPS=gaps, OMEGA_MEASURE_PROGRAM=PROGRAM)
-            os.execve(NODE, [NODE, PROGRAM if gaps is None else os.path.join(HERE, "measure-gaps.cjs"), "chat", "--no-fullscreen"], env)
+            os.execve(NODE, [NODE, *([PROGRAM, "chat", "--no-fullscreen"] if gaps is None else [os.path.join(HERE, "measure-gaps.cjs"), "chat"])], env)
 
     def pump(self, seconds, until=None):
         """Reads what the chat writes, for so long or until `until` is true. A terminal answers when it is asked, so this does too."""
@@ -199,15 +202,18 @@ try:
         memory.append(share_of_memory(chat.pid))
         if n < STARTS - 1:
             chat.end()
-    stalls = []
+    stalls, waited, texts = [], [], []
     kept = chat
-    for n in range(3):
+    for n in range(STARTS):
         gaps = f"{home}/gaps-{n}.json"
         chat = Chat(home, gaps)
         chat.ready()
         chat.say("say hello", "Hello there.")
         with open(gaps) as f:
-            stalls.append(max(length for at, length in json.load(f) if at > FIRST_PICTURE_MS))
+            held = json.load(f)
+        stalls.append(max(length for _, length in held["gaps"]))
+        waited.append(held["waitedFor"])
+        texts.append(held["json"])
         chat.end()
     chat = kept
     asked = [chat.say(f"say hello {n}", "Hello there.") for n in range(6)]
@@ -226,6 +232,6 @@ try:
     _, _, size = chat.say("a long answer please", "word479")
     chat.end()
     print(json.dumps({"start": round(middle(starts) / work, 2), "enter": round(middle([a for a, _, _ in asked[1:]]) / work, 3), "memory": round(middle(memory)), "key": round(key), "answer": round(size / 40),
-                      "wakeups": round(wakeups, 2), "requests": max(n for _, n, _ in asked), "stall": middle(stalls), "fixedWorkMs": round(work * 1000), "startMs": round(middle(starts) * 1000)}))
+                      "wakeups": round(wakeups, 2), "requests": max(n for _, n, _ in asked), "stall": round(middle(stalls) / max(1, work / FAST_WORK_S)), "waited": max(len(names) for names in waited), "waitedFor": max(waited, key=len), "json": round(max(texts) / 1000), "stalls": stalls, "fixedWorkMs": round(work * 1000), "startMs": round(middle(starts) * 1000)}))
 finally:
     shutil.rmtree(home, ignore_errors=True)

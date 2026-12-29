@@ -129,6 +129,24 @@ node scripts/release/registry-leftovers.mjs     # lists npm deprecate commands a
 node scripts/release/registry-leftovers.mjs     # exit 0
 ```
 
+## The start of a chat reads every key
+
+From its launch to its first answer a chat does no piece of work of 50 ms or more: a key that is pressed meanwhile is read and drawn.
+`node scripts/release/check-chat-speed.mjs` plays five starts of the packed program, a full screen of 80 x 24, and fails when the longest
+piece is over that, when the chat waits for a second program with the event loop held, or when it reads or writes more than 1 MB of JSON in one go.
+It needs a start whose compiled code is kept. The first start of a new version has to compile each file as a whole; there the longest
+piece is 70 ms.
+
+What to do when it fails:
+
+- Between two parts that follow each other put `await loopTurn()` (`packages/cli/src/loop-turn.ts`). A plain `await` gives no turn.
+- Start a program with `execFile`, not `execFileSync`. What a sandbox asks the kernel is asked ahead (`prepareSandboxProbes`).
+- A file of the bundle over the limit is cut at one of its modules (`packages/cli/scripts/bundle-chat-cuts.mjs`).
+- A large function that a start calls belongs in `packages/cli/scripts/bundle-compiled-ahead.mjs`, or V8 compiles it at each start again.
+  To see those: `node --log-function-events --logfile=v8.log --no-logfile-per-isolate packages/cli/dist-bundle/omega-launch.cjs chat`. In the
+  lines `function,parse-function,...`, `function,full-parse,...` and `function,preparse-...` the sixth field is the time in ms, and the
+  fourth and fifth are where the function begins and ends in its file.
+
 ## What each step guarantees
 
 - **One resolver decides where the CLI's code comes from.** Three verification rounds found the published
