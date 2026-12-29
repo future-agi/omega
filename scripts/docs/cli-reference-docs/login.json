@@ -24,7 +24,11 @@
     "--base-url": "With `--provider`, a custom API or gateway base URL stored with that credential; `--gateway-url` is read the same way.",
     "--add": "Add another account to the provider pool in `~/.omega/providers.json` instead of replacing the existing credential.",
     "--label": "Display label for the added pooled account.",
-    "--config-dir": "Claude Code configuration directory to bind to an added Claude Code profile."
+    "--config-dir": "Claude Code configuration directory to bind to an added Claude Code profile.",
+    "--profile": "With `bedrock`, the profile of your AWS files to use. Omega keeps its name, never a key.",
+    "--region": "With `bedrock`, the AWS region to use instead of the profile's own.",
+    "--model": "With `bedrock`, the id of the model for new chats. It becomes the default when none is set.",
+    "--default": "With `bedrock` and `--model`, use them for new chats in place of the default you have."
   },
   "arguments": {
     "vendor": "Model vendor to connect (for example `anthropic`, `openai`, `google`, or `github-copilot`); omit to open the interactive picker or sign in to the Future AGI AI Gateway.",

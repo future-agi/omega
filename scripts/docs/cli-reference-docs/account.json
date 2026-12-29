@@ -1,4 +1,10 @@
 {
+  "subcommands": {
+    "org members": "List the members of your organization.",
+    "org members invite": "Invite a person to your organization by email.",
+    "org members role": "Change the role of a member.",
+    "org members remove": "Remove a member from your organization."
+  },
   "flags": {
     "--server": "The URL of the Omega deployment to sign in to.",
     "--email": "Your email address. Without it, a prompt asks for it.",
