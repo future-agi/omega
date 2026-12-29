@@ -27,6 +27,7 @@ export const HOME_ENTRIES: readonly string[] = [
   "acp-sessions",
   "approval-rules.key",
   "auth.json",
+  "aws-profile.json",
   "backups",
   "brain",
   "bring-over-told",

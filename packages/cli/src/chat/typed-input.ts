@@ -10,7 +10,7 @@ import {
   type RunShellJobs,
   type ToolDefinition,
 } from "@omega/core";
-import { ownField } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js";
 import { loadWorkspaceLifecycleHooks, matchesHookPattern } from "./lifecycle-hooks.js";
 import { evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js";
 import type { ChatCommandIo } from "./types.js";
@@ -32,7 +32,7 @@ export function whyNothingIsTyped(
   const profile = io.getPermissionProfile?.();
   const deny = profile?.tools?.deny ?? [];
   const closesLines =
-    deny.some((rule) => SAYS_MORE_THAN_A_NAME.test(rule.trim())) ||
+    deny.some((rule) => regExpTest(SAYS_MORE_THAN_A_NAME, rule.trim())) ||
     RUN_LINES.some((tool) => evaluateManagedToolPolicy({ deny }, tool).decision === "deny");
   if (closesLines)
     return `Not typed: permission profile "${profile!.name}" forbids some commands, and Omega cannot check typed text against that. ${INSTEAD}`;

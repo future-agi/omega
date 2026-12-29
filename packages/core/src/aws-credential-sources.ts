@@ -461,12 +461,16 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
-/** `text` without these values, also where XML or an address writes them differently. */
+/** `text` without these values, also where XML or the body of a request writes them differently. */
 function withoutValues(text: string, values: readonly (string | undefined)[]): string {
   const forms = values.flatMap((value) =>
     value === undefined || value === ""
       ? []
-      : [value, encodeURIComponent(value), value.replaceAll("&", "&amp;")],
+      : [
+          value,
+          new URLSearchParams([["", value]]).toString().slice(1),
+          value.replaceAll("&", "&amp;"),
+        ],
   );
   return forms.reduce((left, form) => left.replaceAll(form, "[redacted]"), text);
 }

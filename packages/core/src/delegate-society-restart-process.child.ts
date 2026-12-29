@@ -1,5 +1,5 @@
 /** One life of a server that hands work to helpers, for delegate-society-restart-process.test.ts. What it knows stands in files: the next life reads them. */
-import { appendFileSync, existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
   createDelegateSocietyTool,
@@ -11,13 +11,15 @@ import {
 
 const [, , folder = "", life = "", answersWith = ""] = process.argv;
 const file = path.join(folder, "records.jsonl");
+const addTo = (where: string, line: string): void =>
+  writeFileSync(where, `${existsSync(where) ? readFileSync(where, "utf8") : ""}${line}`);
 interface Line {
   readonly id: string;
   readonly record?: DelegateSocietyEarlierRecord;
   readonly outcome?: DelegateSocietyEarlierRecord["outcome"];
   readonly evidenceSummary?: string;
 }
-const save = (line: Line): void => appendFileSync(file, `${JSON.stringify(line)}\n`);
+const save = (line: Line): void => addTo(file, `${JSON.stringify(line)}\n`);
 /** The records as the file has them, each with its end. */
 function records(): DelegateSocietyEarlierRecord[] {
   const lines = existsSync(file)
@@ -32,8 +34,7 @@ function records(): DelegateSocietyEarlierRecord[] {
   return [...all.values()];
 }
 const left = records();
-const effect = (what: string): void =>
-  appendFileSync(path.join(folder, "effects.txt"), `${life} ${what}\n`);
+const effect = (what: string): void => addTo(path.join(folder, "effects.txt"), `${life} ${what}\n`);
 
 const tool = createDelegateSocietyTool({
   workerProvider: {
