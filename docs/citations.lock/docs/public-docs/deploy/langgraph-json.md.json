@@ -28,7 +28,7 @@
       "packages/agent-server/src/serve/thread-ttl-checkpointer.test.ts:26-152": [{ "text": "it(\"LGCKPT-S1 a lone Python langgraph.json maps checkpointer.ttl onto the serve thread sweep\", async () => {", "sha": "0c6b2189a3a8" }],
       "packages/agent-server/src/serve/thread-ttl.ts:16-120": [{ "text": "export function readThreadTtlConfig(projectPath: string): ThreadTtlConfig {", "sha": "4f949ba86445" }],
       "packages/bridge-runtime-node/src/adapters/langgraph-js.ts:70-82": [{ "text": "const found = [];", "sha": "79c2ff66166a" }],
-      "packages/bridge-runtime-node/src/registry.mjs:321-335": [{ "text": "export async function selectLangGraph(projectRoot, id, target, exported) {", "sha": "754bf9a034f6" }],
+      "packages/bridge-runtime-node/src/registry.mjs:320-334": [{ "text": "export async function selectLangGraph(projectRoot, id, target, exported) {", "sha": "754bf9a034f6" }],
       "packages/bridge-runtime-node/src/typescript-resolution.mjs:151-165": [{ "text": "resolve(specifier, context, nextResolve) {", "sha": "105b7bdb2e5b" }],
       "packages/cli/src/deploy-import-template.test.ts:11-29": [{ "text": "it(\"imports the pinned LangGraph template unchanged as metadata\", async () => {", "sha": "0277b4d068ef" }],
       "packages/cli/src/deploy-import.test.ts:150-155": [{ "text": "it(\"accepts deployment of an imported TypeScript graph, which runs without a build\", async () => {", "sha": "e2fae31049e9" }],

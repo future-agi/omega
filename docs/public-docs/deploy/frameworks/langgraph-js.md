@@ -205,7 +205,7 @@ The calculator check ran a real Node child and the native SDK, with the model's 
 <details><summary>Source</summary>
 
 - Stream and final frame: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:208-249`.
-- Cancel and forget responses: `packages/bridge-runtime-node/src/runtime.mjs:125-143`. Checkpoint directory cleanup: `packages/bridge-runtime-node/src/registry.mjs:371-407`.
+- Cancel and forget responses: `packages/bridge-runtime-node/src/runtime.mjs:125-143`. Checkpoint directory cleanup: `packages/bridge-runtime-node/src/registry.mjs:370-406`.
 - Selected graph checks: `packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:66-110`.
 
 </details>

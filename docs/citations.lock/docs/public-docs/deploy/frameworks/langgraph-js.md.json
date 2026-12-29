@@ -32,7 +32,7 @@
       "packages/bridge-runtime-node/src/adapters/langgraph-js.ts:208-249": [{ "text": "const stream = await agent.stream(graphInput, options);", "sha": "b3d7e1c5fa2d" }],
       "packages/bridge-runtime-node/src/adapters/langgraph-js.ts:210-220": [{ "text": "let last: any = null;", "sha": "8516bce86195" }],
       "packages/bridge-runtime-node/src/adapters/langgraph-js.ts:70-83": [{ "text": "const found = [];", "sha": "ec5674afb5a5" }],
-      "packages/bridge-runtime-node/src/registry.mjs:371-407": [{ "text": "export async function forgetThread({ entry, adapter, agent }, threadId, root) {", "sha": "409219ad3e81" }],
+      "packages/bridge-runtime-node/src/registry.mjs:370-406": [{ "text": "export async function forgetThread({ entry, adapter, agent }, threadId, root) {", "sha": "409219ad3e81" }],
       "packages/bridge-runtime-node/src/runtime.mjs:125-143": [{ "text": "const cancelling = method === 'POST' && /^\\/omega-bridge\\/v1\\/runs\\/([^/]+)\\/cancel$/.exec(route);", "sha": "66142e50a03e" }, { "text": "const cancelling = method === 'POST' && /^\\/omega-bridge\\/v1\\/runs\\/([^/]+)\\/cancel$/.exec(route);", "sha": "66142e50a03e" }],
       "packages/bridge-runtime-node/src/typescript-resolution.mjs:97-114": [{ "text": "export function compileTypeScript(file, format, root) {", "sha": "2dc6a2224491" }],
       "packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:157-164": [{ "text": "test('native object discovery keeps chat replay and text output', options, async t => {", "sha": "a0ec74f5572c" }],

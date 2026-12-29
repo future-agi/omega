@@ -140,7 +140,7 @@ Closing the transport is a cancellation signal to the process, not a way to inte
 
 - Loopback HTTP, bearer token, redirects, run stream, cancel and forget requests: `packages/studio-adapter-bridge/src/client.ts:104-577`.
 - Startup timeout and readiness/description sequence: `packages/studio-adapter-bridge/src/kind.ts:18-20`; `packages/studio-adapter-bridge/src/kind.ts:111-182`.
-- Python task cancellation and request handler: `sdks/python/omega_bridge/bootstrap.py:185-190`; `sdks/python/omega_bridge/bootstrap.py:424-466`.
+- Python task cancellation and request handler: `sdks/python/omega_bridge/bootstrap.py:187-192`; `sdks/python/omega_bridge/bootstrap.py:426-468`.
 
 </details>
 
@@ -277,9 +277,9 @@ Earlier recorded served acceptance for this runtime established a ready `agent` 
 
 - Launcher environment, interpreter and child lifecycle; bundled Python runtime: `packages/studio-adapter-bridge/src/runtimes.ts:9-29`; `packages/studio-adapter-bridge/package.json:22-31`.
 - Environment cleanup, explicit entry and import failure: `sdks/python/omega_bridge/bootstrap.py:117-148`.
-- Request validation, awaitable results and terminal frames: `sdks/python/omega_bridge/bootstrap.py:227-272`; `sdks/python/omega_bridge/bootstrap.py:402-508`.
-- Transport readiness and authentication: `sdks/python/omega_bridge/bootstrap.py:515-574`.
-- Direct forget responses and scoped removal: `sdks/python/omega_bridge/bootstrap.py:1530-1566`; `sdks/python/omega_bridge/registry.py:1564-1587`.
+- Request validation, awaitable results and terminal frames: `sdks/python/omega_bridge/bootstrap.py:229-274`; `sdks/python/omega_bridge/bootstrap.py:404-510`.
+- Transport readiness and authentication: `sdks/python/omega_bridge/bootstrap.py:517-576`.
+- Direct forget responses and scoped removal: `sdks/python/omega_bridge/bootstrap.py:1532-1568`; `sdks/python/omega_bridge/registry.py:1564-1587`.
 - Earlier served-acceptance assertions and their explicit exclusions: `packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:23-24`; `packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:42-69`.
 - The bridge deletion fence and startup cleanup are bound in the preceding state section. Acceptance source defines assertions; it is not itself an execution result.
 
