@@ -527,3 +527,158 @@ describe.each([["in a git repository", true], ["without git", false]])("a restor
     expect([...ends(), readFileSync(at("made.txt"), "utf8")]).toEqual(["new\n", "new\n", "made\n"]);
   });
 });
+
+describe.each([["in a git repository", true], ["without git", false]])("a restore that fails in the middle, %s", (_where, git) => {
+  /** `a.txt` (only for its owner), `b.txt` and a deleted `made/deep/c.txt` were changed since the checkpoint. */
+  async function changed() {
+    const repo = git ? initTempGitRepo() : makeTempDir("omega-rewind-rollback-");
+    const at = (name: string) => path.join(repo, name);
+    mkdirSync(at("made/deep"), { recursive: true });
+    for (const name of ["a.txt", "b.txt", "made/deep/c.txt"]) writeFileSync(at(name), "old\n");
+    if (git) {
+      execFileSync("git", ["add", "."], { cwd: repo });
+      execFileSync("git", ["commit", "-q", "-m", "seed"], { cwd: repo });
+    }
+    const store = createRewindCheckpointStore({ workspaceRoot: repo });
+    await store.captureCheckpoint({ label: "before" });
+    for (const name of ["a.txt", "b.txt", "z.txt"]) writeFileSync(at(name), "new\n");
+    chmodSync(at("a.txt"), 0o600);
+    rmSync(at("made"), { recursive: true });
+    const now = () => ["a.txt", "b.txt", "z.txt", "made"].map((name) => (name === "made" || !existsSync(at(name)) ? existsSync(at(name)) : readFileSync(at(name), "utf8")));
+    return { store, at, now };
+  }
+
+  /** The disk fails at a write of `name`, the first `times` times. */
+  async function failingAt<T>(name: string, run: () => Promise<T>, times = 1): Promise<T> {
+    const write = fs.writeFileSync;
+    let left = times;
+    const spy = vi.spyOn(fs, "writeFileSync").mockImplementation(((file: fs.PathOrFileDescriptor, ...rest: [string]) => {
+      if (String(file).endsWith(name) && left > 0) {
+        left -= 1;
+        throw new Error("EIO: i/o error");
+      }
+      return write(file, ...rest);
+    }) as typeof fs.writeFileSync);
+    syncBuiltinESMExports();
+    try {
+      return await run();
+    } finally {
+      spy.mockRestore();
+      syncBuiltinESMExports();
+    }
+  }
+
+  it.each(["b.txt", "c.txt"])("puts every file and folder back when %s cannot be written", async (name) => {
+    const { store, at, now } = await changed();
+    const before = now();
+    const result = await failingAt(name, () => store.restoreRewind(1, { includeUnscoped: true }));
+
+    expect(result).toMatchObject({ applied: false, reason: "error" });
+    expect(result.error).toBe("EIO: i/o error. Automatic rollback: every file is as it was before.");
+    expect(now()).toEqual(before);
+    if (process.platform !== "win32") expect(statSync(at("a.txt")).mode & 0o777).toBe(0o600);
+    expect(store.hasRestoreToRedo?.()).toBe(false);
+    // The checkpoint is still there: the same rewind works once the disk does.
+    expect(await store.restoreRewind(1, { includeUnscoped: true })).toMatchObject({ applied: true });
+    expect(readFileSync(at("made/deep/c.txt"), "utf8")).toBe("old\n");
+    expect(existsSync(at("z.txt"))).toBe(false);
+  });
+
+  it("names a file that could not be put back, and /redo brings it back", async () => {
+    const { store, at } = await changed();
+    const result = await failingAt("b.txt", () => store.restoreRewind(1, { includeUnscoped: true }), 2);
+
+    expect(result.error).toBe("EIO: i/o error. Automatic rollback could not put back b.txt; /redo tries again.");
+    writeFileSync(at("b.txt"), "half");
+    expect(await store.redoLastRestore?.()).toMatchObject({ applied: true });
+    expect(readFileSync(at("b.txt"), "utf8")).toBe("new\n");
+  });
+
+  it("does the same for /redo, which can then be asked for again", async () => {
+    const { store, now } = await changed();
+    const before = now();
+    await store.restoreRewind(1, { includeUnscoped: true });
+    const rewound = now();
+    const result = await failingAt("b.txt", async () => await store.redoLastRestore?.());
+
+    expect(result).toMatchObject({ applied: false, reason: "error" });
+    expect(now()).toEqual(rewound);
+    expect(await store.redoLastRestore?.()).toMatchObject({ applied: true });
+    expect(now()).toEqual(before);
+  });
+
+  it("lets /redo go on after one whose files could not be put back", async () => {
+    const { store, at, now } = await changed();
+    const before = now();
+    await store.restoreRewind(1, { includeUnscoped: true });
+    const result = await failingAt("b.txt", async () => await store.redoLastRestore?.(), 2);
+
+    expect(result?.error).toContain("could not put back b.txt; /redo tries again");
+    writeFileSync(at("b.txt"), "half");
+    expect(await store.redoLastRestore?.()).toMatchObject({ applied: true });
+    expect(now()).toEqual(before);
+  });
+});
+
+describe("calls that a restore does not undo", () => {
+  const tool = (name: string, annotations?: ToolDefinition["annotations"]): ToolDefinition => ({
+    name, description: name, inputSchema: { type: "object" }, ...(annotations !== undefined ? { annotations } : {}), execute: async () => ({}),
+  }) as unknown as ToolDefinition;
+  const mcp = { provenance: { kind: "mcp" } } as unknown as NonNullable<ToolDefinition["annotations"]>;
+  const context = { agent: { id: "chat" } } as never;
+
+  async function chat() {
+    const repo = initTempGitRepo();
+    for (const name of ["a.txt", "mine.txt"]) writeFileSync(path.join(repo, name), "old\n");
+    execFileSync("git", ["add", "."], { cwd: repo });
+    execFileSync("git", ["commit", "-q", "-m", "seed"], { cwd: repo });
+    const store = createRewindCheckpointStore({ workspaceRoot: repo });
+    const middleware = createRewindCheckpointMiddleware({
+      store,
+      tools: [tool("shell"), tool("file_write"), tool("crm_update", mcp), tool("post_message", { openWorld: true })],
+    });
+    /** `isRefused`: another rule stops the call after this middleware has seen it. */
+    const call = async (name: string, args: Record<string, unknown>, isRefused = false) => {
+      const one = { id: name, name, arguments: args } as never;
+      await middleware.beforeTool?.(one, context);
+      if (!isRefused) await middleware.wrapToolCall?.(one, async () => ({ id: name, name, ok: true, content: {} }), context);
+    };
+    const turn = async () => { await middleware.beforeAgent?.({ agentId: "chat" } as never); };
+    const calls = async (turnsAgo: number) => (await store.previewRewind(turnsAgo)).diff?.unrevertedCalls;
+    return { repo, store, call, turn, calls };
+  }
+
+  it("lists each command, MCP call and call to a service since the checkpoint, with how often it ran", async () => {
+    const { call, turn, calls } = await chat();
+    await turn();
+    await call("shell", { command: "npm publish" });
+    await turn();
+    await call("shell", { command: "make" });
+    await call("shell", { command: "make test" });
+    await call("shell", { command: "ls -l" });
+    await call("crm_update", { id: 1 });
+    await call("post_message", { text: "hello" });
+    await call("file_write", { path: "a.txt", content: "new" });
+    await call("shell", { command: "make clean" }, true);
+
+    const last = [
+      { name: "crm_update", kind: "mcp", count: 1 },
+      { name: "post_message", kind: "external", count: 1 },
+    ];
+    expect(await calls(1)).toEqual([{ name: "shell", kind: "shell", count: 2 }, ...last]);
+    expect(await calls(2)).toEqual([{ name: "shell", kind: "shell", count: 3 }, ...last]);
+  });
+
+  it("does not widen the restore for an MCP call that names its file", async () => {
+    const { repo, store, call, turn } = await chat();
+    await turn();
+    await call("crm_update", { path: "a.txt" });
+    writeFileSync(path.join(repo, "a.txt"), "new\n");
+    writeFileSync(path.join(repo, "mine.txt"), "my own edit\n");
+    const result = await store.restoreRewind(1);
+
+    expect(result).toMatchObject({ applied: true, diff: { unrevertedCalls: [{ name: "crm_update", kind: "mcp", count: 1 }] } });
+    expect(readFileSync(path.join(repo, "a.txt"), "utf8")).toBe("old\n");
+    expect(readFileSync(path.join(repo, "mine.txt"), "utf8")).toBe("my own edit\n");
+  });
+});

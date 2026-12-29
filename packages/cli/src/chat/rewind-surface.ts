@@ -426,6 +426,14 @@ function writeMovesForScript(io: ChatCommandIo, files: RewindRestoreResult | und
   for (const line of formatMovesNotUndone(files, includeUnscoped)) (io.stderr ?? process.stderr).write(`${line.trim()}\n`);
 }
 
+/** The calls since the checkpoint whose effect stays: a restore writes files and nothing else. */
+function formatUnrevertedCalls(diff: RewindDiffSummary): string[] {
+  const calls = diff.unrevertedCalls ?? [];
+  if (calls.length === 0) return [];
+  const names = calls.map(({ name, kind, count }) => `${name}${kind === "shell" ? "" : ` (${kind})`}${count > 1 ? ` x${count}` : ""}`);
+  return [laidOutLine(`  Not undone, what these calls did beside files here: ${printableNames(names)}`)];
+}
+
 function formatDiffLines(diff: RewindDiffSummary, includeUnified: boolean, forPerson: boolean, isOver: boolean, moveLines: readonly string[]): string[] {
   const lines: string[] = [];
   const treeSuffix = diff.treeOid !== undefined ? ` (git tree ${diff.treeOid.slice(0, 12)})` : ` (${diff.backend})`;
@@ -450,7 +458,7 @@ function formatDiffLines(diff: RewindDiffSummary, includeUnified: boolean, forPe
   if (diff.preservedUntracked.length > 0) {
     lines.push(`  Preserved pre-existing untracked files (${diff.preservedUntracked.length}): ${printableNames(diff.preservedUntracked)}`);
   }
-  lines.push(...formatNotRestored(diff, forPerson, isOver), ...(forPerson ? moveLines : []));
+  lines.push(...formatUnrevertedCalls(diff), ...formatNotRestored(diff, forPerson, isOver), ...(forPerson ? moveLines : []));
   if (includeUnified && diff.unifiedDiff.length > 0) {
     lines.push("", "  Diff preview:");
     for (const diffLine of diff.unifiedDiff.split("\n")) {
@@ -638,6 +646,7 @@ async function approveFileRestore(
     factor: "rewind_file_restore",
     detail: [
       preview.diff.unifiedDiff || `${preview.diff.totalFilesChanged} file(s) will be restored`,
+      ...formatUnrevertedCalls(preview.diff),
       ...formatNotRestored(preview.diff, true, false),
       ...moveLines
     ].join("\n")

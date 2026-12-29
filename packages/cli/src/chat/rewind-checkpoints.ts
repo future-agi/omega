@@ -21,7 +21,7 @@ import { homedir, tmpdir } from "node:os"; import { lstat, readdir, readFile } f
 import path from "node:path";
 import type { OmegaApp, RuntimeMiddleware, ToolCall, ToolDefinition, ToolResult } from "@omega/core";
 import { ownField, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
-import { countsAsReadOnlyTool } from "./approval-tool-source.js";
+import { approvalToolSource, countsAsReadOnlyTool } from "./approval-tool-source.js";
 import { execGit, GitExecError } from "./git-exec.js";
 import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "./git-programs.js"; import { whileToolWaits } from "./tool-wait.js";
 
@@ -131,6 +131,13 @@ export interface RewindCheckpointRecord {
   readonly baselineUntrackedCount: number;
 }
 
+/** Calls whose effect a restore of files cannot take back: a command, a tool of an MCP server, another service. */
+export interface RewindUnrevertedCall {
+  readonly name: string;
+  readonly kind: "shell" | "mcp" | "external";
+  readonly count: number;
+}
+
 export interface RewindFileDiffEntry {
   readonly path: string;
   /**
@@ -161,6 +168,8 @@ export interface RewindDiffSummary {
    * `movesNotUndone` or `keptAtMovedPaths` covers is left alone with it too.
    */
   readonly notRestoredByDefault: readonly string[];
+  /** The shell, MCP and external calls since the checkpoint. What they did beside files stays done. */
+  readonly unrevertedCalls?: readonly RewindUnrevertedCall[];
   /** What `file_move` moved or copied since the checkpoint. A restore leaves it at the new path, with any option. A folder ends with "/". */
   readonly movesNotUndone?: ReadonlyArray<{ readonly from: string; readonly to: string; readonly copy: boolean }>;
   /** What was at the new path of such a move or copy at the checkpoint or just before it, and this restore does not bring back. */
@@ -227,6 +236,8 @@ export interface RewindCheckpointStore {
   prepareFileMove?(fromPath: string, toPath: string, copy: boolean): () => void;
   /** A mutating tool ran whose written paths are unknown (a shell command, a tool without a path argument). */
   noteUntrackedMutation?(): void;
+  /** A call runs whose effect no restore of files takes back. It does not change which files a restore writes. */
+  noteUnrevertedCall?(call: Pick<RewindUnrevertedCall, "name" | "kind">): void;
   previewRewind(turnsAgo: number, options?: Pick<RestoreRewindOptions, "includeUnscoped">): Promise<RewindRestoreResult>;
   restoreRewind(turnsAgo: number, options?: RestoreRewindOptions): Promise<RewindRestoreResult>;
   redoLastRestore?(): Promise<RewindRestoreResult>;
@@ -1081,6 +1092,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
   // Its writes cannot be told apart from the user's own edits, so a restore reports them and leaves them alone
   // unless the caller asks for `includeUnscoped`.
   let untrackedMutationSeen = false;
+  const unrevertedCalls: Array<RewindUnrevertedCall & { readonly turnIndex: number }> = [];
   // Set once a tool named a path no checkpoint holds: outside the workspace, or untracked before the session.
   // Its write is known, so it does not widen the scope of the paths the agent named; on its own it names nothing to restore.
   let unheldWriteSeen = false;
@@ -1102,6 +1114,9 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
   const pruneOldSlots = (): void => {
     if (turnSlots.length > maxCheckpoints) {
       turnSlots.splice(0, turnSlots.length - maxCheckpoints);
+      // No checkpoint is left that these calls came after.
+      const oldest = turnSlots[0]?.turnIndex ?? 0;
+      unrevertedCalls.splice(0, unrevertedCalls.length, ...unrevertedCalls.filter((call) => call.turnIndex >= oldest));
     }
   };
 
@@ -1708,6 +1723,12 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     }
     for (const rel of overwritten) if (added.includes(rel) || await isBack(rel)) overwritten.delete(rel);
 
+    const calls = new Map<string, RewindUnrevertedCall>();
+    for (const { name, kind, count, turnIndex } of unrevertedCalls) {
+      if (turnIndex < snapshot.turnIndex) continue;
+      const key = `${kind} ${name}`;
+      calls.set(key, { name, kind, count: count + (calls.get(key)?.count ?? 0) });
+    }
     const diff: RewindDiffSummary = {
       protocol: REWIND_CHECKPOINT_PROTOCOL,
       checkpointId: snapshot.id,
@@ -1719,6 +1740,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       deleted,
       preservedUntracked,
       notRestoredByDefault,
+      ...(calls.size > 0 ? { unrevertedCalls: [...calls.values()] } : {}),
       ...(moves.length > 0 ? { movesNotUndone: moves.map((move) => nameMove(canonicalRoot, move)) } : {}),
       ...(overwritten.size > 0 ? { overwrittenByMoves: [...overwritten].sort() } : {}),
       ...(keptAtMovedPaths.length > 0 ? { keptAtMovedPaths } : {}),
@@ -1775,6 +1797,8 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     }
 
     const canonicalRoot = canonicalWorkspaceRoot(workspaceRoot);
+    const written = new WrittenFiles(canonicalRoot);
+    const namedAtFirst = new Map(firstNamed);
     try {
       const { diff, targetContents, broughtBack } = await computeDiff(canonicalRoot, resolved.snapshot, includeUnscoped);
       const checkpoint = toPublicRecord(resolved.snapshot);
@@ -1821,6 +1845,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
             if (stat.isSymbolicLink()) {
               throw new RewindWorkspaceConfinementError(entry.path, "symlink-escape", `Refused to unlink symlink: ${entry.path}`);
             }
+            written.willChange(confined);
             unlinkSync(confined.absolutePath);
             firstNamed.delete(entry.path); // what comes to this path next is another file
             removeEmptyParentDirectories(canonicalRoot, confined.absolutePath);
@@ -1833,8 +1858,8 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
           const snapFile = targetContents.get(entry.path);
           if (snapFile === undefined) continue;
           // Ensure parent directories exist and remain strictly confined.
-          const parentDir = path.dirname(confined.absolutePath);
-          mkdirSync(parentDir, { recursive: true });
+          written.willChange(confined);
+          written.makeFolderOf(confined.absolutePath);
           // Re-verify confinement right before writing.
           assertWorkspaceConfinedPath(canonicalRoot, entry.path, { rejectSymlinkLeaf: true });
           writeFileSync(confined.absolutePath, snapFile.bytes);
@@ -1863,19 +1888,19 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         diff
       };
     } catch (error) {
-      if (error instanceof RewindWorkspaceConfinementError) {
-        return {
-          applied: false,
-          dryRun,
-          reason: "confinement-error",
-          error: error.message
-        };
+      const failed = written.putBack();
+      if (failed !== undefined) {
+        firstNamed.clear();
+        for (const [rel, named] of namedAtFirst) firstNamed.set(rel, named);
+        lastPostRestoreSnapshot = undefined;
+        // Nothing is left to bring back, except files that could not be put back: /redo tries those again.
+        if (failed.length === 0) lastPreRestoreSnapshot = undefined;
       }
       return {
         applied: false,
         dryRun,
-        reason: "error",
-        error: error instanceof Error ? error.message : String(error)
+        reason: error instanceof RewindWorkspaceConfinementError ? "confinement-error" : "error",
+        error: withRollback(error, failed, "/redo tries again")
       };
     }
   };
@@ -1950,6 +1975,12 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     noteUntrackedMutation(): void {
       untrackedMutationSeen = true;
     },
+    noteUnrevertedCall({ name, kind }): void {
+      const turnIndex = turnSlots[turnSlots.length - 1]?.turnIndex ?? nextTurnIndex;
+      const at = unrevertedCalls.findIndex((call) => call.turnIndex === turnIndex && call.name === name && call.kind === kind);
+      if (at < 0) unrevertedCalls.push({ name, kind, count: 1, turnIndex });
+      else unrevertedCalls[at] = { ...unrevertedCalls[at]!, count: unrevertedCalls[at]!.count + 1 };
+    },
     async previewRewind(turnsAgo: number, previewOptions?: Pick<RestoreRewindOptions, "includeUnscoped">): Promise<RewindRestoreResult> {
       return await runRestoreOrPreview(turnsAgo, { ...previewOptions, dryRun: true });
     },
@@ -1965,6 +1996,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       }
       const canonicalRoot = canonicalWorkspaceRoot(workspaceRoot);
       const snapshot = lastPreRestoreSnapshot;
+      const written = new WrittenFiles(canonicalRoot);
       try {
         if (lastPostRestoreSnapshot !== undefined) {
           const drift = await computeDiff(canonicalRoot, lastPostRestoreSnapshot, lastRestoreIncludedUnscoped, false);
@@ -1988,6 +2020,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
           const confined = assertWorkspaceConfinedPath(canonicalRoot, entry.path, { rejectSymlinkLeaf: true });
           if (entry.change === "deleted") {
             try {
+              written.willChange(confined);
               unlinkSync(confined.absolutePath);
               removeEmptyParentDirectories(canonicalRoot, confined.absolutePath);
             } catch (error) {
@@ -1996,7 +2029,8 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
           } else {
             const snapFile = targetContents.get(entry.path);
             if (snapFile === undefined) continue;
-            mkdirSync(path.dirname(confined.absolutePath), { recursive: true });
+            written.willChange(confined);
+            written.makeFolderOf(confined.absolutePath);
             writeFileSync(confined.absolutePath, snapFile.bytes);
             if (process.platform !== "win32" && snapFile.mode === "100755") {
               try { chmodSync(confined.absolutePath, 0o755); } catch { /* best effort */ }
@@ -2007,11 +2041,14 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         lastPostRestoreSnapshot = undefined;
         return { applied: true, dryRun: false, checkpoint, diff };
       } catch (error) {
+        const failed = written.putBack();
+        // The files are not as /rewind left them then, and that must not keep the next /redo from bringing them back.
+        if (failed !== undefined && failed.length > 0) lastPostRestoreSnapshot = undefined;
         return {
           applied: false,
           dryRun: false,
           reason: error instanceof RewindWorkspaceConfinementError ? "confinement-error" : "error",
-          error: error instanceof Error ? error.message : String(error)
+          error: withRollback(error, failed, "/redo tries again")
         };
       }
     },
@@ -2035,6 +2072,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       explicitlyTrackedPaths.clear();
       fileMoves.length = 0;
       firstNamed.clear();
+      unrevertedCalls.length = 0;
       untrackedMutationSeen = false;
       unheldWriteSeen = false;
       initialBaselineUntracked.clear();
@@ -2134,6 +2172,13 @@ export function createRewindCheckpointMiddleware(options: RewindCheckpointMiddle
       } catch {
         // Best-effort bookkeeping never keeps a tool from running.
       }
+      try {
+        // Here and not before the call: one that was refused did nothing.
+        const kind = excluded?.has(context.agent.id) === true ? undefined : unrevertedKind(toolsByName.get(call.name), call);
+        if (kind !== undefined) options.store.noteUnrevertedCall?.({ name: call.name, kind });
+      } catch {
+        // Best-effort bookkeeping never keeps a tool from running.
+      }
       const result = await next();
       try {
         settle?.(result);
@@ -2164,4 +2209,80 @@ function folderAt(canonicalRoot: string, known: Map<string, string | undefined>,
   place ??= tryConfineWorkspacePath(canonicalRoot, folder, true)?.absolutePath;
   known.set(folder, place);
   return place;
+}
+
+/** What kind of call it is whose effect a restore of files cannot take back; undefined for one that only reads or only writes files here. */
+function unrevertedKind(tool: ToolDefinition | undefined, call: ToolCall): RewindUnrevertedCall["kind"] | undefined {
+  if (call.name === "shell" || call.name === "terminal_exec") return onlyPrints(call) ? undefined : "shell";
+  // A tool that came after the list was made, such as one of an MCP server that was connected later.
+  if (tool === undefined) return regExpTest(/mcp/iu, call.name) ? "mcp" : "external";
+  if (countsAsReadOnlyTool(tool)) return undefined;
+  const annotations = ownField(tool, "annotations");
+  const source = approvalToolSource(annotations === undefined ? { toolName: tool.name } : { toolName: tool.name, annotations });
+  if (source === "mcp") return "mcp";
+  const isElsewhere = source === "openapi" || source === "a2a" || source === "remote";
+  return isElsewhere || (annotations !== undefined && ownField(annotations, "openWorld") === true) ? "external" : undefined;
+}
+
+/** The files that a restore writes or deletes, as they were before. When a later one fails, all of them are put back. */
+class WrittenFiles {
+  private readonly before: Array<{ readonly at: WorkspaceConfinedPath; readonly file?: { readonly bytes: Buffer; readonly mode: number } }> = [];
+  private readonly madeFolders: string[] = [];
+
+  constructor(private readonly canonicalRoot: string) {}
+
+  /** To be called right before the file is written or deleted. */
+  willChange(at: WorkspaceConfinedPath): void {
+    try {
+      const { mode } = lstatSync(at.absolutePath);
+      this.before.push({ at, file: { bytes: readFileSync(at.absolutePath), mode: mode & 0o7777 } });
+    } catch (error) {
+      if (!["ENOENT", "ENOTDIR"].includes(String((error as NodeJS.ErrnoException | undefined)?.code))) throw error;
+      this.before.push({ at });
+    }
+  }
+
+  makeFolderOf(file: string): void {
+    const folder = path.dirname(file);
+    const first = mkdirSync(folder, { recursive: true });
+    if (first === undefined) return;
+    for (let made = folder; made.length >= first.length; made = path.dirname(made)) this.madeFolders.push(made);
+  }
+
+  /** Puts everything back, and names the files where that failed. Undefined when nothing was changed yet. */
+  putBack(): readonly string[] | undefined {
+    if (this.before.length === 0) return undefined;
+    const failed: string[] = [];
+    for (const { at, file } of [...this.before].reverse()) {
+      try {
+        if (file === undefined) {
+          rmSync(at.absolutePath, { force: true });
+          continue;
+        }
+        mkdirSync(path.dirname(at.absolutePath), { recursive: true });
+        assertWorkspaceConfinedPath(this.canonicalRoot, at.relativePath, { rejectSymlinkLeaf: true });
+        writeFileSync(at.absolutePath, file.bytes, { mode: file.mode });
+        if (process.platform !== "win32") chmodSync(at.absolutePath, file.mode);
+      } catch {
+        failed.push(at.relativePath);
+      }
+    }
+    for (const folder of this.madeFolders.sort((a, b) => b.length - a.length)) {
+      try {
+        rmdirSync(folder);
+      } catch {
+        // Something else is in it by now.
+      }
+    }
+    return failed;
+  }
+}
+
+/** Why a restore failed and, when it had changed files by then, what became of them. */
+function withRollback(error: unknown, failed: readonly string[] | undefined, next: string): string {
+  const why = error instanceof Error ? error.message : String(error);
+  if (failed === undefined) return why;
+  return failed.length === 0
+    ? `${why}. Automatic rollback: every file is as it was before.`
+    : `${why}. Automatic rollback could not put back ${failed.join(", ")}; ${next}.`;
 }
