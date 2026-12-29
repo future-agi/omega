@@ -676,7 +676,7 @@ export function permittedAcpBackend(
       const model = allowedDefault(chosen, env);
       if (started === undefined || started.model !== model) {
         const provider = resolveProvider({ env, ...(model === undefined ? {} : { model }) });
-        started = { model, provider, backend: createBackend({ env, provider }) };
+        started = { model, provider, backend: createBackend({ env, provider, toolPolicy: managedAcpToolPolicy(env) }) };
         if (model !== undefined && model !== chosen)
           process.stderr.write(
             `${chosen} is not allowed by the managed settings of this machine; using ${model}, the default before it. To choose another: OMEGA_MODEL\n`,
@@ -694,3 +694,4 @@ export function permittedAcpBackend(
 import type { ModelProvider } from "@omega/core";
 import type { AcpAgentBackend, OmegaAcpBackendOptions } from "@omega/agent-server/acp";
 import { modelPolicyInForce, modelRefusal, servedModelRefusal } from "./model-policy.js";
+import { managedAcpToolPolicy } from "./acp-tool-policy.js";
