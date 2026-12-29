@@ -82,7 +82,6 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
   const workingDirectory = options.cwd;
   const command = options.nodePath;
   const superviseArgs = [options.cliPath, "personal", "supervise", ...serviceSuperviseArgs(args)];
-  const serviceEnv = managedServiceEnvironment(options.env);
   // W2-08 — the service runs from this workspace, so its schedule daemon drains these paths.
   const environment = restrictingVariables(options.env ?? {});
   const scheduleDaemon: PersonalServiceSchedulePlan = {
@@ -108,8 +107,7 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
       args: superviseArgs,
       workingDirectory,
       logPath: paths.logPath,
-      errorLogPath: paths.errorLogPath,
-      env: serviceEnv
+      errorLogPath: paths.errorLogPath
     });
     const launchdTarget = `gui/${process.getuid?.() ?? "$UID"}`;
     return {
@@ -143,8 +141,7 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
       args: superviseArgs,
       workingDirectory,
       logPath: paths.logPath,
-      errorLogPath: paths.errorLogPath,
-      env: serviceEnv
+      errorLogPath: paths.errorLogPath
     });
     return {
       serviceName,
@@ -173,8 +170,7 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
     label,
     command,
     args: superviseArgs,
-    workingDirectory,
-    env: serviceEnv
+    workingDirectory
   });
   return {
     serviceName,
@@ -311,13 +307,10 @@ function launchdPlist(input: {
   readonly workingDirectory: string;
   readonly logPath?: string | undefined;
   readonly errorLogPath?: string | undefined;
-  readonly env: ManagedServiceEnvironment;
 }): string {
-  const variables = Object.entries(input.environment).map(([name, value]) => `    <key>${name}</key>\n    <string>${xmlText(value)}</string>\n`).join("");
-  const environment = variables === "" ? "" : `  <key>EnvironmentVariables</key>\n  <dict>\n${variables}  </dict>\n`;
-  const programArguments = [input.command, ...input.args].map((item) => `    <string>${xmlText(item)}</string>`).join("\n");
-  const environment = Object.entries(input.env).map(([name, value]) => `    <key>${xmlText(name)}</key>\n    <string>${xmlText(value)}</string>`).join("\n");
+  const environment = Object.entries(input.environment).map(([name, value]) => `    <key>${xmlText(name)}</key>\n    <string>${xmlText(value)}</string>`).join("\n");
   const environmentBlock = environment.length === 0 ? "" : `  <key>EnvironmentVariables</key>\n  <dict>\n${environment}\n  </dict>\n`;
+  const programArguments = [input.command, ...input.args].map((item) => `    <string>${xmlText(item)}</string>`).join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -347,9 +340,8 @@ function systemdUnit(input: {
   readonly workingDirectory: string;
   readonly logPath?: string | undefined;
   readonly errorLogPath?: string | undefined;
-  readonly env: ManagedServiceEnvironment;
 }): string {
-  const environment = Object.entries(input.env).map(([name, value]) => `Environment=${name}=${systemdQuote(value)}\n`).join("");
+  const environment = Object.entries(input.environment).map(([name, value]) => `Environment=${systemdSetting(name, value)}\n`).join("");
   return `[Unit]
 Description=Omega personal agent (${input.label})
 After=network-online.target
