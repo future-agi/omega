@@ -200,7 +200,6 @@ import { addUnsettledTurn, chatPreviewPrice, countTurnRequest, createChatSession
 import { previewInputCost as estimateInputPreview } from "./chat/input-cost-preview.js";
 import { createAtifTrajectoryRecorder, resolveAtifPath, resolveLaunchReasoningEffort, resolvePositiveIntLaunchOption, type AtifTrajectoryRecorder } from "./chat/atif-trajectory.js"; import { createChatOutputLimit, fitOutputLimit } from "./chat/left-out-output-limit.js";
 import { createRequire } from "node:module";
-import { createChatOmegaRuntime } from "./chat/omega-runtime.js";
 import { formatVerificationCaveat } from "./chat/interactive-verification.js"; import { asksForALook } from "./chat/look-verdict.js"; import { keptLine } from "./chat/kept-files.js";
 import { chatCompletionFileCheck } from "./chat/completion-contract-surface.js";
 import { writtenFilesFromToolResults } from "./chat/written-files.js";
@@ -1720,6 +1719,7 @@ async function runChatCommand(
   if (withheldLine !== undefined && !oneHeldLine) process.stderr.write(`omega chat: ${withheldLine}\n`); const heldLine = !oneHeldLine || isTrusted() ? undefined : heldFromFolderLine({ instructionFiles: directoryTrustWithheldFiles(projectInstructionStatus), memory: isMemoryHeld, skills: learnedSkills.withheldFiles?.length ?? 0, storedSkills: isOneSkillLine && learnedSkills.stored && (learnedSkills.withheld ?? learnedSkills.projectWithheld) !== undefined }, plainStart ? "/trust" : "omega", !plainStart); if (heldLine !== undefined && !plainStart) process.stderr.write(`${heldLine}\n`);
   let lineRunInput: RunInput | undefined; let onPageLook: OnPageLook | undefined; const unseenPages = new Set<string>();
   const refusedAnswers = person && !oneShot ? createRefusedAnswers((refused) => renderRefusedAnswer(io, refused, chatRichEnabled(rich, operatorState), refusedAnswers?.isPrinted(refused.answer))) : undefined;
+  const { createChatOmegaRuntime } = await import("./chat/omega-runtime.js");
   const {
     app,
     preActionAuthorizer,
