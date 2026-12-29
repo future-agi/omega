@@ -8668,7 +8668,7 @@ export class OmegaRuntime {
             recallMemory: pinRecallNow(recallMemory, runRecallNow),
             sandbox,
             ...(resumedSuspension === undefined ? {} : { suspended: resumedSuspension }),
-            ...((journalExecution !== undefined || turnCallLog?.keepsWaits === true) && isSuspendableTool(toolDefinition) ? { [SUSPENSION_JOURNALED]: true, [HELPER_CALL]: { began: new Set(), ...((callStartedAt ??= journalExecution === undefined ? new Date().toISOString() : undefined) === undefined ? {} : { startedAt: callStartedAt }) } satisfies HelperCall } : {}), ...{ [RUN_SHELL_JOBS]: runShellJobs, [RUN_BLOCKING_SHELL_JOBS]: blockingShellJobs },
+            ...((journalExecution !== undefined || turnCallLog?.keepsWaits === true) && isSuspendableTool(toolDefinition) ? { [SUSPENSION_JOURNALED]: true, [HELPER_CALL]: { began: new Set(), ...((callStartedAt ??= journalExecution === undefined ? new Date().toISOString() : undefined) === undefined ? {} : { startedAt: callStartedAt }) } satisfies HelperCall } : {}), ...{ [RUN_SHELL_JOBS]: runShellJobs, [RUN_BLOCKING_SHELL_JOBS]: blockingShellJobs }, ...withToolCallJournalKey(journalExecution?.idempotencyKey),
             // The run's own cancel reaches the tool body (a nested model call or fan-out would
             // otherwise keep spending after the owner stopped the run). A background lane's run
             // carries its own signal, so a foreground Esc never reaches a lane's tools this way.
@@ -15073,3 +15073,4 @@ function hostTextUnchecked(guard: GuardrailStageResult | undefined, agent: Agent
   if (resumed && agent.guardrails !== undefined && agent.guardrails.length > 0) return true;
   return guard?.outcomes.some((outcome) => outcome.stage === "input" && outcome.action === "redacted") === true;
 }
+import { withToolCallJournalKey } from "./tool-call-journal-key.js";

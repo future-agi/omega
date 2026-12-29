@@ -717,7 +717,7 @@ export class ToolRegistry {
     let omittedMediaEncodedBytesKnown = true;
     let rejectedRequiredMedia: ToolMediaAdmissionRejection | undefined;
     let mediaAdmissionOmissionReason: ToolMediaAdmissionRejectionReason | undefined;
-    let mediaEmissionOpen = true; const callExecution = toolCallExecution();
+    let mediaEmissionOpen = true; const callExecution = toolCallExecution(context);
     const recordMediaOmission = (
       rejection: ToolMediaAdmissionRejection,
       parts: readonly ContentPart[]
@@ -1115,10 +1115,14 @@ interface ToolCallExecution {
   stopped: boolean;
   /** Runs a function in the async scope of the call, where its trace is found. This file cannot read the trace itself: tracing imports it. */
   readonly inScope: ReturnType<typeof AsyncLocalStorage.snapshot>;
+  /** How many pieces of work this execution has started, by what they are. */
+  readonly started: Map<string, number>;
 }
 
-function toolCallExecution(): ToolCallExecution {
-  return { settled: false, stopped: false, inScope: AsyncLocalStorage.snapshot() };
+function toolCallExecution(outer: ToolExecutionContext): ToolCallExecution {
+  // A call made by another call counts its work with that one's, because both stand under the same journal entry.
+  const started = (ownField(outer as object, TOOL_CALL_EXECUTION as never) as ToolCallExecution | undefined)?.started ?? new Map<string, number>();
+  return { settled: false, stopped: false, inScope: AsyncLocalStorage.snapshot(), started };
 }
 
 /** Marks an execution as settled, with what its signal said then. Only the first call counts. */

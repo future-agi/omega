@@ -5,6 +5,9 @@ import { finishedCallsText } from "./context-dropped-digest.js";
 import { ownField, ownJsonCopy, regExpReplace, regExpTest } from "./own-fields.js";
 import { restrictingField } from "./declared-field.js";
 import { maskedErrorText } from "./known-value-error-text.js";
+import { randomUUID } from "node:crypto";
+import { canonicalJson, sha256Hex } from "./canonical-json.js";
+import { toolCallJournalKey } from "./tool-call-journal-key.js";
 import { activeTraceHeaders } from "./trace-context/active-trace-headers.js";
 import { isTraceSampled, parseTraceparent } from "./trace-context/traceparent.js";
 
@@ -134,12 +137,12 @@ export interface CrewDefinition {
 export type CrewRunOptions = Pick<OmegaAppRunOptions, "userId" | "orgId" | "workspaceId" | "sessionId" | "metadata" | "signal" | "traceParent"> & {
   /**
    * The caller's durable identity for this kickoff: the same value on a retry or restart of it, a new value for an
-   * independent kickoff. Required when the app has a journal, also with `within`; it keys the crew's journal steps (never forwarded).
+   * independent kickoff. Required when the app has a journal, unless `within` is given; it keys the crew's journal steps (never forwarded).
    */
   readonly executionId?: string;
   /**
    * The context of the tool whose `execute` starts the crew: the crew then acts for that tool call. With none of `userId`,
-   * `orgId` and `workspaceId` given, all three are the caller's; an absent `traceParent` is the call's own, while the call runs;
+   * `orgId` and `workspaceId` given, all three are the caller's; an absent `traceParent` or `executionId` is the call's own;
    * and without a `signal` of its own the crew stops when the call is stopped, though not for an abort after the call has ended.
    */
   readonly within?: ToolExecutionContext;
@@ -314,6 +317,7 @@ interface ToolCallExecution {
   readonly stopped: boolean;
   /** Runs a function in the async scope of the call. */
   readonly inScope: <R>(read: () => R) => R;
+  readonly started: Map<string, number>;
 }
 function toolCallExecution(context: ToolExecutionContext): ToolCallExecution | undefined {
   return ownField(context as object, Symbol.for("omega.tool.call-execution") as never) as ToolCallExecution | undefined;
@@ -350,6 +354,29 @@ function fromToolCall(given: CrewRunOptions, context: ToolExecutionContext): Pic
     if (parent !== undefined) out.traceParent = { traceId: parent.traceId, spanId: parent.parentId, sampled: isTraceSampled(parent), ...(traceState === undefined ? {} : { traceState }) };
   }
   return out;
+}
+
+/**
+ * What a kickoff is: its tasks, inputs, customer, session and metadata. A tool that is tried again can start its kickoffs in
+ * another order or leave one out, so their number in the call does not say which recorded work belongs to which.
+ */
+function kickoffDigest(tasks: readonly StoredTask[], inputs: JsonObject, given: CrewRunOptions, inherited: ReturnType<typeof fromToolCall> | undefined): string {
+  const who = Object.assign(Object.create(null) as CrewRunOptions, given, inherited);
+  return sha256Hex(canonicalJson([tasks.map(({ guardrail, ...task }) => [task, guardrail !== undefined]), inputs,
+    ...(["userId", "orgId", "workspaceId", "sessionId", "metadata"] as const).map((key) => ownField(who, key))]));
+}
+
+/**
+ * A durable id for a kickoff of a tool call. An execution of the same call after a restart or a retry finds each kickoff
+ * again in whatever order it starts them; equal ones are numbered. A call without a journal entry cannot be continued
+ * itself, so each id is new.
+ */
+function toolCallDurableId(context: ToolExecutionContext, digest: string): string {
+  const journalKey = toolCallJournalKey(context), started = toolCallExecution(context)?.started;
+  if (journalKey === undefined || started === undefined) return `tool-call:${randomUUID()}`;
+  const earlier = started.get(digest) ?? 0;
+  started.set(digest, earlier + 1);
+  return `${journalKey}:${digest}:${earlier}`;
 }
 
 const readAborted = Object.getOwnPropertyDescriptor(AbortSignal.prototype, "aborted")!.get!;
@@ -512,12 +539,13 @@ export function defineCrew(definition: CrewDefinition): Crew {
             signal = call?.signal; release = call?.release;
           }
           cancelled(signal, site);
-          const executionId = ownField(safe, "executionId");
-          if (executionId === undefined && appHasJournal(app!)) fail(site, "invalid_input", "A journal-enabled app requires executionId on kickoff.");
+          let executionId = ownField(safe, "executionId");
+          if (executionId === undefined && context === undefined && appHasJournal(app!)) fail(site, "invalid_input", "A journal-enabled app requires executionId on kickoff. Inside a tool, pass the context the tool received instead: kickoff(inputs, { within: context }).");
           // The kickoff id keys journals only; it is not an app run option.
           delete (safe as { executionId?: string }).executionId;
           object(inputs, site);
           const values = data(inputs, CREW_TASK_LIMITS.inputs, CREW_TASK_LIMITS.inputString, site).value as JsonObject;
+          if (executionId === undefined && context !== undefined && appHasJournal(app!)) executionId = toolCallDurableId(context, kickoffDigest(tasks, values, safe, inherited));
           // Resolve ALL templates before any provider call; additions are charged during replacement,
           // not after constructing a potentially enormous expanded string.
           const prompts = tasks.map((task) => {

@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import { defineCrew, type CrewRunOptions } from "./crew-tasks.js";
 import { InMemoryOmegaDurableTaskJournalStore } from "./durable-task-journal-store.js";
 import { agent, createOmega, tool, type OmegaApp, type OmegaAppRunOptions } from "./framework.js";
+import { runNestedToolCall } from "./nested-tool-call.js";
 import { functionModel } from "./testing/scripted-model.js";
 import { InMemoryTraceSink } from "./tracing.js";
 import type { JsonObject, ToolExecutionContext } from "./types.js";
 import { AgentWorkflowRunner, type AgentWorkflow } from "./workflow.js";
+import { workflowInterrupt } from "./workflow-tool-interrupt.js";
 
 const sent = (messages: readonly { role: string }[]): number =>
   messages.filter((message) => message.role === "assistant").length;
@@ -136,15 +138,33 @@ function desk(
   };
 }
 
+const retryOnce = {
+  toolRetry: { maxRetries: 1, initialDelayMs: 0, tools: ["escalate"] },
+} satisfies OmegaAppRunOptions;
+
 describe("a crew kicked off within a tool call", () => {
-  it("is refused before any work on an app with a journal when no executionId is given", async () => {
+  it("needs no executionId on an app with a journal", async () => {
     const { run, booked, failures } = desk({ journal: new InMemoryOmegaDurableTaskJournalStore() });
+    const result = await run({ userId: "ada" });
+    expect(failures).toEqual([]);
+    expect(result.toolResults).toMatchObject([
+      { name: "escalate", ok: true, content: "Lyon: visit 1" },
+    ]);
+    expect(booked).toHaveLength(1);
+  });
+
+  it("is told how to say so when the app has a journal", async () => {
+    const { run, booked, failures } = desk({
+      journal: new InMemoryOmegaDurableTaskJournalStore(),
+      options: () => ({}),
+    });
     await run({ userId: "ada" });
     expect(failures).toMatchObject([
       {
         code: "invalid_input",
         message:
-          'Crew task "visit" attempt 0: A journal-enabled app requires executionId on kickoff.',
+          'Crew task "visit" attempt 0: A journal-enabled app requires executionId on kickoff. ' +
+          "Inside a tool, pass the context the tool received instead: kickoff(inputs, { within: context }).",
       },
     ]);
     expect(booked).toEqual([]);
@@ -236,6 +256,126 @@ describe("a crew kicked off within a tool call", () => {
     ]);
   });
 
+  it("never answers one kickoff with the recorded work of another", async () => {
+    // Two in one call, in each of two calls that carry the same id.
+    const { run, booked } = desk({
+      journal: new InMemoryOmegaDurableTaskJournalStore(),
+      turns: 2,
+      escalate: async (kickoff) => [await kickoff(), await kickoff()].join(" / "),
+    });
+    const result = await run();
+    expect(booked).toHaveLength(4);
+    expect(result.toolResults.map((entry) => entry.content)).toEqual([
+      "Lyon: visit 1 / Lyon: visit 2",
+      "Lyon: visit 3 / Lyon: visit 4",
+    ]);
+  });
+
+  it("does not repeat finished work when the same call is tried again", async () => {
+    let tries = 0;
+    const { run, booked } = desk({
+      journal: new InMemoryOmegaDurableTaskJournalStore(),
+      escalate: async (kickoff) => {
+        const answer = await kickoff();
+        if (++tries === 1) throw new Error("The connection dropped.");
+        return answer;
+      },
+    });
+    const result = await run(retryOnce);
+    expect(tries).toBe(2);
+    expect(result.toolResults).toMatchObject([
+      { name: "escalate", ok: true, content: "Lyon: visit 1" },
+    ]);
+    expect(booked).toHaveLength(1);
+  });
+
+  it("gives each kickoff its own recorded work when the next try starts them in another order", async () => {
+    const answers: string[][] = [];
+    const { run, booked } = desk({
+      journal: new InMemoryOmegaDurableTaskJournalStore(),
+      escalate: async (kickoff) => {
+        const later = async (ms: number, city: string, options?: CrewRunOptions) => {
+          await pause(ms);
+          return kickoff(city, options);
+        };
+        const [first, last] = answers.length === 0 ? [0, 60] : [60, 0];
+        answers.push(
+          await Promise.all([
+            later(first, "Lyon"),
+            later(last, "Turin"),
+            // Two that differ only in what the caller names.
+            later(first + 120, "Oslo", { metadata: { floor: 1 } }),
+            later(last + 120, "Oslo", { metadata: { floor: 2 } }),
+            later(first + 240, "Rome", { userId: "ada" }),
+            later(last + 240, "Rome", { userId: "bob" }),
+          ]),
+        );
+        if (answers.length === 1) throw new Error("The connection dropped.");
+        return "ok";
+      },
+    });
+    await run(retryOnce);
+    expect(answers[0]).toEqual([
+      "Lyon: visit 1",
+      "Turin: visit 2",
+      "Oslo: visit 3",
+      "Oslo: visit 4",
+      "Rome: visit 5",
+      "Rome: visit 6",
+    ]);
+    expect(answers[1]).toEqual(answers[0]);
+    expect(booked.map((visit) => visit.customer).slice(4)).toEqual(["ada", "bob"]);
+    expect(booked).toHaveLength(6);
+  });
+
+  it("does not repeat a kickoff because the next try leaves out the one before it", async () => {
+    let tries = 0;
+    const { run, booked } = desk({
+      journal: new InMemoryOmegaDurableTaskJournalStore(),
+      escalate: async (kickoff) => {
+        if (++tries === 1) await kickoff("Lyon");
+        const answer = await kickoff("Turin");
+        if (tries === 1) throw new Error("The connection dropped.");
+        return answer;
+      },
+    });
+    const result = await run(retryOnce);
+    expect(result.toolResults).toMatchObject([{ ok: true, content: "Turin: visit 2" }]);
+    expect(booked).toHaveLength(2);
+  });
+
+  it("finds the work of the tools a tool calls again, in whatever order it calls them", async () => {
+    const answers: unknown[][] = [];
+    const { run, booked } = desk({
+      journal: new InMemoryOmegaDurableTaskJournalStore(),
+      escalate: async (kickoff, context) => {
+        const branch = tool({
+          name: "branch",
+          description: "Asks one branch.",
+          inputSchema: { city: "string" },
+          execute: ({ city }: { city: string }, inner) => kickoff(city, { within: inner }),
+        });
+        const ask = async (ms: number, city: string) => {
+          await pause(ms);
+          const outcome = await runNestedToolCall(context, branch, { city }, () => "ran alone");
+          return "content" in outcome ? outcome.content : outcome;
+        };
+        const [first, last] = answers.length === 0 ? [0, 60] : [60, 0];
+        // The last one is equal to the first, and still a visit of its own.
+        answers.push([
+          ...(await Promise.all([ask(first, "Lyon"), ask(last, "Turin")])),
+          await ask(0, "Lyon"),
+        ]);
+        if (answers.length === 1) throw new Error("The connection dropped.");
+        return "ok";
+      },
+    });
+    await run(retryOnce);
+    expect(answers[0]).toEqual(["Lyon: visit 1", "Turin: visit 2", "Lyon: visit 3"]);
+    expect(answers[1]).toEqual(answers[0]);
+    expect(booked).toHaveLength(3);
+  });
+
   it("keeps an executionId the caller gives", async () => {
     const { run, booked } = desk({
       journal: new InMemoryOmegaDurableTaskJournalStore(),
@@ -319,6 +459,38 @@ describe("a crew kicked off within a tool call", () => {
       "Turin",
     ]);
     expect(booked.map((visit) => visit.customer)).toEqual(["ada", "ada"]);
+  });
+
+  it("does not repeat its work when a workflow step pauses in its tool", async () => {
+    const { app, booked } = desk({
+      journal: new InMemoryOmegaDurableTaskJournalStore(),
+      escalate: async (kickoff) => `${await kickoff()}, ${String(workflowInterrupt("Tell them?"))}`,
+    });
+    const workflow: AgentWorkflow = {
+      id: "case",
+      name: "Case",
+      entryNodeIds: ["input"],
+      outputNodeId: "final",
+      nodes: [
+        { id: "input", kind: "input" },
+        { id: "team", kind: "tool", config: { tool: "escalate", arguments: {} } },
+        { id: "final", kind: "output", config: { inputFrom: "nodes.team.content" } },
+      ],
+      edges: [
+        { id: "input-team", source: "input", target: "team" },
+        { id: "team-final", source: "team", target: "final" },
+      ],
+    };
+    const runner = new AgentWorkflowRunner({ runtime: app.runtime });
+    const waiting = await runner.run(workflow, { input: "go", userId: "ada" });
+    expect(waiting.status).toBe("waiting");
+    const done = await runner.resume(
+      workflow,
+      { input: "go", userId: "ada", metadata: { workflowResumes: { "team:interrupt:0": "yes" } } },
+      { checkpoint: waiting.checkpoints.at(-1)! },
+    );
+    expect(done).toMatchObject({ status: "succeeded", output: "Lyon: visit 1, yes" });
+    expect(booked).toEqual([{ customer: "ada", org: undefined }]);
   });
 
   it("does not repeat its work when a workflow step is tried again, with an executionId", async () => {
