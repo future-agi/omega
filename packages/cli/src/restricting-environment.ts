@@ -22,6 +22,8 @@ export const RESTRICTING_VARIABLES: Readonly<Record<string, (value: string) => b
   OMEGA_SOCIETY_AUTO: isOff,
   OMEGA_SESSION_MESSAGING: isOff,
   OMEGA_ANTHROPIC_SERVER_TOOLS: isOff,
+  // A tool that a chat wrote itself is taken in only with evidence.
+  OMEGA_FORGE_GOVERNED: (value) => /^(?:1|true)$/u.test(value),
   // Where messages, keys and requests may go.
   OMEGA_LOCAL_ONLY: always,
   OMEGA_OFFLINE: always,
