@@ -150,6 +150,7 @@ describe("GET /studio/v1/runs/{runId}/memory search", () => {
       const inner = await SqliteVectorMemoryStore.open(":memory:", { embedder });
       expect(inner.describe().capabilities.vectorSearch).toBe(true);
       await inner.put({ scope: "session", sessionId: "session-a", ownerId: "alice", workspaceId: "ws-a", content: "Asked about a refund for the invoice", tags: [], importance: 0.5 });
+      if (embedder !== null) await inner.indexVectors();
       // A store in front of another one, as the OpenSearch store is: it holds no embedder of its own.
       const memory: MemoryStore = front ? { inner, tenancy: inner.tenancy, describe: () => inner.describe(), put: inner.put.bind(inner),
         list: inner.list.bind(inner), search: inner.search.bind(inner), delete: inner.delete.bind(inner) } as MemoryStore : inner;
