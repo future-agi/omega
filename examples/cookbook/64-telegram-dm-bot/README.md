@@ -187,7 +187,7 @@ The recipe waits until the CLI has printed one line per queued message and every
 
 <details><summary>Source</summary>
 
-`getMe`, then the poll loop (`packages/gateway/src/adapters/telegram.ts:460-488`, `packages/gateway/src/adapters/telegram.ts:433-457`); the stop handlers (`packages/cli/src/gateway/gateway-command.ts:192-199`); a queued message's chat (`examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs:47`).
+`getMe`, then the poll loop (`packages/gateway/src/adapters/telegram.ts:460-488`, `packages/gateway/src/adapters/telegram.ts:433-457`); the stop handlers (`packages/cli/src/gateway/gateway-command.ts:194-201`); a queued message's chat (`examples/cookbook/64-telegram-dm-bot/fake-telegram-bot-api.mjs:47`).
 
 </details>
 
@@ -211,7 +211,7 @@ The command builds the gateway runner with an allowlist check on the sender's us
 
 <details><summary>Source</summary>
 
-The allowlist check (`packages/cli/src/gateway/gateway-config.ts:63-68`) and the event lines (`packages/cli/src/gateway/gateway-command.ts:162-167`); the stranger sees no typing indicator, because typing starts once the runner admits the sender (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/runner.ts:306`). The test checks the memory file and every Bot API call (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-41`).
+The allowlist check (`packages/cli/src/gateway/gateway-config.ts:63-68`) and the event lines (`packages/cli/src/gateway/gateway-command.ts:164-169`); the stranger sees no typing indicator, because typing starts once the runner admits the sender (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/runner.ts:306`). The test checks the memory file and every Bot API call (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-41`).
 
 </details>
 
@@ -320,7 +320,7 @@ Saved facts follow a user from a DM into group chats. Name only users who trust 
 
 <details><summary>Source</summary>
 
-The session ids (`packages/cli/src/gateway/gateway-sessions.ts:34-39`); one runner per session, turns one at a time (`packages/cli/src/gateway/gateway-sessions.ts:174-247`); each user's directory, stores and project (`packages/cli/src/gateway/gateway-command.ts:128-131`, `packages/cli/src/gateway/gateway-turn-policy.ts:67-107`, `packages/cli/src/chat/agent-runtime.ts:1088-1104`); the store-flag and Omega-home refusals (`packages/cli/src/gateway/gateway-command.ts:61-66`, `packages/cli/src/gateway/gateway-command.ts:78-83`); the slash command refusal (`packages/cli/src/gateway/gateway-sessions.ts:206-208`, `packages/cli/src/gateway/gateway-command.ts:141`, `packages/cli/src/gateway/gateway-turn-policy.ts:147-148`); `--new-session` (`packages/cli/src/gateway/gateway-turn-policy.ts:34-41`). The test checks each reply, the refusal, the requests and where the saved fact is stored (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:70-118`).
+The session ids (`packages/cli/src/gateway/gateway-sessions.ts:34-39`); one runner per session, turns one at a time (`packages/cli/src/gateway/gateway-sessions.ts:174-247`); each user's directory, stores and project (`packages/cli/src/gateway/gateway-command.ts:130-133`, `packages/cli/src/gateway/gateway-turn-policy.ts:67-107`, `packages/cli/src/chat/agent-runtime.ts:1088-1104`); the store-flag and Omega-home refusals (`packages/cli/src/gateway/gateway-command.ts:62-67`, `packages/cli/src/gateway/gateway-command.ts:79-84`); the slash command refusal (`packages/cli/src/gateway/gateway-sessions.ts:206-208`, `packages/cli/src/gateway/gateway-command.ts:143`, `packages/cli/src/gateway/gateway-turn-policy.ts:147-148`); `--new-session` (`packages/cli/src/gateway/gateway-turn-policy.ts:34-41`). The test checks each reply, the refusal, the requests and where the saved fact is stored (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:70-118`).
 
 </details>
 
@@ -339,7 +339,7 @@ export function runWithRejectedToken() {
 
 <details><summary>Source</summary>
 
-The refusals (`packages/cli/src/gateway/gateway-command.ts:55-60`, `packages/cli/src/gateway/gateway-command.ts:102-108`); `--session` kept for the one user's DM (`packages/cli/src/gateway/gateway-command.ts:126`); the rejected token (`packages/cli/src/gateway/gateway-command.ts:184-189`). The test checks `--allow-all` and the rejected token (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:134-151`).
+The refusals (`packages/cli/src/gateway/gateway-command.ts:56-61`, `packages/cli/src/gateway/gateway-command.ts:104-110`); `--session` kept for the one user's DM (`packages/cli/src/gateway/gateway-command.ts:128`); the rejected token (`packages/cli/src/gateway/gateway-command.ts:186-191`). The test checks `--allow-all` and the rejected token (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:134-151`).
 
 </details>
 

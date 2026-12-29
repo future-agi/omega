@@ -421,6 +421,7 @@ pnpm --filter ./packages/model-chat-provider exec vitest run src/conformance-oll
 | `route` | `ModelRouteIdentity` | No | — | The canonical `provider/endpoint/model` this provider was built for, when known. |
 | `hardBudget` | `ModelProviderHardBudgetCapability` | No | — | Provider-owned hard-budget input estimator; absent means hard mode must fail closed. |
 | `billing` | `"free"` \| `"paid"` | No | — | Whether inference on this route is billed. Unspecified is conservatively treated as `paid`. |
+| `holdsConversation` | `boolean` | No | — | — |
 
 <!-- /fields -->
 

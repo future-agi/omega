@@ -194,7 +194,7 @@ AWS_REGION=us-east-1 AWS_BEARER_TOKEN_BEDROCK=<key> node --import tsx --test exa
 | `profile` | `string` | No | — | The shared-config profile to sign with. When set, the access-key and API-key variables are not used. |
 | `env` | `Readonly<Record<string, string \| undefined>>` | No | `process.env` | Where the `AWS_*` variables are read. |
 | `readFile` | `(path: string) => Promise<string \| undefined>` | No | — | Reads a shared config or credentials file, resolving `undefined` when it is missing. When absent, the file system. |
-| `endpoint` | `string` | No | `https://bedrock-runtime.${region}.amazonaws.com` | The runtime endpoint, for a VPC endpoint or a proxy; requests go to `<endpoint>/model/<id>/converse`. |
+| `endpoint` | `string` | No | `https://bedrock-runtime.${region}.amazonaws.com` | The runtime endpoint, for a VPC endpoint or a proxy; requests go to `<endpoint>/model/<id>/converse`. When absent, `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, `AWS_ENDPOINT_URL`, then the profile's `endpoint_url`, as the AWS CLI reads them. |
 | `maxTokens` | `number` | No | — | The `inferenceConfig.maxTokens` sent when the request sets no smaller cap. When absent, the model's default. |
 | `additionalModelRequestFields` | `JsonObject` | No | — | Model-specific fields sent as `additionalModelRequestFields`, such as Claude's `thinking` or `top_k`. |
 | `guardrail` | `BedrockGuardrailOptions` | No | — | An Amazon Bedrock Guardrail sent as Converse's `guardrailConfig`. A block declines the answer as `content_blocked`; an anonymized answer is returned masked when `trace` is `enabled`, and every intervention is a block when it is `disabled`. The trace stays out of events and errors. When absent, none is sent. |
@@ -333,7 +333,7 @@ The test runs the example against a stand-in that checks each signature: four si
 | `profile` | `string` | No | — | The shared-config profile to sign with. When set, the access-key and API-key variables are not used. |
 | `env` | `Readonly<Record<string, string \| undefined>>` | No | `process.env` | Where the `AWS_*` variables are read. |
 | `readFile` | `(path: string) => Promise<string \| undefined>` | No | — | Reads a shared config or credentials file, resolving `undefined` when it is missing. When absent, the file system. |
-| `endpoint` | `string` | No | — | The runtime endpoint, for a VPC endpoint or a proxy; requests go to `<endpoint>/model/<id>/invoke`. When absent, `https://bedrock-runtime.<region>.amazonaws.com`. |
+| `endpoint` | `string` | No | — | The runtime endpoint, for a VPC endpoint or a proxy; requests go to `<endpoint>/model/<id>/invoke`. When absent, the one the environment or the profile configures (`resolveAwsEndpoint`), else `https://bedrock-runtime.<region>.amazonaws.com`. |
 | `dimensions` | `number` | No | — | The length of each vector. When absent, the known length of `model`; another model needs it, and building the embedder throws without it. A returned vector of another length is treated as a failure. For a Titan V2 model, a length other than 1024 is also sent as the request's `dimensions` (V2 takes 256, 512 or 1024). For Cohere Embed v4 a length other than 1536 is sent as `output_dimension` (256, 512, 1024 or 1536). |
 | `maxBatch` | `number` | No | `8` | Titan: the most requests sent at once, one text each. Cohere Embed: the most texts in one call, capped at 96. |
 | `timeoutMs` | `number` | No | `30000` | How long one request may take, in milliseconds, before it is aborted and its texts fall back. A value of 0 or less sets no deadline. |
@@ -368,7 +368,7 @@ Because `error.status` is set, `isTransientModelError(error)` counts throttling 
 
 <details><summary>Source</summary>
 
-The region and credential errors: `packages/core/src/bedrock-provider.ts:370-374`, `packages/core/src/bedrock-provider.ts:407-409`, `packages/core/src/aws-credentials.ts:72-84`. HTTP errors: `packages/core/src/bedrock-provider.ts:333-341`. Stream exceptions and their statuses: `packages/core/src/bedrock-provider.ts:345-357`, `packages/core/src/bedrock-provider.ts:441-452`. Images: `packages/core/src/bedrock-converse.ts:316-343`. The idle limit and the wall clock: `packages/core/src/bedrock-provider.ts:32-33`, `packages/core/src/bedrock-provider.ts:230`, `packages/core/src/model-call-deadline.ts:78-352`. A retry needs a failure named as safe to repeat: `packages/core/src/model-retry.ts:376-382`. Each row, and the retry, is asserted by `packages/core/src/bedrock-provider.test.ts` or `packages/core/src/bedrock-converse.test.ts`.
+The region and credential errors: `packages/core/src/bedrock-provider.ts:370-374`, `packages/core/src/bedrock-provider.ts:405-407`, `packages/core/src/aws-credentials.ts:72-84`. HTTP errors: `packages/core/src/bedrock-provider.ts:333-341`. Stream exceptions and their statuses: `packages/core/src/bedrock-provider.ts:345-357`, `packages/core/src/bedrock-provider.ts:441-452`. Images: `packages/core/src/bedrock-converse.ts:316-343`. The idle limit and the wall clock: `packages/core/src/bedrock-provider.ts:32-33`, `packages/core/src/bedrock-provider.ts:230`, `packages/core/src/model-call-deadline.ts:78-352`. A retry needs a failure named as safe to repeat: `packages/core/src/model-retry.ts:376-382`. Each row, and the retry, is asserted by `packages/core/src/bedrock-provider.test.ts` or `packages/core/src/bedrock-converse.test.ts`.
 
 </details>
 

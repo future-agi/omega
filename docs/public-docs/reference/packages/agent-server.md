@@ -284,7 +284,7 @@ npm install @future-agi/omega-agent-server@1.17.3
 | `ACP_ERROR_CODES` | const | — | `packages/agent-server/src/acp-server.ts` |
 | `ACP_MAX_FRAME_BYTES` | const | — | `packages/agent-server/src/acp-server.ts` |
 | `ACP_PROTOCOL_VERSION` | const | — | `packages/agent-server/src/acp-server.ts` |
-| `ACP_READ_ONLY_WORKSPACE_TOOL_NAMES` | const | The first ACP workspace slice is deliberately read-only. | `packages/agent-server/src/acp-server.ts` |
+| `ACP_READ_ONLY_WORKSPACE_TOOL_NAMES` | const | The tools that only read, offered in every mode. | `packages/agent-server/src/acp-server.ts` |
 | `AcpServer` | class | Full JSON-RPC 2.0 ACP Server over arbitrary Readable/Writable streams (typically stdio). | `packages/agent-server/src/acp-server.ts` |
 | `createDefaultAcpBackend` | function | Default deterministic echo ACP backend used for offline unit tests or when `--echo-test` is requested. | `packages/agent-server/src/acp-server.ts` |
 | `createOmegaAcpBackend` | function | Real Omega agent ACP backend backed by a configured `ModelProvider`. | `packages/agent-server/src/acp-server.ts` |

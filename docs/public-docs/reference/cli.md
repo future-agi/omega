@@ -813,6 +813,9 @@ Source: `omega help --all`.
 
 ```text
 omega gateway --platform telegram --allow <userId> [--allow <userId>…]
+omega gateway service install [--activate] [--env <NAME>] --allow <userId>
+omega gateway service status
+omega gateway service uninstall
 omega gateway <connect|approve|status|disconnect|unpair>   owner setup and pairing management
 omega gateway connect <platform> --bot-token <token> [--webhook-secret <secret>] [--verify-token <t>] [--phone-number-id <id>]
 omega gateway disconnect <platform>

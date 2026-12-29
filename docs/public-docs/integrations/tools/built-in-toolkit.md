@@ -317,6 +317,7 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 | `findFilesTimeoutMs` | `number` | No | — | Timeout for recursive file discovery. Defaults to defaultTimeoutMs; interactive callers can tighten it. |
 | `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. |
 | `maxBackgroundJobs` | `number` | No | `4` | With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. |
+| `backgroundInput` | `boolean` | No | — | — |
 | `cwd` | `string` | No | — | Default working directory for shell/grep/find (default "."). |
 | `loginShell` | `boolean` | No | — | Run bash (or the shell `OMEGA_SHELL` names) as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
 | `shellApproval` | [`ToolApprovalPolicy`](../../components/approvals-and-hitl-options.md#toolapprovalpolicy) | No | — | Approval policy for `shell`. `editApproval` covers `edit_file`, and `networkApproval` covers `fetch_url`. |
@@ -721,6 +722,7 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 | `findFilesTimeoutMs` | `number` | No | — | Timeout for recursive file discovery. Defaults to defaultTimeoutMs; interactive callers can tighten it. |
 | `backgroundJobs` | `boolean` | No | `false` | Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. |
 | `maxBackgroundJobs` | `number` | No | `4` | With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. |
+| `backgroundInput` | `boolean` | No | — | — |
 | `cwd` | `string` | No | — | Default working directory for shell/grep/find (default "."). |
 | `loginShell` | `boolean` | No | — | Run bash (or the shell `OMEGA_SHELL` names) as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. |
 | `shell` | `ResolvedShell` | No | — | Internal seam for callers that already resolved the shell; omitted callers get `OMEGA_SHELL`, else bash. |

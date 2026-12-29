@@ -67,8 +67,8 @@ Source:
 - `packages/cli/src/gateway/gateway-turn-policy.ts:67-82`
 - `packages/cli/src/gateway/gateway-turn-policy.ts:91-107`
 - `packages/cli/src/gateway/gateway-turn-policy.ts:126-148`
-- `packages/cli/src/gateway/gateway-command.ts:61-83`
-- `packages/cli/src/gateway/gateway-command.ts:115-142`
+- `packages/cli/src/gateway/gateway-command.ts:62-84`
+- `packages/cli/src/gateway/gateway-command.ts:117-144`
 
 </details>
 
