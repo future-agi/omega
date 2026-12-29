@@ -218,6 +218,7 @@ describe.each(e2eEngines())("W7 tool approvals in %s (built omega dev; function 
     await expect.poll(async () => (await dev.api("/studio/v1/info")).worker?.state, { timeout: 30_000 }).toBe("ready");
     expect(await page.locator(S.runAction).textContent()).toBe("Continue");
     await page.locator(S.runAction).click();
+    await page.getByTestId("continue-again-confirm").click(); // the step that was at work runs again (run/ContinueAgain.tsx)
     await waitForRunStatus(page, "waiting", 30_000);
     await page.waitForSelector(S.toolForm);
     expect(await page.locator(`${S.toolForm} ${S.field("/content")}`).inputValue()).toBe("Written after a restart.");

@@ -199,6 +199,8 @@ describe.each(e2eEngines())("U2 reloads and interruptions say what happened, and
 
       // Continue: the same turn asks again; the withdrawn line above the new card is history now.
       await page.locator('.composer [data-testid="run-action"]').click();
+      // The step that was at work runs again: Continue asks first (run/ContinueAgain.tsx).
+      await page.getByTestId("continue-again-confirm").click();
       await page.locator('[data-testid="decision"][data-kind="tool"]').waitFor({ timeout: 30_000 });
       await expect.poll(() => withdrawn(page), { timeout: 10_000 })
         .toEqual([{ text: expect.stringMatching(/^Withdrawn when the turn stopped at .+, then asked again\.$/), wentOn: "true" }]);
@@ -237,6 +239,7 @@ describe.each(e2eEngines())("U2 reloads and interruptions say what happened, and
     expect(await filledButtons(page)).toEqual(["Continue"]);
     measured.restartedInterrupted = { line: await line.innerText(), withdrawn: await withdrawn(page) };
     await page.locator('.composer [data-testid="run-action"]').click();
+    await page.getByTestId("continue-again-confirm").click();
     await page.locator('[data-testid="decision"][data-kind="tool"]').waitFor({ timeout: 30_000 });
     await expect.poll(() => withdrawn(page), { timeout: 10_000 })
       .toEqual([{ text: expect.stringMatching(/^Withdrawn when the turn stopped at .+, then asked again\.$/), wentOn: "true" }]);
