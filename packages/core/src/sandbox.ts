@@ -1528,7 +1528,7 @@ export class LocalSandbox implements Sandbox {
       if (real !== absolute) protectedTargets.push({ path: real, matched });
     }
     const stdin = ownField(command, "stdin");
-    return guardLineAsItRuns([command.command, ...(command.args ?? [])], ownCopy<ShellLineReadingPolicy>({
+    return guardCommandWithInput([command.command, ...(command.args ?? [])], ownCopy<ShellLineReadingPolicy>({
       root: this.root,
       cwd,
       env,
@@ -7009,7 +7009,7 @@ async function assertDockerCommandLineNotDenied(
   const constructs: string[] = [], otherFiles = new Map<string, string>();
   let requiresApproval: string | undefined, askedUnread = false;
   const stdin = ownField(command, "stdin");
-  const verdict = await guardLineAsItRuns([command.command, ...(command.args ?? [])], ownCopy<ShellLineReadingPolicy>({
+  const verdict = await guardCommandWithInput([command.command, ...(command.args ?? [])], ownCopy<ShellLineReadingPolicy>({
     root, elsewhere: true, searchText: searchTextPlaces(command),
     cwd: containerRoot === undefined ? cwdOnHost : folderInContainer(cwdOnHost, root, containerRoot), cwdOnHost,
     env: Object.assign(childEnvironment(), command.env, containerHome !== undefined ? { HOME: containerHome } : {}),
@@ -7020,7 +7020,7 @@ async function assertDockerCommandLineNotDenied(
     ...(forbidden.length > 0 || names.length > 0 ? { protectedTargets: await dockerProtectedTargets(root, forbidden, containerRoot), protectedPaths: listedPaths(root, forbidden), protectedNames: [...forbiddenNamesInCommands(names), ...forbidden] } : {}),
     ...(command.signal !== undefined ? { signal: command.signal } : {}),
     ...(stdin !== undefined ? { stdin } : {})
-  }), (reads) => (forbidden.length > 0 || names.length > 0 ? containerPathsOnHost(commandPathRules(root, forbidden, ownField(policy, "antiLeak"), reads), root, containerRoot, reads, otherFiles) : {}));
+  }), (reads) => (forbidden.length > 0 || names.length > 0 ? containerPathsOnHost(commandPathRules(root, forbidden, ownField(policy, "antiLeak"), reads), root, containerRoot, reads, otherFiles) : {}), ownField(command, "env"));
   if (verdict.denied !== undefined) {
     const via = verdict.denied.via !== undefined ? ` (${verdict.denied.via})` : "";
     throw new Error(`Sandbox command is denied by policy: ${verdict.denied.program}${via}`);
@@ -9666,6 +9666,8 @@ class LinkWalk {
   private readonly mount: string | undefined;
   /** The folders that the line makes. */
   private readonly folders = new Set<string>();
+  /** The folders that the line runs its programs in, once it was followed. */
+  workFolders: readonly string[] = [];
   private isCut = false;
 
   constructor(policy: ShellLineReadingPolicy, private readonly reads: PathReads) {
@@ -9700,6 +9702,7 @@ class LinkWalk {
           if (folders.size > MAX_FOLLOWED_FOLDERS || this.links.size > MAX_FOLLOWED_LINKS) return false;
         }
       }
+      this.workFolders = [...folders];
     }
     return !this.isCut;
   }
@@ -9907,4 +9910,124 @@ function linksOfUnixProgram(program: string, words: ToldWords, isFed: boolean): 
   if (isNameless) return texts.slice(0, 1).map((text) => ({ text: text?.includes("{}") === true ? undefined : text, place: undefined, into: "never", from }));
   const into = hasFolder || operands.length !== 2 || place?.endsWith("/") === true ? "always" : options.has("T") ? "never" : "maybe";
   return texts.map((text) => ({ text, place, into, from }));
+}
+
+// What a command gets beside its line. At the end so that no line above it moves.
+/** So many names are read from the input of a command, in all folders that it may run in, and so many commands of `xargs -I`. One with more is asked about. */
+const MAX_NAMES_FROM_INPUT = 10_000, MAX_COMMANDS_FROM_INPUT = 256;
+const FROM_INPUT = "The command gets the name of this file through its input";
+const TOO_MANY_NAMES = "the command takes more names of files from its input than are read";
+
+/**
+ * {@link guardLineAsItRuns} for a command with its input: a program that takes names of files from there (`xargs cat`, `tar -T -`) is
+ * judged as if they stood behind it. `callEnv`: the variables of a call that no other scan reads, whose values may name a file too.
+ */
+async function guardCommandWithInput(argv: readonly string[], policy: ShellLineReadingPolicy, pathsOf: (reads: PathReads) => GuardedPaths, callEnv?: Readonly<Record<string, string>>): Promise<ShellLineVerdict> {
+  const programs: ToldWords[] = [], { stdin, onProgram: _told, onScriptProgram: _toldToo, onUnresolvableConstruct: _heard, cwdOnHost: _host, ...quiet } = policy;
+  const verdict = await guardLineAsItRuns(argv, ownCopy<ShellLineReadingPolicy>({ ...policy, onProgram: (words, wrapped) => { programs.push(words); policy.onProgram?.(words, wrapped); } }), pathsOf);
+  if (verdict.denied !== undefined || verdict.protectedPath !== undefined) return verdict;
+  const inValues = callEnv === undefined ? undefined : await namedInValues(callEnv, policy, pathsOf);
+  if (inValues !== undefined) return { ...verdict, protectedPath: inValues };
+  const unresolved = new Map(verdict.unresolved.map((entry) => [`${entry.detail}\0${entry.path}`, entry]));
+  if (stdin !== undefined && stdin !== "" && programs.some(mayTakeNames)) {
+    const walk = new LinkWalk(policy, new PathReads(true));
+    await walk.follow(programs);
+    const { commands, isCut } = commandsWithNames(programs, stdin, walk.workFolders.length);
+    if (isCut) unresolved.set(TOO_MANY_NAMES, { factor: "unresolvable_path_shape", detail: TOO_MANY_NAMES });
+    for (const cwd of walk.workFolders) for (const command of commands) {
+      const found = await guardShellCommandReading(command, ownCopy<ShellLineReadingPolicy>({ ...quiet, cwd }), pathsOf);
+      if (found.denied !== undefined) return { ...verdict, denied: { ...found.denied, via: found.denied.via ?? "named by the input of the command" } };
+      if (found.protectedPath !== undefined) return { ...verdict, protectedPath: found.protectedPath, instead: FROM_INPUT };
+      for (const entry of found.unresolved) if (entry.path !== undefined) unresolved.set(`${entry.detail}\0${entry.path}`, entry);
+    }
+  }
+  return unresolved.size === verdict.unresolved.length ? verdict : { ...verdict, unresolved: [...unresolved.values()] };
+}
+
+/** The first protected path that one of `values` names, by the rules of the local sandbox's scan of a command. */
+async function namedInValues(values: Readonly<Record<string, string>>, policy: ShellLineReadingPolicy, pathsOf: (reads: PathReads) => GuardedPaths): Promise<ShellLineVerdict["protectedPath"]> {
+  const candidates = [...commandPathTokenCandidates({ command: "", env: { ...values } })].filter(([candidate]) => candidate !== "" && !regExpTest(/^-|[*?$]/u, candidate));
+  return checkReadingOnce(async (reads) => {
+    const { protectedPathOf, mayRead, directoryOnHost } = pathsOf(reads);
+    if (protectedPathOf === undefined) return undefined;
+    for (const [candidate, inWord] of candidates) {
+      const resolved = path.resolve(policy.cwd, candidate);
+      if (!hasNameInsideRoot(policy.root, resolved) && await directoryOnHost?.(resolved) === undefined) continue; // a place of the image, or of a remote machine
+      const matched = await protectedPathOf(resolved);
+      // A value too long for a path is no path, and one that may be read is no reason to refuse a value that a program may only read.
+      if (matched !== undefined && matched !== UNRESOLVED && (await mayRead?.(resolved)) !== true) return { matched, inWord };
+    }
+    return undefined;
+  }, (found) => found !== undefined);
+}
+
+/** Options that name `-`, the input, as the list of files to open. */
+const LIST_OPTION = /^--(?:files-from|files0-from|pathspec-from-file|exclude-from)$/u;
+
+/** Whether a program with these words may take names of files from its input. */
+function mayTakeNames(words: ToldWords): boolean {
+  const program = programOf(words);
+  return regExpTest(/^(?:xargs|parallel|cpio)$/u, program) || words.some((word) => word === "-@" || word === "-T-" || (word === "-" && regExpTest(/tar$/u, program)) || regExpTest(/^--(?:files-from|files0-from|pathspec-from-file|exclude-from)(?:=-)?$/u, word ?? ""));
+}
+
+/** The commands of the line with the names that they take from `stdin` behind them. Each is read once for each of `folders`. */
+function commandsWithNames(programs: readonly ToldWords[], stdin: string, folders: number): { readonly commands: readonly (readonly string[])[]; readonly isCut: boolean } {
+  const commands: string[][] = [], told = [...new Map(programs.map((words) => [JSON.stringify(words), words])).entries()];
+  let names = Math.floor(MAX_NAMES_FROM_INPUT / Math.max(1, folders)), runs = Math.floor(MAX_COMMANDS_FROM_INPUT / Math.max(1, folders)), isCut = false;
+  const add = (words: readonly string[], readings: readonly (readonly string[])[]): void => {
+    for (const reading of readings) {
+      const taken = reading.slice(0, names);
+      isCut ||= taken.length < reading.length || runs <= 0;
+      if (taken.length === 0 || runs <= 0) return;
+      names -= taken.length;
+      runs -= 1;
+      commands.push([...words, ...taken]);
+    }
+  };
+  for (const [text, words] of told) {
+    if (!mayTakeNames(words)) continue;
+    if (names <= 0 || runs <= 0) return { commands, isCut: true };
+    const program = programOf(words), given = words.map((word) => word ?? "");
+    if (program === "xargs" || program === "parallel") {
+      const started = startedBy(text, words, told), marker = replacedText(given) ?? (started.some((word) => word.includes("{}")) && program === "parallel" ? "{}" : undefined);
+      if (started.length === 0) continue; // it prints the names
+      const readings = namesIn(stdin, given);
+      if (marker === undefined || marker === "") add(started, readings);
+      else for (const name of new Set(readings.flat())) {
+        if (names <= 0 || runs <= 0) return { commands, isCut: true };
+        names -= 1;
+        runs -= 1;
+        commands.push(started.map((word) => word.replaceAll(marker, () => name)));
+      }
+      continue;
+    }
+    const isList = (word: string, index: number): boolean => word === "-" && (regExpTest(LIST_OPTION, given[index - 1] ?? "") || (regExpTest(/tar$/u, program) && regExpTest(/^-?[A-Za-z]*T$/u, given[index - 1] ?? "")));
+    const own = given.filter((word, index) => !isList(word, index) && !(regExpTest(/^--[a-z0-9-]+=-$/u, word) && regExpTest(LIST_OPTION, word.slice(0, -2))) && !(regExpTest(/tar$/u, program) && word === "-T-"));
+    if (own.length === given.length && !(program === "cpio" && given.some((word) => regExpTest(/^(?:-[A-Za-z]*[op][A-Za-z]*|--create|--pass-through)$/u, word))) && !(program === "zip" && given.includes("-@"))) continue;
+    add(own, namesIn(stdin, given));
+  }
+  return { commands, isCut };
+}
+
+/** The words of the program that `xargs` with these words starts: the longest that the guard told of which stands at their end. */
+function startedBy(own: string, words: ToldWords, told: readonly (readonly [string, ToldWords])[]): string[] {
+  let found: ToldWords = [];
+  for (const [text, other] of told) if (other.length > found.length && other.length < words.length && own.endsWith(`,${text.slice(1)}`)) found = other;
+  return found.map((word) => word ?? "");
+}
+
+/** What `xargs -I R` puts each name in the place of. */
+function replacedText(words: readonly string[]): string | undefined {
+  const at = words.findIndex((word) => regExpTest(/^(?:-[Ii]|--replace(?:=|$))/u, word)), word = words[at];
+  if (word === undefined) return undefined;
+  if (word === "-I") return words[at + 1];
+  return word.replace(/^(?:-[Ii]|--replace=?)/u, "") || "{}";
+}
+
+/** The names in `text`, in each way that a program may read them: by lines or NUL, by blanks with quotes, and by the sign of `xargs -d`. */
+function namesIn(text: string, words: readonly string[]): string[][] {
+  const at = words.findIndex((word) => regExpTest(/^(?:-d|--delimiter(?:=|$))/u, word)), sign = at < 0 ? "" : words[at]!.replace(/^(?:-d|--delimiter=?)/u, "") || (words[at + 1] ?? "");
+  const lines = text.split(/[\0\n]/u).map((line) => line.replace(/\r$/u, ""));
+  const readings = [lines, text.split(/[\s\0]+/u).map((name) => name.replace(/["'\\]/gu, "")), ...(sign.length === 1 ? [text.split(sign)] : [])].map((names) => names.filter((name) => name !== ""));
+  return [...new Map(readings.map((names) => [names.join("\0"), names])).values()].filter((names) => names.length > 0);
 }
