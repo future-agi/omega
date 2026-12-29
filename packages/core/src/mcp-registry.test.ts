@@ -13,6 +13,7 @@ import {
   resolveAllowedServer,
   type McpCatalogServer
 } from "./mcp-registry.js";
+import { mcpHttpErrorDetails } from "./mcp.js";
 import type {
   McpCallToolResult,
   McpClient,
@@ -620,3 +621,26 @@ function respond(id, result) {
 }
 `;
 }
+
+describe("a server that answers 401", () => {
+  const refuse = (async () =>
+    new Response("no", { status: 401, headers: { "www-authenticate": 'Bearer realm="mcp"' } })) as unknown as typeof fetch;
+
+  it.each([
+    [{}, 'MCP server "linear" needs a key or access token: pass it as authToken.'],
+    [{ authToken: "wrong-key-1" }, 'MCP server "linear" did not accept the authToken you passed.'],
+    [{ headers: { "x-key": "wrong-key-1" } }, 'MCP server "linear" did not accept the headers you passed.']
+  ])("says which server and what to pass, with %j", async (options, text) => {
+    const error: unknown = await connectAndRegisterMcpServer("linear", new ToolRegistry(), { ...options, fetch: refuse }).catch((reason: unknown) => reason);
+    expect((error as Error).message).toBe(`MCP HTTP request failed with status 401. ${text}`);
+    expect((error as Error).stack?.split(text)).toHaveLength(2); // once: Node prints the stack
+    expect(String((error as Error).stack)).not.toContain("wrong-key-1");
+    expect((error as Error).name).toBe("McpHttpTransportError");
+    expect(mcpHttpErrorDetails(error)).toEqual({ status: 401, wwwAuthenticate: 'Bearer realm="mcp"' });
+  });
+
+  it("leaves another failure as it is", async () => {
+    const down = (async () => new Response("no", { status: 503 })) as unknown as typeof fetch;
+    await expect(connectAndRegisterMcpServer("linear", new ToolRegistry(), { fetch: down })).rejects.toThrow(/^MCP HTTP request failed with status 503\.$/);
+  });
+});

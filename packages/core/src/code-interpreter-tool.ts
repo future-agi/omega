@@ -314,8 +314,8 @@ export function createCodeInterpreterTool(options: CodeInterpreterToolOptions): 
       if (code.length > CODE_INTERPRETER_MAX_CODE_CHARS) throw new CodeInterpreterError("code_too_large");
       const requested: unknown = declaredField(input, "language");
       if (requested !== undefined && typeof requested !== "string") throw new CodeInterpreterError("invalid_input", "language");
-      for (const key of Object.keys(input)) {
-        if (key !== "code" && key !== "language") throw new CodeInterpreterError("invalid_input", "arguments");
+      for (const key of Object.keys(input)) { // the runtime adds the call's own `callId` to every tool's arguments
+        if (key !== "code" && key !== "language" && key !== "callId") throw new CodeInterpreterError("invalid_input", "arguments");
       }
       const language = requested === undefined ? languages[0] : languages.find((candidate) => candidate === requested);
       if (language === undefined) throw new CodeInterpreterError("unsupported_language");

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { createOmega } from "./framework.js";
 import { ToolRegistry } from "./tools.js";
 import type {
   JsonObject,
@@ -226,6 +227,31 @@ describe("code_interpreter tool", () => {
     const unknown = await refusal({ code: "print(1)", shell: "true" });
     expect(unknown).toMatchObject({ code: "invalid_input" });
     expect(runs).toHaveLength(0);
+  });
+
+  it("runs for an agent, whose runtime adds the call's id to the arguments", async () => {
+    const { tool, runs } = await build({ result: { stdout: "42\n" } });
+    let turns = 0;
+    const app = createOmega({
+      providers: [{
+        id: "coder",
+        supports: ["text"],
+        async generate() {
+          turns += 1;
+          return turns === 1 ? { content: "", toolCalls: [{ id: "call-1", name: "code_interpreter", arguments: { code: "print(6*7)" } }] } : { content: "It is 42." };
+        }
+      }],
+      tools: [tool],
+      agents: [{ id: "a", name: "a", instructions: "x", model: "coder", tools: ["code_interpreter"] }],
+      defaultAgent: "a",
+      approveTool: () => ({ approved: true })
+    });
+
+    const result = await app.run("What is 6 times 7?");
+
+    expect(result.toolResults).toMatchObject([{ ok: true, content: { exitCode: 0, stdout: "42\n" } }]);
+    expect(runs).toHaveLength(1);
+    expect(result.content).toBe("It is 42.");
   });
 
   it("refuses a language that is not configured with unsupported_language", async () => {

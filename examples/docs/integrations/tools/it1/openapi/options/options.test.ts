@@ -38,7 +38,7 @@ test("credentials: an env binding, a literal, a custom prefix, and a missing cre
       fromEnv: "200",
       literal: "200",
       ownPrefix: "200",
-      missing: "Missing OpenAPI credentials for required auth scheme(s): bearerAuth"
+      missing: 'Missing OpenAPI credentials for required auth scheme(s): bearerAuth. Pass credentials: { "bearerAuth": { env: "YOUR_VARIABLE" } } to apiTools.'
     });
     assert.deepEqual(server.requests.map((request) => request.headers.authorization), [
       "Bearer sk-from-env",

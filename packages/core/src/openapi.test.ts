@@ -4,6 +4,7 @@ import {
   ToolRegistry,
   importOpenApiTools,
   type JsonObject,
+  type OpenApiImportOptions,
   type ToolExecutionContext
 } from "./index.js";
 
@@ -986,6 +987,57 @@ describe("OpenAPI tool importer", () => {
     expect(result.ok).toBe(false);
     expect(result.error).toContain("Missing OpenAPI credentials");
     expect(requests).toHaveLength(0);
+  });
+
+  it("says for each scheme without a credential which variable to set or what to pass", async () => {
+    const document = {
+      openapi: "3.0.0",
+      info: { title: "Orders", version: "1" },
+      servers: [{ url: "https://orders.example.com" }],
+      components: { securitySchemes: { token: { type: "http", scheme: "bearer" } } },
+      security: [{ token: [] }],
+      paths: { "/orders": { get: { operationId: "listOrders", responses: {} } } }
+    };
+    const refusal = async (options: OpenApiImportOptions) =>
+      Promise.resolve(importOpenApiTools(document, { env: {}, ...options })[0]!.execute({}, toolContext())).then(() => "", (error: Error) => error.message);
+    const start = "Missing OpenAPI credentials for required auth scheme(s): token. ";
+    expect(await refusal({})).toBe(`${start}Pass credentials: { "token": { env: "YOUR_VARIABLE" } } to apiTools.`);
+    expect(await refusal({ credentials: { token: { env: "ORDERS_TOKEN" } } })).toBe(`${start}Set the environment variable ORDERS_TOKEN for token.`);
+  });
+
+  it.each(["wrgh-5510-key", "wrgh_5510_key", "QX7RT2MM9KD4WLPZ", "QXARTB_MM9KD4", "S3_TOKEN", "orders_token", ""])("does not show %j, which may be the key itself given as env", async (env) => {
+    const document = {
+      openapi: "3.0.0",
+      servers: [{ url: "https://orders.example.com" }],
+      components: { securitySchemes: { login: { type: "http", scheme: "bearer" } } },
+      security: [{ login: [] }],
+      paths: { "/orders": { get: { operationId: "listOrders", responses: {} } } }
+    };
+    const call = (context: ToolExecutionContext, options: OpenApiImportOptions) =>
+      new ToolRegistry().register(importOpenApiTools(document, { env: {}, ...options })[0]!).execute("listOrders", {}, context);
+    const text = "Missing OpenAPI credentials for required auth scheme(s): login. Set the environment variable that env names in the credentials for login; env takes the variable's name, not the key.";
+    expect((await call(toolContext(), { credentials: { login: { env } } })).error).toBe(text);
+    expect((await call({ ...toolContext(), metadata: { openApiCredentials: { login: { env } } } }, {})).error).toBe(text);
+  });
+
+  it.each([
+    ["https://petstore.example/openapi.json", "a URL"],
+    ["openapi: 3.0.0\npaths: {}", "text"],
+    [undefined, "undefined"],
+    [[], "an array"],
+    [new URL("https://petstore.example/openapi.json"), "a URL"],
+    [Promise.resolve({ paths: {} }), "a Promise"],
+    [new Response("{}"), "a Response"],
+    [new TextEncoder().encode("{}"), "a Uint8Array"]
+  ])("refuses a document that it cannot read and says what to pass (%#)", (document, given) => {
+    expect(() => importOpenApiTools(document as unknown as JsonObject)).toThrow(`apiTools needs the parsed OpenAPI document as an object, and got ${given}. Load it first`);
+  });
+
+  it("reads a document that is a module, or has nothing in it yet", () => {
+    const paths = { "/orders": { get: { operationId: "listOrders", responses: {} } } };
+    const imported = Object.defineProperty({ openapi: "3.0.0", servers: [{ url: "https://orders.example.com" }], paths }, Symbol.toStringTag, { value: "Module" });
+    expect(importOpenApiTools(imported).map((entry) => entry.name)).toEqual(["listOrders"]);
+    expect(importOpenApiTools({})).toEqual([]);
   });
 
   it("bounds JSON response reads before parsing oversized payloads", async () => {

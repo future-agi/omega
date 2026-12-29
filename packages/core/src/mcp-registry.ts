@@ -19,7 +19,7 @@
 import {
   McpHttpClient,
   McpStdioClient,
-  importMcpTools,
+  importMcpTools, mcpHttpErrorDetails,
   type ImportMcpToolsOptions,
   type McpToolInputRounds,
   type McpClient
@@ -274,9 +274,9 @@ export async function connectAndRegisterMcpServer(
   try {
     tools = await importMcpTools(client, importOptions);
   } catch (error) {
-    if (!injectedClient) {
-      await client.close?.();
-    }
+    if (injectedClient) throw error;
+    explainRefusedSignIn(error, server.id, options);
+    await client.close?.();
     throw error;
   }
   for (const tool of tools) {
@@ -329,4 +329,15 @@ function normalizeNamespace(namespace: string): string {
     return "";
   }
   return /[._:/-]$/.test(namespace) ? namespace : `${namespace}.`;
+}
+
+/** Adds to a 401 which server refused and what to pass, on the same error object, so its class and recorded details stay. */
+function explainRefusedSignIn(error: unknown, serverId: string, options: ConnectAndRegisterOptions): void {
+  if (!(error instanceof Error) || mcpHttpErrorDetails(error)?.status !== 401) return;
+  const given = Object.hasOwn(options, "authToken") && options.authToken !== undefined ? "authToken" : Object.hasOwn(options, "headers") && options.headers !== undefined ? "headers" : undefined;
+  const { message: before, stack } = error; // read first: Node writes the stack when it is first read, with the message of that moment
+  error.message = before + (given === undefined
+    ? ` MCP server "${serverId}" needs a key or access token: pass it as authToken.`
+    : ` MCP server "${serverId}" did not accept the ${given} you passed.`);
+  if (stack !== undefined) error.stack = stack.replace(before, () => error.message);
 }

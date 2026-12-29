@@ -61,6 +61,7 @@ _PRIVATE_HOST_RE = [
     re.compile(r"metadata\.google\.internal$", re.I),
 ]
 _TOKENS_PER_TOOL = 148
+_GRAPHQL_START = re.compile(r"\s*(?:[{#]|(?:query|mutation|subscription|fragment)\b)")
 
 
 class ConnectorSecurityError(RuntimeError):
@@ -85,6 +86,27 @@ def assert_safe_outbound_url(raw_url: str) -> urllib.parse.ParseResult:
     if not host or any(pat.search(host) for pat in _PRIVATE_HOST_RE):
         raise ConnectorSecurityError("SSRF_BLOCKED", f"Blocked private/loopback/metadata host: {host}")
     return parsed
+
+
+def _why_not_sendable(
+    tool: Mapping[str, Any], args: Mapping[str, Any], conn: Mapping[str, Any], base_url_override: Optional[str]
+) -> Optional[str]:
+    """Why a real call of this tool cannot work, or None: such a request is not sent, and its credential stays here."""
+    # An address such as https://your-subdomain.zendesk.com stands for the account's own, and somebody else may hold it.
+    if not base_url_override and re.match(r"https://your[a-z-]*\.", conn["baseUrl"]):
+        return (
+            f'the catalog has no address for "{conn["slug"]}", only the example {conn["baseUrl"]}. '
+            "Pass your account's own address as base_url_override."
+        )
+    # "/graphql#listTeams" names an operation, but the entry has no query for it, and a URL's fragment never leaves the machine.
+    # A caller who passes a whole GraphQL query sends a real request; a search filter such as "vendor:{x}" is not one.
+    query = args.get("query")
+    if "#" in tool["http"]["path"] and not (isinstance(query, str) and _GRAPHQL_START.match(query) and "{" in query):
+        return (
+            f'the catalog names the operation of "{tool["fullName"]}" but not the request the service expects for it, '
+            "so this tool cannot run yet."
+        )
+    return None
 
 
 def _origin(url: urllib.parse.SplitResult) -> Tuple[str, str, Optional[int]]:
@@ -412,6 +434,7 @@ class ConnectorCatalog:
                 "error": f"Tool not found: {full_name}",
             }
         compiled = self.compile_request(tool, args, auth=auth, base_url_override=base_url_override)
+        not_sendable = _why_not_sendable(tool, args, self._by_slug[tool["connectorSlug"]], base_url_override)
         if dry_run:
             return {
                 "ok": True,
@@ -430,9 +453,26 @@ class ConnectorCatalog:
                     "connector": tool["connectorSlug"],
                     "action": tool["name"],
                     "endpoint": compiled["url"],
+                    **({"notSendable": not_sendable} if not_sendable else {}),
                 },
             }
 
+        # A transport of the caller's own may translate or redirect the request, so it always gets it.
+        if not_sendable and transport is None:
+            return {
+                "ok": False,
+                "tool": tool["fullName"],
+                "connector": tool["connectorSlug"],
+                "status": 400,
+                "dryRun": False,
+                "latencyMs": round((time.perf_counter() - t0) * 1000, 3),
+                "request": {
+                    "method": compiled["method"],
+                    "url": compiled["url"],
+                    "headerNames": sorted(compiled["headers"].keys()),
+                },
+                "error": f"Nothing was sent: {not_sendable}",
+            }
         if transport is not None:
             status, raw_body = transport(compiled["method"], compiled["url"], compiled["headers"], compiled["body"])
         else:
@@ -818,8 +858,8 @@ class ConnectorClient:
         return self.router.route(query, **kwargs)
 
     def execute(self, tenant_id: str, full_name: str, args: Mapping[str, Any], **kwargs: Any) -> Dict[str, Any]:
-        slug = full_name.split(".")[0]
-        auth = self.vault.resolve_material(tenant_id, slug)
+        tool = self.catalog.get_tool(full_name)  # "github__list_issues" and "github.list_issues" name the same tool
+        auth = self.vault.resolve_material(tenant_id, tool["connectorSlug"]) if tool else None
         return self.catalog.execute_tool(full_name, args, auth=auth, **kwargs)
 
     def create_virtual_mcp(self, tenant_id: str, **kwargs: Any) -> VirtualMcpSession:

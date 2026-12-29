@@ -119,7 +119,7 @@ test("with ORDERS_API_KEY unset the call fails before any request, naming the sc
       runAgent({ name: "Order desk", instructions: "Look it up.", model: "openai:gpt-6-luna", tools: ordersTools(server.baseUrl) }, "Where is A-2?")
     );
     assert.equal(result.toolResults[0]!.ok, false);
-    assert.equal(result.toolResults[0]!.error, "Missing OpenAPI credentials for required auth scheme(s): ordersKey");
+    assert.equal(result.toolResults[0]!.error, "Missing OpenAPI credentials for required auth scheme(s): ordersKey. Set the environment variable ORDERS_API_KEY for ordersKey.");
     assert.equal(server.requests.length, 0);
   } finally {
     await server.close();

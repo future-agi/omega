@@ -4,6 +4,7 @@ import json
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -104,6 +105,53 @@ class TestEnterpriseConnectorsSdk(unittest.TestCase):
             }
         )
         self.assertIn("error", denied)
+
+    def test_the_stored_credential_goes_out_under_both_spellings_of_a_tool_name(self) -> None:
+        client = create_connector_client()
+        client.vault.store_connection("t1", "github", "bearer", {"accessToken": "stored-token-1"})
+        sent = []
+
+        def transport(method, url, headers, body):
+            sent.append(headers.get("Authorization"))
+            return 200, "[]"
+
+        for tenant, name in (("t1", "github__list_issues"), ("t1", "github.list_issues"), ("t2", "github__list_issues")):
+            client.execute(tenant, name, {"owner": "o", "repo": "r"}, dry_run=False, transport=transport)
+        self.assertEqual(sent, ["Bearer stored-token-1", "Bearer stored-token-1", None])
+        self.assertEqual(client.execute("t1", "github__no_such_tool", {})["status"], 404)
+
+    def test_a_request_that_can_only_fail_is_not_sent(self) -> None:
+        client = create_connector_client()
+        client.vault.store_connection("t1", "zendesk", "bearer", {"accessToken": "stored-token-1"})
+        client.vault.store_connection("t1", "linear", "bearer", {"accessToken": "stored-token-1"})
+        with mock.patch("omega_client.connectors._OPENER.open") as opened:
+            example = client.execute("t1", "zendesk__list_tickets", {}, dry_run=False)
+            operation = client.execute("t1", "linear__get_viewer", {}, dry_run=False)
+            opened.assert_not_called()
+        self.assertEqual((example["ok"], example["status"]), (False, 400))
+        self.assertIn("Nothing was sent", example["error"])
+        self.assertIn("base_url_override", example["error"])
+        self.assertIn("cannot run yet", operation["error"])
+        self.assertNotIn("stored-token-1", json.dumps([example, operation]))
+
+        hosts = []
+
+        def transport(method, url, headers, body):
+            hosts.append(url.split("/")[2])
+            return 200, "{}"
+
+        self.assertTrue(client.execute("t1", "linear__get_viewer", {}, dry_run=False, transport=transport)["ok"])
+        own_query = client.execute("t1", "linear__get_viewer", {"query": "{ viewer { id } }"})
+        self.assertNotIn("notSendable", own_query["data"])
+        for no_query in ("viewer", "vendor:{acme}", "query"):
+            dry = client.execute("t1", "linear__get_viewer", {"query": no_query})
+            self.assertIn("cannot run yet", dry["data"]["notSendable"], no_query)
+        address = {"base_url_override": "https://acme.zendesk.com"}
+        self.assertTrue(client.execute("t1", "zendesk__list_tickets", {}, dry_run=False, transport=transport, **address)["ok"])
+        self.assertEqual(hosts, ["api.linear.app", "acme.zendesk.com"])
+        dry = client.execute("t1", "linear__get_viewer", {})
+        self.assertTrue(dry["ok"])
+        self.assertIn("cannot run yet", dry["data"]["notSendable"])
 
 
 if __name__ == "__main__":
