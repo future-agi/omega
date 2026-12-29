@@ -603,3 +603,62 @@ describe("home-path rule keeps an Omega file under a folder named home (sl-B6)",
     expect(redacted).not.toContain("alice");
   });
 });
+
+describe("the timing history by version", () => {
+  let workspaceRoot: string;
+  let env: NodeJS.ProcessEnv;
+  beforeEach(() => {
+    workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-perf-versions-"));
+    env = { OMEGA_HOME: path.join(workspaceRoot, "home") };
+    setLocalDiagnosticsConsent({ workspaceRoot, enabled: true, env });
+  });
+  afterEach(() => rmSync(workspaceRoot, { recursive: true, force: true }));
+
+  const turn = (version: string, sessionId: string, times: { readonly durationMs: number; readonly toolTimeMs?: number; readonly ttftMs?: number }, pct = 10): void => {
+    recordDiagnosticEvent({
+      workspaceRoot, kind: "latency", summary: "TUI turn settled", sessionId, env,
+      perf: { version, durationMs: times.durationMs, toolCount: 1, toolTimeMs: times.toolTimeMs ?? 0, context: { used: pct, max: 100, pct, estimated: false }, ...(times.ttftMs !== undefined ? { ttftMs: times.ttftMs } : {}) }
+    });
+  };
+
+  it("says that this version is slower than the one before, at which phase, and what to do", () => {
+    for (const ttftMs of [900, 1_000, 1_100]) turn("1.16.3", "before", { durationMs: ttftMs + 2_000, ttftMs });
+    for (const ttftMs of [2_400, 2_500, 2_600]) turn("1.16.4", "now", { durationMs: ttftMs + 2_000, ttftMs });
+    const report = buildDiagnosticPerfReport(workspaceRoot, "now", env);
+    expect(report.hint).toContain("version 1.16.4 is 2.5x slower than 1.16.3 at the wait for the first word (2500ms against 1000ms)");
+    expect(report.hint).toContain("omega update rollback");
+    expect(report.versionRegression).toEqual({ version: "1.16.4", comparedTo: "1.16.3", phase: "first-token", medianMs: 2_500, comparedMedianMs: 1_000, ratio: 2.5 });
+    expect(report.versions).toMatchObject([
+      { version: "1.16.4", count: 3, medianMs: 4_500, phases: { "first-token": 2_500, tools: 0, answer: 2_000 } },
+      { version: "1.16.3", count: 3, medianMs: 3_000, phases: { "first-token": 1_000, tools: 0, answer: 2_000 } }
+    ]);
+    expect(loadLocalDiagnostics(workspaceRoot, env).chainOk).toBe(true);
+  });
+
+  it("names the slowest part of this session's turns, also beside a full context", () => {
+    turn("1.16.4", "now", { durationMs: 10_000, toolTimeMs: 7_000, ttftMs: 1_000 }, 85);
+    const report = buildDiagnosticPerfReport(workspaceRoot, "now", env);
+    expect(report.slowestPhase).toEqual({ phase: "tools", medianMs: 7_000, sharePct: 70 });
+    expect(report.hint).toMatch(/run \/compact before the next turn · slowest part: the tools \(7000ms, 70% of a turn\)/u);
+  });
+
+  it("claims no regression from too few turns, a small difference, a faster version, or another version than this session's", () => {
+    for (const durationMs of [1_000, 1_000, 1_000]) turn("1.16.3", "before", { durationMs, ttftMs: 200 });
+    for (const durationMs of [9_000, 9_000]) turn("1.16.4", "two", { durationMs, ttftMs: 5_000 });
+    expect(buildDiagnosticPerfReport(workspaceRoot, "two", env).versionRegression).toBeUndefined();
+    turn("1.16.4", "two", { durationMs: 9_000, ttftMs: 5_000 });
+    expect(buildDiagnosticPerfReport(workspaceRoot, "two", env).versionRegression?.phase).toBe("first-token");
+    expect(buildDiagnosticPerfReport(workspaceRoot, "no turn yet", env)).not.toHaveProperty("versionRegression");
+    for (const durationMs of [1_300, 1_300, 1_300]) turn("1.16.5", "faster", { durationMs, ttftMs: 300 });
+    expect(buildDiagnosticPerfReport(workspaceRoot, "faster", env).versionRegression).toBeUndefined();
+    for (const durationMs of [1_700, 1_700, 1_700]) turn("1.16.6", "alike", { durationMs, ttftMs: 700 });
+    expect(buildDiagnosticPerfReport(workspaceRoot, "alike", env).versionRegression).toBeUndefined();
+  });
+
+  it("does not guess a phase where no first word was measured, and counts tools that ran beside each other once", () => {
+    turn("1.16.4", "plain", { durationMs: 3_000, toolTimeMs: 500 });
+    expect(buildDiagnosticPerfReport(workspaceRoot, "plain", env)).not.toHaveProperty("slowestPhase");
+    turn("1.16.4", "beside", { durationMs: 3_000, toolTimeMs: 9_000, ttftMs: 100 });
+    expect(buildDiagnosticPerfReport(workspaceRoot, "beside", env).slowestPhase).toEqual({ phase: "tools", medianMs: 3_000, sharePct: 97 });
+  });
+});
