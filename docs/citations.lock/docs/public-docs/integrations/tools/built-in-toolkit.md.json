@@ -50,7 +50,7 @@
       "packages/core/src/baseline-bash-tools.ts:794-831": [{ "text": "}", "sha": "79584be6eb27" }, { "text": "}", "sha": "79584be6eb27" }],
       "packages/core/src/baseline-bash-tools.ts:91-96": [{ "text": "* covers queues a request in the controller's store and fails, whatever `approveTool` decided. A `shell` line", "sha": "8054b00cba81" }, { "text": "* covers queues a request in the controller's store and fails, whatever `approveTool` decided. A `shell` line", "sha": "8054b00cba81" }],
       "packages/core/src/baseline-bash-tools.ts:97-104": [{ "text": "/** Host-only, bounded, read-only checker of supplied snapshots; never execute project code.", "sha": "e066bad2f58b" }, { "text": "/** Host-only, bounded, read-only checker of supplied snapshots; never execute project code.", "sha": "e066bad2f58b" }],
-      "packages/core/src/built-in-tool-identity.ts:56-76": [{ "text": "export const RESERVED_BUILT_IN_TOOL_NAMES: ReadonlySet<string> = new Set([", "sha": "a6c7bf4c7a17" }],
+      "packages/core/src/built-in-tool-identity.ts:56-76": [{ "text": "export const RESERVED_BUILT_IN_TOOL_NAMES: ReadonlySet<string> = new Set([", "sha": "b241d22879f6" }],
       "packages/core/src/dx6-fetch-grant.test.ts:14-43": [{ "text": "it(\"queues a typed permission request without even entering the DNS resolver, then admits only the granted arguments\", async () => {", "sha": "e6e16bcc1578" }],
       "packages/core/src/fetch-url-tool.ts:100": [{ "text": "export const FETCH_URL_MAX_REDIRECTS = 10;", "sha": "41d200c97f42" }],
       "packages/core/src/fetch-url-tool.ts:108-110": [{ "text": "const HTTP_HOP =", "sha": "925e9cd572f5" }],

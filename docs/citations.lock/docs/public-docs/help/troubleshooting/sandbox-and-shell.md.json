@@ -30,12 +30,12 @@
       "packages/core/src/sandbox.ts:6446-6459": [{ "text": "function effectiveSandboxTimeout(", "sha": "7aee28be498d" }],
       "packages/core/src/sandbox.ts:647-675": [{ "text": "export class NoopSandbox implements Sandbox {", "sha": "ae20ed870ea4" }],
       "packages/core/src/sandbox.ts:6755-6758": [{ "text": "});", "sha": "6b86e95dd0e6" }],
-      "packages/core/src/sandbox.ts:6759-6780": [{ "text": "stderrObserver.enqueue(stderr.push(chunk));", "sha": "f191dc92b4ba" }],
-      "packages/core/src/sandbox.ts:6768-6771": [{ "text": "}", "sha": "1c9e49ff41af" }],
+      "packages/core/src/sandbox.ts:6759-6780": [{ "text": "stderrObserver.enqueue(stderr.push(chunk));", "sha": "79564f53fed2" }],
+      "packages/core/src/sandbox.ts:6768-6771": [{ "text": "}", "sha": "0e3cfa198197" }],
       "packages/core/src/sandbox.ts:6963-6985": [{ "text": "/** False keeps a violation from the policy's `onViolation`. */", "sha": "faae51941678" }],
       "packages/core/src/sandbox.ts:6977-6984": [{ "text": "* `sh -c` line, and through wrappers such as `env` or `xargs`) is matched against `commandDenylist`", "sha": "8802bbda9af1" }],
       "packages/core/src/sandbox.ts:7322-7390": [{ "text": "}", "sha": "d164beba1c33" }],
-      "packages/core/src/sandbox.ts:8283-8302": [{ "text": "async function assertCommandEndedAndSnapshotsUnchanged(", "sha": "04612c4bbfdb" }],
+      "packages/core/src/sandbox.ts:8292-8311": [{ "text": "async function assertCommandEndedAndSnapshotsUnchanged(", "sha": "04612c4bbfdb" }],
       "packages/core/src/terminal-exec-command.ts:264-270": [{ "text": "export function terminalExecShellLineRefusal(line: string, construct: TerminalExecShellConstruct): string {", "sha": "f9ecfef33f9f" }],
       "packages/core/src/worker-command-approval.ts:917-962": [{ "text": "*/", "sha": "e0e932d5f557" }]
     }

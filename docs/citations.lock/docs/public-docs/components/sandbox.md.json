@@ -51,7 +51,7 @@
       "packages/core/src/sandbox.ts:643-675": [{ "text": "/**", "sha": "8d475cb1e18c" }],
       "packages/core/src/sandbox.ts:647-675": [{ "text": "export class NoopSandbox implements Sandbox {", "sha": "ae20ed870ea4" }],
       "packages/core/src/sandbox.ts:6501-6506": [{ "text": "if (activeLocalSpawns < LOCAL_SPAWN_MAX_CONCURRENCY) {", "sha": "abbc9dbbb5b5" }],
-      "packages/core/src/sandbox.ts:6750-6780": [{ "text": "// instead of throwing a TypeError before the listener runs.", "sha": "6c19b7649263" }],
+      "packages/core/src/sandbox.ts:6750-6780": [{ "text": "// instead of throwing a TypeError before the listener runs.", "sha": "6e8c34b7a92c" }],
       "packages/core/src/sandbox.ts:6838-6953": [{ "text": "private deliver(chunk: string): void {", "sha": "28843e9eb07b" }],
       "packages/core/src/sandbox.ts:6935-6949": [{ "text": ") {", "sha": "2518f21bd436" }],
       "packages/core/src/sandbox.ts:7208-7237": [{ "text": "if (constructs.length > 0 && !trusted) throw refuse(`the line cannot be checked program by program (${constructs[0]}).${trustHint}`);", "sha": "fbcdeb62483d" }],
