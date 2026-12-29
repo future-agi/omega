@@ -173,7 +173,7 @@ describe("a chat turn too large to send the parent whole", () => {
         } as unknown as Run,
         1024 * 1024,
       );
-    const session = { revision: 3 };
+    const session = { revision: 3, transcript: [{ role: "tool", content: large }] };
     const run = ended(
       step("in", "input", asked),
       step("agent", "agent", {
@@ -185,7 +185,7 @@ describe("a chat turn too large to send the parent whole", () => {
     );
     expect(agentOutput(run)).toEqual({
       content: "42",
-      omegaAgentSession: session,
+      omegaAgentSession: { revision: 3, transcript: expect.stringMatching(LEFT_OUT) },
       note: expect.stringMatching(LEFT_OUT),
       toolResults: [{ id: "a", name: "read", ok: true, content: expect.stringMatching(LEFT_OUT) }],
     });

@@ -230,7 +230,9 @@ function agentOutputWithoutLargeValues(output: unknown): unknown {
   for (const [key, value] of Object.entries(output)) {
     const said = key === "content" ? undefined : leftOut(value);
     if (said === undefined) continue;
-    if (key === "toolResults" && Array.isArray(value)) kept[key] = value.map(toolResultWithoutLargeValues);
+    if (key === "toolResults" && Array.isArray(value)) kept[key] = value.map(recordWithoutLargeValues);
+    // An Omega Agents session goes on from the revision in this record; its transcript is what is large.
+    else if (key === "omegaAgentSession") kept[key] = recordWithoutLargeValues(value);
     // A handoff or a tool's command wraps the output (chat-messages-state.ts agentAnswerOf).
     else if (key === "omegaCommand" && isJsonObject(value)) kept[key] = { ...value, update: agentOutputWithoutLargeValues(value.update) };
     else kept[key] = said;
@@ -238,7 +240,7 @@ function agentOutputWithoutLargeValues(output: unknown): unknown {
   return kept;
 }
 
-function toolResultWithoutLargeValues(result: unknown): unknown {
+function recordWithoutLargeValues(result: unknown): unknown {
   if (!isJsonObject(result)) return leftOut(result) ?? result;
   // Its metadata is read by its shape, so it goes.
   return Object.fromEntries(Object.entries(result).flatMap(([key, value]) => {
