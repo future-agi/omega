@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
   entry: { id: "support", label: "Support", kind: "workflow", runnable: true, loadError: null },
   last: new Map<string, { at: string; status: string }>(),
   history: vi.fn(), railOpen: vi.fn(), connection: { call: vi.fn(), api: {} as unknown, epoch: 1, gate: { kind: "ready" },
-    info: { project: { name: "Support", source: "manifest" }, server: { name: "omega dev", version: "1" }, store: { kind: "sqlite", location: null } } }
+    info: { project: { name: "Support", source: "manifest" }, server: { name: "omega dev", version: "1" }, store: { kind: "sqlite", location: null as string | null } } }
 }));
 vi.mock("react", async (importOriginal) => ({
   ...await importOriginal<typeof import("react")>(),

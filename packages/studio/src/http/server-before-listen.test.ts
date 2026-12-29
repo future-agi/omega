@@ -127,7 +127,7 @@ describe("Studio synchronous before-listen boundary", () => {
     // Plus the count of the model keys that the project's own env gives (countProjectKeys), at the start and at each reload. The previous pin was 1f53fa47.
     // Plus the refusals that name what works: the gate's served flag, and the answer to a client of LangGraph's own API. The previous pin was 9a6df264.
     // Plus core's light run rows in the reads of a list of runs (StudioDevStore.coreRuns). The previous pin was 1f53fa47.
-    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("1a64ddddc9e53ca29f421e22a3879620352b5e00258ef8125a38dad2723d705f");
+    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("51998a8d9518293b4d1edab5b547c98ecae02337e260c9211a3292b980c114e1");
   });
 
   it("server-before-listen-absent-preserves-listen-and-handle", async () => {

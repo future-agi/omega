@@ -45,7 +45,7 @@ export interface GraphStepValues {
   /** The times of its record are its own. The server has one time for runs of a node that went on at once. */
   readonly timed: boolean;
   /** LangGraph's ids of the questions it asked. */
-  readonly asks?: readonly string[];
+  readonly asks?: string[];
 }
 const VALUES = "studioGraphStep";
 /** The two places every graph of LangGraph has besides its nodes. */
@@ -57,7 +57,7 @@ const marked = (
   timed: boolean,
   asks: readonly string[] = [],
 ) => ({
-  metadata: { [VALUES]: { given, returned, timed, ...(asks.length === 0 ? {} : { asks }) } },
+  metadata: { [VALUES]: { given, returned, timed, ...(asks.length === 0 ? {} : { asks: [...asks] }) } },
 });
 
 /** How the values of a step record stand; undefined for a step that Studio ran itself, whose record holds them. */
