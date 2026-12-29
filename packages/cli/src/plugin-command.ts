@@ -283,7 +283,7 @@ function usage(): string {
     "  omega plugins list [--json]               installed plugins and whether each can run right now",
     "  omega plugins search <words> [--registry url] [--json]  find reviewed community plugins",
     "  omega plugins add <dir|hub:publisher/name> [--registry url] [--yes] [--confine|--unconfined] [--json]  install a local (native, Claude Code, Codex or Gemini) or reviewed plugin;",
-    "  omega plugins add <owner/repo[#ref]:plugin> install a plugin of a marketplace on GitHub; ./folder:plugin for one on this computer",
+    "  omega plugins add <owner/repo[#ref]:plugin>  install a plugin of a marketplace on GitHub; ./folder:plugin for one on this computer",
     "                                            --yes in a script (no terminal, or CI is set) lets its servers run",
     "                                            without limits unless you add --confine",
     "  omega plugins new <publisher.name> [dir]  scaffold a manifest, example MCP server and skill",
