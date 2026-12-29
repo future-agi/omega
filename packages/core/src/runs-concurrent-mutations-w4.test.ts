@@ -2,14 +2,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { InMemoryDurableRunStore } from "./runs.js";
+import { FileDurableRunStore, InMemoryDurableRunStore } from "./runs.js";
 import { SqliteDurableRunStore } from "./sqlite.js";
 import type { AgentSpec, RunOutput } from "./types.js";
 
 const agent: AgentSpec = { id: "w4-mutations", name: "Mutation fixture", instructions: "Synthetic work.", model: "synthetic" };
 const directories: string[] = [];
 const opened = new Set<SqliteDurableRunStore>();
-type Backend = "memory" | "sqlite-one-handle" | "sqlite-two-handles";
+type Backend = "memory" | "file-one-handle" | "file-two-handles" | "sqlite-one-handle" | "sqlite-two-handles";
 
 function output(sessionId: string): RunOutput {
   return {
@@ -25,6 +25,10 @@ async function fixture(backend: Backend) {
   }
   const directory = await mkdtemp(join(tmpdir(), "omega-w4-mutations-"));
   directories.push(directory);
+  if (backend === "file-one-handle" || backend === "file-two-handles") {
+    const file = join(directory, "runs.json"), store = new FileDurableRunStore(file);
+    return { store, peer: backend === "file-two-handles" ? new FileDurableRunStore(file) : store, reopen: async () => new FileDurableRunStore(file) };
+  }
   const database = join(directory, "runs.sqlite");
   const open = async () => {
     const store = await SqliteDurableRunStore.open(database);
@@ -51,7 +55,7 @@ afterEach(async () => {
   for (const directory of directories.splice(0)) await rm(directory, { recursive: true, force: true });
 });
 
-for (const backend of ["memory", "sqlite-one-handle", "sqlite-two-handles"] as const) {
+for (const backend of ["memory", "file-one-handle", "file-two-handles", "sqlite-one-handle", "sqlite-two-handles"] as const) {
   describe(`W4-A09-1 concurrent durable mutations (${backend})`, () => {
     it("retains completion and its output when metadata is acknowledged concurrently, including after reopen", async () => {
       const { store, peer, reopen } = await fixture(backend);
