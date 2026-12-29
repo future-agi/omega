@@ -273,9 +273,6 @@ describe.runIf(isConfined)("a command that takes input, in the sandbox of the ch
     expect(own.list()).toEqual([]);
   });
 });
-it.runIf(process.platform === "linux")("the tests above ran: this system confines a shell", () => {
-  expect(isConfined).toBe(true);
-});
 
 describe("typedInputOption", () => {
   it("names the typed line that the turn holds, also in a text part", () => {

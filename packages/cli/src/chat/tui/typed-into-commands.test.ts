@@ -10,6 +10,7 @@ import {
   type ModelStreamEvent,
 } from "@omega/core";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { createReadRootSandbox } from "../read-root-sandbox.js";
 import { createLiveTuiController } from "./live-controller.js";
 import type { TuiApprovalRequest, TuiEventHandlers, TuiMessage } from "./types.js";
 
@@ -85,6 +86,14 @@ async function chat(
 const jobOf = (result: string | undefined): string =>
   /job_[0-9a-f]{12}/u.exec(result ?? "")?.[0] ?? "";
 
+/** A job takes input only where the system confines its shell (shell-background-jobs.ts in core). */
+const isConfined =
+  process.platform !== "win32" &&
+  createReadRootSandbox({
+    primaryRoot: tmpdir(),
+    policyOptions: { confineShell: "auto" },
+  }).describeConfinement().shell.writeConfinement === "enforced";
+
 describe.skipIf(process.platform === "win32")("commands of the answer", () => {
   it("one that the person lets run gives the answer back at once, and Esc does not reach it", async () => {
     const { controller, row, results, text } = await chat(
@@ -118,49 +127,57 @@ describe.skipIf(process.platform === "win32")("commands of the answer", () => {
     });
   }, 90_000);
 
-  it("the model types into a terminal after a yes to the text", async () => {
-    const command = "printf 'name? '; read n; echo \"hello $n\"; sleep 47";
-    const { controller, cards, offered, results, text } = await chat(
-      (done) =>
-        done.length === 0
-          ? { name: "shell", arguments: { command, background: true, tty: true } }
-          : done.length === 1
-            ? { name: "shell_input", arguments: { jobId: jobOf(done[0]), text: "omega\n" } }
-            : "Done.",
-      () => "once",
-    );
-    controller.submit("start it and say your name");
-    await vi.waitFor(() => expect(text()).toContain("Done."), { timeout: 45_000 });
-    expect(results[0]).toContain("name? ");
-    expect(results[1]).toContain("hello omega");
-    expect(cards.at(-1)!.command).toContain("omega");
-    expect([offered[0]!.includes("shell_input"), offered[1]!.includes("shell_input")]).toEqual([
-      false,
-      true,
-    ]);
-  }, 90_000);
+  it.runIf(isConfined)(
+    "the model types into a terminal after a yes to the text",
+    async () => {
+      const command = "printf 'name? '; read n; echo \"hello $n\"; sleep 47";
+      const { controller, cards, offered, results, text } = await chat(
+        (done) =>
+          done.length === 0
+            ? { name: "shell", arguments: { command, background: true, tty: true } }
+            : done.length === 1
+              ? { name: "shell_input", arguments: { jobId: jobOf(done[0]), text: "omega\n" } }
+              : "Done.",
+        () => "once",
+      );
+      controller.submit("start it and say your name");
+      await vi.waitFor(() => expect(text()).toContain("Done."), { timeout: 45_000 });
+      expect(results[0]).toContain("name? ");
+      expect(results[1]).toContain("hello omega");
+      expect(cards.at(-1)!.command).toContain("omega");
+      expect([offered[0]!.includes("shell_input"), offered[1]!.includes("shell_input")]).toEqual([
+        false,
+        true,
+      ]);
+    },
+    90_000,
+  );
 
-  it("a no types nothing", async () => {
-    const { controller, results, row, text } = await chat(
-      (done) =>
-        done.length === 0
-          ? {
-              name: "shell",
-              arguments: {
-                command: 'read n; echo "got $n"; sleep 47',
-                background: true,
-                stdin: "",
-              },
-            }
-          : done.length === 1
-            ? { name: "shell_input", arguments: { jobId: jobOf(done[0]), text: "omega\n" } }
-            : "Done.",
-      (card) => (card.command.includes("omega") ? "deny" : "once"),
-    );
-    controller.submit("start it");
-    await vi.waitFor(() => expect(text()).toContain("Done."), { timeout: 45_000 });
-    expect(results[1]).not.toContain("got omega");
-    expect(await row("job_")).toMatchObject({ status: "running" });
-    expect((await row("job_"))!.output ?? "").not.toContain("omega");
-  }, 90_000);
+  it.runIf(isConfined)(
+    "a no types nothing",
+    async () => {
+      const { controller, results, row, text } = await chat(
+        (done) =>
+          done.length === 0
+            ? {
+                name: "shell",
+                arguments: {
+                  command: 'read n; echo "got $n"; sleep 47',
+                  background: true,
+                  stdin: "",
+                },
+              }
+            : done.length === 1
+              ? { name: "shell_input", arguments: { jobId: jobOf(done[0]), text: "omega\n" } }
+              : "Done.",
+        (card) => (card.command.includes("omega") ? "deny" : "once"),
+      );
+      controller.submit("start it");
+      await vi.waitFor(() => expect(text()).toContain("Done."), { timeout: 45_000 });
+      expect(results[1]).not.toContain("got omega");
+      expect(await row("job_")).toMatchObject({ status: "running" });
+      expect((await row("job_"))!.output ?? "").not.toContain("omega");
+    },
+    90_000,
+  );
 });

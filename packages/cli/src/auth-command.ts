@@ -4502,7 +4502,7 @@ function twoSignInsRefusal(args: readonly string[], declared: readonly string[])
   const known = providersNamed(args).map((name) => ownCliNamed(name) ?? vendorForBackend(name) ?? normalizeProviderId(name) ?? "another provider");
   const [first, second] = new Set(known);
   if (second === undefined || !known.some((name) => ownCliNamed(name) !== undefined && !declared.includes(name))) return undefined;
-  return `Two providers are named, ${first} and ${second}. Name one. Nothing was stored.\n`;
+  return `Two providers are named, ${first} and ${second}. Name one. Nothing was changed.\n`;
 }
 
 async function bedrockLogin(context: OwnCliContext, args: readonly string[], io: AuthCommandIo, prompt: Prompt | undefined): Promise<number> {
