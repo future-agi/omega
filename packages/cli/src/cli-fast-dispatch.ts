@@ -351,23 +351,24 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
       !rest.includes("--events")
     ) {
       hardenIntrinsicsFast(); if (process.platform === "win32" && (await leavesFolderToTheQuestion(rest))) return false;
-      const { shouldStepAsideForChatFastBoot } = await import("./user-data-migration-probe.js");
+      await loopTurn(); const { shouldStepAsideForChatFastBoot } = await import("./user-data-migration-probe.js");
       if (shouldStepAsideForChatFastBoot(rest, process.env, process.cwd())) {
         return false;
       }
-      const { loadWithProductionReact } = await import("./chat/tui/react-production-load.js");
+      await loopTurn(); const { loadWithProductionReact } = await import("./chat/tui/react-production-load.js");
       const { chatStart } = await import("./chat/tui/fast-boot-start.js");
       const start = await chatStart(rest);
       if (start.kind !== "screen") return start.kind === "refused";
-      const { askBeforeFirstScreen } = await import("./chat/tui/background-question.js");
+      await loopTurn(); const { askBeforeFirstScreen } = await import("./chat/tui/background-question.js");
       const question = askBeforeFirstScreen(start.args); // the terminal answers while the chat loads
       try {
         const { tryRunFastChatTui } = await loadWithProductionReact(async () => {
           // Small parts come first. Between two of them the answer is read; from then on Ctrl-C ends a slow start at
           // once again.
-          for (const load of question === undefined ? [] : FIRST_SCREEN_PARTS) {
+          const packed = PACKED_SCREEN.filter((load) => typeof load === "function");
+          for (const load of packed.length > 0 ? packed : FIRST_SCREEN_PARTS) {
             await load();
-            await waitingInputRead();
+            await loopTurn();
           }
           return await import("./chat/tui/fast-boot.js");
         });
@@ -382,6 +383,8 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
   return false;
 }
 
+/** In the installed program: the files of the first screen in portions, which bundle.mjs writes in place of these words (bundle-chat-parts.mjs). */
+const PACKED_SCREEN: readonly (string | (() => Promise<unknown>))[] = ["omega-packed-screen"];
 /** Modules that the first screen of the chat loads anyway, before Ink, which holds the event loop longest. */
 const FIRST_SCREEN_PARTS: readonly (() => Promise<unknown>)[] = [
   () => import("./chat/tui/themes.js"),
@@ -389,12 +392,8 @@ const FIRST_SCREEN_PARTS: readonly (() => Promise<unknown>)[] = [
   () => import("react"),
 ];
 
-/** Lets the event loop read once what waits. It takes no time of its own. */
-async function waitingInputRead(): Promise<void> {
-  for (let turn = 0; turn < 2; turn += 1) await new Promise((resolve) => setImmediate(resolve));
-}
-
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { loopTurn } from "./loop-turn.js";
 import { asksInsteadOfRunning } from "./typed-command.js";
 
 /** On Windows, before the first screen: from here on Omega's own git waits for trust, and a folder that can lead to another computer is asked about. */

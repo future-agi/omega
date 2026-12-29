@@ -1531,8 +1531,9 @@ export function cardFactsMiddleware(
   return {
     name: "chat-card-facts",
     editsArguments: false,
-    beforeModel(request, { agent, runId }) {
+    async beforeModel(request, { agent, runId }) {
       if (isInternal(agent.id)) return undefined;
+      await loopTurn(); // what puts the request together ran before this, and what sends it runs behind it
       if (isHelper(agent.id)) facts().noteHelper(runId);
       facts().noteRequest(request.messages, root);
       return undefined;
@@ -1594,3 +1595,4 @@ function isPlainHost(hostname: string): boolean {
     before.every((label) => regExpTest(/^[a-z]{1,12}$/u, label))
   );
 }
+import { loopTurn } from "../loop-turn.js";

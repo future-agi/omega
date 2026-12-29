@@ -105,6 +105,24 @@ export async function projectState(workspaceRoot: string): Promise<string | unde
   return branch === undefined && commit === undefined ? undefined : `${branch ?? ""} ${commit ?? ""}`;
 }
 
+/** What {@link currentGitBranchAsync} found last in each folder. */
+const readLast = new Map<string, BranchCacheEntry>();
+
+/**
+ * The branch that {@link currentGitBranchAsync} found last in `workspaceRoot`: a chat's launch has just asked for it, and asking git once more
+ * at once would hold the event loop. `isOld` says that it is worth another look, which nobody has to wait for. Git is asked at once only
+ * when nobody has asked for this folder.
+ */
+export function branchReadBefore(
+  workspaceRoot: string,
+  now: () => number = defaultNow,
+): { readonly branch: string | undefined; readonly isOld: boolean } {
+  const last = readLast.get(workspaceRoot);
+  return last === undefined
+    ? { branch: currentGitBranch(workspaceRoot, now), isOld: false }
+    : { branch: last.value, isOld: now() - last.at >= BRANCH_CACHE_TTL_MS };
+}
+
 /**
  * Current branch label for `workspaceRoot`, or `undefined` when not determinable. Memoized with a short
  * TTL. `now`/`read` are injectable so tests can drive the cache without spawning a real process.
@@ -129,14 +147,19 @@ export async function currentGitBranchAsync(
   workspaceRoot: string,
   read: (root: string) => Promise<string | undefined> = readBranchAsync,
 ): Promise<string | undefined> {
+  const at = defaultNow();
+  let value: string | undefined;
   try {
-    return await read(workspaceRoot);
+    value = await read(workspaceRoot);
   } catch {
-    return undefined;
+    // no branch to show
   }
+  if (at >= (readLast.get(workspaceRoot)?.at ?? 0)) readLast.set(workspaceRoot, { value, at }); // an older look can end later
+  return value;
 }
 
 /** Clear the branch cache. Test-only seam. */
 export function resetGitBranchCacheForTests(): void {
   branchCache.clear();
+  readLast.clear();
 }

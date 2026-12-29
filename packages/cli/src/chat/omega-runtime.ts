@@ -756,7 +756,7 @@ export function createChatModelSkepticVerifier(options: {
   };
   return {
     verifier: {
-      async verify(given) { const input = withPagesSeen(given, options.getPagesSeen);
+      async verify(given) { await loopTurn(); const input = withPagesSeen(given, options.getPagesSeen);
         // The skeptic is a MODEL asked to refute a claim. Under the echo stub there is no model:
         // the stub replays the skeptic prompt verbatim, so the parser reads the prompt's own
         // `VERDICT: CORRECT | VERDICT: WRONG | VERDICT: UNCERTAIN` legend and its literal
@@ -1654,3 +1654,4 @@ function chatApprovalOptions(options: ChatOmegaRuntimeOptions): Pick<OmegaRuntim
 import { webIsOverRequirement } from "./web-yes.js"; import { keepWhatIsTold } from "./kept-files.js"; import { endWithAnAnswer } from "./last-answer.js"; import { remembersCalls } from "./forget-calls.js"; import { bindOutsideTextToApp, bindReadsToApp } from "./outside-text-of-chat.js"; import { isOfTheFolder } from "./own-text.js"; import { holdToolCallsToRules } from "./tool-rules-in-force.js";
 import type { ToolCall } from "@omega/core"; import { loadChatConfig } from "./config.js"; import { readsFetchedPage } from "./fetched-page-read.js";
 import { rulesHere, rulesSection } from "./rules.js"; import { resolveChatUserId } from "./agent-runtime.js";
+import { loopTurn } from "../loop-turn.js";

@@ -826,3 +826,7 @@ export function withBuildCaches(
   const directory = buildCachesOfChat(root, env);
   return { [BUILD_CACHES]: directory === undefined ? {} : { directory } };
 }
+import { prepareSandboxProbes } from "@omega/core";
+
+/** What {@link chatOwnShell} asks this computer, asked ahead in turns of the event loop. */
+export const prepareChatShell = (workspaceRoot: string): Promise<void> => prepareSandboxProbes(path.resolve(workspaceRoot));

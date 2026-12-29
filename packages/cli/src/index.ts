@@ -20,7 +20,7 @@
 import "./programs-from-path.js"; import "./quiet-sqlite-warning.js";
 import "./startup-progress.js";
 import { installBrokenPipeHandlers, installDiagnosticsPipeHandler } from "./broken-pipe.js";
-import { paintStartupProgress, shouldShowStartupProgress, stopStartupProgress } from "./startup-progress.js"; import { asChat } from "./typed-command.js"; import { markSession } from "./session-marker.js";
+import { paintStartupProgress, shouldShowStartupProgress, stopStartupProgress } from "./startup-progress.js"; import { asChat } from "./typed-command.js"; import { markSession } from "./session-marker.js"; import { loopTurn } from "./loop-turn.js";
 import { readFileSync, realpathSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import path from "node:path";
@@ -47,7 +47,7 @@ const IS_MAIN = isMainModule(); /* asked once: each answer looks at every folder
 const typing =
   IS_MAIN &&
   shouldShowStartupProgress({ argv: process.argv, env: { ...process.env, OMEGA_STARTUP_PROGRESS: "1" }, stdoutIsTty: process.stdout.isTTY === true, stderrIsTty: true })
-    ? await import("./typing-held.js")
+    ? await loopTurn().then(() => import("./typing-held.js"))
     : undefined;
 /**
  * `omega --version` and `omega -v`, answered here, before the CLI's module graph loads (#12848, startup slice 1).
@@ -91,7 +91,7 @@ const FAST_STANDALONE_COMMANDS: ReadonlySet<string> = new Set([
 let FAST_HANDLED = false;
 if (!VERSION_ONLY && IS_MAIN && canUseFastStandalonePath()) {
   try {
-    const { tryRunFastCommand } = await import("./cli-fast-dispatch.js");
+    if (typing !== undefined) await loopTurn(); const { tryRunFastCommand } = await import("./cli-fast-dispatch.js");
     FAST_HANDLED = await tryRunFastCommand(process.argv.slice(2));
   } catch (error) {
     // Isolated bin-only layout without sibling cli-fast-dispatch.js falls through to cli-main.js.

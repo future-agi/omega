@@ -59,7 +59,10 @@ export async function openChatUpdateWatch(
   const { isCiEnvironment } = await import("../telemetry/config.js");
   if (isCiEnvironment(env)) return undefined;
   const { createUpdateWatch } = await import("../chat/update-watch.js");
-  return createUpdateWatch({ cwd, env, announced });
+  const { detectInstallMethodBehind } = await import("../update/update-command.js");
+  const method = await detectInstallMethodBehind();
+  await loopTurn();
+  return createUpdateWatch({ cwd, env, announced, method });
 }
 
 /** Line mode: says it before the prompt, never inside an answer. A one-shot run has no next prompt. */
@@ -75,3 +78,4 @@ export function lineModeUpdates(
     if (line !== undefined) writeOut(io, `\n  ${line(savedChat())}\n`);
   };
 }
+import { loopTurn } from "../loop-turn.js";

@@ -18,7 +18,7 @@ import { spawn } from "../own-programs.js";
 import path from "node:path";
 import { hasFlag, writeOut } from "../chat/utils.js";
 import type { ChatCommandIo } from "../chat/types.js";
-import { behindCount, decideUpdateAction, gitFetch, gitPullFfOnly, hasUpstream, isGitRepo, rebuildCli, repoToplevel, shortSha } from "./git-update.js";
+import { behindCount, checkoutAround, decideUpdateAction, gitFetch, gitPullFfOnly, hasUpstream, isGitRepo, rebuildCli, repoToplevel, shortSha } from "./git-update.js";
 import { cliVersion } from "../cli-version.js";
 import { cachedUpdateNotice, foundFor, installKeyOf, isSkippedVersion, noteNamed, persistUpdateCheckState, readUpdateCheckState, skipVersion, START_LOOK_MS, stateFor, updateCheckDue, wasNamed, type UpdateCheckState } from "./start-notice.js";
 import { checkBundleUpdate, performBundleUpdate, type BundleUpdateOutcome, type BundleUpdatePlan, type BundleUpdateSeams } from "./bundle-update.js";
@@ -120,21 +120,35 @@ export function classifyInstall(facts: InstallFacts): InstallMethod {
   return { kind: "unknown" };
 }
 
+/** The file that a command starts: npm's global bins are links into the installed package, and the POSIX installer has a wrapper in `.bin`. */
+function startedFile(entryPath: string): string {
+  let real = entryPath;
+  try {
+    real = realpathSync(entryPath);
+  } catch { /* keep the raw path */ }
+  return resolveInstallerBinEntry(real);
+}
+
+/** {@link detectInstallMethod} for an open chat: git is asked without holding the event loop. */
+export async function detectInstallMethodBehind(entryPath: string | undefined = process.argv[1]): Promise<InstallMethod> {
+  if (entryPath === undefined || entryPath.length === 0) return { kind: "unknown" };
+  const checkout = await checkoutAround(path.dirname(startedFile(entryPath)));
+  return detectInstallMethod(entryPath, () => checkout);
+}
+
 /** Probe the filesystem/git for {@link classifyInstall} facts. Defensive: any failure → "unknown". */
-export function detectInstallMethod(entryPath: string | undefined = process.argv[1]): InstallMethod {
+export function detectInstallMethod(
+  entryPath: string | undefined = process.argv[1],
+  checkoutOf: (dir: string) => string | undefined = (dir) => (isGitRepo(dir) ? repoToplevel(dir) : undefined),
+): InstallMethod {
   if (entryPath === undefined || entryPath.length === 0) {
     return { kind: "unknown" };
   }
-  let real = entryPath;
-  try {
-    real = realpathSync(entryPath); // npm global bins are symlinks into the installed package
-  } catch { /* keep the raw path */ }
-  // POSIX installer wrappers live at <install>/node_modules/.bin/omega; resolve back to the entry.
-  real = resolveInstallerBinEntry(real);
+  const real = startedFile(entryPath);
   const dir = path.dirname(real);
   const foundPackage = readNearestPackageInfo(dir);
   const ownedByInstaller = foundPackage !== undefined && installOwnerVerdict(foundPackage.packageDir).ok;
-  const checkoutRoot = isGitRepo(dir) ? repoToplevel(dir) : undefined;
+  const checkoutRoot = checkoutOf(dir);
   const homebrewKeg = homebrewKegOf(real);
   const publishedAs = foundPackage?.manifest.publishedAs;
   const npmGlobalPrefix = foundPackage !== undefined && publishedAs !== undefined ? npmPrefixOf(foundPackage.packageDir, publishedAs) : undefined;

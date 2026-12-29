@@ -7,6 +7,7 @@ import {
   modelResponseFinishReasons,
 } from "@omega/core";
 import { printedErrorSecrets } from "../environment-variable-name.js";
+import { loopTurn } from "../loop-turn.js";
 
 /**
  * A reply that was cut at the output limit goes on in the next one. When the cut divides a known value, neither reply
@@ -194,8 +195,12 @@ async function* hiddenEvents(
     const content = reply.end(cut);
     return content === "" ? [] : [{ kind: "model.stream.delta", content }];
   };
+  await loopTurn(); // the request is there: sending it is work of its own
+  let isFirst = true;
   try {
     for await (const event of events) {
+      if (isFirst) await loopTurn(); // a short reply can come whole, with its beginning
+      isFirst = false;
       if (event.kind === "model.stream.delta" && event.content !== undefined) {
         const content =
           typeof event.content === "string"
@@ -210,6 +215,7 @@ async function* hiddenEvents(
         reply = place.reply(); // the reply comes from its beginning
       else if (!NO_TEXT_END.has(event.kind))
         yield* rest(event.kind === "model.stream.failed" || isCut(event.response));
+      if (event.kind === "model.stream.completed") await loopTurn(); // the text is on the screen; the work with it begins
       yield event.kind === "model.stream.completed" && event.response !== undefined
         ? { ...event, response: place.response(event.response) }
         : event;

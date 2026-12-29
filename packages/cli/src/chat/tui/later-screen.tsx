@@ -1,4 +1,5 @@
 import { type ComponentType, lazy, Suspense, useState } from "react";
+import { loopTurn } from "../../loop-turn.js";
 
 /**
  * A screen whose code is loaded once the chat stands, so that the start does not wait for it. When it opens it is there in its first frame.
@@ -10,6 +11,8 @@ export interface LaterScreen<Props> {
   /** Loads the code. When that fails, the screen loads it again as it opens. */
   readonly load: () => Promise<void>;
 }
+
+let lastBegun: Promise<void> = Promise.resolve();
 
 export function laterScreen<Props extends object>(
   load: () => Promise<ComponentType<Props>>,
@@ -32,10 +35,14 @@ export function laterScreen<Props extends object>(
         </Suspense>
       );
     },
-    load: () =>
-      get().then(
+    load: () => {
+      // Several are asked for in one effect behind the chat's first picture. Each begins in a turn of the event loop of its own, and none
+      // waits for another one to be there: all are done before somebody has typed much.
+      lastBegun = lastBegun.then(loopTurn);
+      return lastBegun.then(get).then(
         () => undefined,
         () => undefined,
-      ),
+      );
+    },
   };
 }

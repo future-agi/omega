@@ -8,6 +8,7 @@
  * saved or shown, and the results are thrown away. On Linux the last piece starts the short probe of the sandbox that the
  * first message started before.
  */
+import { screenMemoryRecordFactWrite } from "@omega/memory";
 import { societyFanOutPlan } from "../../society/engagement-gate.js";
 import { answerChecksFor } from "../answer-checks.js";
 import { answerContractTaskShape } from "../answer-contract-audit.js";
@@ -20,6 +21,8 @@ import { isTrivialChatPrompt } from "../trivial-turn.js";
 import { isTuiCapabilityInquiry } from "../tui-self-awareness.js";
 import { createBrowserCompletionGuard } from "./browser-completion-guard.js";
 import { wantsAnotherModel } from "./model-wish.js";
+import { deriveTaskHeading } from "./terminal-title.js";
+import { terminalInputAt } from "./terminal-input-guard.js";
 import { createImplementationProgressGuard } from "./turn-progress-guard.js";
 
 const EVERYDAY = [
@@ -30,6 +33,15 @@ const EVERYDAY = [
 type Piece = () => unknown;
 
 const ABOUT_WORDS: readonly ((text: string) => unknown)[] = [
+  (text) => deriveTaskHeading(text),
+  // what the memory looks for in a message and in its answer
+  (text) =>
+    screenMemoryRecordFactWrite(undefined, {
+      scope: "session",
+      content: text,
+      tags: [],
+      importance: 0,
+    }),
   (text) => helpersRequested(text),
   (text) => decideOrganismWorkflowChoice({ text, autoRoute: false, modelDecides: true }),
   (text) => [classifyChatTaskEffort(text), isTrivialChatPrompt(text)],
@@ -58,24 +70,36 @@ export interface ReadyForFirstMessage {
   /** What only the chat itself can get ready, after the words. */
   readonly more?: readonly Piece[];
   readonly pauseMs?: number;
+  /** When the last key was read, by `Date.now()`. */
+  readonly inputAt?: () => number;
 }
+
+/**
+ * No piece begins within this time (ms) after a key. What comes behind an Esc is judged by how soon it comes, and each time the event loop is
+ * late the wait for it begins anew (terminal-input-guard.ts): an Enter behind an Esc that closed a list would be taken for a part of it.
+ */
+const QUIET_MS = 250;
 
 /** One piece at a time with a pause behind it, so that a key pressed meanwhile is drawn at once. */
 export function getReadyForFirstMessage({
   isOver,
   more = [],
   pauseMs = 8,
+  inputAt = terminalInputAt,
 }: ReadyForFirstMessage): void {
   const pieces = [...wordPieces(), ...more];
   const next = (): void => {
+    if (pieces.length === 0 || isOver()) return;
+    if (Math.abs(Date.now() - inputAt()) < QUIET_MS) return later();
     const piece = pieces.shift();
-    if (piece === undefined || isOver()) return;
     try {
-      piece();
+      piece?.();
     } catch {
       // The message itself does it again, and says what is wrong.
     }
-    setTimeout(next, pauseMs).unref?.();
+    later();
   };
-  setTimeout(next, pauseMs).unref?.();
+  // Behind the pause input is read first: a timer runs in one go with what came right before it.
+  const later = (): void => void setTimeout(() => setImmediate(next), pauseMs).unref?.();
+  later();
 }

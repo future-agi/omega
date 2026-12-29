@@ -3,7 +3,7 @@
  * path is `git pull` + rebuild). The DECISION is pure + tested; the git/build side effects are defensive
  * shell-outs (any failure → treated as "can't", never throws).
  */
-import { execFileSync } from "../own-programs.js";
+import { execFile, execFileSync } from "../own-programs.js";
 import { realpathSync } from "node:fs";
 import { omegaCheckoutRoot, runInCheckoutSync } from "@omega/studio";
 
@@ -52,6 +52,19 @@ export function shortSha(cwd: string): string {
 }
 export function repoToplevel(cwd: string): string | undefined {
   return git(["rev-parse", "--show-toplevel"], cwd)?.trim() || undefined;
+}
+/** {@link repoToplevel} of a folder inside a checkout, undefined elsewhere, without holding the event loop. */
+export function checkoutAround(cwd: string): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    try {
+      execFile("git", ["rev-parse", "--is-inside-work-tree", "--show-toplevel"], { cwd, encoding: "utf8" }, (error, stdout) => {
+        const [isInside, root = ""] = error === null ? String(stdout).split(/\r?\n/u) : [];
+        resolve(isInside === "true" && root.trim() !== "" ? root.trim() : undefined);
+      });
+    } catch {
+      resolve(undefined);
+    }
+  });
 }
 /** Fast-forward pull only (never merges/rebases — bails if the tree diverged or is dirty). */
 export function gitPullFfOnly(cwd: string): boolean {
