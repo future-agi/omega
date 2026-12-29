@@ -152,6 +152,16 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/mcp-surface.ts")]: { writes: ["mcp-surface.json", "mcp-surface.key"] },
   [cli("plugin-secrets.ts")]: { writes: ["plugin-secrets.json"] },
   [cli("plugin-earlier-approval.ts")]: { writes: ["plugin-approvals.json"] },
+  [cli("plugin-hooks.ts")]: { writes: ["plugin-hook-approvals.json"] },
+  // The copy of a marketplace's plugin; plugin-import.ts fetches it there.
+  [cli("plugin-command.ts")]: { writes: ["plugin-sources"], other: ["omega.hub.json", "omega.plugin.json"] },
+  // The bot as a service: the start script, and the file that starts it at each login.
+  [cli("gateway/service.ts")]: { writes: ["start.sh"] },
+  [cli("gateway/service-manager.ts")]: {
+    writes: ["omega-gateway.log"],
+    derived: ["com.omega.gateway.plist"],
+    spelledIn: { file: cli("gateway/service-files.ts"), names: ["omega-gateway.service"] }
+  },
   // The folder beside the home is where a plugin's confined server keeps its data.
   [cli("chat/plugin-mcp-servers.ts")]: { writes: ["mcp-receipts"], derived: [".omega-mcp-state", "<plugin>"] },
   [cli("chat/plugin-confinement.ts")]: { writes: [] },

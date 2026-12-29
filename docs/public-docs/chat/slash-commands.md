@@ -112,7 +112,7 @@ The tables list 165 commands in nine groups and use the registry's summaries. In
 
 - The names below come from other terminal agents and do nothing in Omega's line mode, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
-  - Plugins, skills and the browser: `/plugin`, `/reload-plugins`, `/reload-skills`, `/chrome`
+  - The browser: `/chrome`
   - Sessions in other apps: `/desktop`, `/teleport`, `/remote-control`, `/mobile`, `/remote`, `/unarchive`
   - Display, keys and input: `/keybindings`, `/color`, `/focus`, `/scroll-speed`, `/tui`, `/image`
   - Settings: `/experimental`, `/enable`, `/disable`, `/fewer-permission-prompts`, `/yolo`, `/heapdump`
@@ -129,7 +129,7 @@ The tables list 165 commands in nine groups and use the registry's summaries. In
 - `/platforms --parity` compares the chat with Claude Code's command list. It counts a command as covered only when the Omega command it maps to runs here; a command that prints guidance only, or that the chat answers as not available in this release, counts as missing. A command Omega does another way is counted on its own, as an equivalent, not as covered. There are two: `/background`, served by Omega's `/background [researcher|coder] <task>`, which runs a bounded local background lane, and `/deep-research`, served by `/deep-research <question>`, which runs a local researcher lane and writes its brief to `research/`.
 - Line mode has no vim editing. There, `/vim` and `/keymap` only show the vim-keys preference, which comes from `terminalPreferences` in the chat config ([Customize](customize.md#options)). `/vim on`, `/keymap vim`, `/config vim=on` and `/config keymap=vim`, and every other value, are refused with the error `full-screen-terminal-only` and change nothing. The error names what does set vim keys: `/vim on|off` or `/keymap vim|default` in the full-screen terminal, and `terminalPreferences.vimMode` or `terminalPreferences.keymap` in the config.
 
-In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys. Enter on `/profile` or `/plugin` prints its one line like the other unlisted names, although the menu highlights the listed command it begins (`/profiles`, `/plugins`); ⇥ fills that listed command in.
+In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys. Enter on `/profile` prints its one line like the other unlisted names, although the menu highlights the listed command it begins, `/profiles`; ⇥ fills that listed command in.
 
 ### Core
 
@@ -292,10 +292,10 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | `/autonomy` |  | autonomous components and safety rails wired into this chat | instant |
 | `/realtime` |  | live session events — list, replay, stats; network only with explicit `--live` or `--probe` | instant |
 | `/apps` |  | apps and integrations visible to this chat | instant |
-| `/plugins` |  | installed plugins and extensions | instant |
+| `/plugins` | `/plugin`, `/reload-plugins` | installed plugins and extensions | instant |
 | `/hooks` |  | active safety and runtime hooks | instant |
 | `/ide` |  | editor/IDE bridge status | instant |
-| `/skills` |  | inspect skills, tools, sources, and load status | instant |
+| `/skills` | `/reload-skills` | inspect skills, tools, sources, and load status | instant |
 | `/mcp` |  | MCP servers, bridged tools, and safe control guidance | instant |
 | `/resources` |  | MCP resources available (no servers contacted) | instant |
 | `/prompts` |  | MCP prompt templates available (no servers contacted) | instant |
