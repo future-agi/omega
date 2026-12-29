@@ -1580,7 +1580,7 @@ Fields: `id`, `createdAt`, `updatedAt`, `deadline (from AgentTask)`, `metadata (
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/agent-as-tool.ts`; reached from `createAgentTool(options) (@future-agi/omega-core API imported by a docs example)`.
 
-Fields: `agent (from AgentToolTarget)`, `options (from AgentToolTarget)`, `app (from AgentToolTarget)`, `agentId (from AgentToolTarget)`, `name`, `description`, `inputSchema`, `mapInput`, `selectOutput`, `outputSchema`, `annotations`, `deferLoading`, `memoryMode`.
+Fields: `agent (from AgentToolTarget)`, `options (from AgentToolTarget)`, `app (from AgentToolTarget)`, `agentId (from AgentToolTarget)`, `name`, `description`, `inputSchema`, `mapInput`, `selectOutput`, `outputSchema`, `annotations`, `deferLoading`, `memoryMode`, `onError`.
 
 ## CreateConsciousnessSchemaOptions
 
@@ -1886,7 +1886,7 @@ Fields: `output`, `tasks`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/crew-tasks.ts`; reached from `defineCrew().kickoff(runOptions)`.
 
-Fields: `orgId (from RunInput)`, `workspaceId (from RunInput)`, `sessionId (from RunInput)`, `metadata (from RunInput)`, `userId (from RunInput)`, `signal (from RunInput)`, `traceParent (from RunInput)`, `executionId`.
+Fields: `orgId (from RunInput)`, `workspaceId (from RunInput)`, `sessionId (from RunInput)`, `metadata (from RunInput)`, `userId (from RunInput)`, `signal (from RunInput)`, `traceParent (from RunInput)`, `executionId`, `within`.
 
 ## CrewTask
 
@@ -2222,7 +2222,7 @@ Fields: `image`, `binaryPath`, `memory`, `cpus`, `pidsLimit`, `namePrefix`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `DockerSandbox(policy)`.
 
-Fields: `image (from SandboxPolicy)`, `root (from SandboxPolicy)`, `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `network (from SandboxPolicy)`, `dockerNetwork (from SandboxPolicy)`, `dockerSocket (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `outputEncoding (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `trustedCommandLines (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `unattended (from SandboxAttendancePolicy)`, `antiLeak (from LocalSandboxPolicy)`, `egressAllowedPorts (from LocalSandboxPolicy)`, `egressDecisionSink (from LocalSandboxPolicy)`, `commandApproval (from LocalSandboxPolicy)`, `commandApprover (from LocalSandboxPolicy)`, `confineShell (from LocalSandboxPolicy)`, `extraWritablePaths (from LocalSandboxPolicy)`, `extraReadOnlyPaths (from LocalSandboxPolicy)`, `kernelReadableProtectedPaths (from LocalSandboxPolicy)`, `kernelReadableProtectedIdentities (from LocalSandboxPolicy)`, `confinedDeletePrograms (from LocalSandboxPolicy)`, `tempDirectory (from LocalSandboxPolicy)`, `dockerExecutable`, `containerRuntime`, `memory`, `cpus`, `userNamespace`.
+Fields: `image (from SandboxPolicy)`, `root (from SandboxPolicy)`, `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `network (from SandboxPolicy)`, `dockerNetwork (from SandboxPolicy)`, `dockerSocket (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `outputEncoding (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `trustedCommandLines (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `unattended (from SandboxAttendancePolicy)`, `antiLeak (from LocalSandboxPolicy)`, `egressAllowedPorts (from LocalSandboxPolicy)`, `egressDecisionSink (from LocalSandboxPolicy)`, `commandApproval (from LocalSandboxPolicy)`, `commandApprover (from LocalSandboxPolicy)`, `confineShell (from LocalSandboxPolicy)`, `extraWritablePaths (from LocalSandboxPolicy)`, `extraReadOnlyPaths (from LocalSandboxPolicy)`, `toolOutputDir (from LocalSandboxPolicy)`, `kernelReadableProtectedPaths (from LocalSandboxPolicy)`, `kernelReadableProtectedIdentities (from LocalSandboxPolicy)`, `confinedDeletePrograms (from LocalSandboxPolicy)`, `tempDirectory (from LocalSandboxPolicy)`, `dockerExecutable`, `containerRuntime`, `memory`, `cpus`, `userNamespace`.
 
 ## DocumentLoaderOptions
 
@@ -3698,7 +3698,7 @@ Fields: `canonicalRoot`, `runTimeoutMs`, `tmpRoot`, `seedFromCanonical`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/sandbox.ts`; reached from `LocalSandbox(rootOrPolicy)`.
 
-Fields: `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `image (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `root (from SandboxPolicy)`, `network (from SandboxPolicy)`, `dockerNetwork (from SandboxPolicy)`, `dockerSocket (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `outputEncoding (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `trustedCommandLines (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `unattended (from SandboxAttendancePolicy)`, `antiLeak`, `egressAllowedPorts`, `egressDecisionSink`, `commandApproval`, `commandApprover`, `confineShell`, `extraWritablePaths`, `extraReadOnlyPaths`, `kernelReadableProtectedPaths`, `kernelReadableProtectedIdentities`, `confinedDeletePrograms`, `tempDirectory`.
+Fields: `mode (from SandboxPolicy)`, `provider (from SandboxPolicy)`, `egressAllowlist (from SandboxPolicy)`, `image (from SandboxPolicy)`, `containerWorkspaceRoot (from SandboxPolicy)`, `root (from SandboxPolicy)`, `network (from SandboxPolicy)`, `dockerNetwork (from SandboxPolicy)`, `dockerSocket (from SandboxPolicy)`, `timeoutMs (from SandboxPolicy)`, `env (from SandboxPolicy)`, `outputEncoding (from SandboxPolicy)`, `inheritEnv (from SandboxPolicy)`, `secretEnv (from SandboxPolicy)`, `commandAllowlist (from SandboxPolicy)`, `trustedCommandLines (from SandboxPolicy)`, `commandDenylist (from SandboxPolicy)`, `maxOutputBytes (from SandboxPolicy)`, `unattended (from SandboxAttendancePolicy)`, `antiLeak`, `egressAllowedPorts`, `egressDecisionSink`, `commandApproval`, `commandApprover`, `confineShell`, `extraWritablePaths`, `extraReadOnlyPaths`, `toolOutputDir`, `kernelReadableProtectedPaths`, `kernelReadableProtectedIdentities`, `confinedDeletePrograms`, `tempDirectory`.
 
 ## LoginWallInput
 
