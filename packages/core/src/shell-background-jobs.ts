@@ -3,10 +3,10 @@
  *
  * With `BaselineBashToolOptions.backgroundJobs`, `shell` takes `background: true`: the command line starts as one
  * `sandbox.run` call and the tool returns a job id at once. `shell_output` lists the run's jobs, or reads one job's
- * output from a cursor and can wait for it to end; `shell_kill` stops one. A run owns a table of its jobs
- * ({@link createRunShellJobs}); tools reach it through the {@link RUN_SHELL_JOBS} symbol on their execution context.
- * A normal table is run-scoped, while a persistent table can be supplied by a host chat session so later turns can
- * inspect and stop the same non-interactive job on a shared sandbox.
+ * output from a cursor and can wait for it to end; `shell_kill` stops one; where a host allows it, `shell_input` writes to one
+ * started with `stdin` or in a terminal (`tty`). A run owns a table of its jobs ({@link createRunShellJobs}); tools reach it through the
+ * {@link RUN_SHELL_JOBS} symbol on their execution context. A normal table is run-scoped. A host chat session can supply a
+ * persistent one: later turns see its jobs, and the host can move a running foreground command into it.
  *
  * A background start is judged as a blocking call is: the same argv goes through the runtime's approval, the
  * permission guard and the sandbox's own preflight (`inspectCommand` first: its refusal is thrown verbatim, and a line
@@ -33,7 +33,7 @@ import { redactSecretsInText } from "./secret-redaction.js";
 import { screenToolResultSecrets } from "./runtime-tool-result-screen.js";
 import { DockerSandbox, LocalSandbox } from "./sandbox.js";
 import { defineTool } from "./tools.js";
-import type { JsonObject, JsonValue, Sandbox, SandboxCommandResult, SandboxRunCommand, ToolDefinition, ToolExecutionContext } from "./types.js";
+import type { JsonObject, JsonValue, Sandbox, SandboxCommandResult, SandboxRunCommand, ToolApprovalPolicy, ToolDefinition, ToolExecutionContext } from "./types.js";
 
 /** The tool-context field that holds the run's {@link RunShellJobs}. Host bookkeeping, not a public context field. */
 export const RUN_SHELL_JOBS: unique symbol = Symbol.for("omega.tool.run-shell-jobs");
@@ -55,7 +55,7 @@ interface SandboxSpawn { readonly pid?: number; readonly containerId?: string }
 export type ShellJobState = "running" | "exited" | "killed" | "timed_out" | "failed";
 
 /** Why a background-job call was refused. */
-export type ShellJobErrorCode = "not_found" | "background_unavailable" | "background_unsupported" | "too_many_jobs";
+export type ShellJobErrorCode = "not_found" | "background_unavailable" | "background_unsupported" | "too_many_jobs" | "no_input" | "terminal_unavailable";
 
 /** A refused background-job call; the message starts with the code. */
 export class ShellJobError extends Error {
@@ -82,6 +82,10 @@ export interface ShellJobSummary {
   readonly pid?: number;
   readonly startedAt: string;
   readonly exitCode?: number;
+  /** It runs and reads what `shell_input` and {@link RunShellJobs.write} send. */
+  readonly acceptsInput?: true;
+  /** It runs in a terminal of its own. */
+  readonly tty?: true;
 }
 
 /** What {@link RunShellJobs.reap} did. */
@@ -126,6 +130,18 @@ export interface RunShellJobs {
   /** Stop one job and return its final summary. */
   stop(jobId: string): Promise<ShellJobSummary>;
   /**
+   * Sends what a person typed to a job that accepts input; `end` then ends the input (Ctrl-D in a terminal). The sandbox does not
+   * judge it as it judges the model's `shell_input`. A job that takes none is refused with `no_input`.
+   */
+  write(jobId: string, text: string, options?: { readonly end?: boolean }): Promise<ShellJobSummary>;
+  /** The blocking `shell` calls running now that {@link moveToBackground} can move, oldest first. */
+  foreground(): ShellJobSummary[];
+  /**
+   * Moves a running blocking `shell` call into the table, the newest one without an id: the call returns at once with the job id,
+   * and the command runs on without the call's time limit. `not_found` when none runs. Only a persistent table has such calls.
+   */
+  moveToBackground(jobId?: string): ShellJobSummary;
+  /**
    * Stops every running job, waits up to `timeoutMs` (default 10000) for them to settle, kills each process group a
    * finished command left behind, and traces each kill as `shell.orphan_reaped` (and `shell.job.reap_incomplete`
    * for jobs still unsettled). The table takes no new job afterwards.
@@ -154,6 +170,8 @@ const FIRST_WORDS_MS = 2_000;
 const FIRST_WORDS_QUIET_MS = 500;
 const FIRST_WORDS_CHARS = 2_000;
 const STAYS_NOTE = "It keeps running after this answer, until it is stopped. An address that it has printed is up: say so, and do not check it with another command such as curl, because each one asks the person a question. shell_output reads what it prints without a question. Stop exactly this one with shell_kill and its jobId, never with pkill, pgrep or kill: those can end programs of other people.";
+const INPUT_NOTE = "It reads what shell_input sends, and its input stays open until end:true.";
+const MOVED_NOTE = "The person moved this command to the background while it ran. It has not ended: what it printed so far is here.";
 const KILL_SETTLE_MS = 5_000;
 const DEFAULT_REAP_MS = 10_000;
 /** The longest unfinished last line a read holds back for the next one. */
@@ -251,6 +269,10 @@ interface ShellJob {
   observerGapBytes?: number;
   spawn?: SandboxSpawn;
   settled: Promise<void>;
+  /** When it last printed something. */
+  printedAt: number;
+  /** What it reads, for a job started with input. */
+  input?: JobInput;
   /** A process group the job's command left behind after it ended (local sandboxes only). */
   orphanGroup?: GroupRecord | undefined;
 }
@@ -279,6 +301,8 @@ class ShellJobTable implements RunShellJobs {
   readonly persistent: boolean;
   private readonly jobs = new Map<string, ShellJob>();
   private readonly orphans: OrphanGroup[] = [];
+  /** Blocking calls the host can move here, by job id. */
+  private readonly movable = new Map<string, { readonly job: ShellJob; readonly move: () => void }>();
   private readonly maxRetained: number;
   private closed = false;
 
@@ -299,8 +323,9 @@ class ShellJobTable implements RunShellJobs {
 
   poll(jobId: string, cursor: { readonly stdout: number; readonly stderr: number } = { stdout: 0, stderr: 0 }): ShellJobPoll {
     const job = this.get(jobId);
-    const out = job.stdout.read(cursor.stdout, 8 * 1024, job.state === "running");
-    const err = job.stderr.read(cursor.stderr, 8 * 1024, job.state === "running");
+    const isMidLine = mayEndMidLine(job);
+    const out = job.stdout.read(cursor.stdout, 8 * 1024, isMidLine);
+    const err = job.stderr.read(cursor.stderr, 8 * 1024, isMidLine);
     const screenedOutput = screenToolResultSecrets({ stdout: out.text, stderr: err.text }).value as JsonObject;
     const stdout = typeof screenedOutput.stdout === "string" ? screenedOutput.stdout : "";
     const stderr = typeof screenedOutput.stderr === "string" ? screenedOutput.stderr : "";
@@ -323,6 +348,56 @@ class ShellJobTable implements RunShellJobs {
     return this.summary(job);
   }
 
+  async write(jobId: string, text: string, options: { readonly end?: boolean } = {}): Promise<ShellJobSummary> {
+    const job = this.get(jobId);
+    await sendInput(job, text, options.end === true);
+    return this.summary(job);
+  }
+
+  foreground(): ShellJobSummary[] {
+    return [...this.movable.values()].map(({ job }) => this.summary(job));
+  }
+
+  moveToBackground(jobId?: string): ShellJobSummary {
+    const found = jobId === undefined ? [...this.movable.values()].at(-1) : this.movable.get(jobId);
+    if (found === undefined) throw new ShellJobError("not_found", jobId === undefined ? "no command runs in the foreground." : `no command ${jobId} runs in the foreground.`);
+    this.makeRoom();
+    this.movable.delete(found.job.id);
+    this.jobs.set(found.job.id, found.job);
+    found.move();
+    return this.summary(found.job);
+  }
+
+  /**
+   * Runs a blocking call in a way that {@link moveToBackground} can move it. The call's signal and time limit hold until then, kept
+   * here and not by the sandbox, because a moved command goes on without them. Gives the result, or the job the command became.
+   */
+  async runMovable(run: (command: SandboxRunCommand) => Promise<SandboxCommandResult>, spec: SandboxRunCommand, name: string, commandLine: string, isDocker: boolean): Promise<{ readonly result: SandboxCommandResult } | { readonly job: ShellJob }> {
+    const { signal, timeoutMs } = spec, abort = new AbortController(), job = newJob(name, commandLine, CHAT_WALL_CLOCK_MS, abort);
+    const spawned = (spec as { readonly [SANDBOX_SPAWN_OBSERVER]?: (spawn: SandboxSpawn) => void })[SANDBOX_SPAWN_OBSERVER];
+    let isMoved = false, isLate = false;
+    const stop = (): void => { abort.abort(signal?.reason); };
+    const timer = timeoutMs === undefined || timeoutMs <= 0 ? undefined
+      : setTimeout(() => { isLate = true; abort.abort(new Error("The command's time is over.")); }, Math.min(timeoutMs, CHAT_WALL_CLOCK_MS));
+    const release = (): void => { clearTimeout(timer); signal?.removeEventListener("abort", stop); };
+    if (signal?.aborted === true) stop(); else signal?.addEventListener("abort", stop, { once: true });
+    const command = observed(job, { ...spec, signal: abort.signal, ...(timer === undefined ? {} : { timeoutMs: CHAT_WALL_CLOCK_MS }) }, spawned);
+    const started = Promise.resolve().then(() => run(command));
+    const moved = new Promise<ShellJob>((resolve) => {
+      this.movable.set(job.id, { job, move: () => { isMoved = true; release(); resolve(job); } });
+    });
+    job.settled = started.then(
+      (result) => { if (isMoved) this.finish(job, result, undefined); },
+      (error: unknown) => { failJob(job, error); }
+    ).finally(() => { release(); this.movable.delete(job.id); });
+    const first = await Promise.race([started, moved]);
+    if (first === job) return { job };
+    const result = first as SandboxCommandResult;
+    if (isLate && result.cancelled === true) return { result: asOutOfTime(result, timeoutMs!, isDocker) };
+    // The limit of the call, not the one the sandbox was given in its place; a smaller one of the sandbox's own policy stays.
+    return { result: timeoutMs !== undefined && result.timeoutMs === CHAT_WALL_CLOCK_MS ? { ...result, timeoutMs } : result };
+  }
+
   get(jobId: unknown): ShellJob {
     const job = typeof jobId === "string" ? this.jobs.get(jobId) : undefined;
     if (job === undefined) throw new ShellJobError("not_found", `no background job ${typeof jobId === "string" ? jobId : "with that id"} in this run.`);
@@ -337,7 +412,8 @@ class ShellJobTable implements RunShellJobs {
       commandLine: redactSecretsInText(job.commandLine),
       ...(job.spawn?.pid !== undefined ? { pid: job.spawn.pid } : {}),
       startedAt: job.startedAt,
-      ...(job.exitCode !== undefined && job.state !== "running" ? { exitCode: job.exitCode } : {})
+      ...(job.exitCode !== undefined && job.state !== "running" ? { exitCode: job.exitCode } : {}),
+      ...(acceptsInput(job) ? { acceptsInput: true as const } : {}), ...(job.input?.tty === true ? { tty: true as const } : {})
     };
   }
 
@@ -346,6 +422,12 @@ class ShellJobTable implements RunShellJobs {
     if (this.closed) throw new ShellJobError("background_unavailable", "this run has ended; it starts no background job.");
     const running = [...this.jobs.values()].filter((job) => job.state === "running").length;
     if (running >= maxRunning) throw new ShellJobError("too_many_jobs", `${running} background jobs are running (limit ${maxRunning}); wait for one or stop it with shell_kill.`);
+    this.makeRoom();
+  }
+
+  /** Forgets finished jobs until one more fits. */
+  private makeRoom(): void {
+    if (this.closed) throw new ShellJobError("background_unavailable", "this run has ended; it starts no background job.");
     while (this.jobs.size >= this.maxRetained) {
       const finished = [...this.jobs.values()].find((job) => job.state !== "running");
       if (finished === undefined) throw new ShellJobError("too_many_jobs", `${this.jobs.size} background jobs are kept and none has finished.`);
@@ -359,24 +441,15 @@ class ShellJobTable implements RunShellJobs {
   launch(run: (command: SandboxRunCommand) => Promise<SandboxCommandResult>, spec: SandboxRunCommand, name: string, commandLine: string, wallClockMs: number, runSignal: AbortSignal | undefined, maxRunning: number): ShellJob {
     this.admit(maxRunning);
     const abort = new AbortController();
-    const job: ShellJob = {
-      id: `job_${randomBytes(6).toString("hex")}`, name, commandLine, startedAt: new Date().toISOString(), wallClockMs,
-      stdout: new JobStream(), stderr: new JobStream(), abort, readCursor: { stdout: 0, stderr: 0 }, state: "running",
-      settled: Promise.resolve()
-    };
+    const job = newJob(name, commandLine, wallClockMs, abort);
     const signal = this.persistent || runSignal === undefined ? abort.signal : AbortSignal.any([runSignal, abort.signal]);
-    const command = {
-      ...spec, signal,
-      onStdoutChunk: (chunk: string) => { job.stdout.push(chunk); },
-      onStderrChunk: (chunk: string) => { job.stderr.push(chunk); },
-      [SANDBOX_SPAWN_OBSERVER]: (spawn: SandboxSpawn) => { job.spawn = { ...job.spawn, ...spawn }; }
-    } as SandboxRunCommand;
+    const command = observed(job, { ...spec, signal });
     let started: Promise<SandboxCommandResult>;
     try { started = Promise.resolve(run(command)); } catch (error) { started = Promise.reject(error); }
     // Settles exactly once, whatever the sandbox does: a late rejection marks the job failed.
     job.settled = started.then(
       (result) => { this.finish(job, result, runSignal); },
-      (error: unknown) => { job.state = "failed"; job.error = maskedEventErrorText(error instanceof Error ? error.message : String(error)); job.endedBy ??= "exit"; }
+      (error: unknown) => { failJob(job, error); }
     );
     this.jobs.set(job.id, job);
     return job;
@@ -451,14 +524,17 @@ class ShellJobTable implements RunShellJobs {
     if (job.orphanGroup !== undefined) await localCommandStopOver(job.orphanGroup.pgid); if (job.orphanGroup !== undefined) { killRecordedGroup(job.orphanGroup, "SIGKILL"); job.orphanGroup = undefined; }
   }
 
-  /** Waits until the job has said something and was quiet for a moment, has ended, or {@link FIRST_WORDS_MS} have passed. */
-  async firstWords(job: ShellJob, signal: AbortSignal | undefined): Promise<void> {
+  /**
+   * Waits until the job has said something after its first `before` bytes and was quiet for a moment, has ended, or
+   * {@link FIRST_WORDS_MS} have passed.
+   */
+  async firstWords(job: ShellJob, signal: AbortSignal | undefined, before = 0): Promise<void> {
     const until = Date.now() + FIRST_WORDS_MS;
-    let seen = 0, quietSince = Date.now();
+    let seen = before, quietSince = Date.now();
     while (job.state === "running" && signal?.aborted !== true && Date.now() < until) {
       const total = job.stdout.total + job.stderr.total;
       if (total !== seen) { seen = total; quietSince = Date.now(); }
-      if (seen > 0 && Date.now() - quietSince >= FIRST_WORDS_QUIET_MS) return;
+      if (seen > before && Date.now() - quietSince >= FIRST_WORDS_QUIET_MS) return;
       await this.wait(job, 50, signal);
     }
   }
@@ -619,16 +695,26 @@ interface BackgroundShellStart {
   readonly cwd: string;
   readonly shellCommand: string;
   readonly bashCommandFlag: string;
+  /** Sent first; the input then stays open for `shell_input`. Empty: nothing yet. */
   readonly stdin?: string;
+  /** `true` runs the command in a terminal of its own, which also takes input. */
+  readonly tty?: unknown;
+  /**
+   * Whether the host lets a job take input (default no: `stdin` and `tty` are refused). What `shell_input` sends to a shell is a
+   * command line that no rule on `shell` calls has seen, so a host turns it on once its rules, hooks and gates read that text too.
+   */
+  readonly mayTakeInput?: boolean;
   readonly wallClockMs?: unknown;
   readonly maxRunning?: number;
 }
 
 /** The `shell` tool's background path: judged as the blocking call is, then started as one job. */
 export async function startBackgroundShell(context: ToolExecutionContext, start: BackgroundShellStart): Promise<JsonValue> {
-  if (start.stdin !== undefined) throw new Error("stdin cannot be combined with background: a background job reads no input.");
   const table = tableOf(context);
-  const run = backgroundRunnerFor(context.sandbox);
+  const wantsInput = start.stdin !== undefined || start.tty === true;
+  if (wantsInput && start.mayTakeInput !== true) throw new Error("stdin cannot be combined with background: a background job reads no input.");
+  const input = !wantsInput ? undefined : newInput(start.stdin ?? "", start.tty === true);
+  const run = input === undefined ? backgroundRunnerFor(context.sandbox) : runnerWithInput(context.sandbox, input);
   let wallClockMs = clampInteger(start.wallClockMs, MIN_WALL_CLOCK_MS, MAX_WALL_CLOCK_MS, table.persistent ? CHAT_WALL_CLOCK_MS : DEFAULT_WALL_CLOCK_MS);
   if (table.persistent && wallClockMs < CHAT_WALL_CLOCK_FROM_MS) wallClockMs = CHAT_WALL_CLOCK_MS;
   if (context.deadlineAtMs !== undefined) {
@@ -646,38 +732,75 @@ export async function startBackgroundShell(context: ToolExecutionContext, start:
     timeoutMs: Math.max(1, wallClockMs), maxOutputBytes: SHELL_JOB_SANDBOX_CAPTURE_BYTES
   };
   context.signal?.throwIfAborted();
-  if (typeof context.sandbox.inspectCommand === "function") {
-    const inspection = await context.sandbox.inspectCommand(spec);
-    if (inspection.refusal !== undefined) throw new Error(inspection.refusal);
-    if (inspection.requiresApproval !== undefined) {
-      throw new Error(`Background start refused: the sandbox holds this command for approval (${inspection.requiresApproval}). Run it without background so it can be approved.`);
-    }
-  }
-  const job = table.launch(run, spec, shellCommandName(start.command), start.command, wallClockMs, context.signal, maxRunning);
+  const held = (why: string): string => `Background start refused: the sandbox holds this command for approval (${why}). Run it without background so it can be approved.`;
+  await judged(context.sandbox, { ...spec, ...(input === undefined ? {} : { stdin: input.first }) }, held);
+  // The words that start are the ones that are judged: in a terminal they stand inside the program that opens it.
+  const own = input?.tty === true ? inTerminal(spec) : spec;
+  if (own !== spec) await judged(context.sandbox, { ...own, stdin: input!.first }, held);
+  if (input !== undefined) input.spec = own;
+  const job = table.launch(run, own, shellCommandName(start.command), start.command, wallClockMs, context.signal, maxRunning);
+  if (input !== undefined) job.input = input;
   // A refusal the sandbox raises while starting surfaces as this call's error.
   await settleWithin(job.settled, START_SETTLE_MS);
   if (job.state === "failed") {
     table.forget(job);
     throw new Error(job.error ?? "Background start failed.");
   }
-  if (!table.persistent) return { background: true, jobId: job.id, state: job.state, wallClockMs };
+  if (input?.tty === true) await terminalOpened(table, job, context.signal);
+  if (!table.persistent) return { background: true, jobId: job.id, state: job.state, wallClockMs, ...(acceptsInput(job) ? { acceptsInput: true } : {}) };
   // Whether it came up, and the address a server prints: without this the model asks the person for one more command to see it.
-  await table.firstWords(job, context.signal);
+  if (input?.tty !== true) await table.firstWords(job, context.signal);
   const isRunning = job.state === "running";
+  return screened({
+    background: true, jobId: job.id, state: job.state, wallClockMs,
+    ...(!isRunning && job.exitCode !== undefined ? { exitCode: job.exitCode } : {}),
+    ...(acceptsInput(job) ? { acceptsInput: true } : {}), ...firstRead(job),
+    note: isRunning ? `${STAYS_NOTE}${acceptsInput(job) ? ` ${INPUT_NOTE}` : ""}` : "It has ended already, so nothing runs."
+  }, context);
+}
+
+/** The first words of a job, which the next `shell_output` does not repeat. */
+function firstRead(job: ShellJob): { readonly stdout: string; readonly stderr: string } {
+  const isMidLine = mayEndMidLine(job);
   // A first line that is longer is left whole to shell_output: cut in two, the half of a key in it would not be known as one.
   const firstOf = (stream: JobStream): { readonly text: string; readonly next: number } => {
-    const read = stream.read(0, FIRST_WORDS_CHARS, isRunning);
+    const read = stream.read(0, FIRST_WORDS_CHARS, isMidLine);
     return read.next < stream.total && !read.text.includes("\n") ? { text: "", next: 0 } : read;
   };
   const out = firstOf(job.stdout), err = firstOf(job.stderr);
   job.readCursor.stdout = out.next;
   job.readCursor.stderr = err.next;
-  return screened({
-    background: true, jobId: job.id, state: job.state, wallClockMs,
-    ...(!isRunning && job.exitCode !== undefined ? { exitCode: job.exitCode } : {}),
-    stdout: out.text, stderr: err.text,
-    note: isRunning ? STAYS_NOTE : "It has ended already, so nothing runs."
-  }, context);
+  return { stdout: out.text, stderr: err.text };
+}
+
+/**
+ * The blocking `shell` call. Where the host keeps a persistent table and the sandbox can run a job, a person can move the command
+ * to the background while it runs: then `moved` is what the call returns, and nothing the command started is reaped with the run.
+ * Everywhere else this is `sandbox.run`. `hasLeft`: the command ended and left something running.
+ */
+export async function runForegroundShell(context: ToolExecutionContext, command: string, spec: SandboxRunCommand): Promise<{ readonly result: SandboxCommandResult; readonly hasLeft: boolean } | { readonly moved: JsonValue }> {
+  const watch = observeBlockingShell(context, command), watched = { ...spec, ...watch.fields };
+  const table = (context as { readonly [RUN_SHELL_JOBS]?: unknown })[RUN_SHELL_JOBS], { sandbox } = context;
+  const run = table instanceof ShellJobTable && table.persistent ? movableRunnerFor(sandbox) : undefined;
+  if (run === undefined) {
+    let hasLeft = false;
+    const result = await sandbox.run(watched).finally(() => { hasLeft = watch.settled(); });
+    return { result, hasLeft };
+  }
+  let ended: Awaited<ReturnType<ShellJobTable["runMovable"]>>;
+  try {
+    ended = await (table as ShellJobTable).runMovable(run, watched, shellCommandName(command), command, sandbox instanceof DockerSandbox);
+  } catch (error) {
+    watch.settled();
+    throw error;
+  }
+  if ("result" in ended) return { result: ended.result, hasLeft: watch.settled() };
+  const { job } = ended;
+  return { moved: screened({ background: true, movedToBackground: true, jobId: job.id, state: job.state, ...firstRead(job), note: `${MOVED_NOTE} ${STAYS_NOTE}` }, context) };
+}
+
+function movableRunnerFor(sandbox: Sandbox): ((command: SandboxRunCommand) => Promise<SandboxCommandResult>) | undefined {
+  try { return backgroundRunnerFor(sandbox); } catch { return undefined; }
 }
 
 /** Wraps a blocking `shell` run so the run's table learns any process group it leaves behind. */
@@ -703,13 +826,37 @@ function cursorOf(input: JsonObject, job: ShellJob): { stdout: number; stderr: n
   return { stdout: field("stdout"), stderr: field("stderr") };
 }
 
+/** What a job printed from a cursor on, with its state. The next read without a cursor starts where this one ends. */
+function readFrom(job: ShellJob, from: { readonly stdout: number; readonly stderr: number }, maxChars: number): JsonObject {
+  const isMidLine = mayEndMidLine(job);
+  const out = job.stdout.read(from.stdout, maxChars, isMidLine), err = job.stderr.read(from.stderr, maxChars, isMidLine);
+  job.readCursor.stdout = out.next;
+  job.readCursor.stderr = err.next;
+  const dropped = out.dropped + err.dropped;
+  return {
+    jobId: job.id, state: job.state,
+    ...(job.state !== "running" && job.exitCode !== undefined ? { exitCode: job.exitCode } : {}),
+    ...(job.timedOut === true ? { timedOut: true } : {}),
+    ...(job.error !== undefined ? { error: job.error } : {}),
+    stdout: out.text, stderr: err.text,
+    cursor: { stdout: out.next, stderr: err.next },
+    ...(out.next < job.stdout.total || err.next < job.stderr.total ? { more: true } : {}),
+    ...(dropped > 0 ? { droppedBytes: dropped } : {}),
+    ...(job.observerGapBytes !== undefined ? { observerGapBytes: job.observerGapBytes } : {})
+  };
+}
+
 /** Options of {@link createShellJobTools}. */
 export interface ShellJobToolOptions {
   /** Most characters of each stream one `shell_output` read returns. */
   readonly maxOutputChars: number;
+  /** Adds `shell_input`, for a host whose starts say `mayTakeInput`. Its rules, hooks and gates must read the `text` of that tool as they read a command line. Default: no. */
+  readonly mayTakeInput?: boolean;
+  /** When `shell_input` needs approval; pass the policy of `shell`, since a shell runs what it is sent. Default: by its risk, which is high. */
+  readonly inputApproval?: ToolApprovalPolicy;
 }
 
-/** `shell_output` and `shell_kill`, for a toolkit whose `shell` takes `background`. */
+/** `shell_output` and `shell_kill`, for a toolkit whose `shell` takes `background`, and `shell_input` where the host allows it. */
 export function createShellJobTools(options: ShellJobToolOptions): ToolDefinition[] {
   const maxChars = Math.max(1, Math.floor(options.maxOutputChars));
   return [
@@ -749,22 +896,7 @@ export function createShellJobTools(options: ShellJobToolOptions): ToolDefinitio
         }
         await table.wait(job, waitMs, context.signal);
         const from = cursorOf(input, job);
-        const open = job.state === "running";
-        const out = job.stdout.read(from.stdout, maxChars, open), err = job.stderr.read(from.stderr, maxChars, open);
-        job.readCursor.stdout = out.next;
-        job.readCursor.stderr = err.next;
-        const dropped = out.dropped + err.dropped;
-        return screened({
-          jobId: job.id, state: job.state,
-          ...(job.state !== "running" && job.exitCode !== undefined ? { exitCode: job.exitCode } : {}),
-          ...(job.timedOut === true ? { timedOut: true } : {}),
-          ...(job.error !== undefined ? { error: job.error } : {}),
-          stdout: out.text, stderr: err.text,
-          cursor: { stdout: out.next, stderr: err.next },
-          ...(out.next < job.stdout.total || err.next < job.stderr.total ? { more: true } : {}),
-          ...(dropped > 0 ? { droppedBytes: dropped } : {}),
-          ...(job.observerGapBytes !== undefined ? { observerGapBytes: job.observerGapBytes } : {})
-        }, context);
+        return screened(readFrom(job, from, maxChars), context);
       }
     }),
     defineTool({
@@ -791,8 +923,53 @@ export function createShellJobTools(options: ShellJobToolOptions): ToolDefinitio
           ...(wasRunning ? {} : { alreadyEnded: true })
         };
       }
-    })
+    }),
+    ...(options.mayTakeInput === true ? [shellInputTool(options, maxChars)] : [])
   ];
+}
+
+function shellInputTool(options: ShellJobToolOptions, maxChars: number): ToolDefinition {
+  return defineTool({
+    name: "shell_input", mutating: true,
+    description:
+      "Send text to a background shell job started with stdin (\"\" when there is nothing to send yet) or tty, and return what it " +
+      "printed since the last read. Nothing is added to the text: end a line with \\n. end:true ends the input after it (Ctrl-D in a terminal).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        jobId: { type: "string", description: "The job id shell returned." },
+        text: { type: "string", description: `What to send, up to ${MAX_INPUT_CHARS} characters. In a terminal \\u0003 is Ctrl-C.` },
+        end: { type: "boolean" }
+      },
+      required: ["jobId", "text"],
+      additionalProperties: false
+    },
+    annotations: withBuiltInToolIdentity("shell_input", {
+      title: "Shell job input", destructive: true, openWorld: true, risk: "high",
+      // A shell or a REPL runs what it is sent, so this declares what `shell` declares.
+      permissions: [
+        { id: "shell.exec", label: "Run a shell command", surface: "terminal", grants: ["execute"], scope: "sandbox", reason: "A running shell executes what it is sent.", risk: "high", duration: "per-call" },
+        { id: "shell.network", label: "Reach the network", surface: "network", grants: ["network"], scope: "network", reason: "What is sent may make network requests.", risk: "high", duration: "per-call" },
+        { id: "shell.fswrite", label: "Write files", surface: "filesystem", grants: ["write"], scope: "sandbox", reason: "What is sent may create or modify files.", risk: "high", duration: "per-call" }
+      ],
+      approval: options.inputApproval ?? { mode: "on-risk", reason: "A running shell or REPL executes what it is sent." }
+    }),
+    async execute(input, context): Promise<JsonValue> {
+      const table = tableOf(context);
+      const job = table.get(Object.hasOwn(input, "jobId") ? input.jobId : undefined);
+      const text = Object.hasOwn(input, "text") ? input.text : undefined;
+      if (typeof text !== "string") throw new Error("shell_input needs text, a string.");
+      if (text.length > MAX_INPUT_CHARS) throw new Error(`shell_input takes up to ${MAX_INPUT_CHARS} characters at once; this text has ${text.length}. Write it to a file and let the job read that.`);
+      const reads = openInput(job);
+      // Judged with all that was sent before it: a command that comes in pieces, or by a name set earlier, is seen whole.
+      await judged(context.sandbox, { ...reads.spec!, stdin: `${reads.sent}${text}` }, (why) => `Not sent: the sandbox holds this input for approval (${why}). Run it as a shell command so it can be approved.`);
+      context.signal?.throwIfAborted();
+      const before = job.stdout.total + job.stderr.total;
+      const isTaken = await sendInput(job, text, Object.hasOwn(input, "end") && input.end === true);
+      await table.firstWords(job, context.signal, before);
+      return screened({ ...readFrom(job, job.readCursor, maxChars), ...(isTaken ? {} : { notYetRead: true }) }, context);
+    }
+  });
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, stay put.
@@ -936,3 +1113,199 @@ export async function endSessionSandbox(sandbox: Sandbox): Promise<void> {
     release();
   }
 }
+
+// Jobs that read input, and what the kinds of jobs share.
+
+/**
+ * A sandbox other than a `LocalSandbox` may run jobs that read input: it carries, under this symbol, the function that starts one,
+ * called as `LocalSandbox.spawn` is. The process leads a process group of its own, except on Windows.
+ */
+export const SANDBOX_INTERACTIVE_SPAWN: unique symbol = Symbol.for("omega.sandbox.interactive-spawn");
+
+/** Most characters one `shell_input` sends. */
+const MAX_INPUT_CHARS = 65_536;
+/** What may wait in this process for a job that does not read. */
+const MAX_WAITING_INPUT_BYTES = 1024 * 1024;
+/** What was sent and is judged again with the next text. */
+const MAX_JUDGED_INPUT_CHARS = 262_144;
+const INPUT_TAKEN_MS = 1_000;
+/** How long the output pipes of a job may stay open after its program ended, as in the sandbox. */
+const PIPE_DRAIN_MS = 250;
+const STOP_GRACE_MS = 1_500;
+/** After so long without output, a line without an end is a prompt that waits for its answer. */
+const PROMPT_QUIET_MS = 250;
+const TERMINAL_SIZE = "rows 40 cols 120";
+
+/** The input of a job. `sent` is what the model and the person sent so far. */
+interface JobInput {
+  readonly first: string;
+  readonly tty: boolean;
+  spec?: SandboxRunCommand;
+  stream?: Writable;
+  sent: string;
+  isOpen: boolean;
+}
+
+function newInput(first: string, tty: boolean): JobInput {
+  if (first.length > MAX_INPUT_CHARS) throw new Error(`A background job takes up to ${MAX_INPUT_CHARS} characters of stdin at its start; this has ${first.length}. Write it to a file and let the job read that.`);
+  return { first, tty, sent: first, isOpen: true };
+}
+
+function newJob(name: string, commandLine: string, wallClockMs: number, abort: AbortController): ShellJob {
+  return {
+    id: `job_${randomBytes(6).toString("hex")}`, name, commandLine, startedAt: new Date().toISOString(), wallClockMs,
+    stdout: new JobStream(), stderr: new JobStream(), abort, readCursor: { stdout: 0, stderr: 0 }, state: "running",
+    settled: Promise.resolve(), printedAt: Date.now()
+  };
+}
+
+/** `spec` with the observers that fill `job`; `spawned` is told too what the sandbox started. */
+function observed(job: ShellJob, spec: SandboxRunCommand, spawned?: (spawn: SandboxSpawn) => void): SandboxRunCommand {
+  return {
+    ...spec,
+    onStdoutChunk: (chunk: string) => { job.stdout.push(chunk); job.printedAt = Date.now(); },
+    onStderrChunk: (chunk: string) => { job.stderr.push(chunk); job.printedAt = Date.now(); },
+    [SANDBOX_SPAWN_OBSERVER]: (spawn: SandboxSpawn) => { job.spawn = { ...job.spawn, ...spawn }; spawned?.(spawn); }
+  } as SandboxRunCommand;
+}
+
+function failJob(job: ShellJob, error: unknown): void {
+  job.state = "failed"; job.error = maskedEventErrorText(error instanceof Error ? error.message : String(error)); job.endedBy ??= "exit";
+}
+
+/** Whether a read of `job` may stop in the middle of a line, which is then held back: not at a prompt, which has no end of line. */
+function mayEndMidLine(job: ShellJob): boolean {
+  return job.state === "running" && !(job.input !== undefined && Date.now() - job.printedAt >= PROMPT_QUIET_MS);
+}
+
+/** The result of a command that was stopped when its time was over, as the sandbox itself reports one. */
+function asOutOfTime(result: SandboxCommandResult, timeoutMs: number, isDocker: boolean): SandboxCommandResult {
+  const { cancelled: _cancelled, ...rest } = result, stderr = result.stderr === "Command cancelled." ? "" : result.stderr;
+  return { ...rest, exitCode: isDocker ? 124 : 1, stderr: isDocker ? "Docker command runtime timed out." : stderr, timedOut: true, timeoutMs };
+}
+
+async function judged(sandbox: Sandbox, spec: SandboxRunCommand, held: (why: string) => string): Promise<void> {
+  if (typeof sandbox.inspectCommand !== "function") return;
+  const inspection = await sandbox.inspectCommand(spec);
+  if (inspection.refusal !== undefined) throw new Error(inspection.refusal);
+  if (inspection.requiresApproval !== undefined) throw new Error(held(inspection.requiresApproval));
+}
+
+function acceptsInput(job: ShellJob): boolean {
+  return job.state === "running" && job.input?.isOpen === true;
+}
+
+function openInput(job: ShellJob): JobInput {
+  if (job.input === undefined) throw new ShellJobError("no_input", `job ${job.id} was started without input. Start it again with stdin (\"\" when there is nothing to send yet).`);
+  if (job.state !== "running") throw new ShellJobError("no_input", `job ${job.id} has ended (${job.state}).`);
+  if (!job.input.isOpen || job.input.stream === undefined) throw new ShellJobError("no_input", `the input of job ${job.id} was ended.`);
+  return job.input;
+}
+
+/** Sends `text`, then the end of the input. Whether the job's program, or the pipe to it, has taken it within a second. */
+async function sendInput(job: ShellJob, text: string, end: boolean): Promise<boolean> {
+  const input = openInput(job), stream = input.stream!;
+  const waiting = stream.writableLength + Buffer.byteLength(text, "utf8");
+  if (waiting > MAX_WAITING_INPUT_BYTES) throw new ShellJobError("no_input", `job ${job.id} does not read its input: ${stream.writableLength} bytes wait already.`);
+  input.sent = `${input.sent}${text}`;
+  // The oldest text goes first, so that what is judged stays bounded.
+  if (input.sent.length > MAX_JUDGED_INPUT_CHARS) input.sent = input.sent.substring(input.sent.length - MAX_JUDGED_INPUT_CHARS);
+  // A terminal goes on after Ctrl-D: the program decides what it means. A pipe is closed.
+  const last = end && input.tty ? `${text}\u0004` : text;
+  const taken = new Promise<void>((resolve) => { if (last === "") resolve(); else stream.write(last, () => { resolve(); }); });
+  if (end && !input.tty) { input.isOpen = false; stream.end(); }
+  return settleWithin(taken, INPUT_TAKEN_MS);
+}
+
+/** How `sandbox` starts a job that reads input, or `background_unsupported`. */
+function interactiveSpawnerFor(sandbox: Sandbox): (command: SandboxRunCommand) => Promise<ChildProcess> {
+  const hook = typeof sandbox === "object" && sandbox !== null && !Object.hasOwn(Object.prototype, SANDBOX_INTERACTIVE_SPAWN)
+    ? (sandbox as { readonly [SANDBOX_INTERACTIVE_SPAWN]?: unknown })[SANDBOX_INTERACTIVE_SPAWN] : undefined;
+  if (typeof hook === "function") return (command) => Promise.resolve((hook as (command: SandboxRunCommand) => Promise<ChildProcess>).call(sandbox, command));
+  if (sandbox instanceof LocalSandbox && sandbox.describeConfinement().shell.writeConfinement === "enforced") return (command) => sandbox.spawn(command);
+  const mode = typeof sandbox?.mode === "string" ? sandbox.mode : "unknown";
+  const why = sandbox instanceof LocalSandbox ? "the local sandbox starts a job with stdin or tty only where the system confines its shell" : `the ${mode} sandbox gives a background job no stdin and no tty`;
+  throw new ShellJobError("background_unsupported", `${why}; start the job without them, or run the command without background and give it all its stdin.`, mode);
+}
+
+/** Runs a job with an open input as `sandbox.run` runs one without: its signal, time limit, observers and stop are the same. */
+function runnerWithInput(sandbox: Sandbox, input: JobInput): (command: SandboxRunCommand) => Promise<SandboxCommandResult> {
+  const spawn = interactiveSpawnerFor(sandbox);
+  return async (command) => {
+    const { command: program, args = [], cwd, env, signal, timeoutMs = 0, onStdoutChunk, onStderrChunk } = command;
+    const child = await spawn({ command: program, args, ...(cwd !== undefined ? { cwd } : {}), ...(env !== undefined ? { env } : {}) });
+    const { pid, stdin } = child, leadsGroup = process.platform !== "win32";
+    if (pid !== undefined) (command as { readonly [SANDBOX_SPAWN_OBSERVER]?: (spawn: SandboxSpawn) => void })[SANDBOX_SPAWN_OBSERVER]?.({ pid });
+    const send = (name: NodeJS.Signals): void => {
+      try { if (leadsGroup && pid !== undefined) process.kill(-pid, name); else child.kill(name); } catch { /* it has ended */ }
+    };
+    let timedOut = false, killer: ReturnType<typeof setTimeout> | undefined;
+    const stop = (): void => {
+      if (killer !== undefined) return;
+      if (leadsGroup && pid !== undefined) noteLocalSandboxCommandStop(sandbox, pid, program, STOP_GRACE_MS, args);
+      send("SIGTERM");
+      killer = setTimeout(() => { send("SIGKILL"); }, STOP_GRACE_MS);
+    };
+    const timer = timeoutMs > 0 ? setTimeout(() => { timedOut = true; stop(); }, Math.min(timeoutMs, CHAT_WALL_CLOCK_MS)) : undefined;
+    signal?.addEventListener("abort", stop, { once: true });
+    const readers = ([[child.stdout, onStdoutChunk], [child.stderr, onStderrChunk]] as const).map(([stream, tell]) => {
+      const decoder = new StringDecoder("utf8");
+      stream?.on("data", (bytes: Buffer) => { void tell?.(decoder.write(bytes)); });
+      stream?.on("error", () => undefined);
+      return () => { const rest = decoder.end(); if (rest !== "") void tell?.(rest); stream?.destroy(); };
+    });
+    if (stdin !== null) {
+      stdin.on("error", () => { input.isOpen = false; }); // it ended, or closed its input
+      input.stream = stdin;
+      if (input.first !== "") stdin.write(input.first);
+    }
+    try {
+      const code = await new Promise<number | null>((resolve, reject) => {
+        child.once("error", reject);
+        child.once("close", resolve);
+        // What stands in front of the program ends with its input.
+        child.once("exit", (exitCode) => { stdin?.end(); setTimeout(() => { resolve(exitCode); }, PIPE_DRAIN_MS); });
+        if (signal?.aborted === true) stop();
+      });
+      const isStopped = signal?.aborted === true && !timedOut;
+      return { exitCode: isStopped ? 130 : code ?? 1, stdout: "", stderr: "", timedOut, timeoutMs, ...(isStopped ? { cancelled: true } : {}) };
+    } finally {
+      input.isOpen = false;
+      clearTimeout(timer);
+      clearTimeout(killer);
+      signal?.removeEventListener("abort", stop);
+      for (const over of readers) over();
+    }
+  };
+}
+
+const quotedWord = (word: string): string => `'${word.replaceAll("'", "'\\''")}'`;
+
+/**
+ * `spec` in a terminal of its own, opened by the system's `script` program, which Omega needs no native module for. The terminal has
+ * a size, gives plain line ends, and is a `dumb` one: what a program draws with escape codes would reach the model as noise.
+ */
+function inTerminal(spec: SandboxRunCommand): SandboxRunCommand {
+  if (process.platform === "win32") throw new ShellJobError("terminal_unavailable", "Windows has no program that opens a terminal for a job; use stdin without tty.");
+  const line = `stty ${TERMINAL_SIZE} -onlcr; exec ${[spec.command, ...(spec.args ?? [])].map(quotedWord).join(" ")}`;
+  const env = { ...spec.env, TERM: "dumb", SHELL: "/bin/sh" };
+  if (process.platform === "linux") return { ...spec, command: "script", args: ["-qfec", line, "/dev/null"], env };
+  // The `script` of macOS and BSD refuses a socket as its input, which is what Node gives a child, so a pipe stands in front of it.
+  return { ...spec, command: "bash", args: ["-c", `script -q /dev/null /bin/sh -c ${quotedWord(line)} < <(exec cat)`], env };
+}
+
+/** A terminal that could not be opened is an error of the start, not a job that ended with the words of `script`. */
+async function terminalOpened(table: ShellJobTable, job: ShellJob, signal: AbortSignal | undefined): Promise<void> {
+  await table.firstWords(job, signal);
+  if (job.state !== "exited" || job.exitCode === 0) return;
+  const said = `${job.stdout.read(0, FIRST_WORDS_CHARS).text}${job.stderr.read(0, FIRST_WORDS_CHARS).text}`;
+  if (!/pseudo-?terminal|openpty|out of pty|script: (?:command )?not found|execvp\(\) .*script|ENOENT/iu.test(said)) return;
+  table.forget(job);
+  throw new ShellJobError("terminal_unavailable", `this system or its sandbox opens no terminal for a job (${redactSecretsInText(said.trim())}). Start it with stdin instead of tty.`);
+}
+
+// Imported here so the lines above keep their order.
+import type { ChildProcess } from "node:child_process";
+import type { Writable } from "node:stream";
+import { StringDecoder } from "node:string_decoder";
+import { noteLocalSandboxCommandStop } from "./sandbox-orphan-reap.js";
