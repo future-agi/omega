@@ -9,13 +9,14 @@ import {
   type PermissionRequestRecord,
   type SandboxConfinementReport
 } from "@omega/core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import {
   createDefaultChatOperatorState,
   operatorSnapshot
 } from "./operator-state.js";
 import { createConfigSafetySlashCommands } from "./config-surface.js";
+import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
 import { CHAT_HOME_SECRET_DIRS } from "./sandbox-policy.js";
 import type {
   ChatConfigStatusInput,
@@ -986,3 +987,108 @@ function safetyWorkflowReceipt(): ChatWorkflowTurnReceipt {
     }
   };
 }
+
+describe("/sandbox and /permissions under a permission profile", () => {
+  const PROFILES = {
+    monorepo: { mode: "default", sandboxNetwork: "allowlist", egressAllowlist: ["127.0.0.1"], tools: { deny: ["web_fetch"], ask: ["shell"] } },
+    open: { mode: "default" }
+  };
+  async function chat(options: { readonly started?: string; readonly inUse?: string; readonly profiles?: object; readonly company?: object } = {}) {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-posture-"));
+    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    const workspace = path.join(root, "work"), home = path.join(root, "home"), company = path.join(root, "managed.json");
+    await mkdir(workspace);
+    await mkdir(home, { mode: 0o700 });
+    await writeFile(path.join(home, "permission-profiles.json"), JSON.stringify({ profiles: options.profiles ?? PROFILES }));
+    if (options.company !== undefined) {
+      await writeFile(company, JSON.stringify(options.company));
+      setManagedSettingsSystemPathForTests(company);
+      onTestFinished(() => setManagedSettingsSystemPathForTests(undefined));
+    }
+    const env = { PATH: process.env.PATH, HOME: root, OMEGA_HOME: home };
+    const state = createDefaultChatOperatorState();
+    state.permissionProfile = options.inUse ?? options.started;
+    return async (line: string): Promise<string> => {
+      const out = capture();
+      const registry = new ChatSlashRegistry().registerAll(createConfigSafetySlashCommands({
+        io: { stdout: out.stdout, env },
+        json: false,
+        buildConfigStatus: () => { throw new Error("not asked"); },
+        buildPermissionsStatus: (): ChatPermissionsStatusInput => ({
+          json: false, workspaceRoot: workspace, preactionDeny: true, deniedCommands: ["rm"], forbiddenPaths: [".env"], tools: [],
+          mcpToolNames: new Set(), operator: operatorSnapshot(state), env
+        }),
+        operatorState: state,
+        launchArgs: options.started === undefined ? [] : ["--permission-profile", options.started]
+      }));
+      await expect(registry.dispatch(line, undefined)).resolves.toBe(true);
+      return out.text();
+    };
+  }
+  type Network = { readonly requested: string; readonly enforcement: string; readonly egressAllowlist?: readonly string[] };
+
+  it("names the profile, its allowed host and its denied tool, and the network that is in force", async () => {
+    const run = await chat({ started: "monorepo" });
+    const sandbox = await run("/sandbox");
+    expect(sandbox).not.toContain("full (not restricted)");
+    expect(sandbox).toMatch(/ {4}network {10}: [^\n]*egress[^\n]*/u);
+    expect(sandbox).toContain("    profile          : monorepo (your own; mode default)\n");
+    expect(sandbox).toContain("    denied tools     : web_fetch (your profile)\n");
+    expect(sandbox).toContain("    asks first       : shell (your profile)\n");
+    const permissions = await run("/permissions");
+    expect(permissions).toMatch(/ {4}Network: [^\n]*egress/u);
+    expect(permissions).toContain("    Profile: monorepo (your own; mode default)\n");
+    expect(permissions).toContain("    Denied tools: web_fetch (your profile)\n");
+    const { permissions: json } = parseJsonLine(await run("/permissions --json")) as { permissions: Record<string, any> };
+    expect(json.permissionProfile).toEqual({ name: "monorepo", source: "user", mode: "default", network: { requested: "egress", allowedHosts: ["127.0.0.1"], inForce: true } });
+    expect(json.network).toMatchObject({ requested: "egress", allowedHosts: ["127.0.0.1"] });
+    expect(json.toolRules).toEqual({ deny: [{ rule: "web_fetch", from: "profile" }], ask: [{ rule: "shell", from: "profile" }] });
+    expect(json.sandbox.enforcement.network).toMatchObject({ requested: "egress", egressAllowlist: ["127.0.0.1"] });
+    const { sandbox: full } = parseJsonLine(await run("/sandbox --json")) as { sandbox: Record<string, any> };
+    expect(full.enforcement.network).toEqual(json.sandbox.enforcement.network);
+    expect(full.permissionProfile).toEqual(json.permissionProfile);
+  });
+
+  it("says that every command is refused exactly where this host cannot keep the rule", async () => {
+    const run = await chat({ started: "monorepo" });
+    const { permissions } = parseJsonLine(await run("/permissions --json")) as { permissions: Record<string, any> };
+    const refused = (permissions.sandbox.enforcement.network as Network).enforcement === "refused";
+    expect(permissions.network.commandsRefused).toBe(refused);
+    expect((permissions.approval.shell as string).startsWith("every command is refused")).toBe(refused);
+    expect((await run("/permissions")).includes("    Shell commands: every command is refused")).toBe(refused);
+  });
+
+  it("keeps apart what a profile chosen later asks for and what the chat started with", async () => {
+    const run = await chat({ inUse: "monorepo" });
+    const sandbox = await run("/sandbox");
+    expect(sandbox).toContain("    network          : full (not restricted)\n");
+    expect(sandbox).toContain("      its network    : egress to 127.0.0.1 — not in force");
+    const { permissions } = parseJsonLine(await run("/permissions --json")) as { permissions: Record<string, any> };
+    expect(permissions.permissionProfile.network).toEqual({ requested: "egress", allowedHosts: ["127.0.0.1"], inForce: false });
+    expect(permissions.network).toMatchObject({ requested: "full", commandsRefused: false });
+  });
+
+  it("names the company's rules as the company's, and a profile that its file no longer has", async () => {
+    const run = await chat({ inUse: "gone", company: { tools: { deny: ["web_search"] } } });
+    const sandbox = await run("/sandbox");
+    expect(sandbox).toContain("    denied tools     : web_search (your company)\n");
+    expect(sandbox).toContain("    profile          : gone (its file no longer has it)\n");
+  });
+
+  it("lets no name or rule of a file move the cursor", async () => {
+    const name = "team\u001b[2K\rsafe";
+    const run = await chat({ started: name, profiles: { [name]: { mode: "default", tools: { deny: ["web_fetch\u001b[1A"] } } } });
+    for (const line of ["/sandbox", "/permissions"]) {
+      const text = await run(line);
+      expect(text).toContain("safe (your own; mode default)");
+      expect(text).not.toMatch(/[\u001b\r]/u);
+    }
+  });
+
+  it("adds nothing for a chat without a profile or rules", async () => {
+    const run = await chat();
+    const permissions = await run("/permissions");
+    for (const label of ["Profile:", "Network:", "Denied tools:", "Asks first:"]) expect(permissions).not.toContain(`    ${label}`);
+    expect(await run("/sandbox")).toContain("    network          : full (not restricted)\n");
+  });
+});
