@@ -7,6 +7,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { getHeapStatistics } from "node:v8";
 
+// packages/cli with its tests needs about 6 GB.
 const HEAP_MB = 8192;
 
 const tsc = createRequire(path.join(process.cwd(), "package.json")).resolve("typescript/bin/tsc");
