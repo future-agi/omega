@@ -15,7 +15,7 @@
       "packages/cli/src/plugin-command.ts:313-1180": [{ "text": "export async function pluginCommand(args: readonly string[], io: PluginCommandIo = {}): Promise<number> {", "sha": "a33a651d20e8" }],
       "packages/cli/src/plugin-command.ts:505-652": [{ "text": "async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {", "sha": "4608a755959a" }],
       "packages/cli/src/plugin-command.ts:746-766": [{ "text": "async function askConfirm(io: PluginCommandIo, preview: string, question: string): Promise<boolean> {", "sha": "347c82b82e8a" }],
-      "packages/cli/src/plugin-command.ts:87-336": [{ "text": "const ADD_FLAGS = [\"--yes\", \"--disabled\", \"--json\", \"--registry\", \"--confine\", \"--unconfined\"] as const;", "sha": "6f5c2e4d1907" }],
+      "packages/cli/src/plugin-command.ts:87-336": [{ "text": "const ADD_FLAGS = [\"--yes\", \"--disabled\", \"--json\", \"--registry\", \"--confine\", \"--unconfined\"] as const;", "sha": "f71fdab5f5a6" }],
       "packages/cli/src/plugin-store.ts:115-158": [{ "text": "function walkPluginFiles(", "sha": "3cdcaf497d93" }],
       "packages/cli/src/plugin-store.ts:115-356": [{ "text": "function walkPluginFiles(", "sha": "2aa6310e6a77" }],
       "packages/cli/src/plugin-store.ts:405-421": [{ "text": "// A stdio command that points INSIDE the plugin must actually exist — otherwise the failure only", "sha": "704312dd8b72" }],
