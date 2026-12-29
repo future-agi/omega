@@ -323,7 +323,7 @@ ${programArguments}
   </array>
   <key>WorkingDirectory</key>
   <string>${xmlText(input.workingDirectory)}</string>
-${environment}  <key>RunAtLoad</key>
+${environmentBlock}  <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>
   <false/>
@@ -349,7 +349,7 @@ After=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=${systemdQuote(input.workingDirectory)}
-${Object.entries(input.environment).map(([name, value]) => `Environment=${systemdSetting(name, value)}\n`).join("")}ExecStart=${[input.command, ...input.args].map(systemdQuote).join(" ")}
+${environment}ExecStart=${[input.command, ...input.args].map(systemdQuote).join(" ")}
 Restart=no
 ${environment}${input.logPath ? `StandardOutput=append:${input.logPath}\n` : ""}${input.errorLogPath ? `StandardError=append:${input.errorLogPath}\n` : ""}
 [Install]
@@ -363,7 +363,6 @@ function windowsTaskScript(input: {
   readonly command: string;
   readonly args: readonly string[];
   readonly workingDirectory: string;
-  readonly env: ManagedServiceEnvironment;
 }): string {
   const settings = Object.entries(input.environment).map(([name, value]) => `$env:${name} = ${powerShellString(value)}; `).join("");
   // A task has no variables of its own, so PowerShell sets them and then starts the same command. In base64 no quote of a value or path is read twice.
