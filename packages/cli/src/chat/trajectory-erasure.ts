@@ -19,7 +19,19 @@ import path from "node:path";
 import { renameSyncWithRetry, withFileLockSync, writeFileAtomicSync } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { type Said, saidIn } from "./damaged-lines.js";
-import { chatKey, markedChat } from "./deleted-chat-turns.js";
+import {
+  chatKey,
+  forgetTurns,
+  markedChat,
+  type NamesTurn,
+  noteErasedTurns,
+} from "./deleted-chat-turns.js";
+import {
+  defaultTrajectDbStorePath,
+  recordsOfFolder,
+  storedFolderIsClear,
+  trajectoryUserId,
+} from "./trajectdb-bridge.js";
 
 export type TurnRow = Record<string, unknown>;
 
@@ -268,3 +280,171 @@ function eraseInLeftover(name: string, file: string, rows: ErasedRows): readonly
 
 /** Whether what can be read of a damaged line says that it can be one of the rows that go. */
 export const mayBeErased = (line: string, { mayGo }: ErasedRows): boolean => mayGo(saidIn(line));
+
+/** The erased facts of one person. */
+export interface ErasedFacts {
+  /** The person as memory names them; undefined for facts of a chat without a user. */
+  readonly userId: string | undefined;
+  /** Whether a turn has one of the facts in its words. */
+  readonly isTurn: NamesTurn;
+}
+
+interface FactPlaces {
+  /** The folder whose memory had the facts; undefined when it is not known. */
+  readonly workspaceRoot: string | undefined;
+  readonly env: NodeJS.ProcessEnv;
+  /** Files with records of past turns, besides the default ones. */
+  readonly files: readonly string[];
+  /** The rows that the same erase takes anyway: they are not counted here. */
+  readonly goesAnyway: (row: TurnRow) => boolean;
+}
+
+/** A file that cannot be read, or, with `lines`, one with damaged lines that can still have the words of a fact. */
+export interface UnreadFactFile extends FailedFile {
+  readonly lines?: readonly number[];
+}
+
+/** The past turns that have an erased fact in their words. */
+export interface TurnsWithFacts {
+  /** How many {@link erase} would take out. */
+  readonly matched: number;
+  /** Those of the same person that stay: they are of another folder, or nobody can tell of which. */
+  readonly elsewhere: number;
+  /** An erase leaves these as they are. */
+  readonly unread: readonly UnreadFactFile[];
+  erase(): RowsErased;
+}
+
+/**
+ * The turns of the project whose words have an erased fact: "Please remember that ..." is a past turn as well, and its record would
+ * keep the fact. Only those of the person whose fact it was go, and only those of the folder whose memory had it: another project
+ * can have been told the same.
+ */
+export function findTurnsWithFacts(
+  facts: readonly ErasedFacts[],
+  { workspaceRoot, env, files: more, goesAnyway }: FactPlaces,
+): TurnsWithFacts {
+  if (facts.length === 0)
+    return {
+      ...{ matched: 0, elsewhere: 0, unread: [] },
+      erase: () => ({ erased: 0, ids: [], goals: [], failed: [] }),
+    };
+  const people = facts.map(({ userId, isTurn }) => ({
+    isTurn,
+    id: userId === undefined ? undefined : trajectoryUserId(userId),
+    // The store masks a name that looks like a key: other people's are masked alike.
+    isSure: userId === undefined || !userId.includes("[redacted"),
+  }));
+  const standard = defaultTrajectDbStorePath(env),
+    own = people.flatMap(({ id }) =>
+      id === undefined ? [] : [defaultTrajectDbStorePath(env, id)],
+    ),
+    files = [...new Set([standard, ...more, ...own].map(behindLink))];
+  const isOfFolder =
+    workspaceRoot === undefined || !storedFolderIsClear(workspaceRoot, env)
+      ? undefined
+      : recordsOfFolder(workspaceRoot, env);
+  const whose = (row: TurnRow): "goes" | "stays" | undefined => {
+    if (typeof ownField(row, "id") !== "string") return undefined; // a mark
+    const turn = turnOf(row),
+      its = people.filter(({ id, isTurn }) => id === ownField(row, "userId") && isTurn(turn));
+    if (its.length === 0) return undefined;
+    const workspace = ownField(row, "workspace"),
+      isHere = typeof workspace === "string" && isOfFolder?.({ workspace }) === true;
+    return isHere && its.some(({ isSure }) => isSure) ? "goes" : "stays";
+  };
+  /** Whether a damaged line can be such a turn: by its words, unless it still names another person. */
+  const mayHaveFact = (line: string): boolean => {
+    const said = saidIn(line);
+    return people.some(
+      ({ id, isTurn }) =>
+        said("userId", new Set([id])) !== false &&
+        isTurn({ goal: line, lessons: [], toolsUsed: [] }),
+    );
+  };
+  const rows: ErasedRows = { goes: (row) => whose(row) === "goes", mayGo: () => false };
+  let matched = 0,
+    elsewhere = 0;
+  const unread: UnreadFactFile[] = [];
+  for (const file of files) {
+    // What a stopped erase left beside the file has most rows twice.
+    const going = new Set<string>(),
+      staying = new Set<string>();
+    for (const name of [file, ...leftoversOf(file, unread)]) {
+      const damaged: number[] = [];
+      for (const [index, line] of linesOf(name, unread).entries()) {
+        if (line.trim() === "") continue;
+        const row = rowOf(line);
+        if (row === undefined) {
+          if (mayHaveFact(line)) damaged.push(index + 1);
+          continue;
+        }
+        const kind = goesAnyway(row) ? undefined : whose(row);
+        if (kind === "goes") going.add(line);
+        else if (kind === "stays") staying.add(line);
+      }
+      if (damaged.length > 0) unread.push({ file: name, code: "damaged line", lines: damaged });
+    }
+    matched += going.size;
+    elsewhere += staying.size;
+  }
+  return {
+    matched,
+    elsewhere,
+    unread,
+    erase: () => {
+      const erased = eraseTurnRows(files, rows),
+        failed = [...erased.failed];
+      const orFailed = (work: () => void): void => {
+        try {
+          work();
+        } catch (error) {
+          failed.push({ file: standard, code: codeOf(error) });
+        }
+      };
+      // A server can still have copies of those that went; no chat is given one, nor a turn that could not be taken out.
+      orFailed(() => noteErasedTurns(standard, erased.ids));
+      if (erased.failed.length > 0)
+        orFailed(() =>
+          forgetTurns(files, (turn) =>
+            people.some(({ id, isTurn }) => id === ownField(turn, "userId") && isTurn(turn)),
+          ),
+        );
+      return { ...erased, failed };
+    },
+  };
+}
+
+/** What a row has in words. */
+function turnOf(row: TurnRow): Parameters<NamesTurn>[0] {
+  const texts = (name: string): readonly string[] => {
+    const value = ownField(row, name);
+    return Array.isArray(value)
+      ? value.filter((one): one is string => typeof one === "string")
+      : [];
+  };
+  const goal = ownField(row, "goal");
+  return {
+    goal: typeof goal === "string" ? goal : "",
+    lessons: texts("lessons"),
+    toolsUsed: texts("toolsUsed"),
+  };
+}
+
+function linesOf(file: string, unread: FailedFile[]): readonly string[] {
+  try {
+    return onFile<readonly string[]>(file, [], (fd) => readFileSync(fd, "utf8").split("\n"));
+  } catch (error) {
+    unread.push({ file, code: error instanceof FileError ? error.code : codeOf(error) });
+    return [];
+  }
+}
+
+function leftoversOf(file: string, unread: FailedFile[]): readonly string[] {
+  try {
+    return leftovers(file);
+  } catch (error) {
+    unread.push({ file: path.dirname(file), code: codeOf(error) });
+    return [];
+  }
+}
