@@ -761,7 +761,7 @@ type OneKeyGatewayEvidence = {
     readonly dispatched: true | false | "unknown";
     readonly final?: true;
     readonly replayForbidden?: true;
-    readonly contextRefit?: "http400-authoritative-false"; /** Hidden: the provider refused the call and the gateway charged nothing for it. `dispatched` stays what the header said. */
+    readonly contextRefit?: "http400-authoritative-false";
     readonly refusedUncharged?: true;
     readonly requestId?: string;
     readonly clientRequestId?: string;

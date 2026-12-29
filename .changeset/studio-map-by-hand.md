@@ -2,7 +2,7 @@
 "@omega/studio-ui": patch
 ---
 
-Fixed in Omega Studio, on the map of an agent's steps:
+Fixed: in Omega Studio, on the map of an agent's steps:
 
 - The buttons for zoom, Fit and Overview are shown while the mouse is anywhere on the map. They were shown only when it stood on the buttons themselves.
 - The line of a handoff and its lock go past the cards of the steps between where a way close to the map is free. With two steps side by side the line ran across them, and the lock covered the words of a step.

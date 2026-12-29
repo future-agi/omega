@@ -12,7 +12,9 @@ export type OneKeyGatewayEvidence = {
   /** Hidden replay policy for a classified terminal refusal; not a billing fact. */
   readonly replayForbidden?: true;
   /** Hidden capability for runtime context refit only; never general replay permission. */
-  readonly contextRefit?: "http400-authoritative-false"; /** Hidden: the provider refused the call and the gateway charged nothing for it. `dispatched` stays what the header said. */ readonly refusedUncharged?: true;
+  readonly contextRefit?: "http400-authoritative-false";
+  /** Hidden: the provider refused the call and the gateway charged nothing for it. `dispatched` stays what the header said. */
+  readonly refusedUncharged?: true;
   readonly requestId?: string;
   readonly clientRequestId?: string;
 };

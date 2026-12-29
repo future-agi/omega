@@ -26,7 +26,7 @@
       "packages/core/src/named-team-tools.ts:217-227": [{ "text": "/** When the calling run listens to nested model streams, hands a team run an `onModelStreamEvent` that forwards each member's events to it. */", "sha": "3105712bcbd8" }],
       "packages/core/src/named-team.ts:437-445": [{ "text": "/** What a team run's `onModelStreamEvent` hears: a member's event with its model turn, model and namespace (`[\"member:<memberId>\", ...inner]`). */", "sha": "0abea011799b" }],
       "packages/core/src/ollama-chat.ts:302": [{ "text": "if (!done) throw new ModelStreamInterruptedError(this.id, \"ollama.api.chat\", \"a line with done: true\");", "sha": "64afcc3a9e5a" }],
-      "packages/core/src/one-key-gateway-evidence.ts:7-35": [{ "text": "/** Initial final-response transport evidence, never a billing decision or body-derived identity. */", "sha": "d52a955719a4" }],
+      "packages/core/src/one-key-gateway-evidence.ts:7-37": [{ "text": "/** Initial final-response transport evidence, never a billing decision or body-derived identity. */", "sha": "735b73fb313a" }],
       "packages/core/src/runtime-stream-decline.test.ts:29-105": [{ "text": "for (const native of [true, false]) describe(`held provider declines (native=${native})`, () => {", "sha": "a8c64630a23c" }],
       "packages/core/src/runtime-stream-hold.ts:14-98": [{ "text": "export function createRuntimeStreamHold(", "sha": "5b3470f36e29" }],
       "packages/core/src/runtime-stream-hold.ts:28-31": [{ "text": "return {", "sha": "75e07d63c303" }],

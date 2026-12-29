@@ -4,4 +4,4 @@
 "@omega/studio-ui": patch
 ---
 
-New: a Python project in which Studio finds no agent says which files were looked at. For LlamaIndex, Haystack and DSPy it says that there is no adapter and how to run the agent in a process of its own.
+Added: a Python project in which Studio finds no agent says which files were looked at. For LlamaIndex, Haystack and DSPy it says that there is no adapter and how to run the agent in a process of its own.
