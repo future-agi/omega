@@ -236,7 +236,7 @@ It checks version changes, unchanged-definition reuse, historical reads, paging 
 
 ## If something goes wrong
 
-- **400 `invalid_evaluator`.** Check the name, judge and description. A description allows at most 500 printable characters.
+- **400 `invalid_evaluator`.** Check the name, judge and description. A judge with a setting that its kind does not read, or without one it needs, is refused when it is saved. A description allows at most 500 printable characters.
 - **413 `payload_too_large`.** Keep the serialized judge JSON within 65,536 UTF-8 bytes.
 - **413 `body_too_large`.** Keep the entire request body within the server's configured request-body limit.
 - **404 `evaluator_not_found`.** The name does not exist, or all its versions were deleted.
