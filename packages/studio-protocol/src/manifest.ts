@@ -409,8 +409,8 @@ export interface StudioEntry extends StudioEntryDisplayMetadata {
   readonly agents?: readonly StudioEntryAgent[];
   /**
    * Whether the entry's tool calls are kept in a journal, so that a call with an unknown outcome is not sent again when a run
-   * goes on: the project's own (`explicit`), the process's (`default`), the run store's (`run-store`), or `none`. Absent when
-   * the server cannot tell.
+   * goes on: the project's own (`explicit`), the process's (`default`), the run store's (`run-store`), or `none`. Core's
+   * in-memory journal is `none` here: it is gone with the process. Absent when the server cannot tell.
    */
   readonly toolJournal?: "explicit" | "default" | "run-store" | "none";
 }

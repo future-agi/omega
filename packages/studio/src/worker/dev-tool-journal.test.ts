@@ -146,6 +146,8 @@ describe("the tool journal of omega dev", () => {
     const run = await page.client.runOnThread(thread.id, { input: "go" }, { background: true });
     await page.until(() => page.count("begin ben") === 1);
     const cut = await page.kill(run.id);
+    // The run's own checkpoint says that its calls are kept: by it the page leaves its question out.
+    expect(cut.checkpoints.at(-1)!.state.toolJournalRunId).toEqual(expect.any(String));
     const stopped = await page.client.continueRun(run.id);
     expect(stopped.status).toBe("failed");
     expect(failure(stopped)).toMatch(
@@ -243,18 +245,20 @@ describe("the tool journal of omega dev", () => {
     const thread = await page.client.createThread({ entryId: "payday" });
     const run = await page.client.runOnThread(thread.id, { input: "go" }, { background: true });
     await page.until(() => page.count("begin ben") === 1);
-    await page.kill(run.id);
+    const cut = await page.kill(run.id);
+    expect(cut.checkpoints.at(-1)!.nextNodeIds).toEqual(["pay-ben"]);
+    expect(Object.hasOwn(cut.checkpoints.at(-1)!.state, "toolJournalRunId")).toBe(false);
     page.release("ben");
     expect((await page.client.continueRun(run.id)).status).toBe("succeeded");
     expect(page.count("begin ben")).toBe(2);
     expect(existsSync(studioDevToolJournalDir(page.root))).toBe(false);
   }, 60_000);
 
-  it("still loads a project that sets a journal for its process itself", async () => {
+  it("still loads a project that sets a journal for its process itself, and does not call one in memory kept", async () => {
     const page = await dev({ OWN_JOURNAL: "1" });
     expect(await page.client.entry("payday")).toMatchObject({
       status: "ready",
-      toolJournal: "default",
+      toolJournal: "none",
     });
     const thread = await page.client.createThread({ entryId: "payday" });
     expect((await page.client.runOnThread(thread.id, { input: "go" })).status).toBe("succeeded");

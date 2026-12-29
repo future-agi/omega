@@ -9,7 +9,7 @@
 // diagnostics; a boundary refusal is never turned into a diagnostic or a retry. The loaded project is committed as
 // the LAST synchronous step (worker-runtime commits only if this did not).
 
-import { studioToolJournalSource } from "./tool-journal.js";
+import { studioToolJournalInMemory, studioToolJournalSource } from "./tool-journal.js";
 import { pathToFileURL } from "node:url";
 import { resolveFutureAgiTracingConfig } from "@omega/core";
 import type { StudioEntryLoadError, StudioTypeScriptLoader } from "@omega/studio-protocol";
@@ -167,6 +167,7 @@ function describeEntry(entry: StudioProjectEntry, fixture: StudioWorkflowFixture
     ...projectEntryDisplayMetadata(entry),
     ...(fixture === undefined ? {} : { configuredModels: json(studioConfiguredModels(fixture)) }),
     ...(journal === undefined ? {} : { toolJournal: journal }),
+    ...(fixture !== undefined && studioToolJournalInMemory(fixture) ? { toolJournalInMemory: true as const } : {}),
     ...(entry.inputSchema === undefined ? {} : { inputSchema: json(entry.inputSchema) }),
     ...(entry.presetDeclarations === undefined ? {} : { presetDeclarations: json(entry.presetDeclarations) }),
     ...(entry.graphSchemas === undefined ? {} : { graphSchemas: json(entry.graphSchemas) }),

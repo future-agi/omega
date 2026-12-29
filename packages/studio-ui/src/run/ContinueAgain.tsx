@@ -1,7 +1,7 @@
 // Asked before a cut-off run goes on (one concern): Continue starts the step that was at work again from its beginning, so
 // a payment or a mail it had already sent goes out twice. Every Continue of a run passes here, the keyboard's too. Where a
-// journal of the calls is kept (cut-off.ts keepsCalls) and the run was cut off hard, an agent's or a tool's step is not asked
-// about: the run stops at a call whose outcome is not known, and the failure card says so.
+// journal of the calls is kept (cut-off.ts keepsCalls), the run itself went with one and it was cut off hard, an agent's or a
+// tool's step is not asked about: the run stops at a call whose outcome is not known, and the failure card says so.
 
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
 import type { StudioGraphDocument, StudioRunView } from "@omega/studio-protocol/client";

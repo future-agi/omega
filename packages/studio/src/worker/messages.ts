@@ -55,6 +55,8 @@ export interface StudioWorkerEntry extends StudioEntryDisplayMetadata {
   readonly configuredModels?: readonly ConfiguredModel[];
   /** Which step of core's precedence supplies this entry's tool journal (`omega serve /health` reports it; never a value). */
   readonly toolJournal?: "explicit" | "default" | "run-store" | "none";
+  /** That journal is in the worker's memory only, so it is gone with the worker. */
+  readonly toolJournalInMemory?: true;
 }
 
 /** The methods a `--workflow` module's own `store` export has (records then live in it, through the worker). */

@@ -107,6 +107,8 @@ export interface StudioProjectEntry extends StudioEntryDisplayMetadata {
   readonly body?: StudioEntryBody;
   /** Which step of core's precedence supplies the entry's tool journal; known only for an entry a worker runs. */
   readonly toolJournal?: "explicit" | "default" | "run-store" | "none";
+  /** That journal is in the worker's memory only, so it is gone with the worker. */
+  readonly toolJournalInMemory?: true;
   /** The entry's built generative UI components (langgraph.json `ui`), served by the entry's ui routes. */
   readonly ui?: StudioEntryUi;
 }

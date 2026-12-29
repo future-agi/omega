@@ -20,12 +20,13 @@ const step = (nodeId: string, status: string, error?: string) => ({
   status,
   ...(error === undefined ? {} : { error }),
 });
-const view = (steps: unknown[], next: string[], status = "interrupted") =>
+const KEPT = { toolJournalRunId: "workflow_lineage_1" };
+const view = (steps: unknown[], next: string[], status = "interrupted", state: object = KEPT) =>
   ({
     id: "run_1",
     status,
     steps,
-    checkpoints: [{ id: "c1", nextNodeIds: next }],
+    checkpoints: [{ id: "c1", nextNodeIds: next, state }],
   }) as unknown as StudioRunView;
 
 describe("the steps a cut-off run was at", () => {
@@ -33,6 +34,11 @@ describe("the steps a cut-off run was at", () => {
     expect(cutOffSteps(view([step("ana", "succeeded")], ["ben"]), graph)).toEqual([
       { id: "ben", name: "Pay Ben", acts: true, journaled: true },
     ]);
+  });
+
+  it("knows a run that began without a journal by its own checkpoint, whatever the entry keeps by now", () => {
+    const journaled = (state: object) => cutOffSteps(view([], ["ben"], "interrupted", state), graph)[0]!.journaled;
+    expect([journaled(KEPT), journaled({}), journaled({ toolJournalRunId: 1 })]).toEqual([true, false, false]);
   });
 
   it("names the step after an ordinary stop, which closes it with the run", () => {
@@ -52,9 +58,9 @@ describe("the steps a cut-off run was at", () => {
     const closed = {
       ...view([step("ben", "failed", STOPPED)], []),
       checkpoints: [
-        { id: "c1", phase: "after_superstep", nextNodeIds: ["ana"] },
-        { id: "c2", phase: "after_superstep", nextNodeIds: ["ben"] },
-        { id: "c3", phase: "failed", nextNodeIds: [] },
+        { id: "c1", phase: "after_superstep", nextNodeIds: ["ana"], state: KEPT },
+        { id: "c2", phase: "after_superstep", nextNodeIds: ["ben"], state: KEPT },
+        { id: "c3", phase: "failed", nextNodeIds: [], state: KEPT },
       ],
     } as unknown as StudioRunView;
     expect(cutOffSteps(closed, graph).map((item) => item.id)).toEqual(["ben"]);

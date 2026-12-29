@@ -7,7 +7,7 @@
 //   a loop: the step that had been done in the pass before is asked about; two side by side: the ones that are paid twice are named
 //   a page that was open all along: it asks from the first moment
 //   omega dev as it is, with its own journal: after a kill Continue asks nothing and pays nobody twice, the card says so, and
-//   Retry pays; after an ordinary stop it asks, and pays nothing before the answer
+//   Retry pays; after an ordinary stop it asks, and pays nothing before the answer; a run that began with no journal is asked about
 //   a double click asks once: its second press neither closes the question nor answers it, also where the two lie on each other
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -142,8 +142,9 @@ describe.each(e2eEngines())("Continue after a stop in a payment, in %s", (engine
     until: readonly string[] = ["Ana", "Ben"],
     settle = 0,
     kept?: NodeJS.ProcessEnv,
+    began = kept,
   ) {
-    await start(undefined, kept);
+    await start(undefined, began);
     const hash = await payUntil(entry, until);
     await new Promise((resolve) => setTimeout(resolve, settle));
     dev.child.kill(signal);
@@ -206,6 +207,19 @@ describe.each(e2eEngines())("Continue after a stop in a payment, in %s", (engine
     },
     120_000,
   );
+
+  it("asks about a run that began with no journal, though omega dev keeps the calls by now", async () => {
+    const { page, close } = await cutOff("SIGKILL", 1440, "payday", ["Ana", "Ben"], 0, {}, {
+      OMEGA_TOOL_JOURNAL_DIR: "",
+    });
+    await press(page);
+    await page.getByTestId("continue-again").waitFor();
+    expect(await page.getByTestId("continue-again").innerText()).toContain("Run Pay Ben again?");
+    await page.getByTestId("continue-again-keep").click();
+    await page.waitForTimeout(1_000);
+    expect(paid()).toEqual(["Ana", "Ben"]);
+    await close();
+  }, 120_000);
 
   it(
     "pays nobody twice after a kill where omega dev keeps the calls, and says what is not known",

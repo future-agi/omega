@@ -27,12 +27,12 @@ const graph = {
     { id: "ship", kind: "workflow", label: "Ship" },
   ],
 } as unknown as StudioGraphDocument;
-const view = (id: string, next: string[], status = "interrupted") =>
+const view = (id: string, next: string[], status = "interrupted", state: object = { toolJournalRunId: "workflow_lineage_1" }) =>
   ({
     id,
     status,
     steps: [],
-    checkpoints: [{ id: "c1", nextNodeIds: next }],
+    checkpoints: [{ id: "c1", nextNodeIds: next, state }],
   }) as unknown as StudioRunView;
 
 const go = vi.fn();
@@ -178,6 +178,20 @@ describe("Continue of a run that was cut off", () => {
     await act(async () => ask("run_1"));
     expect(sheet()?.textContent).toContain("Run Pay Ben again?");
     expect(go).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks about a run that began before a journal was kept, though the entry keeps one now", async () => {
+    for (const kept of ["omega dev", "omega serve"]) {
+      h.server = kept;
+      h.entry = { toolJournal: "default" };
+      for (const id of ["ben", "mail"]) {
+        await draw(view("run_1", [id], "interrupted", {}));
+        await act(async () => ask("run_1"));
+        expect(sheet()?.textContent).toContain(id === "ben" ? "Run Pay Ben again?" : "Run Write mail again?");
+        await press("continue-again-keep");
+      }
+    }
+    expect(go).not.toHaveBeenCalled();
   });
 
   it("does not ask where nothing outside can happen twice: a paused run, a step inside the run, an agent under omega serve", async () => {
