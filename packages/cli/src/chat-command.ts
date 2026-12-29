@@ -3265,9 +3265,9 @@ async function runChatCommand(
           const keepFirst = (first: RunOutput, later: readonly RunOutput[]): RunOutput => { hooks.keepFirst(); held?.settle(); return withEarlierAttemptUsage(first, later); };
           const namedRetries = resolveExplicitMaxRetries(cfgArgs, io.env ?? process.env); let retriesLeft: number | undefined; // a number the person gave counts the second try too
           for (;;) {
-            lineRunInput = currentRunInput; const rejected = earlierAttempts[0]; let output: RunOutput; try { output = await withResendLimit(retriesLeft, () => turnCalls.run(() => turnActivityTrace.run((event) => {
+            lineRunInput = currentRunInput; const rejected = earlierAttempts[0], beforeCheck = createAnswerBeforeCheck(); let output: RunOutput; try { output = await withResendLimit(retriesLeft, () => turnCalls.run(() => turnActivityTrace.run((event) => {
               atifRecorder?.observeTrace(event);
-              hooks.onTraceEvent(event);
+              hooks.onTraceEvent(event); beforeCheck.trace(event);
             }, () => app.runtime.run(turnAgentSpec, currentRunInput, {
           // One stable run id per turn: when the turn is re-run after a transient model failure, the
           // journal replays every tool that already succeeded instead of firing it a second time.
@@ -3285,14 +3285,14 @@ async function runChatCommand(
           runContext: json || io.oneShot === true || !isInteractiveChatIo(io) ? {} : { explorationBudget: createChatExplorationBudget(turnInquiryText) }, // a script reads as often as it asks to, as in 1.9.0
           // A multi-call run's total usage is spend, not the size of one context window.
           onModelResponse: (response) => {
-            lastCallContextTokens = contextTokensAfter(response);
+            lastCallContextTokens = contextTokensAfter(response); beforeCheck.heard(response);
           },
           onModelStreamEvent: hooks.onModelStreamEvent, ...(refusedAnswers !== undefined && !json && eventsOutput === undefined ? { ...SHOWN_BEFORE_CHECK, ...refusedAnswers.goOnAfterCut } : {}),
           onToolExecutionStarted: async (call) => { if (agent.tools.some((tool) => tool.name === call.name && countsAsReadOnlyTool(tool))) return; await turnDiffBaseline.before(); if (workOfTurn !== undefined) await unfinishedTurn?.begins(workOfTurn); }, // it stands on the disk before it runs
           onToolExecutionSettled: (result, { call }) => instructionFileEvents.record(liveSessionId, result, call),
-          onTurnCommitted: ({ messages }) => { turnWorkTrace.update(messages, turnWorkResults); },
+          onTurnCommitted: ({ messages }) => { turnWorkTrace.update(messages, turnWorkResults); beforeCheck.committed(messages); },
           onToolResult: (result, { call }) => {
-            hooks.onToolResult(result); turnWorkResults.push(result); if (result.name === "forget" && result.ok !== false) dropTurnWork(history);
+            hooks.onToolResult(result); turnWorkResults.push(result); beforeCheck.saw(result); if (result.name === "forget" && result.ok !== false) dropTurnWork(history);
             const noCommand = result.ok === false ? noCommandRunsNoticeOnce(io, result.error) : undefined;
             if (noCommand !== undefined && isInteractiveChatIo(io)) writeOut(io, `\n  ${noCommand.replaceAll("\n", "\n  ")}\n`);
             else if (noCommand !== undefined) (io.stderr ?? process.stderr).write(`omega chat: ${noCommand}\n`);
@@ -3307,7 +3307,15 @@ async function runChatCommand(
             });
           },
             })))); } catch (error) {
-              if (rejected === undefined) throw error;
+              if (rejected === undefined) {
+                // The answer was finished, and only the extra check after it could not run: the turn has its answer.
+                const isStop = controller.signal.aborted || reducedRunStop.stopped !== undefined || error instanceof HostRejectedAnswerError || findChatHardBudgetExceededError(error) !== undefined;
+                const kept = isStop ? undefined : beforeCheck.output({ agentId: turnAgentSpec.id, sessionId: liveSessionId });
+                if (kept === undefined) throw error;
+                const cause = turnFailureHeadline(decorateTurnError(error instanceof Error ? error.message : String(error)));
+                (io.stderr ?? process.stderr).write(`omega chat: the answer is finished; the extra check after it could not run${cause.length > 0 ? `: ${cause}` : "."}\n`);
+                return kept;
+              }
               const first = keepFirst(rejected, []); // the second request failed or was stopped: the first answer is the turn's
               if (controller.signal.aborted) throw error;
               const cause = turnFailureHeadline(decorateTurnError(error instanceof Error ? error.message : String(error)));
@@ -4481,7 +4489,7 @@ import { GO_ON, notFinished } from "./chat/last-answer.js"; import { HostRejecte
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { isInsideSociety, societyCallProvider } from "./society/society-model-retry.js"; import { resolveSocietyDepth, DEFAULT_MAX_DEPTH } from "./society/run-society.js"; import { withChatProviderPace } from "./society/provider-pace.js"; import { sayLongPause } from "./chat/inner-waits.js"; import { teamIsClosed } from "./chat/why-nobody-starts.js"; import { companyToolRules } from "./chat/tool-rules-in-force.js"; import { isPatientLocalProvider } from "./connect/local-server-patience.js";
 import { createTurnResends, sendOnceAfterText, withLineModelRetry, withResendLimit } from "./chat/chat-model-retry.js";
-import { isAnswerCutError } from "./chat/cut-answer.js";
+import { isAnswerCutError } from "./chat/cut-answer.js"; import { createAnswerBeforeCheck } from "./chat/answer-before-check.js";
 
 /** Between turns and at the end of a line chat. Standard output carries only answers for scripts, so there it goes to stderr. */
 async function tellClearedBrowserProfile(
