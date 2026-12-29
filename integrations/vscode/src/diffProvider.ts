@@ -23,7 +23,12 @@ export interface ProposedFileDiff {
   readonly oldText: string;
   readonly newText: string;
   readonly title?: string;
+  /** The agent writes this change itself, after a yes to its question: the editor shows it and never writes it. */
+  readonly byAgent?: true;
 }
+
+/** The changes of the agent that can still be looked at. */
+const MAX_AGENT_DIFFS = 50;
 
 export class OmegaDiffProvider implements VsCodeTextDocumentContentProvider, VsCodeDisposable {
   private readonly vscode: VsCodeApi;
@@ -42,12 +47,13 @@ export class OmegaDiffProvider implements VsCodeTextDocumentContentProvider, VsC
     this.onDidChange = this.emitter.event;
   }
 
-  /** Store a proposed diff from ACP `tool_call_update` and return its tracking id. */
+  /** Store a diff to show, from the agent or from `omega ide diff`, and return its tracking id. */
   registerDiff(input: {
     readonly filePath: string;
     readonly oldText: string | null;
     readonly newText: string;
     readonly title?: string;
+    readonly byAgent?: true;
   }): ProposedFileDiff {
     const id = `diff-${this.nextDiffId++}`;
     const resolvedPath = path.isAbsolute(input.filePath)
@@ -58,9 +64,12 @@ export class OmegaDiffProvider implements VsCodeTextDocumentContentProvider, VsC
       filePath: resolvedPath,
       oldText: input.oldText ?? "",
       newText: input.newText,
-      ...(input.title !== undefined ? { title: input.title } : {})
+      ...(input.title !== undefined ? { title: input.title } : {}),
+      ...(input.byAgent === true ? { byAgent: true } : {})
     };
     this.diffs.set(id, diff);
+    const ofAgent = [...this.diffs.values()].filter((one) => one.byAgent === true);
+    for (const old of ofAgent.slice(0, -MAX_AGENT_DIFFS)) this.removeDiff(old.id);
 
     const beforeUri = this.uriFor(id, "before", path.basename(resolvedPath));
     const afterUri = this.uriFor(id, "after", path.basename(resolvedPath));
@@ -75,8 +84,14 @@ export class OmegaDiffProvider implements VsCodeTextDocumentContentProvider, VsC
     return this.diffs.get(diffId);
   }
 
+  /** The proposals that wait for the person to apply them here. A change of the agent is not one of them. */
   listPendingDiffs(): readonly ProposedFileDiff[] {
-    return [...this.diffs.values()];
+    return [...this.diffs.values()].filter((diff) => diff.byAgent !== true);
+  }
+
+  /** The diff that came last, whoever writes it. */
+  latestDiff(): ProposedFileDiff | undefined {
+    return [...this.diffs.values()].at(-1);
   }
 
   provideTextDocumentContent(uri: VsCodeUri): string {
@@ -102,6 +117,9 @@ export class OmegaDiffProvider implements VsCodeTextDocumentContentProvider, VsC
   async applyDiff(diffId: string): Promise<{ readonly applied: boolean; readonly filePath?: string; readonly error?: string }> {
     const diff = this.diffs.get(diffId);
     if (!diff) return { applied: false, error: `Unknown diff id: ${diffId}` };
+    if (diff.byAgent === true) {
+      return { applied: false, error: "The agent writes this change itself, after a yes to its question in the chat." };
+    }
 
     const resolvedRoot = path.resolve(this.workspaceRoot);
     const resolvedTarget = path.resolve(resolvedRoot, diff.filePath);

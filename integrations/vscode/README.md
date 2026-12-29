@@ -5,9 +5,10 @@ Native sidebar chat, workspace file context attachment, inline diff preview/appl
 ## Features
 
 - **Sidebar Omega Chat (`omega.chatView`)** — Streamed responses, reasoning chunks, and session management directly in the Activity Bar.
+- **An Agent That Works in the Folder** — The bundled server lists, reads and searches the files of the workspace, edits them, and runs commands, with the same tools as `omega acp`.
 - **Workspace File Context (`omega.attachActiveFile`)** — Attach the active file as an embedded ACP `resource` block with one click.
-- **Inline Diff Preview & Apply (`omega-diff:`)** — Inspect proposed edits side-by-side via `vscode.diff`, then Apply (workspace-confined) or Reject.
-- **Permission Prompts** — Interactive Approve / Always Allow / Reject cards for ACP `session/request_permission` requests.
+- **Questions Before a Change** — A card in the chat shows the changed lines of an edit, or the whole command, with Allow once / Allow in this session / Reject. **Show change** opens the full diff side by side. The agent writes the file after the yes; the extension itself does not.
+- **Inline Diff Review (`omega-diff:`)** — `omega ide diff` in the terminal opens a proposed edit side by side; **Omega: Apply Proposed Diff** writes it, only inside the workspace.
 - **Cooperative Cancellation (`omega.cancelTurn`)** — Immediately cancels active turns via ACP `session/cancel`.
 
 ## Install
@@ -22,7 +23,7 @@ From the repository root:
 pnpm --filter @omega/agent-server build
 node integrations/vscode/scripts/build.mjs
 pnpm exec tsc -p integrations/vscode/tsconfig.json --noEmit
-pnpm exec vitest run integrations/vscode/src/extension.test.ts
+pnpm exec vitest run integrations/vscode/src
 ```
 
 ## Configuration

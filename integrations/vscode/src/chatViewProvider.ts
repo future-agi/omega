@@ -10,12 +10,12 @@ import path from "node:path";
 import {
   AcpRequestError,
   type AcpClient,
-  type AcpDiffPayload,
   type AcpMode,
   type AcpPermissionPromptEvent,
   type AcpPromptBlock,
   type AcpSessionSummary,
-  type AcpSessionUpdateNotification
+  type AcpSessionUpdateNotification,
+  type AcpToolContent
 } from "./acpClient.js";
 import { configuredAcpMode } from "./acpMode.js";
 import type { OmegaDiffProvider } from "./diffProvider.js";
@@ -55,6 +55,37 @@ export const ACP_MODE_OPTIONS: readonly AcpModeOption[] = [
   { id: "full-access", label: "Full access", description: "Automatically approve all actions" }
 ];
 
+/** One changed file on a card of the chat. The whole diff opens in the editor by its id. */
+interface DiffCard {
+  readonly id: string;
+  readonly filePath: string;
+  readonly lines: readonly string[];
+  /** Changed lines that the card leaves out. */
+  readonly more: number;
+}
+
+const MAX_CARD_LINES = 20;
+const MAX_CARD_CHARS = 4_000;
+
+/** The changed lines between what stays the same at the start and at the end of a file, as a card shows them. */
+function changedLines(oldText: string, newText: string): Pick<DiffCard, "lines" | "more"> {
+  const before = oldText === "" ? [] : oldText.split("\n");
+  const after = newText === "" ? [] : newText.split("\n");
+  const shorter = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < shorter && before[start] === after[start]) start += 1;
+  let end = 0;
+  while (end < shorter - start && before.at(-1 - end) === after.at(-1 - end)) end += 1;
+  const removed = before.slice(start, before.length - end).map((line) => `- ${line}`);
+  const added = after.slice(start, after.length - end).map((line) => `+ ${line}`);
+  const lines = [...removed.slice(0, MAX_CARD_LINES), ...added.slice(0, MAX_CARD_LINES)];
+  return { lines, more: removed.length + added.length - lines.length };
+}
+
+function textOf(content: ReadonlyArray<AcpToolContent>): string {
+  return content.flatMap((item) => (item.type === "content" ? [item.content.text] : [])).join("\n");
+}
+
 function isAcpMode(value: unknown): value is AcpMode {
   return ACP_MODE_OPTIONS.some((option) => option.id === value);
 }
@@ -70,6 +101,9 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
   private currentMode: AcpMode;
   private view: VsCodeWebviewView | undefined;
   private attachedFiles: AttachedContextFile[] = [];
+  /** The questions of the agent that wait for an answer, as the chat shows them. */
+  private readonly questions = new Map<string | number, Record<string, unknown>>();
+  private readonly toolKinds = new Map<string, string>();
 
   constructor(options: {
     readonly vscode: VsCodeApi;
@@ -90,7 +124,10 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
       this.handleAcpUpdate(notification);
     });
     this.acp.on("permissionRequest", (event: AcpPermissionPromptEvent) => {
-      this.post({ type: "permissionRequest", event });
+      this.ask(event);
+    });
+    this.acp.on("exit", () => {
+      this.closeQuestions();
     });
   }
 
@@ -109,6 +146,49 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
     }
     this.currentMode = this.acp.currentModeId ?? this.currentMode;
     this.post({ type: "modeChanged", modeId: this.currentMode });
+    // A view that was closed and opened again starts empty, and the agent still waits.
+    for (const question of this.questions.values()) this.post(question);
+  }
+
+  /** Put a question of the agent into the chat, with the whole command or the change it is about. */
+  private ask({ requestId, sessionId, toolCall, options }: AcpPermissionPromptEvent): void {
+    const { toolCallId, title, kind, rawInput, content = [] } = toolCall;
+    const command = rawInput?.["command"];
+    const details = textOf(content) || (typeof command === "string" ? command : "");
+    const question = {
+      type: "permissionRequest",
+      event: { requestId, sessionId, toolCall: { toolCallId, title, ...(kind !== undefined ? { kind } : {}) }, options },
+      details,
+      diffs: this.diffCards(content, title)
+    };
+    this.questions.set(requestId, question);
+    this.post(question);
+    if (this.view?.visible === false) {
+      void this.vscode.window.showInformationMessage(`Omega asks: ${title}`, "Show").then((choice) => {
+        if (choice === "Show") this.view?.show?.();
+      });
+    }
+  }
+
+  /** The agent waits for none of its questions any more: the turn or the server ended. */
+  private closeQuestions(): void {
+    if (this.questions.size === 0) return;
+    this.questions.clear();
+    this.post({ type: "questionsClosed" });
+  }
+
+  private diffCards(content: ReadonlyArray<AcpToolContent>, title: string | undefined): DiffCard[] {
+    return content.flatMap((item) => {
+      if (item.type !== "diff") return [];
+      const { id, filePath } = this.diffProvider.registerDiff({
+        filePath: item.path,
+        oldText: item.oldText,
+        newText: item.newText,
+        byAgent: true,
+        ...(title !== undefined ? { title } : {})
+      });
+      return [{ id, filePath: this.relativeLabel(filePath), ...changedLines(item.oldText ?? "", item.newText) }];
+    });
   }
 
   /** Refresh the session picker without starting a new ACP process. */
@@ -204,7 +284,7 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
       this.post({ type: "contextUpdated", files: [] });
       this.post({ type: "turnStarted", prompt: trimmed });
 
-      const result = await this.acp.prompt(blocks);
+      const result = await this.acp.prompt(blocks).finally(() => this.closeQuestions());
       this.post({ type: "turnEnded", stopReason: result.stopReason, usage: result.usage });
       await this.refreshSessions();
     } catch (error: unknown) {
@@ -299,6 +379,9 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
       return;
     }
     if (update.sessionUpdate === "tool_call") {
+      if (update.toolCallId !== undefined && update.kind !== undefined) {
+        this.toolKinds.set(update.toolCallId, update.kind);
+      }
       this.post({
         type: "toolCall",
         toolCallId: update.toolCallId,
@@ -308,26 +391,17 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
       return;
     }
     if (update.sessionUpdate === "tool_call_update") {
-      const diffs: Array<{ id: string; filePath: string }> = [];
-      if (Array.isArray(update.content)) {
-        for (const item of update.content) {
-          if (item.type === "diff") {
-            const diffItem = item as AcpDiffPayload;
-            const registered = this.diffProvider.registerDiff({
-              filePath: diffItem.path,
-              oldText: diffItem.oldText,
-              newText: diffItem.newText,
-              ...(update.title !== undefined ? { title: update.title } : {})
-            });
-            diffs.push({ id: registered.id, filePath: registered.filePath });
-          }
-        }
-      }
+      const content = Array.isArray(update.content) ? (update.content as ReadonlyArray<AcpToolContent>) : [];
+      // What a command printed and why something failed is for the person; what a search found is for the model.
+      const isShown = update.status === "failed" || this.toolKinds.get(update.toolCallId ?? "") === "execute";
+      const text = isShown ? textOf(content) : "";
       this.post({
         type: "toolCallUpdate",
         toolCallId: update.toolCallId,
+        title: update.title,
         status: update.status,
-        diffs
+        diffs: this.diffCards(content, update.title),
+        text: text.length > MAX_CARD_CHARS ? `${text.slice(0, MAX_CARD_CHARS)}\n…` : text
       });
     }
   }
@@ -369,21 +443,10 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
             await this.diffProvider.previewDiff(msg["diffId"]);
           }
           break;
-        case "applyDiff":
-          if (typeof msg["diffId"] === "string") {
-            const outcome = await this.diffProvider.applyDiff(msg["diffId"]);
-            this.post({ type: "diffApplied", diffId: msg["diffId"], ...outcome });
-          }
-          break;
-        case "rejectDiff":
-          if (typeof msg["diffId"] === "string") {
-            this.diffProvider.rejectDiff(msg["diffId"]);
-            this.post({ type: "diffRejected", diffId: msg["diffId"] });
-          }
-          break;
         case "permissionDecision":
           if (msg["requestId"] !== undefined) {
             const opt = typeof msg["optionId"] === "string" ? msg["optionId"] : null;
+            this.questions.delete(msg["requestId"] as string | number);
             this.acp.respondPermission(msg["requestId"] as string | number, opt);
           }
           break;
@@ -422,6 +485,9 @@ export function renderChatWebviewHtml(nonce: string): string {
   .error { background: var(--vscode-inputValidation-errorBackground, #5a1d1d); border: 1px solid var(--vscode-inputValidation-errorBorder, #be1100); color: var(--vscode-errorForeground, #f48771); }
   .status { font-size: 12px; color: var(--vscode-descriptionForeground, #aaa); }
   .card { padding: 8px; border-radius: 6px; border: 1px solid var(--vscode-focusBorder, #7857fc); font-size: 12px; display: flex; flex-direction: column; gap: 6px; }
+  .card pre { margin: 0; max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-family: var(--vscode-editor-font-family, monospace); color: var(--vscode-foreground); }
+  .card pre .removed { color: var(--vscode-gitDecoration-deletedResourceForeground, #c74e39); }
+  .card pre .added { color: var(--vscode-gitDecoration-addedResourceForeground, #81b88b); }
   .plan-card { border-color: var(--vscode-textLink-foreground, #4daafc); }
   .plan-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
   .plan-entry { color: var(--vscode-foreground); }
@@ -497,6 +563,65 @@ export function renderChatWebviewHtml(nonce: string): string {
   let activeSessionId = null;
   let sessionItems = [];
   let activePlan = null;
+  const toolCards = new Map();
+  const questionCards = new Map();
+  const statusWords = { pending: "waiting", in_progress: "running", completed: "done", failed: "failed" };
+
+  function showTool(msg) {
+    // Some models count their calls anew in each turn: the same id again is another call, with a card of its own.
+    if (msg.type === "toolCall") toolCards.delete(msg.toolCallId);
+    let tool = toolCards.get(msg.toolCallId);
+    if (!tool) {
+      const card = document.createElement("div");
+      card.className = "card status";
+      const label = document.createElement("div");
+      const body = document.createElement("div");
+      card.append(label, body);
+      messages.appendChild(card);
+      tool = { label, body, title: "" };
+      toolCards.set(msg.toolCallId, tool);
+      // What the agent says next stands below the card.
+      activeAssistant = null;
+      activeThought = null;
+    }
+    if (msg.title) tool.title = msg.title;
+    tool.label.textContent = (tool.title || "Tool") + (statusWords[msg.status] ? " — " + statusWords[msg.status] : "");
+    const parts = [...(msg.diffs || []).map(renderDiff), ...(msg.text ? [renderText(msg.text)] : [])];
+    if (parts.length > 0) tool.body.replaceChildren(...parts);
+  }
+
+  function renderText(text) {
+    const pre = document.createElement("pre");
+    pre.textContent = text;
+    return pre;
+  }
+
+  function renderDiff(diff) {
+    const box = document.createElement("div");
+    const pre = document.createElement("pre");
+    for (const line of diff.lines) {
+      const row = document.createElement("div");
+      row.className = line.startsWith("-") ? "removed" : "added";
+      row.textContent = line;
+      pre.appendChild(row);
+    }
+    if (diff.more > 0) {
+      const row = document.createElement("div");
+      row.textContent = "… and " + diff.more + " more changed lines";
+      pre.appendChild(row);
+    }
+    const show = document.createElement("button");
+    show.className = "secondary";
+    show.textContent = "Show change: " + diff.filePath;
+    show.onclick = () => vscode.postMessage({ type: "previewDiff", diffId: diff.id });
+    box.append(pre, show);
+    return box;
+  }
+
+  function closeQuestions() {
+    for (const card of questionCards.values()) card.remove();
+    questionCards.clear();
+  }
 
   function renderPlan(entries) {
     if (!Array.isArray(entries) || entries.length === 0) {
@@ -575,6 +700,8 @@ export function renderChatWebviewHtml(nonce: string): string {
     } else if (msg.type === "sessionLoading") {
       activeSessionId = msg.sessionId || null;
       messages.textContent = "";
+      toolCards.clear();
+      closeQuestions();
       activeAssistant = null;
       activeThought = null;
       renderSessionList();
@@ -594,9 +721,7 @@ export function renderChatWebviewHtml(nonce: string): string {
       el.textContent = msg.prompt;
       messages.appendChild(el);
       activeThought = null;
-      activeAssistant = document.createElement("div");
-      activeAssistant.className = "msg assistant";
-      messages.appendChild(activeAssistant);
+      activeAssistant = null;
     } else if (msg.type === "userChunk") {
       const el = document.createElement("div");
       el.className = "msg user";
@@ -629,61 +754,36 @@ export function renderChatWebviewHtml(nonce: string): string {
       errEl.className = "msg error";
       errEl.textContent = "Error: " + (msg.message || "Unknown ACP error");
       messages.appendChild(errEl);
-    } else if (msg.type === "toolCall") {
-      const toolEl = document.createElement("div");
-      toolEl.className = "card status";
-      toolEl.textContent = "Tool: " + (msg.title || msg.toolCallId || "running") + (msg.status ? " (" + msg.status + ")" : "");
-      messages.appendChild(toolEl);
-    } else if (msg.type === "diffApplied") {
-      const el = document.createElement("div");
-      el.className = msg.applied ? "card status" : "msg error";
-      el.textContent = msg.applied
-        ? "Applied diff" + (msg.filePath ? ": " + msg.filePath : "")
-        : "Failed to apply diff: " + (msg.error || "Unknown error");
-      messages.appendChild(el);
-    } else if (msg.type === "diffRejected") {
-      const el = document.createElement("div");
-      el.className = "card status";
-      el.textContent = "Rejected diff" + (msg.diffId ? " (" + msg.diffId + ")" : "");
-      messages.appendChild(el);
-    } else if (msg.type === "toolCallUpdate" && Array.isArray(msg.diffs)) {
-      for (const d of msg.diffs) {
-        const card = document.createElement("div");
-        card.className = "card";
-        card.textContent = "Proposed diff: " + d.filePath;
-        const row = document.createElement("div");
-        row.className = "row";
-        const previewBtn = document.createElement("button");
-        previewBtn.textContent = "Preview Diff";
-        previewBtn.onclick = () => vscode.postMessage({ type: "previewDiff", diffId: d.id });
-        const applyBtn = document.createElement("button");
-        applyBtn.textContent = "Apply";
-        applyBtn.onclick = () => vscode.postMessage({ type: "applyDiff", diffId: d.id });
-        const rejectBtn = document.createElement("button");
-        rejectBtn.className = "secondary";
-        rejectBtn.textContent = "Reject";
-        rejectBtn.onclick = () => vscode.postMessage({ type: "rejectDiff", diffId: d.id });
-        row.append(previewBtn, applyBtn, rejectBtn);
-        card.appendChild(row);
-        messages.appendChild(card);
-      }
+    } else if (msg.type === "toolCall" || msg.type === "toolCallUpdate") {
+      showTool(msg);
+    } else if (msg.type === "questionsClosed") {
+      closeQuestions();
     } else if (msg.type === "permissionRequest") {
       const card = document.createElement("div");
       card.className = "card";
-      card.textContent = "Permission requested: " + msg.event.toolCall.title;
+      card.setAttribute("role", "group");
+      const heading = document.createElement("strong");
+      heading.textContent = "Omega asks: " + msg.event.toolCall.title;
+      card.setAttribute("aria-label", heading.textContent);
+      card.append(heading, ...(msg.details ? [renderText(msg.details)] : []), ...(msg.diffs || []).map(renderDiff));
       const row = document.createElement("div");
       row.className = "row";
       for (const opt of msg.event.options) {
         const btn = document.createElement("button");
         btn.textContent = opt.name;
+        if (!String(opt.kind).startsWith("allow")) btn.className = "secondary";
         btn.onclick = () => {
           vscode.postMessage({ type: "permissionDecision", requestId: msg.event.requestId, optionId: opt.optionId });
+          questionCards.delete(msg.event.requestId);
           card.remove();
         };
         row.appendChild(btn);
       }
       card.appendChild(row);
+      questionCards.get(msg.event.requestId)?.remove();
+      questionCards.set(msg.event.requestId, card);
       messages.appendChild(card);
+      card.scrollIntoView?.({ block: "nearest" });
     }
   });
 </script>

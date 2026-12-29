@@ -422,7 +422,7 @@ export class AcpActions {
         : typeof result.content === "string"
           ? result.content
           : JSON.stringify(result.content)
-      : JSON.stringify({ error: result.error ?? "Tool call failed." });
+      : (result.error ?? "Tool call failed.");
     ctx.emitUpdate({
       sessionUpdate: "tool_call_update",
       toolCallId: call.id,
