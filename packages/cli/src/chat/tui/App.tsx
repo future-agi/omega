@@ -3539,7 +3539,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   );
   const drawnMessages = useMemo(() => (fullscreen ? fromTheStart(isRaw ? committedMessages : drawnOnOwnScreen(committedMessages, remoteOrigin === undefined)) : committedMessages), [committedMessages, fullscreen, isRaw, remoteOrigin]); const focusedMessages = useMemo(() => focusMessages(drawnMessages), [drawnMessages]);
   // Where every step is drawn, a long run of them is drawn in pieces.
-  const isOpenRun = fullscreen && !focusMode && (verbose || !progressGrouping), ownScreenMessages = useMemo(() => (isOpenRun ? inPieces(drawnMessages) : fullscreen && focusMode ? focusedMessages : drawnMessages), [isOpenRun, drawnMessages, focusedMessages, fullscreen, focusMode]);
+  const isOpenRun = fullscreen && !focusMode && (verbose || !progressGrouping), rowsInChat = useMemo(() => (isOpenRun ? inPieces(drawnMessages) : fullscreen && focusMode ? focusedMessages : drawnMessages), [isOpenRun, drawnMessages, focusedMessages, fullscreen, focusMode]);
+  // The steps of a message open below its closing row, in the chat itself (open-steps.ts).
+  const [openSteps, setOpenSteps, liveOpenSteps] = useLiveState<OpenSteps | undefined>(undefined), [stepsInChat] = useState(createStepsInChat);
+  const hasStepsInChat = fullscreen && !isOpenRun && !focusMode && !plain && !isRaw;
+  const ownScreenMessages = useMemo(() => (hasStepsInChat ? stepsInChat(rowsInChat, { source: tally.steps, open: openSteps, width: insideMargins(cols), rows }) : rowsInChat), [hasStepsInChat, stepsInChat, rowsInChat, tally, openSteps, cols, rows]);
   const omegaRows = useMemo(() => (fullscreen ? omegaBegins(ownScreenMessages, (message) => isRaw || !hasNoRow(message)) : undefined), [ownScreenMessages, fullscreen, isRaw]);
   const waysDown = useRef<WaysDown>({ hasKeys: false, escStops: false, hasMouse: false }); // written below, where the keys are known
   const liveBlockRef = useRef<DOMElement | null>(null);
@@ -3564,7 +3568,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return own === undefined ? words : [...words.map((word) => `${word} · ${own}`), ...words]; // also where only the shorter word has room beside it
     },
     copySaid: (word) => { if (word.includes(" · ") && preferencesRef.current?.ownMarkingSaid !== true) persistPreference({ ownMarkingSaid: true }); },
-    open: (address) => address === "omega://steps" || address.startsWith("omega://steps/") ? (setStepsRequested({ kind: "all" }), true) : clicks.open(address), opensNow: () => !approvalShown, // while Omega asks, the mouse opens nothing
+    open: (address) => runAt(address) !== undefined ? (setOpenSteps(toggled(runAt(address)!, tally.steps, liveOpenSteps())), true) : address === "omega://steps" || address.startsWith("omega://steps/") ? (setStepsRequested({ kind: "all" }), true) : clicks.open(address), opensNow: () => !approvalShown, // while Omega asks, the mouse opens nothing
     rightSide: {
       current: () => { if (!agentRows.below.isThere()) return undefined; const page = team.openPage(); return { jobs: agentRows.below.current(), onTop: agentRows.below.onTop(), open: page === "everything" ? undefined : page, at: agentRows.below.at(), marked: agentRows.markedOpens }; },
       onOpen: (page) => openJob(page),
@@ -3669,6 +3673,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       const did = button === undefined ? undefined : fsTranscript.selection.mouse(button);
       // The message box stands beside the chat, where nothing is marked: a press there puts its cursor to that place.
       if (did === "beside" && button?.kind === "press" && button.button === "left" && boxClickRef.current?.(button.row, button.col) === true) return true;
+      const clicked = hasStepsInChat && button !== undefined && did === "click" && button.button === "left" && !scrollSpeedOpen ? clickedSteps(textInRow(liveBudget.rootRef.current, button.row), ownScreenMessages, tally.steps, liveOpenSteps()) : undefined;
+      if (clicked === "list") { setStepsRequested({ kind: "all" }); return true; }
+      if (clicked !== undefined) { setOpenSteps(clicked.next); return true; }
       if (button !== undefined && did === "click" && button.button === "left" && !scrollSpeedOpen && !verboseRef.current && isClosingRow(textInRow(liveBudget.rootRef.current, button.row), state.messages)) {
         if (team.ownsKey && textInRow(liveBudget.rootRef.current, button.row)?.includes("Ctrl+O team") === true) team.openBoard(); else setStepsRequested({ kind: "all" });
       }
@@ -4560,6 +4567,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // The team of the newest message, otherwise all steps. An action that /keymap put on this key keeps it.
     if (key.ctrl && _input === "o" && stepsKey) {
       if (team.ownsKey) team.openBoard();
+      else setStepsRequested({ kind: "all" });
+      return;
+    }
+    // The steps of the newest message that has some, in the chat itself; where the rows of the chat cannot change, the list of all steps.
+    if (key.ctrl && _input === "n" && ![...resolvedKeymap.values()].some((binding) => binding.ctrl && !binding.meta && binding.input === "n")) {
+      const newest = hasStepsInChat ? newestSteps(ownScreenMessages, tally.steps) : undefined;
+      if (liveOpenSteps() !== undefined) setOpenSteps(undefined);
+      else if (newest !== undefined) setOpenSteps(newest);
       else setStepsRequested({ kind: "all" });
       return;
     }
@@ -5893,7 +5908,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         controller.clearInterruptedTurn?.();
         clearScreen();
         liveStreamStore.clearAll();
-        tally.clear(); restoredStepsRef.current = { after: 0, rows: [] };
+        tally.clear(); setOpenSteps(undefined); restoredStepsRef.current = { after: 0, rows: [] };
         dispatch({ type: "clear" });
         setTodoModel(undefined); // W2-04 — a fresh conversation has no inherited plan
         setTranscriptKey((k) => k + 1);
@@ -9560,7 +9575,7 @@ import { KeyQuestion } from "./components/KeyQuestion.js";
 import { useKeyQuestion } from "./use-key-question.js";
 // Where a page without a field puts a paste, last for the same reason.
 import { KeepsPaste } from "./picker-input.js"; import { ownLevelStays } from "../folder-level.js";
-import { inputTurn } from "./load-app.js";
+import { inputTurn } from "./load-app.js"; import { clickedSteps, createStepsInChat, newestSteps, runAt, toggled, type OpenSteps } from "./open-steps.js";
 import { API_KEY_OVERLAY_VENDORS } from "./components/ApiKeyOverlay.js";
 import { modelsOfOwnServer } from "../own-server-model.js";
 import { asksOwnServer } from "../config.js";

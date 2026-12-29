@@ -53,6 +53,8 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
       { keys: "⌃P", action: "command palette", rebind: "palette" },
       // App's global handler opens it before any keymap lookup (and /keymap reserves the chord).
       { keys: "⌃O", action: "all steps, also while Omega works (your helpers when the message has a team)" },
+      // Only where the rows of the chat can change; a key that /keymap put there keeps its action.
+      { keys: "⌃N", action: "open the last steps in the chat, and close them again (a click does it too, on any step)" },
       { keys: "⌃F", action: "find words in the chat (↑ ↓ the next one)" },
       { keys: "⌃T", action: "transcript pager — full tool output · /copy · /raw" },
       { keys: "⌃X", action: "switch session (resume picker)", rebind: "sessions" },
