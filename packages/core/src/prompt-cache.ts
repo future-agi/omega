@@ -233,3 +233,140 @@ export function geminiBodyWritesCache(body: JsonObject): boolean {
   if (typeof body.model !== "string" || !body.model.startsWith("google/gemini")) return true;
   return JSON.stringify(body).includes('"cache_control":');
 }
+
+/** The roles a message can have, and what other programs call them in a saved chat. */
+const MESSAGE_ROLES: ReadonlySet<unknown> = new Set(["system", "developer", "user", "assistant", "tool"]);
+const OTHER_ROLE_NAMES: ReadonlyMap<unknown, Message["role"]> = new Map<unknown, Message["role"]>([
+  ["human", "user"], ["ai", "assistant"], ["bot", "assistant"], ["model", "assistant"], ["function", "tool"]
+]);
+const BINARY_PARTS: ReadonlySet<unknown> = new Set(["image", "audio", "video", "file"]);
+const leftOutPart = (kind: string): ContentPart => ({ type: "text", text: `[${kind} of this earlier message could not be read and was left out.]` });
+
+/**
+ * A caller's history as a request can hold it. A chat that was imported, saved by an older version or cut off while it was
+ * written can hold content that is `null`, a part without its text, call arguments still written as a string, or data that
+ * does not serialize. One of those makes the provider refuse every later turn. What can be read stays, the rest becomes a
+ * short note in its place. Pure: a message that is fine is the same object, and a history without a fault is returned as is.
+ */
+export function sendableHistory(messages: readonly Message[]): readonly Message[] {
+  if (!Array.isArray(messages)) return messages;
+  const sendable = messages.map(sendableMessage);
+  return sendable.every((message, index) => message === messages[index])
+    ? messages
+    : sendable.filter((message) => message !== undefined);
+}
+
+/** One message of {@link sendableHistory}: itself when it is fine, and undefined when there is nothing in it to send. */
+export function sendableMessage(message: Message): Message | undefined {
+  if (message === null || typeof message !== "object") return undefined;
+  const givenRole: unknown = ownField(message, "role"), role = MESSAGE_ROLES.has(givenRole) ? message.role : OTHER_ROLE_NAMES.get(givenRole);
+  const content = sendableContent(ownField(message, "content"));
+  const givenCalls: unknown = ownField(message, "toolCalls"), calls = sendableCalls(givenCalls);
+  // Nobody knows who wrote it: its text is told as what it is, not as the words of the person.
+  if (role === undefined) return textOf(content) === "" ? undefined : rewrittenAs(message, { role: "user", content: `[Earlier message of an unknown author]\n${textOf(content)}` });
+  const isFine = role === givenRole && content === message.content && calls === givenCalls;
+  if (isFine) return message;
+  // It had no content that could be read: an answer that was cut off before its first word.
+  if (role !== "tool" && calls === undefined && content.length === 0) return undefined;
+  const { toolCalls: _calls, ...rest } = message;
+  return rewrittenAs(message, { ...rest, role, content, ...(calls === undefined ? {} : { toolCalls: calls }) });
+}
+
+/** Text of Omega's own stays marked as that, also before the message is bound to a request. */
+function rewrittenAs(message: Message, target: Message): Message {
+  const kind = isPromptCacheHintOrigin(message) ? "prompt-cache-hint" : undefined;
+  return carryProviderMessageMask(message, isProtectedProviderMessageOrigin(message) ? protectProviderMessageOrigin(target, kind) : target);
+}
+
+function sendableContent(content: unknown): Message["content"] {
+  if (typeof content === "string") return content;
+  if (content === undefined || content === null) return "";
+  if (!Array.isArray(content)) return serialized(content) ?? "[The content of this earlier message could not be read and was left out.]";
+  const parts = content.map(sendablePart);
+  return parts.every((part, index) => part === content[index]) ? content : parts;
+}
+
+function sendablePart(part: unknown): ContentPart {
+  if (typeof part === "string") return { type: "text", text: part };
+  if (!isRecord(part)) return leftOutPart("A part");
+  const type = ownField(part, "type"), text = ownField(part, "text");
+  if (type === "event") return typeof ownField(part, "name") === "string" && serialized(ownField(part, "payload")) !== undefined ? part as unknown as ContentPart : leftOutPart("An event");
+  if (BINARY_PARTS.has(type)) return part as unknown as ContentPart;
+  if (type === "search_result") {
+    const blocks = ownField(part, "content");
+    const isWhole = [ownField(part, "source"), ownField(part, "title")].every((field) => typeof field === "string")
+      && Array.isArray(blocks) && blocks.every((block) => isRecord(block) && typeof ownField(block, "text") === "string");
+    return isWhole ? part as unknown as ContentPart : leftOutPart("A search result");
+  }
+  if (typeof text !== "string") return leftOutPart("A part");
+  return type === "text" ? part as unknown as ContentPart : { type: "text", text };
+}
+
+/** The calls that name a tool, with arguments that serialize. A call keeps its place, so that its result still has one. */
+function sendableCalls(calls: unknown): ToolCall[] | undefined {
+  if (!Array.isArray(calls)) return undefined;
+  const kept = calls.filter((call) => isRecord(call) && typeof ownField(call, "name") === "string").map((call: ToolCall) => {
+    const given: unknown = ownField(call, "arguments");
+    if (isRecord(given) && serialized(given) !== undefined) return call;
+    const read = typeof given === "string" ? parsed(given) : undefined;
+    return { ...call, arguments: isRecord(read) ? read as JsonObject : {} };
+  });
+  if (kept.length === 0) return calls.length === 0 ? calls : undefined;
+  return kept.length === calls.length && kept.every((call, index) => call === calls[index]) ? calls : kept;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
+const textOf = (content: Message["content"]): string =>
+  typeof content === "string" ? content : content.map((part) => (part.type === "text" ? part.text : `[${part.type}]`)).join("\n");
+
+/** Undefined for what JSON cannot hold: a value that contains itself, a BigInt, a function. */
+function serialized(value: unknown): string | undefined {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return undefined;
+  }
+}
+
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Most values {@link jsonCharsAtLeast} looks at: more than any request holds, and still a few milliseconds. */
+const MOST_VALUES_COUNTED = 200_000;
+
+/**
+ * How many characters `value` takes in a request. For what does not serialize it is an estimate on the high side, so that the
+ * size of a request is never unknown: every string and name in it counts, one that is reached twice counts twice, and one
+ * that contains itself ends there. Runs no code of the value.
+ */
+export function jsonCharsAtLeast(value: unknown): number {
+  const exact = serialized(value)?.length;
+  if (exact !== undefined) return exact;
+  let chars = 0, left = MOST_VALUES_COUNTED;
+  const within = new Set<object>();
+  const count = (one: unknown): void => {
+    left -= 1;
+    if (one === null || typeof one !== "object") {
+      chars += (typeof one === "string" || typeof one === "bigint" ? String(one).length : 24) + 3;
+      return;
+    }
+    chars += 24;
+    if (within.has(one)) return;
+    within.add(one);
+    for (const [name, field] of Object.entries(Object.getOwnPropertyDescriptors(one))) {
+      if (left <= 0) break;
+      chars += name.length + 3;
+      count(field.value);
+    }
+    within.delete(one);
+  };
+  count(value);
+  return left > 0 ? chars : chars * 2;
+}
+import { carryProviderMessageMask, isProtectedProviderMessageOrigin, protectProviderMessageOrigin } from "./provider-secret-mask.js";
+import type { ContentPart, ToolCall } from "./types.js";
