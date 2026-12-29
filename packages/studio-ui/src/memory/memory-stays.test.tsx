@@ -23,7 +23,10 @@ vi.mock("./memory-menu.js", () => ({
 
 let host: HTMLElement;
 let root: Root;
-let records: Record<string, readonly string[] | "unread" | "earlier code" | "own store" | "not offered">;
+let records: Record<
+  string,
+  readonly string[] | "unread" | "earlier code" | "own store" | "not offered"
+>;
 let asked: string[];
 const outer = vi.fn();
 const get = (id: string): HTMLElement | null => host.querySelector(`[data-testid="${id}"]`);
@@ -53,8 +56,10 @@ beforeEach(() => {
     const of = records[runId] ?? [];
     if (of === "unread") throw new Error("no answer");
     if (of === "earlier code") return { available: false, reason: "Your code was loaded again." };
-    if (of === "own store") return { available: false, reason: "The graph keeps a store.", entryStore: true };
-    if (of === "not offered") return { available: false, reason: "This entry keeps no memory here." };
+    if (of === "own store")
+      return { available: false, reason: "The graph keeps a store.", entryStore: true };
+    if (of === "not offered")
+      return { available: false, reason: "This entry keeps no memory here." };
     return { available: true, records: of };
   };
   mocks.connection = {

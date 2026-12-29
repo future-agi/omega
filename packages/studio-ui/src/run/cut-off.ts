@@ -75,7 +75,8 @@ export function cutOffSteps(
   const kept = wentWithJournal(view) && view.checkpoints.at(-1)?.phase !== "failed";
   const known =
     graph === undefined ? ids : ids.filter((id) => graph.nodes.some((node) => node.id === id));
-  if (known.length === 0 && ids.length > 0) return [{ id: "", name: "", acts: true, journaled: false }];
+  if (known.length === 0 && ids.length > 0)
+    return [{ id: "", name: "", acts: true, journaled: false }];
   return known.map((id) => {
     const kind = graph?.nodes.find((node) => node.id === id)?.kind;
     return {

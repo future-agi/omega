@@ -125,14 +125,18 @@ describe("the line about JavaScript that looks like an agent", () => {
   });
 
   it("does not name a graph that would not open: one that is not compiled, or one with a checkpointer of its own", () => {
-    const graph = 'import { StateGraph, MemorySaver } from "@langchain/langgraph";\nconst built = new StateGraph(State);\n';
+    const graph =
+      'import { StateGraph, MemorySaver } from "@langchain/langgraph";\nconst built = new StateGraph(State);\n';
     const root = project({
-      "plan.mjs": 'import { StateGraph } from "@langchain/langgraph";\nexport const plan = new StateGraph(State);\n',
+      "plan.mjs":
+        'import { StateGraph } from "@langchain/langgraph";\nexport const plan = new StateGraph(State);\n',
       "saved.mjs": `${graph}export const graph = built.compile({\n  checkpointer: new MemorySaver(),\n});\n`,
       "short.mjs": `${graph}const checkpointer = new MemorySaver();\nexport const graph = built.compile({ checkpointer });\n`,
       "stops.mjs": `${graph}export const graph = built.compile({ interruptBefore: ["pay"] });\n`,
     });
-    expect(javaScriptAgents(root)).toEqual([{ framework: "langgraph-js", module: "./stops.mjs", export: "graph" }]);
+    expect(javaScriptAgents(root)).toEqual([
+      { framework: "langgraph-js", module: "./stops.mjs", export: "graph" },
+    ]);
   });
 
   it("is not said of a file that does something when it is run, but of one with a main guard", () => {

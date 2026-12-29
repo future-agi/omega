@@ -153,7 +153,7 @@ If a deployment stop blocks a run start, see the [`503 deployment_stopped` respo
 - `invalid_run` for the body shape, input and unknown keys: `packages/studio-protocol/src/thread.ts:514` and `packages/studio-protocol/src/thread.ts:519-524`; `packages/studio-protocol/src/run.ts:237`.
 - 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:527-531`.
 - 403 origin: `packages/agent-server/src/serve/front-server.ts:508-510`.
-- `entry_not_found` and `entry_unavailable`: `packages/studio/src/threads/run-start.ts:599-610`; no default entry: `packages/studio/src/threads/run-start.ts:227`.
+- `entry_not_found` and `entry_unavailable`: `packages/studio/src/runs/entry-execution.ts:12-45`; no default entry: `packages/studio/src/threads/run-start.ts:227`.
 - `project_not_found`: `packages/studio/src/threads/run-start.ts:227`; `webhook_unavailable`: `packages/studio/src/threads/run-start.ts:526-537`.
 
 </details>

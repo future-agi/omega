@@ -86,7 +86,12 @@ it("takes a double click, or a key held down, as one send", async () => {
 it("takes Enter held down on Run as one send, and a double click on Stop as one stop", async () => {
   await show("Queue the new turn");
   const key = (repeat: boolean) => {
-    const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, repeat });
+    const event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+      repeat,
+    });
     button("run-submit")!.dispatchEvent(event);
     return event.defaultPrevented;
   };

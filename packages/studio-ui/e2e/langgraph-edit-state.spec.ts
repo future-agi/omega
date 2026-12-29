@@ -176,17 +176,39 @@ describe.skipIf(VENV === "").each(e2eEngines())(
         await turnAction(page, "thread-history");
         const points = page.locator('[data-testid="thread-history-checkpoint"]');
         await expect
-          .poll(() => points.locator("summary .history-point-title").allTextContents(), { timeout: 20_000 })
-          .toEqual(expect.arrayContaining([expect.stringMatching(/After review · payout: 4700/), expect.stringMatching(/After write · letter: /)]));
+          .poll(() => points.locator("summary .history-point-title").allTextContents(), {
+            timeout: 20_000,
+          })
+          .toEqual(
+            expect.arrayContaining([
+              expect.stringMatching(/After review · payout: 4700/),
+              expect.stringMatching(/After write · letter: /),
+            ]),
+          );
         const review = points.filter({ hasText: "After review" }).first();
         await review.locator("summary").first().click();
-        expect(await review.locator(".history-fields").textContent()).toMatch(/payout4700.*notesseen/);
+        expect(await review.locator(".history-fields").textContent()).toMatch(
+          /payout4700.*notesseen/,
+        );
         await startRun(page, { claim: "C-308" });
         await expect
-          .poll(() => page.locator('[data-testid="turn"][data-status="succeeded"]').count(), { timeout: 30_000 })
+          .poll(() => page.locator('[data-testid="turn"][data-status="succeeded"]').count(), {
+            timeout: 30_000,
+          })
           .toBe(2);
-        await expect.poll(() => points.locator("summary").allTextContents().then((texts) => texts.length), { timeout: 20_000 }).toBeGreaterThan(6);
-        expect(await page.getByRole("dialog", { name: "Thread state history", exact: true }).isVisible()).toBe(true);
+        await expect
+          .poll(
+            () =>
+              points
+                .locator("summary")
+                .allTextContents()
+                .then((texts) => texts.length),
+            { timeout: 20_000 },
+          )
+          .toBeGreaterThan(6);
+        expect(
+          await page.getByRole("dialog", { name: "Thread state history", exact: true }).isVisible(),
+        ).toBe(true);
       } finally {
         await page.context().close();
       }

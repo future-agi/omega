@@ -57,7 +57,9 @@ const marked = (
   timed: boolean,
   asks: readonly string[] = [],
 ) => ({
-  metadata: { [VALUES]: { given, returned, timed, ...(asks.length === 0 ? {} : { asks: [...asks] }) } },
+  metadata: {
+    [VALUES]: { given, returned, timed, ...(asks.length === 0 ? {} : { asks: [...asks] }) },
+  },
 });
 
 /** How the values of a step record stand; undefined for a step that Studio ran itself, whose record holds them. */

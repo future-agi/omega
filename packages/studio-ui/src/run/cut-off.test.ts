@@ -37,8 +37,13 @@ describe("the steps a cut-off run was at", () => {
   });
 
   it("knows a run that began without a journal by its own checkpoint, whatever the entry keeps by now", () => {
-    const journaled = (state: object) => cutOffSteps(view([], ["ben"], "interrupted", state), graph)[0]!.journaled;
-    expect([journaled(KEPT), journaled({}), journaled({ toolJournalRunId: 1 })]).toEqual([true, false, false]);
+    const journaled = (state: object) =>
+      cutOffSteps(view([], ["ben"], "interrupted", state), graph)[0]!.journaled;
+    expect([journaled(KEPT), journaled({}), journaled({ toolJournalRunId: 1 })]).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 
   it("names the step after an ordinary stop, which closes it with the run", () => {

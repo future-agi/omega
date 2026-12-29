@@ -156,7 +156,9 @@ describe.each(e2eEngines())("a map wider than its pane, in %s", (engine: EngineN
       expect(await run(page, room)).toEqual(expect.arrayContaining(["look", `room_${room}`]));
       await page.waitForTimeout(600);
       const last = await whole(page);
-      expect(last.includes(`room_${room}`) || last.includes("done"), "it stays with the run").toBe(true);
+      expect(last.includes(`room_${room}`) || last.includes("done"), "it stays with the run").toBe(
+        true,
+      );
       await page.screenshot({
         path: path.join(artifactsDir(), `map-follows-the-run-${engine}-${room}.png`),
       });

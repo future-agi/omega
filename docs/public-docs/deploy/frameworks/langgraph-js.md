@@ -101,7 +101,7 @@ langgraph.json env names the dotenv file <path>, which a local Docker bundle doe
 - Settings, refusal messages and bridge lookup: `packages/studio/src/project/foreign-sources.ts:277-290`; `packages/studio/src/project/foreign-sources.ts:364-403`; `packages/studio/src/project/langgraph-refusal.ts:7-8`; `packages/studio/src/project/langgraph-refusal.ts:25-46`.
 - Dotenv preflight and bundle exclusion: `packages/agent-server/src/deploy/project-check.ts:78-89`; `packages/agent-server/src/deploy/project-check.ts:165-179`; `packages/agent-server/src/deploy/bundle.ts:138-163`.
 - Shell values and passthrough policy: `packages/studio/src/boundary/protected-project-loader.ts:518-530`; `packages/studio-adapter-bridge/src/process.ts:1018-1035`.
-- Checkpointer and interrupt restrictions: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:15-24`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:182-194`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:210-220`.
+- Checkpointer and interrupt restrictions: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:19-29`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:182-194`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:210-220`.
 - Wire state and history: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1218-1221`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1233-1269`. Run settings: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:922-932`.
 
 </details>

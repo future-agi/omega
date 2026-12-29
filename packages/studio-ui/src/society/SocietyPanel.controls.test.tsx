@@ -192,31 +192,66 @@ describe("the Society panel's member controls", () => {
     ]);
   });
 
-  const event = (frame: number, kind: string, nodeId: string, metadata: Record<string, string>): StudioSocietyFrame =>
+  const event = (
+    frame: number,
+    kind: string,
+    nodeId: string,
+    metadata: Record<string, string>,
+  ): StudioSocietyFrame =>
     ({ ...FRAMES[1]!, frame, sequence: frame, kind, nodeId, metadata }) as StudioSocietyFrame;
   const TWO_TEAMS = [
     FRAMES[0]!,
     event(2, "agent.society.expanded", "acme", { goal: "Look at Acme" }),
     event(3, "agent.society.expanded", "bolt", { goal: "Look at Bolt" }),
-    event(4, "agent.task.delegated", "bolt", { memberId: "cy", subtaskId: "part-1", taskId: "bolt:member-task:1" }),
-    event(5, "agent.control", "bolt", { memberId: "cy", subtaskId: "part-1", taskId: "bolt:member-task:1", action: "paused", scope: "member" }),
-    event(6, "agent.task.delegated", "acme", { memberId: "cy", subtaskId: "part-1", taskId: "acme:member-task:1" }),
-    event(7, "agent.task.completed", "acme", { memberId: "cy", subtaskId: "part-1", taskId: "acme:member-task:1" }),
+    event(4, "agent.task.delegated", "bolt", {
+      memberId: "cy",
+      subtaskId: "part-1",
+      taskId: "bolt:member-task:1",
+    }),
+    event(5, "agent.control", "bolt", {
+      memberId: "cy",
+      subtaskId: "part-1",
+      taskId: "bolt:member-task:1",
+      action: "paused",
+      scope: "member",
+    }),
+    event(6, "agent.task.delegated", "acme", {
+      memberId: "cy",
+      subtaskId: "part-1",
+      taskId: "acme:member-task:1",
+    }),
+    event(7, "agent.task.completed", "acme", {
+      memberId: "cy",
+      subtaskId: "part-1",
+      taskId: "acme:member-task:1",
+    }),
   ];
   const team = (nodeId: string) =>
-    host.querySelector<HTMLElement>(`[data-testid="society-team-controls"][data-node-id="${nodeId}"]`)!;
+    host.querySelector<HTMLElement>(
+      `[data-testid="society-team-controls"][data-node-id="${nodeId}"]`,
+    )!;
 
   it("resumes a member in the team it was paused in, also when it works in another one since", async () => {
     await show("cy", TWO_TEAMS);
     expect(team("bolt").textContent).toContain("In Look at Bolt: paused, no new step until Resume");
     expect(team("acme").dataset.paused).toBe("false");
-    await act(async () => team("bolt").querySelector<HTMLButtonElement>('[data-testid="society-resume"]')!.click());
+    await act(async () =>
+      team("bolt").querySelector<HTMLButtonElement>('[data-testid="society-resume"]')!.click(),
+    );
     expect(api.societyMemberControl.mock.calls).toEqual([
       ["run-1", "bolt:member-task:1", { action: "resume", society: "s1" }],
     ]);
     const status = () => host.querySelector('[data-testid="society-control-status"]')!.textContent;
     expect(status()).toBe("Goes on in Look at Bolt.");
-    await show("cy", [...TWO_TEAMS, event(8, "agent.control", "bolt", { memberId: "cy", taskId: "bolt:member-task:1", action: "resumed", scope: "member" })]);
+    await show("cy", [
+      ...TWO_TEAMS,
+      event(8, "agent.control", "bolt", {
+        memberId: "cy",
+        taskId: "bolt:member-task:1",
+        action: "resumed",
+        scope: "member",
+      }),
+    ]);
     expect(team("bolt").dataset.paused).toBe("false");
   });
 

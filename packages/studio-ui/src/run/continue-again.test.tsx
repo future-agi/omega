@@ -27,7 +27,12 @@ const graph = {
     { id: "ship", kind: "workflow", label: "Ship" },
   ],
 } as unknown as StudioGraphDocument;
-const view = (id: string, next: string[], status = "interrupted", state: object = { toolJournalRunId: "workflow_lineage_1" }) =>
+const view = (
+  id: string,
+  next: string[],
+  status = "interrupted",
+  state: object = { toolJournalRunId: "workflow_lineage_1" },
+) =>
   ({
     id,
     status,
@@ -157,10 +162,15 @@ describe("Continue of a run that was cut off", () => {
     expect(sheet()?.textContent).toContain("Run Write mail again?");
     await press("continue-again-keep");
     h.entry = { toolJournal: "default" };
-    for (const [id, name] of [["mail", "Write mail"], ["ben", "Pay Ben"]] as const) {
+    for (const [id, name] of [
+      ["mail", "Write mail"],
+      ["ben", "Pay Ben"],
+    ] as const) {
       await draw(view("run_1", [id]));
       await act(async () => ask("run_1"));
-      expect(sheet()?.textContent, "omega dev may have another journal by now").toContain(`Run ${name} again?`);
+      expect(sheet()?.textContent, "omega dev may have another journal by now").toContain(
+        `Run ${name} again?`,
+      );
       await press("continue-again-keep");
     }
     expect(go).not.toHaveBeenCalled();
@@ -173,7 +183,10 @@ describe("Continue of a run that was cut off", () => {
     expect(go).toHaveBeenCalledTimes(2);
     expect(sheet()).toBeNull();
     const stopped = view("run_1", ["ben"]);
-    await draw({ ...stopped, checkpoints: [...stopped.checkpoints, { id: "c2", phase: "failed", nextNodeIds: [] }] } as unknown as StudioRunView);
+    await draw({
+      ...stopped,
+      checkpoints: [...stopped.checkpoints, { id: "c2", phase: "failed", nextNodeIds: [] }],
+    } as unknown as StudioRunView);
     await act(async () => ask("run_1"));
     expect(sheet()?.textContent).toContain("Run Pay Ben again?");
     await press("continue-again-keep");
@@ -195,7 +208,9 @@ describe("Continue of a run that was cut off", () => {
       for (const id of ["ben", "mail"]) {
         await draw(view("run_1", [id], "interrupted", {}));
         await act(async () => ask("run_1"));
-        expect(sheet()?.textContent).toContain(id === "ben" ? "Run Pay Ben again?" : "Run Write mail again?");
+        expect(sheet()?.textContent).toContain(
+          id === "ben" ? "Run Pay Ben again?" : "Run Write mail again?",
+        );
         await press("continue-again-keep");
       }
     }
