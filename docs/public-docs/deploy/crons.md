@@ -118,7 +118,7 @@ A cron view omits its input, webhook and context values, and the token itself. T
 <details><summary>Source</summary>
 
 - `packages/studio-protocol/src/crons.ts:416-599`: Create fields, new-thread validation, run-parser delegation, partial updates and public view fields.
-- `packages/studio-protocol/src/thread.ts:504-552`: Run-request parsing validates shape, policy and webhook fields.
+- `packages/studio-protocol/src/thread.ts:507-555`: Run-request parsing validates shape, policy and webhook fields.
 - `packages/agent-server/src/serve/crons.ts:325`, `packages/agent-server/src/serve/crons.ts:333-338`, `packages/agent-server/src/serve/crons.ts:800-811`: Create operations and route authorization. `packages/agent-server/src/serve/crons.ts:383-460`: New-thread checks, entry selection and the stored-cron 201 response.
 - `packages/agent-server/src/serve/crons.ts:323-354`: Create, list, read, update, run-now and delete routes and their required permissions.
 - `packages/agent-server/src/serve/crons.ts:531-597`: List and read responses.
@@ -159,7 +159,7 @@ A cron with `newThread: true` and `onRunCompleted: "delete"` cannot be started o
 - `packages/agent-server/src/serve/crons.ts:286-294`: Manual keys are validated and scoped to the cron, separately from scheduled firings.
 - `packages/agent-server/src/serve/crons.ts:666-708`: Run now accepts an empty object, authorizes before dispatch, refuses automatic thread deletion, preserves scheduling history and returns 202.
 - `packages/agent-server/src/serve/crons.ts:910`: An empty run-now body is treated as an empty object.
-- `packages/studio/src/threads/run-start.ts:243-250`: Run starts bind an idempotency key to the request body and return the first run on replay.
+- `packages/studio/src/threads/run-start.ts:244-251`: Run starts bind an idempotency key to the request body and return the first run on replay.
 - `packages/studio/src/threads/idempotency.ts:89-125`: Request fingerprints include the body; an unexpired key with a different fingerprint is refused with 422 idempotency_conflict.
 
 </details>
@@ -196,7 +196,7 @@ Write a `crons` or `crons:<action>` handler to scope crons directly. The cron ro
 - Replicas that share a store judge each other's liveness by clocks. A replica writes its heartbeat with its own clock and another replica compares it with its own, and SQLite's time is the reading process's own clock too, so no single clock decides. A replica counts as running while its heartbeat is less than 30 seconds old on the reading replica's clock; at 30 seconds or more it counts as gone. The window holds while the replicas' clocks agree to within it. A replica whose clock is ahead by 30 seconds or more can settle a claim of a replica that is still running, as skipped `not_started` (and that replica's run, if it starts, is recorded as `late_start`). A replica whose clock is behind settles the claim of a replica that stopped later by the skew: at 30 seconds plus the skew after the stop, so 70 seconds for a clock 40 seconds behind, not at the 10 minute sweep. Keep the clocks of replicas that share a store synchronized (for example with NTP).
 - `packages/agent-server/src/serve/crons.ts:804-811`: A route authorization decision that hides a cron returns exactly the unknown-cron refusal.
 - `packages/agent-server/src/serve/crons.ts:869-871`: Unknown-cron responses use the same status, sentence and cron ID details.
-- `packages/agent-server/src/serve/auth/thread-resources.ts:51-65`: Read, update, delete and run-now resolve a selected thread's metadata for authorization; a cron without a thread has no thread owner to resolve.
+- `packages/agent-server/src/serve/auth/thread-resources.ts:52-66`: Read, update, delete and run-now resolve a selected thread's metadata for authorization; a cron without a thread has no thread owner to resolve.
 
 </details>
 
@@ -220,7 +220,7 @@ Write a `crons` or `crons:<action>` handler to scope crons directly. The cron ro
 - `packages/agent-server/src/serve/crons.ts:167-264`: Each firing uses authenticated Studio thread/run requests, distinct idempotency keys and background execution; newThread is stripped from the dispatched run body.
 - `packages/agent-server/src/serve/crons.ts:411-425`, `packages/agent-server/src/serve/crons.ts:924-939`: A create stores the named preset's incarnation in the run request; Studio refuses a preset created again under the same id with `preset_replaced`.
 - `packages/studio/src/routes/threads.ts:66-80`: Thread creation replays a valid idempotency key rather than creating a second thread.
-- `packages/studio/src/threads/run-start.ts:188-310`: Run-key replay, preset/multitask application, queued acceptance and run-start recording.
+- `packages/studio/src/threads/run-start.ts:189-311`: Run-key replay, preset/multitask application, queued acceptance and run-start recording.
 - `packages/studio/src/runs/crons.ts:136-139`: The firing idempotency key includes cron ID and scheduled time.
 - `packages/studio/src/runs/crons.ts:223-307`: Transactional claims, missed firings and settlement before any scheduler retry could occur.
 - `packages/studio/src/runs/crons.ts:599-671`: The scheduler claims once, skips late firings and settles failed dispatch without retry.

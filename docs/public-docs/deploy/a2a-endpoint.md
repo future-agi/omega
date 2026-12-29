@@ -337,8 +337,8 @@ New-task sends have no A2A deduplication; within one server lifetime, matching t
 - `packages/agent-server/src/serve/auth/actions.ts:95-98`
 - `packages/agent-server/src/serve/auth/actions.ts:117`
 - `packages/agent-server/src/serve/auth/actions.ts:129`
-- `packages/agent-server/src/serve/auth/actions.ts:160`
-- `packages/agent-server/src/serve/auth/actions.ts:167`
+- `packages/agent-server/src/serve/auth/actions.ts:162`
+- `packages/agent-server/src/serve/auth/actions.ts:169`
 - `packages/agent-server/src/serve/mounts/a2a.ts:772-792`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1252-1259`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1332-1347`

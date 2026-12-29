@@ -132,7 +132,7 @@ Its modules load the core the runtime image carries. A runtime image built from 
 - `packages/agent-server/src/deploy/deps/install-plan.ts:81-82`: a project whose only dependencies are the published core names installs nothing.
 - `packages/agent-server/src/deploy/runtime-image.ts:192-203`: both published names are linked to the runtime's `@omega/core`; `packages/agent-server/src/deploy/runtime-image.ts:153` runs it for a runtime built from a checkout.
 - `packages/agent-server/src/deploy/local-images.ts:72`: the `Dependencies:` line a deploy prints for a project it installs dependencies for.
-- `packages/studio/src/project/module-errors.ts:22`: the load error for a package the project cannot import.
+- `packages/studio/src/project/module-errors.ts:23`: the load error for a package the project cannot import.
 - `packages/agent-server/src/deploy/runtime-published-core.test.ts`: bundles a core-only project, unpacks it under a staged runtime, and runs its tool from `@future-agi/omega-core`.
 
 </details>
@@ -364,7 +364,7 @@ With `--control-plane`, local preflight leaves `env`, `node_version` and `image_
 
 <details><summary>Source</summary>
 
-- Root JavaScript settings: `packages/studio/src/project/foreign-sources.ts:351-390`; `packages/studio/src/project/langgraph-json-node-settings.test.ts:80-93`.
+- Root JavaScript settings: `packages/studio/src/project/foreign-sources.ts:364-403`; `packages/studio/src/project/langgraph-json-node-settings.test.ts:80-93`.
 - Local dotenv refusal and control plane preflight: `packages/agent-server/src/deploy/project-check.ts:71-87`; `packages/agent-server/src/deploy/project-check.ts:109-111`; `packages/agent-server/src/deploy/project-check.ts:165-179`.
 
 </details>

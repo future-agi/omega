@@ -83,7 +83,7 @@ The deployment checker validates project paths and plans the image stages; it do
 <details>
 <summary>Source</summary>
 
-- Manifest entries and bridge validation: `packages/studio-protocol/src/manifest.ts:149-214`; `packages/studio-protocol/src/manifest.ts:431-483`.
+- Manifest entries and bridge validation: `packages/studio-protocol/src/manifest.ts:149-214`; `packages/studio-protocol/src/manifest.ts:437-489`.
 - Project checking and relative bridge paths: `packages/agent-server/src/deploy/project-check.ts:78-157`; `packages/agent-server/src/deploy/project-check.ts:213-235`.
 - Bridge runtime contract: `packages/agent-server/src/deploy/dockerfile.ts:67-87`.
 
@@ -115,8 +115,8 @@ The child's stdin is kept open without input. A cooperative process can watch fo
 <details>
 <summary>Source</summary>
 
-- Passed names, grace period, containment and environment construction: `packages/studio-adapter-bridge/src/process.ts:25-26`; `packages/studio-adapter-bridge/src/process.ts:226-284`.
-- Child spawning, output forwarding, per-start token and shutdown: `packages/studio-adapter-bridge/src/process.ts:805-945`.
+- Passed names, grace period, containment and environment construction: `packages/studio-adapter-bridge/src/process.ts:25-26`; `packages/studio-adapter-bridge/src/process.ts:242-300`.
+- Child spawning, output forwarding, per-start token and shutdown: `packages/studio-adapter-bridge/src/process.ts:821-961`.
 - Diagnostic limit and value replacement: `packages/studio-adapter-bridge/src/protocol.ts:358-359`; `packages/studio-adapter-bridge/src/protocol.ts:1448-1484`.
 
 </details>
@@ -140,7 +140,7 @@ Closing the transport is a cancellation signal to the process, not a way to inte
 
 - Loopback HTTP, bearer token, redirects, run stream, cancel and forget requests: `packages/studio-adapter-bridge/src/client.ts:104-577`.
 - Startup timeout and readiness/description sequence: `packages/studio-adapter-bridge/src/kind.ts:18-20`; `packages/studio-adapter-bridge/src/kind.ts:111-182`.
-- Python task cancellation and request handler: `sdks/python/omega_bridge/bootstrap.py:170-175`; `sdks/python/omega_bridge/bootstrap.py:409-451`.
+- Python task cancellation and request handler: `sdks/python/omega_bridge/bootstrap.py:185-190`; `sdks/python/omega_bridge/bootstrap.py:424-466`.
 
 </details>
 
@@ -276,10 +276,10 @@ Earlier recorded served acceptance for this runtime established a ready `agent` 
 <summary>Source</summary>
 
 - Launcher environment, interpreter and child lifecycle; bundled Python runtime: `packages/studio-adapter-bridge/src/runtimes.ts:9-29`; `packages/studio-adapter-bridge/package.json:22-31`.
-- Environment cleanup, explicit entry and import failure: `sdks/python/omega_bridge/bootstrap.py:115-146`.
-- Request validation, awaitable results and terminal frames: `sdks/python/omega_bridge/bootstrap.py:212-257`; `sdks/python/omega_bridge/bootstrap.py:387-493`.
-- Transport readiness and authentication: `sdks/python/omega_bridge/bootstrap.py:500-559`.
-- Direct forget responses and scoped removal: `sdks/python/omega_bridge/bootstrap.py:1515-1551`; `sdks/python/omega_bridge/registry.py:1476-1499`.
+- Environment cleanup, explicit entry and import failure: `sdks/python/omega_bridge/bootstrap.py:117-148`.
+- Request validation, awaitable results and terminal frames: `sdks/python/omega_bridge/bootstrap.py:227-272`; `sdks/python/omega_bridge/bootstrap.py:402-508`.
+- Transport readiness and authentication: `sdks/python/omega_bridge/bootstrap.py:515-574`.
+- Direct forget responses and scoped removal: `sdks/python/omega_bridge/bootstrap.py:1530-1566`; `sdks/python/omega_bridge/registry.py:1564-1587`.
 - Earlier served-acceptance assertions and their explicit exclusions: `packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:23-24`; `packages/studio-adapter-bridge/conformance/python-callable-c1-c2.mjs:42-69`.
 - The bridge deletion fence and startup cleanup are bound in the preceding state section. Acceptance source defines assertions; it is not itself an execution result.
 

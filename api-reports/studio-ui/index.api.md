@@ -87,6 +87,8 @@ export type StudioUiServeTokenSource = {
     readonly project: string;
 } | {
     readonly kind: "env";
+} | {
+    readonly kind: "sign-in";
 };
 
 // (No @packageDocumentation comment for this package)

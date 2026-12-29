@@ -205,7 +205,7 @@ export async function main(
 
 <details><summary>Source</summary>
 
-The client's crons and store: `packages/sdk/src/remote/client.ts:1778-1950`; what a cron create takes and a cron shows: `packages/sdk/src/remote/types.ts:1549-1684`; the store's options: `packages/sdk/src/remote/types.ts:1810-1862`. The schedule aliases: `packages/studio-protocol/src/crons.ts:21-27`. Resume sets the next firing from the current time and records a missed one as skipped: `packages/studio/src/runs/crons-shared.ts:133-139`. The store's checks, put, listing, delete and search: `packages/agent-server/src/serve/memory-store.ts:358-599`.
+The client's crons and store: `packages/sdk/src/remote/client.ts:1778-1950`; what a cron create takes and a cron shows: `packages/sdk/src/remote/types.ts:1549-1684`; the store's options: `packages/sdk/src/remote/types.ts:1810-1862`. The schedule aliases: `packages/studio-protocol/src/crons.ts:21-27`. Resume sets the next firing from the current time and records a missed one as skipped: `packages/studio/src/runs/crons-shared.ts:133-139`. The store's checks, put, listing, delete and search: `packages/agent-server/src/serve/memory-store.ts:373-620`.
 
 </details>
 
@@ -233,7 +233,7 @@ It checks that the cron is created, listed as one of 50, paused with no next run
 
 <details><summary>Source</summary>
 
-The SDK does not forward an Idempotency-Key on a cron create: `packages/sdk/src/remote/client.ts:1779-1782`, `packages/sdk/src/remote/types.ts:1698-1701`. The limit in `list()` and its refusal: `packages/agent-server/src/serve/crons.ts:531-538`, `packages/studio-protocol/src/crons.ts:29-30`, `packages/studio/src/runs/crons.ts:147-155`. Namespace, key, TTL and value checks: `packages/agent-server/src/serve/memory-store.ts:96-99`, `packages/agent-server/src/serve/memory-store.ts:400-411`. The search mode: `packages/agent-server/src/serve/memory-store.ts:571-571`; the embedder setting: `packages/agent-server/src/serve/memory-store-config.ts:12-32`. The vector cache: `packages/agent-server/src/serve/memory-store-embedding-cache.ts:22-47`, `packages/agent-server/src/serve/memory-store-config.ts:34-52`.
+The SDK does not forward an Idempotency-Key on a cron create: `packages/sdk/src/remote/client.ts:1779-1782`, `packages/sdk/src/remote/types.ts:1698-1701`. The limit in `list()` and its refusal: `packages/agent-server/src/serve/crons.ts:531-538`, `packages/studio-protocol/src/crons.ts:29-30`, `packages/studio/src/runs/crons.ts:147-155`. Namespace, key, TTL and value checks: `packages/agent-server/src/serve/memory-store.ts:97-100`, `packages/agent-server/src/serve/memory-store.ts:421-432`. The search mode: `packages/agent-server/src/serve/memory-store.ts:592-592`; the embedder setting: `packages/agent-server/src/serve/memory-store-config.ts:12-32`. The vector cache: `packages/agent-server/src/serve/memory-store-embedding-cache.ts:22-47`, `packages/agent-server/src/serve/memory-store-config.ts:34-52`.
 
 </details>
 

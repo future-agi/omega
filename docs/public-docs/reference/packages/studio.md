@@ -16,7 +16,7 @@ npm install @future-agi/omega-studio@1.9.0
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/studio` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 132 |
+| `@omega/studio` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 134 |
 | `@omega/studio/testing` | Internal Studio building blocks for workspace integration tests (agent-server's serve tests), imported as `@omega/studio/testing` instead of reaching into packages/studio/src by relative path. | `packages/studio/src/testing.ts` | `packages/studio/dist/testing.js` | 12 |
 | `@omega/studio/module-scope` | Where the code omega runs may come from: one concern, and the one place in the published CLI that loads a module, or starts JavaScript in another thread or process, by a name or path computed at run time. scripts/release/load-sites.mjs reads the built release and refuses any such site outside this module, so a new caller cannot bypass it; the bundle's guard (packages/cli/scripts/held-name-guard.cjs) refuses, at run time, any bare name a file of omega's package would resolve outside that package. | `packages/studio/src/module-scope.ts` | `packages/studio/dist/module-scope.js` | 42 |
 
@@ -120,6 +120,8 @@ npm install @future-agi/omega-studio@1.9.0
 | `readLangGraphDotenv` | function | Reads the project-relative dotenv file a Python langgraph.json names. | `packages/studio/src/project/langgraph-dotenv.ts` |
 | `readRevisionDrain` | function | The drain predicate of one runtime, read in ONE transaction of the shared file (a snapshot; it takes no write lock). | `packages/studio/src/store/revision-drain.ts` |
 | `readRevisionEvidence` | function | Reads a deployment's managed-revision ownership evidence from the SQLite store. | `packages/studio/src/store/revision-ownership.ts` |
+| `readStudioVerdict` | function | The verdict stored under a promotion decision's id, or undefined. | `packages/studio/src/runs/verdicts.ts` |
+| `recordStudioVerdict` | function | Stores why a promotion decision promoted or rejected a candidate, beside the two runs it compared: `GET /studio/v1/verdicts/{verdictId}` then answers it under the decision's id, and the candidate's run record names it as `promotionDecisionId`. | `packages/studio/src/runs/verdicts.ts` |
 | `refuseHeldPath` | function | Refuse a file inside a package under the held scope (the scope named by `HELD_SCOPE`), however it was named. | `packages/studio/src/module-scope.ts` |
 | `releaseRevisionBarrier` | function | Releases the barrier of exactly this switch; false when it is not the held one. | `packages/studio/src/store/revision-tickets.ts` |
 | `resolveProjectDependency` | function | The entry file of `name`, when the project whose package.json is `manifestFile` declares it: resolved from that project, as the project's own code would (Node's algorithm from the project's directory, so a hoisted install above it counts, as it does for the project). undefined when it is not declared or not installed; a file under the held scope is refused. | `packages/studio/src/module-scope.ts` |

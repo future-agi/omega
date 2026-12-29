@@ -8,8 +8,8 @@ The captures below come from `omega serve` on loopback, with a bearer token read
 <details><summary>Source</summary>
 
 - Route table: `packages/studio/src/routes/runs.ts:472` (`POST /studio/v1/runs`) and `packages/studio/src/routes/runs.ts:491` (`POST /studio/v1/runs/{runId}/cancel`).
-- Request parser: `packages/studio-protocol/src/thread.ts:504-552`; run request type: `packages/studio-protocol/src/thread.ts:378-440`; parser allowlist and policy keys: `packages/studio-protocol/src/thread.ts:516-521` and `packages/studio-protocol/src/stream-modes.ts:149`.
-- Run record type: `packages/studio-protocol/src/thread.ts:305-337`.
+- Request parser: `packages/studio-protocol/src/thread.ts:507-555`; run request type: `packages/studio-protocol/src/thread.ts:381-443`; parser allowlist and policy keys: `packages/studio-protocol/src/thread.ts:519-524` and `packages/studio-protocol/src/stream-modes.ts:149`.
+- Run record type: `packages/studio-protocol/src/thread.ts:308-340`.
 
 </details>
 
@@ -100,10 +100,10 @@ The `Location` header names the run's URL. `studio-receipt-id` names the receipt
 
 <details><summary>Source</summary>
 
-- Wait or not: `packages/studio/src/threads/run-start.ts:54-66` (`Prefer` is matched case-insensitively as one comma-separated token).
-- 200 or 202 with `Location`: `packages/studio/src/threads/run-start.ts:551-562`.
+- Wait or not: `packages/studio/src/threads/run-start.ts:55-67` (`Prefer` is matched case-insensitively as one comma-separated token).
+- 200 or 202 with `Location`: `packages/studio/src/threads/run-start.ts:552-563`.
 - Receipt header: `packages/studio/src/receipts/write-receipts.ts:204` and `packages/studio/src/receipts/write-receipts.ts:274`; header name `packages/studio-protocol/src/receipt.ts:21`.
-- Record fields: `packages/studio-protocol/src/run.ts:122-151` and `packages/studio-protocol/src/thread.ts:305-337`.
+- Record fields: `packages/studio-protocol/src/run.ts:122-151` and `packages/studio-protocol/src/thread.ts:308-340`.
 
 </details>
 
@@ -150,11 +150,11 @@ If a deployment stop blocks a run start, see the [`503 deployment_stopped` respo
 <details><summary>Source</summary>
 
 - Invalid JSON: `packages/studio/src/http/body.ts:95`.
-- `invalid_run` for the body shape, input and unknown keys: `packages/studio-protocol/src/thread.ts:511` and `packages/studio-protocol/src/thread.ts:516-521`; `packages/studio-protocol/src/run.ts:233`.
+- `invalid_run` for the body shape, input and unknown keys: `packages/studio-protocol/src/thread.ts:514` and `packages/studio-protocol/src/thread.ts:519-524`; `packages/studio-protocol/src/run.ts:237`.
 - 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:527-531`.
 - 403 origin: `packages/agent-server/src/serve/front-server.ts:508-510`.
-- `entry_not_found` and `entry_unavailable`: `packages/studio/src/threads/run-start.ts:599-610`; no default entry: `packages/studio/src/threads/run-start.ts:226`.
-- `project_not_found`: `packages/studio/src/threads/run-start.ts:226`; `webhook_unavailable`: `packages/studio/src/threads/run-start.ts:525-536`.
+- `entry_not_found` and `entry_unavailable`: `packages/studio/src/threads/run-start.ts:599-610`; no default entry: `packages/studio/src/threads/run-start.ts:227`.
+- `project_not_found`: `packages/studio/src/threads/run-start.ts:227`; `webhook_unavailable`: `packages/studio/src/threads/run-start.ts:526-537`.
 
 </details>
 

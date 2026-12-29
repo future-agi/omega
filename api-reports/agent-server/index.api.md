@@ -3877,6 +3877,7 @@ interface ServeAuthRequest extends ServeOperationAction {
     readonly principal: ServePrincipal;
     readonly resourceContext?: ServeResourceContext;
     readonly stampCheck?: true;
+    readonly storeTarget?: ServeStoreTarget;
 }
 
 // @public (undocumented)
@@ -4141,6 +4142,14 @@ type ServeStorePolicy = (request: {
 } | Promise<{
     readonly namespacePrefix: readonly string[];
 }>;
+
+// @public
+interface ServeStoreTarget {
+    // (undocumented)
+    readonly key?: string;
+    // (undocumented)
+    readonly namespace: readonly string[];
+}
 
 // @public (undocumented)
 export interface ServeToken {
