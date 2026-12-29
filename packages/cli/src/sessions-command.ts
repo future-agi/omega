@@ -258,7 +258,7 @@ import { removeItsTasks, workOfItsTasks } from "./chat/deleted-saved-chat.js";
 import { processIsGone } from "./chat/live-sessions.js";
 import { nameSessionFiles } from "./chat/name-session-files.js";
 import { projectOfChats } from "./chat/plans-of-user.js";
-import { restoreTranscript, resolveSessionStorePath } from "./chat/session-controls.js";
+import { resolveSessionStorePath, wholeTranscript } from "./chat/session-controls.js";
 import { LEGACY_CHAT_STATE_DIR_ENV, withConfiguredChatStateDirectory } from "./chat/state-directory.js";
 import { sanitizeExternalTerminalText } from "./chat/terminal-text-sanitizer.js";
 import { wordToCopy } from "./copy-line.js";
@@ -393,7 +393,7 @@ async function removeChat(chat: ChatToRemove, ctx: RemoveContext): Promise<numbe
   const words: ErasedChatWords = {
     // A record of a past turn names no project, and the store masks a user name that looks like a key.
     sessions: records.map((record) => ({ ...chatSessionOwner(record), isShared: sameName.some((other) => other.userId === userId || other.userId?.includes("[redacted") === true) })),
-    typed: records.flatMap((record) => typedIn(restoreTranscript(record))),
+    typed: records.flatMap((record) => typedIn(wholeTranscript(record))),
     workspaceRoot: workspace, env, files: [path.join(path.dirname(memoryFile), "trajectories.jsonl")]
   };
   const turnsErased = eraseTurns(words);

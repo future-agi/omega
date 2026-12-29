@@ -421,7 +421,7 @@ function createDeleteSlashCommand<Ctx>(
       const targetRecordId = liveSessionRecordId(input);
       const activeSessionId = liveSessionId(input);
       const removedMessages = input.history.length,
-        typed = typedIn(input.history),
+        typed = typedIn(expandCompactedHistory(input.history)),
         deletedAt = new Date().toISOString();
       const deletion = await deleteTranscript(
         input.sessionStore,
@@ -2831,7 +2831,7 @@ async function deleteSavedChat(
         })
       : savedChatStays(name, here, others);
   }
-  const typed = typedIn(history),
+  const typed = typedIn(expandCompactedHistory(history)),
     deletedAt = new Date().toISOString();
   const deletion = await deleteTranscript(
     store,
