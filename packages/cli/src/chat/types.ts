@@ -430,7 +430,7 @@ export interface ChatTurnRecord {
    */
   readonly stopReason?: ChatTurnStopReason;
   /** What a turn that was stopped had done, and what stopped it. Beside `interrupted`. */
-  readonly stoppedTurn?: { readonly by: "timeout" | "signal" | "user" } & import("./turn-output.js").StoppedTurnSummary;
+  readonly stoppedTurn?: { readonly by: "timeout" | "signal" | "user" } & StoppedTurnSummary;
   readonly sentinel?: ChatSentinelRecord;
   readonly learned?: ChatLearnedRecord;
   readonly workflow?: ChatWorkflowTurnReceipt;
@@ -497,3 +497,5 @@ export interface ChatEditReply {
   /** A command such as /save, not a message. */
   readonly command?: true;
 }
+
+import type { StoppedTurnSummary } from "./turn-output.js"; // last, so that the lines above keep their numbers
