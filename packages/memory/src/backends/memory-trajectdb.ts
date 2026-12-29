@@ -9,7 +9,8 @@
  * came; it is given while no other process saves, so no two records get the same one, and a record that is replaced
  * keeps its own. A vector has the row `["vector", id, embedder]`, with a hash of the text that was embedded and the
  * vector's numbers as they were, in 8 bytes each. A vector whose hash is not that of the record's text now is not used:
- * so a record that was replaced, here or by another process, is never found by its earlier text.
+ * so a record that was replaced, here or by another process, is never found by its earlier text. When the text of a record
+ * is replaced, its vectors are too, by an empty row.
  */
 import { createHash } from "node:crypto";
 import { embedTextsBatched, type MemoryEmbedder, memoryRecordEmbeddingText } from "../embedding.js";
@@ -126,7 +127,9 @@ export class TrajectDbMemoryStore implements MemoryStore, MemoryVectorSource {
       throw new TypeError(
         "A TrajectDB memory is always encrypted. Leave `encryption` out, or give it a `key` or a `keyFile`.",
       );
-    if (folderPath === "") throw new TypeError(`A TrajectDB memory needs a path. ${PATH}`);
+    if (typeof folderPath !== "string" || folderPath === "")
+      throw new TypeError(`A TrajectDB memory needs a path. ${PATH}`);
+    if (folderPath === ":memory:") throw new TypeError(NOT_KEPT);
     const file = await TrajectDbFile.open(folderPath, encryption).catch((cause) => {
       if ((cause as NodeJS.ErrnoException).code !== "ENOTDIR") throw cause;
       throw new Error(
@@ -172,7 +175,7 @@ export class TrajectDbMemoryStore implements MemoryStore, MemoryVectorSource {
     );
   }
 
-  /** Save a record exactly as given. It replaces the one with the same id, and takes its position. */
+  /** Save a record exactly as given. It replaces the one with the same id, and takes its position; a vector of an earlier text goes. */
   async putExact(given: MemoryRecord): Promise<MemoryRecord> {
     const record = memoryAdministratorRecord(given, "putExact", this.options);
     const row = recordRow(record.id);
@@ -180,7 +183,9 @@ export class TrajectDbMemoryStore implements MemoryStore, MemoryVectorSource {
       const before = saved.get(row);
       const position = before === undefined ? lastPosition(saved) + 1 : positionIn(before);
       const after = JSON.stringify([position, record]);
-      return after === before ? [] : [[row, after]];
+      if (after === before) return [];
+      const earlier = before === undefined ? [] : vectorsOfEarlierText(saved, record);
+      return [[row, after], ...earlier.map((vector): [string, string] => [vector, NO_VECTOR])];
     });
     return record;
   }
@@ -193,18 +198,33 @@ export class TrajectDbMemoryStore implements MemoryStore, MemoryVectorSource {
 
   /** Remove a record and its vectors. When this returns, no file of the folder has them any more. */
   async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {
-    const may = await memoryCallerMayDeleteId(id, opts, () => this.loadAll(), this.tenancy);
-    if (may) await this.file.refresh(); // the gate reads nothing for an administrator
-    let isThere = may && this.file.rows.has(recordRow(id));
+    return (await this.deleteMany([id], opts)).length > 0;
+  }
+
+  /**
+   * Remove several records and their vectors in one step, and say which of them were there. A deletion writes the whole
+   * memory anew, and this does it once: it takes as long as the deletion of one record. All of them are gone, or none.
+   */
+  async deleteMany(ids: readonly string[], opts?: MemoryDeleteOptions): Promise<string[]> {
+    const may = new Set<string>();
+    let all: Promise<MemoryRecord[]> | undefined;
+    for (const id of ids)
+      if (await memoryCallerMayDeleteId(id, opts, () => (all ??= this.loadAll()), this.tenancy))
+        may.add(id);
+    if (may.size > 0) await this.file.refresh(); // the gate reads nothing for an administrator
+    const of = (saved: SavedRows) => [...may].filter((id) => saved.has(recordRow(id)));
+    let there = of(this.file.rows);
     // An earlier delete can have failed to remove a file, and that file still has the text.
-    if (!isThere && !(may ? this.file.hasRemains() : this.hasRemains)) return false;
+    if (there.length === 0 && !(may.size > 0 ? this.file.hasRemains() : this.hasRemains)) return [];
     await this.file.erase((saved) => {
-      isThere = may && saved.has(recordRow(id)); // another program can have deleted it meanwhile
-      return may ? rowsOf(saved, id) : [];
+      there = of(saved); // another program can have deleted some of them meanwhile
+      return may.size > 0 ? rowsOf(saved, may) : [];
     });
-    this.held.delete(recordRow(id));
-    this.recallPool.remove(id);
-    return isThere;
+    for (const id of may) {
+      this.held.delete(recordRow(id));
+      this.recallPool.remove(id);
+    }
+    return there;
   }
 
   /** This store keeps no log of its operations, so no text is left in one: 0. {@link delete} has removed it from the files. */
@@ -239,25 +259,42 @@ export class TrajectDbMemoryStore implements MemoryStore, MemoryVectorSource {
     });
   }
 
-  /** Embed and save the vector of every record that has none for its text in this embedder's space. Says how many. */
+  /**
+   * Embed and save the vector of every record that has none for its text in this embedder's space. Says how many. They are
+   * saved in parts, so when the memory gets full, or the embedder fails, those that were saved before stay.
+   */
   async indexVectors(): Promise<number> {
     const { embedder } = this;
     if (embedder === undefined) return 0;
     const missing = (await this.loadAll()).filter(({ id }) => this.savedVector(id) === undefined);
-    const texts = missing.map(memoryRecordEmbeddingText);
+    let saved = 0;
+    for (let from = 0; from < missing.length; from += INDEX_PART)
+      saved += await this.indexPart(embedder, missing.slice(from, from + INDEX_PART));
+    return saved;
+  }
+
+  private async indexPart(embedder: MemoryEmbedder, records: MemoryRecord[]): Promise<number> {
+    const texts = records.map(memoryRecordEmbeddingText);
     const embedded = await embedTextsBatched(embedder, texts, "document");
-    const vectors = missing.flatMap((record, i) => {
+    const vectors = records.flatMap((record, i) => {
       const result = embedded[i];
       // An embedder that failed can answer with a stand-in, marked as degraded. It is not saved.
       if (result === undefined || result.degraded === true) return [];
-      const content = JSON.stringify([hashOf(texts[i] as string), numbersToText(result.vector)]);
-      return [{ of: recordRow(record.id), row: this.vectorRow(record.id), content }];
+      const hash = hashOf(texts[i] as string);
+      const content = JSON.stringify([hash, numbersToText(result.vector)]);
+      return [{ of: recordRow(record.id), hash, row: this.vectorRow(record.id), content }];
     });
-    // Not for a record that was deleted meanwhile: its vector would tell what it was about.
-    await this.file.put((saved) =>
-      vectors.filter(({ of }) => saved.has(of)).map(({ row, content }) => [row, content]),
-    );
-    return vectors.length;
+    // Not for a record that was deleted or got a new text meanwhile: its vector would tell what it was about.
+    let count = 0;
+    await this.file.put((saved) => {
+      const current = vectors.filter(({ of, hash }) => {
+        const now = saved.get(of);
+        return now !== undefined && textHashOf(heldRecord(now).record) === hash;
+      });
+      count = current.length;
+      return current.map(({ row, content }) => [row, content]);
+    });
+    return count;
   }
 
   /** The saved vectors of the records asked for. Undefined without an embedder: the caller then goes on without them. */
@@ -310,13 +347,18 @@ export class TrajectDbMemoryStore implements MemoryStore, MemoryVectorSource {
     const held = this.held.get(recordRow(id));
     const row = this.file.rows.get(this.vectorRow(id));
     if (held === undefined || row === undefined) return undefined;
-    held.hash ??= hashOf(memoryRecordEmbeddingText(held.record));
+    held.hash ??= textHashOf(held.record);
     const [of, vector] = JSON.parse(row) as [string, string];
     return of === held.hash ? vector : undefined;
   }
 }
 
+/** So many texts fit in one request of the usual embedders, and their vectors in one change file, also with 3,072 numbers. */
+const INDEX_PART = 60;
+
 const PATH = "Give the memory a folder of its own, for example ./support.tedge.";
+const NOT_KEPT =
+  "A TrajectDB memory is always kept in a folder. Use InMemoryMemoryStore for one that is not kept.";
 
 interface HeldRecord {
   readonly content: string;
@@ -343,17 +385,29 @@ function lastPosition(saved: SavedRows): number {
   return last;
 }
 
-/** The rows to remove with a record: its own, its vectors, and any vector whose record is not there, as after damage. */
-function rowsOf(saved: SavedRows, id: string): string[] {
-  const own = recordRow(id);
+/** The rows to remove with these records: their own, their vectors, and any vector whose record is not there, as after damage. */
+function rowsOf(saved: SavedRows, ids: ReadonlySet<string>): string[] {
+  const own = new Set([...ids].map(recordRow));
   return [...saved.keys()].filter((row) => {
-    if (!row.startsWith('["vector",')) return row === own;
+    if (!row.startsWith('["vector",')) return own.has(row);
     const [, of] = JSON.parse(row) as [string, string];
-    return of === id || !saved.has(recordRow(of));
+    return ids.has(of) || !saved.has(recordRow(of));
   });
 }
 
+/** In place of a vector whose text is gone: a row can be replaced, but only a deletion removes one. */
+const NO_VECTOR = "[]";
+
+/** The rows of the record's vectors, of any embedder, that were made of another text than it has now. */
+function vectorsOfEarlierText(saved: SavedRows, record: MemoryRecord): string[] {
+  const start = `${JSON.stringify(["vector", record.id]).slice(0, -1)},`;
+  const rows = [...saved.keys()].filter((row) => row.startsWith(start));
+  const hash = textHashOf(record);
+  return rows.filter((row) => (JSON.parse(saved.get(row) as string) as [string?])[0] !== hash);
+}
+
 const hashOf = (text: string): string => createHash("sha256").update(text).digest("base64");
+const textHashOf = (record: MemoryRecord): string => hashOf(memoryRecordEmbeddingText(record));
 
 function numbersToText(numbers: readonly number[]): string {
   const bytes = Buffer.alloc(numbers.length * 8);
