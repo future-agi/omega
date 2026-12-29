@@ -18,6 +18,8 @@ export interface HeldKinds {
   readonly pages: boolean;
   /** Several new files of one answer in one question. Off: each file has a question of its own. */
   readonly newFiles: boolean;
+  /** Several edited files of one answer in one question. Off: each file has a question of its own. */
+  readonly changedFiles: boolean;
 }
 
 export const HELD: HeldKinds = {
@@ -27,5 +29,6 @@ export const HELD: HeldKinds = {
   sameLine: true,
   looking: true,
   pages: true,
-  newFiles: false,
+  newFiles: true,
+  changedFiles: true,
 };
