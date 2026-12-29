@@ -21,7 +21,7 @@ test("the safe tool is served; bad input and the tool that needs approval come b
     "withheld: refund_order (Tool is marked destructive and requires approval.)",
     "listed: lookup_order",
     'lookup_order -> {"orderId":"A-1001","status":"shipped"}',
-    "invalid -> isError true: Invalid input for lookup_order: input.orderId is required; input.order is not an allowed property. Fix the arguments and call the tool again.",
+    "invalid -> isError true: Invalid input for lookup_order: input.orderId is required; input.order is not an allowed property. Expected fields are orderId. Required is orderId. Fix the arguments and call the tool again.",
     "refund_order -> isError true: Tool refund_order needs approval (Tool is marked destructive and requires approval.), and an MCP client cannot answer Omega's approval prompt, so this server does not run it. The server can pass approveTool to decide such calls."
   ]);
   assert.deepEqual(result.listed[0]!.inputSchema, {
