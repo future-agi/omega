@@ -49,6 +49,12 @@
       "reason": "Written with writeFileSync and renamed synchronously, so two saves in one process cannot interleave, and the process id separates processes."
     },
     {
+      "file": "packages/cli/src/chat/session-lifecycle-surface.ts",
+      "site": "`omega-project-${new Date().toISOString().replace(/[:.]/gu, \"-\")}.json`",
+      "category": "time-value",
+      "reason": "The name offered for an exported project archive when the person names none; the time tells them when it was made. The file is created with the exclusive flag, so a second export in the same millisecond fails instead of overwriting the first."
+    },
+    {
       "file": "packages/cli/src/chat/session-store-v2.ts",
       "site": "`${filePath}.corrupt-${Date.now()}`",
       "category": "quarantine-path",

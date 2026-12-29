@@ -336,12 +336,12 @@ describe.skipIf(process.platform === "win32")("omega gateway service", () => {
   });
 
   it("writes a path so that systemd and launchd read it back as it is", () => {
-    const odd = String.raw`/home/a "b" 100% $HOME \ <&>/start.sh`;
+    const odd = String.raw`/home/someone/a "b" 100% $HOME \ <&>/start.sh`;
     expect(systemdUnit(odd)).toContain(
-      String.raw`ExecStart=/bin/sh "/home/a \"b\" 100%% $$HOME \\ <&>/start.sh"`,
+      String.raw`ExecStart=/bin/sh "/home/someone/a \"b\" 100%% $$HOME \\ <&>/start.sh"`,
     );
     expect(launchdAgent(odd, odd)).toContain(
-      String.raw`<string>/home/a "b" 100% $HOME \ &lt;&amp;&gt;/start.sh</string>`,
+      String.raw`<string>/home/someone/a "b" 100% $HOME \ &lt;&amp;&gt;/start.sh</string>`,
     );
   });
 });
