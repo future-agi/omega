@@ -8695,7 +8695,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             const givenAddress = method === "own-address" ? givenAddressRef.current : undefined;
             givenAddressRef.current = undefined;
             const free = method.startsWith("free:") ? wayWithoutKey(method.slice("free:".length)) : keyPageInstead(method, env ?? process.env);
-            setAuthOverlayOpen(false); setAuthPicked(undefined);
+            setAuthOverlayOpen(false); setAuthPicked(undefined); if (method.startsWith("own-cli:")) { dispatch({ type: "system", text: ownCliInTerminal(method.slice("own-cli:".length)) }); return; } // the other program needs the terminal
             // Enforce managed auth policy (forceLoginMethod, allowedLoginMethods, allowedProviders, forceOrgId).
             {
               const loadedManaged = loadManagedSettings(env);
@@ -9588,3 +9588,4 @@ import { GO_ON } from "../trouble.js";
 import { omegaDebugEnabled } from "../debug-receipt-lines.js"; import { whereRowGoes } from "./run-rows.js";
 import { neededAtStart } from "./plain-screen.js";
 import { SWARM_COMMAND, tuiSwarmLiveOf } from "../swarm-live-screen.js";
+import { ownCliInTerminal } from "../../connect/own-cli.js";

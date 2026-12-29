@@ -155,7 +155,7 @@ export function coreRouteProvider(
   backend: string | undefined,
   model: string | undefined,
   env: NodeJS.ProcessEnv, { maxRetries, isAdditionalReplaySafe, onRetry, ...call }: Pick<CreateProviderFromModelOptions, "fetch" | "firstByteTimeoutMs" | "streamIdleTimeoutMs"> & Pick<ModelRetryOptions, "isAdditionalReplaySafe" | "onRetry"> & { readonly maxRetries?: number | undefined } = {}
-): { readonly provider: ModelProvider } | { readonly reason: string } {
+): { readonly provider: ModelProvider } | { readonly reason: string } { if (backend?.toLowerCase() === "bedrock") env = withSavedAwsProfile(env); // what `omega login bedrock` saved
   if (backend === undefined || backend.length === 0) return { reason: "--backend needs a vendor name" };
   if (model === undefined || model.length === 0) {
     return { reason: `unknown custom provider: ${backend}. If it is a vendor Omega routes natively (cohere, bedrock, azure, ...), also pass --model <id>.` };
@@ -205,3 +205,4 @@ export function coreRouteModelId(backend: string, model: string): string {
 }
 import { parseJsonText, readTextFile } from "./json-file.js";
 import { RATE_LIMIT_BACKOFF } from "./chat/retry-policy.js";
+import { withSavedAwsProfile } from "./connect/saved-aws-profile.js";

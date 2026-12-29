@@ -25,3 +25,12 @@ describe("Azure CLI sign-in menu", () => {
     );
   });
 });
+
+describe("what the list says of a sign-in", () => {
+  it("names ChatGPT a best effort, and GitHub Copilot not", () => {
+    const connection = (vendor: string) =>
+      OAUTH_PROVIDER_MENU_ENTRIES.find((entry) => entry.vendor === vendor)?.coverage.connection;
+    expect(connection("openai")).toBe("direct OAuth, best effort");
+    expect(connection("github-copilot")).toBe("direct OAuth");
+  });
+});

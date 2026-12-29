@@ -687,7 +687,7 @@ export function tryRunStartupFastPath(
     return { handled: true, exitCode: 0 };
   }
   // Only the full command knows whether the managed settings let a key go to another server in place of a saved sign-in.
-  if (isFastAuthStatusInvocation(args) && !inspectFastAuthStatus(env, io.homeDir).vendors.some(({ vendor, source, overrideNote }) =>
+  if (isFastAuthStatusInvocation(args) && savedAwsProfile(env) === undefined && !inspectFastAuthStatus(env, io.homeDir).vendors.some(({ vendor, source, overrideNote }) =>
     source === "env" && overrideNote !== undefined && otherServerFor(vendor, env) !== undefined)) {
     const exitCode = runFastAuthStatus(args, io);
     return { handled: true, exitCode };
@@ -765,3 +765,4 @@ function agreedGoogleKey(home: string, envVar: string | undefined): boolean {
     return false;
   }
 }
+import { savedAwsProfile } from "./connect/saved-aws-profile.js"; // the full command shows it

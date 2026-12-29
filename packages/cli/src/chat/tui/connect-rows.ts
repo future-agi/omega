@@ -120,6 +120,8 @@ export const PLAN_METHODS: readonly AuthMethodEntry[] = [
     label: "Anthropic Console",
     hint: "makes an API key in the browser, to paste here",
   },
+  { method: "own-cli:bedrock" as const, label: "Amazon Bedrock", hint: "your AWS profile or SSO" },
+  { method: "own-cli:antigravity" as const, label: "Google Antigravity", hint: "through its own CLI, agy" },
 ].sort((one, other) => one.label.localeCompare(other.label, "en"));
 
 /** Behind "Something else": a server of one's own, and the accounts that do not stand on the card. */
