@@ -44,6 +44,7 @@ For running `omega` in scripts and CI or talking to an agent with `chat` and `we
 | `omega` | Opens the chat, as `omega chat` does. `omega "fix the failing test"` opens it and sends that message, and the flags of the chat need no `chat`: `omega --continue`. In a pipe and in CI it prints where to begin |
 | `omega setup` | A guided first run: finds a credential you already have (a stored one, or a vendor's API-key variable), and otherwise shows the ways to connect a model as a list to pick from |
 | `omega login <vendor> --api-key` | Stores an API key for one vendor. Pass the key with `--key <value>`, or run it in a terminal to be prompted (without a TTY and without `--key` it exits with "No API key provided"). The vendors include `anthropic`, `openai`, `google`, `groq`, `openrouter`, `xai`, `deepseek` and `mistral` |
+| `omega login <vendor> --oauth` | Signs in with an account or a plan instead of a key: `anthropic` (Claude Pro, Max), `openai` (ChatGPT, best effort), `github-copilot` and others. The first time it shows the vendor's terms and asks |
 | `omega login claude` | Opens the Anthropic Console's API-keys page in your browser, then stores the key you create there (metered). Without a terminal it stores nothing and names the page |
 | `omega login --reuse` | Checks that Claude Code (`claude`) is installed and signed in (`claude auth status --json`, launching `claude auth login --claudeai` when interactive) for `omega chat --backend claude-code` and `omega code-worker chat --provider claude-code`. Reads no Claude credential and stores nothing |
 | `omega auth status` | Shows which backends have a credential. It does not print secrets |
@@ -51,11 +52,11 @@ For running `omega` in scripts and CI or talking to an agent with `chat` and `we
 Stored credentials go to `~/.omega/connect.json`, readable only by you. The CLI's chat and web commands read them. Code that calls `runAgent` does not: it reads the vendor's environment variable, as [First real model](first-real-model.md) shows.
 
 > [!NOTE]
-> Omega does not sign in to a Claude plan or present itself as Claude Code, because Anthropic does not permit third-party applications to use Claude plan credentials. A Claude subscription works through Claude Code itself: see [Your Claude subscription through Claude Code](../chat/setup-and-login.md#your-claude-subscription-through-claude-code).
+> A Claude Pro or Max plan connects in two ways: `omega login anthropic --oauth` signs in with the plan, and `omega login --reuse` runs your local Claude Code, where Omega holds no Claude token. What works with each, and with ChatGPT, GitHub Copilot and other plans: [Subscriptions and OAuth](../chat/setup-and-login.md#subscriptions-and-oauth).
 
 <details><summary>Source</summary>
 
-Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:140-143`). The ChatGPT subscription paths go through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:3004-3039`, `packages/cli/src/auth-command.ts:2974-2978`). The Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:75-97`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:113-165`).
+Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:140-143`). Every sign-in with an account or a plan, Claude's too, goes through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:2262-2291`, `packages/cli/src/auth-command.ts:2234-2238`). Two Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:69-90`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:97-128`).
 
 </details>
 
