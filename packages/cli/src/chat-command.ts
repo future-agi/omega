@@ -3261,7 +3261,7 @@ async function runChatCommand(
       const goOn = oneShot && (io.stderr ?? process.stderr as { readonly isTTY?: boolean }).isTTY === true ? oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) : undefined, waitHint = goOn?.resume === undefined ? undefined : ` Ctrl+C ends Omega. To go on with this chat: ${goOn.resume}${onNextLine(goOn.resumeNote)}`; unfinishedTurn.asked(() => persistTranscript(sessionStore, sessionRecord.id, asked), BEFORE_REQUEST_MS);
       turnRuntime = await runChatCommandTurnRuntime({
         run: async (hooks) => {
-          let currentRunInput = runInput; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
+          let currentRunInput = runInput, folded = false; const earlierAttempts: RunOutput[] = []; // a repair attempt adds to the turn's spend
           const keepFirst = (first: RunOutput, later: readonly RunOutput[]): RunOutput => { hooks.keepFirst(); held?.settle(); return withEarlierAttemptUsage(first, later); };
           const namedRetries = resolveExplicitMaxRetries(cfgArgs, io.env ?? process.env); let retriesLeft: number | undefined; // a number the person gave counts the second try too
           for (;;) {
@@ -3311,7 +3311,7 @@ async function runChatCommand(
                 // The answer was finished, and only the extra check after it could not run: the turn has its answer.
                 const isStop = controller.signal.aborted || reducedRunStop.stopped !== undefined || error instanceof HostRejectedAnswerError || findChatHardBudgetExceededError(error) !== undefined;
                 const kept = isStop ? undefined : beforeCheck.output({ agentId: turnAgentSpec.id, sessionId: liveSessionId });
-                if (kept === undefined) throw error;
+                if (kept === undefined) { const refusal = error instanceof Error ? error.message : String(error); const mayFold = namedRetries !== 0 && !isOneKeyFailoverForbidden(error) && mayFoldAndAskAgain({ message: refusal, folded, begun: turnWorkResults.length > 0, stopped: controller.signal.aborted }); const shorter = mayFold ? foldedHistory(currentRunInput.history ?? [], refusal) : undefined; if (shorter === undefined) throw error; folded = true; activity.stop(); writeBesideAnswer(io, `  ${FOLDED_CHAT_NOTICE}\n`); currentRunInput = { ...currentRunInput, history: shorter }; continue; }
                 const cause = turnFailureHeadline(decorateTurnError(error instanceof Error ? error.message : String(error)));
                 (io.stderr ?? process.stderr).write(`omega chat: the answer is finished; the extra check after it could not run${cause.length > 0 ? `: ${cause}` : "."}\n`);
                 return kept;
@@ -3469,7 +3469,7 @@ async function runChatCommand(
     // the chat loop owns the controller, so a barge-in is unambiguous regardless of which core
     // abort message surfaced. A non-aborted error is a genuine turn failure.
     if (controller.signal.aborted) {
-      atifRecorder?.endTurn({ status: "interrupted", assistantText: streamed });
+      const stoppedTurn = stoppedTurnSummary(toolCalls, toolResults, [...turnWorkTrace.messages.filter((message) => message.role === "assistant").map((message) => contentToText(message.content)), streamed]); atifRecorder?.endTurn({ status: "interrupted", assistantText: streamed });
       // Partial content streamed before the abort is preserved (transcript not corrupted); the
       // session returns to the prompt resumable. Carry the partial assistant text into history so
       // the next turn sees a faithful (if truncated) transcript.
@@ -3487,8 +3487,8 @@ async function runChatCommand(
           sessionId: liveSessionId, runId: output?.id ?? "",
           traceId: output?.traceId ?? "",
           toolCalls,
-          toolResults: output ? output.toolResults.map(toToolResultRecord) : [],
-          interrupted: true, stopReason: "interrupted", ...takeReducedRunRefusals(reducedRunStop) // a refusal before the interrupt is in this turn's record
+          toolResults: (output?.toolResults ?? toolResults).map(toToolResultRecord),
+          interrupted: true, stopReason: "interrupted", stoppedTurn: { by: timedOut ? "timeout" : finishLegacySignalTurn !== undefined ? "signal" : "user", ...stoppedTurn }, ...takeReducedRunRefusals(reducedRunStop) // a refusal before the interrupt is in this turn's record
         };
         const recordLine = `${JSON.stringify(record)}\n`;
         if (finishLegacySignalTurn !== undefined && (io.stdout ?? process.stdout) === process.stdout) {
@@ -3498,7 +3498,7 @@ async function runChatCommand(
         }
         legacyTurnAwaitingRecord = undefined;
       } else {
-        writeOut(io, `\n${steerableInterruptNotice()}\n`); const keptAfterStop = keptLine(); if (keptAfterStop !== undefined) writeOut(io, `  ${keptAfterStop}\n`); reportReducedRunRefusals({ io, json, turn, line, latch: reducedRunStop });
+        writeOut(io, `\n${steerableInterruptNotice()}\n`); if (timedOut || finishLegacySignalTurn !== undefined) renderStoppedTurn(io, stoppedTurn); const keptAfterStop = keptLine(); if (keptAfterStop !== undefined) writeOut(io, `  ${keptAfterStop}\n`); reportReducedRunRefusals({ io, json, turn, line, latch: reducedRunStop });
       }
       // Two-lane steering (arm): mark that the NEXT turn's input is a deliberate barge-in
       // course-correction. The partial work below is preserved in history (lane 1); the user's
@@ -4346,7 +4346,7 @@ import { openEditHistory } from "./chat/saved-edit-history.js"; import { VERIFIC
 
 // Appended so no line above moves.
 import { EpistemicLedger, PidBudgetController, WorkspaceTransactionManager, createWorkspaceSnapshotTool, resolvePidBudgetControllerOptionsFromEnv, type ClthFusionTelemetry, type ToolDefinition } from "@omega/core";
-import { failedPipedTurnsLine, pipedTurnsFailTheCommand } from "./chat-command/piped-turn-status.js"; import { chatPromptCacheOptions } from "./chat/prompt-cache-options.js";
+import { failedPipedTurnsLine, pipedTurnsFailTheCommand } from "./chat-command/piped-turn-status.js"; import { chatPromptCacheOptions, FOLDED_CHAT_NOTICE, foldedHistory, mayFoldAndAskAgain } from "./chat/prompt-cache-options.js";
 import { countsAsReadOnlyTool } from "./chat/approval-tool-source.js";
 import { CHAT_CONTRACT_VERIFIER_ENV, chatHeadlessContractVerifierOption, isChatContractVerifierExplicitlyOff, parseContractVerifierLaunchArgs, resolveChatContractVerifierSetting } from "./chat/headless-contract-verifier.js";
 import { executeClthFusionPhase2 } from "./chat/clth-fusion-runner.js";
@@ -4587,7 +4587,7 @@ readGivenPricesWith(loadModelRegistry);
 import { SAVED_UNASKED } from "./chat/rule-tool.js"; // last, so that the cited lines above keep their numbers
 import { lastExchangeOn } from "./chat/compaction-fork.js";
 import { hasNoRecord, notSavedExitLine, notSavedLine, takeChatSaveNews } from "./chat/session-saves.js";
-import { noAnswerFrom, ownServerName } from "./chat/own-server.js"; import { plainTroubleText } from "./chat/turn-output.js";
+import { noAnswerFrom, ownServerName } from "./chat/own-server.js"; import { plainTroubleText, renderStoppedTurn, stoppedTurnSummary } from "./chat/turn-output.js"; import { isOneKeyFailoverForbidden } from "@omega/core";
 import { ownEndpointInUse } from "./chat/own-endpoint-failure.js"; import { failedTurnProgressRecord, type FailedTurnProgress } from "./chat/failed-turn-progress.js";
 import { waitsForReply } from "./chat/child-status.js";
 import { heldFromFolderLine, isMemoryHeldNotice } from "./chat/project-instructions.js"; // last, so no line above moves

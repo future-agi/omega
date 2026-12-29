@@ -115,14 +115,16 @@ describe("ContextOverflowGuard", () => {
     expect(new ContextOverflowGuard().fit(run.request(window(500))).messages).toBe(run.transcript);
   });
 
-  it("sends a request it cannot measure as built, rather than failing the run", () => {
+  it("measures a request with a part that does not serialize by what can be sent of it", () => {
     const payload: Record<string, unknown> = {};
     payload.self = payload;
     const run = new Run().read(120);
     run.transcript.push({ role: "user", content: [{ type: "event", name: "tick", payload: payload as JsonObject }] });
     const fit = new ContextOverflowGuard().fit(run.request(window(202_752)));
-    expect(fit.messages).toBe(run.transcript);
-    expect(fit.trim).toBeUndefined();
+    expect(JSON.stringify(fit.messages.at(-1))).toContain("could not be read and was left out");
+    // It is over the window and cut like any other request; before, it was sent whole.
+    expect(fit.trim).toMatchObject({ fits: true });
+    expect(run.transcript.at(-1)!.content).toEqual([{ type: "event", name: "tick", payload }]);
   });
 
   it("keeps the newest turn's results whole while they fit, and the input always", () => {

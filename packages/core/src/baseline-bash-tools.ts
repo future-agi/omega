@@ -533,7 +533,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           // Prune hidden entries (unless includeHidden) and large ignored directories (unless includeIgnored),
           // so `head` is not starved by `.git` / `node_modules` / `.venv` / `.cache` / build trees.
           engine = "find";
-          const findTarget = path.replace(/\/+$/u, "") || ".";
+          const findTarget = findStart(path);
           const root = searchPathArgument(protection, findTarget);
           // Unconditionally prune `.git` metadata in every search mode (using `[.]git` so no literal `.git`
           // token trips sandbox anti-leak rules) so find_files never traverses or leaks Git internals.

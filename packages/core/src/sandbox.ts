@@ -1040,7 +1040,7 @@ export class LocalSandbox implements Sandbox {
     const looked = await this.snapshotAntiLeakProtectedPaths(readOnlyPathsNeedCopy(shell, ownField(this.policy, "confineShell"), this.root, ownFieldOf(this.antiLeak, "readOnlyPaths")), shell, onlyReads === true);
     const commandToken = looked.some((entry) => entry.copy !== undefined) ? newSandboxCommandToken() : undefined;
     // Wrapped AFTER every policy check, so the denylist/allowlist/approval gates still grade the command the caller actually asked for.
-    const plan = this.confineCommand(shell, proxyPort, nameInSandbox(command.command, env, cwd), command.args ?? [], searchEnvironment(command.args ?? [], env, cwd), cwd, opened), confined = linuxCommandThatEndsWithUs(withSandboxCommandReaper(plan, commandToken)), protectedPathSnapshot = await heldByKernel(looked, plan.unwritable, this.knownLinks, this.antiLeak !== undefined && lookLimit(this.antiLeak) !== undefined); refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); // again, as that took time
+    const isSearch = this.network.enforcement === "refused", plan = this.confineCommand(shell, proxyPort, (isSearch ? searchShell(env) : undefined) ?? nameInSandbox(command.command, env, cwd), isSearch ? withoutStartupFiles(command.args ?? []) : command.args ?? [], searchEnvironment(command.args ?? [], env, cwd), cwd, opened), confined = linuxCommandThatEndsWithUs(withSandboxCommandReaper(plan, commandToken)), protectedPathSnapshot = await heldByKernel(looked, plan.unwritable, this.knownLinks, this.antiLeak !== undefined && lookLimit(this.antiLeak) !== undefined); refuseReplacedReadableDirectories(ownField(this.policy, "kernelReadableProtectedIdentities")); // again, as that took time
     // `exposed-groups`: watched from before the spawn until the command has ended; a watch that cannot be set up refuses it.
     let watchdog: LinuxMountSocketWatchdog | undefined;
     try {
@@ -1089,7 +1089,7 @@ export class LocalSandbox implements Sandbox {
    */
   async spawn(command: SandboxRunCommand): Promise<ChildProcessWithoutNullStreams> {
     const normalized = ownRunCommand(command);
-    const { cwd, env, shell, proxyPort } = await this.preflightCommand(normalized, true);
+    const { cwd, env, shell, proxyPort } = await this.preflightCommand(normalized, true); if (this.network.enforcement === "refused") throw sandboxNetworkRefusedError(this.network);
     if (!shell.active) throw sandboxShellConfinementUnavailableError(shell);
     // `run` copies a read-only path the kernel does not hold and puts it back after the command. A long-lived child has no "after".
     const readOnlyPaths = ownFieldOf(this.antiLeak, "readOnlyPaths")?.filter((entry) => entry !== "") ?? [];
@@ -1167,8 +1167,8 @@ export class LocalSandbox implements Sandbox {
     const unconfined = this.shellConfinement.requested !== "required" ? undefined
       : this.shellConfinement.active ? requiredLinuxMountRefusal(this.shellConfinement) : sandboxShellConfinementUnavailableError(this.shellConfinement);
     if (unconfined !== undefined) throw unconfined;
-    // The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it.
-    if (this.network.enforcement === "refused") {
+    // The same for the network: `none` or `egress` never runs with the network on a host that cannot hold it. Only a built-in search runs, see below.
+    if (this.network.enforcement === "refused" && !isBuiltInSearch(command)) {
       throw sandboxNetworkRefusedError(this.network);
     }
     const cwd = this.resolveInsideRoot(command.cwd ?? ".");
@@ -1186,7 +1186,7 @@ export class LocalSandbox implements Sandbox {
     if (shell.active && directory !== undefined) applySandboxNpmCache(env, { tempDirectory: directory, writableRoots: shell.writableRoots });
     this.currentTempDirectory = directory; // before a held helper starts: its own /tmp shows this folder only then
     // Other tools keep theirs in the project's folder for caches, which stays between runs.
-    const caches = shell.active ? makeBuildCaches(this.policy, directory) : undefined;
+    const caches = shell.active && this.network.enforcement !== "refused" ? makeBuildCaches(this.policy, directory) : undefined;
     if (caches !== undefined && isWritable(caches, shell.writableRoots)) {
       // Loaded when a command runs. The hold stands already and does not depend on it: when it cannot be loaded, because an update has
       // put other files there, the tools keep to their usual places, which the command cannot write.
@@ -1194,7 +1194,7 @@ export class LocalSandbox implements Sandbox {
       const links = await tools?.applySandboxBuildCaches(env, { directory: caches, root: this.root, cwd, writableRoots: shell.writableRoots, link: notify });
       if (links !== undefined && links.make.length + links.drop.length > 0) await this.makeCacheLinks(links, shell, cwd);
     }
-    const proxyPort = await this.applyEgressProxy(env);
+    const proxyPort = await this.applyEgressProxy(env); if (this.network.enforcement === "refused" && !restrictSearchEnvironment(env, [this.root, ...this.fileToolReadRoots(), ...(ownField(this.policy, "extraWritablePaths") ?? [])])) throw sandboxNetworkRefusedError(this.network);
     const programs: (readonly (string | undefined)[])[] = [];
     const verdict = await this.guardCommandLine(command, cwd, env, (words) => programs.push(words), pathDirectories);
     if (verdict?.denied !== undefined) {
@@ -7907,7 +7907,7 @@ void executedVerificationAttemptOptionFieldsComplete;
 // PPOLL-SANDBOX: the request, the policy and the host variables are read as their owners hold them (sandbox-request.ts).
 // Imports are hoisted; they sit here so the change leaves every earlier line where it was.
 import { ownCopy, ownField } from "./own-fields.js";
-import { childEnvironment, hostVariable, ownFieldOf, ownOptionCopy, ownRunCommand, searchTextPlaces, withoutSearchText, type EveryField } from "./sandbox-request.js";
+import { childEnvironment, hostVariable, isBuiltInSearch, ownFieldOf, ownOptionCopy, ownRunCommand, searchTextPlaces, withoutSearchText, type EveryField } from "./sandbox-request.js";
 import type { FileHandle } from "node:fs/promises";
 
 // Source-root lease parents. Another process that releases its last lease removes the shared parents once they are
@@ -10031,3 +10031,4 @@ function namesIn(text: string, words: readonly string[]): string[][] {
   const readings = [lines, text.split(/[\s\0]+/u).map((name) => name.replace(/["'\\]/gu, "")), ...(sign.length === 1 ? [text.split(sign)] : [])].map((names) => names.filter((name) => name !== ""));
   return [...new Map(readings.map((names) => [names.join("\0"), names])).values()].filter((names) => names.length > 0);
 }
+import { restrictSearchEnvironment, searchShell, withoutStartupFiles } from "./sandbox-search-process.js";

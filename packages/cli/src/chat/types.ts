@@ -429,6 +429,8 @@ export interface ChatTurnRecord {
    * (`turn_limit` when `--max-turns` ran out).
    */
   readonly stopReason?: ChatTurnStopReason;
+  /** What a turn that was stopped had done, and what stopped it. Beside `interrupted`. */
+  readonly stoppedTurn?: { readonly by: "timeout" | "signal" | "user" } & import("./turn-output.js").StoppedTurnSummary;
   readonly sentinel?: ChatSentinelRecord;
   readonly learned?: ChatLearnedRecord;
   readonly workflow?: ChatWorkflowTurnReceipt;

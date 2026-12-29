@@ -265,3 +265,13 @@ export function ownListItems<T>(list: Iterable<T>): T[] {
   for (let index = 0; index < array.length; index += 1) if (capturedHasOwn(array, index)) items.push(array[index] as T);
   return items;
 }
+
+/**
+ * Whether `command` is a search of the built-in `grep` or `find_files`: its arguments went through {@link withSearchText}. It also
+ * runs where the host cannot hold the network setting (`sandbox-search-process.ts`), so only a `bash` script of Omega's own that
+ * reads files may be marked, with every value from the model passed as an argument.
+ */
+export function isBuiltInSearch(command: SandboxRunCommand): boolean {
+  const args = ownField(command, "args");
+  return args !== undefined && searchText.has(args);
+}

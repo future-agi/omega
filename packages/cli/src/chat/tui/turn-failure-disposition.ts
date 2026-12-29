@@ -223,8 +223,11 @@ export function formatTuiTurnFailure(
   if (refused !== undefined) {
     return [CLASSIFIED_TURN_FAILURE_HEADLINES.model, refused.what, `Fix: ${refused.inScreen ?? refused.inChat}`, `[${TUI_TURN_CODE}]`].join("\n");
   }
+  const screened = contentScreeningAdvice(error instanceof Error ? error.message : typeof error === "string" ? error : "", asked);
+  if (screened !== undefined) return [CLASSIFIED_TURN_FAILURE_HEADLINES.safety, screened.what, `Fix: ${screened.inScreen ?? screened.inChat}`, `[${TUI_TURN_CODE}]`].join("\n");
   return formatTuiTurnError(error, context);
 }
+import { contentScreeningAdvice } from "../turn-output.js";
 import { isLocalServerVendor } from "../../connect/local-server-probe.js";
 import { vendorForBackend } from "../../connect/vendor-metadata.js";
 import { localServerNotRunning, refusedModelAddress } from "../../model-network-error.js";

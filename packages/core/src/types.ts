@@ -933,7 +933,7 @@ export interface ModelProvider {
    * The runtime records them in the transcript, marking system/developer hints with `metadata.omegaTurnHint`.
    * Every provider projection forwards this declaration via `modelProviderDeclaration`.
    */
-  readonly keepsTurnHints?: boolean;
+  readonly keepsTurnHints?: boolean; /** True when the route continues a conversation its server stores, so a tool result can answer a call only the server holds. The runtime then sends that result instead of leaving it out. */ readonly holdsConversation?: boolean;
   /**
    * The exact text this provider promises to return for a smoke-test prompt, for a provider whose
    * output is deterministic by design. When it is absent (every real model route), the smoke test
