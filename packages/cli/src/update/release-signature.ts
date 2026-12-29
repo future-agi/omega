@@ -47,9 +47,12 @@ export function pinnedReleaseKey(env: NodeJS.ProcessEnv): PinnedReleaseKey {
   if (value === undefined) {
     return { kind: "unset" };
   }
-  // A blank value is a key that got lost on the way here, not a wish to go without one.
   if (value.length === 0) {
-    return unusable("is set but blank. Set it to your Ed25519 public key in PEM form, or unset it");
+    return {
+      kind: "unusable",
+      reason:
+        "OMEGA_RELEASE_PUBLIC_KEY is set but blank. Set it to your Ed25519 public key in PEM form, or unset it",
+    };
   }
   const text = value.includes("-----BEGIN") ? value : readKeyFile(value);
   if (text === undefined) {
@@ -91,14 +94,19 @@ export function signedLine(signer: ReleaseSigner): string {
 function isOmegaReleases(baseUrl: string): boolean {
   try {
     const { hostname, pathname } = new URL(baseUrl);
-    return /^(?:www\.)?github\.com$/u.test(hostname) && /^\/future-agi\/omega\/releases\/*$/iu.test(pathname);
+    return (
+      /^(?:www\.)?github\.com$/u.test(hostname) &&
+      /^\/future-agi\/omega\/releases\/*$/iu.test(pathname)
+    );
   } catch {
     return false;
   }
 }
 
 function fingerprintOf(key: KeyObject): string {
-  return createHash("sha256").update(key.export({ type: "spki", format: "pem" })).digest("hex");
+  return createHash("sha256")
+    .update(key.export({ type: "spki", format: "pem" }))
+    .digest("hex");
 }
 
 /** Whether `signature` (the bytes of a `.sig` file) is the key's signature of `signed`. A malformed one is not. */
