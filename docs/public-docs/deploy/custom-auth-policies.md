@@ -13,7 +13,7 @@ A2A returns 403 if its thread, run or preset policy probes detect a `filter`.
 
 <details><summary>Source</summary>
 
-Run operations, policy inputs and filters: `packages/agent-server/src/serve/auth/actions.ts:115-162`; `packages/agent-server/src/serve/auth/actions.ts:301-330`; `packages/agent-server/src/serve/auth/actions.ts:467-486`; `packages/agent-server/src/serve/auth/actions.ts:410-420`. A2A scope gate: `packages/agent-server/src/serve/mounts/a2a.ts:1585-1603`. Integration test source: `packages/agent-server/src/serve/custom-auth.test.ts:269-294`.
+Run operations, policy inputs and filters: `packages/agent-server/src/serve/auth/actions.ts:115-162`; `packages/agent-server/src/serve/auth/actions.ts:301-325`; `packages/agent-server/src/serve/auth/actions.ts:462-481`; `packages/agent-server/src/serve/auth/actions.ts:405-415`. A2A scope gate: `packages/agent-server/src/serve/mounts/a2a.ts:1585-1603`. Integration test source: `packages/agent-server/src/serve/custom-auth.test.ts:269-294`.
 
 </details>
 
@@ -39,7 +39,7 @@ A denial requires `status: 403 | 404` and a caller-safe `reason`. Direct Studio 
 
 <details><summary>Source</summary>
 
-Resources, actions, handler types and lookup: `packages/agent-server/src/serve/auth/actions.ts:21-23`; `packages/agent-server/src/serve/auth/actions.ts:301-330`; `packages/agent-server/src/serve/auth/actions.ts:526-533`; `packages/agent-server/src/serve/auth/actions.ts:588-601`. Handler selection and loopback exception: `packages/agent-server/src/serve/auth/actions.ts:653-661`; `packages/agent-server/src/serve/auth/actions.ts:711-754`. Direct policy dispatch: `packages/agent-server/src/serve/front-server.ts:572-573`; `packages/agent-server/src/serve/front-server.ts:1280-1299`. Denial response: `packages/agent-server/src/serve/front-server.ts:603-607`. Status and built-in refusal test source: `packages/agent-server/src/serve/custom-auth.test.ts:139-149`; `packages/agent-server/src/serve/custom-auth.test.ts:230-242`.
+Resources, actions, handler types and lookup: `packages/agent-server/src/serve/auth/actions.ts:21-23`; `packages/agent-server/src/serve/auth/actions.ts:301-325`; `packages/agent-server/src/serve/auth/actions.ts:521-528`; `packages/agent-server/src/serve/auth/actions.ts:583-596`. Handler selection and loopback exception: `packages/agent-server/src/serve/auth/actions.ts:648-656`; `packages/agent-server/src/serve/auth/actions.ts:706-749`. Direct policy dispatch: `packages/agent-server/src/serve/front-server.ts:572-573`; `packages/agent-server/src/serve/front-server.ts:1280-1299`. Denial response: `packages/agent-server/src/serve/front-server.ts:603-607`. Status and built-in refusal test source: `packages/agent-server/src/serve/custom-auth.test.ts:139-149`; `packages/agent-server/src/serve/custom-auth.test.ts:230-242`.
 
 </details>
 

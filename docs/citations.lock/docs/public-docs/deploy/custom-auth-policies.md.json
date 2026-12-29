@@ -5,13 +5,13 @@
     "docs/public-docs/deploy/custom-auth-policies.md": {
       "packages/agent-server/src/serve/auth/actions.ts:115-162": [{ "text": "editChatMessage: { resource: \"threads\", action: \"create_run\" },", "sha": "0701fb327aa3" }],
       "packages/agent-server/src/serve/auth/actions.ts:21-23": [{ "text": "export type ServeResource =", "sha": "fc905e05ffb1" }],
-      "packages/agent-server/src/serve/auth/actions.ts:301-330": [{ "text": "| { readonly kind: \"thread\"; readonly state: \"found\"; readonly threadId: string; readonly metadata: Readonly<Record<string, unknown>> }", "sha": "3e3ab46ce185" }, { "text": "| { readonly kind: \"thread\"; readonly state: \"found\"; readonly threadId: string; readonly metadata: Readonly<Record<string, unknown>> }", "sha": "3e3ab46ce185" }],
-      "packages/agent-server/src/serve/auth/actions.ts:410-420": [{ "text": "\"listExperiments\", \"getExperiment\", \"compareExperiments\", \"cancelExperiment\", \"deleteExperiment\"].includes(operationId) || !serveHasFilter(decision)) return undefined;", "sha": "708258bb75c8" }],
-      "packages/agent-server/src/serve/auth/actions.ts:467-486": [{ "text": "*/", "sha": "0a732fcde0b4" }],
-      "packages/agent-server/src/serve/auth/actions.ts:526-533": [{ "text": "*/", "sha": "2ab1d192b4f8" }],
-      "packages/agent-server/src/serve/auth/actions.ts:588-601": [{ "text": "* `service`); undefined when the operation is open to the principal. No handler can lift it: it is asked before any.", "sha": "acc495b0dfab" }],
-      "packages/agent-server/src/serve/auth/actions.ts:653-661": [{ "text": "* per run (a runs:read handler sees no run there: resourceContext is `unsupported`). So where handlers are configured, an allow", "sha": "830c2b0e41fc" }],
-      "packages/agent-server/src/serve/auth/actions.ts:711-754": [{ "text": "const allow = (answer as { readonly allow?: unknown }).allow;", "sha": "9ade4aea6f59" }],
+      "packages/agent-server/src/serve/auth/actions.ts:301-325": [{ "text": "| { readonly kind: \"thread\"; readonly state: \"found\"; readonly threadId: string; readonly metadata: Readonly<Record<string, unknown>> }", "sha": "4b9b7e3d4bec" }, { "text": "| { readonly kind: \"thread\"; readonly state: \"found\"; readonly threadId: string; readonly metadata: Readonly<Record<string, unknown>> }", "sha": "4b9b7e3d4bec" }],
+      "packages/agent-server/src/serve/auth/actions.ts:405-415": [{ "text": "\"listExperiments\", \"getExperiment\", \"compareExperiments\", \"cancelExperiment\", \"deleteExperiment\"].includes(operationId) || !serveHasFilter(decision)) return undefined;", "sha": "708258bb75c8" }],
+      "packages/agent-server/src/serve/auth/actions.ts:462-481": [{ "text": "*/", "sha": "0a732fcde0b4" }],
+      "packages/agent-server/src/serve/auth/actions.ts:521-528": [{ "text": "*/", "sha": "2ab1d192b4f8" }],
+      "packages/agent-server/src/serve/auth/actions.ts:583-596": [{ "text": "* `service`); undefined when the operation is open to the principal. No handler can lift it: it is asked before any.", "sha": "acc495b0dfab" }],
+      "packages/agent-server/src/serve/auth/actions.ts:648-656": [{ "text": "* per run (a runs:read handler sees no run there: resourceContext is `unsupported`). So where handlers are configured, an allow", "sha": "830c2b0e41fc" }],
+      "packages/agent-server/src/serve/auth/actions.ts:706-749": [{ "text": "const allow = (answer as { readonly allow?: unknown }).allow;", "sha": "9ade4aea6f59" }],
       "packages/agent-server/src/serve/crons.ts:1-13": [{ "text": "// Crons on a deployment's own API: one concern, the cron routes and the loop that fires them. The routes are a", "sha": "2bd69dacf41b" }],
       "packages/agent-server/src/serve/crons.ts:196-222": [{ "text": "let threadId = cron.threadId, actor = \"cron\";", "sha": "30d782239533" }],
       "packages/agent-server/src/serve/crons.ts:410-415": [{ "text": "// Naming a preset needs the caller's read on it. An unreadable preset answers exactly as an unknown one, and nothing is stored.", "sha": "bab5121f58b0" }],
@@ -22,12 +22,12 @@
       "packages/agent-server/src/serve/custom-auth.test.ts:230-242": [{ "text": "it(\"dev-time refusals precede both direct and additive allow handlers\", async () => {", "sha": "e2be4aa475c6" }],
       "packages/agent-server/src/serve/custom-auth.test.ts:269-294": [{ "text": "it(\"public AgentServerOptions forwards authentication once into Studio and existing cron dispatch\", async () => {", "sha": "ce28ff3eeec7" }],
       "packages/agent-server/src/serve/front-server.ts:1280-1299": [{ "text": "* `configured` is whether the front has auth handlers (authConfigured): `handlers` alone cannot say, since without them it is the", "sha": "68022e7ded21" }],
-      "packages/agent-server/src/serve/front-server.ts:439-448": [{ "text": "},", "sha": "ea6c824983b3" }],
+      "packages/agent-server/src/serve/front-server.ts:439-448": [{ "text": "},", "sha": "db2a83f5a957" }],
       "packages/agent-server/src/serve/front-server.ts:572-573": [{ "text": "// authorizes every operation itself either way.", "sha": "6f441acd5503" }, { "text": "// authorizes every operation itself either way.", "sha": "6f441acd5503" }],
       "packages/agent-server/src/serve/front-server.ts:603-607": [{ "text": "}", "sha": "2ca9ad51a496" }],
       "packages/agent-server/src/serve/mounts/a2a.ts:1585-1603": [{ "text": "}", "sha": "89c6b646346c" }],
       "packages/agent-server/src/serve/mounts/types.ts:40-43": [{ "text": "/** Whether the request passed authentication (the deployment token by default). */", "sha": "fe97ba11c4a6" }],
-      "packages/agent-server/src/serve/mounts/types.ts:82-93": [{ "text": "/** Authorize a private Studio operation; unknown paths fail closed. No refusal details leave the front. */", "sha": "82db4fb04fd5" }]
+      "packages/agent-server/src/serve/mounts/types.ts:82-93": [{ "text": "/** Authorize a private Studio operation; unknown paths fail closed. No refusal details leave the front. */", "sha": "df2e0a995368" }]
     }
   }
 }

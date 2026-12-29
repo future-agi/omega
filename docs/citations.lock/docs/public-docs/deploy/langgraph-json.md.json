@@ -79,7 +79,7 @@
       "sdks/python/omega_bridge/_asgi_launch.py:20-48": [{ "text": "try:", "sha": "143de6584063" }],
       "sdks/python/omega_bridge/langgraph_auth.py:148-191": [{ "text": "def authenticate(auth, request):", "sha": "067f9da5a0c2" }],
       "sdks/python/omega_bridge/langgraph_auth.py:193-246": [{ "text": "class User:", "sha": "d30ac8ee1e90" }],
-      "sdks/python/omega_bridge/langgraph_auth.py:248-462": [{ "text": "def target(request):", "sha": "1ba10a1b20ae" }],
+      "sdks/python/omega_bridge/langgraph_auth.py:248-427": [{ "text": "def target(request):", "sha": "a6026cf2c9aa" }],
       "sdks/python/omega_bridge/langgraph_auth.py:39-66": [{ "text": "PROTOCOL = \"omega-auth/1\"", "sha": "5a0a7972c520" }],
       "sdks/python/omega_bridge/registry.py:778-784": [{ "text": "# langgraph-api's http settings that omega serve enforces (cors, configurable_headers, disable_*) or refuses by name", "sha": "cf72e08f656e" }],
       "sdks/python/omega_bridge/registry.py:787-805": [{ "text": "def validate_checkpointer_ttl(checkpointer):", "sha": "3c62c4390461" }],
