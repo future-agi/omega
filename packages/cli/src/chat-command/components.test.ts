@@ -5,7 +5,7 @@ import {
   CHAT_COMMAND_STOP_COMMANDS,
   isHomeControlCenterCommand,
 } from "./commands.js";
-import { shouldRouteToChatTui, maybeRunChatTui, unknownChatTuiFlags, formatUnknownChatTuiFlagError } from "./tui-routing.js";
+import { chatLaunchError, shouldRouteToChatTui, maybeRunChatTui, unknownChatTuiFlags, formatUnknownChatTuiFlagError } from "./tui-routing.js";
 
 describe("chat-command components", () => {
   const stdout = { write: () => true };
@@ -106,6 +106,30 @@ describe("unknown chat launch flags fail closed (QA #6 class, mcp-command's patt
     const text = formatUnknownChatTuiFlagError(["--unknown-budget"]);
     expect(text).toContain("--cost-budget-usd");
     expect(text).not.toContain("--spend-");
+  });
+
+  it("refuses an explicit TUI launch when no terminal is on standard input", async () => {
+    let err = "";
+    const code = await maybeRunChatTui(["--tui"], {
+      isTty: true,
+      stdinIsTty: false,
+      stdout: { isTTY: false, write: () => true },
+      stderr: { write: (value: string) => { err += value; return true; } },
+    });
+    expect(code).toBe(1);
+    expect(err).toContain("--tui needs an interactive terminal");
+  });
+
+  it("refuses --tui beside a flag for the plain chat, and names both", () => {
+    for (const plain of ["--no-tui", "--classic"]) {
+      const refusal = chatLaunchError(["--tui", plain]);
+      expect(refusal).toMatchObject({ exitCode: 2 });
+      expect(refusal!.message).toContain(`--tui opens the full screen and ${plain} the plain chat`);
+      const json = chatLaunchError(["--tui", plain, "--json"]);
+      expect(json).toMatchObject({ exitCode: 2, stdout: true });
+      expect(JSON.parse(json!.message)).toMatchObject({ ok: false });
+      expect(chatLaunchError([plain])).toBeUndefined();
+    }
   });
 
   it("maybeRunChatTui refuses to launch and exits 1 on an unknown flag", async () => {
