@@ -5,7 +5,7 @@
     "docs/public-docs/orchestration/society.md": {
       "packages/cli/src/chat/delegate-society-wiring.ts:76": [{ "text": "return atOnceSetOrFew(env);", "sha": "418a5339fbdc" }],
       "packages/core/src/agent-society-session.ts:419-454": [{ "text": "export function createAgentSocietySessionReceiptsFromTrace(", "sha": "46ae0be80cb5" }],
-      "packages/core/src/delegate-society-tool.ts:1510-1551": [{ "text": "if (decision.kind === \"solve\") {", "sha": "593375af99d0" }],
+      "packages/core/src/delegate-society-tool.ts:1510-1551": [{ "text": "if (decision.kind === \"solve\") {", "sha": "c03ed045b44e" }],
       "packages/core/src/delegate-society-tool.ts:494-570": [{ "text": "export function createDelegateSocietyTool(", "sha": "3794165cb931" }],
       "packages/core/src/delegate-society-tool.ts:547-552": [{ "text": "if (", "sha": "b5a290d07491" }],
       "packages/core/src/elastic-society.ts:241-551": [{ "text": "export async function runElasticSociety(options: ElasticSocietyOptions): Promise<ElasticSocietyResult> {", "sha": "21c2753e7437" }],

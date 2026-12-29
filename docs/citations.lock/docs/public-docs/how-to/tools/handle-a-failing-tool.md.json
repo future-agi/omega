@@ -11,7 +11,7 @@
       "packages/core/src/runtime.ts:8735-8742": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
       "packages/core/src/tool-guards.ts:78-107": [{ "text": "export function createToolTimeout(toolName: string, timeoutMs: number, parent: AbortSignal | undefined): ToolTimeout {", "sha": "2a344827c369" }],
       "packages/core/src/tools.ts:787": [{ "text": "timeout = timeoutMs === undefined ? undefined : createToolTimeout(name, timeoutMs, context.signal);", "sha": "6526a6642fe6" }],
-      "packages/core/src/tools.ts:830-841": [{ "text": "const execution = tool.execute(input, execContext);", "sha": "0db8917dc574" }],
+      "packages/core/src/tools.ts:830-841": [{ "text": "const execution = tool.execute(input, execContext);", "sha": "417590beebc3" }],
       "packages/core/src/tools.ts:943-973": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }]
     }
   }

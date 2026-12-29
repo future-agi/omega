@@ -295,7 +295,8 @@ An input that breaks these rules fails with `invalid_input` or `limit_exceeded` 
 | `userId` | `string` | No | — | User the run acts for. It scopes user-level memory and appears on the tool context and in traces. |
 | `signal` | `AbortSignal` | No | — | Aborts the run. The run rejects with the signal's reason when it is an `Error` (an `AbortError` from `abort()`, a `TimeoutError` from `AbortSignal.timeout`), otherwise with `Error("Runtime run aborted.")`. A signal that is already aborted rejects the run before any model call. A tool call in flight is awaited first: pass `context.signal` on to the tool's work so it stops. |
 | `traceParent` | `{ traceId, spanId, sampled, traceState }` | No | — | Validated W3C caller context; absent starts a new trace. Does not override the sink's sampling policy. |
-| `executionId` | `string` | No | — | The caller's durable identity for this kickoff: the same value on a retry or restart of it, a new value for an independent kickoff. Required when the app has a journal; it keys the crew's journal steps (never forwarded). |
+| `executionId` | `string` | No | — | The caller's durable identity for this kickoff: the same value on a retry or restart of it, a new value for an independent kickoff. Required when the app has a journal, unless `within` is given; it keys the crew's journal steps (never forwarded). |
+| `within` | [`ToolExecutionContext`](../components/tools-options.md#the-execution-context) | No | — | The context of the tool whose `execute` starts the crew: the crew then acts for that tool call. With none of `userId`, `orgId` and `workspaceId` given, all three are the caller's; an absent `traceParent` or `executionId` is the call's own; and without a `signal` of its own the crew stops when the call is stopped, though not for an abort after the call has ended. |
 
 <!-- /fields -->
 

@@ -169,7 +169,7 @@ The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:21-25
 
 Use `/compact --dry-run` to preview a fold, or `/compact` to summarize older turns. Interactive chat can also fold automatically at 90% context pressure. See [Compact a long chat](compaction.md) for the automatic-fold preference, helper costs and refusal conditions.
 
-After a fold, the resume line counts the turns kept as messages and names the folded ones apart, for example `2 turns restored, 2 summarized`. `/history` shows the summary as one row labelled `summary (turns 1–2)`. Each later question and its reply share one turn number. `/status --json` counts all turns of the chat, folded ones too.
+After a fold, the resume line counts the turns kept as messages and names the folded ones apart, for example `2 turns restored, 2 summarized`. `/history` and `/export` show the messages that were folded, each question and its reply under one turn number; the model reads only the summary. A chat that was folded and saved by an earlier version has no such messages: there the summary is one row, labelled `summary (turns 1–2)`. `/status --json` counts all turns of the chat, folded ones too.
 The `session_search` tool reads this project's sessions; `recent: true` lists the latest earlier ones with their summaries and turn counts, and a query of only common words such as "the" is refused with that hint.
 
 How the percentage is counted: [Read the pressure percentage](sessions-and-context-details.md#read-the-pressure-percentage).

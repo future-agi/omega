@@ -12,7 +12,7 @@
       "packages/core/src/mcp-registry.ts:128-174": [{ "text": "export interface ConnectAndRegisterOptions {", "sha": "5dd833d109ef" }],
       "packages/core/src/mcp-registry.ts:196-208": [{ "text": "export class McpServerNotAllowedError extends Error {", "sha": "35a1bbc48406" }],
       "packages/core/src/mcp-registry.ts:215-229": [{ "text": "export function resolveAllowedServer(", "sha": "6b31edbb7e5a" }],
-      "packages/core/src/mcp-registry.ts:244-284": [{ "text": "export async function connectAndRegisterMcpServer(", "sha": "ae80da8bf637" }],
+      "packages/core/src/mcp-registry.ts:244-284": [{ "text": "export async function connectAndRegisterMcpServer(", "sha": "de461d78976f" }],
       "packages/core/src/mcp-registry.ts:249-250": [{ "text": "const requestedId = typeof serverOrId === \"string\" ? serverOrId : serverOrId.id;", "sha": "1ab1cb40d112" }],
       "packages/core/src/mcp-registry.ts:260-268": [{ "text": "const client = options.client ?? createClientForServer(server, options);", "sha": "7cf43409c9a3" }, { "text": "const client = options.client ?? createClientForServer(server, options);", "sha": "7cf43409c9a3" }],
       "packages/core/src/mcp-registry.ts:298-324": [{ "text": "function createClientForServer(server: McpCatalogServer, options: ConnectAndRegisterOptions): McpClient {", "sha": "170a8bfe4d9f" }, { "text": "function createClientForServer(server: McpCatalogServer, options: ConnectAndRegisterOptions): McpClient {", "sha": "170a8bfe4d9f" }],

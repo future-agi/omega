@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/streaming.md": {
-      "packages/core/src/agent-as-tool.ts:384-392": [{ "text": "function rememberDelegation(threads: Map<string, Message[]>, threadId: string, input: RunInput[\"input\"], answer: RunOutput[\"content\"]): void {", "sha": "fb375f2ec3d4" }],
+      "packages/core/src/agent-as-tool.ts:415-423": [{ "text": "function rememberDelegation(threads: Map<string, Message[]>, threadId: string, input: RunInput[\"input\"], answer: RunOutput[\"content\"]): void {", "sha": "fb375f2ec3d4" }],
       "packages/core/src/bedrock-provider.ts:271": [{ "text": "if (!stopped) throw new ModelStreamInterruptedError(this.id, API, \"messageStop\");", "sha": "30242c8dbc04" }],
       "packages/core/src/cohere-chat.ts:185": [{ "text": "if (!state.ended) throw new ModelStreamInterruptedError(this.id, \"cohere.v2.chat\", \"message-end\");", "sha": "ff76c3fcfe65" }],
       "packages/core/src/framework.ts:1647-1657": [{ "text": "readonly select?: (request: ModelRequest, context: { readonly routes: readonly string[]; readonly attempt: number }) => string | undefined;", "sha": "9b5ce843a7c6" }],

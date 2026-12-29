@@ -19,7 +19,7 @@
       "packages/core/src/runtime.ts:8002-8050": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "8d05760ee97b" }],
       "packages/core/src/runtime.ts:8609-8669": [{ "text": "await settleAbortedPreExecutionStart(error);", "sha": "f592778cddb2" }],
       "packages/core/src/runtime.ts:8725-8734": [{ "text": "let result: ToolResult, toolEffect: ToolEffectDisposition = \"confirmed_no_effect\", nextStillRunning = false; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "7d7031bda4bc" }],
-      "packages/core/src/tools.ts:634-654": [{ "text": "if (tool && this.options.validateInput) {", "sha": "8eddfb8504a4" }],
+      "packages/core/src/tools.ts:634-654": [{ "text": "if (tool && this.options.validateInput) {", "sha": "530d7c99554f" }],
       "packages/core/src/tools.ts:943-948": [{ "text": "const failed: ToolResult = {", "sha": "e864a5483ca5" }]
     }
   }

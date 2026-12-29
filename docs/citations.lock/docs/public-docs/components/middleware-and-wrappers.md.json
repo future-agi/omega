@@ -52,7 +52,7 @@
       "packages/core/src/runtime.ts:7595-7596": [{ "text": "};", "sha": "bf8ffe7dc5f9" }],
       "packages/core/src/runtime.ts:8374": [{ "text": "await journalResponse.store.save({ ...claim, status: \"succeeded\", result: content });", "sha": "b9aa0c03d00a" }],
       "packages/core/src/runtime.ts:8609-8669": [{ "text": "await settleAbortedPreExecutionStart(error);", "sha": "f592778cddb2" }],
-      "packages/core/src/runtime.ts:8670-8672": [{ "text": "...(resumedSuspension === undefined ? {} : { suspended: resumedSuspension }),", "sha": "fbc0ed71d4c4" }],
+      "packages/core/src/runtime.ts:8670-8672": [{ "text": "...(resumedSuspension === undefined ? {} : { suspended: resumedSuspension }),", "sha": "0e2d519f66fb" }],
       "packages/core/src/runtime.ts:9253-9255": [{ "text": "if (editsNeedOrder && this.hostMiddleware.some((entry) => runtimeMiddlewareMayEditArguments(entry, call, middlewareContext(turn)))) {", "sha": "f285edf42a78" }],
       "packages/core/src/spend-budget.ts:1163-1168": [{ "text": "/** The ledger a spend-budgeted provider is bound to, or `undefined` for a provider without one. */", "sha": "6afb8a1499a7" }],
       "packages/core/src/spend-budget.ts:1170-1185": [{ "text": "", "sha": "2c3419b9f7f6" }],

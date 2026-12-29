@@ -98,7 +98,7 @@ langgraph.json env names the dotenv file <path>, which a local Docker bundle doe
 
 <details><summary>Source</summary>
 
-- Checkout tag and Node launcher: `packages/agent-server/src/deploy/dockerfile.ts:13-14`; `packages/agent-server/src/deploy/dockerfile.ts:114-149`. Standalone esbuild substitution and shipped files: `packages/cli/scripts/bundle.mjs:331-349`; `packages/cli/scripts/bundle.mjs:850-881`.
+- Checkout tag and Node launcher: `packages/agent-server/src/deploy/dockerfile.ts:13-14`; `packages/agent-server/src/deploy/dockerfile.ts:114-149`. Standalone esbuild substitution and shipped files: `packages/cli/scripts/bundle.mjs:331-352`; `packages/cli/scripts/bundle.mjs:853-884`.
 - Settings, refusal messages and bridge lookup: `packages/studio/src/project/foreign-sources.ts:284-297`; `packages/studio/src/project/foreign-sources.ts:373-412`; `packages/studio/src/project/langgraph-refusal.ts:7-8`; `packages/studio/src/project/langgraph-refusal.ts:25-46`.
 - Dotenv preflight and bundle exclusion: `packages/agent-server/src/deploy/project-check.ts:78-89`; `packages/agent-server/src/deploy/project-check.ts:165-179`; `packages/agent-server/src/deploy/bundle.ts:140-165`.
 - Shell values and passthrough policy: `packages/studio/src/boundary/protected-project-loader.ts:642-654`; `packages/studio-adapter-bridge/src/process.ts:1009-1026`.

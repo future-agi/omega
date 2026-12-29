@@ -22044,6 +22044,11 @@ export type CreateAgentToolOptions<TInput extends JsonObject = JsonObject, TOutp
     readonly annotations?: ToolAnnotations;
     readonly deferLoading?: boolean;
     readonly memoryMode?: AgentToolMemoryMode;
+    readonly onError?: (error: unknown, call: {
+        readonly toolName: string;
+        readonly runId: string;
+        readonly toolCallId?: string;
+    }) => void | Promise<void>;
 };
 
 // @public (undocumented)
@@ -26378,6 +26383,7 @@ export interface CrewResult {
 // @public
 export type CrewRunOptions = Pick<OmegaAppRunOptions, "userId" | "orgId" | "workspaceId" | "sessionId" | "metadata" | "signal" | "traceParent"> & {
     readonly executionId?: string;
+    readonly within?: ToolExecutionContext;
 };
 
 // @public
@@ -26404,6 +26410,7 @@ export class CrewTaskError extends Error {
     readonly attempt: number;
     // (undocumented)
     readonly code: CrewTaskErrorCode;
+    get completedTasks(): readonly CrewTaskResult[];
     // (undocumented)
     readonly name = "CrewTaskError";
     // (undocumented)
@@ -46313,6 +46320,7 @@ export class LocalSandbox implements Sandbox {
     spawn(command: SandboxRunCommand): Promise<ChildProcessWithoutNullStreams>;
     // (undocumented)
     suggestReadPaths(filePath: string): Promise<readonly string[]>;
+    readonly toolOutputDir?: string;
     writeFile(filePath: string, content: string): Promise<void>;
     writeFileBytes(filePath: string, content: Uint8Array): Promise<void>;
 }
@@ -46327,6 +46335,7 @@ export type LocalSandboxPolicy = SandboxPolicy & SandboxAttendancePolicy & {
     readonly confineShell?: SandboxShellConfinementMode;
     readonly extraWritablePaths?: readonly string[];
     readonly extraReadOnlyPaths?: readonly string[];
+    readonly toolOutputDir?: string;
     readonly kernelReadableProtectedPaths?: readonly string[];
     readonly kernelReadableProtectedIdentities?: Readonly<Record<string, string>>;
     readonly confinedDeletePrograms?: readonly string[];
@@ -81313,6 +81322,7 @@ export const REMOTE_LOCAL_ONLY_POLICY_FIELDS: {
     readonly unattended: "ignore";
     readonly extraWritablePaths: "refuse";
     readonly extraReadOnlyPaths: "refuse";
+    readonly toolOutputDir: "refuse";
     readonly kernelReadableProtectedPaths: "refuse";
     readonly kernelReadableProtectedIdentities: "refuse";
     readonly confinedDeletePrograms: "refuse";

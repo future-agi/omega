@@ -12,7 +12,7 @@
       "packages/core/src/openapi.ts:2066-2068": [{ "text": "function riskForOperation(operation: JsonObject, method: HttpMethod): ToolRiskLevel {", "sha": "82803e1f5094" }],
       "packages/core/src/openapi.ts:2066-2092": [{ "text": "function riskForOperation(operation: JsonObject, method: HttpMethod): ToolRiskLevel {", "sha": "0ca619468a02" }],
       "packages/core/src/openapi.ts:306": [{ "text": "export function importOpenApiTools(document: JsonObject, options: OpenApiImportOptions = {}): ToolDefinition[] {", "sha": "2da7729dfbe5" }],
-      "packages/core/src/openapi.ts:306-360": [{ "text": "export function importOpenApiTools(document: JsonObject, options: OpenApiImportOptions = {}): ToolDefinition[] {", "sha": "3563501a01df" }],
+      "packages/core/src/openapi.ts:306-360": [{ "text": "export function importOpenApiTools(document: JsonObject, options: OpenApiImportOptions = {}): ToolDefinition[] {", "sha": "387dfbd23a59" }],
       "packages/core/src/openapi.ts:317": [{ "text": "env: options.env ?? globalEnv(),", "sha": "8b67d1865667" }],
       "packages/core/src/openapi.ts:321": [{ "text": "timeoutMs: positiveInteger(options.timeoutMs) ?? 30_000,", "sha": "a8d24127e2b4" }],
       "packages/core/src/openapi.ts:384-385": [{ "text": "const operationPolicy = context.classifyOperation?.(info);", "sha": "15dcb5dc9315" }],
@@ -20,7 +20,7 @@
       "packages/core/src/openapi.ts:467-505": [{ "text": "function inputSchema(parameters: ParameterInfo[], requestBody: RequestBodyInfo | undefined): JsonObject {", "sha": "b42db47ee294" }],
       "packages/core/src/openapi.ts:53-58": [{ "text": "/**", "sha": "c96e20eaf244" }],
       "packages/core/src/openapi.ts:607-616": [{ "text": "return {", "sha": "934ce9d51c18" }],
-      "packages/core/src/openapi.ts:877-921": [{ "text": "): void {", "sha": "55e38aff2d1d" }],
+      "packages/core/src/openapi.ts:877-921": [{ "text": "): void {", "sha": "1178fdc7593e" }],
       "packages/core/src/openapi.ts:968-987": [{ "text": "function credentialValue(", "sha": "34a6dd024fbe" }]
     }
   }
