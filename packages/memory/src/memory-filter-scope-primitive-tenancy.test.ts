@@ -17,7 +17,7 @@
  * `putExact` checks its record through the boundary in either tenancy before its service; and a query whose `scopes` is not
  * an array is the query guard's `MemoryQueryValidationError` before the service is read.
  *
- * Store families here: in-memory, file, SQLite-vector (real files), the 28 driver builds with their service counted, and the
+ * Store families here: in-memory, file, SQLite-vector, TrajectDB (real files), the 29 driver builds with their service counted, and the
  * tenant view over each. Core's `SqliteMemoryStore` and Vertex: core `memory-filter-scope-primitive-tenancy.test.ts`; the
  * CLI's embodiment adapter: cli `code-worker-embodiment.test.ts`. The other write paths: `memory-write-paths-primitive-tenancy.test.ts`.
  */
@@ -54,6 +54,7 @@ import {
   RedisMemoryStore,
   S3VectorsMemoryStore,
   SqliteVectorMemoryStore,
+  TrajectDbMemoryStore,
   TurbopufferMemoryStore,
   UpstashVectorMemoryStore,
   WeaviateMemoryStore,
@@ -153,7 +154,8 @@ interface RealStore {
 const REAL: readonly RealStore[] = [
   { name: "in-memory", withLog: true, create: async (tenancy) => new InMemoryMemoryStore({ ...NO_LEGS, tenancy }) },
   { name: "file", withLog: true, create: async (tenancy) => new FileMemoryStore(path.join(await scratchDir(), "memory.json"), { ...NO_LEGS, tenancy }) },
-  { name: "sqlite-vector", withLog: false, create: async (tenancy) => SqliteVectorMemoryStore.open(path.join(await scratchDir(), "memory.db"), { ...NO_LEGS, tenancy }) }
+  { name: "sqlite-vector", withLog: false, create: async (tenancy) => SqliteVectorMemoryStore.open(path.join(await scratchDir(), "memory.db"), { ...NO_LEGS, tenancy }) },
+  { name: "trajectdb", withLog: false, create: async (tenancy) => TrajectDbMemoryStore.open(path.join(await scratchDir(), "memory.tedge"), { ...NO_LEGS, tenancy }) }
 ];
 const note = (who: { readonly ownerId: string; readonly orgId: string }): RecordInput => ({ scope: "user", ...who, content: `${who.ownerId} wants refunds by card`, tags: [], importance: 0.5 });
 const contents = (records: readonly MemoryRecord[]) => records.map((record) => record.content).sort();
@@ -423,6 +425,7 @@ const DRIVERS: ReadonlyArray<readonly [string, Build]> = [
   ["redis (and valkey)", make(RedisMemoryStore)],
   ["s3-vectors", make(S3VectorsMemoryStore)],
   ["sqlite-vector", (o, s) => make(SqliteVectorMemoryStore)(o, s, false)],
+  ["trajectdb", make(TrajectDbMemoryStore)],
   ["turbopuffer", make(TurbopufferMemoryStore)],
   ["upstash-vector", make(UpstashVectorMemoryStore)],
   ["weaviate", make(WeaviateMemoryStore)],

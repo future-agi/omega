@@ -10,7 +10,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { createTenantScopedMemoryStore } from "@omega/memory";
 import { FileMemoryStore, InMemoryMemoryStore, memoryAdmissionVerdict } from "@omega/memory/stores";
-import { SqliteVectorMemoryStore } from "@omega/memory/backends";
+import { SqliteVectorMemoryStore, TrajectDbMemoryStore } from "@omega/memory/backends";
 import { OmegaRuntime, ProviderRegistry, type ModelProvider } from "./index.js";
 import { SqliteMemoryStore } from "./sqlite.js";
 import type { MemoryStore } from "@omega/memory";
@@ -37,7 +37,7 @@ async function scratch(): Promise<string> {
   return dir;
 }
 
-type StoreKind = "InMemory" | "File" | "SQLite" | "CoreSQLite";
+type StoreKind = "InMemory" | "File" | "SQLite" | "CoreSQLite" | "TrajectDB";
 type Tenancy = "single-org" | "multi-tenant";
 async function openStore(kind: StoreKind, tenancy: Tenancy = "single-org"): Promise<MemoryStore> {
   if (kind === "InMemory") return new InMemoryMemoryStore({ tenancy });
@@ -45,6 +45,8 @@ async function openStore(kind: StoreKind, tenancy: Tenancy = "single-org"): Prom
     return new FileMemoryStore(path.join(await scratch(), "memory.json"), { tenancy });
   if (kind === "SQLite")
     return SqliteVectorMemoryStore.open(path.join(await scratch(), "memory.db"), { tenancy });
+  if (kind === "TrajectDB")
+    return TrajectDbMemoryStore.open(path.join(await scratch(), "memory.tedge"), { tenancy });
   return (await SqliteMemoryStore.open(path.join(await scratch(), "core-memory.db"), {
     tenancy,
   })) as unknown as MemoryStore;
@@ -123,7 +125,7 @@ function hasOwnMark(record: MemoryRecord): boolean {
   return record.metadata !== undefined && Object.hasOwn(record.metadata, MARK);
 }
 
-const KINDS: readonly StoreKind[] = ["InMemory", "File", "SQLite", "CoreSQLite"];
+const KINDS: readonly StoreKind[] = ["InMemory", "File", "SQLite", "CoreSQLite", "TrajectDB"];
 const TENANCIES: readonly Tenancy[] = ["single-org", "multi-tenant"];
 const WIDE: readonly MemoryScope[] = ["agent", "workspace", "org", "global"];
 const TURNS = [

@@ -28,6 +28,7 @@ import {
   InMemoryMemoryStore,
   MEMORY_SUPERSEDES_METADATA_KEY,
   SqliteVectorMemoryStore,
+  TrajectDbMemoryStore,
   createTenantScopedMemoryStore,
   type MemoryDeleteOptions,
   type MemoryRecord,
@@ -118,6 +119,11 @@ const factories: readonly Factory[] = [
     name: "sqlite-vector (a backend driver)",
     logged: false,
     create: async () => seeded(await SqliteVectorMemoryStore.open(path.join(await scratchDir(), "memory.db"), NO_LEGS))
+  },
+  {
+    name: "trajectdb (a backend driver)",
+    logged: false,
+    create: async () => seeded(await TrajectDbMemoryStore.open(path.join(await scratchDir(), "memory.tedge"), NO_LEGS))
   }
 ];
 

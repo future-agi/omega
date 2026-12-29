@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FileMemoryStore, InMemoryMemoryStore } from "./stores/memory.js";
 import { MemoryRecallPoolIndex } from "./stores/recall-pool.js";
 import { SqliteVectorMemoryStore } from "./backends/memory-sqlite-vector.js";
+import { TrajectDbMemoryStore } from "./backends/memory-trajectdb.js";
 import type { MemoryQuery, MemoryRecord } from "./types.js";
 
 /**
@@ -26,7 +27,12 @@ const STORES: [string, () => Promise<Pooled>][] = [
     dirs.push(dir);
     return new FileMemoryStore(join(dir, "memory.json"), { selector: null, encryption: false, recallCandidateLimit: LIMIT }) as unknown as Pooled;
   }],
-  ["SqliteVectorMemoryStore", async () => (await SqliteVectorMemoryStore.open(":memory:", { selector: null, recallCandidateLimit: LIMIT })) as unknown as Pooled]
+  ["SqliteVectorMemoryStore", async () => (await SqliteVectorMemoryStore.open(":memory:", { selector: null, recallCandidateLimit: LIMIT })) as unknown as Pooled],
+  ["TrajectDbMemoryStore", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "recall-pool-tenant-"));
+    dirs.push(dir);
+    return (await TrajectDbMemoryStore.open(join(dir, "memory.tedge"), { selector: null, recallCandidateLimit: LIMIT })) as unknown as Pooled;
+  }]
 ];
 
 /** Org A: one old, unimportant record with the rare term, and many records with the common one. */

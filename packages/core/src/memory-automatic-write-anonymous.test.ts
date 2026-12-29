@@ -10,7 +10,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { createTenantScopedMemoryStore } from "@omega/memory";
 import { FileMemoryStore, InMemoryMemoryStore, memoryAdmissionVerdict } from "@omega/memory/stores";
-import { SqliteVectorMemoryStore } from "@omega/memory/backends";
+import { SqliteVectorMemoryStore, TrajectDbMemoryStore } from "@omega/memory/backends";
 import type { ConversationFactInput, ConversationFactWriter } from "@omega/memory/ingest";
 import { OmegaRuntime, ProviderRegistry, type ModelProvider } from "./index.js";
 import type { MemoryStore } from "@omega/memory";
@@ -37,10 +37,12 @@ async function scratch(): Promise<string> {
   return dir;
 }
 
-type StoreKind = "InMemory" | "File" | "SQLite";
+type StoreKind = "InMemory" | "File" | "SQLite" | "TrajectDB";
 async function openStore(kind: StoreKind): Promise<MemoryStore> {
   if (kind === "InMemory") return new InMemoryMemoryStore();
   if (kind === "File") return new FileMemoryStore(path.join(await scratch(), "memory.json"));
+  if (kind === "TrajectDB")
+    return TrajectDbMemoryStore.open(path.join(await scratch(), "memory.tedge"));
   return SqliteVectorMemoryStore.open(path.join(await scratch(), "memory.db"));
 }
 
@@ -117,7 +119,7 @@ function gates(records: readonly MemoryRecord[], queries: readonly MemoryQuery[]
   return records.map((record) => verdictOf(record, query));
 }
 
-const KINDS: readonly StoreKind[] = ["InMemory", "File", "SQLite"];
+const KINDS: readonly StoreKind[] = ["InMemory", "File", "SQLite", "TrajectDB"];
 const WIDE: readonly MemoryScope[] = ["agent", "workspace", "org", "global"];
 const ANONYMOUS_SCOPES: readonly (readonly MemoryScope[])[] = [["agent"], ["agent", "workspace"]];
 

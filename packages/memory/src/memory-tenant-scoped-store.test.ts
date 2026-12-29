@@ -20,6 +20,7 @@ import {
   MEMORY_SUPERSEDES_METADATA_KEY,
   MemoryTenantScopeError,
   SqliteVectorMemoryStore,
+  TrajectDbMemoryStore,
   admittedMemoryRecords,
   createTenantScopedMemoryStore,
   type MemoryQuery,
@@ -62,6 +63,14 @@ const factories: ReadonlyArray<{ readonly name: string; readonly create: () => P
     create: async () => {
       const file = path.join(await scratchDir(), "memory.db");
       const open = () => SqliteVectorMemoryStore.open(file, { embedder: null, lexical: null });
+      return opened(await open(), open);
+    }
+  },
+  {
+    name: "trajectdb",
+    create: async () => {
+      const folder = path.join(await scratchDir(), "memory.tedge");
+      const open = () => TrajectDbMemoryStore.open(folder, { embedder: null, lexical: null });
       return opened(await open(), open);
     }
   }

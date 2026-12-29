@@ -5,10 +5,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FileMemoryStore, InMemoryMemoryStore } from "./stores/memory.js";
 import { MemoryRecallPoolIndex } from "./stores/recall-pool.js";
 import { SqliteVectorMemoryStore } from "./backends/memory-sqlite-vector.js";
+import { TrajectDbMemoryStore } from "./backends/memory-trajectdb.js";
 import type { MemoryQuery, MemoryRecord } from "./types.js";
 
 /**
- * InMemoryMemoryStore, FileMemoryStore and SqliteVectorMemoryStore score a bounded candidate pool once a query
+ * InMemoryMemoryStore, FileMemoryStore, SqliteVectorMemoryStore and TrajectDbMemoryStore score a bounded candidate pool once a query
  * admits more than `recallCandidateLimit` records (default 2000, `null` off): the records sharing a query token (inverted
  * index), the most recent and the most important, each at most `limit` long. At most 4 x limit + 1 records are scored.
  */
@@ -38,7 +39,12 @@ async function fileStore(options: Record<string, unknown> = {}): Promise<Pooled>
 async function sqliteStore(options: Record<string, unknown> = {}): Promise<Pooled> {
   return (await SqliteVectorMemoryStore.open(":memory:", { selector: null, ...options })) as unknown as Pooled;
 }
-const STORES: [string, (options?: Record<string, unknown>) => Promise<Pooled>][] = [["InMemoryMemoryStore", memoryStore], ["FileMemoryStore", fileStore], ["SqliteVectorMemoryStore", sqliteStore]];
+async function trajectDbStore(options: Record<string, unknown> = {}): Promise<Pooled> {
+  const dir = await mkdtemp(join(tmpdir(), "recall-pool-"));
+  dirs.push(dir);
+  return (await TrajectDbMemoryStore.open(join(dir, "memory.tedge"), { selector: null, ...options })) as unknown as Pooled;
+}
+const STORES: [string, (options?: Record<string, unknown>) => Promise<Pooled>][] = [["InMemoryMemoryStore", memoryStore], ["FileMemoryStore", fileStore], ["SqliteVectorMemoryStore", sqliteStore], ["TrajectDbMemoryStore", trajectDbStore]];
 
 async function fill(store: Pooled, rows: number, special: [string, string][] = []): Promise<void> {
   for (let index = 0; index < rows; index += 1) await store.put(base(index, filler(index)));

@@ -49,6 +49,7 @@ import {
   RedisMemoryStore,
   S3VectorsMemoryStore,
   SqliteVectorMemoryStore,
+  TrajectDbMemoryStore,
   TurbopufferMemoryStore,
   UpstashVectorMemoryStore,
   WeaviateMemoryStore,
@@ -289,6 +290,14 @@ const REAL: readonly RealStore[] = [
       const store = await SqliteVectorMemoryStore.open(path.join(await scratchDir(), "memory.db"), { ...NO_LEGS, ...(tenancy ? { tenancy } : {}) });
       return { store, reads: countCalls(store, "loadAll") };
     }
+  },
+  {
+    name: "trajectdb",
+    logged: false,
+    async create(tenancy) {
+      const store = await TrajectDbMemoryStore.open(path.join(await scratchDir(), "memory.tedge"), { ...NO_LEGS, ...(tenancy ? { tenancy } : {}) });
+      return { store, reads: countCalls(store, "loadAll") };
+    }
   }
 ];
 /**
@@ -419,7 +428,7 @@ describe.each(REAL)("the $name store", (real) => {
 });
 
 type SnapshotStore = InMemoryMemoryStore | FileMemoryStore;
-describe.each(REAL.filter((real) => real.name !== "sqlite-vector"))("multi-tenant on the $name store: its own administrator methods still read every record", (real) => {
+describe.each(REAL.filter((real) => real.logged))("multi-tenant on the $name store: its own administrator methods still read every record", (real) => {
   it("exportSnapshot, project, snapshot and restoreSnapshot", async () => {
     const { store } = await real.create("multi-tenant");
     await seed(store);
@@ -500,6 +509,7 @@ const DRIVERS: ReadonlyArray<readonly [string, Build]> = [
   ["redis (and valkey)", make(RedisMemoryStore)],
   ["s3-vectors", make(S3VectorsMemoryStore)],
   ["sqlite-vector", (o, s) => make(SqliteVectorMemoryStore)(o, s, false)],
+  ["trajectdb", make(TrajectDbMemoryStore)],
   ["turbopuffer", make(TurbopufferMemoryStore)],
   ["upstash-vector", make(UpstashVectorMemoryStore)],
   ["weaviate", make(WeaviateMemoryStore)],

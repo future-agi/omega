@@ -31,6 +31,7 @@ import {
   S3_VECTORS_EXACT_BLOB_KEY,
   S3_VECTORS_RECORD_BLOB_KEY,
   SqliteVectorMemoryStore,
+  TrajectDbMemoryStore,
   TurbopufferMemoryStore,
   UpstashVectorMemoryStore,
   createTenantScopedMemoryStore,
@@ -160,6 +161,11 @@ const factories: readonly Factory[] = [
     name: "sqlite-vector",
     deletes: true,
     create: async (inputs) => putAll(await SqliteVectorMemoryStore.open(path.join(await scratchDir(), "memory.db"), NO_LEGS), inputs)
+  },
+  {
+    name: "trajectdb",
+    deletes: true,
+    create: async (inputs) => putAll(await TrajectDbMemoryStore.open(path.join(await scratchDir(), "memory.tedge"), NO_LEGS), inputs)
   },
   {
     name: "pinecone (emulator)",

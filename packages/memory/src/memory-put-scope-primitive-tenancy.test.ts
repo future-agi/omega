@@ -51,6 +51,7 @@ import {
   RedisMemoryStore,
   S3VectorsMemoryStore,
   SqliteVectorMemoryStore,
+  TrajectDbMemoryStore,
   TurbopufferMemoryStore,
   UpstashVectorMemoryStore,
   WeaviateMemoryStore,
@@ -219,6 +220,13 @@ const REAL: readonly RealStore[] = [
       const store = await SqliteVectorMemoryStore.open(path.join(await scratchDir(), "memory.db"), { ...NO_LEGS, tenancy });
       return { store, written: holds(store) };
     }
+  },
+  {
+    name: "trajectdb",
+    async create(tenancy) {
+      const store = await TrajectDbMemoryStore.open(path.join(await scratchDir(), "memory.tedge"), { ...NO_LEGS, tenancy });
+      return { store, written: holds(store) };
+    }
   }
 ];
 
@@ -359,6 +367,7 @@ const DRIVERS: ReadonlyArray<readonly [string, Build]> = [
   ["redis (and valkey)", make(RedisMemoryStore)],
   ["s3-vectors", make(S3VectorsMemoryStore)],
   ["sqlite-vector", (o, s) => make(SqliteVectorMemoryStore)(o, s, false)],
+  ["trajectdb", make(TrajectDbMemoryStore)],
   ["turbopuffer", make(TurbopufferMemoryStore)],
   ["upstash-vector", make(UpstashVectorMemoryStore)],
   ["weaviate", make(WeaviateMemoryStore)],

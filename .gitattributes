@@ -11,3 +11,6 @@ scripts/release/licenses/*.txt text eol=lf
 
 # Unified diff patches under patches/ legitimately contain leading-space context lines.
 patches/*.patch -whitespace
+
+# TrajectDB's engine as text, written by scripts/build/trajectdb-wasm.mjs, whose test compares it byte for byte.
+packages/memory/src/trajectdb/engine-bytes.generated.ts text eol=lf linguist-generated=true

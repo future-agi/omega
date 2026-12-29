@@ -333,6 +333,8 @@ async function main() {
   // wherever omega is installed. The load-site guard refuses that (fi-security ruling CLI-BUNDLE-LOAD-SITE-GUARD-FC56423D),
   // so this build swaps in each one's twin that holds no esbuild, with the same exported signature:
   // ui/bundle-unavailable.ts and project/typescript-syntax-unavailable.ts (under @omega/studio's dist/).
+  // The memory package starts the thread of TrajectDB's engine through its trajectdb/inline-worker.ts. The same guard lets
+  // only the resolver start one, so here that file's twin is the resolver itself (module-scope.ts, same startInlineWorker).
   const studioUiBundleTwinPlugin = {
     name: 'studio-ui-bundle-twin',
     setup(build) {
@@ -340,8 +342,9 @@ async function main() {
       const twins = new Map([
         [path.join(studioDist, 'ui', 'bundle.js'), path.join(studioDist, 'ui', 'bundle-unavailable.js')],
         [path.join(studioDist, 'project', 'typescript-syntax.js'), path.join(studioDist, 'project', 'typescript-syntax-unavailable.js')],
+        [path.join(repoRoot, 'packages', 'memory', 'dist', 'trajectdb', 'inline-worker.js'), path.join(studioDist, 'module-scope.js')],
       ]);
-      build.onResolve({ filter: /(?:^|[\\/])(?:bundle|typescript-syntax)\.js$/ }, (args) => {
+      build.onResolve({ filter: /(?:^|[\\/])(?:bundle|typescript-syntax|inline-worker)\.js$/ }, (args) => {
         const twin = twins.get(path.resolve(args.resolveDir, args.path));
         return twin === undefined ? undefined : { path: twin };
       });

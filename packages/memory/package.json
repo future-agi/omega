@@ -127,7 +127,8 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "THIRD-PARTY-NOTICES"
   ],
   "scripts": {
     "build": "node ../../scripts/build-package-dist.mjs tsc -p tsconfig.json",

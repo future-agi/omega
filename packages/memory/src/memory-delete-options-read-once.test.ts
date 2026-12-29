@@ -18,6 +18,7 @@ import {
   FileMemoryStore,
   InMemoryMemoryStore,
   SqliteVectorMemoryStore,
+  TrajectDbMemoryStore,
   type MemoryDeleteOptions,
   type MemoryRecord,
   type MemoryScopeIdentity,
@@ -60,7 +61,8 @@ const LOGGED: readonly Factory[] = [
 ];
 const ALL: readonly Factory[] = [
   ...LOGGED,
-  { name: "sqlite-vector (a backend driver)", checks: 1, create: async () => seeded(await SqliteVectorMemoryStore.open(path.join(await scratchDir(), "m.db"), NO_LEGS)) }
+  { name: "sqlite-vector (a backend driver)", checks: 1, create: async () => seeded(await SqliteVectorMemoryStore.open(path.join(await scratchDir(), "m.db"), NO_LEGS)) },
+  { name: "trajectdb (a backend driver)", checks: 1, create: async () => seeded(await TrajectDbMemoryStore.open(path.join(await scratchDir(), "m.tedge"), NO_LEGS)) }
 ];
 
 const byContent = async (store: MemoryStore, content: string): Promise<MemoryRecord> => {

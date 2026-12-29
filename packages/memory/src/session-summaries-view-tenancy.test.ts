@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { SqliteVectorMemoryStore } from "./backends/memory-sqlite-vector.js";
+import { TrajectDbMemoryStore } from "./backends/memory-trajectdb.js";
 import { createTenantScopedMemoryStore } from "./memory-tenant-scoped-store.js";
 import { FileMemoryStore, InMemoryMemoryStore, searchMemoryRecords, type MemoryStore } from "./stores/memory.js";
 import type { MemoryQuery, MemoryRecord, MemorySearchResult } from "./types.js";
@@ -41,8 +42,8 @@ const recapRows = (rows: readonly MemorySearchResult[]) => rows.filter((row) => 
 const ranked = (rows: readonly MemorySearchResult[]) => rows.filter((row) => row.reason !== "session-summary").map((row) => [row.record.id, row.reason, row.score]);
 const FOUR = ["kiln turn 0 notes.", "kiln turn 2 notes.", "sloop turn 0 notes.", "sloop turn 2 notes."];
 
-type Kind = "InMemoryMemoryStore" | "FileMemoryStore" | "SqliteVectorMemoryStore";
-const KINDS: readonly Kind[] = ["InMemoryMemoryStore", "FileMemoryStore", "SqliteVectorMemoryStore"];
+type Kind = "InMemoryMemoryStore" | "FileMemoryStore" | "SqliteVectorMemoryStore" | "TrajectDbMemoryStore";
+const KINDS: readonly Kind[] = ["InMemoryMemoryStore", "FileMemoryStore", "SqliteVectorMemoryStore", "TrajectDbMemoryStore"];
 
 /** A store of `tenancy` (undefined: the default, single-org) holding the turns. */
 async function seeded(kind: Kind, ids: Ids, tenancy?: "single-org" | "multi-tenant"): Promise<MemoryStore> {
@@ -55,7 +56,9 @@ async function seeded(kind: Kind, ids: Ids, tenancy?: "single-org" | "multi-tena
   const directory = await mkdtemp(join(tmpdir(), "omega-ome989r2-")); directories.push(directory);
   const store = kind === "FileMemoryStore"
     ? new FileMemoryStore(join(directory, "memory.json"), options)
-    : await SqliteVectorMemoryStore.open(join(directory, "memory.db"), options);
+    : kind === "TrajectDbMemoryStore"
+      ? await TrajectDbMemoryStore.open(join(directory, "memory.tedge"), options)
+      : await SqliteVectorMemoryStore.open(join(directory, "memory.db"), options);
   for (const row of turns(ids)) await store.put(row);
   return store;
 }

@@ -199,6 +199,7 @@ describe("concurrent erases of one id on one store each verify their own finishe
 
 import { createRequire } from "node:module";
 import { SqliteVectorMemoryStore } from "./backends/memory-sqlite-vector.js";
+import { TrajectDbMemoryStore } from "./backends/memory-trajectdb.js";
 import type { MemoryStore } from "./stores/memory.js";
 
 const hasNodeSqlite = (() => {
@@ -214,7 +215,7 @@ const hasNodeSqlite = (() => {
 
 const sqliteOptions = { embedder: null, lexical: null } as const;
 
-type SqliteRaceStore = SqliteVectorMemoryStore | SlowSqliteVectorStore;
+type SqliteRaceStore = SqliteVectorMemoryStore | SlowSqliteVectorStore | TrajectDbMemoryStore;
 
 const putCanarySqlite = (store: SqliteRaceStore, canary: string) =>
   store.put({
@@ -372,6 +373,22 @@ describe.skipIf(!hasNodeSqlite)("concurrent erases on the SQLite store", () => {
       } finally {
         await store.close();
       }
+    },
+    T,
+  );
+});
+
+describe("concurrent erases on TrajectDB files", () => {
+  it.each([2, 3])(
+    `TrajectDbMemoryStore: ${REPEATS} repeats of %s concurrent erases of one id`,
+    async (width) => {
+      const store = await TrajectDbMemoryStore.open(
+        path.join(tmp(), "memory.tedge"),
+        sqliteOptions,
+      );
+      const tally = await raceSqlite(store, `trajectdb x${width}`, 8001 + 1000 * width, width);
+      expect(tally.details.length, report(`trajectdb x${width}`, tally)).toBe(0);
+      await store.close();
     },
     T,
   );
