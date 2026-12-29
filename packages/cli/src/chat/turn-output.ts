@@ -623,6 +623,7 @@ import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
 import { otherModels } from "./other-models.js";
 import { allowedDefault, type RefusedModelAdvice } from "./refused-model-advice.js";
 import { wordToCopy } from "../copy-line.js";
+import { commandLineFromArgs, stringArg } from "./utils.js";
 
 const SCREENED = /\binput rejected by content safety screening\b/iu;
 
@@ -648,5 +649,107 @@ export function contentScreeningAdvice(message: string, asked: AskedModel | unde
       };
 }
 
+/** What a turn had done when it was stopped, from its own tool log and never from a model. */
+export interface StoppedTurnSummary {
+  /** The files its file tools changed, each once, the last ones when there are many. */
+  readonly filesChanged: readonly string[];
+  /** How many more there were. */
+  readonly moreFiles?: number;
+  /** The last commands, the newest at the end. */
+  readonly lastCommands: readonly { readonly command: string; readonly exitCode?: number; readonly outcome?: "timed out" | "not run" }[];
+  /** The tools that had begun and had no result yet. */
+  readonly unfinished?: readonly string[];
+  /** The end of what the model had written last. */
+  readonly lastText?: string;
+}
+
+const CHANGES_A_FILE: ReadonlySet<string> = new Set(["file_write", "edit_file", "file_delete", "file_move"]);
+const RUNS_A_COMMAND: ReadonlySet<string> = new Set(["shell", "terminal_exec"]);
+const MOST_FILES = 20, LAST_COMMANDS = 3, LAST_TEXT_CHARS = 600;
+
+/** `texts`: what the model wrote in the turn, the newest at the end. */
+export function stoppedTurnSummary(calls: readonly ChatToolCallRecord[], results: readonly RunOutput["toolResults"][number][], texts: readonly string[]): StoppedTurnSummary {
+  const made = new Map(calls.map((call) => [call.id, call]));
+  const argsOf = (id: string): JsonObject => { const call = made.get(id); return (call && ownField(call, "arguments")) ?? {}; };
+  const files = new Set<string>();
+  const commands: StoppedTurnSummary["lastCommands"][number][] = [];
+  for (const result of results) {
+    const args = argsOf(result.id), content = result.content !== null && typeof result.content === "object" && !Array.isArray(result.content) ? result.content : {};
+    if (CHANGES_A_FILE.has(result.name) && result.ok && ownField(content, "ok") !== false) {
+      const file = stringArg(args, "to") ?? stringArg(args, "path");
+      if (file !== undefined) { files.delete(file); files.add(file); }
+    } else if (RUNS_A_COMMAND.has(result.name)) {
+      const exitCode = ownField(content, "exitCode"), command = truncateText(oneLine(commandLineFromArgs(args)), 200);
+      commands.push({
+        command: command === "" ? result.name : command,
+        ...(!result.ok ? { outcome: "not run" as const } : ownField(content, "timedOut") === true ? { outcome: "timed out" as const } : typeof exitCode === "number" ? { exitCode } : {}),
+      });
+    }
+  }
+  const done = new Set(results.map((result) => result.id)), unfinished = calls.filter((call) => !done.has(call.id)).map((call) => call.name);
+  const text = texts.map((one) => one.trim()).filter((one) => one !== "").at(-1);
+  const more = files.size - MOST_FILES;
+  return {
+    filesChanged: [...files].slice(-MOST_FILES),
+    ...(more > 0 ? { moreFiles: more } : {}),
+    lastCommands: commands.slice(-LAST_COMMANDS),
+    ...(unfinished.length > 0 ? { unfinished } : {}),
+    ...(text === undefined ? {} : { lastText: truncateText(text, LAST_TEXT_CHARS) }),
+  };
+}
+
+/** The same for a script without `--json`, on stderr. A person's chat shows all of this already. */
+export function renderStoppedTurn(io: ChatCommandIo, summary: StoppedTurnSummary): void {
+  if (speaksToPerson(io)) return;
+  const outcome = ({ exitCode, outcome: how }: StoppedTurnSummary["lastCommands"][number]): string => how ?? (exitCode === undefined ? "no exit code" : `exit ${exitCode}`);
+  const { filesChanged: files, lastCommands: commands, moreFiles, unfinished, lastText } = summary;
+  const lines = [
+    "The turn was stopped before it finished.",
+    `Files changed: ${files.length === 0 ? "none" : files.join(", ")}${moreFiles === undefined ? "" : ` and ${moreFiles} more`}`,
+    `Last commands: ${commands.length === 0 ? "none" : commands.map((one) => `${one.command} (${outcome(one)})`).join("; ")}`,
+    ...(unfinished === undefined ? [] : [`Not finished: ${unfinished.join(", ")}`]),
+    ...(lastText === undefined ? [] : [`Last words of the model: ${oneLine(lastText)}`]),
+  ];
+  writeBesideAnswer(io, `${lines.map((line) => `  ${sanitizeExternalTerminalText(line)}`).join("\n")}\n`);
+}
+
+/** As long as a wait for a model or a command takes before it is named (chat-command/wait-words.ts), and then as often. */
+const QUIET = { firstMs: 65_000, everyMs: 120_000 };
+
+/**
+ * Says that the turn still goes on while neither a model nor a tool is asked: between two steps Omega saves, checks or waits
+ * for something of its own, and a script saw nothing at all then. A model or a tool that is silent has its own line, and a model
+ * call that stalls is sent again or fails by itself (chat-model-retry.ts).
+ */
+export function createQuietWatch(say: (line: string) => void, quiet = QUIET): { readonly trace: (event: ToolSecretTraceEvent) => void; readonly stop: () => void } {
+  const running = new Set<string>();
+  let timer: NodeJS.Timeout | undefined, since = Date.now(), isOver = false;
+  const wait = (ms: number): void => {
+    clearTimeout(timer);
+    if (isOver || running.size > 0) return;
+    timer = setTimeout(() => {
+      const minutes = Math.max(1, Math.floor((Date.now() - since) / 60_000));
+      say(`Still working on this turn: no model call and no tool has run for ${minutes} min.\n`);
+      wait(quiet.everyMs);
+    }, ms);
+    timer.unref();
+  };
+  wait(quiet.firstMs);
+  return {
+    trace: (event) => {
+      const id = `tool ${String(event.data !== null && typeof event.data === "object" ? Object.getOwnPropertyDescriptor(event.data, "callId")?.value : "")}`;
+      if (event.kind === "model.requested") running.add("model");
+      else if (event.kind === "model.responded" || event.kind === "model.stream.failed") running.delete("model");
+      else if (event.kind === "tool.started") running.add(id);
+      else if (event.kind === "tool.finished") running.delete(id);
+      since = Date.now();
+      wait(quiet.firstMs);
+    },
+    stop: () => {
+      isOver = true;
+      clearTimeout(timer);
+    },
+  };
+}
 import { withoutQuotedText } from "./auth-error-hint.js";
 import { safeTuiDetailText } from "./tui/error-safety.js";
