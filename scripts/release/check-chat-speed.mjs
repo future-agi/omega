@@ -38,6 +38,11 @@ export const LIMITS = {
     says: "wake-ups in a second of a chat that nobody touches",
   },
   requests: { most: 1, says: "requests to the model for a message" },
+  stall: {
+    most: 50,
+    isWatched: true,
+    says: "ms at the longest in which a starting chat reads no key",
+  },
 };
 
 /** One line for each number, and the names of those that stop a change. A number that is missing always does: then nothing was measured. */

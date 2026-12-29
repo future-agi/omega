@@ -233,7 +233,7 @@ node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat
 ```text
 /theme      future-agi, midnight-obsidian, tokyo-night, catppuccin-mocha, nord-frost, solarized-light, paper-light, color, dark, auto, terminal, light, plain, forge, nebula, matrix, ice
 /skin       default, mono, neon, paper
-/indicator  braille, line, arc, circle, bounce, dots, pulse
+/indicator  star, braille, line, arc, circle, bounce, dots, pulse
 /motion     full, reduced, off
 /keymap set palette ctrl+o  ok: palette → ctrl+o
 /keymap set palette ctrl+t  refused: ctrl+t is reserved (transcript pager). Free: ctrl+n, ctrl+q
@@ -308,6 +308,7 @@ A card that asks you something, such as an approval, takes the keys while it is 
 | `⌃C` | interrupt the turn · clear the draft · exit when idle (press twice) |
 | `⌃P` | command palette |
 | `⌃O` | all steps, also while Omega works (your helpers when the message has a team) |
+| `⌃N` | open the last steps in the chat, and close them again (a click does it too, on any step) |
 | `⌃F` | find words in the chat (↑ ↓ the next one) |
 | `⌃T` | transcript pager — full tool output · /copy · /raw |
 | `⌃X` | switch session (resume picker) |
@@ -443,7 +444,7 @@ Omega's own git calls start only the filters, hooks and other programs your glob
 | --- | --- | --- | --- |
 | `theme` | a `/theme` name | `auto` | Colours |
 | `skin` | a `/skin` name | `default` | Branding |
-| `indicator` | an `/indicator` name | `braille` | The busy spinner |
+| `indicator` | an `/indicator` name | `star` | The busy spinner |
 | `motion` | `full`, `reduced`, `off` | `full` | Animation; `off` is what `/access on` sets |
 | `hardwareCursor` | boolean | `true` | Keep the terminal's cursor at the composer's insertion point so Japanese, Chinese, Korean and other IME candidate windows follow the caret; `/ime on\|off` controls it independently, and `/access on` also enables it |
 | `backgrounds` | map of terminal to `light` or `dark` | none | The background measured for each terminal program, used when a later start gets no answer from the terminal and no `COLORFGBG` |

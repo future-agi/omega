@@ -14,6 +14,7 @@ moves every row of the window, so what a frame costs too much would not be seen.
   answer     bytes that the terminal gets for each row of an answer that comes in 200 pieces a second
   wakeups    how often the main thread wakes up in a second while nobody touches the chat
   requests   requests to the model for one message
+  stall      the longest time in ms in which the chat reads no key, from its first picture until a first answer has come
 """
 import fcntl, http.server, json, os, pty, re, select, shutil, signal, struct, subprocess, tempfile, termios, threading, time
 
@@ -23,6 +24,7 @@ PROGRAM = os.path.join(BUNDLE, "omega-launch.cjs")
 NODE = os.path.realpath(shutil.which("node"))
 STARTS, LETTERS, REST_S = 5, "the quick brown fox jumps over", 10
 WORK = "let n=0;for(let i=0;i<60;i++){const o=JSON.parse(JSON.stringify(Array.from({length:2e4},(_,k)=>({k,s:'a'+k}))));n+=o.filter(x=>/7$/.test(x.s)).length}process.exit(n>0?0:1)"
+FIRST_PICTURE_MS = 400  # before it there is no message box to type into
 TICK = os.sysconf("SC_CLK_TCK")
 arrived = []
 
@@ -85,7 +87,7 @@ READY = re.compile(r"asks first|asks before|shift\+tab")
 
 
 class Chat:
-    def __init__(self, home):
+    def __init__(self, home, gaps=None):
         self.seen, self.answered = b"", 0
         env = {"HOME": home, "PATH": f"{os.path.dirname(NODE)}:/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8", "TERM": "xterm-256color", "COLORTERM": "truecolor", "OMEGA_TELEMETRY": "0",
                "DO_NOT_TRACK": "1", "OMEGA_NO_AUTO_UPDATE": "1", "OMEGA_MODEL_BASE_URL": f"http://127.0.0.1:{server.server_address[1]}/v1", "OMEGA_MODEL_API_KEY": "fake-key-000"}
@@ -93,7 +95,9 @@ class Chat:
         if self.pid == 0:
             fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 34, 120, 0, 0))
             os.chdir(home + "/shop")
-            os.execve(NODE, [NODE, PROGRAM, "chat", "--no-fullscreen"], env)
+            if gaps is not None:
+                env.update(OMEGA_MEASURE_GAPS=gaps, OMEGA_MEASURE_PROGRAM=PROGRAM)
+            os.execve(NODE, [NODE, PROGRAM if gaps is None else os.path.join(HERE, "measure-gaps.cjs"), "chat", "--no-fullscreen"], env)
 
     def pump(self, seconds, until=None):
         """Reads what the chat writes, for so long or until `until` is true. A terminal answers when it is asked, so this does too."""
@@ -195,6 +199,17 @@ try:
         memory.append(share_of_memory(chat.pid))
         if n < STARTS - 1:
             chat.end()
+    stalls = []
+    kept = chat
+    for n in range(3):
+        gaps = f"{home}/gaps-{n}.json"
+        chat = Chat(home, gaps)
+        chat.ready()
+        chat.say("say hello", "Hello there.")
+        with open(gaps) as f:
+            stalls.append(max(length for at, length in json.load(f) if at > FIRST_PICTURE_MS))
+        chat.end()
+    chat = kept
     asked = [chat.say(f"say hello {n}", "Hello there.") for n in range(6)]
     chat.pump(2)
     before = len(chat.seen)
@@ -211,6 +226,6 @@ try:
     _, _, size = chat.say("a long answer please", "word479")
     chat.end()
     print(json.dumps({"start": round(middle(starts) / work, 2), "enter": round(middle([a for a, _, _ in asked[1:]]) / work, 3), "memory": round(middle(memory)), "key": round(key), "answer": round(size / 40),
-                      "wakeups": round(wakeups, 2), "requests": max(n for _, n, _ in asked), "fixedWorkMs": round(work * 1000), "startMs": round(middle(starts) * 1000)}))
+                      "wakeups": round(wakeups, 2), "requests": max(n for _, n, _ in asked), "stall": middle(stalls), "fixedWorkMs": round(work * 1000), "startMs": round(middle(starts) * 1000)}))
 finally:
     shutil.rmtree(home, ignore_errors=True)

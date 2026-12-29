@@ -381,7 +381,7 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/stop` | `/cancel` | stop the current response | same name |
 | `/theme` |  | switch theme — `future-agi · midnight-obsidian · tokyo-night · catppuccin-mocha · nord-frost · solarized-light · paper-light · color · dark · auto · terminal · light · plain · forge · nebula · matrix · ice` | same name |
 | `/skin` |  | branding skin — `/skin default\|mono\|neon\|paper` | TUI only |
-| `/indicator` | `/spinner` | busy-spinner style — `/indicator braille\|line\|arc\|circle\|bounce\|dots\|pulse` | TUI only |
+| `/indicator` | `/spinner` | busy-spinner style — `/indicator star\|braille\|line\|arc\|circle\|bounce\|dots\|pulse` | TUI only |
 | `/motion` | `/animation` | animation motion — `full · reduced · off` (calmer / still) | TUI only |
 | `/keys` | `/keybindings` | show the keys most people need; `/keys all` shows every one (also `/keymap`) | TUI only |
 | `/vim` |  | vim editing mode in the composer — `/vim on · off · status` (bare toggles) | same name |

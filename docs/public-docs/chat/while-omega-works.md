@@ -124,6 +124,8 @@ The same holds for a task in the background. A helper of a team only looks and c
 
 ## See every step
 
+In the full-screen chat the row below an answer names its steps: `▸ 5 steps`. Click it, or press `Ctrl+N`, and they open right there. A click on a step opens the end of what it printed, and the same click closes it again. One message and one step are open at a time, so the chat stays short.
+
 `/steps` opens the list of steps at any time, also while Omega works. So does `Ctrl+O`, unless the message has helpers: then it opens the team board, and Tab goes from the steps to it. It opens on the newest step and follows the work until you go up. Down from the message leads there too, with "All steps of this chat". Up, Down, Enter and Esc are enough. Typing searches the list at once.
 
 | Key | In the list |
