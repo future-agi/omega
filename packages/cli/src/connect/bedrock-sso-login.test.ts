@@ -138,11 +138,11 @@ beforeEach(() => {
     path.join(home, ".aws", "config"),
     `[profile work]
 sso_session = corp
-sso_account_id = 111122223333
+sso_account_id = 123456789012
 sso_role_name = Developer
 region = eu-west-1
 [profile deploy]
-role_arn = arn:aws:iam::111122223333:role/deploy
+role_arn = arn:aws:iam::123456789012:role/deploy
 source_profile = work
 region = eu-central-1
 [profile tool]
@@ -299,7 +299,7 @@ it("a role is assumed with the credentials of the sign-in, and a chat signs with
   const assume = asked.find((one) => one.path === "/")!;
   expect(assume.headers.authorization).toContain("Credential=id-of-sso/");
   expect(new URLSearchParams(assume.body).get("RoleArn")).toBe(
-    "arn:aws:iam::111122223333:role/deploy",
+    "arn:aws:iam::123456789012:role/deploy",
   );
   const { headers } = await requestOfChat();
   expect(headers.authorization).toMatch(/Credential=id-of-role\/\d+\/eu-central-1\/bedrock\//u);

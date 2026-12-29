@@ -31,18 +31,18 @@ output = json
 
 [profile work]
 sso_session = corp
-sso_account_id = 111122223333
+sso_account_id = 123456789012
 sso_role_name = Developer
 region = eu-west-1
 s3 =
   sso_start_url = not-a-setting-of-the-profile
 
 [profile deploy]
-role_arn = arn:aws:iam::111122223333:role/deploy
+role_arn = arn:aws:iam::123456789012:role/deploy
 source_profile = work
 
 [profile loop]
-role_arn = arn:aws:iam::111122223333:role/loop
+role_arn = arn:aws:iam::123456789012:role/loop
 source_profile = loop
 
 [profile tool]
