@@ -41,7 +41,7 @@ describe("a worker run too large to send the parent", () => {
     const answer = { rows: "x".repeat(100 * 1024) }, size = (value: unknown) => JSON.stringify(value).length;
     const events = run(answer), whole = await events.finished;
     const told = events.sent.reduce((total, bytes) => total + bytes, 0);
-    const kept = size(whole.output) + size(whole.checkpoints.at(-1)) + 20 * 1024;
+    const kept = size(whole.output) + size(whole.steps[0]!.input) + size(whole.checkpoints.at(-1)) + 20 * 1024;
     expect(kept).toBeLessThan(size(whole));
     const { finished } = run(answer, told + kept);
     const result = await finished;
@@ -50,8 +50,11 @@ describe("a worker run too large to send the parent", () => {
     expect(result.checkpoints.map((checkpoint) => checkpoint.phase)).toEqual(["finished"]);
     expect(result.steps.map((step) => step.status)).toEqual(["succeeded", "succeeded"]);
     for (const step of result.steps) expect(step.output).toMatch(/^Not kept here: 0\.1 MB\. .*write it to a file and return the file's path\.$/);
+    // What the run was asked is read as the person's own words, and offered again for the next run: whole, or not there.
+    expect(result.steps[0]!.input).toEqual(answer);
     const tight = await run(answer, told + size(whole.output) + 20 * 1024).finished;
     expect(tight).toMatchObject({ status: "succeeded", output: answer, checkpoints: [] });
+    expect(tight.steps[0]).not.toHaveProperty("input");
   });
 
   it("keeps what a run that failed by itself says, and fails one that waits, which its checkpoints alone let go on", () => {
