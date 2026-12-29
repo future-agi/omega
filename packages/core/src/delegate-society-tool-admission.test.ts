@@ -129,7 +129,7 @@ describe("delegate_to_society bounded fan-out admission", () => {
     for (const children of [undefined, [child(0)]]) {
       const output = asObject(await tool.execute!({ task: "summarize one file", children } as JsonObject, CTX));
       expect(output).toMatchObject({
-        ok: true,
+        ok: children === undefined, // a helper that was named and did not start is no success
         executionSucceeded: false,
         control: "return_to_root",
       });
