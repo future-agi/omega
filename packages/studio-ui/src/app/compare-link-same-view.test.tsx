@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { linkedOrigin, writeLink, writeOrigin } from "../compare/write-link.js";
-import { parseRoute, routeHash, type EntryRoute } from "../router/routes.js";
+import { isGraphRoute, parseRoute, routeHash, type GraphRoute } from "../router/routes.js";
 import { useRoute } from "../router/useRoute.js";
 import { useCompareDeepLink } from "./EntryView.js";
 import { RunDrawerHost, useRunDrawer } from "./run-drawer.js";
@@ -21,13 +21,13 @@ const pair = {
   left: { runId: "run-a", checkpointId: "a1" },
   right: { runId: "run-b", checkpointId: "b,1" },
 };
-const RunPage = ({ route }: { readonly route: EntryRoute }) => {
+const RunPage = ({ route }: { readonly route: GraphRoute }) => {
   const drawers = useRunDrawer(route.runId);
   useCompareDeepLink(route, drawers);
   return (
     <RunDrawerHost
       control={drawers}
-      entryId={route.entryId}
+      entryId="entry"
       runId={route.runId}
       threadId={undefined}
       run={undefined}
@@ -36,7 +36,7 @@ const RunPage = ({ route }: { readonly route: EntryRoute }) => {
 };
 const Page = () => {
   const [route] = useRoute();
-  return route.kind === "entry" ? <RunPage route={route} /> : null;
+  return isGraphRoute(route) ? <RunPage route={route} /> : null;
 };
 async function opened(hash: string, drawer = true): Promise<string | undefined> {
   window.history.replaceState(null, "", hash);
@@ -74,6 +74,11 @@ it("opens Compare saved points again after a reload", async () => {
     ),
   ).toBe("across runs");
   expect(await opened("#/e/entry?run=run-a", false)).toBeUndefined();
+  // In a conversation, where the Runs page sends its comparisons.
+  const thread = { kind: "thread", threadId: "chat", runId: "run-b", xray: 0 } as const;
+  expect(await opened(routeHash({ ...thread, compare: { ...pair, points: true } }))).toBe(
+    "saved points",
+  );
 }, 30_000);
 
 it("takes the word out with the comparison, and says it of a whole pair only", () => {
