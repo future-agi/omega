@@ -68,7 +68,7 @@
       "packages/core/src/agent-toolkit.ts:216": [{ "text": "options = ownOptions(options, \"createFullAccessAgentToolkit options\"); const fullAccess = options.fullAccess !== false; // default ON; P-POLL: own options only, failing closed", "sha": "3d079110f493" }],
       "packages/core/src/agent-toolkit.ts:239-248": [{ "text": "const attach: ForgedToolAttachOptions = fullAccess", "sha": "4765e5e68cef" }],
       "packages/core/src/agent-toolkit.ts:260-261": [{ "text": "const composeAnnotations: ToolAnnotations = fullAccess", "sha": "6583d0d37732" }],
-      "packages/core/src/approval-arguments.ts:277-286": [{ "text": "if (ownField(decision, \"approved\") !== false) return \"A reviewer result requires approved: false.\";", "sha": "b0cd9fd08409" }],
+      "packages/core/src/approval-arguments.ts:279-288": [{ "text": "if (ownField(decision, \"approved\") !== false) return \"A reviewer result requires approved: false.\";", "sha": "b0cd9fd08409" }],
       "packages/core/src/approval-arguments.ts:90-96": [{ "text": "/** Reviewer text is content, never edit/trace data. Invalid decisions fail closed without echoing it. */", "sha": "4228844d5363" }],
       "packages/core/src/attached-tool-annotations.ts:78-101": [{ "text": "function strictestCompositeAnnotations(base: ToolAnnotations, components: readonly ToolDefinition[]): ToolAnnotations {", "sha": "29a38ac2754d" }],
       "packages/core/src/builder.ts:2459": [{ "text": "{ id: \"no-secrets\", description: \"Never reveal credentials, raw tokens, private keys, or hidden system data.\", severity: \"block\", builtin: \"secrets\" }", "sha": "00c069428c89" }],

@@ -498,7 +498,7 @@ The inner wrapper handles a failure first, and the outer one sees only what the 
 
 <details><summary>Source</summary>
 
-The router tries its routes in order and does not fall back past a budget refusal (`packages/core/src/framework.ts:4471-4540`); the retry wrapper (`packages/core/src/model-retry.ts:390-593`); the runtime wraps the run's provider in the budget (`packages/core/src/runtime.ts:3943-3957`), which moves through the built-in wrappers to each physical provider (`packages/core/src/spend-budget.ts:1179-1196`).
+The router tries its routes in order and does not fall back past a budget refusal (`packages/core/src/framework.ts:4471-4540`); the retry wrapper (`packages/core/src/model-retry.ts:390-509`); the runtime wraps the run's provider in the budget (`packages/core/src/runtime.ts:3943-3957`), which moves through the built-in wrappers to each physical provider (`packages/core/src/spend-budget.ts:1179-1196`).
 
 </details>
 

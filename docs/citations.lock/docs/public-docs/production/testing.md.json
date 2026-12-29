@@ -20,7 +20,7 @@
       "packages/core/src/runtime.ts:7217": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/simulation.ts:104-222": [{ "text": "export class SimulationRunner {", "sha": "ba29522049f5" }],
       "packages/core/src/simulation.ts:111-125": [{ "text": "assertSimulationScenario(scenario);", "sha": "4cf4171434e4" }],
-      "packages/core/src/simulation.ts:130-143": [{ "text": "})", "sha": "55a6c4811345" }],
+      "packages/core/src/simulation.ts:130-144": [{ "text": "})", "sha": "52044ee8b269" }],
       "packages/core/src/simulation.ts:435-458": [{ "text": "export function assertSimulationScenario(value: unknown): asserts value is SimulationScenario {", "sha": "dd232956717d" }],
       "packages/core/src/test-fetch-mark.ts:25-28": [{ "text": "export function markTestFetch<F extends typeof fetch>(fetchImpl: F): F {", "sha": "dd77bbb07e64" }],
       "packages/core/src/testing/call-budget.ts:50-141": [{ "text": "", "sha": "762ffdc19796" }],

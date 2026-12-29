@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/tools/require-approval.md": {
-      "packages/core/src/approval-arguments.ts:277-286": [{ "text": "if (ownField(decision, \"approved\") !== false) return \"A reviewer result requires approved: false.\";", "sha": "b0cd9fd08409" }],
+      "packages/core/src/approval-arguments.ts:279-288": [{ "text": "if (ownField(decision, \"approved\") !== false) return \"A reviewer result requires approved: false.\";", "sha": "b0cd9fd08409" }],
       "packages/core/src/approval-arguments.ts:90-96": [{ "text": "/** Reviewer text is content, never edit/trace data. Invalid decisions fail closed without echoing it. */", "sha": "4228844d5363" }],
       "packages/core/src/runtime.ts:10990-11125": [{ "text": "private toolApprovalPolicy(tool: ToolDefinition | undefined, call: ToolCall) {", "sha": "76aff16d983e" }],
       "packages/core/src/runtime.ts:11108-11113": [{ "text": "const asked: ToolApprovalDecision = this.approveTool", "sha": "f93a0b9aab79" }],

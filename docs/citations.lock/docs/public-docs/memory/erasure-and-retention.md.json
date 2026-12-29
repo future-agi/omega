@@ -14,7 +14,7 @@
       "packages/memory/src/memory-deletion.ts:194": [{ "text": "readonly cascadedLinkIds: string[];", "sha": "3d73a4d4d12e" }],
       "packages/memory/src/memory-deletion.ts:200-217": [{ "text": "* True when prior op-log content was not scrubbed or cannot be verified: redaction is unavailable,", "sha": "2fca22f6576a" }],
       "packages/memory/src/memory-deletion.ts:288-305": [{ "text": "// Right-to-be-forgotten completeness: scrub content from PRIOR op-log entries too (the original", "sha": "50f7725757f0" }],
-      "packages/memory/src/memory-deletion.ts:723-740": [{ "text": "let tag = textHeld(listed), fact = ownFact(listed);", "sha": "5fcaa82cee01" }],
+      "packages/memory/src/memory-deletion.ts:725-742": [{ "text": "const entries = (await store.listTombstones({ allTenants: true })).filter((entry) => ownField(entry, \"id\") !== recordId);", "sha": "d987f434c8fa" }],
       "packages/memory/src/memory-deletion.ts:73-110": [{ "text": "}", "sha": "b838430c3591" }],
       "packages/memory/src/memory-expired-purge.ts:183-198": [{ "text": "for (const candidate of plan.candidates) {", "sha": "f247f42951fb" }],
       "packages/memory/src/memory-graph-recall.ts:43-53": [{ "text": "* `resolveMemoryGraphSearchOptions` takes the records that already passed the caller's scope/expiry", "sha": "68f67a100d2d" }],
