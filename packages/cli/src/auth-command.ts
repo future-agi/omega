@@ -1,4 +1,4 @@
-import { goOnAfterStop } from "./after-stop.js";
+import { askAnewAfterStop } from "./after-stop.js";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { resolveOneKeyGateway, type SandboxNetworkNoneHostInput } from "@omega/core";
 import {
@@ -254,17 +254,18 @@ function unknownVendorToken(
 // interface per prompt leaves stdin paused after the first close, so the next prompt's callback
 // never fires (the `omega setup` hang). We reuse a single interface and close it once, in a finally.
 let sharedRl: ReturnType<typeof createInterface> | undefined;
-let sharedMuted = false;
+let sharedMuted = false; /** Writes the open question where its prompt is hidden, for after a stop. */ let openQuestion: (() => void) | undefined;
 
 function sharedInterface(): ReturnType<typeof createInterface> {
   if (sharedRl === undefined) {
-    const rl = goOnAfterStop(
+    const rl = askAnewAfterStop(
       createInterface({
         input: process.stdin,
         output: process.stdout,
         terminal: true,
         historySize: 0,
       }),
+      () => openQuestion,
     ); // Up must not show what was typed hidden
     // Mask typed characters when sharedMuted is set; the callback writes the final newline on Enter.
     (rl as unknown as { _writeToOutput(value: string): void })._writeToOutput = (value: string) => {
@@ -403,7 +404,7 @@ async function readOneLine(
         answered = extraLines.shift() ?? "";
         more = extraLines.length > 0;
         if (answered === "" && !closed && process.stdin.isTTY === true && rl.line.trim() !== "") {
-          answered = undefined;
+          answered = undefined; openQuestion = again;
           rl.off("line", onExtraLine);
           process.stdin.off("data", onData);
           return ask("");
@@ -459,10 +460,14 @@ async function readOneLine(
     };
     rl.once("SIGINT", onSigint);
     rl.once("close", onClose);
+    const again = (): void => {
+      if (sharedMuted) process.stdout.write(question);
+    };
     const ask = (text: string): void =>
       rl.question(text, (answer) => {
         if (settled) return;
         answered = answer;
+        openQuestion = undefined;
         // Piped input has no paste to wait for: its next line answers the next question.
         if (process.stdin.isTTY !== true) return finish();
         unseen = open?.held() === true;
@@ -475,6 +480,7 @@ async function readOneLine(
         waitForQuiet();
       });
     ask(question);
+    openQuestion = again;
     if (masked) {
       sharedMuted = true;
     }
