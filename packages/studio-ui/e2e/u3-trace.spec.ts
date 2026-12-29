@@ -65,6 +65,7 @@ describe.each(e2eEngines())("S2-TRACE the trace, LLM calls and Try this call in 
   /** The density of the page now, recorded, at most the budget; the opened list of conversations has its own. */
   async function measure(page: Page, state: string): Promise<void> {
     await page.mouse.move(2, 2);
+    await page.waitForFunction(() => [...document.querySelectorAll(".map-controls")].every((el) => getComputedStyle(el).opacity === "0"), undefined, { timeout: 2_000 }).catch(() => {});
     const width = page.viewportSize()?.width ?? 0;
     const found = await density(page, { chatsOpened: state === "rail-open" });
     (counts[state] ??= {})[width] = found;
