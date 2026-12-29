@@ -450,9 +450,10 @@ describe("once the folder has been read behind it", () => {
     card.stdin.write("\r");
     await settle(20);
     expect(card.begun.current.isYes).toBe(false);
-    expect(card.frame()).toContain(waitWords("soon", true));
+    // It was the only key, so the chat gives the yes for it, and nobody has to press again.
+    expect(card.frame()).toContain("Yes, as soon as Omega has started · Esc back");
     await settle(1_050);
-    expect(card.frame()).toContain("Now press Enter once · Esc back");
+    expect(card.frame()).toContain("Yes, as soon as Omega has started · Esc back");
     card.stdin.write("\r");
     await settle(20);
     expect(card.begun.current.isYes).toBe(true);
@@ -473,7 +474,7 @@ describe("once the folder has been read behind it", () => {
     await settle(START_READABLE_MS - 250);
     card.stdin.write("\r");
     await settle(700); // a yes counts by now, but an Enter could be the first repeat of a held key
-    expect(card.frame()).toContain(waitWords("soon", true));
+    expect(card.frame()).toContain("Yes, as soon as Omega has started · Esc back");
     for (let tap = 0; tap < 4; tap += 1) {
       card.stdin.write("\r");
       await settle(500);

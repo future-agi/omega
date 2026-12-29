@@ -11,6 +11,7 @@ import { wrapWords } from "./components/approval-card-text.js";
 import { CHOICE_HINT } from "./components/choice-hint.js";
 import { airOfQuestion, Answers } from "./components/surface/QuestionCard.js";
 import type { useComposerDraft } from "./composer-draft.js";
+import { hasEarlyEnter } from "./folder-question-start.js";
 import { KeyParts } from "./consent-gesture.js";
 import {
   FolderCard,
@@ -309,6 +310,8 @@ export function FolderQuestionFirst({
         (Date.now() - (begun.current.enterAt ?? Number.NEGATIVE_INFINITY))
       : 0;
   const isTooSoon = nextEnterInMs() > 0;
+  /** It came too soon and was the only key: the chat gives the yes for it, so nobody is told to press again. */
+  const isNoted = known !== undefined && !sends && hasEarlyEnter(begun.current);
   const isHeld = last === TRUST_KEY_HELD && isTooSoon;
   const says = last === TRUST_CHOOSE || wasForNothing ? undefined : last;
   const isUnmarked = !sends && marked === undefined && keys.isOwnGone;
@@ -330,10 +333,10 @@ export function FolderQuestionFirst({
   const isWaitingForYes = marked === own && (stood?.isRead !== true || isYes === true);
   const isEarly = sends
     ? (said === "yes" || said === "mark") && stood?.isRead !== true
-    : marked === undefined || isWaitingForNo || isWaitingForYes || isTooSoon;
+    : marked === undefined || isWaitingForNo || isWaitingForYes || isTooSoon || isNoted;
   const wasPressed = isHeld || (isEarly ? wasForNothing && !sends : readyHint === TRUST_NOW_PRESS);
   const isStarting = known === undefined && marked === undefined;
-  const why = isYes === true ? "taken" : isStarting ? "starting" : "soon";
+  const why = isYes === true || isNoted ? "taken" : isStarting ? "starting" : "soon";
   const wait = isHeld ? TRUST_KEY_HELD : waitWords(why, wasPressed, loads.loadsFor);
   /** What takes so long at the first start of a new version, where it has room. */
   const checks = `${wasPressed ? "Not yet. " : ""}${longLoadWords(loads)} · Esc back`;
