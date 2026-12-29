@@ -200,6 +200,8 @@ const OTHER_VALUES: Readonly<Record<string, string>> = {
   "gaia-dataset.ts": "1 own text",
   "gateway-cli-commands.ts": "2 typed",
   "gateway-client.ts": "1 own",
+  "gateway/service-files.ts": "3 text", // the start script that Omega writes: every value is quoted for the shell
+  "gateway/service-manager.ts": "1 own",
   "gone-provider-names.ts": "4 own",
   "help-public.ts": "4 own",
   "hooks-command.ts": "1 own",
@@ -354,7 +356,7 @@ const OTHER_PACKAGES: Readonly<Record<string, string>> = {
   "core/src/sandbox-linux-mount-confinement.ts": "3 text",
   "core/src/sandbox-network-confinement.ts": "3 text",
   "core/src/sandbox-network-fix.ts": "2 own",
-  "core/src/sandbox.ts": "6 kept text",
+  "core/src/sandbox.ts": "8 kept own text",
   "core/src/sdk-bindings.ts": "1 text",
   "core/src/sdk-codegen.ts": "9 text",
   "core/src/shell-line-git-config.ts": "1 text",

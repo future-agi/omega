@@ -3136,6 +3136,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
         rows: [
           expect.objectContaining({ externalCommand: "/add-dir", omegaCommand: "/sandbox-add-read-dir <path>", coverage: "native-alias" }),
           expect.objectContaining({ externalCommand: "/memories", omegaCommand: "/memory --json", coverage: "native-alias" }),
+          expect.objectContaining({ externalCommand: "/plugin", omegaCommand: "/plugins", coverage: "native-alias" }),
+          expect.objectContaining({ externalCommand: "/reload-plugins", omegaCommand: "/plugins reload", coverage: "native-alias" }),
+          expect.objectContaining({ externalCommand: "/reload-skills", omegaCommand: "/skills reload", coverage: "native-alias" }),
           expect.objectContaining({ externalCommand: "/rename", omegaCommand: "/title <title|clear>", coverage: "native-alias" }),
           expect.objectContaining({ externalCommand: "/stats", omegaCommand: "/usage --json", coverage: "native-alias" })
         ],
