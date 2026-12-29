@@ -110,7 +110,7 @@ describe.each(["off", "local"] as const)("Studio content capture %s", (lane) => 
     const studio = await start(lane, "tool");
     const resolved = await studio.resolve({ decision: "approve", edits: EDITED });
     expect.soft(studio.modelInputs, "provider input on the turn after Edit").toEqual([{
-      toolCallId: "refund-1", payload: { approval: "edited", arguments: EDITED, result: { refunded: EDITED.amount } }
+      toolCallId: "refund-1", payload: { approval: "edited", note: expect.stringContaining("A person changed this call"), arguments: EDITED, result: { refunded: EDITED.amount } }
     }]);
     expect(studio.executions).toEqual([EDITED]);
     const visibleEdits = lane === "off" ? { amount: EDITED_VALUE_WITHHELD } : EDITED;
