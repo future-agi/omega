@@ -35,6 +35,8 @@ export interface ListedRunInput {
   readonly paused?: boolean;
   /** The index row stops at this round (it then names a checkpoint before the record's last one, or one it does not have). */
   readonly indexRounds?: number;
+  /** The run's own result, for a run that is not paused. */
+  readonly output?: JsonObject;
 }
 
 export const LISTED_RUNS: readonly ListedRunInput[] = [
@@ -61,7 +63,7 @@ export async function writeListedRun(runs: WorkflowRunStore, store: StudioRunSto
     if (core === undefined) return;
     await runs.save({ workflow: listedWorkflow, input, createdAt, run: {
       id, workflowId: "flow", traceId: `trace-${id}`, status: core, startedAt: createdAt, endedAt: createdAt, supersteps: steps.length,
-      output: paused ? { waiting: { kind: "breakpoint", checkpointId: last, before: ["work"], after: [], nextNodeIds: ["work"] } } : { text: "ready" }, steps, checkpoints
+      output: paused ? { waiting: { kind: "breakpoint", checkpointId: last, before: ["work"], after: [], nextNodeIds: ["work"] } } : given.output ?? { text: "ready" }, steps, checkpoints
     } as unknown as AgentWorkflowRunOutput });
   };
   if (index === undefined) { await write(); return; }

@@ -165,15 +165,20 @@ export function sqliteCoreRunRows(db: SqliteConnection): StudioCoreRunRows {
         .filter((row) => row !== undefined)
         .map(rowOf);
     },
-    withoutCheckpoints: async (id) =>
-      recordWithoutCheckpoints(
-        db
-          .prepare(
-            `SELECT json_remove(payload_json, '$.run.checkpoints', '$.streamEvents') AS record FROM omega_workflow_runs
-            WHERE id = ? AND NOT EXISTS (SELECT 1 FROM omega_workflow_run_checkpoints WHERE run_id = ?)`,
-          )
-          .get(id, id)?.record,
-      ),
+    withoutCheckpoints: async (id) => {
+      const read = db.prepare(
+        `SELECT json_remove(payload_json, '$.run.checkpoints', '$.streamEvents') AS record FROM omega_workflow_runs
+        WHERE id = ? AND NOT EXISTS (SELECT 1 FROM omega_workflow_run_checkpoints WHERE run_id = ?)`,
+      );
+      let record: unknown;
+      // SQLite's JSON functions refuse a value nested over 1000 levels deep, which core's own read takes.
+      try {
+        record = read.get(id, id)?.record;
+      } catch {
+        return undefined;
+      }
+      return recordWithoutCheckpoints(record);
+    },
   };
 }
 

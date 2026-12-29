@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import {
   studioAuthorization,
+  type JsonObject,
   type StudioRunListPage,
   type StudioRunView,
 } from "@omega/studio-protocol";
@@ -144,6 +145,23 @@ describe("the list of runs beside a run of 500 rounds", () => {
         );
     }
   }, 60_000);
+
+  it("keeps the record of a row whose run's result is nested deeper than SQLite's JSON functions read", async () => {
+    const { store, serve } = await open(),
+      get = await serve();
+    let output: JsonObject = { text: "ready" };
+    for (let level = 0; level < 1_100; level += 1) output = { in: output };
+    await writeListedRun(store.runs, store.runStore, {
+      id: "deep",
+      minute: 1,
+      core: "succeeded",
+      index: "succeeded",
+      output,
+    });
+    const [row] = (await get<StudioRunListPage>("/runs")).runs;
+    expect(row?.runRecord).toMatchObject({ title: "Go through the list", steps: { total: 2 } });
+    expect(row?.runRecord).toEqual((await get<StudioRunView>("/runs/deep")).runRecord);
+  });
 
   it("shows a record another tool saved since, and forgets one that was deleted", async () => {
     const { store, serve } = await open();
