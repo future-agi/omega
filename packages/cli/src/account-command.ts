@@ -26,7 +26,7 @@ import { resolveChatInitiator } from "./chat/run-initiator.js";
  *   models  — the org's effective model roster with published rates
  *   run     — run a turn ON THE SERVER under this attachment, then print what it cost
  *   watch   — pick a running turn back up by conversation id
- *   usage   — this period's spend on the ledger this attachment bills to, by model; `org members` manages org membership
+ *   usage   — this period's spend on the ledger this attachment bills to, by model; `org` shows the org, `org members` manages its membership, `org sso` shows its single sign-on
  *   logout  — forget the session ON THIS MACHINE
  *   whoami  — one line: who you are and which org layer you are on
  *   (none)  — print the help; `omega account status` is the explicit status probe
@@ -315,8 +315,8 @@ type OrganizationMemberRole = "owner" | "admin" | "member";
 /** `omega account org members` — administer the attached org through its server-owned routes. */
 async function runOrg(args: readonly string[], io: AccountCommandIo): Promise<number> {
   const [resource, operation = "list", ...operationArgs] = args;
-  if (resource !== "members") {
-    writeErr(io, "Usage: `omega account org members [list|invite|role|remove] ...`.\n");
+  if (resource === undefined || resource === "sso") return await runOrgView(args, io); if (resource !== "members") {
+    writeErr(io, `Usage: ${ORG_USAGE}.\n`);
     return 2;
   }
 
@@ -762,7 +762,7 @@ function helpText(): string {
     "  omega account run \"...\"   run a turn ON THE SERVER: your org's memory, models and ledger",
     "  omega account watch ID   pick a run already in flight back up",
     "  omega account usage      this period's spend on the ledger you bill to, by model",
-    "  omega account org members [list]",
+    "  omega account org        your org on one page: you, members, open invites, single sign-on\n  omega account org sso [--json]   how your org signs in\n  omega account org members [list]",
     "  omega account org members invite EMAIL [--role owner|admin|member]",
     "  omega account org members role ACCOUNT_ID ROLE --yes",
     "  omega account org members remove ACCOUNT_ID --yes",
@@ -798,4 +798,155 @@ import { credentialOriginUrl } from "./store-environment.js";
 // Explicit authentication is an authorized replacement, never an environment-session attach.
 function hasExplicitLoginCredentials(args: readonly string[]): boolean {
   return ["--email", "--code", "--password", "--password-value"].some((flag) => args.includes(flag));
+}
+
+import { ownField } from "./own-fields.js";
+
+const ORG_USAGE = "`omega account org`, `omega account org sso [--json]` or `omega account org members [list|invite|role|remove] ...`";
+
+/** The person behind a session, as the server that keeps the account names them. */
+export interface AuthenticatedPrincipal {
+  readonly serverUrl: string;
+  readonly accountId: string;
+  readonly email: string;
+  readonly orgId?: string;
+  readonly role?: string;
+}
+
+function principalOf(serverUrl: string, attachment: Attachment): AuthenticatedPrincipal {
+  return {
+    serverUrl,
+    accountId: attachment.account.id,
+    email: attachment.account.email,
+    ...(attachment.org !== undefined ? { orgId: attachment.org.id, role: attachment.org.role } : {})
+  };
+}
+
+/**
+ * Who is signed in here, asked of the server at this moment: never from the stored session, a flag or a variable, which anybody
+ * can write. Undefined without a session; throws when the server refuses it or cannot be reached.
+ */
+export async function authenticatedPrincipal(io: Pick<AccountCommandIo, "env" | "fetch" | "store"> = {}): Promise<AuthenticatedPrincipal | undefined> {
+  const store = io.store ?? new OmegaAccountStore({ ...(io.env !== undefined ? { env: io.env } : {}) });
+  const session = await store.load();
+  if (session === undefined) return undefined;
+  return principalOf(session.serverUrl, await fetchAttachment(session.serverUrl, session.token, io.fetch ?? (globalThis.fetch as FetchLike)));
+}
+
+/**
+ * Why `approver` may not approve what `requester` asked for, or undefined when they may. Without `disallowSelfApproval` one
+ * person alone approves their own work, as in a chat on their own computer. With it both have to be known, from
+ * {@link authenticatedPrincipal}, and be two people of one organization: whoever cannot be told apart for certain is refused.
+ */
+export function selfApprovalRefusal(input: {
+  readonly requester: AuthenticatedPrincipal | undefined;
+  readonly approver: AuthenticatedPrincipal | undefined;
+  readonly disallowSelfApproval: boolean;
+}): string | undefined {
+  if (!input.disallowSelfApproval) return undefined;
+  const { requester, approver } = input;
+  const isKnown = (person: AuthenticatedPrincipal | undefined): person is AuthenticatedPrincipal =>
+    person !== undefined && person.accountId.trim() !== "" && person.email.trim() !== "";
+  if (!isKnown(requester)) return "It is not known who asked for this, so nobody can approve it here.";
+  if (!isKnown(approver)) return "The approver has to be signed in: `omega account login`.";
+  if (requester.serverUrl !== approver.serverUrl) return "The approver has to be signed in to the same server as the person who asked for this.";
+  const org = ownField(requester, "orgId");
+  if (org === undefined || org !== ownField(approver, "orgId")) return "The approver has to be in the same organization as the person who asked for this.";
+  const email = (person: AuthenticatedPrincipal): string => person.email.trim().toLowerCase();
+  if (requester.accountId === approver.accountId || email(requester) === email(approver)) {
+    return "You asked for this yourself, and your organization wants somebody else to approve it.";
+  }
+  return undefined;
+}
+
+/** `omega account org` and `omega account org sso`: what the server tells about the attached org. Both only read. */
+async function runOrgView(args: readonly string[], io: AccountCommandIo): Promise<number> {
+  const words = args.filter((arg) => arg !== "--json");
+  const json = words.length < args.length;
+  const isSso = words[0] === "sso" && (words.length === 1 || (words.length === 2 && words[1] === "status"));
+  if (!isSso && args.length > 0) {
+    writeErr(io, `Usage: ${ORG_USAGE}. These two only read.\n`);
+    return 2;
+  }
+  const store = io.store ?? new OmegaAccountStore({ ...(io.env !== undefined ? { env: io.env } : {}) });
+  const session = await store.load();
+  if (session === undefined) {
+    write(io, "Not signed in. Run `omega account login`.\n");
+    return 1;
+  }
+  const fetchImpl = io.fetch ?? (globalThis.fetch as FetchLike);
+  let managed: typeof import("@omega/managed-client") | undefined;
+  try {
+    const attachment = await fetchAttachment(session.serverUrl, session.token, fetchImpl);
+    const { org } = attachment;
+    if (org === undefined) {
+      writeErr(io, "This account is not attached to an organization.\n");
+      return 1;
+    }
+    managed = await import("@omega/managed-client");
+    const { organizations } = new managed.OmegaClient({ baseUrl: session.serverUrl, bearer: session.token.reveal(), fetch: fetchImpl as typeof fetch });
+    if (isSso) {
+      const { sso } = await organizations.getSso(org.id);
+      write(io, json ? renderGovernanceResult({ org: { id: org.id, name: org.name }, sso }) : renderSso(org, sso));
+      return 0;
+    }
+    const isApiError = managed.isOmegaApiError;
+    /** What the server does not show to this role is a line of the page; any other failure ends the command. */
+    const unlessHidden = async <T>(answer: PromiseLike<T>): Promise<T | undefined> => {
+      try {
+        return await answer;
+      } catch (error) {
+        if (isApiError(error) && error.status === 403) return undefined;
+        throw error;
+      }
+    };
+    const [about, members, invites, sso] = await Promise.all([
+      unlessHidden(organizations.get(org.id)),
+      unlessHidden(organizations.listMembers(org.id)),
+      unlessHidden(organizations.listInvites(org.id)),
+      unlessHidden(organizations.getSso(org.id))
+    ]);
+    const HIDDEN = "not shown to your role";
+    const open = invites?.invites.filter(({ status }) => status === "pending") ?? [];
+    const roles = (["owner", "admin", "member"] as const)
+      .map((role) => [members?.members.filter((member) => member.role === role).length ?? 0, role] as const)
+      .filter(([count]) => count > 0);
+    const me = principalOf(session.serverUrl, attachment);
+    write(io, [
+      `${onOneLine(org.name)} (${onOneLine(org.id)})`,
+      `You       ${onOneLine(me.email)} (${onOneLine(me.role)})`,
+      `Members   ${members === undefined ? HIDDEN : `${members.members.length}: ${roles.map(([count, role]) => `${count} ${role}`).join(", ")}`}`,
+      `Invites   ${invites === undefined ? HIDDEN : open.length === 0 ? "none open" : `${open.length} open: ${open.map(({ email, role }) => `${onOneLine(email)} (${onOneLine(role)})`).join(", ")}`}`,
+      `SSO       ${sso === undefined ? HIDDEN : sso.sso === null ? "not set up" : `${onOneLine(sso.sso.providerId)}, ${onOneLine(sso.sso.issuer)}`}`,
+      `Approval  ${about === undefined ? HIDDEN : about.settings?.requireApproval === true ? "required" : "not required"}`,
+      "",
+      "Members: `omega account org members`. Single sign-on: `omega account org sso`.",
+      ""
+    ].join("\n"));
+    return 0;
+  } catch (error) {
+    if (error instanceof AccountAuthError || (error instanceof TypeError && (error as { readonly cause?: unknown }).cause !== undefined)) {
+      return reportFailure(io, error, { url: session.serverUrl });
+    }
+    writeErr(io, `${maskCaughtErrorText(error, governanceErrorMessage(error))}\n`);
+    return managed !== undefined && managed.isOmegaApiError(error) && error.status === 401 ? 1 : 2;
+  }
+}
+
+/** Text of the server on one line of the terminal: no colours, no line breaks, nothing that moves the cursor. */
+function onOneLine(text: unknown): string {
+  return typeof text === "string" ? text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").trim() : "unknown";
+}
+
+function renderSso(org: NonNullable<Attachment["org"]>, sso: import("@omega/managed-client").OmegaOrganizationOidcConfig | null): string {
+  const name = `${onOneLine(org.name)} (${onOneLine(org.id)})`;
+  if (sso === null) return `Single sign-on is not set up for ${name}.\n`;
+  return [
+    `Single sign-on is set up for ${name}.`,
+    `Provider  ${onOneLine(sso.providerId)}`,
+    `Issuer    ${onOneLine(sso.issuer)}`,
+    `Client    ${onOneLine(sso.clientId)}`,
+    `Since     ${cutShaped(onOneLine(sso.createdAt), 10, DATE_SHAPE)}`,
+    ""
+  ].join("\n");
 }
