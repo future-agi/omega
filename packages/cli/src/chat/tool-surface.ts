@@ -40,7 +40,7 @@ export interface ChatToolSurface {
  * Core coding and research tools, always sent on the default surface. `fetch_url` is sent only when
  * `web_fetch` is absent (they read the same pages); `terminal_exec` is sent only when `shell` is
  * absent (they run the same commands); `view_image` exists only when the provider can see images,
- * and is core when it does.
+ * and is core when it does. `shell_output` and `shell_kill` load with the first background command (deferred-tools-provider.ts).
  */
 export const CHAT_CORE_TOOL_NAMES: readonly string[] = Object.freeze([
   "file_read",
@@ -52,8 +52,6 @@ export const CHAT_CORE_TOOL_NAMES: readonly string[] = Object.freeze([
   "file_delete",
   "file_move",
   "shell",
-  "shell_output",
-  "shell_kill",
   "terminal_exec",
   "web_search",
   "web_fetch",
