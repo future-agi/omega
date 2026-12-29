@@ -163,6 +163,8 @@ describe.each(e2eEngines())("STUDIO-R12: loops, Timing and editors on one build 
 
   /** Counts the state (rule 14) and keeps it; the assertion comes after, so a red run still records every number. */
   async function measure(page: Page, state: string): Promise<Density> {
+    await page.mouse.move(2, 2);
+    await page.waitForFunction(() => [...document.querySelectorAll(".map-controls")].every((el) => getComputedStyle(el).opacity === "0"), undefined, { timeout: 2_000 }).catch(() => {});
     await page.waitForTimeout(250);
     counts[state] = await density(page);
     return counts[state]!;

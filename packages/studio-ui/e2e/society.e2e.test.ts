@@ -93,10 +93,13 @@ function foldFirst(frames: readonly Wire[], n: number): SocietyOnPage {
     teams.set(item.role || "unassigned", counts.set(word, (counts.get(word) ?? 0) + 1));
   }
   return {
-    teams: [...teams].map(([team, counts]) => ({
-      team, size: `${[...counts.values()].reduce((sum, count) => sum + count, 0)} members`,
-      statuses: [...counts].map(([word, count]) => `${count} ${word}`).join(" · ")
-    })),
+    teams: [...teams].map(([team, counts]) => {
+      const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+      return {
+        team, size: `${total} ${total === 1 ? "member" : "members"}`,
+        statuses: [...counts].map(([word, count]) => `${count} ${word}`).join(" · ")
+      };
+    }),
     members: [...members].map(([memberId, item]) => ({ memberId, name: item.name, status: status(item), team: item.role || "Unassigned" })),
     nodes: [...nodes].map(([nodeId, item]) => ({ nodeId, ...item }))
       .sort((a, b) => (a.nodeId === root ? -1 : b.nodeId === root ? 1 : 0))

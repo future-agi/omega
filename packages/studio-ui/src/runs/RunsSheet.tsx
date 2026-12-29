@@ -240,6 +240,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
   const [toolbarAsked, setToolbarAsked] = useState(0);
   const [noticeAsked, setNoticeAsked] = useState(0);
   const [picked, setPicked] = useState<readonly string[]>([]);
+  const [stoppingMany, setStoppingMany] = useState(false);
   // Each read is numbered: a page that answers after the filter changed is dropped.
   const reads = useRef(0);
   /** What the list was read with: Load more goes on in the same list, also when "last hour" has moved since. */
@@ -248,7 +249,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
   // The list follows the project while it is open: how each run stands, and the runs that are new.
   const { rows, news, showNews, changed: listChanged } = useFollowedRuns({
     listed, idle: ready && !loading, byStatus: status !== "", whole: nextOffset === null && Object.values(filter).every((value) => value === ""),
-    held: menuFor !== undefined || confirming !== undefined || deleting !== undefined, atTop: () => (listBox.current?.getBoundingClientRect?.().top ?? 0) >= 0,
+    held: menuFor !== undefined || confirming !== undefined || deleting !== undefined || stoppingMany, atTop: () => (listBox.current?.getBoundingClientRect?.().top ?? 0) >= 0,
     look: () => {
       looked.current = runsListQuery(filter, Date.now());
       return connection.call((api) => (onSharedLink(connection.info) ? listRunsOnly : listRunsWithChatSessions)(api, { ...looked.current, limit: Math.min(1000, Math.max(PAGE_SIZE, listed.length)), offset: 0 }));
@@ -472,7 +473,7 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
           .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
         if (two.length === 2) compare(two[0]!, two[1]!);
       }}>Compare the 2 selected runs</button></p>}
-    {!readOnly && going.length > 0 && <StopRuns going={going} done={(result, still) => stopped(filterKey, result, still)} />}
+    {!readOnly && (going.length > 0 || stoppingMany) && <StopRuns key={filterKey} going={going} onHold={setStoppingMany} done={(result, still) => stopped(filterKey, result, still)} />}
     {writable && ended.length > 0 && <DeleteRuns ended={ended} agentName={(entryId) => entryNames.get(entryId) ?? entryId} refused={deleteRefused} done={(result, still) => stopped(filterKey, result, still)} />}
     {!readOnly && picked.length > 0 && addRefused === null && <div className="runs-toolbar" role="group" aria-label="Add selected runs to a review queue">
       <p ref={toolbar} tabIndex={-1} className="sheet-text runs-toolbar-title" data-testid="runs-add-selected">{`Add ${picked.length} selected to a review queue`}</p>

@@ -355,7 +355,7 @@ Steps: 2
 Checkpoints: 2
 Stream events: 11
 
-Output: {"waiting":{"kind":"wait","nodeId":"refund","reason":"Tool step refund is waiting for an answer.","resumeKey":"refund:interrupt:0","input":{"question":"Refund 40 USD for A-1042?","order":"A-1042"},"interrupt":true}}
+Output: {"waiting":{"kind":"wait","nodeId":"refund","reason":"Tool step refund is waiting for an answer.","resumeKey":"refund:interrupt:0","input":{"question":"Refund 40 USD for A-1042?","order":"A-1042"},"interrupt":true,"journalSuperstep":1,"journalAttempt":1,"journalClaimId":"<journal claim id>"}}
 ```
 
 <details><summary>Source</summary>
