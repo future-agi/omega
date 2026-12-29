@@ -381,7 +381,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     terminatedBy: stoppedBy ?? null, ...(outcome.unfinished !== undefined ? { unfinished: outcome.unfinished } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
   };
   const sayHowItWent = screen?.end({ interrupted, delivered: report.deliverable, why: stoppedBy ?? outcome.partsMissing }), isBelow = sayHowItWent !== undefined && (out as Partial<NodeJS.WriteStream>).isTTY === true;
-  out.write(json ? `${JSON.stringify(report, null, 2)}\n` : isBelow ? await formatSocietyRunBelowRows(report, out as Partial<NodeJS.WriteStream>, io.env) : formatSocietyRun(report)); sayHowItWent?.(isBelow ? out : undefined);
+  out.write(json ? `${JSON.stringify(report, null, 2)}\n` : isBelow ? await formatSocietyRunBelowRows(report, out as Partial<NodeJS.WriteStream>, io.env) : formatSocietyRun(report)); sayHowItWent?.(isBelow ? out : undefined); if (outcome.plan?.failure !== undefined && !interrupted) err.write(`society run: the goal was not split among members: ${maskForDisplay(outcome.plan.failure.reason)}\n`);
   if (interrupted) return 130;
   if (budgetStop !== undefined) return SOCIETY_RUN_BUDGET_EXIT;
   // The run ended by itself with an answer that leaves parts of the goal out, or that was made without a plan: something was delivered, so it is no failure.
@@ -530,7 +530,7 @@ async function runRoute(
     const atOnce = maxConcurrent ?? societyRunConcurrency(maxAgents, env); const told = screen === undefined ? undefined : (await import("./society/elastic-stream-events.js")).elasticStreamEvents(screen.onStreamEvent); const memberRunner = io !== undefined ? societyRunElasticMemberRunner(io, provider, screen, told?.runId) : undefined; const goalNeedsWorkspace = io !== undefined && (await import("./society/member-output-check.js")).societyGoalNeedsWorkspace(goal, path.resolve(io.workspaceRoot ?? process.cwd())); // members read and search the workspace, as chat's; only on a goal that needs it is a member's "no access" read as unable
     const result = await runElasticSocietyChatTurn({ text: goal, provider, onEvent: told === undefined ? onEvent : (event) => { told(event); onEvent(event); }, ...(told !== undefined ? { onTasks: (tasks: number) => screen?.onTasks(told.runId, tasks) } : {}), minimumIndependentMembers: 1, splitByParts: true, goalNeedsWorkspace, ...(budget !== undefined ? { spend: { blockReason: () => budget.blockReason()?.replace(/^stopped at the /u, "") } } : {}), ...(memberRunner !== undefined ? { memberRunner } : {}),
       deadlineMs: maxWallClockMs, ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { maxMembers: maxAgents } : {}), ...(atOnce !== undefined ? { maxConcurrent: atOnce } : {}) });
-    return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false, ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}), ...(result.partsMissing !== undefined ? { partsMissing: result.partsMissing } : {}), ...(result.elasticPlan !== undefined ? { plan: societyRunPlan(result.elasticPlan), parts: result.elasticPlan.parts ?? [] } : {}) };
+    return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false, ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}), ...(result.partsMissing !== undefined ? { partsMissing: result.partsMissing } : {}), ...(result.elasticPlan !== undefined ? { plan: societyRunPlan(result.elasticPlan, result.planFailure), parts: result.elasticPlan.parts ?? [] } : {}) };
   }
   const [{ runSociety }, { createExecutionVerifier, extractRunnableBlock }, { createUsageCountingProvider }, { chatSandboxPolicy }] = await Promise.all([
     import("./society/run-society.js"),
@@ -980,14 +980,14 @@ interface RouteOutcome {
   readonly plan?: SocietyRunPlan;
 }
 
-function societyRunPlan(plan: { readonly members: number; readonly maxMembers: number; readonly why?: string }): SocietyRunPlan {
-  return { members: plan.members, maxAgents: Number.isFinite(plan.maxMembers) ? plan.maxMembers : null, ...(plan.why !== undefined ? { why: plan.why } : {}) };
+function societyRunPlan(plan: { readonly members: number; readonly maxMembers: number; readonly why?: string }, failure?: ElasticPlanFailure): SocietyRunPlan {
+  return { members: plan.members, maxAgents: Number.isFinite(plan.maxMembers) ? plan.maxMembers : null, ...(plan.why !== undefined ? { why: plan.why } : {}), ...(failure !== undefined ? { failure } : {}) };
 }
 
 /** The text report's Plan line: "3 members of 16 allowed: <why>". */
 function societyRunPlanLine(plan: SocietyRunPlan): string {
   const width = `${plan.members} member${plan.members === 1 ? "" : "s"}${plan.maxAgents !== null ? ` of ${plan.maxAgents} allowed` : ""}`;
-  return plan.why !== undefined ? `${width}: ${maskForDisplay(plan.why)}` : width;
+  return plan.failure !== undefined ? `${width}, not split: ${maskForDisplay(plan.failure.reason)}` : plan.why !== undefined ? `${width}: ${maskForDisplay(plan.why)}` : width;
 }
 
 interface RouteLimits {
@@ -1182,3 +1182,11 @@ async function formatSocietyRunBelowRows(report: SocietyRunReport, { columns = 8
 
 import type { ScreenStream, SocietyRunScreen } from "./society-run-screen.js";
 import { dockerImageUnavailable, dockerUnavailable } from "./society/docker-preflight.js";
+
+/** Why the goal was not split, merged into the plan declared above (declared here so the lines above keep their numbers). */
+export interface SocietyRunPlan {
+  /** On elastic: the planning call timed out or failed, or its reply named no part, so one member worked on the whole goal. */
+  readonly failure?: ElasticPlanFailure;
+}
+
+import type { ElasticPlanFailure } from "./society/elastic-turn.js";
