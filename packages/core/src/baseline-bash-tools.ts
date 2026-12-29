@@ -60,7 +60,7 @@ export interface BaselineBashToolOptions {
   /** Default command timeout in ms (default 60000). */ readonly defaultTimeoutMs?: number;
   /** Timeout for recursive file discovery. Defaults to defaultTimeoutMs; interactive callers can tighten it. */ readonly findFilesTimeoutMs?: number;
   /** Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. @default false */ readonly backgroundJobs?: boolean;
-  /** With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. @default 4 */ readonly maxBackgroundJobs?: number;
+  /** With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. @default 4 */ readonly maxBackgroundJobs?: number; /** With `backgroundJobs`: a job may take input (`stdin`, or `tty` for a terminal), and `shell_input` joins the tools. A shell runs what it is sent, so turn it on only when your rules, hooks and approval read the `text` of `shell_input` as they read the `command` of `shell`. @default false */ readonly backgroundInput?: boolean;
   /** Default working directory for shell/grep/find (default "."). */
   readonly cwd?: string;
   /** Run bash (or the shell `OMEGA_SHELL` names) as a login shell (`-lc`). Default true; disable to preserve an injected PATH with `-c`. */
@@ -247,7 +247,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           command: { type: "string", description: `The ${shellName} command line to run (evaluated by \`${shellName} ${bashCommandFlag}\`).` },
           cwd: { type: "string", description: "Working directory (default the sandbox root)." },
           timeoutMs: { type: "number", description: `Milliseconds before the command is stopped (${timeoutMs > 0 ? `default ${timeoutMs}` : "no limit by default"}). A typecheck, test suite or build in a large repository can take several minutes: give it 600000.` },
-          stdin: { type: "string" }, ...(options.backgroundJobs === true ? SHELL_BACKGROUND_PROPERTIES : {}),
+          stdin: { type: "string" }, ...(options.backgroundJobs === true ? { ...SHELL_BACKGROUND_PROPERTIES, ...(options.backgroundInput === true ? SHELL_TERMINAL_PROPERTY : {}) } : {}),
         },
         required: ["command"],
         additionalProperties: false,
@@ -272,7 +272,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         const target = shellResolutionTarget(context.sandbox);
         const selectedShell = resolveConfiguredShell(target);
         const shellExecutable = shellExecutableForSandbox(selectedShell, target);
-        if (options.backgroundJobs === true && optBool(input, "background") === true) return startBackgroundShell(context, { command, cwd: optString(input, "cwd") ?? baseCwd, shellCommand: shellExecutable, bashCommandFlag, ...(optString(input, "stdin") !== undefined ? { stdin: optString(input, "stdin") as string } : {}), wallClockMs: declaredField(input, "wallClockMs"), ...(options.maxBackgroundJobs !== undefined ? { maxRunning: options.maxBackgroundJobs } : {}) });
+        if (options.backgroundJobs === true && optBool(input, "background") === true) return startBackgroundShell(context, { command, cwd: optString(input, "cwd") ?? baseCwd, shellCommand: shellExecutable, bashCommandFlag, ...(optString(input, "stdin") !== undefined ? { stdin: optString(input, "stdin") as string } : {}), tty: declaredField(input, "tty"), mayTakeInput: options.backgroundInput === true, wallClockMs: declaredField(input, "wallClockMs"), ...(options.maxBackgroundJobs !== undefined ? { maxRunning: options.maxBackgroundJobs } : {}) });
         const stdin = optString(input, "stdin"), isWindows = process.platform === "win32" && target === "local"; if (isWindows && asksForCredential(command)) return { exitCode: 1, timedOut: false, stdout: "", stderr: CREDENTIAL_NOT_ASKED };
         let effectiveTimeoutMs = optNumber(input, "timeoutMs") ?? timeoutMs;
         if (context.deadlineAtMs !== undefined) {
@@ -282,14 +282,14 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           if (remaining <= 0 && !context.signal?.aborted) return { exitCode: 1, timedOut: true, stdout: "", stderr: "Command not started: deadline reserve exhausted." };
           effectiveTimeoutMs = Math.min(effectiveTimeoutMs > 0 ? effectiveTimeoutMs : Infinity, Math.max(1, remaining));
         }
-        const startedAtMs = Date.now(); const blockingWatch = observeBlockingShell(context, command); let hasLeft = false; const r = await context.sandbox.run({
+        const startedAtMs = Date.now(); const ran = await runForegroundShell(context, command, {
           command: shellExecutable,
           args: [bashCommandFlag, command],
           cwd: optString(input, "cwd") ?? baseCwd,
           timeoutMs: effectiveTimeoutMs, maxOutputBytes: COMMAND_OUTPUT_SANDBOX_KEEP_BYTES,
           ...(stdin !== undefined ? { stdin } : {}), ...(isWindows ? { env: withoutQuestions(context.sandbox) } : {}),
-          ...(context.signal !== undefined ? { signal: context.signal } : {}), ...blockingWatch.fields,
-        }).finally(() => { hasLeft = blockingWatch.settled(); });
+          ...(context.signal !== undefined ? { signal: context.signal } : {}),
+        }); if ("moved" in ran) return ran.moved; const { result: r, hasLeft } = ran;
         // Environment honesty: a network-isolated sandbox returns only a resolver error, which reads
         // as transient — say out loud that this shell has no network and where the web routes live.
         const networkIsolation = detectShellNetworkIsolation(r);
@@ -767,7 +767,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
   if (options.allowNetwork !== false) {
     tools.push(createFetchUrlTool({ ...options, maxOutputChars: maxOut, timeoutMs, cwd: baseCwd, bashCommandFlag }));
   }
-  if (options.backgroundJobs === true) tools.push(...createShellJobTools({ maxOutputChars: maxOut }));
+  if (options.backgroundJobs === true) tools.push(...createShellJobTools({ maxOutputChars: maxOut, mayTakeInput: options.backgroundInput === true, ...(options.shellApproval !== undefined ? { inputApproval: options.shellApproval } : {}) }));
   return guardBaselineBashTools(tools, options);
 }
 
@@ -859,7 +859,7 @@ async function applyMultiFilePatch(input: JsonObject, context: ToolExecutionCont
 }
 
 // Background shell jobs. At the end so that no line above it moves (the docs cite this file by line number).
-import { createShellJobTools, observeBlockingShell, startBackgroundShell } from "./shell-background-jobs.js"; import { fromSearched, leftOutOf } from "./left-out-of-searches.js";
+import { createShellJobTools, runForegroundShell, startBackgroundShell } from "./shell-background-jobs.js"; import { fromSearched, leftOutOf } from "./left-out-of-searches.js";
 // Kept to the bare schema: the chat's lean core surface carries `shell` on every request; `shell_output` describes the jobs.
 const SHELL_BACKGROUND_PROPERTIES = {
   background: { type: "boolean" },
@@ -1047,3 +1047,8 @@ function unansweredQuestion(line: string, result: Pick<SandboxCommandResult, "st
     return `It printed nothing: it may have been waiting for a password or a yes, which nobody can give here. ${SIGN_IN} Use a larger timeoutMs only when it needs no answer.`;
   return undefined;
 }
+
+/** Added to the background properties where a job may take input. */
+const SHELL_TERMINAL_PROPERTY = {
+  tty: { type: "boolean", description: "With background: run it in a terminal, for a program that needs one. shell_input types into it." }
+} as const;

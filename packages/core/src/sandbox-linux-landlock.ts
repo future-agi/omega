@@ -7,7 +7,7 @@
  *
  * - Filesystem write confinement (ABI >= 1): denies all filesystem writes/deletes/renames/creates
  *   outside the explicit `writableRoots` (workspace + extraWritablePaths + sandbox private temp dir)
- *   and safe character device nodes (`/dev/null`, `/dev/zero`, `/dev/full`, `/dev/tty`, `/dev/pts`).
+ *   and safe character device nodes (`/dev/null`, `/dev/zero`, `/dev/full`, `/dev/tty`, `/dev/pts`, `/dev/ptmx`).
  * - TCP rules (ABI >= 4), applied only when a caller asks for them: `none` denies TCP connect/bind,
  *   `egress` allows only `CONNECT_TCP` to the proxy port. Landlock filters TCP by port alone (any
  *   host, and UDP stays open), so a sandbox network policy never relies on it: without a network
@@ -189,7 +189,7 @@ export const LINUX_LANDLOCK_EXEC_SCRIPT = [
   "    sys.stderr.write(f'omega-landlock: create_ruleset failed errno={ctypes.get_errno()}\\n')",
   "    sys.exit(126)",
   "if roots is not None:",
-  "    allow_paths = list(roots) + ['/dev/null', '/dev/zero', '/dev/full', '/dev/tty', '/dev/pts']",
+  "    allow_paths = list(roots) + ['/dev/null', '/dev/zero', '/dev/full', '/dev/tty', '/dev/pts', '/dev/ptmx']",
   "    for p in allow_paths:",
   // One file that a person has opened, with its device and number: the rule belongs to that file, whatever has its name by now.
   "        one = p if isinstance(p, list) else None",

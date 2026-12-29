@@ -191,7 +191,7 @@ export function chatToolSurfaceLoad(request: ModelRequest, surface: ChatToolSurf
         const callArgs = ownField(call, "arguments");
         if (call.name === "shell" && callArgs !== null && typeof callArgs === "object" && !Array.isArray(callArgs) && ownField(callArgs, "background") === true) {
           wanted.add("shell_output");
-          wanted.add("shell_kill");
+          wanted.add("shell_kill"); if (ownField(callArgs, "tty") === true || typeof ownField(callArgs, "stdin") === "string") wanted.add("shell_input");
         }
       }
     }

@@ -687,7 +687,7 @@ function modelToolResultMediaProjectionTelemetry(
 }
 
 const VERIFY_BEFORE_FINISH_MUTATIONS = new Set([
-  "file_write", "edit_file", "file_delete", "file_move", "shell", "terminal_exec", "python_session", "shell_output", "shell_kill"
+  "file_write", "edit_file", "file_delete", "file_move", "shell", "terminal_exec", "python_session", "shell_output", "shell_kill", "shell_input"
 ]);
 // Every public python-session.ts FIELDS op: exec runs cells, start launches commands, kill
 // stops commands, reset discards session state (all mutate). poll/wait only observe status
