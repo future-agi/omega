@@ -3974,7 +3974,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const modelInUse = state.status.keylessFallback === true
     ? { currentVendor: "", currentModel: "" }
     // `providerId` is the name of a provider instance, for controllers that do not report a vendor.
-    : { currentVendor: state.status.vendor ?? state.status.providerId ?? "", currentModel: state.status.model };
+    : { currentVendor: state.status.vendor ?? state.status.providerId ?? "", currentModel: withoutOwnCompany(state.status.model, state.modelOptions.find(({ vendor }) => vendor === state.status.vendor), env) };
   /**
    * The model that a first start takes by itself: the one that the list of this account would mark. Undefined where another model is in use, also in
    * the guide, which can be opened again at any time.
@@ -8477,7 +8477,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onText={(text, isPaste) => { cameFrom.current = undefined; takeForMessage(text, isPaste); setPermissionsOpen(false); }}
           onCancel={() => { setPermissionsOpen(false); backToBottomList(); }} />
       ) : effortOpen ? (
-        <EffortPicker theme={theme} columns={cols} model={state.status.model ?? "the model"} levels={effortSlashArgChoices(state.status) ?? []}
+        <EffortPicker theme={theme} columns={cols} model={state.status.model === undefined ? "the model" : modelSaid(state.status.model)} levels={effortSlashArgChoices(state.status) ?? []}
           current={state.status.effortModelDecides === true ? undefined : state.status.effort}
           onLevel={(level) => { setEffortOpen(false); submitWizardCommand(`/effort ${level}`); }}
           onText={(text, isPaste) => { setEffortOpen(false); takeForMessage(text, isPaste); }}
@@ -9365,9 +9365,17 @@ import { inPieces } from "./long-run.js";
 import { createTrustEnterHold } from "./trust-enter-hold.js";
 import { withEarlyEnter } from "./folder-question-start.js";
 import { estimateMessageLines } from "./fullscreen-scroll.js";
+import { modelRowsForVendor } from "./model-catalog.js";
 
 const NO_MESSAGES: readonly TuiMessage[] = [];
 const NO_NEWS: readonly string[] = [];
+/** `omega --model anthropic/claude-opus-5-6` is the model that the list has as `claude-opus-5-6`: one line there. A service whose own ids begin with its name keeps them. */
+function withoutOwnCompany(model: string, option: TuiModelOption | undefined, env: NodeJS.ProcessEnv | undefined): string {
+  if (option === undefined || !model.startsWith(`${option.vendor}/`)) return model;
+  const ids = modelRowsForVendor(option.vendor, option.defaultModel, undefined, undefined, option.authMode, env, true).map(({ id }) => id);
+  const bare = model.slice(option.vendor.length + 1);
+  return !ids.includes(model) && ids.includes(bare) ? bare : model;
+}
 /** Behind a file that was clicked stands no list. */
 const NO_LIST: FilesOfChat = { files: [], isCut: false };
 /** The drawing of the chat with this key writes only its end. `from`: the first message of it, 0 for all of them; known with the first picture. */

@@ -109,6 +109,40 @@ describe("/model opens on the model in use; Enter keeps it (F31)", () => {
     });
   });
 
+  it("has one line for a model that was asked for with its company in front", async () => {
+    await withTempDirs(async ({ workspaceRoot, env }) => {
+      const catalog: readonly TuiModelOption[] = [
+        { vendor: "anthropic", label: "Anthropic (Claude)", defaultModel: "claude-opus-5-6", configured: true, via: "env" },
+      ];
+      const controller = pickerController(catalog);
+      const { lastFrame, stdin } = render(
+        <ChatApp controller={controller} columns={110} rows={50} workspaceRoot={workspaceRoot} env={env}
+          initialStatus={{ ...STATUS, model: "anthropic/claude-opus-5-6", providerId: "anthropic", vendor: "anthropic", effort: "high", effortLevels: ["low", "high"] }} />
+      );
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+      await submitSlashLine(stdin, lastFrame, "/model");
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Choose a model"));
+      const list = (lastFrame() ?? "").split("Choose a model").at(-1)!;
+      expect(highlighted(list)).toMatch(/Opus 5\.6 .*now/u);
+      // Its price stands in the list only, not in the row at the bottom.
+      expect(list.split("\n").filter((line) => /Opus 5\.6 .*\$|claude-opus-5-6/u.test(line))).toHaveLength(1);
+      stdin.write("\r"); // it is the same model: nothing changes
+      await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Opus 5.6 goes on answering."));
+      expect(controller.switchModel).not.toHaveBeenCalled();
+    });
+  });
+
+  it("/effort names such a model as the row at the bottom does", async () => {
+    const controller = pickerController();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={{ ...controller, dispatchSlash: vi.fn() }} columns={110} rows={50}
+        initialStatus={{ ...STATUS, model: "anthropic/claude-opus-5-6", vendor: "anthropic", effort: "high", effortLevels: ["low", "high"] }} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await submitSlashLine(stdin, lastFrame, "/effort");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("How much Opus 5.6 thinks before it answers."));
+  });
+
   it("knows the model in use also when providerId is a model id (the live OpenAI route)", async () => {
     const catalog: readonly TuiModelOption[] = [
       { vendor: "vertex", label: "Google Vertex AI", defaultModel: "gemini-3.5-flash", configured: false, via: "none", credential: "service-account" },
