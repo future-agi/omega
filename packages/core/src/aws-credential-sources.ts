@@ -11,6 +11,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { chmod, rename, rm, writeFile as writeFileAsync } from "node:fs/promises";
 import type { AwsCredentials } from "@omega/memory/backends";
+import { AWS_EXPIRY_WINDOW_MS } from "./aws-credentials.js";
 import { signAwsRequest } from "./aws-sigv4.js";
 import { ownField } from "./own-fields.js";
 import { execFile } from "./own-programs.js";
@@ -60,8 +61,6 @@ export interface AwsRole {
 
 const REQUEST_TIMEOUT_MS = 30_000;
 const PROCESS_TIMEOUT_MS = 60_000;
-/** A sign-in or a key is renewed when it has less than this left, as the AWS SDKs do. */
-export const AWS_EXPIRY_WINDOW_MS = 5 * 60_000;
 
 /** `https://<service>.<region>.amazonaws.com`, with the suffix of the China regions. */
 export function awsServiceHost(service: string, region: string): string {

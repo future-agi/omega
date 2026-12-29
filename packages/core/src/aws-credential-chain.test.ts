@@ -277,7 +277,8 @@ describe("assumed roles", () => {
 
   it("does not repeat what it was asked with when AWS does", async () => {
     // The answer to a signature that does not fit holds what was signed.
-    const secret = "k7Q2+x9/fixture-of-forty-characters-abcd", token = "fixture+token/of&session==";
+    const secret = "k7Q2+x9/fixture-of-forty-characters-abcd",
+      token = "fixture+token/of&session==";
     const { options } = world(
       {
         [CONFIG]: "[profile role]\nrole_arn = arn:aws:iam::1:role/r\nsource_profile = base\n",
@@ -290,7 +291,9 @@ describe("assumed roles", () => {
         ),
     );
     const said = await resolveAwsCredentials({ ...options, profile: "role" }).then(String, String);
-    expect(said).toContain("403 SignatureDoesNotMatch: x-amz-security-token:[redacted] [redacted] [redacted]");
+    expect(said).toContain(
+      "403 SignatureDoesNotMatch: x-amz-security-token:[redacted] [redacted] [redacted]",
+    );
     expect(said).not.toMatch(/fixture/u);
   });
 

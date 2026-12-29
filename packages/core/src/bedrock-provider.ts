@@ -611,3 +611,12 @@ function configuredEndpoint(provider: ModelProvider, options: BedrockProviderOpt
   pending.catch(() => configuredEndpoints.delete(provider));
   return pending;
 }
+
+/**
+ * Lists the text models the account can call in the region. One list that fails (a policy may allow only the other) leaves
+ * the other with `incomplete`; when both fail the first reason is thrown.
+ */
+export async function listBedrockModels(options: ListBedrockModelsOptions = {}): Promise<BedrockModelList> {
+  return (await import("./bedrock-models.js")).listBedrockModels(options); // a chat loads this file at its start, and lists no models there
+}
+import type { BedrockModelList, ListBedrockModelsOptions } from "./bedrock-models.js";

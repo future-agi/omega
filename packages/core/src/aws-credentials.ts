@@ -170,10 +170,7 @@ function nonEmpty(value: string | undefined): string | undefined {
 }
 
 // Declared last (imports are hoisted) so that the lines above, which the docs cite, keep their numbers.
-import {
-  AWS_EXPIRY_WINDOW_MS, assumeAwsRole, assumeAwsRoleWithWebIdentity, awsProcessCredentials, awsSsoCredentials, runAwsProcess, writeOwnerFile,
-  type AwsCredentialIo, type AwsRole, type ExpiringAwsCredentials
-} from "./aws-credential-sources.js";
+import type { AwsCredentialIo, AwsRole, ExpiringAwsCredentials } from "./aws-credential-sources.js";
 import { ownField } from "./own-fields.js";
 
 export interface AwsEnvironmentOptions {
@@ -192,6 +189,10 @@ export interface AwsEnvironmentOptions {
 /** `expiration`: when temporary credentials end. Absent on keys that last. */
 export interface ResolvedAwsCredentials extends ExpiringAwsCredentials {}
 
+/** Loaded with the first profile that names such a source: every chat loads this file at its start, and few use one. */
+const sources = () => import("./aws-credential-sources.js");
+/** A sign-in or a key is renewed when it has less than this left, as the AWS SDKs do. */
+export const AWS_EXPIRY_WINDOW_MS = 5 * 60_000;
 /** After a renewal that failed, or gave credentials that end soon, the ones in hand are used this long before the next. */
 const RENEW_AGAIN_MS = 30_000;
 
@@ -319,14 +320,14 @@ async function credentialsOfProfile(options: AwsEnvironmentOptions, files: Share
       throw new Error(`The role of the AWS profile "${name}" asks for an MFA code (mfa_serial), which Omega cannot ask for. Export temporary credentials, or pass a credential provider.`);
     }
     const source = from === undefined ? environmentKeys(options, name, kind!) : await sourceCredentials(options, files, name, from, visited);
-    return { ...await assumeAwsRole(ioOf(options), roleOf(options, name, arn, setting), source), source: `profile ${name} (assumed role)` };
+    return { ...await (await sources()).assumeAwsRole(ioOf(options), roleOf(options, name, arn, setting), source), source: `profile ${name} (assumed role)` };
   }
   if (keys !== undefined) return { ...keys, source: `profile ${name}` };
   const tokenFile = setting("web_identity_token_file"), line = setting("credential_process");
   if (arn !== undefined && tokenFile !== undefined) {
-    return { ...await assumeAwsRoleWithWebIdentity(ioOf(options), roleOf(options, name, arn, setting), tokenFile), source: `profile ${name} (web identity)` };
+    return { ...await (await sources()).assumeAwsRoleWithWebIdentity(ioOf(options), roleOf(options, name, arn, setting), tokenFile), source: `profile ${name} (web identity)` };
   }
-  if (line !== undefined) return { ...await awsProcessCredentials(ioOf(options), line, name), source: `profile ${name} (credential_process)` };
+  if (line !== undefined) return { ...await (await sources()).awsProcessCredentials(ioOf(options), line, name), source: `profile ${name} (credential_process)` };
   if (["sso_session", "sso_start_url", "sso_account_id", "sso_role_name"].some((key) => setting(key) !== undefined)) {
     return { ...await ssoCredentials(options, files, name, setting), source: `profile ${name} (IAM Identity Center)` };
   }
@@ -360,7 +361,7 @@ async function environmentWebIdentity(options: AwsEnvironmentOptions): Promise<R
   if (tokenFile === undefined || arn === undefined) return undefined;
   const sessionName = nonEmpty(env.AWS_ROLE_SESSION_NAME);
   const role: AwsRole = { arn, region: stsRegion(options, undefined), profile: "AWS_ROLE_ARN", ...(sessionName !== undefined ? { sessionName } : {}) };
-  return { ...await assumeAwsRoleWithWebIdentity(ioOf(options), role, tokenFile), source: "environment (web identity)" };
+  return { ...await (await sources()).assumeAwsRoleWithWebIdentity(ioOf(options), role, tokenFile), source: "environment (web identity)" };
 }
 
 async function ssoCredentials(options: AwsEnvironmentOptions, files: SharedFiles, name: string, setting: (key: string) => string | undefined): Promise<ExpiringAwsCredentials> {
@@ -374,7 +375,7 @@ async function ssoCredentials(options: AwsEnvironmentOptions, files: SharedFiles
     const missing = Object.entries({ sso_start_url: startUrl, sso_region: region, sso_account_id: accountId, sso_role_name: roleName }).flatMap(([key, value]) => value === undefined ? [key] : []);
     throw new Error(`The AWS profile "${name}" signs in through IAM Identity Center and lacks ${missing.join(", ")}. Run: aws configure sso`);
   }
-  return awsSsoCredentials(ioOf(options), { ...(session !== undefined ? { session } : {}), startUrl, region, accountId, roleName, profile: name });
+  return (await sources()).awsSsoCredentials(ioOf(options), { ...(session !== undefined ? { session } : {}), startUrl, region, accountId, roleName, profile: name });
 }
 
 function roleOf(options: AwsEnvironmentOptions, name: string, arn: string, setting: (key: string) => string | undefined): AwsRole {
@@ -396,9 +397,9 @@ function ioOf(options: AwsEnvironmentOptions): AwsCredentialIo {
     env,
     home: nonEmpty(env.HOME) ?? nonEmpty(env.USERPROFILE) ?? homedir(),
     readFile: options.readFile ?? readFileIfPresent,
-    writeFile: options.writeFile ?? (options.readFile === undefined ? writeOwnerFile : undefined),
+    writeFile: options.writeFile ?? (options.readFile === undefined ? async (path, text) => (await sources()).writeOwnerFile(path, text) : undefined),
     fetch: options.fetch,
-    runProcess: options.runProcess ?? runAwsProcess(env),
+    runProcess: options.runProcess ?? (async (command) => (await sources()).runAwsProcess(env)(command)),
     now: options.now ?? (() => new Date()),
     endpoint: (service) => resolveAwsEndpoint(service, options)
   };

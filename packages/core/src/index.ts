@@ -807,8 +807,8 @@ export * from "./azure-openai-embedder.js";
 // Amazon Bedrock: the provider, the AWS credential and region resolvers it uses, and the event-stream
 // codec (a test double for ConverseStream encodes frames with it). The Converse request and answer
 // codecs, the frame decoder and the profile-file parser stay internal.
-export { createBedrockProvider, BedrockConverseProvider, type BedrockProviderOptions } from "./bedrock-provider.js";
-export type { BedrockGuardrailOptions } from "./bedrock-guardrail.js"; export { listBedrockModels, type BedrockModelList, type BedrockModelListing, type ListBedrockModelsOptions } from "./bedrock-models.js";
+export { createBedrockProvider, BedrockConverseProvider, listBedrockModels, type BedrockProviderOptions } from "./bedrock-provider.js";
+export type { BedrockGuardrailOptions } from "./bedrock-guardrail.js"; export type { BedrockModelList, BedrockModelListing, ListBedrockModelsOptions } from "./bedrock-models.js";
 export {
   awsSharedConfigPaths, createAwsCredentialProvider, resolveAwsEndpoint,
   resolveAwsCredentials,
