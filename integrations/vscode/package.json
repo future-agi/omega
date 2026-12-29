@@ -120,7 +120,7 @@
           ],
           "default": "default",
           "scope": "resource",
-          "description": "Default ACP permission mode for new sessions. Read from user or remote settings. A project can only set read-only; its other values are ignored."
+          "description": "Mode of new sessions. read-only (Ask) and plan change nothing; default (Agent) asks before each edit and each command; auto-edit edits files without asking; full-access also deletes and runs commands without asking. Read from user or remote settings. A project can only set read-only; its other values are ignored."
         },
         "omega.telemetry.enabled": {
           "type": "boolean",

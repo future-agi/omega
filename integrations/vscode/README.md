@@ -26,12 +26,26 @@ pnpm exec tsc -p integrations/vscode/tsconfig.json --noEmit
 pnpm exec vitest run integrations/vscode/src
 ```
 
+## Modes
+
+The picker above the chat changes the mode at once, also while the agent works. The server enforces it.
+
+| Mode | Setting | Edits | Commands and deletions |
+| --- | --- | --- | --- |
+| Ask | `read-only` | none | none |
+| Plan | `plan` | none; the agent proposes and keeps a plan | none |
+| Agent | `default` | asks | asks |
+| Auto-edit | `auto-edit` | without asking | asks |
+| Full access | `full-access` | without asking | without asking, except a command that deletes with `rm` |
+
+Auto-edit still asks before a file that starts something by itself, such as `.vscode/tasks.json` or a shell profile. In every mode protected files (`.git`, `.env*`, `.ssh`, `.omega`, `secrets`, credential files) stay closed to the file tools, and `sudo` and similar programs are refused. Full access ends with the server: a session that is loaded again after a restart comes back as Agent.
+
 ## Configuration
 
 | Setting | Default | Description |
 | --- | --- | --- |
 | `omega.acp.command` | empty | Executable override used to spawn the Omega ACP stdio server; empty uses the bundled server. User or remote settings only: a value in a project's `.vscode/settings.json` is ignored |
 | `omega.acp.args` | `[]` | Arguments for `omega.acp.command`; empty uses the bundled server. User or remote settings only, as above |
-| `omega.acp.mode` | `"default"` | Default ACP session mode (`default`, `auto-edit`, `plan`, `read-only`, `full-access`). User or remote settings; from a project's `.vscode/settings.json` only `read-only` is used. `auto-edit` asks the server to apply workspace file edits without asking; the bundled server only reads, so it allows nothing more there |
+| `omega.acp.mode` | `"default"` | Default ACP session mode (`default`, `auto-edit`, `plan`, `read-only`, `full-access`). User or remote settings; from a project's `.vscode/settings.json` only `read-only` is used. See [Modes](#modes) |
 | `omega.telemetry.enabled` | `true` | Usage analytics and scrubbed crash reports |
 | `omega.ideBridge.enabled` | `true` | Loopback bridge that lets `omega ide` read the active file and open diff previews |

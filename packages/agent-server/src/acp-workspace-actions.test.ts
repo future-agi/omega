@@ -54,6 +54,8 @@ async function editor(
     readonly mode?: string;
     readonly answer?: (card: Card, nth: number) => Answer | Promise<Answer>;
     readonly backend?: OmegaAcpBackendOptions;
+    /** Runs while the model thinks, before its nth answer. */
+    readonly meanwhile?: (nth: number) => Promise<unknown> | undefined;
   } = {},
 ) {
   const requests: ModelRequest[] = [];
@@ -65,6 +67,7 @@ async function editor(
       requests.push({ ...request, messages: [...request.messages] });
       const calls = steps[step];
       step += 1;
+      await options.meanwhile?.(step);
       return calls === undefined
         ? { content: "Done." }
         : {
@@ -514,6 +517,107 @@ describe("the agent of an editor session changes the workspace only after a yes"
     expect(results.join("").length).toBeLessThan(450_000);
     expect(results[0]).toContain("Left out to save room");
     expect(results.at(-1)).toContain("0123456789");
+  });
+
+  describe("in a mode that asks less", () => {
+    const write = (file: string) => call("file_write", { path: file, content: "new\n" });
+    const titles = (session: Awaited<ReturnType<typeof start>>) =>
+      session.cards.map(({ toolCall }) => toolCall.title);
+
+    it("writes files without a question in auto-edit, and asks about everything else", async () => {
+      const session = await start(
+        root,
+        [
+          [edit, write("src/new.ts"), write(".vscode/tasks.json"), write("app.code-workspace")],
+          [
+            call("shell", { command: "touch ran.txt" }),
+            call("file_delete", { path: "src/new.ts" }),
+          ],
+        ],
+        { mode: "auto-edit", answer: () => "reject_once" },
+      );
+      await session.prompt();
+      expect(read("src/app.ts")).toBe(edited);
+      expect(read("src/new.ts")).toBe("new\n");
+      expect(titles(session)).toEqual([
+        "Create .vscode/tasks.json",
+        "Create app.code-workspace",
+        "touch ran.txt",
+        "Delete src/new.ts",
+      ]);
+      expect(existsSync(path.join(root, ".vscode"))).toBe(false);
+      expect(existsSync(path.join(root, "ran.txt"))).toBe(false);
+      expect(session.order.slice(0, 3)).toEqual([
+        "tool_call pending",
+        "tool_call_update in_progress",
+        "tool_call_update completed",
+      ]);
+    });
+
+    it("asks about nothing in full access but a command that deletes, and opens no protected file", async () => {
+      writeFileSync(path.join(root, ".env"), "KEY=old");
+      const session = await start(
+        root,
+        [
+          [
+            edit,
+            write(".vscode/tasks.json"),
+            call("shell", { command: "echo $(echo ran) > ran.txt" }),
+          ],
+          [call("file_delete", { path: ".vscode/tasks.json" }), write(".env")],
+          [call("shell", { command: "cat .env" }), call("shell", { command: "sudo ls" })],
+          [call("shell", { command: "rm src/app.ts" })],
+        ],
+        { mode: "full-access", answer: () => "reject_once" },
+      );
+      await session.prompt();
+      expect(read("src/app.ts")).toBe(edited);
+      expect(read("ran.txt")).toBe("ran\n");
+      expect(existsSync(path.join(root, ".vscode", "tasks.json"))).toBe(false);
+      expect(read(".env")).toBe("KEY=old");
+      expect(session.toModel()).not.toContain("KEY=old");
+      // Where the system cannot hold a command in the folder, `rm` is refused and not even asked about.
+      expect(["rm src/app.ts", ""]).toContain(titles(session).join());
+    });
+
+    it("takes a new mode at once, in the middle of a turn", async () => {
+      const session = await start(
+        root,
+        [[write("one.txt")], [write("two.txt")], [write("three.txt")], [write("four.txt")]],
+        {
+          mode: "auto-edit",
+          answer: () => "reject_once",
+          meanwhile: (nth) =>
+            nth === 2
+              ? session.setMode("default")
+              : nth === 3
+                ? session.setMode("read-only")
+                : nth === 4
+                  ? session.setMode("full-access")
+                  : undefined,
+        },
+      );
+      await session.prompt();
+      expect(
+        ["one", "two", "three", "four"].map((name) => existsSync(path.join(root, `${name}.txt`))),
+      ).toEqual([true, false, false, true]);
+      expect(titles(session)).toEqual(["Create two.txt"]);
+    });
+
+    it("asks in full access where a rule of the host says so", async () => {
+      const session = await start(root, [[edit]], {
+        mode: "full-access",
+        answer: () => "reject_once",
+        backend: { toolPolicy: () => ({ decision: "ask" }) } as OmegaAcpBackendOptions,
+      });
+      await session.prompt();
+      expect(titles(session)).toEqual(["Edit src/app.ts"]);
+      expect(session.cards[0]?.options.map(({ kind }) => kind)).toEqual([
+        "allow_once",
+        "reject_once",
+      ]);
+      expect(read("src/app.ts")).not.toBe(edited);
+    });
   });
 
   describe("on a computer with managed settings", () => {

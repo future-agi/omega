@@ -325,7 +325,7 @@ function storedAcpSession(file: string, sessionId: string): AcpSessionRecord | u
     return {
       sessionId,
       cwd: raw["cwd"],
-      mode: raw["mode"] as AcpSessionMode,
+      mode: raw["mode"] === "full-access" ? "default" : (raw["mode"] as AcpSessionMode), // it holds for the session in which it was chosen, not for a later process
       mcpServers: [],
       history: turns,
       createdAt: raw["createdAt"],
@@ -1780,10 +1780,7 @@ export function createOmegaAcpBackend(options: OmegaAcpBackendOptions = {}): Acp
 
         ctx.emitUpdate({
           sessionUpdate: "agent_message_chunk",
-          content: {
-            type: "text",
-            text: `\n\nStopped after ${ACP_MAX_TOOL_TURNS} steps in one turn. Send another message to go on.`,
-          },
+          content: { type: "text", text: `\n\nStopped after ${ACP_MAX_TOOL_TURNS} steps in one turn. Send another message to go on.` },
         });
         return acpResult("max_tokens", usage);
       } finally {
@@ -2371,36 +2368,7 @@ export class AcpServer {
       if (id !== undefined) {
         this.sendResponse(id, {
           sessionId,
-          modes: {
-            currentModeId: record.mode,
-            availableModes: [
-              {
-                id: "default",
-                name: "Default",
-                description: "Ask before risky edits or shell commands",
-              },
-              {
-                id: "auto-edit",
-                name: "Auto Edit",
-                description: "Automatically apply workspace file edits",
-              },
-              {
-                id: "plan",
-                name: "Plan",
-                description: "Analyze and plan changes without mutating files",
-              },
-              {
-                id: "read-only",
-                name: "Read Only",
-                description: "Inspect code without editing or running commands",
-              },
-              {
-                id: "full-access",
-                name: "Full Access",
-                description: "Automatically approve all actions",
-              },
-            ],
-          },
+          modes: acpModes(record.mode),
         });
       }
       return;
@@ -2452,7 +2420,7 @@ export class AcpServer {
           sessionId: session.sessionId,
           cwd: session.cwd,
           title: toAcpSessionSummary(session).title,
-          modes: { currentModeId: session.mode },
+          modes: acpModes(session.mode),
         });
       }
       return;
@@ -2634,6 +2602,38 @@ export class AcpServer {
 
 function isValidRpcId(value: unknown): value is JsonRpcId {
   return typeof value === "string" || (typeof value === "number" && Number.isFinite(value));
+}
+
+/** The modes for the picker of an editor. An id says what the server enforces: see acp-workspace-actions.ts. */
+function acpModes(currentModeId: AcpSessionMode) {
+  const availableModes: { id: AcpSessionMode; name: string; description: string }[] = [
+    {
+      id: "read-only",
+      name: "Ask",
+      description: "Read and answer; no edits, no commands",
+    },
+    {
+      id: "plan",
+      name: "Plan",
+      description: "Propose changes without making them",
+    },
+    {
+      id: "default",
+      name: "Agent",
+      description: "Ask before each edit and each command",
+    },
+    {
+      id: "auto-edit",
+      name: "Auto-edit",
+      description: "Edit files without asking; ask before commands and deletions",
+    },
+    {
+      id: "full-access",
+      name: "Full access",
+      description: "Edit, delete and run commands without asking",
+    },
+  ];
+  return { currentModeId, availableModes };
 }
 
 function toAcpSessionSummary(session: AcpSessionRecord): AcpSessionSummary {

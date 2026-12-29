@@ -664,8 +664,12 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
         method: "session/load",
         params: { sessionId, mcpServers: [] },
       });
+      // Full access was chosen for the process that ended; the picker of the editor gets its modes with the session.
       expect((await second.waitFor((msgs) => msgs.find((m) => m.id === 2))).result).toMatchObject({
-        modes: { currentModeId: "full-access" },
+        modes: {
+          currentModeId: "default",
+          availableModes: ["Ask", "Plan", "Agent", "Auto-edit", "Full access"].map((name) => ({ name })),
+        },
       });
       second.send({
         jsonrpc: "2.0",

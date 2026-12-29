@@ -54,7 +54,8 @@ const uri = (raw: string): VsCodeUri => ({
 });
 
 /** The sidebar as a person sees it: its own page and script, the extension behind it, and the real server with its real tools. */
-function sidebar(root: string, steps: readonly Step[], requestTimeoutMs?: number) {
+function sidebar(root: string, firstSteps: readonly Step[], requestTimeoutMs?: number) {
+  let steps = firstSteps;
   let step = 0;
   const provider = {
     id: "acp-fixture-model",
@@ -170,8 +171,14 @@ function sidebar(root: string, steps: readonly Step[], requestTimeoutMs?: number
       .map((box) => box.textContent)
       .join("\n");
   return {
+    page,
     client,
     commands,
+    /** What the model does in the next turn. */
+    again: (next: readonly Step[]) => {
+      steps = next;
+      step = 0;
+    },
     diffProvider,
     executeCommand,
     showInformationMessage,
@@ -318,5 +325,52 @@ describe("the agent of the sidebar works on the files of the workspace", () => {
       expect(chat.showInformationMessage).toHaveBeenCalledWith("Omega asks: echo again", "Show"),
     );
     expect(readFileSync(file(), "utf8")).toBe(edited);
+  });
+
+  describe("the mode picker", () => {
+    const picker = (chat: ReturnType<typeof sidebar>) =>
+      chat.page.window.document.getElementById("mode");
+    const pick = (chat: ReturnType<typeof sidebar>, mode: string): void => {
+      picker(chat).value = mode;
+      picker(chat).dispatchEvent(new chat.page.window.Event("change"));
+    };
+
+    it("lets Auto-edit write without a question, and Ask write nothing", async () => {
+      const chat = start([
+        edit,
+        { name: "file_write", input: { path: "never.txt", content: "x" } },
+      ]);
+      pick(chat, "auto-edit");
+      await vi.waitFor(() => expect(chat.client.currentModeId).toBe("auto-edit"));
+      chat.send("Greet omega");
+      await vi.waitFor(() => expect(readFileSync(file(), "utf8")).toBe(edited));
+      expect(chat.shown()).not.toContain("Omega asks");
+      await vi.waitFor(() => expect(chat.shown()).toContain("Done."));
+
+      pick(chat, "read-only");
+      await vi.waitFor(() => expect(chat.client.currentModeId).toBe("read-only"));
+      rmSync(path.join(root, "never.txt"));
+      chat.again([{ name: "file_write", input: { path: "never.txt", content: "x" } }]);
+      chat.send("Write it");
+      await vi.waitFor(() => expect(chat.shown()).toContain("failed"));
+      expect(existsSync(path.join(root, "never.txt"))).toBe(false);
+      // The call of this turn has the id of the first one, and a card of its own.
+      expect(chat.shown()).toContain("Edit src/app.ts — done");
+      expect(chat.shown()).not.toContain("Omega asks");
+    });
+
+    it("shows the mode the server keeps to, after a new session and after an error", async () => {
+      const chat = start([]);
+      pick(chat, "full-access");
+      await vi.waitFor(() => expect(chat.client.currentModeId).toBe("full-access"));
+      await chat.commands.get("omega.newSession")?.();
+      expect(chat.client.currentModeId).toBe("default");
+      expect(picker(chat).value).toBe("default");
+
+      vi.spyOn(chat.client, "setMode").mockRejectedValueOnce(new Error("no"));
+      pick(chat, "full-access");
+      await vi.waitFor(() => expect(chat.shown()).toContain("Error: no"));
+      expect(picker(chat).value).toBe("default");
+    });
   });
 });

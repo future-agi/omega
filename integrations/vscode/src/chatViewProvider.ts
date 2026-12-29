@@ -48,11 +48,11 @@ export interface AcpModeOption {
 
 /** User-facing names for the permission postures supported by the ACP server. */
 export const ACP_MODE_OPTIONS: readonly AcpModeOption[] = [
-  { id: "read-only", label: "Ask", description: "Read and answer without changing files" },
-  { id: "plan", label: "Plan", description: "Propose changes without applying them" },
-  { id: "default", label: "Agent", description: "Ask before risky edits or commands" },
-  { id: "auto-edit", label: "Auto-edit", description: "Apply workspace edits without asking" },
-  { id: "full-access", label: "Full access", description: "Automatically approve all actions" }
+  { id: "read-only", label: "Ask", description: "Read and answer; no edits, no commands" },
+  { id: "plan", label: "Plan", description: "Propose changes without making them" },
+  { id: "default", label: "Agent", description: "Ask before each edit and each command" },
+  { id: "auto-edit", label: "Auto-edit", description: "Edit files without asking; ask before commands and deletions" },
+  { id: "full-access", label: "Full access", description: "Edit, delete and run commands without asking" }
 ];
 
 /** One changed file on a card of the chat. The whole diff opens in the editor by its id. */
@@ -208,8 +208,6 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
     try {
       await this.acp.loadSession(sessionId);
       await this.rememberSession(sessionId);
-      this.currentMode = this.acp.currentModeId ?? this.currentMode;
-      this.post({ type: "modeChanged", modeId: this.currentMode });
       this.post({ type: "sessionLoaded", sessionId });
       await this.refreshSessions();
     } catch (error: unknown) {
@@ -267,8 +265,7 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
 
     try {
       await this.ensureSession();
-      this.currentMode = this.acp.currentModeId ?? this.currentMode;
-      this.post({ type: "modeChanged", modeId: this.currentMode });
+      this.showMode();
 
       const blocks: AcpPromptBlock[] = [{ type: "text", text: trimmed }];
       for (const file of this.attachedFiles) {
@@ -293,6 +290,7 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
   }
 
   async rememberSession(sessionId = this.acp.currentSessionId): Promise<void> {
+    this.showMode();
     if (sessionId) await this.sessionStore?.set(sessionId);
   }
 
@@ -321,16 +319,24 @@ export class OmegaChatViewProvider implements VsCodeWebviewViewProvider {
   }
 
   private async setMode(modeId: AcpMode): Promise<void> {
-    if (!this.acp.isConnected) {
-      await this.acp.connect();
+    try {
+      if (!this.acp.isConnected) {
+        await this.acp.connect();
+      }
+      if (!this.acp.currentSessionId) {
+        await this.acp.newSession(this.workspaceRoot, modeId);
+        await this.rememberSession();
+      } else {
+        await this.acp.setMode(modeId);
+      }
+    } finally {
+      // Also after an error: the picker says the mode the server keeps to, never the one that was only asked for.
+      this.showMode();
     }
-    if (!this.acp.currentSessionId) {
-      await this.acp.newSession(this.workspaceRoot, modeId);
-      await this.rememberSession();
-    } else {
-      await this.acp.setMode(modeId);
-    }
-    this.currentMode = this.acp.currentModeId ?? modeId;
+  }
+
+  private showMode(): void {
+    this.currentMode = this.acp.currentModeId ?? this.currentMode;
     this.post({ type: "modeChanged", modeId: this.currentMode });
   }
 
@@ -523,11 +529,7 @@ export function renderChatWebviewHtml(nonce: string): string {
   <div id="modeBar">
     <label for="mode">Mode</label>
     <select id="mode" aria-label="Omega permission mode">
-      <option value="read-only">Ask</option>
-      <option value="plan">Plan</option>
-      <option value="default">Agent</option>
-      <option value="auto-edit">Auto-edit</option>
-      <option value="full-access">Full access</option>
+      ${ACP_MODE_OPTIONS.map(({ id, label }) => `<option value="${id}">${label}</option>`).join("\n      ")}
     </select>
   </div>
   <div id="modeDescription" class="status"></div>
@@ -551,13 +553,7 @@ export function renderChatWebviewHtml(nonce: string): string {
   const input = document.getElementById("input");
   const sessionList = document.getElementById("session-list");
   const sessionFilter = document.getElementById("session-filter");
-  const modeDescriptions = {
-    "read-only": "Read and answer without changing files",
-    "plan": "Propose changes without applying them",
-    "default": "Ask before risky edits or commands",
-    "auto-edit": "Apply workspace edits without asking",
-    "full-access": "Automatically approve all actions"
-  };
+  const modeDescriptions = ${JSON.stringify(Object.fromEntries(ACP_MODE_OPTIONS.map(({ id, description }) => [id, description])))};
   let activeAssistant = null;
   let activeThought = null;
   let activeSessionId = null;

@@ -9,8 +9,10 @@
  *  - the mode is read again after the answer, and a file that changed while the card was open is not written over;
  *  - anything but a yes to an answer that was offered is a no: a closed card, no answer in time, an unknown answer.
  *
- * An editor keeps no record of folders the person trusts, so a command is asked about as the terminal chat asks in a folder
- * without that record: each one, whatever it does.
+ * What is asked follows the mode of the session, as in the terminal chat: Ask and Plan change nothing, Agent asks about each
+ * change, Auto-edit writes files without a question, Full access asks about almost nothing. An editor keeps no record of
+ * folders the person trusts, so Agent and Auto-edit ask about a command as the terminal chat does in a folder without that
+ * record: about each one, whatever it does.
  */
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync } from "node:fs";
@@ -89,6 +91,8 @@ interface PreparedCall extends AcpToolCard {
   readonly content?: readonly AcpToolCallContent[];
   /** What a yes for the whole session covers; absent where each call is asked about anew. */
   readonly grant?: { readonly key: string; readonly name: string };
+  /** Asked about in Full access too: a command that deletes, and a line that could not be read to its end. */
+  readonly everyTime?: boolean;
   /** Whether the files are still as the card shows them. */
   readonly holds?: () => Promise<boolean>;
 }
@@ -363,7 +367,9 @@ export class AcpActions {
     return [
       "You can read and edit the files of the workspace and run commands in it.",
       "Change a file that exists with edit_file and write a new one with file_write, not through the shell.",
-      "The editor asks the person before a change or a command runs. When they say no, do not try to reach the same thing in another way: say what is missing, or ask.",
+      this.mode === "full-access"
+        ? "The person lets you work without questions, so change only what the task needs."
+        : `The editor asks the person before ${this.mode === "auto-edit" ? "a command runs or a file is deleted; edits are written at once" : "a change or a command runs"}. When they say no, do not try to reach the same thing in another way: say what is missing, or ask.`,
       `For a task of several steps keep the steps in ${PLAN_TOOL_NAME}. Say that something is done or works only when a tool result shows it.`,
     ].join(" ");
   }
@@ -604,6 +610,9 @@ export class AcpActions {
     return {
       ...card,
       content: [textContent(text)],
+      everyTime: unresolved.some(
+        ({ factor }) => factor === "confined_file_delete" || factor === "line_not_fully_checked",
+      ),
       ...(isRisky || unresolved.length > 0 || text !== shown.join("\n")
         ? {}
         : {
@@ -647,8 +656,11 @@ export class AcpActions {
     }
   }
 
-  private runsUnasked(prepared: PreparedCall): boolean {
-    return prepared.grant !== undefined && this.options.grants.has(prepared.grant.key);
+  private runsUnasked({ kind, grant, everyTime }: PreparedCall): boolean {
+    if (this.mode === "full-access") return everyTime !== true;
+    // An edit without a yes for the session to offer starts something later, and is asked about here as well.
+    if (this.mode === "auto-edit" && kind === "edit" && grant !== undefined) return true;
+    return grant !== undefined && this.options.grants.has(grant.key);
   }
 
   /** What changed since the card was made, if that ends the call. */

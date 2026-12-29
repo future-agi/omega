@@ -161,7 +161,7 @@ export function activateWithApi(
     vscode.commands.registerCommand("omega.newSession", async () => {
       try {
         if (!acp.isConnected) await acp.connect();
-        const id = await acp.newSession(workspaceRoot, defaultMode);
+        const id = await acp.newSession(workspaceRoot, configuredAcpMode(vscode));
         await chatProvider.rememberSession(id);
         await chatProvider.refreshSessions();
         telemetry.captureCommand("omega.newSession", "ok");
