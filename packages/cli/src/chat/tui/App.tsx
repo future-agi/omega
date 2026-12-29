@@ -81,12 +81,12 @@ import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker, hasAccount, markedModelOf } from "./components/ModelPicker.js"; import { KEY_NOT_SHOWN, mayBeKey, wordsToShow } from "./open-field.js"; import { keepPastedKeys } from "../typed-keys.js"; import { keyGoesTo } from "../../connect/own-address.js"; import { isConnectVendor } from "../../connect/store.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
-import { chosenNote, mouseComesHere, useClickOnFile } from "./click-on-file.js"; import { cellWidth } from "../cell-width.js"; import type { Note } from "./open-file.js"; import { answerLinks, openAnswerLink } from "./answer-links.js"; import { lookForFilesIn } from "./answer-files.js"; import { turnIsAtWork } from "./turns-over.js"; import { chatFiles } from "./file-changes.js"; import { fileChoices, withoutScreen } from "./open-file.js"; import { useFileToOpen } from "./use-file-to-open.js";
+import { chosenNote, mouseComesHere, useClickOnFile } from "./click-on-file.js"; import { cellWidth } from "../cell-width.js"; import type { Note } from "./open-file.js"; import { answerLinks, openAnswerLink } from "./answer-links.js"; import { fileNow, type FilesOfChat, lookForFilesIn } from "./answer-files.js"; import { turnIsAtWork } from "./turns-over.js"; import { chatFiles } from "./file-changes.js"; import { fileChoices, withoutScreen } from "./open-file.js"; import { useFileToOpen } from "./use-file-to-open.js";
 import { TrustPrompt, trustCardOpensOn, trustCommandCard, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
 import { SessionPicker } from "./components/SessionPicker.js";
-import { PermissionPicker } from "./components/PermissionPicker.js"; import { SpeedPicker } from "./components/SpeedPicker.js"; import { EffortPicker } from "./components/EffortPicker.js"; import { type InstructionFile, MemoryScreen } from "./components/MemoryScreen.js"; import { ThingsScreen } from "./components/ThingsScreen.js"; import { addedServerQuestion, connectorThings, hookThings, pluginThings, serverThings, skillThings, type Things, type ThingsHost } from "./things.js"; import { ForgetList, foundIn, forgetPreview, forgottenText, shownIds, type ForgetAsked, type PendingForget } from "./components/ForgetList.js"; import type { ForgetShown } from "../named-facts.js"; import { ruleGoneLine, savedFactLine } from "../remember-said.js"; import type { Rule } from "../rules.js"; import { OldRulesQuestion } from "./components/OldRulesQuestion.js"; import { EditorQuestion } from "./components/EditorQuestion.js"; import { editorChosen, isEditorChoice } from "./editor-links.js"; import { chosenEditorWords, editorWords, whyNoEditor } from "./run-words.js"; import type { OldRule } from "../old-rules.js"; import { followedLine, forgetAmongRules } from "../remember-said.js"; import { ResourceManager, type ResourceManagerItem, type ResourceManagerTab, type ResourceManagerTabId } from "./components/ResourceManager.js"; import { RewindList } from "./components/RewindList.js"; import type { RewindFiles, RewindPoint } from "../rewind-list.js"; import type { OtherFolderChat } from "../session-controls.js";
+import { PermissionPicker } from "./components/PermissionPicker.js"; import { SpeedPicker } from "./components/SpeedPicker.js"; import { EffortPicker } from "./components/EffortPicker.js"; import { type InstructionFile, MemoryScreen } from "./components/MemoryScreen.js"; import { ThingsScreen } from "./components/ThingsScreen.js"; import { addedServerQuestion, connectorThings, hookThings, pluginThings, serverThings, skillThings, type Things, type ThingsHost } from "./things.js"; import { ForgetList, foundIn, forgetPreview, forgottenText, shownIds, type ForgetAsked, type PendingForget } from "./components/ForgetList.js"; import type { ForgetShown } from "../named-facts.js"; import { ruleGoneLine, savedFactLine } from "../remember-said.js"; import type { Rule } from "../rules.js"; import { OldRulesQuestion } from "./components/OldRulesQuestion.js"; import { EditorQuestion } from "./components/EditorQuestion.js"; import { editorChosen, editorForClicks, isEditorChoice, READ_HERE, READ_HERE_CHOSEN } from "./editor-links.js"; import { chosenEditorWords, editorWords, whyNoEditor } from "./run-words.js"; import type { OldRule } from "../old-rules.js"; import { followedLine, forgetAmongRules } from "../remember-said.js"; import { ResourceManager, type ResourceManagerItem, type ResourceManagerTab, type ResourceManagerTabId } from "./components/ResourceManager.js"; import { RewindList } from "./components/RewindList.js"; import type { RewindFiles, RewindPoint } from "../rewind-list.js"; import type { OtherFolderChat } from "../session-controls.js";
 import { tuiSocietyControlOf } from "./society-control.js";
 
 import { ProcessPanel, type ProcessPanelKeyAction } from "./components/ProcessPanel.js";
@@ -801,6 +801,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const takeEditor = (id: string): void => {
     const saveOk = persistPreference({ editor: id });
     if (clicks.answered()) return; // the row in the box says what opened, and where
+    if (id === READ_HERE) return fullscreen ? sayNote(READ_HERE_CHOSEN) : dispatch({ type: "system", text: `/links open 1 shows the first file here now, to be read${savedSuffix(saveOk)}. /editor changes it.` });
     if (fullscreen) sayNote(chosenNote(id)); else dispatch({ type: "system", text: chosenEditorWords(editorChosen(id), savedSuffix(saveOk)) });
   };
   const wantEditor = (name: string): void => {
@@ -2049,8 +2050,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   /** What was just done, for the message box: the longest form that has room. Where the terminal scrolls the chat it is said in the chat. */
   const sayNote = (note: Note): void => { if (fullscreen) boxSaying.say(note.find((words) => cellWidth(words) <= insideMargins(cols) - 6) ?? note.at(-1) ?? ""); else dispatch({ type: "system", text: `${note[0]!}.` }); };
+  /** Whoever chose to read files here gets the page of the list under Down. Esc on it leads back to the chat, not to a list that nobody opened. */
+  const lookInside = (filePath: string, line: number | undefined): boolean => {
+    if (preferencesRef.current?.editor !== READ_HERE) return false;
+    const file = fileNow({ name: path.basename(filePath), path: filePath, showsItself: false, ...(line === undefined ? {} : { line }) });
+    if (file === undefined) return false;
+    setBottomPage(pageFor(file, NO_LIST));
+    return true;
+  };
   const clicks = useClickOnFile({
-    env: env ?? process.env, copy: deliverCopy, say: sayNote, get editor() { return preferencesRef.current?.editor; }, askEditor: () => { if (findIsOpen) setBottomPage(undefined); setEditorAsked(true); },
+    env: env ?? process.env, copy: deliverCopy, say: sayNote, lookInside, get editor() { return editorForClicks(preferencesRef.current?.editor); }, askEditor: () => { if (findIsOpen) setBottomPage(undefined); setEditorAsked(true); },
     inThisWindow: (run) => { fsTranscript.selection.clear(); return runTerminalEditor(run); },
   }, editorAsked);
 
@@ -5530,7 +5539,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           const delivery = deliverCopy(target.label);
           const result = delivery === "clipboard" ? "Copied" : delivery === "osc52" ? "Sent to terminal clipboard" : "Copy manually";
           dispatch({ type: "system", text: `${result}: ${target.label}` });
-        } else if (!clicks.openListed(target)) {
+        } else if (!(target.filePath !== undefined && lookInside(target.filePath, target.line)) && !clicks.openListed(target)) {
           void openAnswerLink(target, { env: env ?? process.env, suspendTerminal: runTerminalEditor })
             .then((result) => {
               dispatch({ type: "system", text: result.ok ? `Opened: ${target.label}` : `Couldn't open ${target.label}: ${safeTuiText(result.reason)}` });
@@ -8504,7 +8513,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ) : bottomPage !== undefined && bottomPage.kind !== "find" ? (
         <BottomLists findText={`Find words in this chat${findKey ? " · Ctrl+F" : ""}`} onFind={fullscreen ? undefined : () => openTranscriptPager(undefined, true)}
           theme={theme} status={effectiveStatus} tally={tally} tray={liveActivity.tray} jobs={agentRows.below.current()} openJob={openJob} team={team} columns={cols} rows={rows - (runRowsShown ? runRows + 1 : 0) - rowsBelowBox}
-          page={bottomPage} turnTo={setBottomPage} motion={motionLevel}
+          page={bottomPage} turnTo={(page) => setBottomPage(page?.kind === "files" && page.list === NO_LIST ? undefined : page)} motion={motionLevel}
           onText={captureOverlayDraft} onPaste={pasteIntoDraft}
           openWholeChat={() => { cameFrom.current = "whole"; openTranscriptPager(); }}
           openSteps={() => { cameFrom.current = "steps"; setStepsRequested({ kind: "all", asList: true }); }}
@@ -8531,7 +8540,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           ask={(question) => { cameFrom.current = "money"; setAccessQuestion(question); }}
           files={() => chatFiles(state.messages, tally.files, tally.steps.output)}
           showLines={(file, lines, back) => setDiffShown({ diff: lines.diff, label: file.name, ofChat: lines, back })}
-          fileChoices={(file) => fileChoices(file, { env: env ?? process.env, copy: deliverCopy, opensAsItIs, editor: preferencesRef.current?.editor, inThisWindow: runTerminalEditor, askThenOpen: (one) => clicks.openLater(one), say: sayNote })}
+          fileChoices={(file) => fileChoices(file, { env: env ?? process.env, copy: deliverCopy, opensAsItIs, editor: preferencesRef.current?.editor === READ_HERE ? undefined : preferencesRef.current?.editor, inThisWindow: runTerminalEditor, askThenOpen: (one) => clicks.openLater(one), say: sayNote })}
           {...(controller.canUndoFile !== undefined ? { canUndoFile: (filePath: string) => controller.canUndoFile!(filePath) } : {})}
           {...(controller.undoFile !== undefined ? { undoFile: (filePath: string) => { if (refuseSessionMutationWhileBusy("/undo")) return; const res = controller.undoFile!(filePath, false); dispatch({ type: "system", text: res.note }); } } : {})}
           {...(controller.redoFile !== undefined ? { redoFile: (filePath: string) => { if (refuseSessionMutationWhileBusy("/redo")) return; const res = controller.redoFile!(filePath); dispatch({ type: "system", text: res.note }); } } : {})}
@@ -9348,6 +9357,8 @@ import { withEarlyEnter } from "./folder-question-start.js";
 
 const NO_MESSAGES: readonly TuiMessage[] = [];
 const NO_NEWS: readonly string[] = [];
+/** Behind a file that was clicked stands no list. */
+const NO_LIST: FilesOfChat = { files: [], isCut: false };
 /** The line of the start that says what Omega does without asking (start-safety-line.ts). */
 const saysSafety = ({ id }: Pick<TuiMessage, "id">): boolean => id.startsWith("start-safety-");
 /** The same list for the same messages, so that a long chat is not drawn again for it. */
