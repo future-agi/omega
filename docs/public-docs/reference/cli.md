@@ -192,6 +192,8 @@ omega login [--device | --api-key <key>] [--gateway-url <url>] [--json]
 omega login --provider <id> [options]
 omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]
 omega login chatgpt
+omega login bedrock [--profile <name>] [--region <region>] [--model <id>] [--default]
+omega login antigravity
 ```
 
 Source: `omega help --all`.
