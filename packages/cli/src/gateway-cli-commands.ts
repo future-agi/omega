@@ -92,6 +92,8 @@ function resolveGatewayEnvToken(env: NodeJS.ProcessEnv): string | undefined {
  * (device code / API key / gateway URL) instead of the legacy BYOK vendor login (`omega login openai`).
  */
 export function shouldRouteToGatewayLogin(args: readonly string[], env: NodeJS.ProcessEnv = process.env): boolean {
+  // `omega login bedrock --device`: the device code is the one of AWS.
+  if (ownCliOfArgs(args) !== undefined) return false;
   if (hasFlag(args, "--gateway-url")) {
     return true;
   }
@@ -780,3 +782,4 @@ import { ciEnvironment } from "./cli-headless-exit.js";
 import { keyGoesToOtherServer } from "./connect/own-address.js";
 import type { CommandOrigin } from "./connect/inside-omega.js";
 import { addressRefusal } from "./connect/saved-key-address.js";
+import { ownCliOfArgs } from "./connect/own-cli.js";

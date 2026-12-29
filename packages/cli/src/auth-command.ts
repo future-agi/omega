@@ -4419,7 +4419,7 @@ import { savedAwsProfile } from "./connect/saved-aws-profile.js";
 import { wordToCopy } from "./copy-line.js";
 import { GOOGLE_WAY_QUESTION, GOOGLE_WAYS, isGoogleAccountAnswer, signInToGcloud } from "./connect/google-account.js";
 import { isHeadlessEnvironment } from "./connect/oauth-flow.js";
-import { OWN_CLI_SIGN_INS, ownCliOfArgs, runOwnCli, type OwnCliContext, type RunOwnCli } from "./connect/own-cli.js";
+import { OWN_CLI_SIGN_INS, ownCliNamed, ownCliOfArgs, providersNamed, runOwnCli, type OwnCliContext, type RunOwnCli } from "./connect/own-cli.js";
 
 type Prompt = NonNullable<AuthCommandIo["prompt"]>;
 
@@ -4451,8 +4451,15 @@ function ownCliContext(io: AuthCommandIo, env: NodeJS.ProcessEnv, args: readonly
 async function ownCliCommand(sub: string | undefined, args: readonly string[], io: AuthCommandIo): Promise<number | undefined> {
   const env = io.env ?? process.env;
   if (sub === "logout" && hasFlag(args, "--all")) return undefined; // it forgets the profile as well, once the rest is gone
-  const named = sub === "login" || sub === "logout" ? ownCliOfArgs(args) : undefined;
-  if (named === undefined || (configuredOAuthProviderIds(env) as readonly string[]).includes(named)) return undefined;
+  if (sub !== "login" && sub !== "logout") return undefined;
+  const declared: readonly string[] = configuredOAuthProviderIds(env);
+  const isTwo = twoSignInsRefusal(args, declared);
+  if (isTwo !== undefined) {
+    writeErr(io, isTwo);
+    return UNKNOWN_VENDOR_EXIT_CODE;
+  }
+  const named = ownCliOfArgs(args);
+  if (named === undefined || declared.includes(named)) return undefined;
   if (sub === "logout") return await ownCliLogout(named, args, io, env);
   const badFlag = args.find((arg, index) => {
     const isValue = [...BEDROCK_VALUE_FLAGS, "--org", "--vendor", "--provider"].includes(args[index - 1] ?? "");
@@ -4460,7 +4467,7 @@ async function ownCliCommand(sub: string | undefined, args: readonly string[], i
     return !isValue && arg.startsWith("-") && !isKnown;
   });
   if (badFlag !== undefined) {
-    const key = /^--(?:api-key|key|key-stdin)(?:=|$)/u.test(badFlag);
+    const key = /^--(?:api-key|key|key-stdin|token)(?:=|$)/u.test(badFlag);
     writeErr(io, key && named === "bedrock"
       ? "Omega stores no Bedrock API key: set AWS_BEARER_TOKEN_BEDROCK and AWS_REGION, then run `omega chat --backend bedrock --model <id>`. With an AWS profile: `omega login bedrock --profile <name>`.\n"
       : key ? "Google Antigravity takes no API key. For a Gemini API key: `omega login google --api-key`.\n"
@@ -4488,6 +4495,14 @@ async function ownCliCommand(sub: string | undefined, args: readonly string[], i
   } finally {
     if (io.prompt === undefined) closeInteractivePrompt();
   }
+}
+
+/** The refusal when the words name one of these sign-ins and another provider beside it. A word that is no provider's name is not repeated: it can be a key. */
+function twoSignInsRefusal(args: readonly string[], declared: readonly string[]): string | undefined {
+  const known = providersNamed(args).map((name) => ownCliNamed(name) ?? vendorForBackend(name) ?? normalizeProviderId(name) ?? "another provider");
+  const [first, second] = new Set(known);
+  if (second === undefined || !known.some((name) => ownCliNamed(name) !== undefined && !declared.includes(name))) return undefined;
+  return `Two providers are named, ${first} and ${second}. Name one. Nothing was stored.\n`;
 }
 
 async function bedrockLogin(context: OwnCliContext, args: readonly string[], io: AuthCommandIo, prompt: Prompt | undefined): Promise<number> {

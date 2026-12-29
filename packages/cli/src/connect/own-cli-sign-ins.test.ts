@@ -114,6 +114,8 @@ function session(
   return { io, ran, asked, out: () => out, err: () => err };
 }
 
+/** As core says it (`AwsSignInError` in aws-credential-sources.ts). */
+const signInIsOver = (): Error => Object.assign(new Error("ended"), { name: "AwsSignInError" });
 const connectStore = () => new OmegaConnectStore({ dir: path.join(home, ".omega") });
 
 describe("the name behind omega login", () => {
@@ -167,7 +169,7 @@ describe("omega login bedrock", () => {
       programs: () => ((isSignedIn = true), { code: 0 }),
       checkAwsProfile: async (profile) => {
         expect(profile).toBe("deploy");
-        if (!isSignedIn) throw new Error("the SSO session has ended");
+        if (!isSignedIn) throw signInIsOver();
       },
     });
     expect(
@@ -190,7 +192,7 @@ describe("omega login bedrock", () => {
     );
     const script = session({
       checkAwsProfile: async () => {
-        throw new Error("ended");
+        throw signInIsOver();
       },
     });
     expect(await loginCommand(["bedrock", "--profile", name], script.io)).toBe(1);
@@ -203,7 +205,7 @@ describe("omega login bedrock", () => {
       answers: [],
       programs: () => ({ code: 1 }),
       checkAwsProfile: async () => {
-        throw new Error("ended");
+        throw signInIsOver();
       },
     });
     expect(await loginCommand(["bedrock", "--profile", "work"], person.io)).toBe(1);
@@ -223,7 +225,7 @@ describe("omega login bedrock", () => {
     const person = session({
       ...given,
       checkAwsProfile: async () => {
-        throw new Error("ended");
+        throw signInIsOver();
       },
     });
     expect(await loginCommand(["bedrock", "--profile", "work"], person.io)).toBe(1);

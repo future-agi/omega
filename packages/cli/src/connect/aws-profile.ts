@@ -153,21 +153,24 @@ export async function signInWithAwsProfile(options: AwsSignInOptions): Promise<n
     options.check ??
     (async (profile: string) =>
       await (await import("./core-aws.js")).resolveAwsCredentials({ env, profile }));
+  /** Core says by this name that the SSO sign-in is missing or over. Of anything else, such as a role that is refused, a new one changes nothing. */
+  let lacksSignIn = false;
   const reasonAgainst = async (): Promise<string | undefined> => {
     try {
       await check(name, env);
       return undefined;
     } catch (error) {
+      lacksSignIn = error instanceof Error && error.name === "AwsSignInError";
       return maskCaughtErrorText(error, error instanceof Error ? error.message : String(error));
     }
   };
   let reason = await reasonAgainst();
   const { ssoProfile } = profiles.find((profile) => profile.name === name)!;
-  if (reason !== undefined && ssoProfile !== undefined) {
+  if (reason !== undefined && lacksSignIn && ssoProfile !== undefined) {
     const loginLine = ssoLoginLine(ssoProfile);
     if (!isTty) {
       err(
-        `AWS profile "${name}" gives no credentials: ${reason}\nIf its SSO session has ended, run \`${loginLine}\` in a terminal. Nothing was stored.\n`,
+        `AWS profile "${name}" gives no credentials: ${reason}\nTo sign in again, run \`${loginLine}\` in a terminal. Nothing was stored.\n`,
       );
       return 1;
     }

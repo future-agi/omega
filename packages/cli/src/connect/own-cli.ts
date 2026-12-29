@@ -25,30 +25,36 @@ export const OWN_CLI_SIGN_INS: readonly { readonly name: OwnCliName; readonly la
 
 const VALUE_FLAGS = new Set([
   ...["--key", "--model", "--enterprise-url", "--client-id", "--account", "--org", "--resource"],
-  ...["--profile", "--region"],
+  ...["--profile", "--region", "--gateway-url", "--base-url", "--token"],
 ]);
 
 /** The name of such a sign-in, however it was typed. */
 export const ownCliNamed = (word: string): OwnCliName | undefined =>
   NAMES.get(word.trim().toLowerCase());
 
-/** Which of these sign-ins the words behind `omega login` or `omega auth logout` name: the first name counts, as for every vendor. */
-export function ownCliOfArgs(args: readonly string[]): OwnCliName | undefined {
+/**
+ * Every provider that the words name: behind `--vendor` and `--provider`, and the first one that stands alone. Two different ones are
+ * a mistake, and the sign-in of the wrong one would be stored.
+ */
+export function providersNamed(args: readonly string[]): readonly string[] {
+  const names: string[] = [];
+  let hasOneAlone = false;
   for (let index = 0; index < args.length; index += 1) {
     const token = args[index]!;
-    if (token === "--vendor" || token === "--provider") return ownCliNamed(args[index + 1] ?? "");
-    if (token.startsWith("--vendor=") || token.startsWith("--provider="))
-      return ownCliNamed(token.slice(token.indexOf("=") + 1));
-    if (VALUE_FLAGS.has(token)) index += 1;
-    else if (!token.startsWith("-")) return ownCliNamed(token);
-    else {
-      const named = ownCliNamed(token.replace(/^-+/u, ""));
-      if (named !== undefined) return named;
+    const flag = /^--(?:vendor|provider)(?:=(.*))?$/su.exec(token);
+    if (flag !== null) names.push(flag[1] ?? args[(index += 1)] ?? "");
+    else if (VALUE_FLAGS.has(token) || (token === "--api-key" && !args[index + 1]?.startsWith("-")))
+      index += 1; // what is behind it is a key, a name of something else or an address
+    else if (!hasOneAlone && (!token.startsWith("-") || ownCliNamed(token.replace(/^-+/u, "")))) {
+      hasOneAlone = true;
+      names.push(token.replace(/^-+/u, ""));
     }
   }
-  return undefined;
+  return names;
 }
-
+/** Which of these sign-ins the words behind `omega login` or `omega auth logout` name: the first name counts, as for every vendor. */
+export const ownCliOfArgs = (args: readonly string[]): OwnCliName | undefined =>
+  ownCliNamed(providersNamed(args)[0] ?? "");
 /** How the program ended. `isMissing`: there is no such program on this computer. */
 export interface OwnCliRun {
   readonly code: number | null;

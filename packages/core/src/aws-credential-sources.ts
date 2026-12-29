@@ -11,9 +11,9 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { chmod, rename, rm, writeFile as writeFileAsync } from "node:fs/promises";
 import type { AwsCredentials } from "@omega/memory/backends";
-import { execFile } from "./own-programs.js";
 import { signAwsRequest } from "./aws-sigv4.js";
 import { ownField } from "./own-fields.js";
+import { execFile } from "./own-programs.js";
 import { hostRegion, withoutTrailingSlashes } from "./path-segment.js";
 import { redactSecretsInText } from "./secret-redaction.js";
 
@@ -285,9 +285,12 @@ export class AwsSignInError extends Error {
 }
 
 function signInAgain(signIn: AwsSsoSignIn, state: string): AwsSignInError {
+  // The name comes from a file, and a shell runs `…` and $(…) inside double quotes too.
   const name = /^[\w.@+-]+$/u.test(signIn.profile)
     ? signIn.profile
-    : JSON.stringify(signIn.profile);
+    : /^[\w.@+ -]+$/u.test(signIn.profile)
+      ? `"${signIn.profile}"`
+      : "PROFILE";
   return new AwsSignInError(
     `The AWS sign-in (IAM Identity Center) of the profile "${signIn.profile}" ${state}. Sign in with: aws sso login --profile ${name}`,
   );
