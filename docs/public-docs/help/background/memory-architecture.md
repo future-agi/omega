@@ -101,7 +101,7 @@ Each module is one directory or file of `packages/memory/src/`, with one concern
 
 ### Backends
 
-Every backend driver is a file under `backends/` that implements `MemoryStore`. There are <!-- n: memory-backends -->30<!-- /n --> backends, counting Vertex AI Vector Search:
+Every backend driver is a file under `backends/` that implements `MemoryStore`. There are <!-- n: memory-backends -->34<!-- /n --> backends, counting Vertex AI Vector Search:
 
 | Category | Files under `packages/memory/src/backends/` |
 | --- | --- |

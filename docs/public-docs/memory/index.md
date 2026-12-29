@@ -5,7 +5,7 @@ Memory gives an agent earlier turns, user preferences and tenant documents. Code
 
 ## From one loop to production
 
-Start with `InMemoryMemoryStore`, or pass one of <!-- n: memory-backends -->30<!-- /n --> persistent `MemoryStore` backends without changing agent code.
+Start with `InMemoryMemoryStore`, or pass one of <!-- n: memory-backends -->34<!-- /n --> persistent `MemoryStore` backends without changing agent code.
 
 | Stage | Store | What it adds |
 | --- | --- | --- |

@@ -98,7 +98,7 @@ No built-in backend imports a vendor SDK. Each speaks its server's protocol with
 
 | Backends | Protocol | Built on |
 | --- | --- | --- |
-| Qdrant, Chroma, Weaviate, Milvus, Elasticsearch, OpenSearch, Neo4j, Kuzu | The server's HTTP API | `fetch`, injectable |
+| Qdrant, Chroma, Weaviate, Milvus, Elasticsearch, OpenSearch, Neo4j, Kuzu, HydraDB | The server's HTTP API | `fetch`, injectable |
 | Pinecone, Turbopuffer, Upstash Vector, Azure AI Search, Databricks, S3 Vectors, Mochow, Neptune, Neptune Analytics, Vertex AI Vector Search | The service's HTTPS API; AWS requests are signed with SigV4 | `fetch`, injectable |
 | Redis, FalkorDB | RESP2 | `node:net` |
 | Memgraph | Bolt | `node:net` |

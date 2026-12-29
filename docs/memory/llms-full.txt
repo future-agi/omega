@@ -39,7 +39,7 @@ The ranking law lives ABOVE the store interface, so every backend that passes th
 conformance suite returns byte-identical results. On 2026-10-13 it passed for 20 of the 30 on a
 real server, engine or package, for Pinecone on Pinecone Local, and for 9 hosted stores only on fakes.
 
-## All 30 backends
+## All 31 backends
 
 ### Embedded (no external server)
 - InMemoryMemoryStore — in-process Map, no persistence
@@ -78,6 +78,7 @@ real server, engine or package, for Pinecone on Pinecone Local, and for 9 hosted
 - Neo4jMemoryStore
 - FalkorDBMemoryStore
 - MemgraphMemoryStore
+- HydraDbMemoryStore
 - KuzuMemoryStore (also KuzuLocalMemoryStore, KIT-PASS(OPTDEP))
 - NeptuneMemoryStore — AWS (KIT-PASS(FAKE); live smoke not run)
 - NeptuneAnalyticsMemoryStore — AWS (KIT-PASS(FAKE); live smoke not run)

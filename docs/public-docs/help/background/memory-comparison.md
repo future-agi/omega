@@ -253,7 +253,7 @@ What the other systems document, checked on 2026-09-25: cognee has per-dataset a
 
 ## Backends
 
-Omega has <!-- n: memory-backends -->31<!-- /n --> backends. As read on 2026-08-12, Mem0 2.0.15 registered 24 vector-store modules and a LangChain adapter, and cognee 1.4.0 had three stores built in. Every Mem0 2.0.15 store but `oracledb` had an Omega counterpart by name, and Omega had graph, wide-column and embedded stores Mem0 did not. [Backend mapping](../../get-started/migrate/memory-from-mem0-and-others.md#backend-mapping) maps Mem0's current list, checked 2026-09-25, to Omega's stores.
+Omega has <!-- n: memory-backends -->34<!-- /n --> backends. As read on 2026-08-12, Mem0 2.0.15 registered 24 vector-store modules and a LangChain adapter, and cognee 1.4.0 had three stores built in. Every Mem0 2.0.15 store but `oracledb` had an Omega counterpart by name, and Omega had graph, wide-column and embedded stores Mem0 did not. [Backend mapping](../../get-started/migrate/memory-from-mem0-and-others.md#backend-mapping) maps Mem0's current list, checked 2026-09-25, to Omega's stores.
 
 The testing bar differs more than the count. Each Omega backend is held to the same conformance kit, byte for byte against the in-process store: the self-hosted ones by hand against a real server, the managed services in CI against an in-process fake ([evidence per backend](../../integrations/memory/index.md#all-backends)). Of Mem0's 24 store test files at `main` on 2026-08-08, 23 replaced the client with a mock, and the last was an opt-in live test that its CI does not run.
 

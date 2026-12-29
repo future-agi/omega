@@ -63,6 +63,7 @@ import {
   KuzuLocalMemoryStore,
   KuzuMemoryStore,
   LanceDbMemoryStore,
+  HydraDbMemoryStore,
   MemgraphMemoryStore,
   MemoryScopeError,
   MemorySnapshotBundleStore,
@@ -491,10 +492,10 @@ const CLASSES = new Map(STORE_FILES.flatMap((file) => [...storeClassMethods(file
 const CENSUS: CensusMethod[] = [...[...CLASSES.values()].flat(), ...viewMethods()];
 
 describe("the source census: every public method of every shipped store is classified", () => {
-  it("finds the stores: in-memory, file, the bundle store, the 28 drivers (OpenSearch delegating), and the view", () => {
+  it("finds the stores: in-memory, file, the bundle store, the 29 drivers (OpenSearch delegating), and the view", () => {
     expect([...CLASSES.keys()].sort()).toContain("InMemoryMemoryStore");
     expect(CLASSES.has("FileMemoryStore") && CLASSES.has("MemorySnapshotBundleStore") && CLASSES.has("SqliteVectorMemoryStore")).toBe(true);
-    expect(CLASSES.size).toBe(31); // 3 in stores/memory.ts + 28 driver classes
+    expect(CLASSES.size).toBe(32); // 3 in stores/memory.ts + 29 driver classes
     expect(viewMethods().map((method) => method.name).sort()).toEqual(["delete", "list", "physicalErasureResidual", "put", "redactMemoryOperations", "search"]);
   });
 
@@ -896,6 +897,7 @@ const DRIVERS: ReadonlyArray<readonly [string, Build]> = [
   ["KuzuMemoryStore", make(KuzuMemoryStore)],
   ["KuzuLocalMemoryStore", (o, s) => make(KuzuLocalMemoryStore, "/nonexistent/kuzu")(o, s, undefined)],
   ["LanceDbMemoryStore", (o, s) => make(LanceDbMemoryStore)(o, s, false)],
+  ["HydraDbMemoryStore", make(HydraDbMemoryStore)],
   ["MemgraphMemoryStore", make(MemgraphMemoryStore)],
   ["MilvusMemoryStore", make(MilvusMemoryStore)],
   ["MochowMemoryStore", make(MochowMemoryStore)],
@@ -917,7 +919,7 @@ const DRIVERS: ReadonlyArray<readonly [string, Build]> = [
 ];
 
 describe("every driver class is built here", () => {
-  it("the 28 driver builds are the census's 28 driver classes", () => {
+  it("the 29 driver builds are the census's 29 driver classes", () => {
     const drivers = [...CLASSES.keys()].filter((name) => !["InMemoryMemoryStore", "FileMemoryStore", "MemorySnapshotBundleStore"].includes(name));
     expect(DRIVERS.map(([name]) => name).sort()).toEqual(drivers.sort());
   });

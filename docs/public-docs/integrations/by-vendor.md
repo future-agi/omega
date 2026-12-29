@@ -108,6 +108,7 @@ The last column says how each integration was tested beyond CI. **Live** means a
 | LocalAI | [LocalAI](models/localai.md) | Models | `examples/docs/integrations/models/live/localai.ts` | Live (LocalAI in Docker, CPU) |
 | Mailchimp | [Mailchimp](tools/mailchimp.md): `createMailchimpTools` | Tools | `examples/docs/integrations/tools/mailchimp.ts` | Not run live; in CI (replayed model turns, stand-in for the Mailchimp API) |
 | Memgraph | [Memgraph](memory/memgraph.md) | Memory | `examples/docs/integrations/memory/m08/memgraph.ts` | Live (Memgraph 3.13 in Docker) |
+| HydraDB | [HydraDB](memory/hydradb.md) | Memory | `examples/docs/integrations/memory/m08/hydradb.ts` | Live (HydraDB in Docker, 2026-12-28) |
 | Meta | [WhatsApp](channels/whatsapp.md) | Channels | `examples/docs/integrations/channels/whatsapp.ts` | Experimental: unverified (key pending) |
 | Microsoft | [Azure AI Search](memory/azure-ai-search.md) | Memory | `examples/docs/integrations/memory/m08/azure-ai-search.ts` | Experimental: unverified (key pending) |
 | Microsoft | [Azure OpenAI](models/azure-openai.md) | Models | `examples/docs/integrations/models/im2/azure-openai.ts` | Experimental: unverified (key pending) |

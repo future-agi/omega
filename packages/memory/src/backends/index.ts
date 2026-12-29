@@ -55,6 +55,9 @@ export * from "./memory-neo4j.js";
 // Memgraph, which serves Bolt and ONLY Bolt — bounded Bolt 4.4 + PackStream client ships beside it.
 // Transport and codec ride this module's re-exports.
 export * from "./memory-memgraph.js";
+// HydraDB over its HTTP query API (`POST /v1/graphs/{graph_id}/query`), zero-dep fetch.
+// Integer node ids are hashed from the string record id; ranking stays in process.
+export * from "./memory-hydradb.js";
 // MySQL over a hand-rolled protocol-41 client on node:net / node:tls; all four auth paths
 // implemented and proven live. Exact-only; transport and codec ride this module's re-exports.
 export * from "./memory-mysql.js";

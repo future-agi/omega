@@ -7,7 +7,7 @@ const BACKENDS = {
   "Vector databases": ["qdrant", "chroma", "weaviate", "milvus", "lancedb", "faiss"],
   "Search engines": ["elasticsearch", "opensearch"],
   "Key-value and document": ["redis", "mongodb", "cassandra", "dynamodb"],
-  "Graph databases": ["neo4j", "falkordb", "memgraph", "kuzu", "kuzu-local", "neptune", "neptune-analytics"],
+  "Graph databases": ["neo4j", "falkordb", "memgraph", "hydradb", "kuzu", "kuzu-local", "neptune", "neptune-analytics"],
   "Managed vector services": [
     ...["pinecone", "turbopuffer", "upstash-vector", "azure-ai-search"],
     ...["databricks-vector-search", "vertex-vector-search", "s3-vectors", "mochow"]

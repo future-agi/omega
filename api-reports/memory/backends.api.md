@@ -592,6 +592,9 @@ export function createDatabricksVectorSearchFetchClient(options: DatabricksVecto
 export function createElasticFetchClient(options?: ElasticFetchClientOptions): ElasticHttpClient;
 
 // @public
+export function createHydraDbQueryClient(options?: HydraDbFetchClientOptions): HydraDbQueryClient;
+
+// @public
 export function createKuzuFetchClient(options?: KuzuFetchClientOptions): KuzuHttpClient;
 
 // @public
@@ -729,6 +732,9 @@ export function decodeDatabricksFields(fields: unknown): Record<string, unknown>
 
 // @public
 export function decodeDatabricksValue(value: unknown): unknown;
+
+// @public
+export function decodeHydraDbCell(cell: unknown): unknown;
 
 // @public
 export function dollarQuote(value: string): string;
@@ -1119,6 +1125,95 @@ type GuardVerdict = "clean" | "flagged";
 
 // @public
 export function hexLiteral(value: string): string;
+
+// @public
+export interface HydraDbFetchClientOptions {
+    readonly cellId?: string;
+    readonly fetch?: typeof fetch;
+    readonly graphId?: string;
+    readonly namespace?: string;
+    readonly token?: string;
+    readonly url?: string;
+}
+
+// @public
+export function hydraDbHealthz(url: string, doFetch?: typeof fetch): Promise<boolean>;
+
+// @public
+export class HydraDbMemoryStore implements MemoryStore, MemoryVectorSource {
+    // (undocumented)
+    close(): Promise<void>;
+    // (undocumented)
+    delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean>;
+    // (undocumented)
+    describe(): Pick<MemoryConnectorDescriptor, "capabilities"> & {
+        readonly retrievalMode: "exact";
+    };
+    // (undocumented)
+    dropPrefix(): Promise<void>;
+    // (undocumented)
+    readonly id = "hydradb";
+    // (undocumented)
+    indexVectors(): Promise<number>;
+    // (undocumented)
+    list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]>;
+    // (undocumented)
+    static open(options?: HydraDbStoreOptions): Promise<HydraDbMemoryStore>;
+    // (undocumented)
+    readonly perSearchSelector: true;
+    // (undocumented)
+    put(record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord>;
+    putExact(given: MemoryRecord): Promise<MemoryRecord>;
+    // (undocumented)
+    search(given: MemoryQuery, selection?: {
+        readonly selector?: MemorySelector;
+        readonly pickLimit?: number;
+    }): Promise<MemorySearchResult[]>;
+    // (undocumented)
+    readonly tenancy: MemoryTenancy;
+    // (undocumented)
+    vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined>;
+}
+
+// @public
+export interface HydraDbQueryClient {
+    // (undocumented)
+    close?(): Promise<void>;
+    // (undocumented)
+    run(statement: string, parameters?: Readonly<Record<string, unknown>>): Promise<HydraDbRows>;
+}
+
+// @public
+export class HydraDbQueryError extends Error {
+    // (undocumented)
+    readonly name = "HydraDbQueryError";
+}
+
+// @public
+export function hydraDbRecordNodeId(prefix: string, rid: string): number;
+
+// @public
+export interface HydraDbRows {
+    // (undocumented)
+    readonly fields: readonly string[];
+    // (undocumented)
+    readonly values: readonly (readonly unknown[])[];
+}
+
+// @public
+export interface HydraDbStoreOptions extends MemoryStoreEmbeddingOptions {
+    readonly cellId?: string;
+    readonly client?: HydraDbQueryClient;
+    readonly fetch?: typeof fetch;
+    readonly graphId?: string;
+    readonly keyPrefix?: string;
+    readonly namespace?: string;
+    readonly token?: string;
+    readonly url?: string;
+}
+
+// @public
+export function hydraDbVectorNodeId(prefix: string, space: string, rid: string): number;
 
 // @public
 export function isBoltStructure(value: unknown): value is BoltStructure;

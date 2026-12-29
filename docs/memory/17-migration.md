@@ -135,7 +135,7 @@ const results = await store.search({
    chains ingestion → chunking → extraction → indexing. Omega separates these
    into composable functions. You call what you need.
 
-2. **Graph backends.** Omega ships drivers for Neo4j, FalkorDB, Memgraph, Kuzu,
+2. **Graph backends.** Omega ships drivers for Neo4j, FalkorDB, Memgraph, HydraDB, Kuzu,
    Neptune and Neptune Analytics; see [16-backends](16-backends.md) for what each was tested against.
 
 3. **Extraction, on a small gold set Omega wrote** (14 texts, 31 entities, 9 relations), against cognee 1.4.0's

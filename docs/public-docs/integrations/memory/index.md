@@ -38,7 +38,7 @@ An agent's memory starts in the process: `runAgent` and `createOmega` use an `In
 | One tenant per table, index or namespace | Most drivers take a prefix option (`tablePrefix`, `keyPrefix`, `collectionPrefix`, `indexPrefix`, `namespacePrefix`, `classPrefix`), so a query loads only that tenant's records |
 | Fewer bytes per query on a large corpus | ANN mode, on 14 of the drivers ([Feature matrix](#feature-matrix)). It is not identical to exact mode |
 
-What the agent relies on does not change with the store. It runs in your process, on the records the store loads, so it behaves the same on all <!-- n: memory-backends -->30<!-- /n --> backends:
+What the agent relies on does not change with the store. It runs in your process, on the records the store loads, so it behaves the same on all <!-- n: memory-backends -->34<!-- /n --> backends:
 
 | Behaviour | Where it runs | Page |
 | --- | --- | --- |
@@ -77,6 +77,7 @@ What each store is good for, where it runs, and how it was tested. "Live" means 
 | [Neo4j](neo4j.md) | Memory beside a Neo4j graph you already keep | Self-hosted or Aura | Live, Docker |
 | [FalkorDB](falkordb.md) | A small graph server for development | Self-hosted | Live, Docker |
 | [Memgraph](memgraph.md) | An in-memory graph database you already run | Self-hosted | Live, Docker |
+| [HydraDB](hydradb.md) | An object-store graph database you already run | Self-hosted | Live, Docker |
 | [Kuzu](kuzu.md) | A Kuzu API server you already run (archived upstream) | Self-hosted | Live, Docker |
 | [Kuzu Local](kuzu-local.md) | An embedded graph database (archived upstream) | Embedded | Live, with the native package |
 | [Pinecone](pinecone.md) | Vectors already in Pinecone; ANN | Managed | Live, key (a round trip and a verified erasure, not the kit); the kit on the emulator (Pinecone Local) |
@@ -112,7 +113,7 @@ Start from what you already run. In the default exact mode a store that passes t
 | Already run MongoDB, Cassandra, Elasticsearch or OpenSearch | [MongoDB](mongodb.md), [Cassandra](cassandra.md), [Elasticsearch](elasticsearch.md), [OpenSearch](opensearch.md) | Two tables or indices beside your data |
 | Want a vector database you host | [Qdrant](qdrant.md), [Chroma](chroma.md), [Weaviate](weaviate.md) or [Milvus](milvus.md) | Built for vectors; all but Milvus offer ANN mode |
 | Want a managed vector service | The one on your cloud: [S3 Vectors](s3-vectors.md), [Vertex AI Vector Search](vertex-vector-search.md), [Azure AI Search](azure-ai-search.md), [Databricks](databricks-vector-search.md), or [Pinecone](pinecone.md), [Turbopuffer](turbopuffer.md), [Upstash Vector](upstash-vector.md) | No server to run |
-| Already run a graph database | [Neo4j](neo4j.md), [FalkorDB](falkordb.md), [Memgraph](memgraph.md), [Kuzu](kuzu.md) or [Neptune](neptune.md) | It stores the records; the graph leg runs in your process on any backend |
+| Already run a graph database | [Neo4j](neo4j.md), [FalkorDB](falkordb.md), [Memgraph](memgraph.md), [HydraDB](hydradb.md), [Kuzu](kuzu.md) or [Neptune](neptune.md) | It stores the records; the graph leg runs in your process on any backend |
 | Have several processes writing one store | pgvector, MySQL or SQLite + vector | The database assigns insertion order |
 | Search a large corpus often | A backend with ANN mode, and one prefix per tenant | Exact mode reads every admitted vector on each search; ANN reads the nearest few. Either way, each search still reads the records under the prefix, or with pgvector those of the query's scopes and tenant, and in pgvector's ANN mode only the candidates |
 | Run a team whose agents share memory | Any backend, passed once as `memory` to `createOmega` | Every agent in the app recalls from it, and a tool's `context.remember` writes to it: [A team on one store](#a-team-on-one-store) |
@@ -170,6 +171,7 @@ How each backend in the catalog was held to it:
 | --- | --- |
 | The kit runs in CI | SQLite + vector |
 | The kit ran against a real server in Docker on 2026-10-13 (BACKENDS-2026-10-13.md); each page names its `*.docker.test.ts` and the command | pgvector, Supabase (its `supabase/postgres` image), Qdrant, Chroma, Weaviate, Milvus, Elasticsearch, OpenSearch, Redis (also on Valkey), MongoDB, Cassandra, MySQL (also over TLS), Neo4j, FalkorDB, Memgraph, Kuzu |
+| The kit ran against a real server in Docker on 2026-12-28 (BACKENDS-2026-12-28.md); the page names its `*.docker.test.ts` and the command | HydraDB |
 | The kit ran with the native package installed on 2026-10-13 (`*.optdep.test.ts`, BACKENDS-2026-10-13.md) | LanceDB, FAISS, Kuzu Local |
 | The kit runs in CI against an in-process fake of the service | Neptune, Neptune Analytics, Pinecone, Turbopuffer, Upstash Vector, Azure AI Search, Databricks Vector Search, Vertex AI Vector Search, S3 Vectors, Mochow |
 | The kit also ran against the vendor's own emulator image on 2026-10-13, and the managed service passed a live round trip and a verified erasure, not the kit (BACKENDS-2026-10-13.md) | Pinecone (Pinecone Local) |
@@ -209,7 +211,7 @@ The table counts the first-party stores each project's own documentation lists, 
 
 | Project | Stores | Same results on every store | Source |
 | --- | --- | --- | --- |
-| Omega (TypeScript) | <!-- n: memory-backends -->30<!-- /n --> backends, with no vendor SDK, 7 of them graph databases | In the default exact mode, for each store that passes the conformance kit, which you can run on your own store too: 21 have passed it against a real server, engine, package or emulator, and 9 managed stores only against fakes | This page |
+| Omega (TypeScript) | <!-- n: memory-backends -->34<!-- /n --> backends, with no vendor SDK, 8 of them graph databases | In the default exact mode, for each store that passes the conformance kit, which you can run on your own store too: 22 have passed it against a real server, engine, package or emulator, and 9 managed stores only against fakes | This page |
 | LangChain.js | 18 in the docs' vector store table | Not described. "Support for metadata-based filtering varies between implementations" | [docs.langchain.com](https://docs.langchain.com/oss/javascript/integrations/vectorstores) |
 | Mastra (semantic recall) | 18 vector stores | Not described. Recall across a user's threads works on 5 of its storage adapters | [mastra.ai](https://mastra.ai/docs/memory/semantic-recall) |
 | Mem0 (TypeScript SDK) | About 12 vector stores; Mem0 builds its graph itself, with no external graph database | Not described | [docs.mem0.ai](https://docs.mem0.ai/components/vectordbs/overview) |
@@ -314,7 +316,7 @@ The embedded stores' signatures are `packages/memory/src/backends/memory-sqlite-
 
 ## All backends
 
-Omega ships <!-- n: memory-backends -->30<!-- /n --> backends. Each links to its page, with setup, every option and a tested example. Import each class from `@omega/memory` (also `@omega/memory/backends` and `@omega/core`), except Vertex AI Vector Search, which is in `@omega/core` only.
+Omega ships <!-- n: memory-backends -->34<!-- /n --> backends. Each links to its page, with setup, every option and a tested example. Import each class from `@omega/memory` (also `@omega/memory/backends` and `@omega/core`), except Vertex AI Vector Search, which is in `@omega/core` only.
 
 | Backend | Class | Kind | Transport | Evidence |
 | --- | --- | --- | --- | --- |
@@ -336,6 +338,7 @@ Omega ships <!-- n: memory-backends -->30<!-- /n --> backends. Each links to its
 | [Neo4j](neo4j.md) | `Neo4jMemoryStore` | Graph | HTTP | Tested live outside CI |
 | [FalkorDB](falkordb.md) | `FalkorDbMemoryStore` | Graph | RESP2 | Tested live outside CI |
 | [Memgraph](memgraph.md) | `MemgraphMemoryStore` | Graph | Bolt | Tested live outside CI |
+| [HydraDB](hydradb.md) | `HydraDbMemoryStore` | Graph | HTTP | Tested live outside CI |
 | [Kuzu](kuzu.md) | `KuzuMemoryStore` | Graph, server | HTTP | Tested live outside CI |
 | [Kuzu Local](kuzu-local.md) | `KuzuLocalMemoryStore` | Graph, embedded | Native package you install | Tested live outside CI |
 | [Neptune](neptune.md) | `NeptuneMemoryStore` | Graph, AWS | HTTPS, SigV4 | Fake transport in CI; live smoke needs a key |
@@ -353,7 +356,7 @@ To write your own, see [Custom backends](custom-backend.md).
 
 <details><summary>Source</summary>
 
-The drivers are listed in `packages/memory/src/backends/index.ts:14-94`; Vertex AI Vector Search stays in `@omega/core` (`packages/memory/src/backends/index.ts:1-11`, `packages/core/src/index.ts:101`). `@omega/core` re-exports the other backends at `packages/core/src/index.ts:44`. The optional-package runs are recorded outside this repository (2026-08-12).
+The drivers are listed in `packages/memory/src/backends/index.ts:14-97`; Vertex AI Vector Search stays in `@omega/core` (`packages/memory/src/backends/index.ts:1-11`, `packages/core/src/index.ts:101`). `@omega/core` re-exports the other backends at `packages/core/src/index.ts:44`. The optional-package runs are recorded outside this repository (2026-08-12).
 
 </details>
 
@@ -403,7 +406,7 @@ Every backend supports the four retrieval legs. In the default exact mode, a sto
 | MySQL | no | the database | options |
 | Qdrant, Chroma, Weaviate, Elasticsearch | yes | the writing process | options |
 | Milvus, OpenSearch, Redis, MongoDB, Cassandra | no | the writing process | options |
-| Neo4j, FalkorDB, Memgraph, Kuzu, Neptune | no | the writing process | options |
+| Neo4j, FalkorDB, Memgraph, HydraDB, Kuzu, Neptune | no | the writing process | options |
 | Neptune Analytics | yes | the writing process | options |
 | LanceDB, FAISS, Kuzu Local | no | the writing process | a path |
 | Pinecone, Turbopuffer, Upstash Vector, Databricks, Vertex AI Vector Search, S3 Vectors, Mochow | yes | the writing process | options |

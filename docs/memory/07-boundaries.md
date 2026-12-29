@@ -17,8 +17,8 @@ current state and the list of what is still absent.
 **No triplet/relation embedding.** Entities and records are embedded; relations
 are not.
 
-**Graph backends exist; the association graph is still in-process.** Seven
-graph-database backends now ship (Neo4j, FalkorDB, Memgraph, Kuzu, Kuzu Local,
+**Graph backends exist; the association graph is still in-process.** Eight
+graph-database backends now ship (Neo4j, FalkorDB, Memgraph, HydraDB, Kuzu, Kuzu Local,
 Neptune, Neptune Analytics) — they implement `MemoryStore` and
 `MemoryVectorSource`, storing records and vectors on a graph database. The
 *association graph projection* used by `createMemoryGraphRecall` remains an

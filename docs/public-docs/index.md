@@ -88,7 +88,7 @@ answer: In Lisbon today it is sunny and 24 degrees.
 - [Governed across the tree](components/approvals-and-hitl.md): Approvals on tool calls, one team budget.
 - [Tools an agent writes](components/tool-forge.md): The tool forge writes, tests and keeps a missing tool.
 - [Built-in recovery](components/organs.md): Organs, off by default, restart a stuck run and check answers.
-- [Memory on your database](integrations/memory/index.md): One interface over <!-- n: memory-backends -->30<!-- /n --> backends, one conformance kit.
+- [Memory on your database](integrations/memory/index.md): One interface over <!-- n: memory-backends -->34<!-- /n --> backends, one conformance kit.
 - [Any model provider](integrations/models/index.md): Vendor services, local models, or your own.
 - [Durable runs](orchestration/durable-runs.md): Run records, checkpoints and workers.
 - [The terminal agent](chat/index.md): `omega chat`, built from the same parts.

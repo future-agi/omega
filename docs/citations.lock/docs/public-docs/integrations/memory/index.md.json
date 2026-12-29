@@ -26,7 +26,7 @@
       "packages/core/src/verified-tree-memory.ts:1-13": [{ "text": "/**", "sha": "3de62f6a843f" }],
       "packages/core/src/vertex-embedder.ts:204": [{ "text": "const maxBatch = Math.max(1, options.maxBatch ?? 64);", "sha": "63d55eba33d6" }],
       "packages/memory/src/backends/index.ts:1-11": [{ "text": "/**", "sha": "a0671908cf24" }, { "text": "/**", "sha": "a0671908cf24" }],
-      "packages/memory/src/backends/index.ts:14-94": [{ "text": "// The vector-search seam's first driver, and the transport beside it: `PgVectorQueryClient` is what", "sha": "fa4011578ab1" }],
+      "packages/memory/src/backends/index.ts:14-97": [{ "text": "// The vector-search seam's first driver, and the transport beside it: `PgVectorQueryClient` is what", "sha": "ef9e4bd2b524" }],
       "packages/memory/src/backends/memory-elastic.ts:142-179": [{ "text": "export interface ElasticStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "48fca371662b" }],
       "packages/memory/src/backends/memory-elastic.ts:157": [{ "text": "readonly indexPrefix?: string;", "sha": "657df14e2e82" }],
       "packages/memory/src/backends/memory-faiss.ts:205": [{ "text": "static async open(sidecarPath: string, options: FaissStoreOptions = {}): Promise<FaissMemoryStore> {", "sha": "0c8801619a66" }],

@@ -261,7 +261,7 @@ export async function loadHandbook(memory: MemoryStore) {
 3. `open` creates the `vector` extension and the two tables when they are missing.
 4. `workspace` records reach every run with this `workspaceId`: the handbook every specialist follows.
 
-The store decides where memory lives, not what a search returns. Scopes, tenant ids and ranking run in your process, in the same code for every store. So in the default exact mode, a search returns the same records from each of the <!-- n: memory-backends -->30<!-- /n --> backends in [Memory backends](../integrations/memory/index.md#compare-the-stores) that passes the conformance kit, which you can run on your own backend too. The project's test runs the two days once on this pgvector store and once on `InMemoryMemoryStore`, and both print the same lines.
+The store decides where memory lives, not what a search returns. Scopes, tenant ids and ranking run in your process, in the same code for every store. So in the default exact mode, a search returns the same records from each of the <!-- n: memory-backends -->34<!-- /n --> backends in [Memory backends](../integrations/memory/index.md#compare-the-stores) that passes the conformance kit, which you can run on your own backend too. The project's test runs the two days once on this pgvector store and once on `InMemoryMemoryStore`, and both print the same lines.
 
 <details><summary>Source</summary>
 

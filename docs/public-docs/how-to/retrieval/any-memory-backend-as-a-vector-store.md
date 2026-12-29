@@ -137,6 +137,7 @@ Every backend below advertises vector search and writes records exactly, which i
 | Kuzu (embedded) | `KuzuLocalMemoryStore.open(databasePath, { embedder })` |
 | LanceDB | `LanceDbMemoryStore.open(uri, { embedder })` |
 | Memgraph | `MemgraphMemoryStore.open({ memgraph, embedder })` |
+| HydraDB | `HydraDbMemoryStore.open({ url, token, embedder })` |
 | Milvus | `MilvusMemoryStore.open({ milvus, embedder })` |
 | Baidu VectorDB (Mochow) | `MochowMemoryStore.open({ mochow, database, embedder })` |
 | MongoDB | `MongoDbMemoryStore.open({ mongo, embedder })` |

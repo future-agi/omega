@@ -64,8 +64,9 @@ importing the agent runtime, the CLI, or any other Omega subsystem.
 | Graph-heavy workloads | `Neo4jMemoryStore` | Graph backend, daemon-proven |
 
 One conformance kit checks every backend. On 2026-10-13 it passed against a real server or the real
-engine or package for 20 of the 30 stores and against Pinecone Local for Pinecone; the nine other hosted
-stores have passed it only against fakes of their APIs ([16-backends.md](16-backends.md) labels every row). Switching backends changes the
+engine or package for 20 of the 30 stores then shipped and against Pinecone Local for Pinecone; the nine other hosted
+stores have passed it only against fakes of their APIs. On 2026-12-28 it also passed against HydraDB
+([16-backends.md](16-backends.md) labels every row). Switching backends changes the
 transport; the ranking law, the recall behavior, and the governance rules stay
 identical.
 
@@ -277,7 +278,8 @@ Full crash behavior: [12-operations.md](12-operations.md).
 The library is published as `@future-agi/omega-memory`, starting at version
 `0.1.0`. The governance mechanisms are shipped, and on 2026-10-13 the
 conformance kit passed against a real server, engine or package for 20 of the 30
-stores ([16-backends.md §16.1](16-backends.md#161-the-catalog--all-30-backends)).
+stores then shipped; on 2026-12-28 it also passed against HydraDB
+([16-backends.md §16.1](16-backends.md#161-the-catalog--all-31-backends)).
 Installing the library does not provide a hosted service or an SLA.
 
 For production readiness details: [12-operations.md](12-operations.md).

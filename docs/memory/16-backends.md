@@ -23,11 +23,12 @@ falsifiers and a firing canary. On 2026-10-13 the kit passed against a real serv
 or package for 20 of the 30 stores, and against Pinecone Local for Pinecone. Nineteen of the 20 ran by
 hand only: CI starts none of their servers, installs none of their packages, and their suites skip
 themselves (`describe.skipIf`). CI runs the kit for SQLite + vector and for the ten hosted stores'
-in-process fakes; nine of those hosted stores have not run against their service. Per store: §16.1.
+in-process fakes; nine of those hosted stores have not run against their service. On 2026-12-28 the
+kit also passed against HydraDB in Docker (BACKENDS-2026-12-28.md). Per store: §16.1.
 
 ---
 
-## 16.1 The catalog — all 30 backends
+## 16.1 The catalog — all 31 backends
 
 ### Evidence classes
 
@@ -73,6 +74,7 @@ in-process fakes; nine of those hosted stores have not run against their service
 | 28 | **Vertex AI Vector Search** | `vertex-vector-search` | SaaS vector | KIT-PASS(FAKE) | Its in-process fake, in every CI run; not run against the service: its live smoke needs a deployed index, billed per node-hour, and has not run | `packages/core/src/memory-vertex-vector-search.ts` | Yes: per-search selector, live re-read |
 | 29 | **S3 Vectors** | `s3-vectors` | SaaS vector (AWS) | KIT-PASS(FAKE) | Its in-process fake, in every CI run; not run against the service: its live smoke needs an AWS access-key pair and has not run | `packages/memory/src/backends/memory-s3-vectors.ts` | Yes: per-search selector, live re-read |
 | 30 | **Mochow (Baidu)** | `mochow` | SaaS vector | KIT-PASS(FAKE) | Its in-process fake, in every CI run; not run against the service: its live smoke needs a key and has not run | `packages/memory/src/backends/memory-mochow.ts` | Yes: per-search selector, live re-read |
+| 31 | **HydraDB** | `hydradb` | Graph | DAEMON-PROVEN | `ghcr.io/hydra-db/hydradb:latest` in Docker, 2026-12-28 (BACKENDS-2026-12-28.md) | `packages/memory/src/backends/memory-hydradb.ts` | Yes: per-search selector, live re-read |
 
 **Answer-time selection.** Every store above declares the host-only `perSearchSelector` capability (an own data property equal to `true`), so the agent runtime's default recall (`retrieval.answerTimeSelection`, the L2 setting) reaches it, as it reaches `InMemoryMemoryStore`, `FileMemoryStore` and `SqliteMemoryStore`. A backend takes the same selection seam as the local stores: the ranked pool goes through `selectMemoryCandidates`, and the live check re-reads the store (`loadAll`) just before the selector call and again after its reply, so a record changed or deleted in between is dropped. A backend has no cross-process dispatch lease, unlike `FileMemoryStore`. `selector: null` at open still prohibits selection, and `pickLimit` (`selectionPickLimit`) is not advertised. OpenSearch and Supabase inherit the capability from Elasticsearch and pgvector.
 
@@ -621,6 +623,22 @@ const store = await MemgraphMemoryStore.open({
 
 ---
 
+### 16.3.3a HydraDB
+
+```ts
+import { HydraDbMemoryStore } from "@omega/core";
+
+const store = await HydraDbMemoryStore.open({
+  url: "http://127.0.0.1:8443",
+  token: "local-development-token-32-bytes"
+});
+```
+
+**Evidence:** `packages/memory/src/backends/memory-hydradb.docker.test.ts` — conformance PASS against
+`ghcr.io/hydra-db/hydradb:latest`, by hand on 2026-12-28 (BACKENDS-2026-12-28.md).
+
+---
+
 ### 16.3.4 Kuzu
 
 ```ts
@@ -1020,6 +1038,7 @@ capabilities each one provides.
 | neo4j | yes | yes | yes | yes | — | yes |
 | falkordb | yes | yes | yes | yes | — | yes |
 | memgraph | yes | yes | yes | yes | — | yes |
+| hydradb | yes | yes | yes | yes | — | yes |
 | kuzu | yes | yes | yes | yes | — | yes |
 | kuzu-local | yes | yes | yes | yes | — | yes |
 | neptune | yes | yes | yes | yes | — | yes |
@@ -1173,7 +1192,7 @@ it, `open()` throws `MemoryStoreOptionalDependencyError` naming the package
 ## 16.8 vs Mem0's backend list
 
 Mem0 2.0.15 registers 25 vector stores in `mem0/utils/factory.py` (24 + a
-LangChain meta-adapter). Omega ships **30 backends** across vector, graph,
+LangChain meta-adapter). Omega ships **31 backends** across vector, graph,
 relational and search categories. Name-for-name coverage:
 
 | Mem0 store | Omega equivalent | Status |
@@ -1203,12 +1222,12 @@ relational and search categories. Name-for-name coverage:
 | oracledb | — | Not implemented |
 | langchain | N/A (meta-adapter) | N/A |
 
-**Omega-only backends** (not in Mem0): Neo4j, FalkorDB, Memgraph, Kuzu, Kuzu
+**Omega-only backends** (not in Mem0): Neo4j, FalkorDB, Memgraph, HydraDB, Kuzu, Kuzu
 Local, Neptune, Cassandra, SQLite-vector, Supabase (dedicated variant).
 
 **Testing bar:** 23 of Mem0's 24 store tests are mock-only (`MagicMock`/
 `patch`), and their CI declares no service containers; ours starts none for a backend's kit either.
-By hand, the kit passed against a real server for 16 of ours on 2026-10-13 (§16.1).
+By hand, the kit passed against a real server for 16 of ours on 2026-10-13, and for HydraDB on 2026-12-28 (§16.1).
 
 ---
 

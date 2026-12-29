@@ -9,7 +9,7 @@ import { InMemoryMemoryStore } from "../stores/memory.js";
 import { createForgeEmbedder } from "../testing/forge-embedder.js";
 
 /**
- * The backend catalog in `docs/memory/16-backends.md` says, for each of the 30 stores, what its
+ * The backend catalog in `docs/memory/16-backends.md` says, for each of the 31 stores, what its
  * conformance kit has run against. A label there is a claim about evidence, so these checks tie
  * each label to the test files that can produce it, and keep every page from claiming more:
  *
@@ -154,9 +154,9 @@ describe("docs/memory/16-backends.md states each store's evidence exactly", () =
   const page = read(CATALOG);
   const rows = catalogRows(page);
 
-  it("lists the 30 stores once each, each with a module that exists", () => {
-    expect(rows.map((row) => row.number)).toEqual(Array.from({ length: 30 }, (_, index) => index + 1));
-    expect(new Set(rows.map((row) => row.module)).size).toBe(30);
+  it("lists the 31 stores once each, each with a module that exists", () => {
+    expect(rows.map((row) => row.number)).toEqual(Array.from({ length: 31 }, (_, index) => index + 1));
+    expect(new Set(rows.map((row) => row.module)).size).toBe(31);
     expect(rows.filter((row) => !existsSync(join(ROOT, row.module))).map((row) => row.module)).toEqual([]);
   });
 
@@ -193,7 +193,7 @@ describe("docs/memory/16-backends.md states each store's evidence exactly", () =
     const byHand = rows.filter((row) =>
       labelsOf(row).some((label) => label === "DAEMON-PROVEN" || label === "KIT-PASS(OPTDEP)" || label === "KIT-PASS(EMULATOR)")
     );
-    expect(byHand).toHaveLength(20);
+    expect(byHand).toHaveLength(21);
     const recordDates = new Set([...page.matchAll(/\bBACKENDS-(\d{4}-\d{2}-\d{2})\.md\b/g)].map((match) => match[1]));
     const unrecorded = byHand
       .filter((row) => !/\]\([^)#]+\.md(?:#[^)]*)?\)/.test(row.provenAgainst) &&

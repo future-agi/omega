@@ -383,7 +383,7 @@ The gate's defaults: detected secrets block, detected secrets and personal data 
 
 ## 4. Switch the store and keep the same recall
 
-A sealed file (encrypted at rest, with its key from `OMEGA_MEMORY_FILE_KEY` or a key file beside it) suits a laptop. In production, memory belongs in a database you already run and back up: PostgreSQL with pgvector, MySQL, Redis, MongoDB or another of the <!-- n: memory-backends -->30<!-- /n --> backends in [Memory backends](../integrations/memory/index.md). The chatbot's code does not change, because it takes any `MemoryStore`. Here SQLite with vectors stands in for your database, because it needs no server. Copy the memory across:
+A sealed file (encrypted at rest, with its key from `OMEGA_MEMORY_FILE_KEY` or a key file beside it) suits a laptop. In production, memory belongs in a database you already run and back up: PostgreSQL with pgvector, MySQL, Redis, MongoDB or another of the <!-- n: memory-backends -->34<!-- /n --> backends in [Memory backends](../integrations/memory/index.md). The chatbot's code does not change, because it takes any `MemoryStore`. Here SQLite with vectors stands in for your database, because it needs no server. Copy the memory across:
 
 <!-- include: examples/docs/tutorials/chatbot-with-memory/04-switch-the-store.ts#L19-L21 -->
 ```ts

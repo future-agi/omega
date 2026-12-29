@@ -70,7 +70,7 @@ Embedded: InMemoryMemoryStore, FileMemoryStore, SqliteVectorMemoryStore, LanceDB
 Relational: PgVectorMemoryStore, MySQLMemoryStore, CassandraMemoryStore, SupabaseMemoryStore
 Document: MongoDBMemoryStore, ElasticsearchMemoryStore, OpenSearchMemoryStore
 Vector SaaS: PineconeMemoryStore, QdrantMemoryStore, ChromaMemoryStore, WeaviateMemoryStore, MilvusMemoryStore, TurbopufferMemoryStore, UpstashMemoryStore, AzureAISearchMemoryStore, DatabricksVectorSearchMemoryStore, VertexAIVectorSearchMemoryStore, S3VectorsMemoryStore, MochowMemoryStore
-Graph: Neo4jMemoryStore, FalkorDBMemoryStore, MemgraphMemoryStore, KuzuMemoryStore, NeptuneMemoryStore, NeptuneAnalyticsMemoryStore
+Graph: Neo4jMemoryStore, FalkorDBMemoryStore, MemgraphMemoryStore, HydraDbMemoryStore, KuzuMemoryStore, NeptuneMemoryStore, NeptuneAnalyticsMemoryStore
 Cache: RedisMemoryStore
 
 ## Scope isolation (multi-tenant)
@@ -115,7 +115,7 @@ BM25 corpus statistics are per-tenant. Graph traversal is admission-gated.
 - docs/memory/13-api-reference.md — complete API from .d.ts
 - docs/memory/14-doc-integrity.md — citation checker
 - docs/memory/15-human-memory.md — cognitive science (ACT-R, Ebbinghaus)
-- docs/memory/16-backends.md — all 30 backends with config and evidence
+- docs/memory/16-backends.md — all 31 backends with config and evidence
 - docs/memory/17-migration.md — migrating from Mem0, cognee, LangChain
 - docs/memory/18-architecture.md — module inventory, design decisions
 - docs/memory/19-cookbook.md — 20 practical recipes

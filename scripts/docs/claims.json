@@ -27,7 +27,7 @@
       "from": "packages/core/package.json exports"
     },
     "integration-pages": {
-      "value": "192",
+      "value": "193",
       "noun": "pages",
       "from": "docs/public-docs/**/*.md with type=integration"
     },
@@ -37,7 +37,7 @@
       "from": "packages/core/src/mcp-registry-catalog.generated.ts MCP_SERVER_CATALOG"
     },
     "memory-backends": {
-      "value": "33",
+      "value": "34",
       "noun": "backends",
       "from": "packages/memory/src/backends/memory-*.ts drivers + packages/core/src/memory-vertex-vector-search.ts"
     },

@@ -32,8 +32,8 @@ Mem0 is a focused memory layer: 22 vector stores in Python with Qdrant by defaul
 
 | Topic | Mem0 | Omega |
 | --- | --- | --- |
-| Stores in TypeScript | A subset of the Python list: Qdrant, Redis, PGVector, Supabase, LangChain, Oracle, Azure AI Search, Vectorize, S3 Vectors, Milvus, Neptune Analytics and in-memory ([checked 2026-09-27](https://docs.mem0.ai/components/vectordbs/overview)) | <!-- n: memory-backends -->30<!-- /n --> first-party stores with no vendor SDK, from SQLite and Postgres to Pinecone ([Memory backends](../../integrations/memory/index.md)) |
-| Graph databases | None to connect: "The graph is built inside Mem0 from your memories" ([checked 2026-09-27](https://docs.mem0.ai/open-source/features/graph-memory)) | Neo4j, FalkorDB, Memgraph, Kuzu, Neptune and Neptune Analytics, behind the same interface ([Memory backends](../../integrations/memory/index.md)) |
+| Stores in TypeScript | A subset of the Python list: Qdrant, Redis, PGVector, Supabase, LangChain, Oracle, Azure AI Search, Vectorize, S3 Vectors, Milvus, Neptune Analytics and in-memory ([checked 2026-09-27](https://docs.mem0.ai/components/vectordbs/overview)) | <!-- n: memory-backends -->34<!-- /n --> first-party stores with no vendor SDK, from SQLite and Postgres to Pinecone ([Memory backends](../../integrations/memory/index.md)) |
+| Graph databases | None to connect: "The graph is built inside Mem0 from your memories" ([checked 2026-09-27](https://docs.mem0.ai/open-source/features/graph-memory)) | Neo4j, FalkorDB, Memgraph, HydraDB, Kuzu, Neptune and Neptune Analytics, behind the same interface ([Memory backends](../../integrations/memory/index.md)) |
 | The same answer on every store | No cross-store check is described on the pages above | Ranking, scopes and tenant gates run in one function, so in exact mode the stores return the same results; a kit you can run on your own backend checks it, and has for 21 of Omega's stores on a real server, engine, package or emulator and for 9 managed stores against fakes only ([Custom backend](../../integrations/memory/custom-backend.md)) |
 
 | Also in Omega memory | What it does | Read more |
