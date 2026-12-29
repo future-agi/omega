@@ -168,7 +168,7 @@ Read the output, not only the exit code, for this one. It is an open defect.
 
 | Command | Exit | What it printed | Notes |
 | --- | --- | --- | --- |
-| `omega memory delete no-such-id` | 0 | `memory no-such-id not found` | Deleting an id that does not exist exits 0 (`packages/cli/src/memory-command.ts:827-828`); `--json` reports `deleted: false`. `omega memory link delete` behaves the same. |
+| `omega memory delete no-such-id` | 0 | `memory no-such-id not found` | Deleting an id that does not exist exits 0 (`packages/cli/src/memory-command.ts:4047`); `--json` reports `deleted: false`. `omega memory link delete` behaves the same. |
 
 ## The agent-harness bin
 

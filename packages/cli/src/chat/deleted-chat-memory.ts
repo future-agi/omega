@@ -259,7 +259,7 @@ export function pastTurnsWithoutDeletedChats(
   memory: MemoryStore,
   look: () => Promise<void>,
 ): TrajectDbBridge {
-  pastTurnsGoWith(memory, bridge);
+  pastTurnsGoWith(memory, bridge, { look, since: () => deletedSince(memory) });
   return {
     ...bridge,
     recordTurn: async (turn) => {

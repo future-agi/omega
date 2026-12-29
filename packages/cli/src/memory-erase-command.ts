@@ -938,8 +938,8 @@ function onceEach<F extends FailedFile>(failed: readonly F[]): readonly F[] {
  */
 async function turnsWithFactsOf(records: readonly MemoryRecord[], erased: Parameters<ChatWords["eraseTurns"]>[0], storePath: string): Promise<TurnsWithFacts> {
   const isFact = (record: MemoryRecord): boolean => memoryEraseRecordKind(record) === "remembered-fact" || ownField(record.metadata ?? {}, "source") === "user-fact";
-  if (!records.some(isFact)) return { matched: 0, elsewhere: 0, unread: [], erase: () => ({ erased: 0, ids: [], goals: [], failed: [] }) };
-  const [{ turnsOfFacts }, { findTurnsWithFacts }, { trajectoryText, trajectoryUserId }, { loadChatConfig }] = await Promise.all([import("./chat/memory-operator.js"), import("./chat/trajectory-erasure.js"), import("./chat/trajectdb-bridge.js"), import("./chat/config.js")]);
+  if (!records.some(isFact)) return { matched: 0, elsewhere: 0, unsure: 0, ids: new Set(), unread: [], erase: () => ({ erased: 0, ids: [], goals: [], failed: [] }) };
+  const [{ turnsOfFacts }, { findTurnsWithFacts }, { trajectoryText, trajectoryUserId }, { loadChatConfig }, { projectOfMemory }] = await Promise.all([import("./chat/memory-operator.js"), import("./chat/trajectory-erasure.js"), import("./chat/trajectdb-bridge.js"), import("./chat/config.js"), import("./chat/past-turns-erasure.js")]);
   const user = ownField(erased, "userId"), facts = new Map<string | undefined, string[]>();
   for (const record of records) {
     const owner = ownField(record, "ownerId");
@@ -956,14 +956,6 @@ async function turnsWithFactsOf(records: readonly MemoryRecord[], erased: Parame
     workspaceRoot: folder, env: erased.env, files: [...erased.files, ...(configured === undefined ? [] : [configured])],
     goesAnyway: (row) => (user !== undefined && ownField(row, "userId") === trajectoryUserId(user)) || chats.has(JSON.stringify([ownField(row, "sessionId") ?? null, ownField(row, "userId") ?? null]))
   });
-}
-
-/** The folder whose memory is in `storePath`; undefined when that is another folder's state that lies outside of it (OMEGA_STATE_DIR). */
-function projectOfMemory(storePath: string): string | undefined {
-  const place = path.dirname(path.resolve(storePath)), inProject = /^(.+)[\\/]\.omega$/su.exec(place)?.[1];
-  if (inProject !== undefined) return inProject;
-  const own = createHash("sha256").update(process.cwd()).digest("hex").slice(0, 16), key = /[\\/]projects[\\/]([0-9a-f]{16})$/u.exec(place)?.[1];
-  return key === undefined || key === own ? process.cwd() : undefined;
 }
 
 /** Why a receipt with a kept original file is not verified, and what to do. */

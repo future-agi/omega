@@ -152,7 +152,7 @@ async function plant(
 
 /** Runs the command in text mode with --receipt-out: the printed lines and the receipt file the auditor archives. */
 async function erase(set: ArgSet, org: string | undefined, id: string, json: boolean) {
-  if (set.notLive) await run(["delete", id, "--store", storePath]);
+  if (set.notLive) await new FileMemoryStore(storePath).delete(id); // the log keeps the text
   const receiptPath = path.join(tmp, "receipts", "erase.json");
   const { stdout } = await run([
     "delete",

@@ -1,5 +1,5 @@
 /**
- * The original files an ingest saved, for `omega memory erase`.
+ * The original files an ingest saved, for `omega memory erase`, `omega memory delete --erase` and `/forget`.
  *
  * `/ingest` and `omega memory ingest` keep the PDF, image or recording they read in `.omega/media-vault`, one file per content and
  * tenant, with a `<sha256>.meta.json` beside it that lists the memories made from it. An erase deletes such a file with the last
@@ -12,6 +12,7 @@
  * The files go before their memories: an erase that is stopped in between finds the memories again, and with them the files.
  */
 import {
+  accessSync,
   closeSync,
   constants,
   existsSync,
@@ -303,30 +304,65 @@ export function eraseSelectedMedia({
   });
 }
 
+/** The same for a chat, whose `store` does not say which file it is: every memory file of the project is asked. */
+export async function eraseMediaOfChat({
+  env,
+  store,
+  ...options
+}: Pick<EraseMediaOptions, "records" | "root" | "mayName"> & {
+  readonly env: NodeJS.ProcessEnv;
+  readonly store: MediaUseStore;
+}): Promise<readonly ErasedMediaFile[]> {
+  const files = await memoryFiles(options.root, env);
+  const erase = (dryRun: boolean): Promise<readonly ErasedMediaFile[]> =>
+    eraseMediaFiles({
+      ...{ ...options, dryRun, storePaths: files },
+      stores: async () => [store, ...files.map(readOnlyStore)],
+    });
+  const plan = await erase(true);
+  if (plan.every(({ reason }) => reason !== undefined)) return plan;
+  try {
+    for (const file of files) accessSync(path.dirname(file), constants.W_OK);
+  } catch {
+    const reason = "the memory that uses it cannot be erased: its folder cannot be written";
+    return plan.map((media) => ({ reason, ...media }));
+  }
+  return erase(false);
+}
+
 /** The memory files that are there beside `storePath`. They are only read: none is made, upgraded or written to. */
 async function otherStores(root: string, storePath: string): Promise<FileMemoryStore[]> {
+  const files = await memoryFiles(root, process.env, path.dirname(path.resolve(storePath)));
+  const others = new Map(files.map((file) => [realpathSync(file), file]));
+  if (existsSync(storePath)) others.delete(realpathSync(storePath));
+  return [...others.values()].map(readOnlyStore);
+}
+
+async function memoryFiles(
+  root: string,
+  env: NodeJS.ProcessEnv,
+  ...beside: readonly string[]
+): Promise<readonly string[]> {
   const [{ loadChatConfig }, { resolveChatStateDirectory }] = await Promise.all([
     import("./chat/config.js"),
     import("./chat/state-directory.js"),
   ]);
-  const { stateDir } = loadChatConfig(root, process.env);
+  const { stateDir } = loadChatConfig(root, env);
   const files = [
     path.join(root, ".omega"),
-    path.dirname(path.resolve(storePath)),
-    resolveChatStateDirectory(root, process.env, stateDir),
+    ...beside,
+    resolveChatStateDirectory(root, env, stateDir),
   ]
     .flatMap((folder) => ["memory.json", "chat-memory.json"].map((name) => path.join(folder, name)))
     .filter((file) => existsSync(file));
-  const others = new Map(files.map((file) => [realpathSync(file), file]));
-  if (existsSync(storePath)) others.delete(realpathSync(storePath));
-  return [...others.values()].map(
-    (file) =>
-      new FileMemoryStore(file, {
-        readLog: false,
-        ...(needsPlaintextMemoryMigration(file) ? { encryption: false } : {}),
-      }),
-  );
+  return [...new Set(files)];
 }
+
+const readOnlyStore = (file: string): FileMemoryStore =>
+  new FileMemoryStore(file, {
+    readLog: false,
+    ...(needsPlaintextMemoryMigration(file) ? { encryption: false } : {}),
+  });
 
 /**
  * The `mediaFiles` field of the `--json` answer and of a receipt, or nothing when no original file belongs to the records: per

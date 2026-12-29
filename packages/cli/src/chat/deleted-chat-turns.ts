@@ -4,7 +4,7 @@
  * one line in that file has the name, the folder and the user of the chat. What stands before the line is of the deleted chat, what the chat records after it is recalled as before. The line has no `id` and no `goal`, so a version that
  * does not know it skips it.
  *
- * `/forget` adds a line too, with the ids of the turns that have an erased fact in their words, and its undo one that takes them back.
+ * An erase of a fact adds a line too, with the ids of the turns that stay in the file and have it in their words, and an undo one that takes them back.
  * An erase adds one with the ids of the rows it took out, and nothing else of them: a server can still have copies.
  */
 import {
@@ -53,6 +53,40 @@ export function noteErasedTurns(file: string, ids: readonly string[]): void {
   else appendFileSync(file, `${JSON.stringify(line)}\n`, { encoding: "utf8", mode: 0o600 });
 }
 
+/**
+ * Puts rows that an erase took out back into `file`, as they were; one that is there stays as it is. A note in `standard` says that
+ * they are no longer erased.
+ */
+export function putRowsBack(
+  file: string,
+  rows: readonly { readonly id: string; readonly line: string }[],
+  standard: string,
+): void {
+  if (rows.length === 0) return;
+  const there = new Set<unknown>();
+  if (existsSync(file))
+    for (const line of readFileSync(file, "utf8").split("\n"))
+      there.add(ownField(rowOf(line) ?? {}, "id"));
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  const text = [...new Map(rows.map((row) => [row.id, row])).values()]
+    .filter(({ id }) => !there.has(id))
+    .map(({ line }) => `${line}\n`)
+    .join("");
+  if (text !== "")
+    appendFileSync(file, !existsSync(file) || endsLine(file) ? text : `\n${text}`, {
+      encoding: "utf8",
+      mode: 0o600,
+    });
+  if (existsSync(standard))
+    appendLine(standard, {
+      [ERASED_TURNS]: {
+        ids: [...new Set(rows.map(({ id }) => id))],
+        back: true,
+        at: new Date().toISOString(),
+      },
+    });
+}
+
 /** The ids of the rows that an erase took out, as `file` notes them. */
 export function erasedTurnIds(file: string): readonly string[] {
   let text: string;
@@ -63,13 +97,16 @@ export function erasedTurnIds(file: string): readonly string[] {
     return [];
   }
   if (!text.includes(`"${ERASED_TURNS}"`)) return [];
-  return text
-    .split("\n")
-    .flatMap((line) =>
-      line.includes(`"${ERASED_TURNS}"`)
-        ? markOf(ownField(rowOf(line) ?? {}, ERASED_TURNS)).ids
-        : [],
-    );
+  const erased = new Set<string>();
+  for (const line of text.split("\n")) {
+    if (!line.includes(`"${ERASED_TURNS}"`)) continue;
+    const { ids, back } = markOf(ownField(rowOf(line) ?? {}, ERASED_TURNS));
+    for (const id of ids) {
+      if (back) erased.delete(id);
+      else erased.add(id);
+    }
+  }
+  return [...erased];
 }
 
 const textOrNull = (value: unknown): string | null => (typeof value === "string" ? value : null);

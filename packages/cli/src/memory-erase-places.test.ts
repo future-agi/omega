@@ -40,6 +40,7 @@ describe("an erase of rows from a file of past turns", () => {
     writeFileSync(file, `${row("1", "dana")}\n${row("2", "lee")}\n${row("3", "dana")}\n`);
     expect(erase()).toEqual({
       ...{ ids: ["1", "3"], goals: ["words of 1", "words of 3"], erased: 2, failed: [] },
+      taken: ["1", "3"].map((id) => ({ id, file, line: row(id, "dana") })),
     });
     expect(lines()).toEqual([row("2", "lee")]);
     writeFileSync(file, `${row("1", "dana")}\n`);

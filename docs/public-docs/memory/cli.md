@@ -161,7 +161,7 @@ A record is bound to its tenant when it is written, so only a query that names t
 
 ### Erase a record
 
-`delete <id>` removes a record. `delete <id> --verify` (or `--erase`) also removes the links that point at it, redacts its text from the operation log, reads the store back to prove it is gone, and prints a receipt:
+`delete <id>` removes a record and the links that point at it, redacts its text from the operation log and reads the store back to prove it is gone. With a fact that you asked Omega to remember go the records of the project's past turns that have it in their words, and with a memory made by an ingest goes the original file that no other memory uses. `delete <id> --verify` (or `--erase`) does the same and prints a receipt:
 
 <!-- output-of: node --import tsx examples/docs/memory/cli/delete.ts -->
 ```console
@@ -237,13 +237,13 @@ $ omega memory delete mem_1 --verify --reason "erasure request" \
 }
 ```
 
-The receipt keeps a keyed digest of the erased text (an HMAC-SHA256 under the store's data key), not the text. A plain `delete` leaves the text in the log. With `--no-cascade` the link stays, pointing at nothing, and the receipt reports the erasure as not verified. `--reason` and `--requested-by` are recorded on the receipt, and `--receipt-out` archives it. Summaries and lessons that `omega memory dream run` or `/dream` made of the record are erased with it: the line then reads, for example, `2 summaries made of it erased`, the receipt counts them in `summariesErased`, and a rollback of the dream does not bring them back. [Erasure and retention](erasure-and-retention.md) explains what erasure reaches.
+The receipt keeps a keyed digest of the erased text (an HMAC-SHA256 under the store's data key), not the text. A delete with `--all-tenants` leaves the text in the log, beside who deleted it, and says so. With `--no-cascade` the link stays, pointing at nothing, and the receipt reports the erasure as not verified. `--reason` and `--requested-by` are recorded on the receipt, and `--receipt-out` archives it. Summaries and lessons that `omega memory dream run` or `/dream` made of the record are erased with it: the line then reads, for example, `2 summaries made of it erased`, the receipt counts them in `summariesErased`, and a rollback of the dream does not bring them back. [Erasure and retention](erasure-and-retention.md) explains what erasure reaches.
 
-With `--erase` (`--verify`) the exit status follows the receipt, as for `omega memory erase`; `--json` prints the same receipt object in every case:
+The exit status follows the receipt, as for `omega memory erase`; `--json` prints the same receipt object in every case:
 
 | Exit status | When |
 | --- | --- |
-| 0 | The receipt reads `verified=true`. This includes an id that is already gone (`not found (already absent) — verified erased`), so re-running `omega memory delete <id> --erase` to re-check or rewrite a receipt exits 0. A plain `delete` (no `--erase` or `--verify`) and `--all-tenants` exit 0, for an unknown id too. |
+| 0 | The receipt reads `verified=true`. This includes an id that is already gone (`not found (already absent) — verified erased`), so re-running `omega memory delete <id> --erase` to re-check or rewrite a receipt exits 0. A plain `delete` (no `--erase` or `--verify`) and `--all-tenants` exit 0 for an unknown id and for a record that is kept, and 3 when the record is deleted and a copy is left. |
 | 3 | The record was erased (`deleted: true`) and the receipt reads `verified=false`: a copy or a link is left, such as with `--no-cascade`. A result to act on, not a refusal. |
 | 1 | Nothing was erased (`deleted: false`) and the receipt reads `verified=false`, such as a record a tenant view kept or refused, or a hard-linked store file. An error, such as a missing id, also exits 1. |
 

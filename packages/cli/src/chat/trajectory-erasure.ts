@@ -41,6 +41,13 @@ export interface ErasedRows {
   readonly mayGo: (said: Said) => boolean;
 }
 
+/** A row that was taken out, and the file it was in. */
+export interface TakenRow {
+  readonly id: string;
+  readonly file: string;
+  readonly line: string;
+}
+
 /** A file that could not be read or changed. `code` is the system's, such as `EROFS`. */
 export interface FailedFile {
   readonly file: string;
@@ -53,6 +60,8 @@ export interface RowsErased {
   readonly ids: readonly string[];
   readonly goals: readonly string[];
   readonly failed: readonly FailedFile[];
+  /** The rows themselves, for an erase that can be taken back. */
+  readonly taken?: readonly TakenRow[];
 }
 
 class FileError extends Error {
@@ -67,7 +76,8 @@ class FileError extends Error {
 /** Erases the rows that go from each of `files`, and from what a stopped erase left beside it. One that fails does not stop the rest. */
 export function eraseTurnRows(files: readonly string[], rows: ErasedRows): RowsErased {
   const failed: FailedFile[] = [],
-    gone: string[] = [];
+    gone: string[] = [],
+    taken: TakenRow[] = [];
   for (const file of new Set(files.map(behindLink))) {
     // The file and what is left of it have most rows twice.
     const ofFile = new Set<string>();
@@ -88,13 +98,17 @@ export function eraseTurnRows(files: readonly string[], rows: ErasedRows): RowsE
       return [];
     });
     gone.push(...ofFile);
+    for (const line of ofFile) {
+      const id = ownField(rowOf(line) ?? {}, "id");
+      if (typeof id === "string") taken.push({ id, file, line });
+    }
   }
   const values = (field: string): string[] =>
     gone.flatMap((line) => {
       const value = ownField(rowOf(line) ?? {}, field);
       return typeof value === "string" ? [value] : [];
     });
-  return { erased: gone.length, ids: values("id"), goals: values("goal"), failed };
+  return { erased: gone.length, ids: values("id"), goals: values("goal"), failed, taken };
 }
 
 function codeOf(error: unknown): string {
@@ -310,6 +324,10 @@ export interface TurnsWithFacts {
   readonly matched: number;
   /** Those of the same person that stay: they are of another folder, or nobody can tell of which. */
   readonly elsewhere: number;
+  /** Those of `elsewhere` that can be of this folder and person: how they are stored does not tell. */
+  readonly unsure: number;
+  /** The turns that {@link erase} would take out, by their ids: one can be in two files. */
+  readonly ids: ReadonlySet<string>;
   /** An erase leaves these as they are. */
   readonly unread: readonly UnreadFactFile[];
   erase(): RowsErased;
@@ -326,7 +344,7 @@ export function findTurnsWithFacts(
 ): TurnsWithFacts {
   if (facts.length === 0)
     return {
-      ...{ matched: 0, elsewhere: 0, unread: [] },
+      ...{ matched: 0, elsewhere: 0, unsure: 0, ids: new Set<string>(), unread: [] },
       erase: () => ({ erased: 0, ids: [], goals: [], failed: [] }),
     };
   const people = facts.map(({ userId, isTurn }) => ({
@@ -344,14 +362,15 @@ export function findTurnsWithFacts(
     workspaceRoot === undefined || !storedFolderIsClear(workspaceRoot, env)
       ? undefined
       : recordsOfFolder(workspaceRoot, env);
-  const whose = (row: TurnRow): "goes" | "stays" | undefined => {
+  const whose = (row: TurnRow): "goes" | "stays" | "unsure" | undefined => {
     if (typeof ownField(row, "id") !== "string") return undefined; // a mark
     const turn = turnOf(row),
       its = people.filter(({ id, isTurn }) => id === ownField(row, "userId") && isTurn(turn));
     if (its.length === 0) return undefined;
     const workspace = ownField(row, "workspace"),
       isHere = typeof workspace === "string" && isOfFolder?.({ workspace }) === true;
-    return isHere && its.some(({ isSure }) => isSure) ? "goes" : "stays";
+    if (isOfFolder === undefined || typeof workspace !== "string") return "unsure";
+    return !isHere ? "stays" : its.some(({ isSure }) => isSure) ? "goes" : "unsure";
   };
   /** Whether a damaged line can be such a turn: by its words, unless it still names another person. */
   const mayHaveFact = (line: string): boolean => {
@@ -363,13 +382,16 @@ export function findTurnsWithFacts(
     );
   };
   const rows: ErasedRows = { goes: (row) => whose(row) === "goes", mayGo: () => false };
+  const ids = new Set<string>();
   let matched = 0,
-    elsewhere = 0;
+    elsewhere = 0,
+    unsure = 0;
   const unread: UnreadFactFile[] = [];
   for (const file of files) {
     // What a stopped erase left beside the file has most rows twice.
     const going = new Set<string>(),
-      staying = new Set<string>();
+      staying = new Set<string>(),
+      unclear = new Set<string>();
     for (const name of [file, ...leftoversOf(file, unread)]) {
       const damaged: number[] = [];
       for (const [index, line] of linesOf(name, unread).entries()) {
@@ -380,17 +402,23 @@ export function findTurnsWithFacts(
           continue;
         }
         const kind = goesAnyway(row) ? undefined : whose(row);
-        if (kind === "goes") going.add(line);
-        else if (kind === "stays") staying.add(line);
+        if (kind === "goes") {
+          going.add(line);
+          ids.add(String(ownField(row, "id")));
+        } else if (kind === "stays") staying.add(line);
+        else if (kind === "unsure") unclear.add(line);
       }
       if (damaged.length > 0) unread.push({ file: name, code: "damaged line", lines: damaged });
     }
     matched += going.size;
-    elsewhere += staying.size;
+    elsewhere += staying.size + unclear.size;
+    unsure += unclear.size;
   }
   return {
     matched,
     elsewhere,
+    unsure,
+    ids,
     unread,
     erase: () => {
       const erased = eraseTurnRows(files, rows),

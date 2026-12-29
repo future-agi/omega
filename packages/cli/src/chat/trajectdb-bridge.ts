@@ -2036,6 +2036,7 @@ import {
   type NamesTurn,
 } from "./deleted-chat-turns.js";
 import { RAN_AT } from "./places-of-words.js";
+import type { PlacesOfTurns } from "./past-turns-erasure.js";
 
 /** Stands for a server in the file of the turns that wait: the address itself is not written there. */
 function serverDigest(url: string): string {

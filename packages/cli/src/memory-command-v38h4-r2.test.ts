@@ -92,12 +92,12 @@ const carriesOrg = (value: unknown): boolean => {
   return org !== undefined && org !== null && org !== "";
 };
 
-/** The cli-5 fixture: Ana put, an unrelated note, Ana plainly deleted through the command. */
+/** The cli-5 fixture: Ana put, an unrelated note, Ana deleted with the log kept. */
 async function fixture(): Promise<string> {
   const ana = (await putRecord(TEXT)).record;
   await putRecord("an unrelated note", ["unrelated"]);
   expect(
-    (await json(["delete", ana.id, "--store", storePath])).deleted,
+    await new FileMemoryStore(storePath).delete(ana.id), // as an earlier version did: the log keeps the text
     "fixture: the plain delete",
   ).toBe(true);
   return ana.id as string;

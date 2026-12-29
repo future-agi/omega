@@ -8,7 +8,7 @@ import { checkMemoryDurability, maskedMemoryWrite, verifiablyDeleteMemory } from
 import { extractActionEpisodeFromRecord } from "@omega/memory";
 import { backupCopiesLeft } from "../memory-backup-copies.js"; import { isDreamSummary, summariesMadeOf } from "../dream-summaries.js";
 import { formatLivingMemoryStatusLine, LIVING_MEMORY_EPISODE_TAG, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
-import { ownField } from "../own-fields.js"; import { eraseFacts, forgetForTeams, summariesGone, takeOutOfMessages, type ErasedRecords } from "./erase-records.js"; import type { SocietyBrain } from "../society/brain.js"; import type { NamesTurn } from "./deleted-chat-turns.js"; import { FORGET_MAX_MATCHES, hasAskedWords, longestFirst, namedFacts, namesFact, stayLines, type NamedFacts } from "./named-facts.js"; import { giveTurnsAgain, keepTurnsOut, pastTurnsBackWords, pastTurnsWords, turnsStillGiven } from "./forgotten-turns.js"; import { hasFact, onlyRecalled, recalledFactsIn, sameWords } from "./recalled-facts.js"; import { chatUserMayUse, countNamedUserRecords, everyRecord, isMarkedInsideOmega, notUsedBecause, putFactsBeside, unfilteredChatMemory } from "./chat-user-memory.js"; import { everyPlaybookMadeOf, hasItsTasks, isNamelessPlaybook, playbooksMadeOf } from "../playbooks-of-users.js"; import { memoryFileProblem } from "../memory-file-problem.js";
+import { ownField } from "../own-fields.js"; import { eraseFacts, forgetForTeams, summariesGone, takeOutOfMessages, type ErasedRecords } from "./erase-records.js"; import type { SocietyBrain } from "../society/brain.js"; import type { NamesTurn } from "./deleted-chat-turns.js"; import type { PlacesOfTurns } from "./past-turns-erasure.js"; import type { ErasedMediaFile, MediaUseStore } from "../memory-erase-media.js"; import { FORGET_MAX_MATCHES, hasAskedWords, longestFirst, namedFacts, namesFact, stayLines, type NamedFacts } from "./named-facts.js"; import { erasedTurnsWords, eraseTurns, giveTurnsAgain, pastTurnsBackWords, pastTurnsWords, placesBeside, turnsLeftWords, turnsToErase } from "./forgotten-turns.js"; import { hasFact, onlyRecalled, recalledFactsIn, sameWords } from "./recalled-facts.js"; import { chatUserMayUse, countNamedUserRecords, everyRecord, isMarkedInsideOmega, notUsedBecause, putFactsBeside, unfilteredChatMemory } from "./chat-user-memory.js"; import { everyPlaybookMadeOf, hasItsTasks, isNamelessPlaybook, playbooksMadeOf } from "../playbooks-of-users.js"; import { memoryFileProblem } from "../memory-file-problem.js"; import { requireWritableMemory } from "../project-memory-store.js";
 
 export const MEMORY_USER_FACT_TAG = "user-fact";
 export { FORGET_MAX_MATCHES } from "./named-facts.js";
@@ -176,7 +176,7 @@ export interface ForgetReport {
   readonly snapshots?: readonly MemoryRecord[];
   /** One line per copy from before an upgrade that still holds a forgotten fact. */
   readonly fileLines?: readonly string[];
-  /** What is still stored with the words of a forgotten fact, or was not looked into: one line for each. Such a fact is not `verified`. */
+  /** What is still stored with the words of a forgotten fact, or was not looked into: one line for each. When it is something the erase was to take, the fact is not `verified`. */
   readonly leftLines?: readonly string[];
   /** How many summaries that dreams had made went with the facts (present when > 0). */
   readonly summariesErased?: number;
@@ -211,12 +211,12 @@ export async function planForgetTargets(
 /** What goes with `facts`. */
 async function planFor(store: MemoryStore, query: string, ctx: MemoryProjectScope, facts: readonly MemoryRecord[]): Promise<ForgetTargetPlan> {
   const found = await findForgetRecords(store, query, ctx, { ids: new Set(facts.map(({ id }) => id)) }), { direct } = found;
-  const turns = turnsStillGiven(store, turnsOfFacts([...direct.map(({ content }) => content), ...found.erasedBefore], query, await heldBeside(store, direct)));
-  if (found.all.length + turns === 0) return { direct, derived: [], all: [] };
+  const turns = await turnsToErase(store, turnsOfFacts([...direct.map(({ content }) => content), ...found.erasedBefore], query, await heldBeside(store, direct)));
+  if (found.all.length + turns.goes + turns.stays === 0) return { direct, derived: [], all: [] };
   const readable = await idsIn(store);
   const messages = found.messages.filter((record) => mayTellOf(record, readable, ctx)), derived = [...found.derived, ...inShort(found.said, saidWords), ...inShort(messages, messagesWords)], all = [...direct, ...derived];
   const playbooks = playbooksMadeOf(await unfilteredChatMemory(store).list(), [...direct, ...found.derived, ...found.said]).map((record) => (readable.has(record.id) ? record : { ...record, content: FORGET_PLAYBOOK_WORDS }));
-  const requests = turns === 0 ? [] : [turnsRecord(pastTurnsWords(turns), [])];
+  const requests = [...(turns.goes === 0 ? [] : [turnsRecord(erasedTurnsWords(turns.goes), [])]), ...(turns.stays === 0 ? [] : [turnsRecord(pastTurnsWords(turns.stays), [])])];
   return { direct, derived: [...derived, ...playbooks, ...requests], all: [...all, ...playbooks, ...requests] };
 }
 
@@ -459,7 +459,7 @@ export async function restoreForgottenRecords(
   const whole = unfilteredChatMemory(store);
   for (const { id, content, metadata } of snapshots.filter((one) => one.id === PAST_TURNS)) {
     try {
-      giveTurnsAgain(store, ownField(metadata ?? {}, "turns") as unknown as readonly string[]);
+      await giveTurnsAgain(store, ownField(metadata ?? {}, "turns") as unknown as readonly string[]);
       restored.push({ content, id });
     } catch (error) {
       failed.push({ content, id, reason: error instanceof Error ? error.message : String(error) });
@@ -515,12 +515,16 @@ export async function forgetUserFactsReport(
   /** What stays: not what could not be erased, and not a fact with the text of one that is gone, which `factsLeft` tells of. */
   const staying = async (gone: readonly MemoryRecord[], failed: readonly MemoryRecord[]): Promise<readonly string[]> =>
     options.isWhole === true ? [] : stayLines(namedFacts((await savedFacts(store, ctx)).filter(({ id, content }) => options.kept?.has(id) !== true && !failed.some((one) => one.id === id) && !gone.some((one) => hasFact(content, one.content))), needle));
-  if (targets.length + messages.length + turnsStillGiven(store, isTurn) === 0) {
+  const before = await turnsToErase(store, isTurn);
+  if (targets.length + messages.length + before.goes + before.stays === 0) {
     const leftLines = await staying([], []), closest = options.isWhole === true || options.ids !== undefined ? 0 : (await namedFactsIn(store, needle, ctx)).closest.length;
     return { erased: [], failed: [], snapshots: [], ...(leftLines.length > 0 ? { leftLines } : {}), ...(closest > 0 ? { closest } : {}) };
   }
   const whole = unfilteredChatMemory(store), stored = await whole.list(), readable = await idsIn(store), reason = `user /forget: ${needle}`, until = Date.now() + (options.timeMs ?? FORGET_TIME_MS);
   if (direct.length >= MANY_MESSAGES) options.tell?.(`Forgetting ${direct.length} facts. That can take ${Math.ceil(direct.length / 10)} seconds.`);
+  // Before the memories, which say whose the original files are. Not those of `said`: there can be no time for one of these.
+  requireWritableMemory(whole);
+  const media = await mediaOf(whole, [...direct, ...derived], placesBeside(store), readable), withKeptFile = new Set(media.filter((file) => !file.erased).flatMap((file) => file.recordIds));
   // The facts first: whatever stops this, they are gone.
   const done = await eraseFacts(whole, [...longestFirst(direct), ...derived], said, reason, stored, until);
   if (messages.length >= MANY_MESSAGES) options.tell?.(`Taking it out of what memory kept of ${messagesOf(messages.length)}, too. That can take ${Math.min(Math.ceil(messages.length / 20), Math.ceil(FORGET_TIME_MS / 1000))} seconds.`);
@@ -529,11 +533,12 @@ export async function forgetUserFactsReport(
   const isSaid = new Set(said.map(({ id }) => id)), shown = (record: MemoryRecord): string => targets.includes(record) || readable.has(record.id) ? record.content : FORGET_PLAYBOOK_WORDS;
   const records = done.gone.map(({ record }) => record), summariesErased = summariesGone(done.gone), backups = backupCopiesLeft([...records, ...taken]);
   const left = await factsLeft(store, direct.filter((fact) => records.includes(fact)), ctx, [...done.notYet, ...rest.notYet.filter(mayTell)], undefined, options.isWhole);
-  const forTeams = await forgetForTeams(options.brain, [...direct.filter((fact) => records.includes(fact)).map(({ content }) => content), ...erasedBefore]), leftLines = [...left.lines, ...(forTeams === undefined ? [] : [forTeams]), ...(await staying(direct.filter((fact) => records.includes(fact)), done.failed.map(({ record }) => record)))];
-  const turns = keepTurnsOut(store, isTurn), stillGiven = turnsStillGiven(store, isTurn), facts = direct.filter((fact) => records.includes(fact)), stay = facts.length === 0 ? [] : await savedFacts(store, ctx);
+  const facts = direct.filter((fact) => records.includes(fact)), turns = await eraseTurns(store, turnsOfFacts([...facts.map(({ content }) => content), ...erasedBefore], needle, await heldBeside(store, facts)), [...facts.map(({ content }) => content), ...erasedBefore]);
+  const forTeams = await forgetForTeams(options.brain, [...facts.map(({ content }) => content), ...erasedBefore]), leftLines = [...left.lines, ...(forTeams === undefined ? [] : [forTeams]), ...turns.lines, ...linesOfMedia(media), ...(await staying(direct.filter((fact) => records.includes(fact)), done.failed.map(({ record }) => record)))];
+  const stay = facts.length === 0 ? [] : await savedFacts(store, ctx);
   /** Its words stand in a fact that stays. The record itself is looked up: it is gone. */
   const isInOthers = ({ record, verified }: ErasedRecords["gone"][number]): boolean => !verified && facts.includes(record) && !stay.some(({ id }) => id === record.id) && stay.some(({ content }) => hasFact(content, record.content));
-  const isGone = (one: ErasedRecords["gone"][number]): boolean => one.verified && !backups.kept.has(one.record.id) && !left.ids.has(one.record.id) && !(forTeams !== undefined && direct.includes(one.record)) && !(stillGiven > 0 && direct.includes(one.record));
+  const isGone = (one: ErasedRecords["gone"][number]): boolean => one.verified && !backups.kept.has(one.record.id) && !left.ids.has(one.record.id) && !(forTeams !== undefined && direct.includes(one.record)) && !withKeptFile.has(one.record.id) && !(!turns.isClean && direct.includes(one.record));
   const saidGone = done.gone.filter(({ record }) => isSaid.has(record.id));
   // As the preview has them: what the person asked for, then what was made of it.
   const inOrder = done.gone.filter(({ record }) => !isSaid.has(record.id)).sort((a, b) => targets.indexOf(a.record) - targets.indexOf(b.record));
@@ -542,16 +547,32 @@ export async function forgetUserFactsReport(
       ...inOrder.map((one) => ({ content: shown(one.record), proofSha256: one.proofSha256, verified: isGone(one), ...(isInOthers(one) ? { isInOthers: true as const } : {}) })),
       ...(saidGone.length === 0 ? [] : [{ content: saidWords(saidGone.length), proofSha256: "", verified: saidGone.every(isGone) }]),
       ...(taken.length === 0 ? [] : [{ content: messagesWords(taken.length), proofSha256: "", verified: rest.verified && taken.every(({ id }) => !backups.kept.has(id)) }]),
-      ...(turns.ids.length === 0 ? [] : [{ content: pastTurnsWords(turns.ids.length), proofSha256: "", verified: stillGiven === 0 }])
+      ...(turns.erased === 0 ? [] : [{ content: erasedTurnsWords(turns.erased), proofSha256: "", verified: turns.isClean }]),
+      ...(turns.keptOut.length === 0 ? [] : [{ content: pastTurnsWords(turns.keptOut.length), proofSha256: "", verified: turns.isClean }])
     ],
     failed: [
       ...done.failed.map((one) => ({ content: shown(one.record), id: one.record.id, reason: one.reason })),
       ...notTaken.slice(0, 1).map(({ record, reason: why }) => ({ content: messagesWords(notTaken.length), id: record.id, reason: why })),
-      ...(stillGiven === 0 ? [] : [{ content: pastTurnsWords(stillGiven), id: PAST_TURNS, reason: turns.failed ?? "the file of past turns could not be changed" }])
+      ...(turns.left === 0 ? [] : [{ content: turnsLeftWords(turns.left), id: PAST_TURNS, reason: turns.failed ?? "the file of past turns could not be changed" }])
     ],
     // What an undo brings back. The messages have their own words still, and a later dream makes a summary again.
     snapshots: turns.ids.length === 0 ? records.filter((record) => !isDreamSummary(record)) : [...records.filter((record) => !isDreamSummary(record)), turnsRecord(pastTurnsBackWords(turns.ids.length), turns.ids)], ...(backups.lines.length > 0 ? { fileLines: backups.lines } : {}), ...(leftLines.length > 0 ? { leftLines } : {}), ...(summariesErased > 0 ? { summariesErased } : {})
   };
+}
+
+/** Erases the original files of an ingest that only `records` use, as `omega memory erase` does. */
+async function mediaOf(whole: MemoryStore, records: readonly MemoryRecord[], places: PlacesOfTurns | undefined, readable: ReadonlySet<string>): Promise<readonly ErasedMediaFile[]> {
+  if (records.length === 0) return [];
+  const { eraseMediaOfChat } = await import("../memory-erase-media.js");
+  return eraseMediaOfChat({ store: whole as MemoryStore & MediaUseStore, records, root: places?.workspaceRoot ?? process.cwd(), env: places?.env ?? process.env, mayName: ({ id }) => readable.has(id) });
+}
+
+function linesOfMedia(media: readonly ErasedMediaFile[]): readonly string[] {
+  const gone = media.filter(({ erased }) => erased).length;
+  return [
+    ...(gone === 0 ? [] : [`${gone === 1 ? "The original file that a forgotten memory was made from is" : `${gone} original files that forgotten memories were made from are`} erased, too. An undo does not bring ${gone === 1 ? "it" : "them"} back.`]),
+    ...media.filter(({ erased }) => !erased).map(({ file, reason, isMissing }) => `The original file ${isMissing === true ? "of a forgotten memory was not found" : `${file} is still stored`}: ${reason}.`)
+  ];
 }
 
 /** Share of an erased fact's content terms a derived record must repeat to count as a paraphrase of it. */

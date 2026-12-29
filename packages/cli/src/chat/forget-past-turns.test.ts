@@ -1,8 +1,9 @@
 /**
  * "Please remember that ..." is an earlier request of the person, and turns that did work are given to later chats as earlier work.
- * An erase of the fact keeps such a turn out of every chat, an undo lets it count again, and the file keeps its text.
+ * `/forget` and a delete of the fact take such a turn out of its file, and an undo puts it back. The model's own tool keeps it out of
+ * every chat, and the file keeps its text.
  */
-import { appendFileSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -28,11 +29,17 @@ import { CHAT_AGENT_ID } from "./agent-runtime.js";
 import { chatCommand } from "../chat-command.js";
 import { recordClosedLoopActionEpisode } from "../living-memory-hook.js";
 import { besideTheTurns, memoryWorkBegins, withoutDeletedChats } from "./deleted-chat-memory.js";
-import { deletedTurnIds, forgetTurns, recallTurnsAgain } from "./deleted-chat-turns.js";
 import {
+  deletedTurnIds,
+  forgetTurns,
+  type NamesTurn,
+  recallTurnsAgain,
+} from "./deleted-chat-turns.js";
+import {
+  erasedTurnsWords,
   pastTurnsBackWords,
   pastTurnsGoWith,
-  pastTurnsWords,
+  turnsLeftWords,
   windowTurnsGoWith,
 } from "./forgotten-turns.js";
 import { createLivingMemoryCoordinator } from "./living-memory-bridge.js";
@@ -113,6 +120,7 @@ const close = async (controller: ChatTuiController) => {
 };
 afterEach(async () => {
   for (const controller of open.splice(0)) await close(controller);
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   await rm(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 25 });
 });
@@ -169,16 +177,16 @@ it("a chat is not given the request to remember an erased fact, until the undo",
   const erasing = (await newChat(provider)).controller;
   expect(
     (await erasing.previewForgetUserFact!("staging heron-four")).map(({ content }) => content),
-  ).toContain(pastTurnsWords(1));
+  ).toContain(erasedTurnsWords(1));
   const gone = await erasing.forgetUserFact!("staging heron-four");
   const isNote = (text: string) => text.startsWith("Task [");
   expect(gone.every(({ verified }) => verified)).toBe(true);
   expect(gone.map(({ content }) => content).filter((text) => !isNote(text))).toEqual([
     FACT,
-    pastTurnsWords(1),
+    erasedTurnsWords(1),
   ]);
   expect(await (await newChat(provider)).ask(QUESTION)).not.toContain("heron-four");
-  expect(readFileSync(turns, "utf8")).toContain("our staging server is called heron-four");
+  expect(readFileSync(turns, "utf8")).not.toContain("our staging server is called heron-four");
   await erasing.undoForgetUserFact!();
   expect(await (await newChat(provider)).ask(QUESTION)).toContain(
     "our staging server is called heron-four",
@@ -266,6 +274,12 @@ const turn = (id: string, goal: string, more: object = {}) =>
     turns,
     `${JSON.stringify({ id, workspace: root, goal, model: "m", toolsUsed: ["remember"], filesChanged: [], verifyVerdict: "none", status: "completed", lessons: [], tokens: { input: 1, output: 1, total: 2 }, costUsd: 0, durationMs: 1, timestamp: new Date().toISOString(), ...more })}\n`,
   );
+/** The turns that are in the file, by their ids. */
+const inFile = (): string[] =>
+  (existsSync(turns) ? readFileSync(turns, "utf8") : "")
+    .split("\n")
+    .flatMap((line) => /^\{"id":"([^"]*)"/u.exec(line)?.[1] ?? [])
+    .sort();
 const memoryWithTurns = (bridge: Partial<TrajectDbBridge> = {}): MemoryStore => {
   const memory = new FileMemoryStore(file);
   pastTurnsGoWith(memory, {
@@ -291,14 +305,18 @@ it("finds a request that an earlier erase had left, but not one whose fact is st
     (await planForgetTargets(memory, "staging heron-four", chatOf("two"))).all.map(
       ({ content }) => content,
     ),
-  ).toEqual([pastTurnsWords(1)]);
+  ).toEqual([erasedTurnsWords(1)]);
   const report = await forgetUserFactsReport(memory, "staging heron-four", chatOf("two"));
-  expect(report.erased).toEqual([{ content: pastTurnsWords(1), proofSha256: "", verified: true }]);
-  expect([...deletedTurnIds(turns)]).toEqual(["left"]);
+  expect(report.erased).toEqual([
+    { content: erasedTurnsWords(1), proofSha256: "", verified: true },
+  ]);
+  expect(inFile()).toEqual(["held", "hers", "work"]);
   // The next time there is nothing more of it, only a fact that comes close.
   const next = await planForgetTargets(memory, "staging heron-four", chatOf("two"));
   expect(next.isClose).toBe(true);
-  expect(next.direct.map(({ content }) => content)).toEqual(["The staging database is called otter-two"]);
+  expect(next.direct.map(({ content }) => content)).toEqual([
+    "The staging database is called otter-two",
+  ]);
 });
 
 it("takes a request in other words than the fact, and what a turn learned; an undo gives them back", async () => {
@@ -313,9 +331,10 @@ it("takes a request in other words than the fact, and what a turn learned; an un
   windowTurnsGoWith(memory, emptied);
   await rememberVerifiedUserFact(memory, FACT, chatOf("one"), "test");
   const report = await forgetUserFactsReport(memory, "staging heron-four", chatOf("two"));
-  expect([...deletedTurnIds(turns)].sort()).toEqual(["asked", "learned"]);
+  expect(inFile()).toEqual(["other"]);
   expect(emptied).toHaveBeenCalled();
   await restoreForgottenRecords(memory, report.snapshots!, chatOf("two"));
+  expect(inFile()).toEqual(["asked", "learned", "other"]);
   expect([...deletedTurnIds(turns)]).toEqual([]);
 });
 
@@ -463,23 +482,23 @@ it("an undo takes back what the last /forget did, facts and requests together, a
   // The fact and its request; then a request alone, whose fact is long gone.
   expect(await controller.forgetUserFact!("staging heron-four")).toHaveLength(2);
   expect(await controller.forgetUserFact!("cat Bob")).toHaveLength(1);
-  expect([...deletedTurnIds(turns)].sort()).toEqual(["cat", "server"]);
+  expect(inFile()).toEqual([]);
   expect((await controller.undoForgetUserFact!()).map(({ content }) => content)).toEqual([
     pastTurnsBackWords(1),
   ]);
-  expect([...deletedTurnIds(turns)]).toEqual(["server"]);
+  expect(inFile()).toEqual(["cat"]);
   expect(await held()).not.toContain(FACT);
   // The other way round: both come back, each once.
   await controller.forgetUserFact!("cat Bob");
   await rememberVerifiedUserFact(new FileMemoryStore(file), FACT, chatOf("one"), "test");
   await controller.forgetUserFact!("staging heron-four");
-  recallTurnsAgain([turns], ["server"]);
+  turn("server", ASKED);
   await rememberVerifiedUserFact(new FileMemoryStore(file), FACT, chatOf("one"), "test");
   await controller.forgetUserFact!("staging heron-four");
   expect((await controller.undoForgetUserFact!()).map(({ content }) => content).sort()).toEqual(
     [FACT, pastTurnsBackWords(1)].sort(),
   );
-  expect([...deletedTurnIds(turns)]).toEqual(["cat"]);
+  expect(inFile()).toEqual(["server"]);
   expect(await held()).toContain(FACT);
   expect(await controller.undoForgetUserFact!()).toEqual([]);
 }, 60_000);
@@ -494,10 +513,10 @@ it("an undo in the line chat gives a request back when it was all that a /forget
     ...chatOf("one"),
   });
   await command.run("/forget staging heron-four --yes", undefined as never);
-  expect([...deletedTurnIds(turns)]).toEqual(["server"]);
+  expect(inFile()).toEqual([]);
   await command.run("/forget undo", undefined as never);
   expect(said.join("")).toContain(pastTurnsBackWords(1));
-  expect([...deletedTurnIds(turns)]).toEqual([]);
+  expect(inFile()).toEqual(["server"]);
 });
 
 it("a request that an undo cannot give back is told, and the next undo tries it again", async () => {
@@ -518,7 +537,7 @@ it("a request that an undo cannot give back is told, and the next undo tries it 
   ]);
   isFull = false;
   expect((await restoreForgottenRecords(memory, snapshots!, chatOf("one"))).failed).toEqual([]);
-  expect([...deletedTurnIds(turns)]).toEqual([]);
+  expect(inFile()).toEqual(["server"]);
 });
 
 it("a number that the fact and a request share is not enough", async () => {
@@ -528,7 +547,7 @@ it("a number that the fact and a request share is not enough", async () => {
   const memory = memoryWithTurns();
   await rememberVerifiedUserFact(memory, fact, chatOf("one"), "test");
   await forgetUserFactsReport(memory, "landlord", chatOf("one"));
-  expect([...deletedTurnIds(turns)]).toEqual(["rent"]);
+  expect(inFile()).toEqual(["column"]);
 });
 
 it("says so and confirms nothing when the file of past turns cannot be changed", async () => {
@@ -538,14 +557,15 @@ it("says so and confirms nothing when the file of past turns cannot be changed",
   };
   const bridge = createTrajectDbBridge({ workspaceRoot: root, env: process.env });
   const memory = memoryWithTurns({
-    forgetTurns: (is, options) =>
+    forgetTurns: (is: NamesTurn, options?: { readonly look?: boolean }) =>
       options?.look === true ? bridge.forgetTurns!(is, options) : full(),
-  });
+    placesOfTurns: undefined, // only marks: a file that cannot be changed is in memory-delete-leaves-no-copy.test.ts
+  } as unknown as Partial<TrajectDbBridge>);
   await rememberVerifiedUserFact(memory, FACT, chatOf("one"), "test");
   const report = await forgetUserFactsReport(memory, "staging heron-four", chatOf("two"));
   expect(report.erased).toEqual([expect.objectContaining({ content: FACT, verified: false })]);
   expect(report.failed).toEqual([
-    { content: pastTurnsWords(1), id: "past-turns", reason: "the disk is full" },
+    { content: turnsLeftWords(1), id: "past-turns", reason: "the disk is full" },
   ]);
   await rememberVerifiedUserFact(memory, FACT, chatOf("one"), "test");
   const tool = createChatMemoryTools({
@@ -562,6 +582,7 @@ it("says so and confirms nothing when the file of past turns cannot be changed",
 });
 
 it("does so with omega memory delete", async () => {
+  vi.spyOn(process, "cwd").mockReturnValue(root); // the project of the memory file
   turn("asked", ASKED);
   turn("other", "Please remember that the monthly sheet opens with bells.");
   const { id } = await rememberVerifiedUserFact(
@@ -572,7 +593,7 @@ it("does so with omega memory delete", async () => {
   );
   const io = { stdout: { write: () => true } } as unknown as Parameters<typeof memoryCommand>[1];
   expect(await memoryCommand(["delete", id!, "--verify", "--store", file], io)).toBe(0);
-  expect([...deletedTurnIds(turns)]).toEqual(["asked"]);
+  expect(inFile()).toEqual(["other"]);
 });
 
 it("keeps to the turns it is given, in every file, and a version that does not know the line reads on", () => {
