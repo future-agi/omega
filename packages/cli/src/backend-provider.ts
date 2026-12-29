@@ -1,4 +1,5 @@
-import { namedModelRetries, type ModelProvider } from "@omega/core"; import { sayProviderPause, tellChatOfWaits } from "./chat/inner-waits.js";
+import { namedModelRetries, type ModelProvider } from "@omega/core";
+import { localOnlyRemoteRefusal } from "./local-only-guard.js"; import { sayProviderPause, tellChatOfWaits } from "./chat/inner-waits.js";
 import { resolveChatBackend } from "./chat/backend-resolution.js"; import { wrapEachDefault } from "./chat/previous-default-model.js";
 import { chatProviderVendor } from "./chat/provider-catalog.js";
 import { coreRouteProvider } from "./run-spec-file.js";
@@ -34,6 +35,9 @@ export async function resolveBackendProvider(
 ): Promise<BackendProviderResolution> {
   const missing = missingBackendValue(args) ?? badMaxRetries(args);
   if (missing !== undefined) return { ok: false, message: missing, exitCode: UNKNOWN_PROVIDER_EXIT_CODE }; // 2: no name after --backend
+  const backend = valueAfter(args, "--backend");
+  const localOnly = localOnlyRemoteRefusal({ env, ...(backend !== undefined ? { provider: backend } : {}), ...(valueAfter(args, "--base-url") !== undefined ? { baseUrl: valueAfter(args, "--base-url") } : {}) });
+  if (localOnly !== undefined) return { ok: false, message: localOnly };
   const cap = parseMaxOutputTokens(valueAfter(args, "--max-output-tokens"));
   if (!cap.ok) return { ok: false, message: cap.message };
   const resolution = await resolveUncapped(args, env, options);

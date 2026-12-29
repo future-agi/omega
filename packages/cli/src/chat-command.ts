@@ -3279,7 +3279,7 @@ async function runChatCommand(
           ...(headlessContractVerifier.contractVerifier === undefined
             ? { completionContract: { checkClaimedFiles: true, maxContinuations: 0 } }
             : {}),
-          ...chatHeadlessVerifyGateOption({ oneShot, setting: verifyGateSetting, workspaceRoot }),
+          ...chatHeadlessVerifyGateOption({ oneShot, setting: verifyGateSetting, workspaceRoot, env: io.env ?? process.env, requireTrustedDirectory: true }),
           ...(workspaceTransactions !== undefined ? { workspaceTransactions } : {}), ...(oneShot ? { ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...headlessContractVerifier } : ownOutputLimit === undefined ? {} : { modelSettings: { maxOutputTokens: ownOutputLimit } }), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
           signal: hooks.signal, ...(slashTurnInput === undefined && io.messageOnly !== true && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
           runContext: json || io.oneShot === true || !isInteractiveChatIo(io) ? {} : { explorationBudget: createChatExplorationBudget(turnInquiryText) }, // a script reads as often as it asks to, as in 1.9.0

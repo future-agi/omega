@@ -77,4 +77,17 @@ describe("buildChatAttachmentInput", () => {
       `the limit is ${CHAT_ATTACHMENT_MAX_COUNT} files per turn`,
     );
   });
+
+  it("refuses absolute files outside the workspace and protected files inside it", async () => {
+    const workspaceRoot = await fixture({ "safe.txt": "ok", ".env": "secret" });
+    const outsideRoot = await fixture({ "private.txt": "private" });
+    await expect(buildChatAttachmentInput([{ kind: "file", path: path.join(workspaceRoot, "safe.txt") }], { workspaceRoot })).resolves.toMatchObject({ parts: [{ type: "text" }] });
+    await expect(buildChatAttachmentInput([{ kind: "file", path: path.join(outsideRoot, "private.txt") }], { workspaceRoot })).rejects.toThrow(/outside the trusted workspace/u);
+    await expect(buildChatAttachmentInput([{ kind: "file", path: path.join(workspaceRoot, ".env") }], { workspaceRoot })).rejects.toThrow(/protected/u);
+  });
+
+  it("refuses a file whose media extension does not match its bytes", async () => {
+    const workspaceRoot = await fixture({ "bad.pdf": "plain text" });
+    await expect(buildChatAttachmentInput([{ kind: "file", path: "bad.pdf" }], { workspaceRoot })).rejects.toThrow(/extension does not match/u);
+  });
 });

@@ -4002,8 +4002,9 @@ const noTurnReads = (): TurnReadState => ({
  */
 export function createUntrustedTurnReadTracker(
   tools: readonly ToolDefinition[] = [],
-  options: { readonly excludedAgentIds?: ReadonlySet<string>; /** The call reads a page that web_fetch kept: no secret in it is the person's. */ readonly isFetchedPage?: (call: ToolCall, result?: unknown) => boolean; /** The command printed only what is the open folder's own (own-text.ts). */ readonly isOwnText?: (call: ToolCall, result: unknown) => boolean; /** The open folder is trusted. Without it every line is read as in one that is not. */ readonly isTrusted?: () => boolean } = {}
+  options: { readonly excludedAgentIds?: ReadonlySet<string>; /** The call reads a page that web_fetch kept: no secret in it is the person's. */ readonly isFetchedPage?: (call: ToolCall, result?: unknown) => boolean; /** The command printed only what is the open folder's own (own-text.ts). */ readonly isOwnText?: (call: ToolCall, result: unknown) => boolean; /** The open folder is trusted. Without it every line is read as in one that is not. */ readonly isTrusted?: () => boolean; readonly retainAcrossAgents?: boolean } = {}
 ): UntrustedTurnReadTracker {
+  const retainAcrossAgents = options.retainAcrossAgents === true;
   const toolByName = new Map<string, ToolDefinition>();
   for (const tool of tools) {
     toolByName.set(tool.name, tool);
@@ -4065,7 +4066,7 @@ export function createUntrustedTurnReadTracker(
       if (isExcluded(agentId)) return undefined;
       const enclosingRoot = activeToolRootRun.getStore();
       if (enclosingRoot === undefined) {
-        if (!inBeside()) forgetTurn();
+        if (!inBeside() && !retainAcrossAgents) forgetTurn();
         now().activeRunStack.push(context.runId);
       } else {
         if (!now().activeRunStack.includes(enclosingRoot)) now().activeRunStack.unshift(enclosingRoot);
@@ -4136,6 +4137,7 @@ export function createUntrustedTurnReadTracker(
       const idx = now().activeRunStack.lastIndexOf(context.runId);
       if (idx === 0 && !inBeside()) {
         // The whole turn is over. Nothing is taken out of what a swarm of it holds, so this comes before anything else is forgotten.
+        if (retainAcrossAgents) { now().activeRunStack.length = 0; return undefined; }
         const { orphanTaintedRunId } = chat;
         forgetTurn();
         if (orphanTaintedRunId !== context.runId) chat.orphanTaintedRunId = orphanTaintedRunId;
@@ -4158,22 +4160,29 @@ export function createUntrustedTurnReadTracker(
   return {
     hasUntrustedTurnRead: () => {
       if (now().manualTaint) return true;
+      if (retainAcrossAgents) return now().taintedRuns.size > 0;
       const root = outermostRunId();
       return root !== undefined && now().taintedRuns.has(root);
     },
     hasOutsideText: () => now().outsideText, chatIsOpened: () => { now().outsideText ||= now().everOutside; }, chatIsNew: () => { if (!now().outsideText) return; now().everOutside = true; now().outsideText = false; for (const runId of [...now().activeRunStack]) markEvidence(runId, "untrusted", "an earlier step of its chat"); },
     hasSensitiveTurnRead: () => {
+      if (retainAcrossAgents) return now().sensitiveRuns.size > 0 || now().searches.size > 0 || now().reads.size > 0;
       const root = outermostRunId();
       return root !== undefined && (now().sensitiveRuns.has(root) || openSearch(root) !== undefined);
     },
     turnReadEvidence: () => {
       const root = outermostRunId();
-      return root === undefined
-        ? {}
-        : {
-            ...(now().untrustedSources.get(root) !== undefined ? { untrustedSource: now().untrustedSources.get(root)! } : {}),
-            ...((source) => source === undefined ? {} : { sensitiveSource: source })(now().sensitiveSources.get(root) ?? openSearch(root))
-          };
+      if (root === undefined) {
+        if (!retainAcrossAgents) return {};
+        return {
+          ...([...now().untrustedSources.values()][0] === undefined ? {} : { untrustedSource: [...now().untrustedSources.values()][0]! }),
+          ...([...now().sensitiveSources.values()][0] === undefined ? {} : { sensitiveSource: [...now().sensitiveSources.values()][0]! })
+        };
+      }
+      return {
+        ...((source) => source === undefined ? {} : { untrustedSource: source })(now().untrustedSources.get(root) ?? (retainAcrossAgents ? [...now().untrustedSources.values()][0] : undefined)),
+        ...((source) => source === undefined ? {} : { sensitiveSource: source })(now().sensitiveSources.get(root) ?? openSearch(root) ?? (retainAcrossAgents ? [...now().sensitiveSources.values()][0] : undefined))
+      };
     },
     middleware,
     markUntrustedRead: (source = "untrusted tool output") => {

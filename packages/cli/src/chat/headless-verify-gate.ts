@@ -24,6 +24,7 @@ import type { Message, ToolCall, ToolResult, VerifyGatePolicy } from "@omega/cor
 import { execFile } from "../own-programs.js";
 import { ownField } from "../own-fields.js";
 import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "./git-programs.js";
+import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
 import { contentToText } from "./utils.js";
 
 /** The launch flag that turns the headless gate on or off. */
@@ -74,8 +75,13 @@ export function chatHeadlessVerifyGateOption(input: {
   readonly oneShot: boolean;
   readonly setting: ChatVerifyGateSetting;
   readonly workspaceRoot: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly requireTrustedDirectory?: boolean;
 }): { readonly verifyGate?: VerifyGatePolicy } {
   if (!input.oneShot || input.setting === "off") return {};
+  if (input.requireTrustedDirectory === true && !directoryTrustAutoApprovalGate({ workspaceRoot: input.workspaceRoot, env: input.env ?? process.env })()) {
+    throw new Error("omega chat: verification is refused until this workspace is trusted (use --trust-directory trusted)");
+  }
   return {
     verifyGate: Object.assign(
       withPackageScripts(input.workspaceRoot, createVerifyGate(input.workspaceRoot, {

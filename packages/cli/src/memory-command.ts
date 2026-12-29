@@ -4063,12 +4063,14 @@ async function eraseOriginals(args: string[], store: FileMemoryStore, going: rea
 /** Takes the past turns with one of `facts`, which are gone from the memory by now, and says what went beside it. */
 async function eraseBesideMemory(args: string[], going: readonly MemoryRecord[], facts: readonly string[], media: readonly ErasedMediaFile[]): Promise<{ readonly lines: readonly string[]; readonly body: JsonObject; readonly isClean: boolean }> {
   if (facts.length + media.length === 0) return { lines: [], body: {}, isClean: true };
-  const [{ mediaBody, mediaLines }, { erasePastTurns, placesOfStore, shownPath }] = await Promise.all([import("./memory-erase-media.js"), import("./chat/past-turns-erasure.js")]);
-  const turns = facts.length === 0 ? undefined : erasePastTurns(placesOfStore(storePathFromArgs(args), ownField(going[0]!, "ownerId")), turnsOfFacts(facts, undefined, []), facts), left = turns?.left ?? 0;
+  const [{ mediaBody, mediaLines }, { erasePastTurns, placesOfStore, shownPath }, { omegaHomeResiduals }] = await Promise.all([import("./memory-erase-media.js"), import("./chat/past-turns-erasure.js"), import("./chat/omega-home-residuals.js")]);
+  const places = placesOfStore(storePathFromArgs(args), ownField(going[0]!, "ownerId"));
+  const turns = facts.length === 0 ? undefined : erasePastTurns(places, turnsOfFacts(facts, undefined, []), facts), left = turns?.left ?? 0;
+  const residuals = omegaHomeResiduals({ ...(places.workspaceRoot === undefined ? {} : { workspaceRoot: places.workspaceRoot }), storePath: storePathFromArgs(args), env: places.env, facts });
   return {
-    lines: [...mediaLines(media, media.length, shownPath).map((line) => line.trim()), ...(turns === undefined || turns.erased === 0 ? [] : [`also erased: ${turns.erased} record${turns.erased === 1 ? " of a past turn" : "s of past turns"} with it`]), ...(left === 0 ? [] : [`NOT erased: ${left} record${left === 1 ? " of a past turn" : "s of past turns"} with it (${turns!.failed}). Delete ${left === 1 ? "its line" : "their lines"} from the file by hand, or type /forget with the words in a chat of this folder.`]), ...(turns?.lines ?? [])],
-    body: { ...mediaBody(media), ...turns?.fields },
-    isClean: media.every(({ erased }) => erased) && turns?.isClean !== false
+    lines: [...mediaLines(media, media.length, shownPath).map((line) => line.trim()), ...(turns === undefined || turns.erased === 0 ? [] : [`also erased: ${turns.erased} record${turns.erased === 1 ? " of a past turn" : "s of past turns"} with it`]), ...(left === 0 ? [] : [`NOT erased: ${left} record${left === 1 ? " of a past turn" : "s of past turns"} with it (${turns!.failed}). Delete ${left === 1 ? "its line" : "their lines"} from the file by hand, or type /forget with the words in a chat of this folder.`]), ...(turns?.lines ?? []), ...(residuals.length === 0 ? [] : [`NOT erased here: ${residuals.join(", ")} still contains the erased words`])],
+    body: { ...mediaBody(media), ...turns?.fields, ...(residuals.length === 0 ? {} : { omegaHomeResiduals: [...residuals] }) },
+    isClean: media.every(({ erased }) => erased) && turns?.isClean !== false && residuals.length === 0
   };
 }
 /** Whether two records are of the same project and organization. */

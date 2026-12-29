@@ -114,18 +114,22 @@ export async function eraseTurns(
     places = placesBeside(memory);
   if (places === undefined) {
     const { ids, failed } = keepTurnsOut(memory, is),
-      left = turnsStillGiven(memory, is);
+      left = turnsStillGiven(memory, is),
+      { omegaHomeResiduals } = await import("./omega-home-residuals.js"),
+      residuals = omegaHomeResiduals({ env: process.env, facts });
     return {
-      ...{ ids, keptOut: ids, erased: 0, left, lines: [], isClean: left === 0 },
+      ...{ ids, keptOut: ids, erased: 0, left, lines: residuals.length === 0 ? [] : [`Not erased here: ${residuals.join(", ")} still contains the erased words`], isClean: left === 0 && residuals.length === 0 },
       ...(failed === undefined ? {} : { failed }),
     };
   }
   const { erasePastTurns } = await import("./past-turns-erasure.js");
+  const { omegaHomeResiduals } = await import("./omega-home-residuals.js");
   emptyWindow(turns);
   const isDeleted = turns.deletions?.since() ?? (() => false);
   const { taken, fields: _, ...done } = erasePastTurns(places, is, facts);
+  const residuals = omegaHomeResiduals({ ...(places.workspaceRoot === undefined ? {} : { workspaceRoot: places.workspaceRoot }), env: places.env, facts });
   turns.taken = [...turns.taken, ...taken.map((row) => ({ ...row, isDeleted }))];
-  return { ...done, ids: [...new Set([...taken.map(({ id }) => id), ...done.keptOut])] };
+  return { ...done, lines: [...done.lines, ...(residuals.length === 0 ? [] : [`Not erased here: ${residuals.join(", ")} still contains the erased words`])], isClean: done.isClean && residuals.length === 0, ids: [...new Set([...taken.map(({ id }) => id), ...done.keptOut])] };
 }
 
 /** A turn or a command begins: the one before can have been the request to forget something, and the window remembers it by now. */

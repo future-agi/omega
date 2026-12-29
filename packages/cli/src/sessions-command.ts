@@ -397,19 +397,22 @@ async function removeChat(chat: ChatToRemove, ctx: RemoveContext): Promise<numbe
     workspaceRoot: workspace, env, files: [path.join(path.dirname(memoryFile), "trajectories.jsonl")]
   };
   const turnsErased = eraseTurns(words);
+  const { omegaHomeResiduals } = await import("./chat/omega-home-residuals.js");
+  const homeResiduals = omegaHomeResiduals({ workspaceRoot: workspace, storePath: memoryFile, env, facts: records.flatMap((record) => typedIn(wholeTranscript(record))) });
   const memory = await forgetInMemory({ sessionId, projectId: String(projectOf(records[0]!) ?? ""), userId }, chat, memoryFile, deletedAt);
   const receipts = await eraseChatSessions(storePath, records, chat.receiptDir, { reason: "session deletion", requestedBy: "omega sessions rm" });
   // A task says only the name of its chat: while another chat of that name is saved here, its tasks could be that one's.
   const store = openChatSessionStore([], workspace, { notify: () => undefined }, env);
   const tasks = sameName.length > 0 ? [] : (await Promise.all(records.map((record) => removeItsTasks(store, record, sessionId, deletedAt)))).flat();
   const marks = markErasedTurns(words), left = findChatWordsLeft({ ...words, turnsErased }), leftWords = chatWordsLeftText(left, shownName);
-  const isGone = receipts.every((receipt) => receipt.erased), ok = receipts.every((receipt) => receipt.verified) && memory.left === 0 && !mayHoldErased(left) && marks.failed === undefined;
+  const isGone = receipts.every((receipt) => receipt.erased), ok = receipts.every((receipt) => receipt.verified) && memory.left === 0 && !mayHoldErased(left) && marks.failed === undefined && homeResiduals.length === 0;
   if (ctx.json) {
     ctx.out.write(`${JSON.stringify({ sessionDelete: {
       ok, sessionId, removed: receipts.filter((receipt) => receipt.erased).length, verified: receipts.filter((receipt) => receipt.verified).length,
       heldBy: [...new Set(receipts.flatMap((receipt) => receipt.heldBy))], receiptDir: chat.receiptDir,
       pastTurnsErased: turnsErased.erased, tasksRemoved: tasks.map(({ id }) => id), memory: chatMemoryFields(memory), ...chatWordsLeftFields(left),
-      ...(marks.failed === undefined ? {} : { pastTurnsNotMarked: marks.failed })
+      ...(marks.failed === undefined ? {} : { pastTurnsNotMarked: marks.failed }),
+      ...(homeResiduals.length === 0 ? {} : { omegaHomeResiduals: homeResiduals })
     } })}\n`);
     return ok ? 0 : 1;
   }
@@ -421,7 +424,8 @@ async function removeChat(chat: ChatToRemove, ctx: RemoveContext): Promise<numbe
     ...savedChatMemoryLines(memory.left === 0 ? memory : { ...memory, left: 0 }).map((line) => line.trim()),
     ...workOfItsTasks(tasks),
     ...(marks.failed === undefined ? [] : [`The records of its past turns that stay could not be marked (${marks.failed}), so a new chat can still recall them until you delete them.`]),
-    ...(leftWords === undefined ? [] : [`Not deleted: ${leftWords}`])
+    ...(leftWords === undefined ? [] : [`Not deleted: ${leftWords}`]),
+    ...(homeResiduals.length === 0 ? [] : [`Not deleted: ${homeResiduals.join(", ")} still contains the erased words`])
   ];
   ctx.out.write(`${isGone ? "Deleted" : "Not all deleted"}: ${name}\n${lines.map((line) => `  ${line}\n`).join("")}`);
   return ok ? 0 : 1;

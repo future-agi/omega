@@ -199,6 +199,8 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   const unclearLines = listed.filter((record) => lineUsers.get(record.id)?.has(null) === true && !selected.some(({ id }) => id === record.id));
   const userFiles = ownerId === undefined ? undefined : await filesOfUser(ownerId, transcripts, last("--session-store"), unclearLines.length);
   const pastTurns = await pastTurnsOf(selection, [...records, ...noted], transcripts, storePath);
+  const { omegaHomeResiduals } = await import("./chat/omega-home-residuals.js");
+  let homeResiduals = omegaHomeResiduals({ storePath, env: process.env, facts: [...records, ...noted].map(({ content }) => content) });
   if (records.length === 0 && noted.length === 0 && blocks.length === 0 && (transcripts?.records.length ?? 0) === 0 && pastTurns.matched === 0 && (transcripts === undefined || (userFiles?.plans.files.length ?? 0) + (userFiles?.tasks.count ?? 0) === 0)) {
     const turns = dryRun || ownerId === undefined ? undefined : pastTurns.left(), stays = turns !== undefined && ["trajectoriesLeft", "trajectoryFilesFailed"].some((name) => turns.fields[name] !== undefined) ? turns.text([]) : undefined; return refuse(io, json, memoryEraseRefusal("MEMORY_ERASE_NO_RECORDS", `0 records erased: no record in ${shown(path.basename(storePath))}${transcripts !== undefined ? ` and no chat session in ${shown(path.basename(transcripts.storePath))}` : ""} matches (${words}).${stays === undefined ? "" : ` Not erased here: ${stays}`}${kept.stays === undefined ? "" : ` ${kept.stays}`}${(userFiles?.lines() ?? []).map((line) => ` ${line.replace(/^s/u, "S")}.`).join("")}`, nothingMatchesHint(selection)), 1);
   }
@@ -212,11 +214,11 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   const addUp = selectorsAddUp(selection, shown, kept.areExact), mostFiles = verbose ? Number.POSITIVE_INFINITY : SHOWN; if (dryRun) {
     const media = await originalFilesOf(store, storePath, [...records, ...noted], true);
     const shown = verbose ? ids : ids.slice(0, SHOWN);
-    output(io, json, { store: storePath, selection, dryRun: true, matched: ids.length, erased: 0, verified: 0, receiptDir, receipts: [], ...mediaBody(media), ...(withBlocks ? { blocksMatched: blocks.length, blocksErased: 0, blocksVerified: 0, blockReceipts: [] } : {}), ...(transcripts !== undefined ? transcriptsBody(transcripts, []) : {}), ...pastTurns.fields(), ...(userFiles?.fields() ?? {}), ...notedBody(noted, 0) }, [
+    output(io, json, { store: storePath, selection, dryRun: true, matched: ids.length, erased: 0, verified: 0, receiptDir, receipts: [], ...mediaBody(media), ...(withBlocks ? { blocksMatched: blocks.length, blocksErased: 0, blocksVerified: 0, blockReceipts: [] } : {}), ...(transcripts !== undefined ? transcriptsBody(transcripts, []) : {}), ...pastTurns.fields(), ...(userFiles?.fields() ?? {}), ...notedBody(noted, 0), ...(homeResiduals.length === 0 ? {} : { omegaHomeResiduals: homeResiduals }) }, [
       header,
       ...shown.map((id) => `  ${id}`), ...moreLine(ids.length - shown.length), ...(verbose ? blocks : blocks.slice(0, SHOWN)).map((block) => `  ${block.id}`), ...moreLine(verbose ? 0 : blocks.length - SHOWN),
       ...(transcripts?.matches ?? []).map((match) => `  ${transcripts!.module.chatSessionMatchLine(match, shownValue)}`), ...transcriptOutputLines(transcripts, verbose), ...mediaLines(media, mostFiles, shownValue), ...(noted.length > 0 ? [`  with ${notedWords(noted, sessionIds)}`] : []), ...(atWorkWords === undefined ? [] : [`  ${atWorkWords.cause} The erase waits for that: it erases nothing until then.`]), ...pastTurns.lines(), ...(userFiles?.lines() ?? []),
-      ...(kept.stays === undefined ? [] : [kept.stays]), ...(addUp === undefined ? [] : [addUp]), "nothing erased (--dry-run)"
+      ...(kept.stays === undefined ? [] : [kept.stays]), ...(addUp === undefined ? [] : [addUp]), ...(homeResiduals.length === 0 ? [] : [`  ${homeResiduals.join(", ")} contains selected words`]), "nothing erased (--dry-run)"
     ]);
     return 0;
   }
@@ -252,6 +254,7 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
   const notedReceipts = noted.length > 0 ? await verifiablyDeleteMemories(store, noted.map(({ id }) => id), { reason, requestedBy }) : [], notedLeft = notedReceipts.filter((receipt) => receipt.found && !receipt.verified && !heldTextSignature(receipt));
   const firstPass = ids.length > 0 ? await verifiablyDeleteMemories(store, ids, { reason, requestedBy }) : []; const blockReceipts = await eraseSelectedBlocks(store, blocks, receiptDir, { reason, requestedBy });
   const turnsErased = pastTurns.erase(), plansKept = userFiles?.erase() ?? []; // before the chats: only they say whose a plan of an earlier release or a past turn is
+  homeResiduals = omegaHomeResiduals({ storePath, env: process.env, facts: [...records, ...noted].map(({ content }) => content) });
   const sessionReceipts = transcripts !== undefined ? await transcripts.module.eraseChatSessions(transcripts.storePath, transcripts.records, receiptDir, { reason, requestedBy }) : [];
   // each receipt that read verified=false is re-checked once, after the whole set is erased.
   const recheck = await recheckUnverified(store, records, firstPass, { reason, requestedBy });
@@ -288,11 +291,12 @@ export async function memoryEraseCommand(rawArgs: readonly string[], io: MemoryE
     ...recheck.unverified.map((id) => `  ${heldByLine(id, recheck.heldBy.get(id) ?? [], recheck.derived.includes(id), firstPass.find((receipt) => receipt.recordId === id))}`),
     `${erased} erased, ${verified} verified · ${withBlocks ? blockCountWords(blockReceipts) : ""}${transcripts !== undefined ? transcripts.module.chatSessionCountWords(sessionReceipts) : ""}${receipts.length + blockReceipts.length + sessionReceipts.length} receipts in ${shownDir}`,
     ...(noted.length === 0 ? [] : [notedLeft.length === 0 ? `erased with ${notedWords(noted, sessionIds)}; such notes get no receipts` : `${notedLeft.length} of ${notedWords(noted, sessionIds)}: not confirmed as gone (${notedLeft[0]!.physicalResidualReason ?? notedLeft[0]!.auditVerificationReason ?? "the store did not delete it"}). Run the erase again.`]), ...(kept.stays === undefined ? [] : [kept.stays]),
+    ...(homeResiduals.length === 0 ? [] : [`NOT erased here: ${homeResiduals.join(", ")} still contains the erased words`]),
     ...unverifiedHints(receipts, recheck), // one line per cause, from each receipt's own cause; nothing about another owner's records
     ...pastTurns.lines(turnsErased), ...(userFiles?.lines(plansKept) ?? []),
     notErasedHereLine(withBlocks, transcripts !== undefined, left.text, sessionIds.length > 0 && workspaceId === undefined, withKeptFile.size > 0)
   ]);
-  return plansKept.length === 0 && withKeptFile.size === 0 && !left.isIncomplete && userFiles?.tasksFailed() === undefined && verified === receipts.length && notedLeft.length === 0 && blockReceipts.every((receipt) => receipt.verified) && sessionReceipts.every((receipt) => receipt.verified) ? 0 : ERASE_EXIT_UNVERIFIED;
+  return plansKept.length === 0 && withKeptFile.size === 0 && homeResiduals.length === 0 && !left.isIncomplete && userFiles?.tasksFailed() === undefined && verified === receipts.length && notedLeft.length === 0 && blockReceipts.every((receipt) => receipt.verified) && sessionReceipts.every((receipt) => receipt.verified) ? 0 : ERASE_EXIT_UNVERIFIED;
 }
 
 /** What the re-check after the set found: the ids it re-checked, the receipts that verified, and the live records holding a copy. */

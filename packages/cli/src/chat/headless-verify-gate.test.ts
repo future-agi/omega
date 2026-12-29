@@ -89,6 +89,9 @@ describe("the checks of a repository that count for the verify gate", () => {
   ])("does not take %s", (command) => {
     expect(counts(command, PASSED)).toBe(false);
   });
+  it("refuses headless verification in an untrusted directory when required", () => {
+    expect(() => chatHeadlessVerifyGateOption({ oneShot: true, setting: "on", workspaceRoot: root, requireTrustedDirectory: true, env: { OMEGA_HOME: path.join(root, "omega-home") } })).toThrow(/verification is refused/u);
+  });
 });
 
 describe("the answer of a run that the gate sent back", () => {
