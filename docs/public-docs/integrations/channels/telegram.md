@@ -347,6 +347,7 @@ TELEGRAM_BOT_TOKEN=<token from @BotFather> node packages/cli/dist/index.js gatew
 omega gateway — run Omega as a bot you DM (self-hosted, local, one session per sender).
 
   omega gateway --platform telegram --allow <userId> [--backend <name>]
+  omega gateway service install                               keep the bot running in the background (then: status, uninstall); see omega gateway service --help
   omega gateway <connect|approve|status|disconnect|unpair>   gateway SERVER config (hosted); the local bot does not read it
 
   --platform <telegram>   messaging platform to serve; this command serves only telegram
