@@ -59,7 +59,8 @@ const VERBOSITY_CHOICES: readonly SlashArgChoice[] = [
 
 // Derived from `SPINNER_STYLES` (theme.ts) so every real style is offered and nothing else is.
 const INDICATOR_SUMMARIES: Readonly<Record<string, string>> = {
-  braille: "braille dots",
+  star: "Omega's star (default)",
+  braille: "braille dots, not in every font",
   line: "| / - \\ spinner",
   arc: "arc spinner",
   circle: "circle spinner",

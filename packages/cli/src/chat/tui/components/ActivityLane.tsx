@@ -9,7 +9,7 @@ import { cardState } from "../step-words.js";
 import { isPendingToolState } from "../tool-result-status.js";
 
 /**
- * An animated braille spinner. Isolated into its own component so the hook +
+ * An animated spinner. Isolated into its own component so the hook +
  * interval live outside a `.map`. Starts at frame 0 so the first synchronous
  * render is deterministic (tests read `lastFrame()` before any tick fires).
  * Stops its interval when `motion === "off"` (e.g. while an approval modal is waiting, M10K-002).

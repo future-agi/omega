@@ -140,9 +140,9 @@ describe("slash-args (S3 — pure)", () => {
     it("/fast → on·off·status (operator-controls-surface)", () => {
       expect(slashArgChoices("/fast").map((c) => c.value)).toEqual(["on", "off", "status"]);
     });
-    it("/indicator aliases → braille·line·arc·circle·bounce·dots·pulse (ALL SPINNER_STYLES keys)", () => {
+    it("/indicator aliases → star·braille·line·arc·circle·bounce·dots·pulse (ALL SPINNER_STYLES keys)", () => {
       for (const command of ["/indicator", "/spinner"]) {
-        expect(slashArgChoices(command).map((c) => c.value)).toEqual(["braille", "line", "arc", "circle", "bounce", "dots", "pulse"]);
+        expect(slashArgChoices(command).map((c) => c.value)).toEqual(["star", "braille", "line", "arc", "circle", "bounce", "dots", "pulse"]);
       }
     });
     it("/mode → default·auto-edit·plan·full-access (slash.ts mode)", () => {

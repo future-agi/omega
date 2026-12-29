@@ -6133,7 +6133,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             motion: motionLevel,
             theme: themeName,
             skin: skinName,
-            indicator: savedPrefs?.indicator ?? "braille",
+            indicator: savedPrefs?.indicator ?? "star",
             hardwareCursor,
             atBottom,
             notifyEvents: savedNotify?.events !== undefined ? { ...savedNotify.events } : accessNotifyToggles(false),
@@ -7940,7 +7940,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           indicator, so the line steps aside while it's up. M10K-012 — also after the final answer settles (`finalizing`). */}
       <Box ref={liveBlockRef} flexDirection="column" flexShrink={0}>
       {!verbose && (!otherOverlayActive || findIsOpen || listLeavesRoom) ? (
-        <RunStatus theme={theme} tally={tally} columns={cols} rows={rows} calm={isRead} motion={motionLevel} frames={spinnerFrames} stepsKey={stepsKey} escIsTaken={findIsOpen || bottomPage !== undefined || (fullscreen && !fsTranscript.atEnd())} beginsOmega={beginsOmegaHere} />
+        <RunStatus theme={theme} tally={tally} columns={cols} rows={rows} calm={isRead} motion={motionLevel} frames={spinnerFrames === SPINNER_STYLES.braille ? TUI_SPINNER_FRAMES : spinnerFrames /* the star was drawn for it too */} stepsKey={stepsKey} escIsTaken={findIsOpen || bottomPage !== undefined || (fullscreen && !fsTranscript.atEnd())} beginsOmega={beginsOmegaHere} />
       ) : null}
       <LiveWorkingIndicator
         liveStreamStore={liveStreamStore}
@@ -9204,6 +9204,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onHistorySearchActive={stableHistorySearchActive}
           onEndOfInput={stableEndOfInput}
           onMenuActiveChange={stableMenuActive}
+          motion={motionLevel}
           onEscapeConsumed={stableEscapeConsumed} {...(remoteIdentity === undefined ? { onBelow: accessQuestion?.inBox !== undefined && !accessTried ? () => setWaysShown(true) : openBelowBox } : {})} {...(lastChats.marked === undefined && agentRows.marked === undefined ? {} : { isAside: true })} isForRows={agentRows.ownsKey} {...(stopWords === undefined ? {} : { isAsked: true })}
           onSuspend={suspendToShell}
           settleDueEscape={stableSettleDueEscape} sendWaitingEnter={sendWaitingEnterRef} {...(slashQuestion === undefined ? { takeWaiting } : {})}

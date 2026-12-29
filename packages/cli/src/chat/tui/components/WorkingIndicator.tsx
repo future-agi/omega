@@ -19,7 +19,7 @@ export type LiveActivitySource = Omit<LiveActivityInput, "now">;
 export interface WorkingIndicatorProps extends WithTheme {
   /** The status label when no live source is given (e.g. "thinking", "running /plan"). */
   readonly label?: string;
-  /** Spinner frame set (ST7); defaults to braille. */
+  /** Spinner frame set (ST7); defaults to the star. */
   readonly frames?: readonly string[];
   /** W2-12 — motion level; `off` shows a still `●` and a calm clock, `reduced` slows both. Default: full. */
   readonly motion?: MotionLevel;
@@ -41,9 +41,9 @@ interface Clock {
  * The live activity line: ONE row under the streaming answer that is on screen for the whole busy
  * period, so it is never unclear whether something is happening.
  *
- *   ⠹ reading 3 files  12s · ~1.2k tokens · esc to interrupt
- *   ⠼ thinking · Planning the migration  8s · esc to interrupt
- *   ⠦ waiting for provider — no data for 18s  18s · esc to interrupt
+ *   ◈ reading 3 files  12s · ~1.2k tokens · esc to interrupt
+ *   ◆ thinking · Planning the migration  8s · esc to interrupt
+ *   ◇ waiting for provider — no data for 18s  18s · esc to interrupt
  *   ↻ retrying in 4s · rate limited · attempt 1 of 2  21s · esc to cancel
  *   ! writing — no data for 34s  1m 02s · esc to stop, then ↑ to resend
  *

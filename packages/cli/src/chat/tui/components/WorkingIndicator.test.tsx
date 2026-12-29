@@ -62,7 +62,7 @@ describe("WorkingIndicator as the live activity line", () => {
       }
       // 500 ms at 100 ms a frame: five distinct frames at most (plus the first).
       expect(seen.size).toBeLessThanOrEqual(6);
-      expect(seen.size).toBeGreaterThanOrEqual(4);
+      expect(seen.size).toBeGreaterThanOrEqual(3); // the star has three shapes
     } finally {
       vi.useRealTimers();
     }

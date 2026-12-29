@@ -688,15 +688,16 @@ export function detectColorCapability(env: NodeJS.ProcessEnv): TuiColorCapabilit
   return "ansi16";
 }
 
-/** Premium braille spinner frames (shared with the line-based chat). */
-export const TUI_SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
+/** The star of the chat, filling and emptying. Menlo and most other fonts have these signs; Menlo has no braille at all and drew a box. */
+export const TUI_SPINNER_FRAMES = ["◇", "◈", "◆", "◈"] as const;
 
 /**
  * Selectable busy-indicator styles (ST7, `/indicator`). All single-width frames so the surrounding
- * layout never shifts as the spinner animates. `braille` is the default.
+ * layout never shifts as the spinner animates. `star` is the default.
  */
 export const SPINNER_STYLES: Readonly<Record<string, readonly string[]>> = {
-  braille: TUI_SPINNER_FRAMES,
+  star: TUI_SPINNER_FRAMES,
+  braille: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
   line: ["|", "/", "-", "\\"],
   arc: ["◜", "◠", "◝", "◞", "◡", "◟"],
   circle: ["◴", "◷", "◶", "◵"],
@@ -707,7 +708,7 @@ export const SPINNER_STYLES: Readonly<Record<string, readonly string[]>> = {
 
 export const SPINNER_STYLE_NAMES = Object.keys(SPINNER_STYLES);
 
-/** Resolve a spinner style by name; unknown names fall back to the braille default. */
+/** Resolve a spinner style by name; unknown names fall back to the default. */
 export function resolveSpinnerFrames(name: string): readonly string[] {
   return SPINNER_STYLES[name.toLowerCase()] ?? TUI_SPINNER_FRAMES;
 }

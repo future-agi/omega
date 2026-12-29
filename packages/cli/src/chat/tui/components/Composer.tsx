@@ -54,7 +54,7 @@ import { historySearchAction, type HistorySearchState } from "../history-search.
 import { applyVimKey, vimModeHint, VIM_INSERT, type VimState } from "../vim-mode.js";
 import { clipboardEmptyMessage, type TuiClipboardContent, type TuiClipboardReader } from "../clipboard.js";
 import { bindingMatches, type KeyBindingSpec } from "../keymap.js";
-import { boxHasKeys, mayHandOnNow } from "../keys-at-once.js"; import { usePaintedCursor } from "../painted-cursor.js";
+import { boxHasKeys, mayHandOnNow } from "../keys-at-once.js"; import { usePaintedCursor } from "../painted-cursor.js"; import { DEFAULT_MOTION_LEVEL, type MotionLevel } from "../motion.js";
 import {
   activeMentionToken,
   completeMentionPathEntries,
@@ -510,6 +510,8 @@ export interface ComposerProps extends WithTheme {
   readonly holdsEnter?: (draft: string) => boolean;
   readonly placeholder?: string;
   readonly busy?: boolean;
+  /** `off` (`/motion off`, `/access on`): the cursor that is drawn here stands still. */
+  readonly motion?: MotionLevel;
   /**
    * OMEGA-QA-011 — a slash command's question is open and the composer is answering it, so Enter
    * submits the answer and Esc cancels the command rather than driving a turn.
@@ -814,6 +816,14 @@ function graphemeBefore(v: string, c: number): number {
   return prev;
 }
 
+function graphemeAfter(v: string, c: number): number {
+  for (const seg of GRAPHEMES.segment(v)) {
+    const end = seg.index + seg.segment.length;
+    if (end > c) return end;
+  }
+  return v.length;
+}
+
 /** Nobody types so many signs between two looks at the keyboard: some terminals give a paste without a mark, as one piece. */
 const TYPED_AT_ONCE = 12;
 
@@ -841,12 +851,17 @@ function clampCursor(v: string, c: number | undefined): number {
   return Math.max(0, Math.min(v.length, c ?? v.length));
 }
 
+/** The Delete key as terminals send it, with or without Ctrl, Alt or Shift. */
+const DELETE_KEY = /^\u001b{1,2}\[3(?:;[\d:]+)?[~$^]$/u;
+
 /** The minimal slice of Ink's `Key` that the reducer reads. Keeps the reducer testable in isolation. */
 export interface ComposerKey {
   readonly return: boolean;
   readonly shift: boolean;
   readonly backspace: boolean;
   readonly delete: boolean;
+  /** The Delete key itself. `delete` is set for it too, as for Backspace. */
+  readonly forwardDelete?: boolean;
   readonly upArrow: boolean;
   readonly downArrow: boolean;
   readonly leftArrow: boolean;
@@ -1088,6 +1103,15 @@ function applyComposerKeyStep(
   // move ONE character (or nothing, for ⌥B/⌥F), unlike every shell and editor the operator knows.
   if (isWordLeftChord(input, key)) { return { value, historyIndex, cursor: wordLeft(value, cursor) }; }
   if (isWordRightChord(input, key)) { return { value, historyIndex, cursor: wordRight(value, cursor) }; }
+  // Delete erases what stands after the cursor: one character, one paste token, or with Ctrl or Alt one word.
+  // Before the ⌃U branch below, which Ctrl+Delete would match.
+  if (key.forwardDelete === true) {
+    const byWord = key.ctrl || key.meta;
+    const end = byWord ? wordRight(value, cursor) : placeholderSpanAfter(value, cursor)?.end ?? graphemeAfter(value, cursor);
+    if (end <= cursor) { return keep; }
+    const next: ComposerKeyResult = { value: value.slice(0, cursor) + value.slice(end), historyIndex: 0, cursor };
+    return byWord ? { ...next, killed: value.slice(cursor, end) } : next;
+  }
   // ⌃W and ⌥⌫ delete the word before the cursor. A paste token counts as ONE word: cutting it in
   // half left a fragment the submit-time expansion could not match, so the payload was dropped.
   if ((key.ctrl && input === "w") || isWordDeleteChord(key)) {
@@ -1163,10 +1187,8 @@ function applyComposerKeyStep(
 
   // Erase the char BEFORE the cursor. Both `backspace` AND `delete` map here on purpose: Ink 6 reports the
   // physical Backspace key (which sends DEL / `\x7f` on macOS + most terminals) as `key.delete`, and only
-  // ctrl-h (`\x08`) as `key.backspace` — and it gives a TRUE forward-delete key (`\x1b[3~`) the identical
-  // `key.delete` with no distinguishing `input`, so the two cannot be told apart. The erase key working is
-  // non-negotiable; forward-delete-at-cursor is the rare loss. (Still cursor-aware: deletes wherever the
-  // cursor sits, not just the last char.)
+  // ctrl-h (`\x08`) as `key.backspace`. The Delete key was handled above, by `key.forwardDelete`.
+  // (Still cursor-aware: deletes wherever the cursor sits, not just the last char.)
   if (key.backspace || key.delete) {
     if (cursor === 0) { return keep; }
     // W1-13 — a paste token deletes as ONE unit (its payload text was never in the draft).
@@ -1270,6 +1292,7 @@ export const Composer = memo(function Composer({
   holdsEnter,
   placeholder = "",
   busy = false,
+  motion = DEFAULT_MOTION_LEVEL,
   answeringQuestion = false,
   history = NO_HISTORY,
   olderHistory = 0,
@@ -1670,7 +1693,9 @@ export const Composer = memo(function Composer({
   // after {@link COMPOSER_BLINK_REST_AFTER_MS} without an edit and the caret holds VISIBLE (never
   // hidden — a resting caret must not read as lost focus). Keying this effect on `value` re-arms
   // the window on every keystroke, so the blink never freezes mid-composition, only mid-abandonment.
-  const blinking = value.length > 0;
+  // Where the terminal shows its own cursor nothing blinks here, and the redraw has another use: a frame of an answer that comes in hides
+  // that cursor, and only a drawing of this box brings it back.
+  const blinking = value.length > 0 && (motion !== "off" || hardwareCursor === true);
   useEffect(() => {
     if (!blinking) {
       setCursorOn(true); // rest VISIBLE — an empty prompt must never look like it lost focus
@@ -2620,7 +2645,7 @@ export const Composer = memo(function Composer({
       }, PASTE_FLUSH_MS);
     }
   };
-  const { internal_handOnNow: handOnNow } = useStdin() as { readonly internal_handOnNow?: (may: ((read: string) => boolean) | undefined) => void };
+  const { internal_handOnNow: handOnNow, internal_eventEmitter } = useStdin() as ReturnType<typeof useStdin> & { readonly internal_handOnNow?: (may: ((read: string) => boolean) | undefined) => void };
   // A box in which a question is answered goes the usual way.
   useEffect(() => {
     if (answeringQuestion === true || handOnNow === undefined) return undefined;
@@ -2631,7 +2656,15 @@ export const Composer = memo(function Composer({
       leaves();
     };
   }, [answeringQuestion, handOnNow]);
-  useInput((input, key) => {
+  // Ink gives the Delete key the same name as Backspace. What the terminal has sent is seen here, right before Ink's own reading of it.
+  const forwardDelete = useRef(false);
+  useEffect(() => {
+    const seeKey = (event: string): void => { forwardDelete.current = regExpTest(DELETE_KEY, event); };
+    internal_eventEmitter?.prependListener("input", seeKey);
+    return () => { internal_eventEmitter?.off("input", seeKey); };
+  }, [internal_eventEmitter]);
+  useInput((input, typedKey) => {
+    const key = forwardDelete.current ? { ...typedKey, forwardDelete: true } : typedKey;
     // Typing and Backspace or Ctrl-U read as one chunk (`fixx`, Backspace, Enter on a slow link) are the keys
     // they were typed as.
     const typed = decoder.current.isPasting() || pasteRecoveryActive() ? undefined : typedKeys(input);
