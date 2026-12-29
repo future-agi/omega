@@ -128,6 +128,20 @@ describe.skipIf(process.platform === "win32")("omega gateway service", () => {
     });
   });
 
+  it.each(["linux", "darwin"] as const)(
+    "does not inherit an unlisted manager variable when the %s service starts",
+    async (platform) => {
+      const { env, service, script } = world(platform);
+      env.OMEGA_LOCAL_ONLY = "1";
+      expect((await service(["install", "--env", "OMEGA_LOCAL_ONLY", ...ALLOW])).code).toBe(0);
+      const managerEnv = { OPENAI_API_KEY: "leaked-sentinel", AWS_SECRET_ACCESS_KEY: "leaked-aws" };
+      const started = JSON.parse(execFileSync("/usr/bin/env", ["-i", "/bin/sh", script], { env: managerEnv, encoding: "utf8" }));
+      expect(started.env.OMEGA_LOCAL_ONLY).toBe("1");
+      expect(started.env.OPENAI_API_KEY).toBeUndefined();
+      expect(started.env.AWS_SECRET_ACCESS_KEY).toBeUndefined();
+    },
+  );
+
   it("keeps a variable out of the script unless the bot reads it or it is named", async () => {
     const { service, script } = world();
     expect((await service(["install", ...ALLOW])).code).toBe(0);
@@ -415,7 +429,7 @@ describe.skipIf(process.platform === "win32")("omega gateway service", () => {
   it("writes a path so that systemd and launchd read it back as it is", () => {
     const odd = String.raw`/home/someone/a "b" 100% $HOME \ <&>/start.sh`;
     expect(systemdUnit(odd)).toContain(
-      String.raw`ExecStart=/bin/sh "/home/someone/a \"b\" 100%% $$HOME \\ <&>/start.sh"`,
+      String.raw`ExecStart=/usr/bin/env -i /bin/sh "/home/someone/a \"b\" 100%% $$HOME \\ <&>/start.sh"`,
     );
     expect(launchdAgent(odd, odd)).toContain(
       String.raw`<string>/home/someone/a "b" 100% $HOME \ &lt;&amp;&gt;/start.sh</string>`,
