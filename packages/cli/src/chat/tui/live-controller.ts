@@ -5161,13 +5161,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       };
       armStartupTimeout();
       // MCP servers have their own time budget, so the time spent on them never counts against the startup deadline.
-      let connectingMcpServers: readonly ChatMcpConnectingServer[] = []; const startupMcpClients: McpClient[] = [];
+      let connectingMcpServers: readonly ChatMcpConnectingServer[] = []; /** Opened by `/plugins`, after the start; the end of the chat closes them. */ const pluginClientsReloaded = new Set<McpClient>(); const startupMcpClients: McpClient[] = []; const clientsOfServers = new Map<string, McpClient[]>(); // by name, so that a plugin's server can be ended when its plugin is
       const loadStartupMcpTools: typeof loadChatMcpTools = async (servers, io, bridgeOptions) => {
         if (stopped || startupTimedOut) return { tools: [], notes: [], diagnostics: [] }; clearStartupTimeout(); if (options.headless !== true) sayMapServersOnce(servers, io.env ?? process.env, h); disposeToolRuntime = () => closeMcpClients(startupMcpClients); // until the runtime that owns them exists
         try {
           // Headless runs have nobody to tell that a server joined late: they wait for every server's own budget.
           const waitMs = options.mcpStartupWaitMs ?? (options.headless === true ? undefined : TUI_MCP_STARTUP_WAIT_MS);
-          const bridged = await sayWhenMcpWaitIsLong(loadChatMcpTools(servers, io, { ...bridgeOptions, onClient: (client) => { startupMcpClients.push(client); bridgeOptions?.onClient?.(client); }, ...(waitMs !== undefined ? { waitMs } : {}) }), waitMs, h);
+          const bridged = await sayWhenMcpWaitIsLong(loadChatMcpTools(servers, io, { ...bridgeOptions, onClient: (client, name) => { startupMcpClients.push(client); clientsOfServers.set(name, [...(clientsOfServers.get(name) ?? []), client]); bridgeOptions?.onClient?.(client, name); }, ...(waitMs !== undefined ? { waitMs } : {}) }), waitMs, h);
           connectingMcpServers = bridged.connecting ?? [];
           return bridged;
         } finally {
@@ -5514,7 +5514,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           toolRuntime.removeSearchableTools(TUI_STRICT_TASK_FORGE_CONTROL_TOOL_NAMES);
         }
         // The teardown hook: from here on, stop()/shutdown() close the browser this runtime opened.
-        clearedBrowserNotice = (ending) => browserProfileClearedNotice(toolRuntime.browserProfile, ending); disposeToolRuntime = () => Promise.all([autonomyTools.orchestrationScriptRecorder?.remoteApprovals?.close().catch(() => undefined), browserProfileClearedNotice(toolRuntime.browserProfile, true).then(writeAtProcessExit, () => undefined).then(() => toolRuntime.dispose({ leaving: true }))]).then(() => undefined); browserUploadAttachments = toolRuntime.uploadAttachments;
+        clearedBrowserNotice = (ending) => browserProfileClearedNotice(toolRuntime.browserProfile, ending); disposeToolRuntime = () => Promise.all([closeMcpClients(pluginClientsReloaded), autonomyTools.orchestrationScriptRecorder?.remoteApprovals?.close().catch(() => undefined), browserProfileClearedNotice(toolRuntime.browserProfile, true).then(writeAtProcessExit, () => undefined).then(() => toolRuntime.dispose({ leaving: true }))]).then(() => undefined); browserUploadAttachments = toolRuntime.uploadAttachments;
         // Audit §3: the TUI inventory is machine-history-dependent, so a number measured on it cannot
         // be transferred to a reproducible one. Name the sources that actually contributed here; an
         // empty list is the surface claiming `deterministic`, which the binding validator holds it to.
@@ -6546,6 +6546,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // so a project skill the folder withheld reaches the index and `load_skill` before the next model turn.
         refreshLiveLearnedSkills = async (): Promise<void> => {
           if (!learnedSkills.trustChanged()) return;
+          await reloadLiveSkills();
+        };
+        const reloadLiveSkills = async (): Promise<ChatReloadResult> => {
           const before = new Set(learnedSkills.entries.map((entry) => entry.name));
           await learnedSkills.reload();
           if (agent && liveMemberBaseAgentSpec) {
@@ -6559,6 +6562,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           const added = learnedSkills.entries.map((entry) => entry.name).filter((name) => !before.has(name));
           if (added.length > 0 && learnedSkills.tools.length > 0) h.onMessage({ id: `skills-loaded-${createIdentifierSuffix()}`, role: "system", text: `Skills used from your next message on: ${added.join(", ")}.` });
+          return { ok: true, note: `Skills read again: ${learnedSkills.entries.length} can be used from your next message on.` };
         };
         omega.app.registerAgent(agent);
         // TUI-B08 (X15) — one launch line while the directory's posture keeps its instruction files out of the
@@ -6941,6 +6945,41 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           const reconnected = await applyMcpReconnect!(server.name);
           return { ok: reconnected.ok, note: formatMcpEnabledNote(server.name, reconnected) };
+        };
+
+        // `/plugins enable|disable|update|reload`: the servers of the plugins as they are installed and approved now.
+        const reloadLivePlugins = async (): Promise<ChatReloadResult> => {
+          const env = options.io.env ?? process.env;
+          if (toolRuntime.hardIsolationProven) return { ok: false, note: "This run is kept apart from the plugins of this computer." };
+          const old = pluginMcpServersRef;
+          const configured = liveMcpServerConfig().filter((server) => server.pluginId === undefined);
+          const directories = pluginDirectoriesFromChatArgs(options.args, options.workspaceRoot);
+          const { plugins } = mergePluginMcpServers(configured, { env, ...(directories.length > 0 ? { pluginDirectories: directories } : {}) });
+          const names = [...configured, ...old, ...plugins.servers].map((server) => server.name);
+          for (const { name } of old) {
+            abandonConnectingMcp(name);
+            for (const tool of unloadMcpServerTools(name, tools, toolRuntime.mcpToolNames as Set<string>, names)) disabledMcpToolOffers.add(tool);
+            loadedMcpServers.delete(name.toLowerCase());
+            const clients = clientsOfServers.get(name) ?? [];
+            clientsOfServers.delete(name);
+            for (const client of clients) pluginClientsReloaded.delete(client);
+            void closeMcpClients(clients); // its process ends; one that does not answer holds nothing up
+            for (const key of [...mcpDiagnosticsByName.keys()]) if (key.toLowerCase() === name.toLowerCase()) mcpDiagnosticsByName.delete(key);
+          }
+          pluginMcpServersRef = plugins.servers;
+          for (const { name } of plugins.servers) mcpSupervisor.reset(name.toLowerCase());
+          const bridged = plugins.servers.length === 0
+            ? { tools: [], diagnostics: [] }
+            : await loadChatMcpTools(plugins.servers, options.io, { supervisor: mcpSupervisor, elicitation: mcpElicitation, onLateTools: toolRuntime.onLateMcpTools, onClient: (client, name) => { clientsOfServers.set(name, [...(clientsOfServers.get(name) ?? []), client]); pluginClientsReloaded.add(client); }, ...(options.headless === true ? {} : { askPluginUnconfined }) });
+          const fresh = await attachBridgedMcpTools(bridged); // also with none: the tools that are gone leave the agent
+          await reloadLiveSkills(); // a plugin brings skills too
+          const failed = bridged.diagnostics.filter((one) => one.status === "unavailable").map((one) => one.name);
+          return {
+            ok: failed.length === 0,
+            note: failed.length > 0
+              ? `Not every server of a plugin started: ${failed.join(", ")}. /mcp says why.`
+              : `Plugins read again: ${fresh.length} tool${fresh.length === 1 ? "" : "s"} of theirs, ready to use. Their commands come with the next start.`,
+          };
         };
 
         const session = await startupStep("opening the chat session", createChatSessionRuntime({
@@ -7748,6 +7787,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           mcpToolNames: toolRuntime.mcpToolNames, mcpNotes: toolRuntime.mcpNotes, mcpDiagnostics: toolRuntime.mcpDiagnostics,
           getMcpServers: liveMcpServerConfig, getMcpDiagnostics: liveMcpDiagnostics,
           getMcpSmartRouting: liveMcpSmartRoutingFn,
+          sandboxPolicyOptions: tuiSandboxPolicyOptions, reloadPlugins: reloadLivePlugins, reloadSkills: reloadLiveSkills,
           verifyTree: liveVerifyTree,
           getEgressHosts: () => [...sessionEgressHostSources.keys()].sort(),
           getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
@@ -15619,7 +15659,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       servers: () => readServersNow?.(),
       skills: () => ({ used: liveLearnedSkills?.entries ?? [], waiting: liveLearnedSkills?.withheldFiles ?? [] }),
       hooks: () => inspectWorkspaceLifecycleHooks({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env }),
-      plugins: () => readPluginRegistry(options.io.env ?? process.env).plugins.map(({ id, enabled, manifest }) => ({ id, name: manifest.name, version: manifest.version, description: manifest.description, isOn: enabled })),
+      plugins: () => readPluginRegistry(options.io.env ?? process.env).plugins.map(({ id, enabled, manifest }) => ({ id, name: manifest.name, version: manifest.version, description: manifest.description, isOn: enabled, isChanged: enabled && !intactPlugins(options.io.env ?? process.env).has(id) })),
       instructionFiles: () => instructionFilesNow(),
     },
 
@@ -16041,8 +16081,8 @@ import {
   type VerifyTreeController
 } from "../verify-tree.js"; import { chatSendRefusal } from "../chat-send-refusal.js";
 
-async function closeMcpClients(clients: readonly McpClient[]): Promise<void> {
-  await Promise.allSettled(clients.map(async (client) => client.close?.()));
+async function closeMcpClients(clients: Iterable<McpClient>): Promise<void> {
+  await Promise.allSettled([...clients].map(async (client) => client.close?.()));
 }
 
 // (appended so no line above moves): `/cd` asks the surface to end so the chat restarts in the new folder.
@@ -16176,3 +16216,9 @@ import { callsOfChat } from "../forget-calls.js"; import { besideTheTurns } from
 import type { ToolExecutionContext } from "@omega/core"; import { SwarmLiveBus } from "../swarm-live-bus.js";
 import { withSwarmsThatGrow } from "../swarm-live-hands.js"; import { displayAgentName } from "./agent-display-name.js";
 import { asStartingAgents, callForNewSwarm, createSwarmLines, createSwarmLiveTools, noteSecretRead, placeOfSwarm, startedOrWhyNot, SWARM_LIVE_TOOL_NAMES } from "../swarm-live-controls.js";
+
+import type { ChatReloadResult } from "../capability-surface.js";
+import { mergePluginMcpServers } from "../plugin-mcp-servers.js";
+import { installedPluginRoots } from "../../plugin-runtime-roots.js";
+/** The plugins that are on and have the files that were approved, with or without all their settings. */
+const intactPlugins = (env: NodeJS.ProcessEnv): ReadonlySet<string> => new Set(installedPluginRoots(env, { includeNeedsConfig: true }).map(({ id }) => id));

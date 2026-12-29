@@ -248,6 +248,11 @@ export interface ChatSlashCompositionInput {
   readonly getMcpDiagnostics?: () => readonly ChatMcpBridgeDiagnostic[];
   /** Omega MCP v3.1 smart tool routing plan reader (progressive deferLoading + token savings). */
   readonly getMcpSmartRouting?: () => McpSmartRoutingPlan | undefined;
+  /** What this chat's sandbox was built with, for `/sandbox` and `/permissions`. */
+  readonly sandboxPolicyOptions?: ChatSandboxPolicyOptions;
+  /** `/plugins reload` and `/skills reload` in a chat that can do it. */
+  readonly reloadPlugins?: () => Promise<ChatReloadResult>;
+  readonly reloadSkills?: () => Promise<ChatReloadResult>;
   /** Native OMEGA-VERIFY-TREE controller for `/verify [off|fast|deep|status]` and `/status`. */
   readonly verifyTree?: VerifyTreeController;
   /** Session-granted or contacted `web_fetch` egress hosts shown by `/permissions` (active route AC3). */
@@ -602,6 +607,9 @@ export function createChatSlashComposition(
     ...(input.getMcpServers !== undefined ? { getMcpServers: input.getMcpServers } : {}),
     ...(input.getMcpDiagnostics !== undefined ? { getMcpDiagnostics: input.getMcpDiagnostics } : {}),
     ...(input.getMcpSmartRouting !== undefined ? { getMcpSmartRouting: input.getMcpSmartRouting } : {}),
+    ownsPluginAliases: true,
+    ...(input.reloadPlugins !== undefined ? { reloadPlugins: input.reloadPlugins } : {}),
+    ...(input.reloadSkills !== undefined ? { reloadSkills: input.reloadSkills } : {}),
     createMcpClient: (server) => io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env),
     subagents: chatSubagents,
     learningEnabled: input.learningEnabled,
@@ -741,6 +749,7 @@ export function createChatSlashComposition(
       ...(io.sandboxNetworkHost !== undefined ? { networkHost: io.sandboxNetworkHost } : {})
     }),
     operatorState: input.operatorState,
+    ...(input.sandboxPolicyOptions !== undefined ? { sandboxPolicyOptions: input.sandboxPolicyOptions } : {}),
     rich: input.rich,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     getEffortRoute: liveEffortRoute,
@@ -1324,6 +1333,7 @@ export function createChatSlashComposition(
     recordFileUndo, sessionStorePath: planUser.sessionStorePath, ...(input.goOnWithRoute !== undefined ? { goOnWithRoute: input.goOnWithRoute } : {}), ...(input.openWhereItRan !== undefined ? { openWhereItRan: input.openWhereItRan } : {}),
     io: io,
     json: input.json, forPerson: isForPerson,
+    getFolders: () => ({ extraReadDirs: input.operatorState.extraReadDirs, extraWritableDirs: input.operatorState.extraWritableDirs ?? [] }),
     sessionStore: input.sessionStore,
     agent: input.getAgent().spec,
     sessionId: input.sessionId,
@@ -3195,3 +3205,5 @@ function buildPlainAccountSummary(
   };
 }
 import { swarmWorktreeNow } from "./config.js";
+import type { ChatReloadResult } from "./capability-surface.js";
+import type { ChatSandboxPolicyOptions } from "./sandbox-policy.js";

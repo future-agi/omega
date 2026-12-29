@@ -2261,6 +2261,7 @@ async function runChatCommand(
     mcpToolNames,
     mcpNotes, platformNotes: toolRuntime.platformNotes,
     mcpDiagnostics,
+    sandboxPolicyOptions: launchSandboxPolicyOptions,
     getMcpServers: () => {
       const configured = config.mcpServers ?? [];
       const pluginServers = toolRuntime.pluginMcpServers ?? [];

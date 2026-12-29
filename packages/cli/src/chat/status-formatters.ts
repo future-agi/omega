@@ -4304,7 +4304,10 @@ export function formatDiagnosticPerfStatus(report: DiagnosticPerfReport, json: b
     baseline: report.baseline,
     ...(report.p95DeltaMs !== undefined ? { p95DeltaMs: report.p95DeltaMs } : {}),
     contextHigh: report.contextHigh,
-    ...(report.hint !== undefined ? { hint: report.hint } : {})
+    ...(report.hint !== undefined ? { hint: report.hint } : {}),
+    ...(report.versions !== undefined ? { versions: report.versions } : {}),
+    ...(report.slowestPhase !== undefined ? { slowestPhase: report.slowestPhase } : {}),
+    ...(report.versionRegression !== undefined ? { versionRegression: report.versionRegression } : {})
   };
   if (json) return `${JSON.stringify({ perf: payload })}\n`;
   if (!report.enabled) {
@@ -4328,6 +4331,7 @@ export function formatDiagnosticPerfStatus(report: DiagnosticPerfReport, json: b
     `    session      ${report.currentSession.count} sample(s) · median ${formatPerfMillis(report.currentSession.medianMs)} · p95 ${formatPerfMillis(report.currentSession.p95Ms)}`,
     `    baseline     ${report.baseline.count} sample(s) · median ${formatPerfMillis(report.baseline.medianMs)} · p95 ${formatPerfMillis(report.baseline.p95Ms)}`,
     ...(report.p95DeltaMs !== undefined ? [`    comparison   p95 ${report.p95DeltaMs >= 0 ? "+" : ""}${report.p95DeltaMs}ms versus baseline`] : []),
+    ...(report.versions ?? []).map((one, at) => `    ${at === 0 ? "versions " : "         "}    ${one.version} · ${one.count} sample(s) · median ${formatPerfMillis(one.medianMs)}${Object.entries(one.phases).map(([phase, ms]) => ` · ${phase} ${formatPerfMillis(ms)}`).join("")}`),
     ...samples,
     ...(report.hint !== undefined ? [`    hint         ${report.hint}`] : []),
     ""

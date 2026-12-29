@@ -554,7 +554,7 @@ export interface ChatMcpBridgeOptions extends ChatMcpSurfaceOptions {
    * (the tool runtime) keeps them so session exit can close them; without it a line-mode chat leaves
    * the child's pipes holding the event loop open.
    */
-  readonly onClient?: (client: McpClient) => void;
+  readonly onClient?: (client: McpClient, serverName: string) => void;
   /** Receives the context tools of a server whose resources or prompts were empty when it connected and are not any more. */
   readonly onLateTools?: (late: ChatMcpLateTools) => void;
   /** Receives MCP list/resource notifications; context tools fetch fresh data on their next call. */
@@ -826,7 +826,7 @@ async function bridgeChatMcpServer(
       void client.listTools().catch(() => undefined);
     };
     openedClients.push(rawClient); forgetSessionApprovalsOfServer(server.name); // a new connection can bring other tools
-    options.onClient?.(rawClient);
+    options.onClient?.(rawClient, server.name);
     const importing = importMcpToolsWithStartupBudget(
       client,
       server.name,

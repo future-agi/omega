@@ -1,7 +1,7 @@
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import {
   InMemoryDurableRunStore,
   type AgentSpec,
@@ -424,6 +424,19 @@ describe("session lifecycle slash commands", () => {
     expect(receipt.history.results).toEqual([
       expect.objectContaining({ index: 1, role: "user", excerpt: expect.stringContaining("first persistent turn") })
     ]);
+  });
+
+  it("saves everything of the project with /export --archive, and overwrites nothing", async () => {
+    const workspaceRoot = await mkdtemp(path.join(tmpdir(), "omega-export-archive-"));
+    onTestFinished(() => rm(workspaceRoot, { recursive: true, force: true }));
+    const h = await createHarness({ workspaceRoot });
+    await h.run("/export --archive my project.json --json");
+    const [saved] = jsonLines(h.output()) as { projectExport: { ok: boolean; archive: string } }[];
+    expect(saved!.projectExport).toMatchObject({ ok: true, sessions: expect.any(Number), leftOut: expect.any(Array) });
+    expect(path.basename(saved!.projectExport.archive)).toBe("my project.json");
+    expect(JSON.parse(await readFile(saved!.projectExport.archive, "utf8"))).toMatchObject({ protocol: "omega-project-archive/v2" });
+    await h.run("/export --archive my project.json");
+    expect(h.output()).toContain("Nothing was saved: omega project export: refusing to overwrite");
   });
 
   it("exports the current transcript to JSON stdout without a model turn or file write", async () => {

@@ -5306,7 +5306,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const name = command.trim().toLowerCase();
     const now = controller.thingsNow;
     if (now !== undefined && name === "/rules") return openMemory();
-    if (now === undefined || !/^\/(?:mcp|connect|connections|skills|hooks|plugins)$/u.test(name)) return false;
+    if (now === undefined || !/^\/(?:mcp|connect|connections|skills|hooks|plugins?)$/u.test(name)) return false;
     if (thingsAsTextRef.current) { thingsAsTextRef.current = false; return false; }
     const host: ThingsHost = {
       run: submitWizardCommand,
@@ -5317,7 +5317,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const listed = (): Things | undefined => {
       if (name === "/skills") return skillThings(now.skills(), host);
       if (name === "/hooks") return hookThings(now.hooks(), host);
-      if (name === "/plugins") return pluginThings(now.plugins(), host);
+      if (name === "/plugins" || name === "/plugin") return pluginThings(now.plugins(), host);
       if (name === "/mcp") { const servers = now.servers(); return servers === undefined ? undefined : serverThings(servers, host); }
       const catalog = controller.listConnectors?.() ?? [];
       return catalog.length === 0 ? undefined : connectorThings(catalog, host);

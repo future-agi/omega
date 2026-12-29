@@ -50,6 +50,8 @@ export interface PluginNow {
   readonly version: string;
   readonly description: string;
   readonly isOn: boolean;
+  /** Its files are not the ones that were approved, so it is not started. */
+  readonly isChanged?: boolean;
 }
 
 export interface ThingsHost {
@@ -351,16 +353,26 @@ export function pluginThings(plugins: readonly PluginNow[], host: ThingsHost): T
         : "What they bring stands in the lists of connected tools and skills.",
       "In a terminal, omega plugins search finds one, and omega plugins add takes it in.",
     ],
-    all: plugins.map(({ id, name, version, description, isOn }) => ({
+    all: plugins.map(({ id, name, version, description, isOn, isChanged = false }) => ({
       id,
       words: name,
-      more: `${isOn ? "on" : "turned off"} · ${description}`,
+      more: `${isChanged ? "changed, not started" : isOn ? "on" : "turned off"} · ${description}`,
+      isWarning: isChanged,
       notes: [
         description,
-        `Version ${version}. In a terminal, omega plugins ${isOn ? "disable" : "enable"} ${wordToCopy(id, "NAME")} turns it ${isOn ? "off" : "on"}.`,
+        `Version ${version}.${isChanged ? " Its files are not the ones you approved, so it is not started." : ""}`,
+      ],
+      acts: [
+        ...(isChanged ? [{ words: "See what changed", more: "and approve it", run: () => host.run(`/plugins update ${wordToCopy(id, "ID")}`) }] : []),
+        isOn
+          ? { words: "Turn it off", run: () => host.run(`/plugins disable ${wordToCopy(id, "ID")}`) }
+          : { words: "Turn it on", run: () => host.run(`/plugins enable ${wordToCopy(id, "ID")}`) },
+        { words: "Check its files", run: () => host.run(`/plugins verify ${wordToCopy(id, "ID")}`) },
+        { words: "Show what it brings", run: () => host.run(`/plugins inspect ${wordToCopy(id, "ID")}`) },
       ],
     })),
     below: [
+      ...(plugins.length === 0 ? [] : [{ words: "Read the plugins again", run: () => host.run("/plugins reload") }]),
       { words: "Connected tools", run: () => host.run("/mcp") },
       { words: "Skills", run: () => host.run("/skills") },
       asText(host),

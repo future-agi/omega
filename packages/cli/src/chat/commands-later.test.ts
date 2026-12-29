@@ -102,7 +102,7 @@ it("lists each command as its module does", () => {
     shown(createExternalPlatformSlashCommands(input)),
   );
   expect(shown(capabilityCommandsLater(input))).toEqual(
-    shown(createCapabilitySlashCommands(input)),
+    shown(createCapabilitySlashCommands({ ...(input as object), ownsPluginAliases: true } as never)),
   );
   expect(shown(readinessCommandsLater(input))).toEqual(
     shown([

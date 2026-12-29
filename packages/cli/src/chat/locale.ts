@@ -151,12 +151,7 @@ const RETIRED_COMMAND_MESSAGES_ES: Readonly<Record<string, string>> = {
     "la documentación de la API del proveedor no se abre desde el chat; /models muestra tus modelos y proveedores",
   "/privacy-settings": "/privacy muestra qué guarda Omega en este equipo y dónde",
   "/profile": "/profiles muestra tus perfiles; /profiles use <name> cambia al indicado",
-  "/reload-plugins":
-    "no se recarga nada durante la sesión; /plugins muestra los plugins instalados",
-  "/reload-skills":
-    "no se recarga nada durante la sesión; /skills muestra las habilidades instaladas",
   "/chrome": "/browser muestra las herramientas de navegador que Omega puede controlar",
-  "/plugin": "/plugins muestra los plugins instalados",
   "/color": "/theme cambia los colores",
   "/keybindings": "/keymap default|vim elige el mapa de teclas de entrada",
   "/powerup": "/quickstart muestra los consejos iniciales",

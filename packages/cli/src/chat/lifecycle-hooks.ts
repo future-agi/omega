@@ -805,7 +805,7 @@ export function loadWorkspaceLifecycleHooks(input: {
   }
 
   const read = readFolderHooks(canonicalRoot, omegaDir, configPath);
-  const own = { ...(input.trusted === true ? read : withoutWaitingHooks(read, canonicalRoot, env)), ...company };
+  const own = { ...withPluginHooks(input.trusted === true ? read : withoutWaitingHooks(read, canonicalRoot, env), env), ...company };
   if (managedMap === undefined || managedTotal === 0) return own;
   // Whatever the project's file says, and also when it cannot be read: it takes nothing away from the company's hooks.
   const { skipped, ...rest } = own;
@@ -2065,3 +2065,18 @@ import { asLine, endWithAllItStarted, inOneLineForCmd, isNoPlaceForLine } from "
 // It asks at once, so it stands behind the imports.
 askWhileGuardsAreMissing((workspaceRoot, env) => reviewFolderHooks({ workspaceRoot, env }).missing.length === 0);
 import { waitsForFile } from "./in-the-copy.js"; // last, so that the cited lines keep their numbers
+
+/**
+ * The hooks of the person's own plugins, after those of the project. Only in a folder that is trusted, and only the ones that
+ * the person said yes to (plugin-hooks.ts); company settings that turn hooks off, or allow only their own, end before this.
+ */
+function withPluginHooks(own: LoadWorkspaceHooksResult, env: NodeJS.ProcessEnv): LoadWorkspaceHooksResult {
+  const plugins = pluginHooksInForce(env).flatMap(({ config }) => parseLifecycleHooksConfig(config).hooksByEvent ?? []);
+  if (plugins.length === 0) return own;
+  const merged = plugins.reduce((all, one) => mergeParsedHookMaps(all.hooksByEvent, one), mergeParsedHookMaps(own.hooksByEvent, undefined));
+  if (merged.totalHooks === own.totalHooks) return own;
+  // A mistake in the project's file takes nothing away from these.
+  const { skipped: _skipped, ...rest } = own;
+  return { ...rest, ...(own.ok ? {} : { partial: true }), ...merged };
+}
+import { pluginHooksInForce } from "../plugin-hooks.js";

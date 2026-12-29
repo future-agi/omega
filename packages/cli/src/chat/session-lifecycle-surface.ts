@@ -110,6 +110,8 @@ export interface SessionLifecycleSlashCommandInput {
   readonly json: boolean;
   /** Somebody sits in front of the chat and types: `/export` writes a file and names it, in place of printing the chat. */
   readonly forPerson?: boolean;
+  /** The folders that this chat was given besides its project, for `/export --archive`. */
+  readonly getFolders?: () => Pick<WholeProjectOptions, "extraReadDirs" | "extraWritableDirs">;
   readonly sessionStore: DurableRunStore;
   readonly agent: AgentSpec;
   readonly sessionId: string;
@@ -801,11 +803,15 @@ function createExportSlashCommand<Ctx>(
 ): ChatSlashCommand<Ctx> {
   return {
     name: "/export",
-    summary: "export the current transcript - /export [file]",
+    summary: "export the current transcript - /export [file], or everything of the project - /export --archive [file]",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/export",
     run: async (line) => {
+      if (line.trim().split(/\s+/u).includes("--archive")) {
+        writeOut(input.io, await exportProjectFromChat(input, line));
+        return;
+      }
       const isUnsaved = isChatUnsaved(liveSessionRecordId(input)),
         given = parseExportArgs(line, input.json);
       const mayLieOutside = isUnsaved || (input.forPerson === true && !given.json); // the place that a person names is meant; a script stays in its folder
@@ -2884,3 +2890,25 @@ async function deleteSavedChat(
     wordsLeft,
   });
 }
+
+/** `/export --archive [file]`: the same as `omega project export --full`, with the folders that this chat was given. */
+async function exportProjectFromChat(input: SessionLifecycleSlashCommandInput, line: string): Promise<string> {
+  const { exportWholeProject, wholeExportInWords } = await import("../project-archive.js");
+  const json = input.json || /(?:^|\s)--json(?:\s|$)/u.test(line);
+  const named = line.trim().replace(/^\S+/u, "").replace(/(?:^|\s)--(?:archive|json)(?=\s|$)/gu, "").trim();
+  const file = named === "" ? `omega-project-${new Date().toISOString().replace(/[:.]/gu, "-")}.json` : named;
+  try {
+    if (file.startsWith("-")) throw new Error("name one file: /export --archive [file]");
+    const result = await exportWholeProject(file, input.workspaceRoot, { ...input.getFolders?.(), env: input.io.env ?? process.env });
+    return json
+      ? `${JSON.stringify({ projectExport: { protocol: "omega-chat-project-export/v1", ok: true, ...result } })}\n`
+      : `\n${wholeExportInWords(result).replace(/^/gmu, "  ")}\n`;
+  } catch (error) {
+    const reason = maskCaughtErrorText(error, error instanceof Error ? error.message : String(error));
+    return json
+      ? `${JSON.stringify({ projectExport: { protocol: "omega-chat-project-export/v1", ok: false, error: reason } })}\n`
+      : `\n  Nothing was saved: ${reason}\n`;
+  }
+}
+import type { WholeProjectOptions } from "../project-archive.js";
+import { maskCaughtErrorText } from "../environment-variable-name.js";

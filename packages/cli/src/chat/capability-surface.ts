@@ -2050,6 +2050,8 @@ interface InstalledPluginRow {
   readonly commands: readonly string[];
   readonly unsupportedContributions: readonly string[];
   readonly compatibility?: { readonly source: string; readonly grade: string; readonly imported: readonly string[]; readonly notLoaded: readonly { readonly contribution: string; readonly reason: string }[] };
+  /** Its hooks that Omega can run: whether the person said yes to them. Absent for a plugin without any. */
+  readonly hooks?: "approved" | "waiting";
   /** How many tools of it this chat has now, and about how much of the context their descriptions take. */
   readonly loaded: { readonly tools: number; readonly contextTokens: number };
 }
@@ -2062,10 +2064,15 @@ interface InstalledPlugins {
 async function installedPlugins(input: ChatCapabilitySlashCommandInput): Promise<InstalledPlugins> {
   const { text } = await runPluginCommand(input, ["list", "--json"]);
   const listed = JSON.parse(text) as { readonly plugins: readonly (Omit<InstalledPluginRow, "loaded"> & { readonly root: string })[]; readonly registryProblem?: string };
+  const env = input.io.env ?? process.env;
+  const [{ readPluginRegistry }, { readImportedPluginHooks }, { pluginHooksAreApproved }] = await Promise.all([import("../plugin-store.js"), import("../plugin-import.js"), import("../plugin-hooks.js")]);
+  const records = new Map(readPluginRegistry(env).plugins.map((plugin) => [plugin.id, plugin]));
   const plugins = listed.plugins.map(({ root: _root, ...row }) => {
+    const record = records.get(row.id);
+    const hasHooks = record !== undefined && row.compatibility !== undefined && readImportedPluginHooks(record.root).count > 0;
     const own = input.tools.filter(({ name }) => input.mcpToolNames.has(name) && row.servers.some((server) => name.startsWith(mcpServerToolPrefix(server))));
     const characters = own.reduce((sum, { name, description, inputSchema }) => sum + JSON.stringify([name, description, inputSchema]).length, 0);
-    return { ...row, loaded: { tools: own.length, contextTokens: Math.ceil(characters / 4) } };
+    return { ...row, ...(hasHooks ? { hooks: pluginHooksAreApproved(record, env) ? ("approved" as const) : ("waiting" as const) } : {}), loaded: { tools: own.length, contextTokens: Math.ceil(characters / 4) } };
   });
   return { plugins, ...(listed.registryProblem !== undefined ? { problem: listed.registryProblem } : {}) };
 }
@@ -2091,12 +2098,14 @@ function formatInstalledPlugins({ plugins, problem }: InstalledPlugins, input: C
     ];
     // The skills, commands and agents of a plugin for another tool stand as "unsupported" in its record too, though Omega loads them.
     const imported = plugin.compatibility?.imported ?? [];
-    const missing = [...(plugin.compatibility?.notLoaded ?? []).map(({ contribution }) => contribution), ...plugin.unsupportedContributions.filter((one) => !imported.includes(one))];
+    const isMissing = (one: string): boolean => !imported.includes(one) && (one !== "hooks" || plugin.hooks === undefined);
+    const missing = [...(plugin.compatibility?.notLoaded ?? []).map(({ contribution }) => contribution), ...plugin.unsupportedContributions].filter(isMissing);
     const next = status === "disabled" ? `/plugins enable ${plugin.id}` : status === "drifted" ? `/plugins verify ${plugin.id}`
       : status === "needs-config" ? `omega plugins enable ${wordToCopy(plugin.id, "ID")}, in a terminal` : `/plugins inspect ${plugin.id}`;
     return [
       `    ${printableName(plugin.name)} ${s.muted(`${printableName(plugin.id)}@${printableName(plugin.version)}`)} · ${Object.hasOwn(PLUGIN_STATUS, status) ? PLUGIN_STATUS[status] : status}`,
       ...(brings.length === 0 ? [] : [`      brings: ${brings.map(printableName).join(", ")}`]),
+      ...(plugin.hooks === undefined ? [] : [`      hooks: ${plugin.hooks === "approved" ? "run in the folders you trust" : `wait for your yes — /plugins inspect ${plugin.id}`}`]),
       ...(plugin.loaded.tools === 0 ? [] : [`      in this chat: ${plugin.loaded.tools} tool${plugin.loaded.tools === 1 ? "" : "s"}, about ${plugin.loaded.contextTokens} tokens of context`]),
       ...(missing.length === 0 ? [] : [`      not loaded: ${[...new Set(missing)].map(printableName).join(", ")}`]),
       `      ${s.muted(next)}`
