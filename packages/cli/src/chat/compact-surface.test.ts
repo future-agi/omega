@@ -5,7 +5,10 @@ import {
   createCompactSlashCommand,
   formatCompactReceipt,
   formatCompactStaleHistoryError,
+  compactedHistoryOf,
+  expandCompactedHistory,
   landCompactionOnLiveHistory,
+  setCompactedHistory,
   parseCompactArgs,
   splitCompactionTurns,
   type ChatCompactArgs,
@@ -685,5 +688,43 @@ describe("S5 floor for a summary call", () => {
     expect(compactSummaryFloorTokens()).toBe(197);
     expect(compactSpanTooShort(196)).toBe(true);
     expect(compactSpanTooShort(197)).toBe(false);
+  });
+});
+
+describe("the messages behind a summary", () => {
+  const msg = (role: "user" | "assistant", content: string): Message => ({ role, content });
+  const texts = (rows: readonly Message[]) => rows.map((row) => row.content);
+
+  it("are the whole chat for a person, in order, and nothing the model is sent", () => {
+    const history = [msg("user", "old question"), msg("assistant", "old answer"), msg("user", "kept question"), msg("assistant", "kept answer")];
+    const snapshot = [...history];
+    landCompactionOnLiveHistory(history, snapshot, msg("user", "SUMMARY"), snapshot.slice(2));
+
+    expect(texts(history)).toEqual(["SUMMARY", "kept question", "kept answer"]);
+    expect(JSON.stringify(history)).not.toContain("old");
+    expect(texts(expandCompactedHistory(history))).toEqual(["old question", "old answer", "kept question", "kept answer"]);
+  });
+
+  it("stay the whole chat after a second fold", () => {
+    const history = [msg("user", "q1"), msg("assistant", "a1"), msg("user", "q2"), msg("assistant", "a2")];
+    landCompactionOnLiveHistory(history, [...history], msg("user", "FIRST"), history.slice(2));
+    history.push(msg("user", "q3"), msg("assistant", "a3"));
+    landCompactionOnLiveHistory(history, [...history], msg("user", "SECOND"), history.slice(3));
+
+    expect(texts(history)).toEqual(["SECOND", "q3", "a3"]);
+    expect(texts(expandCompactedHistory(history))).toEqual(["q1", "a1", "q2", "a2", "q3", "a3"]);
+  });
+
+  it("are not made up for a summary that was saved without them, or for a fold that did not land", () => {
+    const old = msg("user", "SUMMARY of an older version");
+    expect(compactedHistoryOf(old)).toBeUndefined();
+    expect(expandCompactedHistory([old, msg("user", "next")])).toHaveLength(2);
+    setCompactedHistory(old, []);
+    expect(compactedHistoryOf(old)).toBeUndefined();
+
+    const summary = msg("user", "a summary that is longer than what it stands for");
+    const history = [msg("user", "a"), msg("assistant", "b")];
+    expect(landCompactionOnLiveHistory(history, [...history], summary, history.slice(1), true)).toBe("no-savings");
+    expect(compactedHistoryOf(summary)).toBeUndefined();
   });
 });
