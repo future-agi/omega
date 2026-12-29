@@ -67,6 +67,8 @@ The table shows the `{ agent, options }` branch of `CreateAgentToolOptions`. For
 
 <!-- /fields -->
 
+`onError` is a function that is called with the reason when a delegated call fails, such as a missing provider, a time limit or a wrong `selectOutput`. Its second argument names the call: `toolName`, `runId` and, when there is one, `toolCallId`. By default it is unset, and your program sees only `Agent tool failed.`, as the model does. Set it to log the cause; the model still sees only that text. What the function throws or rejects with is dropped. A value that is not a function throws a `TypeError` when the tool is built.
+
 ## Run the examples without a key
 
 Use the [supported Node.js version and build the checkout](../get-started/installation.md#clone-and-build). Run the commands below from the checkout root. The examples use scripted providers. The preload resolves workspace packages and blocks non-local network calls; the HTTP example sends its request to loopback.
