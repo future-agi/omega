@@ -86,6 +86,7 @@ async function open(
   );
   const frame = (): string => view.lastFrame() ?? "";
   await vi.waitFor(() => expect(frame()).toMatch(/^ *You |❯ /mu));
+  await vi.waitFor(() => expect(handlers).toBeDefined()); // the session begins a turn after the first picture
   const press = async (...keys: readonly string[]): Promise<void> => {
     for (const key of keys) {
       view.stdin.write(key);

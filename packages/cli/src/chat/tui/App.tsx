@@ -1143,18 +1143,32 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ? fileTuiInputHistoryStore(tuiInputHistoryFilePath(env ?? process.env))
       : memoryTuiInputHistoryStore();
   }
-  const [history, setHistory] = useState<readonly string[]>(() => inputHistoryStoreRef.current!.load());
+  // Each of up to 1,000 lines is looked through for keys when it is read. In a terminal that has a turn of its own behind the first picture.
+  const [history, setHistory] = useState<readonly string[]>(() => (fromTerminal ? [] : inputHistoryStoreRef.current!.load()));
   // Keyboard handlers can run again before React commits the history state update (notably a fast
   // double-Esc immediately after submit). Keep the current value in a ref too so recall does not
   // depend on render timing under a busy event loop.
   const historyRef = useRef<readonly string[]>(history);
-  const [olderHistory] = useState(history.length); // the lines of earlier chats
+  const [olderHistory, setOlderHistory] = useState(history.length); // the lines of earlier chats
+  const [historyIsRead, setHistoryIsRead] = useState(!fromTerminal), historyIsReadRef = useRef(historyIsRead);
+  const readHistory = (): void => {
+    if (historyIsReadRef.current) return;
+    historyIsReadRef.current = true;
+    const lines = historyRef.current = inputHistoryStoreRef.current!.load();
+    setHistory(lines); setOlderHistory(lines.length); setHistoryIsRead(true);
+  };
+  useEffect(() => {
+    let isOpen = true;
+    if (!historyIsReadRef.current) void inputTurn().then(inputTurn).then(() => { if (isOpen) readHistory(); });
+    return () => { isOpen = false; };
+  }, []);
   // The payloads behind the paste tokens of `history[index]`, for lines THIS session remembered in token form (see
   // `rememberInputLine`). ↑/⌃R/double-Esc give back the short token, so the payload must come back with it or "sent in
   // full" would be a lie on the second send. By position, not by text: two lines can read the same and hold other pastes.
   const historyPastesRef = useRef(new Map<number, readonly CollapsedPaste[]>());
   const historyPastes = useCallback((index: number) => historyPastesRef.current.get(index) ?? [], []);
   const recordInputHistory = (entry: string, pastes: readonly CollapsedPaste[] = []): void => {
+    readHistory(); // a line that is sent at once goes behind those of earlier chats
     const current = historyRef.current;
     if (current[current.length - 1] === entry && samePastes(historyPastes(current.length - 1), pastes)) {
       return;
@@ -2495,14 +2509,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           ]);
       return places;
     };
-    void inputTurn().then(allSlashCommandEntries).then((baseEntries) => { // after the app's first frame
+    // After the app's first frame. In a terminal the session and the lines of earlier chats come first, and each of the two lists has its turn.
+    const listed = (fromTerminal ? inputTurn().then(inputTurn).then(inputTurn) : inputTurn()).then(allSlashCommandEntries);
+    void listed.then((baseEntries) => {
       if (!live) return;
       commandsLook.start(() => refresh(tuiSwarmLiveOf(controller) === undefined || baseEntries.some(({ name }) => name === SWARM_COMMAND.name) ? baseEntries : [...baseEntries, SWARM_COMMAND]));
     }).catch(() => {
       if (live) { dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command palette") }); }
     });
     // A remote session sends every name it drops from the lists above to the server; `/connect` is no half of `/connectors`.
-    void (remoteIdentity === undefined ? unlistedSlashTokens() : registeredSlashTokens()).then((tokens) => {
+    void (fromTerminal ? listed.then(inputTurn, inputTurn) : Promise.resolve()).then(remoteIdentity === undefined ? unlistedSlashTokens : registeredSlashTokens).then((tokens) => {
       if (live) { setUnlistedCommandTokens(tokens); }
     }).catch(() => {
       if (!live) return;
@@ -2661,6 +2677,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       });
   };
 
+  /** Begins the session at once, while its start waits behind the first picture; undefined before and after that. */
+  const beginNowRef = useRef<(() => void) | undefined>(undefined);
   useEffect(() => {
     // Stream deltas, reasoning frames and per-token status labels render once per frame, not once per
     // chunk; every other event flushes them first so ordering (a-seg / a-final / streamEnd / settle)
@@ -2917,9 +2935,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
     };
     if (launchTrustGate === undefined) {
-      startController();
-      returnKeptWords();
-      dispatchInitialSubmits();
+      const begin = (): void => {
+        if (unmounted || beginNowRef.current !== begin) return;
+        beginNowRef.current = undefined;
+        startController();
+        returnKeptWords();
+        dispatchInitialSubmits();
+      };
+      beginNowRef.current = begin;
+      // The first picture and the start of the session are 50 to 100 ms of work each. In a terminal, letters are read between them.
+      if (fromTerminal) void inputTurn().then(begin); else begin();
     } else {
       void launchTrustGate.answered.then(() => {
         if (!unmounted) {
@@ -2952,7 +2977,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     questions?.onChange(showSlashQuestion);
     showSlashQuestion(questions?.pending());
     return () => {
-      unmounted = true;
+      unmounted = true; beginNowRef.current = undefined;
       elic?.onElicitation(undefined);
       questions?.onChange(undefined);
       streamBatcher.dispose();
@@ -3247,14 +3272,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // W1-16 discovery copy; a first-run/onboarding launch has no history yet, so nothing shows. Fires once at mount.
   const welcomeTipShownRef = useRef(false);
   useEffect(() => {
-    if (welcomeTipShownRef.current) { return; }
+    if (welcomeTipShownRef.current || !historyIsRead) { return; }
     welcomeTipShownRef.current = true;
     if (onboarding || remoteIdentity !== undefined || !seeded.tips) { return; }
-    const lines = inputHistoryStoreRef.current?.load() ?? [];
+    const lines = historyRef.current.slice(0, olderHistory); // read already: looking through them again took as long as the first time
     if (lines.length === 0) { return; }
     const tip = rotatingWelcomeTip({ historyLines: lines, seed: lines.length });
     if (tip !== undefined) { dispatch({ type: "system", text: tip }); }
-  }, [onboarding, remoteIdentity]);
+  }, [onboarding, remoteIdentity, historyIsRead]);
 
   // Phase V — when a scheduled task fires, run its prompt as a real turn (or queue it if a turn is in flight),
   // reusing the same queue a typed task uses. Registered once; busyRef keeps the decision current.
@@ -4406,6 +4431,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Ctrl-C ends a spoken reply too, whatever else it does. Esc comes here only while no voice is heard: then it drops one that is still being made.
   useInput((_input, key) => {
+    if (key.ctrl || key.meta || key.escape) beginNowRef.current?.(); // a chord can speak to the session
     if (key.escape || (key.ctrl && _input === "c")) speechOutput.stop();
   }, { isActive: speechOutput.configured });
 
@@ -5297,6 +5323,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const isCommandName = (name: string): boolean => [...commandNames, ...(unlistedCommandTokens ?? [])].includes(name) || answersCommand(name); const submit = (text: string, given: ComposerSubmitOptions = {}): void => {
     // The channel listener updates synchronously; an old composer callback can outlive its paint.
     if (liveSlashAnswer() !== undefined) return;
+    beginNowRef.current?.(); // sent before the session began: it begins now, and nothing is lost
     // An answer to a question of `/provider add` goes to no model, and a key there may be any service's: it says so itself (model-registry-slash.ts).
     const answersQuestion = modelRegistrySlash.pending() && !text.trimStart().startsWith("/");
     if (!answersQuestion && (given.asMessage === true || isAskedAbout(text)) && keyQuestion.asks(text, () => submitRef.current(text, given))) return;
@@ -7593,7 +7620,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => {
     if (!looksForLastChat || isEmpty || controller.listSessions === undefined) return;
     let isWanted = true;
-    void withDeadline(controller.listSessions(), LAST_CHAT_WAIT_MS).then((chats) => {
+    void withDeadline(controller.listSessions(), LAST_CHAT_WAIT_MS).then(async (chats) => {
+      if (fromTerminal) await inputTurn(); // naming them is work for a moment, and the session gets ready right now
       if (!isWanted) return;
       const openNow = chatsOpenNow(env ?? process.env);
       lastChatSince.current = performance.now(); setLastChat(lastChatOf(chats, openNow)); setChatsLeft(chatsForCard(chats, openNow) ?? "none");
