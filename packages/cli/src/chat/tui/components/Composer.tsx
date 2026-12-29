@@ -54,7 +54,7 @@ import { historySearchAction, type HistorySearchState } from "../history-search.
 import { applyVimKey, vimModeHint, VIM_INSERT, type VimState } from "../vim-mode.js";
 import { clipboardEmptyMessage, type TuiClipboardContent, type TuiClipboardReader } from "../clipboard.js";
 import { bindingMatches, type KeyBindingSpec } from "../keymap.js";
-import { boxHasKeys, mayHandOnNow } from "../keys-at-once.js";
+import { boxHasKeys, mayHandOnNow } from "../keys-at-once.js"; import { usePaintedCursor } from "../painted-cursor.js";
 import {
   activeMentionToken,
   completeMentionPathEntries,
@@ -1345,16 +1345,16 @@ export const Composer = memo(function Composer({
   const wordsRef = useRef<DOMElement | null>(null);
   /** How wide the rows of the text are drawn now: Up and Down go by them. */
   const rowWidthRef = useRef(Infinity);
-  const [cursorOn, setCursorOn] = useState(true);
+  const [cursorOn, setCursorOn] = useLiveState(true);
   const cursorKeptIn = (text: string): number | undefined => (useExternalDraft ? draftStore.cursorIn?.(text) : undefined);
   /** The draft as App and this box write it, at once; undefined for a box whose text comes with the props. */
   const draftNow = (): string | undefined => (useExternalDraft ? draftStore.getPaintedText() : undefined);
   /** What the draft was when this box wrote or took it last. */
   const knownDraft = useRef(draftNow());
-  const [cursor, setCursorState] = useState(() => cursorKeptIn(value) ?? value.length);
+  const [cursor, setCursorState] = usePaintedCursor(() => cursorKeptIn(value) ?? value.length, useExternalDraft);
   // Every `useLiveState` below is state a KEYPRESS FOLDS — held ↓ in a dropdown, a burst of query
   // characters, a vim operator — so each keypress must read what the previous one wrote, not what
-  // React last painted. `pathEntries` and `cursorOn` are paint-only and stay plain state.
+  // React last painted. The blink and the price are only painted: they are here because an unchanged value draws nothing.
   const [menuSel, setMenuSel, liveMenuSel] = useLiveState(0);
   const [menuTab, setMenuTab, liveMenuTab] = useLiveState(0);
   // OMEGA-QA-041 — whether the user has moved the slash-menu highlight for the CURRENT query.
@@ -1385,7 +1385,7 @@ export const Composer = memo(function Composer({
   const [pathListing, setPathListing, livePathListing] = useLiveState<{ readonly dir: string; readonly start: string; readonly entries: ChatCompletionFolder } | undefined>(undefined);
   /** What the search through the project has found, and for which letters. */
   const [foundPaths, setFoundPaths, liveFoundPaths] = useLiveState<(FoundPaths & { readonly asked: string }) | undefined>(undefined);
-  const [inputCostPreview, setInputCostPreview] = useState<ChatInputCostPreview | undefined>(undefined);
+  const [inputCostPreview, setInputCostPreview] = useLiveState<ChatInputCostPreview | undefined>(undefined);
   // A one-line footer message about the LAST key (e.g. an empty ⌃V); cleared by the next key.
   const [footerNotice, setFooterNotice] = useState<string | undefined>(undefined);
   // I7 — reverse history search; `undefined` = inactive. While set, the search owns the keyboard.

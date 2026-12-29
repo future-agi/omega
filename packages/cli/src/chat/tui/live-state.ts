@@ -29,6 +29,8 @@ export function useLiveState<T>(initial: T): readonly [T, (next: T | ((prev: T) 
   const [painted, setPainted] = useState(initial);
   const set = (next: T | ((prev: T) => T)): void => {
     const resolved = typeof next === "function" ? (next as (prev: T) => T)(ref.current) : next;
+    // Every typed letter puts several of these back to what they are already. React would draw the caller once more for that.
+    if (Object.is(resolved, ref.current)) return;
     ref.current = resolved;
     setPainted(resolved);
   };
