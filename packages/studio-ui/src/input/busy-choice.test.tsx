@@ -9,8 +9,10 @@ import { Composer } from "./Composer.js";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root, host: HTMLElement;
 const onSend = vi.fn();
+const onCancel = vi.fn();
 beforeEach(() => {
   onSend.mockReset();
+  onCancel.mockReset();
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener: () => undefined,
@@ -38,7 +40,7 @@ const show = (whenBusy: string | undefined, lastInput: unknown = { bike: 1 }) =>
         problem={undefined}
         whenBusy={whenBusy}
         onSend={onSend}
-        onCancel={() => undefined}
+        onCancel={onCancel}
         onContinue={() => undefined}
       />,
     ),
@@ -79,6 +81,22 @@ it("takes a double click, or a key held down, as one send", async () => {
       );
   });
   expect(onSend).toHaveBeenCalledTimes(1);
+});
+
+it("takes Enter held down on Run as one send, and a double click on Stop as one stop", async () => {
+  await show("Queue the new turn");
+  const key = (repeat: boolean) => {
+    const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, repeat });
+    button("run-submit")!.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  // The browser clicks a button for every Enter that is not taken from it.
+  expect([key(false), key(true), key(true)]).toEqual([false, true, true]);
+  for (const detail of [1, 2])
+    await act(async () => {
+      button("run-action")!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail }));
+    });
+  expect(onCancel).toHaveBeenCalledTimes(1);
 });
 
 it("leaves the box as it was written when the sent input comes back as the last one", async () => {

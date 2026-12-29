@@ -355,7 +355,8 @@ function RunsList(props: Pick<DrawerProps, "close"> & ListProps & { readonly fil
       }
       const href = runHref(toRun), route = href === undefined ? undefined : parseRoute(href);
       if (pair === undefined || route === undefined || !isGraphRoute(route)) { say(fromRun.id === toRun.id ? "This run has no checkpoints to compare." : "These runs have no checkpoints to compare."); return; }
-      location.hash = routeHash({ ...route, compare: { ...pair, points: true } });
+      // The comparison lies over the graph; an agent opens on its Chat otherwise.
+      location.hash = routeHash({ ...route, view: route.view ?? "graph", compare: { ...pair, points: true } });
     });
   };
   // Leaving a field takes its text just before the press that left it takes effect: that second change builds on the first.

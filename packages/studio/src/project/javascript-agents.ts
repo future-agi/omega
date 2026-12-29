@@ -13,9 +13,9 @@ const FRAMEWORKS: Readonly<Record<string, string>> = {
   "@langchain/langgraph": "langgraph-js",
 };
 const IMPORT = /\bfrom\s*["'](ai|@mastra\/core|@langchain\/langgraph)(?:\/[^"'\n]*)?["']/;
-/** An export that is made as these packages make an agent. */
+/** An export that is made as these packages make an agent, and that the Node runtime takes: no graph that is not compiled, none with a checkpointer of its own. */
 const AGENT =
-  /^[ \t]*export\s+(?:const|let|var)\s+([A-Za-z$][\w$]*)\s*(?::[^=\n]+)?=\s*(?:await\s+)?(?:new\s+(?:ToolLoopAgent|Experimental_Agent|Agent|StateGraph)\b|(?:createReactAgent|createAgent)\s*[<(]|[\w$]+\s*\.\s*compile\s*\()/m;
+  /^[ \t]*export\s+(?:const|let|var)\s+([A-Za-z$][\w$]*)\s*(?::[^=\n]+)?=\s*(?:await\s+)?(?:new\s+(?:ToolLoopAgent|Experimental_Agent|Agent)\b|(?:createReactAgent|createAgent)\s*[<(]|[\w$]+\s*\.\s*compile\s*\((?![^;]*\bcheckpointer\b))/m;
 /** A statement of the file itself: it does something when the file is run (a bot that logs in, a server, a timer, a script). A main guard does not. */
 const DOES =
   /^(?!(?:import|export|const|let|var|function|async function|class|abstract class|type|interface|enum|declare)\b|if\s*\(|\/[/*]|["'`})\]])\S/m;

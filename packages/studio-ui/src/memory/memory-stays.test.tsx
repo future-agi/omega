@@ -23,7 +23,7 @@ vi.mock("./memory-menu.js", () => ({
 
 let host: HTMLElement;
 let root: Root;
-let records: Record<string, readonly string[] | "unread" | "earlier code" | "own store">;
+let records: Record<string, readonly string[] | "unread" | "earlier code" | "own store" | "not offered">;
 let asked: string[];
 const outer = vi.fn();
 const get = (id: string): HTMLElement | null => host.querySelector(`[data-testid="${id}"]`);
@@ -54,6 +54,7 @@ beforeEach(() => {
     if (of === "unread") throw new Error("no answer");
     if (of === "earlier code") return { available: false, reason: "Your code was loaded again." };
     if (of === "own store") return { available: false, reason: "The graph keeps a store.", entryStore: true };
+    if (of === "not offered") return { available: false, reason: "This entry keeps no memory here." };
     return { available: true, records: of };
   };
   mocks.connection = {
@@ -106,6 +107,10 @@ it("says nothing of a graph's own store, whose items of the chat are deleted wit
   await show(chats.slice(0, 1));
   expect(get("memory-stays")).toBeNull();
   await show(chats);
+  expect(get("memory-stays")).toBeNull();
+  // omega serve does not offer the store, and says no more than that.
+  records = Object.fromEntries(chats.map((id) => [id, "not offered" as const]));
+  await show([...chats].reverse());
   expect(get("memory-stays")).toBeNull();
 });
 

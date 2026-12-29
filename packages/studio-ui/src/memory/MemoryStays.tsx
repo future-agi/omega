@@ -36,8 +36,9 @@ export function MemoryStays({
           .call((api) => api.getRunMemory(runId))
           .catch(() => undefined);
         if (!live) return;
-        // The items of a LangGraph graph's own store that belong to the chat go with it, others stay: nothing is said of them.
-        if (memory?.available === false && memory.entryStore === true) {
+        // Nothing is known of a memory here, or it is a graph's own store: its items that belong to the chat are deleted with it.
+        // Only of an answer that earlier code gave is it known that a memory may be there.
+        if (memory?.available === false && !memory.reason.startsWith("Your code was loaded again")) {
           setFound(undefined);
           return;
         }

@@ -103,12 +103,13 @@ describe("the steps a cut-off run was at", () => {
     expect(cutOffSteps(undefined, graph)).toEqual([]);
   });
 
-  it("knows of a journal by the entry, and by omega serve where the entry says nothing", () => {
+  it("knows of a journal only under omega serve: that of omega dev can be another one at the next start", () => {
     expect(
       ["explicit", "default", "run-store", "none"].map((toolJournal) =>
         keepsCalls({ toolJournal }, "omega dev"),
       ),
-    ).toEqual([true, true, true, false]);
+    ).toEqual([false, false, false, false]);
+    expect(keepsCalls({ toolJournal: "default" }, "omega serve")).toBe(true);
     expect([
       keepsCalls({}, "omega dev"),
       keepsCalls(undefined, undefined),

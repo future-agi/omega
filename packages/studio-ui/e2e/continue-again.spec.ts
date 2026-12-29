@@ -6,7 +6,7 @@
 //   an ordinary stop (SIGTERM): the step is named as well
 //   a loop: the step that had been done in the pass before is asked about; two side by side: the ones that are paid twice are named
 //   a page that was open all along: it asks from the first moment
-//   omega dev as it is, with its own journal: after a kill Continue asks nothing and pays nobody twice, the card says so, and
+//   omega dev as it is, with its own journal: after a kill Continue asks, and then still pays nobody twice, the card says so, and
 //   Retry pays; after an ordinary stop it asks, and pays nothing before the answer; a run that began with no journal is asked about
 //   a double click asks once: its second press neither closes the question nor answers it, also where the two lie on each other
 
@@ -226,9 +226,11 @@ describe.each(e2eEngines())("Continue after a stop in a payment, in %s", (engine
     async () => {
       const { page, close } = await cutOff("SIGKILL", 1440, "payday", ["Ana", "Ben"], 0, {});
       await press(page);
+      await page.getByTestId("continue-again").waitFor();
+      expect(paid()).toEqual(["Ana", "Ben"]);
+      await page.getByTestId("continue-again-confirm").click();
       const card = page.getByTestId("failure-card");
       await card.waitFor();
-      expect(await page.getByTestId("continue-again").count()).toBe(0);
       expect(await card.getAttribute("data-cause")).toBe("unknown-outcome");
       expect(await card.innerText()).toContain(
         "This call had begun when the run was cut off, and whether it was done is not known. It was not sent again.",

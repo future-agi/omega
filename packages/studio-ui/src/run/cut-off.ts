@@ -19,15 +19,16 @@ export interface CutOffStep {
 }
 
 /**
- * Whether the calls of an entry's agent and tool steps are kept in a journal, so that one with an unknown outcome is not sent again:
- * what the server says of the entry (`toolJournal`; "none" is no), else what omega serve does by itself.
+ * Whether the calls of an entry's agent and tool steps are known to be in a journal, so that one with an unknown outcome is not sent
+ * again: under omega serve, unless the server says that this entry has none (`toolJournal`). omega dev keeps one too, but its place can
+ * be another one at the next start (OMEGA_TOOL_JOURNAL_DIR), and a run does not say which one holds its calls: there Studio asks.
  */
 export function keepsCalls(entry: object | undefined, server: string | undefined): boolean {
   const said: unknown =
     entry !== undefined && Object.hasOwn(entry, "toolJournal")
       ? (entry as { readonly toolJournal?: unknown }).toolJournal
       : undefined;
-  return typeof said === "string" ? said !== "none" : server === "omega serve";
+  return server === "omega serve" && said !== "none";
 }
 
 /** The kinds of step that run no code or model of the project that could reach outside. */

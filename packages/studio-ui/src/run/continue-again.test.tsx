@@ -157,6 +157,14 @@ describe("Continue of a run that was cut off", () => {
     expect(sheet()?.textContent).toContain("Run Write mail again?");
     await press("continue-again-keep");
     h.entry = { toolJournal: "default" };
+    for (const [id, name] of [["mail", "Write mail"], ["ben", "Pay Ben"]] as const) {
+      await draw(view("run_1", [id]));
+      await act(async () => ask("run_1"));
+      expect(sheet()?.textContent, "omega dev may have another journal by now").toContain(`Run ${name} again?`);
+      await press("continue-again-keep");
+    }
+    expect(go).not.toHaveBeenCalled();
+    h.server = "omega serve";
     await draw(view("run_1", ["mail"]));
     await act(async () => ask("run_1"));
     expect(go).toHaveBeenCalledTimes(1);

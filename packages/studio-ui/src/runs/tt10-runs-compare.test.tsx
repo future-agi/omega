@@ -81,7 +81,7 @@ describe("Compare from the Runs list", () => {
     click(host, "runs-compare-origin");
     await settle();
     const route = parseRoute(place.hash);
-    expect(route).toMatchObject({ kind: "thread", threadId: "thread-1", runId: FORK, compare: { ...FORK_PAIR, points: true } });
+    expect(route).toMatchObject({ kind: "thread", threadId: "thread-1", runId: FORK, view: "graph", compare: { ...FORK_PAIR, points: true } });
   });
 
   it("on the Runs page a plain run's row offers Compare saved points, from its first saved point to its latest", async () => {
