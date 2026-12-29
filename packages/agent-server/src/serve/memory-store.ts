@@ -6,7 +6,6 @@ import type { StudioDevStore, StudioProject } from "@omega/studio";
 import type { BridgeStoreOpItem, BridgeStoreOpRequest, BridgeStoreOpResult } from "@omega/studio-adapter-bridge";
 import { refuseProviderFileId, StudioProtocolError } from "@omega/studio-protocol";
 import type { ServeMount, ServeMountContext } from "./mounts/types.js";
-import type { ServeStoreTarget } from "./auth/actions.js";
 import { applyStorePolicy, storePolicyCeiling, STORE_POLICY_REFUSED, type ServeStorePolicy } from "./auth/store-policy.js";
 
 /** Policy, embedding and clock options for the authenticated keyed memory store. */
@@ -97,20 +96,6 @@ function object(value: unknown): Record<string, unknown> {
 function namespaceParts(value: unknown): string[] {
   if (!Array.isArray(value) || value.length > 8 || !value.every((part) => bounded(part, 128))) invalid("Namespace must have up to 8 nonempty strings of at most 128 bytes.");
   return value;
-}
-/** The field that holds the namespace, or the prefix of a search or a listing. */
-const namespaceField = (data: Record<string, unknown>, listing: boolean): unknown =>
-  listing ? (data.prefix === undefined ? [] : data.prefix) : Object.hasOwn(data, "namespace_prefix") ? data.namespace_prefix : Object.hasOwn(data, "namespace") ? data.namespace : undefined;
-/**
- * What the request names, for the authorization handlers: the same namespace and key that the operation then uses. Undefined when they
- * are not valid (the request is refused below) and for a listing with a `*`, which stands for any label, so no handler can check it.
- */
-function storeTargetOf(data: Record<string, unknown>, listing: boolean, search: boolean): ServeStoreTarget | undefined {
-  let namespace: string[];
-  try { namespace = namespaceParts(namespaceField(data, listing)); } catch { return undefined; }
-  if (listing && namespace.includes("*")) return undefined;
-  if (search) return { namespace: [...namespace] };
-  return bounded(data.key, 256) ? { namespace: [...namespace], key: data.key as string } : undefined;
 }
 const prefixMatches = (namespace: string[], prefix: string[], wildcard = false) =>
   namespace.length >= prefix.length && prefix.every((part, index) => part === namespace[index] || (wildcard && part === "*"));
@@ -379,26 +364,20 @@ export function serveMemoryStore(devStore: StudioDevStore, options: ServeMemoryS
         const operation = search ? (context.method === "POST" ? ["search", listing ? "listStoreNamespaces" : "searchStoreItems"] as const : undefined)
           : Object.hasOwn(OPERATIONS, context.method) ? OPERATIONS[context.method as keyof typeof OPERATIONS] : undefined;
         if (operation === undefined) return context.sendError(405, "method_not_allowed", "Method not allowed.", context.cors);
-        // The handlers are shown what the request names. One that cannot be read is said to be malformed only to a caller they let in.
-        const data: Record<string, unknown> = Object.create(null);
-        let malformed: { readonly error: unknown } | undefined;
-        try {
-          if (Buffer.byteLength(context.req.url ?? "") > 8_192) invalid("URL exceeds 8192 bytes.", 413);
-          if (context.method === "GET" || context.method === "DELETE") {
-            const params = new URL(context.req.url!, "http://store.invalid").searchParams;
-            if ([...params.keys()].length !== new Set(params.keys()).size) invalid("Duplicate query parameters are not allowed.");
-            Object.assign(data, Object.fromEntries(params));
-            data.namespace = parse(String(data.namespace ?? ""));
-          } else Object.assign(data, await body(context));
-        } catch (error) { malformed = { error }; }
-        const storeTarget = malformed === undefined ? storeTargetOf(data, listing, search) : undefined;
         const denial = await context.authorizeAction({
-          resource: "store", action: operation[0], operationId: operation[1], ...(storeTarget === undefined ? {} : { storeTarget })
+          resource: "store", action: operation[0], operationId: operation[1]
         });
         if (denial !== undefined) return context.sendError(denial, denial === 404 ? "not_found" : "forbidden", "Store access refused.", context.cors);
         const policy = options.storePolicy;
         const ceiling = policy === undefined ? undefined : storePolicyCeiling(Object.hasOwn(context, "principal") ? context.principal : undefined);
-        if (malformed !== undefined) throw malformed.error;
+        if (Buffer.byteLength(context.req.url ?? "") > 8_192) invalid("URL exceeds 8192 bytes.", 413);
+        const data: Record<string, unknown> = Object.create(null);
+        if (context.method === "GET" || context.method === "DELETE") {
+          const params = new URL(context.req.url!, "http://store.invalid").searchParams;
+          if ([...params.keys()].length !== new Set(params.keys()).size) invalid("Duplicate query parameters are not allowed.");
+          Object.assign(data, Object.fromEntries(params));
+          data.namespace = parse(String(data.namespace ?? ""));
+        } else Object.assign(data, await body(context));
         // A provider file id comes from the app's own code: a value stored from a request carries none.
         if (context.method === "PUT") refuseProviderFileId(data);
         const fields = listing ? ["prefix", "suffix", "max_depth", "limit", "offset"] : search ? ["namespace", "namespace_prefix", "filter", "query", "limit", "offset", "refresh_ttl"]
@@ -414,7 +393,7 @@ export function serveMemoryStore(devStore: StudioDevStore, options: ServeMemoryS
         const index = readStoreIndex(data.index, bridge !== undefined);
         const prefix = Object.hasOwn(data, "namespace_prefix");
         if (prefix && Object.hasOwn(data, "namespace")) invalid("Use namespace or namespace_prefix, not both.");
-        const namespace = namespaceParts(namespaceField(data, listing));
+        const namespace = namespaceParts(listing ? (data.prefix === undefined ? [] : data.prefix) : prefix ? data.namespace_prefix : data.namespace);
         const suffix = namespaceParts(data.suffix === undefined ? [] : data.suffix);
         const matchesValue = valueFilter(data.filter === undefined ? {} : data.filter);
         const key = data.key as string;
