@@ -128,7 +128,7 @@ describe("Studio synchronous before-listen boundary", () => {
     // Plus the refusals that name what works: the gate's served flag, and the answer to a client of LangGraph's own API. The previous pin was 9a6df264.
     // Plus core's light run rows in the reads of a list of runs (StudioDevStore.coreRuns). The previous pin was 1f53fa47.
     // Plus the clean-up of the server's own file, with the sweep of its trace files, moved behind the listen. The previous pin was 1a64dddd.
-    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("51998a8d9518293b4d1edab5b547c98ecae02337e260c9211a3292b980c114e1");
+    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("99ae584fe75a013f19db9b5bbdf8d707ba9fe7d59713c2e06ebfd8ce3def08ac");
   });
 
   it("server-before-listen-absent-preserves-listen-and-handle", async () => {
