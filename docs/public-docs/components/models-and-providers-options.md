@@ -1255,6 +1255,8 @@ Funding declaration and preservation: `packages/core/src/types.ts:929-930`; `pac
 
 </details>
 
+`ModelProvider.holdsConversation: true` says that the route continues a conversation that its server stores. The runtime then also sends a tool result whose call is not in the history, because the server holds that call. Omitted or `false`, the runtime leaves such a result out, since most model APIs refuse a request that holds one. The Responses provider sets it when you give it a `conversation`. Set it only for a server that stores the calls: with any other, a result without its call can fail the request.
+
 `ModelProvider.keepsTurnHints` tells the runtime to retain transient hints in the transcript, marking system/developer hints with `metadata.omegaTurnHint`, so later requests preserve the cached prefix. Omitted or anything other than `true`, it retains none through this mechanism; Anthropic and Bedrock Claude set it unless the provider disables prompt caching, the `openai:` route and `responsesTransportFlags` / `codexResponsesTransportFlags` always set it, and an agent's `promptCaching: false` bypasses it. Declare it for a caching adapter that needs stable history and preserve it through wrappers with `modelProviderDeclaration`; losing it can invalidate cache prefixes and subsequent retained thinking.
 
 <details><summary>Source</summary>

@@ -37,9 +37,9 @@ Run agents on Amazon Bedrock models (Claude, Llama, Mistral, Amazon Nova) with `
 | Embeddings | yes | `createBedrockEmbedder` embeds with Titan or Cohere Embed; see [Embeddings](#embeddings) |
 
 - **Model id:** `bedrock:<model id>`, for example `bedrock:us.anthropic.claude-sonnet-4-5-20250929-v1:0`. Everything after the first colon is a Bedrock model id, an inference profile id or an ARN, and goes into the URL path.
-- **Credentials:** `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN` for temporary keys; else an AWS profile, also one that signs in with `aws sso login`; or `AWS_BEARER_TOKEN_BEDROCK`.
+- **Credentials:** `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN` for temporary keys; else an AWS profile; or `AWS_BEARER_TOKEN_BEDROCK`.
 - **Region:** `AWS_REGION`, else `AWS_DEFAULT_REGION`, else the profile's `region`.
-- **Endpoint:** `POST https://bedrock-runtime.<region>.amazonaws.com/model/<model id>/converse-stream`, or `/converse` for a call that does not stream. `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` names a VPC (private) endpoint instead.
+- **Endpoint:** `POST https://bedrock-runtime.<region>.amazonaws.com/model/<model id>/converse-stream`, or `/converse` for a call that does not stream.
 - **Provider:** `runAgent` calls `createProviderFromModel`, which builds a `BedrockConverseProvider` for the string. `createBedrockProvider` builds one with [options](#provider-options).
 
 <details><summary>Source</summary>
@@ -65,17 +65,17 @@ export AWS_SECRET_ACCESS_KEY="<your secret access key>"
 export AWS_REGION="us-east-1"
 ```
 
-The provider looks for credentials in this order, and uses the first it finds:
+The provider uses the first credentials it finds, in this order:
 
-1. The `credentials` option of `createBedrockProvider`, or its `apiKey` option.
-2. `AWS_BEARER_TOKEN_BEDROCK`, a Bedrock API key sent as `Authorization: Bearer`. It is skipped when the `profile` option is set.
-3. `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN` when set. They are skipped when the `profile` option is set.
-4. The profile named by the `profile` option, else `AWS_PROFILE`, else `default`, in `~/.aws/credentials` and `~/.aws/config`: an assumed role (`role_arn` with `source_profile`, or `credential_source = Environment`), static keys, a web identity token, a `credential_process` or IAM Identity Center. `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` move those files.
-5. `AWS_WEB_IDENTITY_TOKEN_FILE` with `AWS_ROLE_ARN`, as a Kubernetes service account sets them. They are skipped when the `profile` option is set.
+1. The `credentials` or `apiKey` option of `createBedrockProvider`.
+2. `AWS_BEARER_TOKEN_BEDROCK`, a Bedrock API key sent as `Authorization: Bearer`. 
+3. `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN` when set.
+4. The profile (`profile` option, `AWS_PROFILE` or `default`): an assumed role, static keys, a web identity token, a `credential_process` or IAM Identity Center. `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` move its files.
+5. `AWS_WEB_IDENTITY_TOKEN_FILE` with `AWS_ROLE_ARN`.
 
-Temporary credentials are renewed five minutes before they end. When an IAM Identity Center sign-in is over, the error holds the command to run: `aws sso login --profile <name>`. The role of an EC2 instance or an ECS container, and a role that asks for an MFA code, are not read: pass a credential provider for those.
+The `profile` option skips 2, 3 and 5. Temporary credentials are renewed five minutes before they end. When an Identity Center sign-in has ended, run `aws sso login --profile <name>`.
 
-Omega reads credentials and the region on the first call. A missing one fails that call with an error that names what to set, and nothing is sent.
+A missing credential or region fails the first call, before anything is sent.
 
 ### Choose a model
 
@@ -232,7 +232,7 @@ if (process.argv[1] === import.meta.filename) await main();
 
 <!-- annotations -->
 1. The model id, with no `bedrock:` prefix.
-2. Signs with this profile's keys from `~/.aws/credentials`, even when the access-key variables are set.
+2. Signs with this profile, even when the access-key variables are set.
 3. Wins over `AWS_REGION` and the profile's `region`.
 4. Sent as `inferenceConfig.maxTokens` when the request has no smaller cap.
 5. Sent as `additionalModelRequestFields`. Claude thinks with up to 2,048 tokens, and the temperature is left out.
@@ -248,7 +248,7 @@ Three options are for unusual setups:
 - **`readFile`** replaces the file system for the shared credentials and config files. Use it for a secret store or tests; a rejection fails the call.
 - **`now`** is the clock a signature's time comes from. AWS refuses a signature far from its own clock with a 403, so change it only in tests.
 
-`credentials` also takes a function, called before every request. Pass an AWS SDK credential provider, such as `fromNodeProviderChain()` from `@aws-sdk/credential-providers`, for assumed roles, IAM Identity Center or instance credentials, which Omega does not read itself.
+`credentials` also takes a function, called before every request, such as `fromNodeProviderChain()` from `@aws-sdk/credential-providers`. Omega does not read the role of an EC2 instance or ECS container, or one with an MFA code: use it for those.
 
 ### Prompt caching
 

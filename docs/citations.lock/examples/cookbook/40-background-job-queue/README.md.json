@@ -26,7 +26,7 @@
       "packages/core/src/runs.ts:2130-2137": [{ "text": "}", "sha": "881408627b8a" }],
       "packages/core/src/runs.ts:2247-2253": [{ "text": "}", "sha": "40b120112e6f" }],
       "packages/core/src/runs.ts:405-427": [{ "text": "export interface DurableRunWorkerOptions {", "sha": "ecec60b21914" }],
-      "packages/core/src/runs.ts:656-666": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "62f3a03a5d1b" }],
+      "packages/core/src/runs.ts:647-653": [{ "text": "async claim(id: string, patch: DurableRunPatch, expectedStatus?: DurableRunStatus): Promise<DurableRunClaimResult> {", "sha": "e848e3061ad6" }],
       "packages/core/src/runs.ts:793-799": [{ "text": "async submit(agent: AgentSpec, input: RunInput, options: DurableRunSubmitOptions = {}): Promise<DurableRunRecord> {", "sha": "615d99fc90c3" }],
       "packages/core/src/runs.ts:932-1149": [{ "text": "private async dispatchClaimed(", "sha": "2e77b48fddff" }],
       "packages/core/src/runtime.ts:6229-6241": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "1e087fdcf808" }],

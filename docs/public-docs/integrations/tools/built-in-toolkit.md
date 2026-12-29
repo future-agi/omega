@@ -336,6 +336,8 @@ Use `createCoreAgentToolkit` when the agent should not add tools while it runs. 
 
 `maxBackgroundJobs` (default `4`): With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
+`backgroundInput` (default `false`): With `backgroundJobs`, a background job may take input: `shell` accepts `stdin` for it, or `tty` for a program that needs a terminal, and `shell_input` joins the tools. A shell runs what it is sent, so turn it on only when your rules, hooks and approval read the `text` of `shell_input` as they read the `command` of `shell`. A `LocalSandbox` starts such a job only where the system confines its shell; everywhere else, and in a `DockerSandbox`, the start fails with `background_unsupported`.
+
 `salienceCompression` (default `false`): Enables salience-preserving structured compression on shell output streams—collapsing progress bars and repetitive template lines while keeping mid-log diagnostic hunks inline and saving the full raw stream for later inspection.
 
 `pdfVisionModel` (default none): A vision model that accepts `file` input, which `extract_pdf` uses to read pages that have no text layer. Text pages never trigger it; a PDF with image-only pages costs one extra model call. Without one, or when the call fails, those pages are marked as needing OCR and the text pages are still returned.
@@ -743,6 +745,8 @@ The options are `packages/core/src/agent-toolkit.ts:43-88`, `packages/core/src/p
 `backgroundJobs` (default `false`): Offer background shell jobs: `shell` takes `background` and `wallClockMs`, and `shell_output` and `shell_kill` join the tools. A job runs in a `LocalSandbox` or a `DockerSandbox` and ends with its run. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
 `maxBackgroundJobs` (default `4`): With `backgroundJobs`: the jobs one run may have running at once, 1 to 16. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
+
+`backgroundInput` (default `false`): With `backgroundJobs`, a background job may take input: `shell` accepts `stdin` for it, or `tty` for a program that needs a terminal, and `shell_input` joins the tools. A shell runs what it is sent, so turn it on only when your rules, hooks and approval read the `text` of `shell_input` as they read the `command` of `shell`. A `LocalSandbox` starts such a job only where the system confines its shell; everywhere else, and in a `DockerSandbox`, the start fails with `background_unsupported`.
 
 `salienceCompression` (default `false`): Enables salience-preserving structured compression on shell output streams—collapsing progress bars and repetitive template lines while keeping mid-log diagnostic hunks inline and saving the full raw stream for later inspection.
 

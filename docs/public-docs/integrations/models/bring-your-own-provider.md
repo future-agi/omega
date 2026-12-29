@@ -573,6 +573,10 @@ export async function main(client: CompletionClient) {
 7. `descriptor` is the object the kit reports.
 8. True: the provider carries a descriptor.
 
+#### A conversation that the server stores
+
+`holdsConversation: true` says that the route continues a conversation that its server stores. The runtime then also sends a tool result whose call is not in the history, because the server holds that call. Omitted or `false`, the runtime leaves such a result out, since most model APIs refuse a request that holds one. Set it only for a server that stores the calls: with any other, a result without its call can fail the request.
+
 #### Declarations for spend budgets and routing
 
 A spend budget in its default `block` mode calls a provider only when it declares what the budget needs. The adapter forwards these as given and does not add one you did not pass:
