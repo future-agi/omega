@@ -273,7 +273,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         const selectedShell = resolveConfiguredShell(target);
         const shellExecutable = shellExecutableForSandbox(selectedShell, target);
         if (options.backgroundJobs === true && optBool(input, "background") === true) return startBackgroundShell(context, { command, cwd: optString(input, "cwd") ?? baseCwd, shellCommand: shellExecutable, bashCommandFlag, ...(optString(input, "stdin") !== undefined ? { stdin: optString(input, "stdin") as string } : {}), wallClockMs: declaredField(input, "wallClockMs"), ...(options.maxBackgroundJobs !== undefined ? { maxRunning: options.maxBackgroundJobs } : {}) });
-        const stdin = optString(input, "stdin");
+        const stdin = optString(input, "stdin"), isWindows = process.platform === "win32" && target === "local"; if (isWindows && asksForCredential(command)) return { exitCode: 1, timedOut: false, stdout: "", stderr: CREDENTIAL_NOT_ASKED };
         let effectiveTimeoutMs = optNumber(input, "timeoutMs") ?? timeoutMs;
         if (context.deadlineAtMs !== undefined) {
           const reserve = context.commandTimeoutReserveMs === undefined ? 120_000 : context.commandTimeoutReserveMs;
@@ -287,7 +287,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           args: [bashCommandFlag, command],
           cwd: optString(input, "cwd") ?? baseCwd,
           timeoutMs: effectiveTimeoutMs, maxOutputBytes: COMMAND_OUTPUT_SANDBOX_KEEP_BYTES,
-          ...(stdin !== undefined ? { stdin } : {}),
+          ...(stdin !== undefined ? { stdin } : {}), ...(isWindows ? { env: withoutQuestions(context.sandbox) } : {}),
           ...(context.signal !== undefined ? { signal: context.signal } : {}), ...blockingWatch.fields,
         }).finally(() => { hasLeft = blockingWatch.settled(); });
         // Environment honesty: a network-isolated sandbox returns only a resolver error, which reads
@@ -310,14 +310,14 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           stream: "stderr",
           ...(r.stderrTotalBytes !== undefined ? { writtenBytes: r.stderrTotalBytes } : {})
         });
-        return {
+        const unanswered = isWindows ? unansweredQuestion(command, r) : undefined; return {
           exitCode: r.exitCode,
           timedOut: r.timedOut,
           ...(r.signal !== undefined ? { signal: r.signal } : {}),
           ...(r.cancelled === true ? { cancelled: true } : {}),
-          ...(r.timedOut ? { timeoutHint: `Command timed out after ${effectiveTimeoutMs}ms.${options.backgroundJobs === true ? " A server or a watcher never ends by itself: start it with background: true." : ""}${effectiveTimeoutMs < 300_000 ? " For slow builds/downloads/runs, re-run with a larger timeoutMs (e.g. 300000)." : ""}` } : {}),
+          ...(r.timedOut ? { timeoutHint: `Command timed out after ${effectiveTimeoutMs}ms.${options.backgroundJobs === true ? " A server or a watcher never ends by itself: start it with background: true." : ""}${unanswered !== undefined ? ` ${unanswered}` : effectiveTimeoutMs < 300_000 ? " For slow builds/downloads/runs, re-run with a larger timeoutMs (e.g. 300000)." : ""}` } : {}),
           stdout: stdout.text,
-          stderr: stderr.text,
+          stderr: unanswered === undefined || r.timedOut ? stderr.text : `${stderr.text}${stderr.text === "" || stderr.text.endsWith("\n") ? "" : "\n"}${unanswered}\n`,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
           ...(scratchWriteRefused !== undefined ? { scratchWriteRefused } : {}), ...(temporaryFiles !== undefined ? { temporaryFiles } : {}),
           ...(brokenDocument !== undefined ? { brokenDocument } : {}), ...(options.backgroundJobs === true && (hasLeft || putsBehind(command)) ? { doesNotStay: DOES_NOT_STAY } : {}),
@@ -985,4 +985,65 @@ function putsBehind(line: string): boolean {
   const words = line.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/gu, "''");
   if (/(?:^|[\s;&|({])wait(?:$|[\s;)}])/u.test(words)) return false;
   return /(?:^|[\s;&|({])(?:nohup|setsid)\s/u.test(words) || /(?<![&|<>\d])&(?![&>\d])/u.test(words);
+}
+
+/**
+ * What tells git and ssh on Windows that nobody can answer. There they ask in a window of their own (Git's credential
+ * manager, the password window that Git Bash names in `SSH_ASKPASS`), which the closed input of a command does not reach: a
+ * `git push` waited there until its time was up. With these they fail at once and say why; a sign-in that is saved, a key
+ * without a password and a running agent work as before. The profile of Git Bash names its window only while `SSH_ASKPASS` is not set.
+ */
+const ASK_NOBODY = {
+  GIT_TERMINAL_PROMPT: "0",
+  GCM_INTERACTIVE: "never",
+  SSH_ASKPASS: "false",
+  SSH_ASKPASS_REQUIRE: "force"
+} as const;
+
+/** {@link ASK_NOBODY} without what the sandbox's host has set itself: that is an answer, or somebody who can give one. */
+function withoutQuestions(sandbox: object): Record<string, string> {
+  const { environmentOf } = sandbox as { environmentOf?: (command: object) => NodeJS.ProcessEnv };
+  const given = typeof environmentOf === "function" ? environmentOf.call(sandbox, {}) : {};
+  const names = new Set(Object.entries(given).flatMap(([name, value]) => (value === undefined ? [] : [name.toUpperCase()])));
+  const hasHelper = names.has("SSH_ASKPASS") || names.has("SSH_ASKPASS_REQUIRE");
+  return Object.fromEntries(
+    Object.entries(ASK_NOBODY).filter(([name]) => !names.has(name) && !(hasHelper && name.startsWith("SSH_")))
+  );
+}
+
+const SIGN_IN = "Ask the person to sign in once in their own terminal (for Git: one `git fetch` or `git push` there), then run the command again.";
+const CREDENTIAL_NOT_ASKED =
+  "Not started: Get-Credential asks for a password in a window, and nobody can answer it here. " +
+  "Ask the person to run this command in their own terminal, or use a credential that is already saved.\n";
+
+/** Whether the line starts PowerShell with a `Get-Credential` that opens its window. With `-NonInteractive` it fails by itself. */
+function asksForCredential(line: string): boolean {
+  const [, flags = "", text = ""] = /(?:^|[\s;&|(/\\"'])(?:powershell|pwsh)(?:\.exe)?["']?((?:\s+-(?!c)\w+(?:\s+(?!-|["']?Get-Credential\b)[\w.]+)?)*)\s+(?:-c(?:ommand)?\s+)?(.*)/isu.exec(line) ?? [];
+  if (/-noni/iu.test(flags)) return false;
+  // As a command, not as a word of a text: at the beginning, or behind a sign that begins one. A `$variable` it is given is asked for nowhere.
+  return /(?:^\s*["']?\s*(?:&\s*)?|[(=;|{]\s*)Get-Credential\b(?!\s+(?:-Credential\s+)?\$)/iu.test(text);
+}
+
+/** What git, ssh and Git's credential manager say when they wanted an answer and could ask nobody. */
+const WANTED_PASSWORD =
+  /terminal prompts disabled|user interactivity has been disabled|could not read (?:Username|Password)|unable to read askpass response|Permission denied \((?:[\w-]+,)*(?:password|keyboard-interactive)\b/iu;
+const WANTED_YES = /Host key verification failed/iu;
+/** The end of an output that is a question. */
+const QUESTION = /(?:(?:password|passphrase|username)[^\n]{0,200}:|\(yes\/no[^\n]{0,40}\)\?|[[(]y\/n[\])][^\n]{0,20})\s*$/iu;
+/** Programs that go to another machine, where somebody may have to sign in first. */
+const SIGNS_IN = /(?:^|[\n;&|(])\s*(?:\w+=\S*\s+)*(?:git\s(?:[^\n;&|]*\s)?(?:push|pull|fetch|clone|ls-remote)|ssh|scp|sftp)(?:\s|$)/u;
+
+/** One line for a command that wanted an answer from a person, with the way out; undefined for every other command. */
+function unansweredQuestion(line: string, result: Pick<SandboxCommandResult, "stdout" | "stderr" | "timedOut">): string | undefined {
+  if (/HOST IDENTIFICATION HAS CHANGED/u.test(result.stderr))
+    return "The key of this host is another one than before, so ssh refused it. That can be an attack or a new machine: only a person can tell. Ask the person to check it in their own terminal, and leave the saved key as it is.";
+  if (WANTED_YES.test(result.stderr))
+    return "This host is not known here, and ssh wants a yes from a person, which nobody can give here. Ask the person to connect to it once in their own terminal and to check its key, then run the command again.";
+  if (WANTED_PASSWORD.test(result.stderr)) return `This needs a password or a sign-in, and nobody can answer that here. ${SIGN_IN}`;
+  if (!result.timedOut) return undefined;
+  if (QUESTION.test(result.stdout) || QUESTION.test(result.stderr))
+    return "It was waiting for an answer, which nobody can give here: more time does not help. Ask the person to run it in their own terminal, or give the answer with an option of the command.";
+  if (`${result.stdout}${result.stderr}`.trim() === "" && SIGNS_IN.test(line))
+    return `It printed nothing: it may have been waiting for a password or a yes, which nobody can give here. ${SIGN_IN} Use a larger timeoutMs only when it needs no answer.`;
+  return undefined;
 }
