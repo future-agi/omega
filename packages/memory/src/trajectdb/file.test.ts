@@ -629,9 +629,11 @@ describe("damage", () => {
   it.each([0, 14, 20, 30, 45, -1])(
     "in byte %s of a change file: the others are used and it is kept",
     (at) =>
-      changed((target) => flip(target, at), /File 000000000003 of a memory could not be read/, [
-        `damaged-${nameOf(3)}`,
-      ]),
+      changed(
+        (target) => flip(target, at),
+        /File 000000000003 of the memory library.tedge could not be read/,
+        [`damaged-${nameOf(3)}`],
+      ),
   );
 
   it("a change file that was cut off is damage too", () =>
@@ -642,7 +644,11 @@ describe("damage", () => {
     ));
 
   it("a change file that is missing is named", () =>
-    changed((target) => rm(target), /File 000000000003 of a memory is missing/, []));
+    changed(
+      (target) => rm(target),
+      /File 000000000003 of the memory library.tedge is missing/,
+      [],
+    ));
 
   it("found by a process that has the memory open, it gives the same rows as to one that opens it", async () => {
     const memory = await withThreeChanges();

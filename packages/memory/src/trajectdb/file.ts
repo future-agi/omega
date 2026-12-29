@@ -33,7 +33,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { constants, closeSync, openSync, readdirSync, readSync } from "node:fs";
 import { type FileHandle, link, mkdir, open, rename, rm } from "node:fs/promises";
 import path from "node:path";
-import { setImmediate as nextTurn } from "node:timers/promises";
+import { setTimeout as delay, setImmediate as nextTurn } from "node:timers/promises";
 import { syncDirectory } from "../memory-file-durability.js";
 import { writeFileExclusively } from "../memory-file-lock.js";
 import { PinnedStoreFile } from "../pinned-store-file.js";
@@ -64,6 +64,8 @@ const MEMORY_PER_FILE_BYTE = 9;
 /** Rows are given to the engine in parts of about this size, and long work is done in slices of this time. */
 const PART_BYTES = 256 * 1024;
 const SLICE_MS = 10;
+/** How long this process leaves the lock alone after it wrote a full file: see {@link oneAfterTheOther}. */
+const PAUSE_MS = 60;
 
 const KINDS = { full: "OMTEDGE1FULL", change: "OMTEDGE1CHNG" } as const;
 type Kind = keyof typeof KINDS;
@@ -399,7 +401,7 @@ export class TrajectDbFile {
     if (this.told.has(number)) return;
     this.told.add(number);
     process.emitWarning(
-      `File ${nameOf(number)} of a memory ${what}, so the rows that were saved with it are not there or have an older text. Everything else is in use.`,
+      `File ${nameOf(number)} of the memory ${path.basename(this.folder.path)} ${what}, so the rows that were saved with it are not there or have an older text. Everything else is in use.`,
       { type: "OmegaMemoryWarning", code: "OMEGA_MEMORY_FILE_DAMAGED" },
     );
   }
@@ -431,8 +433,11 @@ export class TrajectDbFile {
     const put = await asked(this.saved);
     if (put.size > 0) await mkdir(this.folder.path, { recursive: true, mode: 0o700 });
     else if (remove === undefined || (this.last === 0 && (await this.clean(true)))) return;
-    await this.withLock(async () => {
-      while (!(await this.tryToWrite(await this.level(asked), remove?.(this.saved))));
+    await oneAfterTheOther(this.folder.path, async () => {
+      await this.withLock(async () => {
+        while (!(await this.tryToWrite(await this.level(asked), remove?.(this.saved))));
+      });
+      return this.last === this.full;
     });
   }
 
@@ -722,6 +727,24 @@ export class TrajectDbFile {
       held?.closeSync();
     }
   }
+}
+
+/** The last write to each folder in this process, with the pause after it. */
+const WRITES = new Map<string, Promise<unknown>>();
+
+/**
+ * Run the writes to one folder one after the other, and wait a moment after one that wrote a full file (`write` says so).
+ * Such a write holds the lock for some seconds in a large memory, and other processes look only every 25 ms whether it is
+ * free. When this one took it again at once, as in a loop that removes rows, they would hardly ever get it.
+ */
+async function oneAfterTheOther(folder: string, write: () => Promise<boolean>): Promise<void> {
+  const run = (WRITES.get(folder) ?? Promise.resolve()).then(write);
+  const free = run.catch(() => true).then((wasFull) => (wasFull ? delay(PAUSE_MS) : undefined));
+  WRITES.set(folder, free);
+  void free.then(() => {
+    if (WRITES.get(folder) === free) WRITES.delete(folder);
+  });
+  await run;
 }
 
 /** A link in place of a file is refused, as in every store. */

@@ -1,12 +1,12 @@
 /**
- * Processes that are stopped or killed while they write to a memory in TrajectDB files. What was confirmed is there, what
- * was removed is gone, and the memory can be written again.
+ * Processes that are stopped or killed while they write to a memory in TrajectDB files, or that write to it all the time.
+ * What was confirmed is there, what was removed is gone, and the memory can be written again.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { cp, link, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished } from "vitest";
 import { TrajectDbFile } from "./file.js";
 import { filesWith, TEST_KEY, type Writer, type WriterRun, writerOf } from "./file.test-support.js";
 
@@ -256,6 +256,48 @@ describe.skipIf(process.platform === "win32")("a process that writes to the memo
     expect(rows.sort()).toEqual(["a0", "b1", "b2", "e1", "e2"]);
     expect(await filesWith(folder, "text of a1")).toEqual([]);
   });
+});
+
+/** Writes one full file after the other, with `count` memories open on the folder, until it is killed. */
+const BUSY = `
+import { writeSync } from "node:fs";
+const [module, folder, count] = process.argv.slice(2);
+const { TrajectDbFile } = await import(module);
+const removeAllTheTime = async () => {
+  const memory = await TrajectDbFile.open(folder, { key: "${TEST_KEY.toString("base64")}" });
+  for (;;) {
+    await memory.erase([]);
+    writeSync(1, "written\\n");
+  }
+};
+await Promise.all(Array.from({ length: Number(count) }, removeAllTheTime));
+`;
+
+describe("a process that writes one full file after the other, as a loop that removes rows does", () => {
+  it.each(["1", "2"])(
+    "leaves room for the saves of another one, with %s memories open on the folder",
+    {
+      timeout: 120_000,
+    },
+    async (count) => {
+      const own = await mkdtemp(path.join(scratch, "busy-"));
+      const entry = new URL("./file.ts", import.meta.url);
+      const folder = path.join(own, "busy.tedge");
+      const memory = await TrajectDbFile.open(folder, { key: TEST_KEY });
+      await memory.put(Array.from({ length: 100 }, (_, n) => [`row ${n}`, "x".repeat(10_000)]));
+      const busy = writerOf(own, { entry, script: BUSY })(folder, [count]);
+      onTestFinished(() => void busy.child.kill("SIGKILL"));
+      const written = () => busy.output.split("written").length - 1;
+      const waited: number[] = []; // for how many full files, by save
+      for (let n = 0, before = 0; n < 10; n += 1) {
+        await until(() => written() > before, busy);
+        before = written();
+        await memory.put([[`save ${n}`, "text"]]);
+        waited.push(written() - before);
+      }
+      expect(waited.filter((files) => files > 5)).toEqual([]);
+    },
+  );
 });
 
 describe.skipIf(process.platform === "win32")(
