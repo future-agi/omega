@@ -1,4 +1,5 @@
 import path from "node:path";
+import { restrictingVariables } from "./restricting-environment.js";
 import { resolveScheduledTaskStorePath } from "./chat/scheduler-store.js";
 import {
   resolveDurableTaskSchedulesPath,
@@ -35,6 +36,8 @@ export interface PersonalServicePlan {
   readonly args: readonly string[];
   readonly logPath?: string | undefined;
   readonly errorLogPath?: string | undefined;
+  /** What limits Omega in the shell the plan is made in. The service keeps it: it starts with nothing else of that shell. */
+  readonly environment: Readonly<Record<string, string>>;
   readonly content: string;
   readonly activateCommands: readonly PersonalServiceCommand[];
   readonly deactivateCommands: readonly PersonalServiceCommand[];
@@ -81,6 +84,7 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
   const superviseArgs = [options.cliPath, "personal", "supervise", ...serviceSuperviseArgs(args)];
   const serviceEnv = managedServiceEnvironment(options.env);
   // W2-08 — the service runs from this workspace, so its schedule daemon drains these paths.
+  const environment = restrictingVariables(options.env ?? {});
   const scheduleDaemon: PersonalServiceSchedulePlan = {
     scheduledTaskStorePath: resolveScheduledTaskStorePath(workingDirectory),
     durableTaskSchedulesPath: resolveDurableTaskSchedulesPath(workingDirectory),
@@ -98,6 +102,7 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
 
   if (platform === "launchd") {
     const content = launchdPlist({
+      environment,
       label,
       command,
       args: superviseArgs,
@@ -117,6 +122,7 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
       args: superviseArgs,
       logPath: paths.logPath,
       errorLogPath: paths.errorLogPath,
+      environment,
       content,
       activateCommands: [
         { command: "launchctl", args: ["bootstrap", launchdTarget, paths.installPath] },
@@ -131,6 +137,7 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
 
   if (platform === "systemd") {
     const content = systemdUnit({
+      environment,
       label,
       command,
       args: superviseArgs,
@@ -149,6 +156,7 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
       args: superviseArgs,
       logPath: paths.logPath,
       errorLogPath: paths.errorLogPath,
+      environment,
       content,
       activateCommands: [
         { command: "systemctl", args: ["--user", "daemon-reload"] },
@@ -161,6 +169,7 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
   }
 
   const content = windowsTaskScript({
+    environment,
     label,
     command,
     args: superviseArgs,
@@ -175,6 +184,7 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
     workingDirectory,
     command,
     args: superviseArgs,
+    environment,
     content,
     activateCommands: [{ command: "powershell.exe", args: ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", paths.installPath] }],
     deactivateCommands: [
@@ -201,6 +211,7 @@ export function formatPersonalServicePlan(plan: PersonalServicePlan): string {
     `  label: ${plan.label}`,
     `  install path: ${plan.installPath}`,
     `  command: ${shellPreview([plan.command, ...plan.args])}`,
+    Object.keys(plan.environment).length > 0 ? `  limits of this shell it keeps: ${Object.keys(plan.environment).join(", ")}` : undefined,
     plan.logPath ? `  stdout: ${plan.logPath}` : undefined,
     plan.errorLogPath ? `  stderr: ${plan.errorLogPath}` : undefined,
     plan.activateCommands.length ? `  activate: ${plan.activateCommands.map((command) => shellPreview([command.command, ...command.args])).join(" && ")}` : undefined,
@@ -293,6 +304,7 @@ function servicePaths(
 }
 
 function launchdPlist(input: {
+  readonly environment: Readonly<Record<string, string>>;
   readonly label: string;
   readonly command: string;
   readonly args: readonly string[];
@@ -301,6 +313,8 @@ function launchdPlist(input: {
   readonly errorLogPath?: string | undefined;
   readonly env: ManagedServiceEnvironment;
 }): string {
+  const variables = Object.entries(input.environment).map(([name, value]) => `    <key>${name}</key>\n    <string>${xmlText(value)}</string>\n`).join("");
+  const environment = variables === "" ? "" : `  <key>EnvironmentVariables</key>\n  <dict>\n${variables}  </dict>\n`;
   const programArguments = [input.command, ...input.args].map((item) => `    <string>${xmlText(item)}</string>`).join("\n");
   const environment = Object.entries(input.env).map(([name, value]) => `    <key>${xmlText(name)}</key>\n    <string>${xmlText(value)}</string>`).join("\n");
   const environmentBlock = environment.length === 0 ? "" : `  <key>EnvironmentVariables</key>\n  <dict>\n${environment}\n  </dict>\n`;
@@ -316,7 +330,7 @@ ${programArguments}
   </array>
   <key>WorkingDirectory</key>
   <string>${xmlText(input.workingDirectory)}</string>
-  <key>RunAtLoad</key>
+${environment}  <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>
   <false/>
@@ -326,6 +340,7 @@ ${input.logPath ? `  <key>StandardOutPath</key>\n  <string>${xmlText(input.logPa
 }
 
 function systemdUnit(input: {
+  readonly environment: Readonly<Record<string, string>>;
   readonly label: string;
   readonly command: string;
   readonly args: readonly string[];
@@ -342,7 +357,7 @@ After=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=${systemdQuote(input.workingDirectory)}
-ExecStart=${[input.command, ...input.args].map(systemdQuote).join(" ")}
+${Object.entries(input.environment).map(([name, value]) => `Environment=${systemdSetting(name, value)}\n`).join("")}ExecStart=${[input.command, ...input.args].map(systemdQuote).join(" ")}
 Restart=no
 ${environment}${input.logPath ? `StandardOutput=append:${input.logPath}\n` : ""}${input.errorLogPath ? `StandardError=append:${input.errorLogPath}\n` : ""}
 [Install]
@@ -351,21 +366,26 @@ WantedBy=default.target
 }
 
 function windowsTaskScript(input: {
+  readonly environment: Readonly<Record<string, string>>;
   readonly label: string;
   readonly command: string;
   readonly args: readonly string[];
   readonly workingDirectory: string;
   readonly env: ManagedServiceEnvironment;
 }): string {
-  const environment = Object.entries(input.env).map(([name, value]) => `$env:${name} = ${powerShellString(value)}\n`).join("");
-  return `$ErrorActionPreference = 'Stop'
-${environment}$Action = New-ScheduledTaskAction -Execute ${powerShellString(input.command)} -Argument ${powerShellString(input.args.map(windowsArg).join(" "))} -WorkingDirectory ${powerShellString(input.workingDirectory)}
+  const settings = Object.entries(input.environment).map(([name, value]) => `$env:${name} = ${powerShellString(value)}; `).join("");
+  // A task has no variables of its own, so PowerShell sets them and then starts the same command. In base64 no quote of a value or path is read twice.
+  const [execute, argument] = settings === ""
+    ? [input.command, input.args.map(windowsArg).join(" ")]
+    : ["powershell.exe", `-NoProfile -NonInteractive -EncodedCommand ${Buffer.from(`${settings}& ${[input.command, ...input.args].map(powerShellString).join(" ")}; exit $LASTEXITCODE`, "utf16le").toString("base64")}`];
+  const kept = settings === "" ? "" : `# Keeps the limits of the shell it was made in: ${Object.keys(input.environment).join(", ")}\n`;
+  return `${kept}$ErrorActionPreference = 'Stop'
+$Action = New-ScheduledTaskAction -Execute ${powerShellString(execute!)} -Argument ${powerShellString(argument!)} -WorkingDirectory ${powerShellString(input.workingDirectory)}
 $Trigger = New-ScheduledTaskTrigger -AtLogOn
 $Settings = New-ScheduledTaskSettingsSet -RestartCount 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName ${powerShellString(input.label)} -Action $Action -Trigger $Trigger -Settings $Settings -Description 'Omega personal agent supervisor' -Force
 `;
 }
-
 function valueAfter(args: readonly string[], flag: string): string | undefined {
   const index = args.indexOf(flag);
   return index >= 0 ? args[index + 1] : undefined;
@@ -385,6 +405,12 @@ function systemdQuote(value: string): string {
     return value;
   }
   return `"${value.replace(/\\/g, "\\\\").replace(/"/g, "\\\"")}"`;
+}
+
+/** One assignment of Environment=, where systemd replaces `%` and reads escapes, also inside the quotes. */
+function systemdSetting(name: string, value: string): string {
+  const text = value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/%/g, "%%").replace(/\n/g, "\\n").replace(/\r/g, "\\r");
+  return `"${name}=${text}"`;
 }
 
 function windowsArg(value: string): string {

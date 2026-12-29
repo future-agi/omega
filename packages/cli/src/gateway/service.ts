@@ -3,7 +3,8 @@
  * unit on Linux or a launchd agent on macOS. It asks nothing, so a script can run it.
  *
  * `install` takes the arguments of `omega gateway` and checks them as that does. It saves them with the folder it was run
- * in and the variables the bot needs, because a service starts with none of the person's shell (service-files.ts).
+ * in, the variables the bot needs and those that limit it, because a service starts with none of the person's shell
+ * (service-files.ts).
  */
 import {
   chmodSync,
@@ -24,6 +25,7 @@ import type { ChatCommandIo } from "../chat/types.js";
 import { writeOut } from "../chat/utils.js";
 import { maskEchoedSpan } from "../environment-variable-name.js";
 import { spawnSync } from "../own-programs.js";
+import { restrictingVariables } from "../restricting-environment.js";
 import { newStartCommand } from "../update/new-start.js";
 import { commandLine, visibleText } from "../update/registry-rollback.js";
 import { detectInstallMethod } from "../update/update-command.js";
@@ -43,7 +45,8 @@ const USAGE = `omega gateway service — keep the Telegram bot running in the ba
   omega gateway service status       does it run? Exits 0 when it does, else 1
   omega gateway service uninstall    stop it and remove its files; the bot's conversations stay
 
-  install saves the options, this folder and the variables below, and the bot works in this folder.
+  install saves the options and this folder, and the bot works in this folder. It also saves what limits Omega in this
+  shell, such as your company's rules, the confinement of commands and OMEGA_LOCAL_ONLY, and names it.
   --activate     also start it, now and at each login; run it again to change or restart the service
   --env <NAME>   save this variable too, such as the key of a model provider (repeat for more)
 `;
@@ -190,7 +193,8 @@ async function install(args: readonly string[], place: Place, asked: Asked): Pro
       return refuse(
         `${visibleText(file)} is there and was not written by this command, so nothing was changed. Move it away first.`,
       );
-  const variables = variablesFor(env, names);
+  const limits = restrictingVariables(env);
+  const variables = variablesFor(env, limits, names);
   const omega = seams.omega ?? newStartCommand(detectInstallMethod());
   if (omega === undefined || !existsSync(omega))
     return refuse("could not tell which program `omega` runs.");
@@ -207,6 +211,8 @@ async function install(args: readonly string[], place: Place, asked: Asked): Pro
   say(`  works in   ${visibleText(folder)}`);
   say(`  service    ${visibleText(manager.file)}`);
   say(`  starts     ${visibleText(script)} (only you can read it; it holds ${saved.join(", ")})`);
+  if (Object.keys(limits).length > 0)
+    say(`  limits     as in this shell: ${Object.keys(limits).join(", ")}`);
   say("  The bot gets no other variable of this shell. To add one: --env <NAME>");
   if (!activate) {
     say(`  Not started. To start it, now and at each login: ${manager.startLine}`);
@@ -257,11 +263,12 @@ function readOptions(args: readonly string[], env: NodeJS.ProcessEnv): Options |
 
 function variablesFor(
   env: NodeJS.ProcessEnv,
+  limits: Readonly<Record<string, string>>,
   names: readonly string[],
 ): Readonly<Record<string, string>> {
   // Omega and what it starts look for `node` on PATH, and a service's own PATH seldom has it.
   const node = path.dirname(currentProcessCommand([]).command);
-  const variables: Record<string, string> = {};
+  const variables: Record<string, string> = { ...limits };
   for (const name of new Set([...SAVED, ...names])) {
     const value = env[name];
     if (value !== undefined && value.trim() !== "") variables[name] = value;

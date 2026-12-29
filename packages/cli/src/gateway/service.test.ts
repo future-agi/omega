@@ -15,6 +15,11 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { remoteChatRouteBlockReason } from "../chat/durable-turn.js";
+import { UNNAMED_ENVIRONMENT } from "../chat/go-on-command.js";
+import { managedSettingsCandidatePaths } from "../chat/managed-settings.js";
+import { resolveChatShellConfinement } from "../chat/sandbox-policy.js";
+import { RESTRICTING_VARIABLES } from "../restricting-environment.js";
 import { runGatewayService } from "./service.js";
 import { launchdAgent, systemdUnit } from "./service-files.js";
 import type { Ran } from "./service-manager.js";
@@ -127,6 +132,78 @@ describe.skipIf(process.platform === "win32")("omega gateway service", () => {
     const { service, script } = world();
     expect((await service(["install", ...ALLOW])).code).toBe(0);
     expect(readFileSync(script, "utf8")).not.toContain("OPENAI_API_KEY");
+  });
+
+  // Each variable with a value that limits: a path, or the word that turns something off.
+  const LIMITS: Readonly<Record<string, string>> = {
+    ...Object.fromEntries(
+      Object.entries(RESTRICTING_VARIABLES).map(([name, limits]) => [
+        name,
+        limits("1") ? "1" : "off",
+      ]),
+    ),
+    OMEGA_MANAGED_SETTINGS_PATH: "/srv/it's $HOME/rules 100%.json",
+    OMEGA_MANAGED_POLICY_CACHE_PATH: "/srv/policy cache.json",
+    OMEGA_SHELL_CONFINEMENT: "required",
+    OMEGA_TRACE_EXPORT_MODE: "off",
+  };
+
+  it.each(["linux", "darwin"] as const)(
+    "keeps every limit of the shell it was installed from, and names it: %s",
+    async (platform) => {
+      const { env, service, script } = world(platform);
+      Object.assign(env, LIMITS);
+      const { code, text } = await service(["install", ...ALLOW]);
+      expect(code).toBe(0);
+      const started = JSON.parse(execFileSync("/bin/sh", [script], { env: {}, encoding: "utf8" }));
+      expect(started.env).toMatchObject(LIMITS);
+      const named = /limits {5}as in this shell: (.+)/u.exec(text)?.[1]?.split(", ");
+      expect(named?.sort()).toEqual(Object.keys(LIMITS).sort());
+      // The bot reads them from there as the shell did.
+      expect(managedSettingsCandidatePaths(started.env)).toEqual(
+        expect.arrayContaining([
+          LIMITS["OMEGA_MANAGED_SETTINGS_PATH"],
+          LIMITS["OMEGA_MANAGED_POLICY_CACHE_PATH"],
+        ]),
+      );
+      expect(resolveChatShellConfinement(started.env)).toBe("required");
+      expect(remoteChatRouteBlockReason({ env: started.env })).toContain("local-only mode");
+    },
+  );
+
+  it.each(Object.entries(LIMITS))("keeps %s when only that one is set", async (name, value) => {
+    const { env, service, script } = world();
+    env[name] = value;
+    const { text } = await service(["install", ...ALLOW]);
+    expect(text).toContain(`limits     as in this shell: ${name}\n`);
+    const started = JSON.parse(execFileSync("/bin/sh", [script], { env: {}, encoding: "utf8" }));
+    expect(started.env[name]).toBe(value);
+  });
+
+  it("carries a value that gives more rights only when it is named, and says nothing of limits then", async () => {
+    const { env, service, script } = world();
+    Object.assign(env, { OMEGA_SHELL_CONFINEMENT: " OFF ", OMEGA_ORCHESTRATION_SCRIPTS: "1" });
+    expect((await service(["install", ...ALLOW])).text).not.toContain("as in this shell");
+    expect(readFileSync(script, "utf8")).not.toMatch(/CONFINEMENT|ORCHESTRATION/u);
+    await service(["install", "--env", "OMEGA_SHELL_CONFINEMENT", ...ALLOW]);
+    expect(readFileSync(script, "utf8")).toContain("export OMEGA_SHELL_CONFINEMENT=' OFF '");
+    // A word that Omega does not know closes, so it is a limit.
+    env["OMEGA_SHELL_CONFINEMENT"] = "requried";
+    await service(["install", ...ALLOW]);
+    expect(readFileSync(script, "utf8")).toContain("export OMEGA_SHELL_CONFINEMENT='requried'");
+  });
+
+  it("knows each switch that a command to go on names because it turns something off", () => {
+    const turnsOff = Object.entries(UNNAMED_ENVIRONMENT).filter(
+      ([, isUnnamed]) => isUnnamed("1") && !isUnnamed("0"),
+    );
+    expect(turnsOff.length).toBeGreaterThan(3);
+    for (const [name] of turnsOff)
+      expect([
+        name,
+        RESTRICTING_VARIABLES[name]?.("0"),
+        RESTRICTING_VARIABLES[name]?.("1"),
+      ]).toEqual([name, true, false]);
   });
 
   it("--activate starts it anew with systemd, now and at each login, and says how to keep it when logged out", async () => {

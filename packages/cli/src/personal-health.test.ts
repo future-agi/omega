@@ -90,6 +90,7 @@ describe("personal health helpers", () => {
 });
 
 const servicePlan: PersonalServicePlan = {
+  environment: {},
   serviceName: "omega-personal",
   platform: "systemd",
   label: "omega-personal.service",

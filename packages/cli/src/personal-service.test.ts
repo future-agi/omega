@@ -137,4 +137,76 @@ describe("personal service helpers", () => {
     expect(plan.content).toContain("Register-ScheduledTask");
     expect(plan.deactivateCommands[0]?.command).toBe("powershell.exe");
   });
+
+  describe("the limits of the shell it is made in", () => {
+    const limits = {
+      OMEGA_MANAGED_SETTINGS_PATH: `/srv/it's "ours" & 100% <$HOME>\\rules.json`,
+      OMEGA_MANAGED_POLICY_CACHE_PATH: "/srv/policy.json",
+      OMEGA_SHELL_CONFINEMENT: "required",
+      OMEGA_LOCAL_ONLY: "1"
+    };
+    const planFor = (platform: string, env: NodeJS.ProcessEnv) =>
+      createPersonalServicePlan(["--platform", platform, "--spec", "it's mine.json"], {
+        nodePath: "/usr/bin/node",
+        cliPath: "/repo/dist/index.js",
+        cwd: "/repo",
+        homeDir: "/home/test",
+        platform: "linux",
+        env
+      });
+    const shell = { ...limits, OMEGA_ORCHESTRATION_SCRIPTS: "1", OPENAI_API_KEY: "key-of-a-provider" };
+
+    it("stand in the systemd unit, as systemd reads them back", () => {
+      const plan = planFor("systemd", shell);
+      const read = Object.fromEntries(
+        [...plan.content.matchAll(/^Environment="([A-Z_]+)=(.*)"$/gmu)].map(([, name, value]) => [
+          name,
+          value!.replace(/%%/g, "%").replace(/\\(.)/g, "$1")
+        ])
+      );
+      expect(read).toEqual(limits);
+      expect(plan.content).toContain("100%%");
+    });
+
+    it("stand in the launchd agent", () => {
+      const { content } = planFor("launchd", shell);
+      const plain = (text: string) =>
+        text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+      const dict = /<key>EnvironmentVariables<\/key>\n {2}<dict>\n([\s\S]*?) {2}<\/dict>/u.exec(content)?.[1] ?? "";
+      const read = Object.fromEntries(
+        [...dict.matchAll(/<key>(.+)<\/key>\n\s*<string>(.*)<\/string>/gu)].map(([, name, value]) => [name, plain(value!)])
+      );
+      expect(read).toEqual(limits);
+    });
+
+    it("are set by the Windows task before it starts the same command", () => {
+      const { content } = planFor("windows-task", shell);
+      expect(content).toContain(`# Keeps the limits of the shell it was made in: ${Object.keys(limits).join(", ")}`);
+      expect(content).toContain("-Execute 'powershell.exe'");
+      const encoded = /-EncodedCommand ([A-Za-z0-9+/=]+)'/u.exec(content)?.[1] ?? "";
+      const quoted = (text: string) => `'${text.replace(/'/g, "''")}'`;
+      expect(Buffer.from(encoded, "base64").toString("utf16le")).toBe(
+        Object.entries(limits).map(([name, value]) => `$env:${name} = ${quoted(value)}; `).join("") +
+          "& '/usr/bin/node' '/repo/dist/index.js' 'personal' 'supervise' '--spec' 'it''s mine.json'; exit $LASTEXITCODE"
+      );
+    });
+
+    it("are named in the plan, and no other variable is kept", () => {
+      for (const platform of ["systemd", "launchd", "windows-task"]) {
+        const plan = planFor(platform, shell);
+        expect(plan.environment).toEqual(limits);
+        expect(formatPersonalServicePlan(plan)).toContain(`limits of this shell it keeps: ${Object.keys(limits).join(", ")}`);
+        expect(plan.content).not.toMatch(/key-of-a-provider|ORCHESTRATION/u);
+      }
+    });
+
+    it("change nothing where none is set", () => {
+      for (const platform of ["systemd", "launchd", "windows-task"]) {
+        const plan = planFor(platform, { OPENAI_API_KEY: "key-of-a-provider", OMEGA_SHELL_CONFINEMENT: "off" });
+        expect(plan.environment).toEqual({});
+        expect(plan.content).not.toMatch(/Environment|EncodedCommand|Keeps the limits/u);
+        expect(formatPersonalServicePlan(plan)).not.toContain("limits of this shell");
+      }
+    });
+  });
 });

@@ -225,6 +225,7 @@ async function runCli(argv: string[]): Promise<string> {
 }
 
 const servicePlan: PersonalServicePlan = {
+  environment: {},
   serviceName: "omega-personal",
   platform: "systemd",
   label: "omega-personal.service",
