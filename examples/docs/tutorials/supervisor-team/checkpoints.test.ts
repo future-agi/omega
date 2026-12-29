@@ -148,10 +148,10 @@ test("checkpoint 3: only a well-formed proposal runs, once per tool, and each la
   const admitted = run.toolResults[3]!.content as { admission: { parallel: boolean; concurrency: number }; mergedArtifact: string };
   assert.deepEqual([admitted.admission.parallel, admitted.admission.concurrency], [true, 2]);
   assert.equal(admitted.mergedArtifact, `${ADMITTED_ANSWERS.acme}\n---\n${ADMITTED_ANSWERS.bolt}`);
-  // A proposal admission rejects (3 and 5) returns ok: false, which counts as a delegation that did
-  // not succeed, so the lead's answer is flagged. Admission's `single` answer (1) returns ok: true.
+  // A proposal admission rejects (3 and 5) returns ok: false, and so does its `single` answer to one lane (1): the
+  // helper it names was not started. Each counts as a delegation that did not succeed, so the lead's answer is flagged.
   const inner = run.toolResults.map((each) => (each.content as { ok?: boolean } | undefined)?.ok);
-  assert.deepEqual(inner, [true, undefined, false, true, false]);
+  assert.deepEqual(inner, [false, undefined, false, true, false]);
   assert.ok(String(run.content).startsWith("_Verification notice"));
   // No verifier is configured, so no criterion verification receipt is issued: a quoted exact criterion is
   // only checked, literally, against the member's own artifact (checkQuotedCriteria).
