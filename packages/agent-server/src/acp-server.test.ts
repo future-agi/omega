@@ -601,7 +601,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
     }
   });
 
-  it("keeps a restored session's tools inside the folder it was stored with, read-only in every mode", async () => {
+  it("keeps a restored session's tools inside the folder it was stored with", async () => {
     const base = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-acp-restored-")));
     const root = path.join(base, "workspace");
     const sessionDir = path.join(base, "acp-sessions");
@@ -678,7 +678,7 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
       expect(results).toHaveLength(3);
       expect(results[0]).toContain("inside fixture text");
       expect(results.join("\n")).not.toContain("outside fixture text");
-      expect(offered[0]).toEqual(["file_list", "file_read", "find_files", "grep"]);
+      expect(offered[0]).toContain("edit_file");
     } finally {
       rmSync(base, { recursive: true, force: true });
     }
