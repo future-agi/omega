@@ -1,9 +1,12 @@
 import type { OmegaApp, OmegaAppRunOptions } from "./framework.js";
-import type { AgentId, JsonObject, JsonValue, Message, RunOutput } from "./types.js";
+import type { AgentId, JsonObject, JsonValue, Message, RunOutput, ToolExecutionContext } from "./types.js";
 import { supportedAgentToolOutputSchema } from "./agent-as-tool-schema-support.js";
 import { finishedCallsText } from "./context-dropped-digest.js";
 import { ownField, ownJsonCopy, regExpReplace, regExpTest } from "./own-fields.js";
 import { restrictingField } from "./declared-field.js";
+import { maskedErrorText } from "./known-value-error-text.js";
+import { activeTraceHeaders } from "./trace-context/active-trace-headers.js";
+import { isTraceSampled, parseTraceparent } from "./trace-context/traceparent.js";
 
 /**
  * The caps `defineCrew` and `Crew.kickoff` enforce. Exceeding a text or data cap throws a `CrewTaskError`
@@ -42,7 +45,7 @@ export type CrewGuardrailVerdict = { readonly ok: true; readonly output?: JsonVa
 /**
  * The only error `defineCrew` and `Crew.kickoff` throw. The message reads
  * `Crew task "<taskId>" attempt <attempt>: <detail>`; an unexpected error from the app or a getter is
- * kept as `cause`. `taskId` is `"<definition>"` when the definition as a whole is at fault.
+ * named in the detail (its first 300 characters) and kept as `cause`. `taskId` is `"<definition>"` when the definition as a whole is at fault.
  * `attempt` is one-based for a run, zero for definition or kickoff preflight.
  */
 export class CrewTaskError extends Error {
@@ -57,7 +60,15 @@ export class CrewTaskError extends Error {
   constructor(readonly code: CrewTaskErrorCode, readonly taskId: string, readonly attempt: number, detail: string, cause?: unknown) {
     super(`Crew task ${JSON.stringify(taskId)} attempt ${attempt}: ${detail}`, cause === undefined ? undefined : { cause });
   }
+  /**
+   * The results of the tasks that finished before the crew failed, in declaration order: work you have already paid
+   * for. Empty when no task finished. Printing or serializing the error does not show it, because it holds model output.
+   */
+  get completedTasks(): readonly CrewTaskResult[] {
+    return finishedTasks.get(this) ?? [];
+  }
 }
+const finishedTasks = new WeakMap<CrewTaskError, readonly CrewTaskResult[]>();
 /** One step of a crew: an agent of the app, a task prompt, and optionally earlier outputs and an output schema. */
 export interface CrewTask {
   /** Unique id of the task within the crew, 1 to 128 characters and not blank. Names the task in results, errors and `context`. */
@@ -117,13 +128,21 @@ export interface CrewDefinition {
  * nonblank strings of at most 256 characters and `metadata` is a JSON object of up to 16384 encoded
  * characters. A value of the wrong type or shape fails the kickoff with `invalid_input`, and one over its cap
  * with `limit_exceeded`, before any model call.
+ *
+ * Inside a tool's `execute`, pass the tool's context as `within`: nothing is taken from the tool call without it.
  */
 export type CrewRunOptions = Pick<OmegaAppRunOptions, "userId" | "orgId" | "workspaceId" | "sessionId" | "metadata" | "signal" | "traceParent"> & {
   /**
    * The caller's durable identity for this kickoff: the same value on a retry or restart of it, a new value for an
-   * independent kickoff. Required when the app has a journal; it keys the crew's journal steps (never forwarded).
+   * independent kickoff. Required when the app has a journal, also with `within`; it keys the crew's journal steps (never forwarded).
    */
   readonly executionId?: string;
+  /**
+   * The context of the tool whose `execute` starts the crew: the crew then acts for that tool call. With none of `userId`,
+   * `orgId` and `workspaceId` given, all three are the caller's; an absent `traceParent` is the call's own, while the call runs;
+   * and without a `signal` of its own the crew stops when the call is stopped, though not for an abort after the call has ended.
+   */
+  readonly within?: ToolExecutionContext;
 };
 /** The outcome of one task of a kickoff. */
 export interface CrewTaskResult {
@@ -191,6 +210,16 @@ function fail(site: Site, code: CrewTaskErrorCode, detail: string, cause?: unkno
   const error = new CrewTaskError(code, site.taskId, site.attempt, detail, cause);
   issued.set(site, error);
   throw error;
+}
+/**
+ * What a failed kickoff says: the message of the error behind it, which is where "Set OPENAI_API_KEY" stands. Inside a
+ * tool the model reads it, so keys Omega knows are masked, it stands on one line in the order it is written and it is clipped. The error itself is the `cause`.
+ */
+function kickoffFailed(error: unknown): string {
+  const text = regExpReplace(maskedErrorText(error), /[\p{Cc}\u202a-\u202e\u2066-\u2069]+/gu, () => " ").trim();
+  if (text === "") return "Kickoff failed.";
+  // The cut leaves no half of a character.
+  return `Kickoff failed: ${text.length > 300 ? `${regExpReplace(text.slice(0, 300), /[\uD800-\uDBFF]$/, () => "")}...` : text}`;
 }
 function object(value: unknown, site: Site): asserts value is Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) fail(site, "invalid_input", "Expected an object.");
@@ -276,6 +305,51 @@ function optionsSnapshot(value: unknown, site: Site): CrewRunOptions {
     out.traceParent = { traceId, spanId, sampled, ...(traceState === undefined ? {} : { traceState: text(traceState, 512, site, "traceState", true) }) };
   }
   return out as CrewRunOptions;
+}
+
+/** How the call that `context` belongs to stands; the registry puts it on the context under this global name (tools.ts). */
+interface ToolCallExecution {
+  readonly settled: boolean;
+  /** Whether the call's signal had aborted when the call settled. */
+  readonly stopped: boolean;
+  /** Runs a function in the async scope of the call. */
+  readonly inScope: <R>(read: () => R) => R;
+}
+function toolCallExecution(context: ToolExecutionContext): ToolCallExecution | undefined {
+  return ownField(context as object, Symbol.for("omega.tool.call-execution") as never) as ToolCallExecution | undefined;
+}
+
+/**
+ * A signal for the crew of a tool call. It aborts when the call is stopped and no longer once the call has settled, so a
+ * crew the tool leaves running is not stopped by what happens to the run's signal later. `release` when the crew ends.
+ */
+function toolCallSignal(context: ToolExecutionContext): { readonly signal: AbortSignal; readonly release: () => void } | undefined {
+  const source = ownField(context, "signal"), execution = toolCallExecution(context);
+  if (source === undefined) return undefined;
+  const own = new AbortController();
+  const stop = (): void => { if (execution?.settled !== true || execution.stopped) own.abort(source.reason); };
+  if (source.aborted) stop();
+  else source.addEventListener("abort", stop, { once: true });
+  return { signal: own.signal, release: () => source.removeEventListener("abort", stop) };
+}
+
+/**
+ * What the crew takes from the tool call it is kicked off within, for each option its caller left out. The values are the
+ * run's own, so they are not checked against the crew's caps again.
+ */
+function fromToolCall(given: CrewRunOptions, context: ToolExecutionContext): Pick<OmegaAppRunOptions, "userId" | "orgId" | "workspaceId" | "traceParent"> {
+  const out = Object.create(null) as Record<string, unknown>;
+  const ids = ["userId", "orgId", "workspaceId"] as const;
+  // All or none: a caller's id next to another caller's organization would name a customer nobody asked for.
+  if (ids.every((key) => ownField(given, key) === undefined)) for (const key of ids) {
+    const id = restrictingField(context, key, "The tool context");
+    if (id !== undefined) out[key] = id;
+  }
+  if (ownField(given, "traceParent") === undefined) {
+    const headers = toolCallExecution(context)?.inScope(activeTraceHeaders), parent = parseTraceparent(headers?.traceparent), traceState = headers?.tracestate;
+    if (parent !== undefined) out.traceParent = { traceId: parent.traceId, spanId: parent.parentId, sampled: isTraceSampled(parent), ...(traceState === undefined ? {} : { traceState }) };
+  }
+  return out;
 }
 
 const readAborted = Object.getOwnPropertyDescriptor(AbortSignal.prototype, "aborted")!.get!;
@@ -419,12 +493,24 @@ export function defineCrew(definition: CrewDefinition): Crew {
       async kickoff(inputs = {}, runOptions = {}) {
         let site: Site = { taskId: tasks[0]!.id, attempt: 0 };
         let signal: AbortSignal | undefined;
+        let release: (() => void) | undefined;
         // The failures task runs have mapped themselves; the kickoff passes these through as they are. Kept by identity
         // only: a thrown value can be opaque (a revoked Proxy), so nothing reads its prototype or fields.
         const finished = new WeakSet<object>();
+        const done = new Map<string, CrewTaskResult>();
+        const withResults = (failure: CrewTaskError): CrewTaskError => {
+          finishedTasks.set(failure, tasks.flatMap((task) => done.get(task.id) ?? []));
+          return failure;
+        };
         try {
-          const safe = optionsSnapshot(runOptions, site);
+          const safe = optionsSnapshot(runOptions, site), context = ownField(runOptions, "within");
+          if (context !== undefined && (context === null || typeof context !== "object" || Array.isArray(context))) fail(site, "invalid_input", "within must be the context the tool received.");
+          const inherited = context === undefined ? undefined : fromToolCall(safe, context);
           signal = ownField(safe, "signal");
+          if (signal === undefined && context !== undefined) {
+            const call = toolCallSignal(context);
+            signal = call?.signal; release = call?.release;
+          }
           cancelled(signal, site);
           const executionId = ownField(safe, "executionId");
           if (executionId === undefined && appHasJournal(app!)) fail(site, "invalid_input", "A journal-enabled app requires executionId on kickoff.");
@@ -450,7 +536,6 @@ export function defineCrew(definition: CrewDefinition): Crew {
             });
             return text(`Description:\n${expand(task.description)}\nExpected output:\n${expand(task.expectedOutput)}`, CREW_TASK_LIMITS.prompt - CONTEXT_LABEL.length - 2, site, "Prompt");
           });
-          const done = new Map<string, CrewTaskResult>();
           // Each task run keeps its own site, so runs in flight at the same time report their own task and attempt.
           const runTask = async (index: number): Promise<void> => {
             const task = tasks[index]!;
@@ -471,7 +556,7 @@ export function defineCrew(definition: CrewDefinition): Crew {
                 // Fresh host history prevents implicit threadStore replay; keep inherited options absent. A crew does not
                 // route handoffs (maxHandoffs 0), so a task whose agent hands off fails rather than answering as another agent.
                 const journal = executionId === undefined ? undefined : taskJournal(app!, task.id, executionId);
-                const options = Object.assign(Object.create(null) as OmegaAppRunOptions, optionsSnapshot(safe, site), { onModelRefusal: "error" as const, history: [], maxHandoffs: 0, ...(journal === undefined ? {} : { journal }) });
+                const options = Object.assign(Object.create(null) as OmegaAppRunOptions, optionsSnapshot(safe, site), inherited, signal === undefined ? undefined : { signal }, { onModelRefusal: "error" as const, history: [], maxHandoffs: 0, ...(journal === undefined ? {} : { journal }) });
                 let output: unknown;
                 if (task.outputSchema === undefined) {
                   const result = await run(task.agent, prompt, options);
@@ -530,7 +615,7 @@ export function defineCrew(definition: CrewDefinition): Crew {
             } catch (error) {
               const receipt = issued.get(site);
               const failure = receipt !== undefined && receipt === error ? receipt
-                : new CrewTaskError(abortState(signal) ? "cancelled" : site.attempt === 0 ? "invalid_input" : "run_failed", site.taskId, site.attempt, "Kickoff failed.", error);
+                : new CrewTaskError(abortState(signal) ? "cancelled" : site.attempt === 0 ? "invalid_input" : "run_failed", site.taskId, site.attempt, kickoffFailed(error), error);
               finished.add(failure);
               throw failure;
             }
@@ -562,11 +647,11 @@ export function defineCrew(definition: CrewDefinition): Crew {
           return { output: results[results.length - 1]!.output, tasks: results };
         } catch (error) {
           // A task's own failure was already mapped at its own site.
-          if (typeof error === "object" && error !== null && finished.has(error)) throw error;
+          if (typeof error === "object" && error !== null && finished.has(error)) throw withResults(error as CrewTaskError);
           const receipt = issued.get(site);
-          if (receipt !== undefined && receipt === error) throw receipt;
-          throw new CrewTaskError(abortState(signal) ? "cancelled" : site.attempt === 0 ? "invalid_input" : "run_failed", site.taskId, site.attempt, "Kickoff failed.", error);
-        }
+          if (receipt !== undefined && receipt === error) throw withResults(receipt);
+          throw withResults(new CrewTaskError(abortState(signal) ? "cancelled" : site.attempt === 0 ? "invalid_input" : "run_failed", site.taskId, site.attempt, kickoffFailed(error), error));
+        } finally { release?.(); }
       }
     };
   } catch (error) {

@@ -717,7 +717,7 @@ export class ToolRegistry {
     let omittedMediaEncodedBytesKnown = true;
     let rejectedRequiredMedia: ToolMediaAdmissionRejection | undefined;
     let mediaAdmissionOmissionReason: ToolMediaAdmissionRejectionReason | undefined;
-    let mediaEmissionOpen = true;
+    let mediaEmissionOpen = true; const callExecution = toolCallExecution();
     const recordMediaOmission = (
       rejection: ToolMediaAdmissionRejection,
       parts: readonly ContentPart[]
@@ -790,7 +790,7 @@ export class ToolRegistry {
       // which the runtime renders as content parts. Byte-identical for tools that never emit.
       const toolCallId = inputCallId(input); const execContext: ToolExecutionContext = {
         ...context, ...(toolCallId !== undefined ? { toolCallId } : {}), ...givenCallIdInContext(tool, input, context),
-        ...(timeout !== undefined ? { signal: timeout.signal } : {}),
+        ...(timeout !== undefined ? { signal: timeout.signal } : {}), ...{ [TOOL_CALL_EXECUTION]: callExecution },
         emitMedia: (parts) => {
           // Tool callbacks can outlive the returned Promise (timers, detached event handlers). Once
           // execution settles, the sink is inert: late callbacks cannot consume budget or mutate a
@@ -832,12 +832,12 @@ export class ToolRegistry {
       if (isPromiseLike(execution)) {
         const settled = timeout === undefined ? Promise.resolve(execution) : timeout.race(Promise.resolve(execution));
         content = await settled.finally(() => {
-          mediaEmissionOpen = false;
+          mediaEmissionOpen = false; settleToolCall(callExecution, timeout?.signal ?? context.signal);
           timeout?.dispose();
         }) as JsonValue;
       } else {
         mediaEmissionOpen = false;
-        timeout?.dispose();
+        settleToolCall(callExecution, timeout?.signal ?? context.signal); timeout?.dispose();
         content = execution as JsonValue;
       }
       const settlementProviderRejection = providerMediaRejection(collectedMedia);
@@ -912,7 +912,7 @@ export class ToolRegistry {
         }
       };
     } catch (error) {
-      mediaEmissionOpen = false;
+      mediaEmissionOpen = false; settleToolCall(callExecution, timeout?.signal ?? context.signal);
       timeout?.dispose();
       // A failed tool contributes no ToolResult.media or provider request parts, so return every
       // reservation it acquired. This keeps the aggregate limit strict without penalizing later
@@ -1101,6 +1101,33 @@ function toolMediaEvictTargets(
 
 // Imported last (imports are hoisted) so the lines above keep their numbers: the docs cite them.
 import { givenCallIdInContext, keepGivenCallId, putGivenCallId } from "./given-call-id.js"; import { refusedByHost } from "./call-cannot-run.js";
+import { AsyncLocalStorage } from "node:async_hooks";
+
+/**
+ * How one execution of a tool body stands, for work the body starts with its context: a crew kicked off with
+ * `{ within: context }` (crew-tasks.ts) reads it. On the context itself, not in the scope the work starts in: a queue that several calls
+ * share starts one caller's work in the scope of another's. By its global name, so that nothing is exported for it.
+ */
+const TOOL_CALL_EXECUTION = Symbol.for("omega.tool.call-execution");
+interface ToolCallExecution {
+  settled: boolean;
+  /** Whether the call's signal had aborted when the call settled. */
+  stopped: boolean;
+  /** Runs a function in the async scope of the call, where its trace is found. This file cannot read the trace itself: tracing imports it. */
+  readonly inScope: ReturnType<typeof AsyncLocalStorage.snapshot>;
+}
+
+function toolCallExecution(): ToolCallExecution {
+  return { settled: false, stopped: false, inScope: AsyncLocalStorage.snapshot() };
+}
+
+/** Marks an execution as settled, with what its signal said then. Only the first call counts. */
+function settleToolCall(execution: ToolCallExecution, signal: AbortSignal | undefined): void {
+  if (execution.settled) return;
+  execution.settled = true;
+  execution.stopped = signal?.aborted === true;
+}
+
 /** The longest name compared, and the most names a refusal lists: a model writes the called name, a server its tools' names. */
 const HINT_NAME_CHARS = 128, HINT_TOOLS = 3, HINT_FIELDS = 20;
 
