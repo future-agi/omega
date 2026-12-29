@@ -56,9 +56,9 @@ const CITES = [
   ["bot", "One session per sender, one turn at a time", "packages/cli/src/gateway/gateway-sessions.ts:209-245", "const sender = source.userId;"],
   ["bot", "Cold runner defaults", "packages/cli/src/gateway/gateway-sessions.ts:46-48", "export const GATEWAY_SESSION_IDLE_TIMEOUT_MS"],
   ["bot", "Cold runner defaults", "packages/cli/src/gateway/gateway-sessions.ts:100-101", "const idleTimeoutMs = opts.idleTimeoutMs"],
-  ["bot", "Approvals denied:", "packages/cli/src/gateway/chat-turn.ts:96", "onApproval: (req) => { controller.resolveApproval(req.id, \"deny\")"],
-  ["bot", "The failure line and the terminal copy", "packages/cli/src/gateway/gateway-turn-policy.ts:156-163", "export function chatReplyForFailedTurn("],
-  ["bot", "The failure line and the terminal copy", "packages/cli/src/gateway/chat-turn.ts:115-117", "const { chat, log } = chatReplyForFailedTurn(reply);"],
+  ["bot", "Approvals denied:", "packages/cli/src/gateway/chat-turn.ts:99", "onApproval: (req) => { controller.resolveApproval(req.id, \"deny\")"],
+  ["bot", "The failure line and the terminal copy", "packages/cli/src/gateway/gateway-turn-policy.ts:159-166", "export function chatReplyForFailedTurn("],
+  ["bot", "The failure line and the terminal copy", "packages/cli/src/gateway/chat-turn.ts:120-122", "const { chat, log } = chatReplyForFailedTurn(reply);"],
   ["bot", "Repeats:", "packages/gateway/src/runner.ts:24", "const DEFAULT_DEDUPE_CAP = 4096;"],
   ["bot", "", "packages/cli/src/gateway/gateway-config.ts:34-60", "export function parseGatewayConfig("],
   ["bot", "the `--allow-all`, `--session`, store-flag and Omega-home checks at", "packages/cli/src/gateway/gateway-command.ts:56-61", "if (config.allowAll) {"],
@@ -87,10 +87,10 @@ const CITES = [
   ["cookbook", "typing starts once the runner admits the sender", "packages/gateway/src/runner.ts:306", "try { opts?.onAdmitted?.(); }"],
   ["cookbook", "The test checks the memory file and every Bot API call", "examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-41", "test(\"the operator is answered, the stranger is ignored"],
   ["cookbook", "One runner per chat session", "packages/cli/src/gateway/gateway-sessions.ts:174-193", "const open = (sessionId: string"],
-  ["cookbook", "One runner per chat session", "packages/cli/src/gateway/chat-turn.ts:103-118", "const runTurn: RunTurn = async ({ text }) => {"],
+  ["cookbook", "One runner per chat session", "packages/cli/src/gateway/chat-turn.ts:106-123", "const runTurn: RunTurn = async ({ text }) => {"],
   ["cookbook", "a DM's session id", "packages/cli/src/gateway/gateway-sessions.ts:35", "if (isDirectMessage(source)) return gatewaySessionId("],
   ["cookbook", "a DM's session id", "packages/cli/src/gateway/gateway-turn-policy.ts:25-27", "export function gatewaySessionId("],
-  ["cookbook", "the full completion audit", "packages/cli/src/gateway/chat-turn.ts:56-61", "const controller = createLiveTuiController({"],
+  ["cookbook", "the full completion audit", "packages/cli/src/gateway/chat-turn.ts:57-62", "const controller = createLiveTuiController({"],
   ["cookbook", "the tools the model was offered", "examples/cookbook/64-telegram-dm-bot/index.test.mjs:43-68", "test(\"on a model endpoint the bot runs the chat agent"],
   ["cookbook", "The session ids", "packages/cli/src/gateway/gateway-sessions.ts:34-39", "export function gatewaySenderSessionId("],
   ["cookbook", "one runner per session, turns one at a time", "packages/cli/src/gateway/gateway-sessions.ts:174-247", "const open = (sessionId: string"],
@@ -109,7 +109,7 @@ const CITES = [
   ["cookbook", "`--session` kept for the one user's DM", "packages/cli/src/gateway/gateway-command.ts:128", "keepExplicitSession: operator !== undefined"],
   ["cookbook", "the rejected token (", "packages/cli/src/gateway/gateway-command.ts:186-191", "const connected = await poller.start();"],
   ["cookbook", "The test checks `--allow-all` and the rejected token", "examples/cookbook/64-telegram-dm-bot/index.test.mjs:134-151", "test(\"it refuses --allow-all"],
-  ["cookbook", "Approvals denied in a DM", "packages/cli/src/gateway/chat-turn.ts:96", "onApproval: (req) => { controller.resolveApproval(req.id, \"deny\")"],
+  ["cookbook", "Approvals denied in a DM", "packages/cli/src/gateway/chat-turn.ts:99", "onApproval: (req) => { controller.resolveApproval(req.id, \"deny\")"],
   ["cookbook", "`--platform` and the token", "packages/cli/src/gateway/gateway-config.ts:35-46", "const platform = (valueAfter(args, \"--platform\")"],
   ["cookbook", "turns one at a time in one process", "packages/cli/src/gateway/gateway-sessions.ts:217-245", "const turn = tail.then("],
   ["cookbook", "a failed poll is reported, then retried after a pause", "packages/gateway/src/adapters/telegram.ts:387", "const backoffMs = Math.max(0, options.errorBackoffMs ?? 1000"],
@@ -158,8 +158,8 @@ const CITES = [
 
 /** Ranges these pages cited before the code moved, or that opened or ended partway through a statement. */
 const STALE = {
-  bot: "gateway-command.ts:76 gateway-command.ts:84-97 gateway-sessions.ts:27-37 gateway-turn-policy.ts:19-32 telegram.ts:269-274 gateway-command.ts:125-130 gateway-config.ts:62-68 gateway-command.ts:133-141 gateway-sessions.ts:4-14 gateway-sessions.ts:40-47 gateway-sessions.ts:96-122 gateway-turn-policy.ts:122-129 chat-turn.ts:84-87 runner.ts:20-21 gateway-config.ts:34-50 gateway-command.ts:47-75 gateway-command.ts:82-103 gateway-turn-policy.ts:52-74 gateway-turn-policy.ts:78-91 gateway-turn-policy.ts:93-95 gateway-sessions.ts:77-79 agent-runtime.ts:893-908 index.test.mjs:77-80 index.test.mjs:94-107 gateway-command.ts:123-128 backend-resolution.ts:278-290 vertex-backend.ts:69-99 gateway-command.ts:115-123 telegram.ts:384-386 gateway-command.ts:53-59".split(" "),
-  cookbook: "gateway-command.ts:125-131 fake-telegram-bot-api.mjs:6-7 gateway-command.ts:89-97 chat-turn.ts:10-12 gateway-sessions.ts:32-33 gateway-turn-policy.ts:19-22 chat-turn.ts:47-55 gateway-sessions.ts:27-37 gateway-sessions.ts:65-88 gateway-command.ts:82-95 gateway-turn-policy.ts:52-91 agent-runtime.ts:893-908 gateway-sessions.ts:76-79 gateway-command.ts:101-102 gateway-turn-policy.ts:93-95 gateway-turn-policy.ts:30-34 gateway-command.ts:46-58 gateway-command.ts:67-74 gateway-command.ts:87-88 gateway-command.ts:117-122 index.test.mjs:99-116 gateway-sessions.ts:12-13 telegram.ts:277 backend-resolution.ts:278-290 telegram.ts:432-484 gateway-sessions.ts:33-34 gateway-command.ts:53-59".split(" "),
+  bot: "gateway-command.ts:76 gateway-command.ts:84-97 gateway-sessions.ts:27-37 gateway-turn-policy.ts:19-32 telegram.ts:269-274 gateway-command.ts:125-130 gateway-config.ts:62-68 gateway-command.ts:133-141 gateway-sessions.ts:4-14 gateway-sessions.ts:40-47 gateway-sessions.ts:96-122 gateway-turn-policy.ts:122-129 chat-turn.ts:87-90 runner.ts:20-21 gateway-config.ts:34-50 gateway-command.ts:47-75 gateway-command.ts:82-103 gateway-turn-policy.ts:52-74 gateway-turn-policy.ts:78-91 gateway-turn-policy.ts:93-95 gateway-sessions.ts:77-79 agent-runtime.ts:893-908 index.test.mjs:77-80 index.test.mjs:94-107 gateway-command.ts:123-128 backend-resolution.ts:278-290 vertex-backend.ts:69-99 gateway-command.ts:115-123 telegram.ts:384-386 gateway-command.ts:53-59".split(" "),
+  cookbook: "gateway-command.ts:125-131 fake-telegram-bot-api.mjs:6-7 gateway-command.ts:89-97 chat-turn.ts:10-12 gateway-sessions.ts:32-33 gateway-turn-policy.ts:19-22 chat-turn.ts:47-56 gateway-sessions.ts:27-37 gateway-sessions.ts:65-88 gateway-command.ts:82-95 gateway-turn-policy.ts:52-91 agent-runtime.ts:893-908 gateway-sessions.ts:76-79 gateway-command.ts:101-102 gateway-turn-policy.ts:93-95 gateway-turn-policy.ts:30-34 gateway-command.ts:46-58 gateway-command.ts:67-74 gateway-command.ts:87-88 gateway-command.ts:117-122 index.test.mjs:99-116 gateway-sessions.ts:12-13 telegram.ts:277 backend-resolution.ts:278-290 telegram.ts:432-484 gateway-sessions.ts:33-34 gateway-command.ts:53-59".split(" "),
   gateway: "delivery.ts:121-151 delivery.ts:75-76 delivery.ts:146-151 runner.ts:192-200 types.ts:9-40 pairing.ts:126-130 pairing.ts:41-52 runner.ts:105-117 gateway-manage.ts:153 runner.ts:163-182 framework.ts:7464-7467 fs-stores.ts:114-145 fs-stores.ts:6-10 runner.ts:119-129 pairing.ts:118-124 pairing.ts:42-52 runner.ts:139-142 delivery.ts:90-93 channel-send.ts:305-316 teams.ts:287-291 slack-handler.ts:918-920".split(" "),
 };
 
