@@ -27,7 +27,7 @@ import type {
   ToolResult
 } from "@omega/core";
 import type { ConnectVendor } from "../connect/store.js";
-import { resolveConnectBackend } from "../connect/backend.js";
+import { resolveConnectBackend } from "../connect/spelled-backend.js";
 import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
 import { detectAllProviderOptions } from "./custom-providers/options.js";
 import { loadCustomProviders } from "./custom-providers/with-overlay.js";

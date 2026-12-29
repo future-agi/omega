@@ -62,7 +62,7 @@ export async function resolveCustomProviderBackend(
   const defaultHeaders = overlayProviderHeaders(definition, env);
   // The overlay entry for this model: its window and output limit become the route's limits (so budgets and
   // /compact size against them), and its default effort is sent when a request names none.
-  const model = options.model ?? definition.defaultModel;
+  const model = options.model === undefined ? definition.defaultModel : modelIdAsListed([definition.defaultModel, ...definition.models], options.model);
   const route = overlayModelRoute(definition.id, model, loadModelRegistry({ env }));
   const capabilities = { ...definition.capabilities, ...route?.capabilities };
   const apiMode = resolveOpenAIApiMode(env);
@@ -190,4 +190,4 @@ import { regExpReplace } from "../../own-fields.js";
 import { normalizeAnthropicBaseUrl } from "../../connect/vendor-metadata.js"; import { withServedContextWindow } from "../../connect/served-context-window.js";
 import { toolPictures } from "../../connect/tool-pictures.js";
 import { localServerCallOptions, withLocalServerPatience } from "../../connect/local-server-patience.js"; import { noteAddedEndpoint } from "../../connect/added-endpoint.js";
-import { noteSignInRoute } from "../../connect/proxy-discover.js";
+import { noteSignInRoute } from "../../connect/proxy-discover.js"; import { modelIdAsListed } from "../../providers/typed-model-id.js";

@@ -6,10 +6,10 @@ import type {
 } from "@omega/core";
 import {
   CONNECT_VENDORS,
-  resolveConnectBackend,
   type ConnectBackendResolution,
   type ResolveConnectBackendOptions,
 } from "../../connect/backend.js";
+import { resolveConnectBackend } from "../../connect/spelled-backend.js";
 import { OmegaConnectStore, type ConnectVendor } from "../../connect/store.js";
 import { VENDOR_PROFILES } from "../../connect/vendor-metadata.js";
 import { resolveAutoModelBackend, resolveDefaultConnectBackend, type AutoModelChoice } from "../previous-default-model.js"; import { defaultAtStart } from "../start-default-model.js";

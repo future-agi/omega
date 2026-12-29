@@ -11,10 +11,10 @@ import {
   UNUSED_CLAUDE_TOKEN_REASON,
   VENDOR_PROFILES,
   defaultModelForVendor,
-  resolveConnectBackend,
   vendorEnvApiKey,
   vendorForBackend
 } from "./connect/backend.js";
+import { resolveConnectBackend } from "./connect/spelled-backend.js";
 import { CONNECT_OAUTH_VENDORS, hasUsableOAuthClient } from "./connect/providers.js";
 import { API_KEY_VENDORS, LOCAL_SERVER_VENDORS, localServerLine, localServerVendorsText, looksLikePastedCredential } from "./connect/vendor-argument.js";
 import { localServerNextStep, setupProviderFlag, setupProviderRefusal, setupVendorWithoutTerminal, setupWordNotUsed, writeSetupProviderRefusal, type SetupProviderFlag } from "./connect/setup-provider-flag.js";

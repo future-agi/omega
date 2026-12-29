@@ -451,7 +451,12 @@ export async function resolveChatBackend(
   const requestedModel =
     autoModelRequested || rawRequestedModel === undefined
       ? undefined
-      : modelIdAfterRepeatedBackend(backend, rawRequestedModel);
+      : modelIdAfterRepeatedBackend(
+          backend,
+          rawRequestedModel,
+          io.env ?? process.env,
+          options?.config,
+        );
 
   // Explicit `futureagi:<catalogue-id>` model spec routes through the Future AGI one-key gateway.
   if (
@@ -1074,7 +1079,7 @@ export async function resolveCanonicalModelSelection(
   const home = env.OMEGA_PROVIDERS_FILE?.trim() ? {} : { dir: credentialHome },
     accounts = new OmegaProviderStore({ env, ...home });
   const resolution = await resolveModelSelection({
-    selection: { ref: withWholeModelId(parsed.ref, registry) },
+    selection: { ref: asProviderSpells(withWholeModelId(parsed.ref, registry), env, registry) },
     registry,
     allowDeprecated: true, // the person named it, and its provider may still serve it
     store: accounts,
@@ -1190,7 +1195,17 @@ export function isKeylessFallbackRefusal(message: string): boolean {
 }
 
 /** `--backend openrouter --model openrouter:openrouter/free`: the model without the backend's name before the colon. */
-function modelIdAfterRepeatedBackend(backend: string | undefined, typed: string): string {
+function modelIdAfterRepeatedBackend(
+  backend: string | undefined,
+  typed: string,
+  env: NodeJS.ProcessEnv,
+  saved?: ChatConfig,
+): string {
+  const own =
+    backend === undefined || chatProviderVendor(backend) !== undefined
+      ? undefined
+      : idAfterOwnProvider(backend, typed.trim(), env, saved);
+  if (own !== undefined) return own;
   return /^[^/]*:/u.test(typed) ? (modelIdTypedForBackend(backend, typed) ?? typed) : typed;
 }
 
@@ -1223,7 +1238,12 @@ async function noneAllowed(
 import { noAllowedProviderMessage } from "./allowed-providers.js";
 import { providerAtSetAddress } from "./managed-settings.js";
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
-import { modelIdTypedForBackend, withWholeModelId } from "../providers/typed-model-id.js";
+import {
+  modelIdAsProviderSpells,
+  modelIdTypedForBackend,
+  withWholeModelId,
+  type KnownModelIds,
+} from "../providers/typed-model-id.js";
 import {
   modelRetryOption,
   resolveExplicitMaxRetries,
@@ -1466,3 +1486,38 @@ import { removeSavedModel } from "./config.js";
 function unnamedGatewayLaunchModel(env: NodeJS.ProcessEnv, baseUrl: string): string {
   return resolveGatewayDefault({ ...env, OMEGA_MODEL_BASE_URL: baseUrl }, () => undefined, (id) => ({ id }) as unknown as ModelProvider, true).model;
 }
+
+/**
+ * `--backend my-proxy --model my-proxy/<model>` for a provider the person added: the model without the provider's name. The
+ * whole text is the name when that provider lists it, and when it is the model saved with that provider.
+ */
+function idAfterOwnProvider(
+  backend: string,
+  typed: string,
+  env: NodeJS.ProcessEnv,
+  saved?: ChatConfig,
+): string | undefined {
+  const id = backend.trim().toLowerCase();
+  if (!/^[/:]\S/u.test(typed.slice(id.length)) || typed.slice(0, id.length).toLowerCase() !== id)
+    return undefined;
+  if (saved?.model === typed && saved.backend?.trim().toLowerCase() === id) return undefined;
+  const provider = loadCustomProviders(env).find((added) => added.id.toLowerCase() === id);
+  const listed = provider === undefined ? [] : [provider.defaultModel, ...provider.models];
+  return provider === undefined ||
+    listed.some((model) => model.toLowerCase() === typed.toLowerCase())
+    ? undefined
+    : typed.slice(id.length + 1);
+}
+
+/** `ref` with the id in its provider's spelling. An endpoint the person named has models of its own. */
+function asProviderSpells(
+  ref: ModelRef,
+  env: NodeJS.ProcessEnv,
+  registry: KnownModelIds,
+): ModelRef {
+  return ref.endpointId !== undefined
+    ? ref
+    : { ...ref, modelId: modelIdAsProviderSpells(ref.providerId, ref.modelId, env, registry) };
+}
+import { loadCustomProviders } from "./custom-providers/with-overlay.js";
+import type { ModelRef } from "@omega/core";
