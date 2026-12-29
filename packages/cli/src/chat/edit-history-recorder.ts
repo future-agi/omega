@@ -686,3 +686,216 @@ export function noteFilesThatCome(
     }
   };
 }
+
+/** The key of a chat's saved record under which its /undo and /redo steps stand. */
+export const CHAT_EDIT_HISTORY_METADATA_KEY = "editHistory";
+const EDIT_HISTORY_PROTOCOL = "omega-chat-edit-history/v1";
+/** What is saved of all changes of a chat together. The record is written at each message, so it is far less than /undo keeps in memory. */
+export const SAVED_MAX_BYTES = 2 * 1024 * 1024;
+const SAVED_MAX_EDITS = 2_000;
+const SAVED_MAX_COMMANDS = 50;
+const NOT_SAVED = "its old content was too large to be saved with the chat";
+const NOT_AS_SAVED =
+  "its old content was not saved with the chat as it was, for example because it holds a key";
+const YES_HAS_ENDED =
+  "it is outside the open folder, and the yes for it ended when the chat was closed";
+
+/**
+ * Both stacks as they are saved with the chat. The store masks keys in what it writes, so each side has a checksum: a
+ * side that was masked is never written back into a file. For the same reason bytes are saved as text, one character for each.
+ */
+export function serializeEditHistory(
+  history: Pick<ChatEditHistory, "undoStack" | "redoStack">,
+  max = SAVED_MAX_BYTES,
+): JsonObject {
+  const replies = new Map<ChatEditReply, number>();
+  const batches = new Map<object, number>();
+  const numberOf = <Key>(known: Map<Key, number>, key: Key): number => {
+    const id = known.get(key) ?? known.size + 1;
+    known.set(key, id);
+    return id;
+  };
+  let room = max;
+  const saved = (stack: readonly ChatEditDelta[]): JsonObject[] => {
+    const rows: JsonObject[] = [];
+    // The newest first: they are the ones that /undo and /redo take next.
+    for (const edit of stack.slice(-SAVED_MAX_EDITS).reverse()) {
+      const size = sizeOf(edit);
+      const fits = size <= room;
+      if (fits) room -= size;
+      else room = 0; // nothing older than a change that is left out is saved: /undo could not get to it
+      const batch = editBatchOf(edit);
+      const { cannotUndo, doubt } = edit;
+      const why = cannotUndo ?? (fits ? undefined : NOT_SAVED);
+      rows.push({
+        sides: sidesOf(edit).map((one) => savedSide(one, why === undefined)),
+        ...(why !== undefined ? { cannotUndo: why } : {}),
+        ...(doubt !== undefined ? { doubt } : {}),
+        ...(edit.written === true ? { written: true } : {}),
+        ...(edit.reply !== undefined ? { reply: numberOf(replies, edit.reply) } : {}),
+        ...(batch !== undefined ? { batch: numberOf(batches, batch) } : {}),
+      });
+    }
+    return rows.reverse();
+  };
+  const undo = saved(history.undoStack);
+  const redo = saved(history.redoStack);
+  return {
+    protocol: EDIT_HISTORY_PROTOCOL,
+    undo,
+    redo,
+    replies: [...replies.keys()].map((reply) => ({
+      turn: reply.turn,
+      ...(reply.asked !== undefined ? { asked: reply.asked } : {}),
+      ...(reply.nth !== undefined ? { nth: reply.nth } : {}),
+      ...(reply.command === true ? { command: true } : {}),
+      commands: commandsOfReply(reply).slice(-SAVED_MAX_COMMANDS),
+    })),
+  };
+}
+
+const asText = (bytes: Uint8Array): string => Buffer.from(bytes).toString("latin1");
+
+function savedSide(one: ChatEditSide, withContent: boolean): JsonObject {
+  const content: JsonObject = withContent
+    ? {
+        before: one.before,
+        after: one.after,
+        ...(one.beforeBytes !== undefined ? { beforeBytes: asText(one.beforeBytes) } : {}),
+        ...(one.afterBytes !== undefined ? { afterBytes: asText(one.afterBytes) } : {}),
+        ...(one.beforeMode !== undefined ? { beforeMode: one.beforeMode } : {}),
+        ...(one.afterMode !== undefined ? { afterMode: one.afterMode } : {}),
+      }
+    : {};
+  const row: JsonObject = {
+    path: one.path,
+    ...(one.real !== undefined ? { real: one.real } : {}),
+    ...content,
+    ...(one.outside === true ? { outside: true } : {}),
+  };
+  return { ...row, sum: sumOfSide(row) };
+}
+
+const sumOfSide = (row: object): string =>
+  createHash("sha256")
+    .update(
+      JSON.stringify(
+        ["path", "real", "before", "after", "beforeBytes", "afterBytes"].map(
+          (key) => field(row, key) ?? null,
+        ),
+      ),
+    )
+    .digest("hex")
+    .slice(0, 16);
+
+/**
+ * Puts the saved steps of a chat into `target`, in place of what stands there, for a chat that is opened again. A value
+ * that is not of this form changes nothing and gives false. Whether a file is still as Omega left it, and lies in the open
+ * folder, is looked at by /undo itself.
+ */
+export function restoreEditHistory(
+  value: unknown,
+  target: Pick<ChatEditHistory, "undoStack" | "redoStack">,
+): boolean {
+  const [undo, redo, saidBy] = [
+    field(value, "undo"),
+    field(value, "redo"),
+    field(value, "replies"),
+  ];
+  if (field(value, "protocol") !== EDIT_HISTORY_PROTOCOL) return false;
+  if (!Array.isArray(undo) || !Array.isArray(redo) || !Array.isArray(saidBy)) return false;
+  const replies = saidBy.map(restoredReply);
+  const batches = new Map<number, object>();
+  const restored = [undo, redo].map((rows: unknown[]) =>
+    rows.map((row) => restoredEdit(row, replies, batches)),
+  );
+  const [undoStack, redoStack] = restored.map((edits) =>
+    edits.filter((edit): edit is ChatEditDelta => edit !== undefined),
+  );
+  if (replies.includes(undefined) || restored.some((edits) => edits.includes(undefined)))
+    return false;
+  // A message that comes now is newer than all of them.
+  for (const reply of replies) begun = Math.max(begun, reply?.nth ?? 0);
+  target.undoStack.splice(0, target.undoStack.length, ...undoStack!);
+  target.redoStack.splice(0, target.redoStack.length, ...redoStack!);
+  return true;
+}
+
+const isCount = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && Number(value) >= 0;
+
+function restoredReply(row: unknown): ChatEditReply | undefined {
+  const [turn, asked, nth] = [field(row, "turn"), field(row, "asked"), field(row, "nth")];
+  if (!isCount(turn)) return undefined;
+  const reply: ChatEditReply = {
+    turn,
+    ...(typeof asked === "string" ? { asked } : {}),
+    ...(isCount(nth) ? { nth } : {}),
+    ...(field(row, "command") === true ? { command: true } : {}),
+  };
+  const commands = field(row, "commands");
+  if (Array.isArray(commands))
+    commandsRun.set(
+      reply,
+      commands.filter((one): one is string => typeof one === "string"),
+    );
+  return reply;
+}
+
+function restoredEdit(
+  row: unknown,
+  replies: readonly (ChatEditReply | undefined)[],
+  batches: Map<number, object>,
+): ChatEditDelta | undefined {
+  const rows = field(row, "sides");
+  if (!Array.isArray(rows) || rows.length < 1 || rows.length > 2) return undefined;
+  const sides = rows.map(restoredSide);
+  if (!sides.every((one): one is ChatEditSide => one !== undefined)) return undefined;
+  const [id, batchId] = [field(row, "reply"), field(row, "batch")];
+  const reply = isCount(id) ? replies[id - 1] : undefined;
+  if (id !== undefined && reply === undefined) return undefined;
+  const [why, doubt] = [field(row, "cannotUndo"), field(row, "doubt")];
+  const cannotUndo =
+    typeof why === "string"
+      ? why
+      : rows.some((one) => field(one, "sum") !== sumOfSide(one as object))
+        ? NOT_AS_SAVED
+        : sides.some((one) => one.outside === true)
+          ? YES_HAS_ENDED
+          : undefined;
+  const edit: ChatEditDelta = {
+    ...editWith(sides, reply, {
+      ...(cannotUndo !== undefined ? { cannotUndo } : {}),
+      ...(typeof doubt === "string" ? { doubt } : {}),
+    }),
+    ...(field(row, "written") === true ? { written: true } : {}),
+  };
+  if (isCount(batchId)) {
+    const batch = batches.get(batchId) ?? {};
+    batches.set(batchId, batch);
+    atomicBatches.set(edit, batch);
+  }
+  return edit;
+}
+
+function restoredSide(row: unknown): ChatEditSide | undefined {
+  const [name, real] = [field(row, "path"), field(row, "real")];
+  if (typeof name !== "string" || name === "") return undefined;
+  const text = (key: string): string | null => {
+    const value = field(row, key);
+    return typeof value === "string" ? value : null;
+  };
+  const [beforeBytes, afterBytes] = [text("beforeBytes"), text("afterBytes")];
+  const [beforeMode, afterMode] = [field(row, "beforeMode"), field(row, "afterMode")];
+  return {
+    path: name,
+    ...(typeof real === "string" && real !== "" ? { real } : {}),
+    before: text("before"),
+    after: text("after"),
+    ...(beforeBytes !== null ? { beforeBytes: Buffer.from(beforeBytes, "latin1") } : {}),
+    ...(afterBytes !== null ? { afterBytes: Buffer.from(afterBytes, "latin1") } : {}),
+    ...(isCount(beforeMode) && beforeMode <= 0o7777 ? { beforeMode } : {}),
+    ...(isCount(afterMode) && afterMode <= 0o7777 ? { afterMode } : {}),
+    ...(field(row, "outside") === true ? { outside: true } : {}),
+  };
+}
