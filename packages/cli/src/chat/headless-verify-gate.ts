@@ -128,7 +128,7 @@ export function chatHeadlessVerifyGateOption(input: {
     extendedTestRunners: true,
     allowCompoundVerification: true,
     ignoreReadOnlyCommands: true
-  }));
+  })) as ReturnType<typeof createVerifyGate>;
   return {
     verifyGate: Object.assign(
       gate,
