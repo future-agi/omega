@@ -15,6 +15,8 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { StoreFileRefusedError } from "../store-file-write.js";
+import { MemoryFileCipher } from "../stores/memory-file-encryption.js";
 import { TrajectDbFile } from "./file.js";
 import { filesWith, TEST_KEY } from "./file.test-support.js";
 
@@ -493,6 +495,23 @@ describe("what the files show", () => {
     expect((await readdir(scratch)).sort()).toEqual(["keys", "library.tedge"]);
     if (!WINDOWS) expect((await stat(named.keyFile)).mode & 0o777).toBe(0o600);
     expect(await read(named as never)).toEqual({ a: "one" });
+  });
+
+  it("makes its first key, and names a missing one, also when the look for a key refuses the folder", async () => {
+    const look = MemoryFileCipher.prototype.readyKey;
+    vi.spyOn(MemoryFileCipher.prototype, "readyKey").mockImplementation(async function (
+      this: MemoryFileCipher,
+      create,
+    ) {
+      const isThere = (await readdir(scratch)).includes("library.tedge.key");
+      if (!create && !isThere) throw new StoreFileRefusedError("target_is_not_a_file", "read");
+      return look.call(this, create);
+    });
+    await (await TrajectDbFile.open(folder)).put([["a", "one"]]);
+    expect(await read({} as never)).toEqual({ a: "one" });
+    await rm(`${folder}.key`);
+    await expect(TrajectDbFile.open(folder)).rejects.toMatchObject({ code: "key_missing" });
+    expect(await readdir(scratch)).toEqual(["library.tedge"]);
   });
 
   it.skipIf(WINDOWS)("saves nothing when a link is in the place of the key file", async () => {

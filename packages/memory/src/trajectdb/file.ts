@@ -31,7 +31,7 @@
  */
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { constants, closeSync, openSync, readdirSync, readSync } from "node:fs";
-import { type FileHandle, link, mkdir, open, rename, rm } from "node:fs/promises";
+import { type FileHandle, link, lstat, mkdir, open, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as delay, setImmediate as nextTurn } from "node:timers/promises";
 import { syncDirectory } from "../memory-file-durability.js";
@@ -323,28 +323,45 @@ export class TrajectDbFile {
     try {
       return await this.cipher.readyKey(false);
     } catch (error) {
-      if (this.keyInFile === undefined || !isKeyMissing(error)) throw error;
+      if (!(await this.hasNoKeyFile(error))) throw error;
     }
     // A cipher makes a key only for a memory that is not there, and it takes a folder for one that is. So it is asked for
     // the first file in the folder. The key is then looked up in the usual way, which refuses a link in its place.
-    const keyFile = this.keyInFile.keyFile ?? `${this.folder.path}.key`;
-    await new MemoryFileCipher(path.join(this.folder.path, nameOf(1)), { keyFile }).readyKey(true);
+    const first = path.join(this.folder.path, nameOf(1));
+    await new MemoryFileCipher(first, { keyFile: this.keyFile }).readyKey(true);
     return this.cipher.readyKey(false);
   }
 
-  private keyIsGone(error: MemoryFileKeyError): MemoryFileKeyError {
+  /** Where the key is when it comes from a file. */
+  private get keyFile(): string {
+    return this.keyInFile?.keyFile ?? `${this.folder.path}.key`;
+  }
+
+  /** Whether a look for the key failed because there is no key file. It can say instead that it may not read the folder. */
+  private async hasNoKeyFile(error: unknown): Promise<boolean> {
+    if (this.keyInFile === undefined) return false;
+    if (error instanceof MemoryFileKeyError) return error.code === "key_missing";
+    if (!(error instanceof StoreFileRefusedError) || error.reason !== "target_is_not_a_file")
+      return false;
+    return lstat(this.keyFile).then(
+      () => false,
+      ({ code }: NodeJS.ErrnoException) => code === "ENOENT",
+    );
+  }
+
+  private keyIsGone(): MemoryFileKeyError {
     const or = this.keyInFile?.keyFile ? "" : `, or set ${MEMORY_FILE_KEY_ENV} to the key`;
     return new MemoryFileKeyError(
       "key_missing",
       `The memory is encrypted and its key file is missing. It was not read and not changed. Put the key file back in its place${or}.`,
-      error.path,
+      this.keyFile,
     );
   }
 
   private async takeFull(number: number): Promise<void> {
     const cipher = this.cipherNow();
-    const key = await cipher.readyKey(false).catch((error) => {
-      throw isKeyMissing(error) ? this.keyIsGone(error) : error;
+    const key = await cipher.readyKey(false).catch(async (error) => {
+      throw (await this.hasNoKeyFile(error)) ? this.keyIsGone() : error;
     });
     const start = startWith("full", number, key);
     const rows = new Map<string, string>();
@@ -836,9 +853,6 @@ function openSealed(key: Buffer, start: Buffer, file: Buffer): Buffer | undefine
     return undefined;
   }
 }
-
-const isKeyMissing = (error: unknown): error is MemoryFileKeyError =>
-  error instanceof MemoryFileKeyError && error.code === "key_missing";
 
 function otherKey(found: Buffer, own: Buffer, folder: string): MemoryFileKeyError {
   const [file, key] = [found, own].map((start) => start.subarray(-KEY_ID_BYTES).toString("hex"));
