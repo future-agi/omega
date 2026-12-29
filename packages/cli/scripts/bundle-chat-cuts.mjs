@@ -11,6 +11,12 @@ import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 
 export const CUTS = [
+  // Keep the chat's eager runtime chunk under the 2.2 MB startup guard. These are reached by
+  // workflow/evaluation features after the chat is ready, not by the boot screen.
+  "core/dist/runtime.js",
+  "core/dist/workflow-evals.js",
+  "core/dist/learning.js",
+  "core/dist/workflow.js",
   "core/dist/model-http-fetch.js", // starts Node's network code: 20 ms by itself
   "core/dist/bedrock-provider.js",
   "core/dist/default-context-versions.js",
