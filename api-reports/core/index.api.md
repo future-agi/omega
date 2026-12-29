@@ -10027,6 +10027,18 @@ export function appendJsonlSync(filePath: string, value: unknown, options?: Pers
     readonly separateUnterminatedTail?: boolean;
 }): void;
 
+// @public
+export function appendOnlyStateSteps(previous: unknown, next: unknown): {
+    readonly a: number;
+    readonly t: readonly JsonValue[];
+} | undefined;
+
+// @public (undocumented)
+export function appendOnlySteps(previous: unknown, next: unknown): {
+    readonly a: number;
+    readonly t: readonly JsonValue[];
+} | undefined;
+
 // @public (undocumented)
 export interface AppEntity {
     // (undocumented)
@@ -21279,6 +21291,9 @@ interface CopiedEntry {
     readonly mode: number;
     readonly relative: string;
 }
+
+// @public (undocumented)
+export function copyAppendOnlyStepsMetadata(source: unknown, target: unknown): void;
 
 // @public
 export function copyReadOnlyPath(target: string, budget: {
@@ -95931,6 +95946,9 @@ export interface StartServiceInput {
 type StateEvent = Extract<WorkflowStreamEvent, {
     readonly channel: "state";
 }>;
+
+// @public
+export function stateForJson(state: JsonObject): JsonObject;
 
 // @public
 export function steerRun(runId: string, request: RunSteerRequest): Promise<RunSteerOutcome>;

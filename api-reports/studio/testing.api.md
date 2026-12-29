@@ -795,6 +795,8 @@ class PostgresStudioRunEventStore implements StudioRunEventStore {
     // (undocumented)
     list(runId: string, afterSeq?: number): Promise<StudioLoggedEvent[]>;
     // (undocumented)
+    listPage(runId: string, afterSeq: number, limit: number): Promise<StudioRunEventPage>;
+    // (undocumented)
     workflowRunOfAgent(agentRunId: string): Promise<string | undefined>;
 }
 
@@ -2373,6 +2375,8 @@ class StudioEventLog {
     count(runId: string): number;
     list(runId: string, afterSeq?: number): StudioLoggedEvent[];
     // (undocumented)
+    listPage(runId: string, afterSeq?: number, limit?: number): StudioRunEventPage;
+    // (undocumented)
     workflowRunOfAgent(agentRunId: string): string | undefined;
 }
 
@@ -3329,6 +3333,16 @@ interface StudioRunEvaluationStore {
 }
 
 // @public
+interface StudioRunEventPage {
+    // (undocumented)
+    readonly done: boolean;
+    // (undocumented)
+    readonly events: StudioLoggedEvent[];
+    // (undocumented)
+    readonly nextSeq: number;
+}
+
+// @public
 interface StudioRunEventsOptions {
     readonly directOrigins?: readonly string[];
     readonly environment: string;
@@ -3337,7 +3351,7 @@ interface StudioRunEventsOptions {
     readonly triggerKind?: string;
 }
 
-// @public
+// @public (undocumented)
 interface StudioRunEventStore {
     append(runId: string, ownerAttempt: string, event: JsonObject, approvalDispatch?: string): Promise<number>;
     catchUp(runId: string, recorded: readonly JsonObject[]): Promise<number>;
@@ -3345,6 +3359,7 @@ interface StudioRunEventStore {
     // (undocumented)
     count(runId: string): Promise<number>;
     list(runId: string, afterSeq?: number): Promise<StudioLoggedEvent[]>;
+    listPage(runId: string, afterSeq: number, limit: number): Promise<StudioRunEventPage>;
     workflowRunOfAgent?(agentRunId: string): Promise<string | undefined>;
 }
 
