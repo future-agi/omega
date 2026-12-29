@@ -52,7 +52,7 @@ export function systemdUnit(script: string): string {
 Description=Omega Telegram gateway
 
 [Service]
-ExecStart=/bin/sh ${systemdWord(script)}
+ExecStart=/usr/bin/env -i /bin/sh ${systemdWord(script)}
 Restart=on-failure
 RestartSec=5
 KillMode=mixed
@@ -74,7 +74,7 @@ export function launchdAgent(script: string, log: string): string {
 <plist version="1.0">
 <dict>
   <key>Label</key><string>${LAUNCHD_LABEL}</string>
-  <key>ProgramArguments</key><array><string>/bin/sh</string><string>${xmlText(script)}</string></array>
+  <key>ProgramArguments</key><array><string>/usr/bin/env</string><string>-i</string><string>/bin/sh</string><string>${xmlText(script)}</string></array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>ExitTimeOut</key><integer>${STOP_SECONDS}</integer>
