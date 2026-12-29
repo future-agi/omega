@@ -28,6 +28,7 @@ const GATEWAY_USAGE = [
   "omega gateway — run Omega as a bot you DM (self-hosted, local, one session per sender).",
   "",
   "  omega gateway --platform telegram --allow <userId> [--backend <name>]",
+  "  omega gateway service <install|status|uninstall>            keep the bot running in the background; see omega gateway service --help",
   "  omega gateway <connect|approve|status|disconnect|unpair>   gateway SERVER config (hosted); the local bot does not read it",
   "",
   "  --platform <telegram>   messaging platform to serve; this command serves only telegram",
@@ -92,6 +93,7 @@ function ensuredSenderDir(workspaceRoot: string, platform: string, userId: strin
 }
 
 export async function runGatewayCommand(args: readonly string[], io: ChatCommandIo = {}): Promise<number> {
+  if (args[0] === "service") return await (await import("./service.js")).runGatewayService(args.slice(1), io);
   const env = io.env ?? process.env;
   // `--help` asks for the usage; it is not a misconfiguration, so it prints and exits 0.
   if (args.includes("--help") || args.includes("-h")) {

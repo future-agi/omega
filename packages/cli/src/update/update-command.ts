@@ -527,7 +527,8 @@ async function runBundleUpdate(input: {
     });
     if (result.kind === "error") {
       if (!background) {
-        writeOut(io, `omega update — couldn't reach the release server at ${maskEchoedSpan(result.manifestUrl)}: ${maskEchoedSpan(result.reason)}\n`);
+        const what = result.refused === true ? "refused the release at" : "couldn't reach the release server at";
+        writeOut(io, `omega update — ${what} ${maskEchoedSpan(result.manifestUrl)}: ${maskEchoedSpan(result.reason)}\n`);
       }
       persistUpdateCheckState({ lastCheck: Date.now() }, env); // cadence honored; no false notice
       // The check itself did not complete: say so in the exit code (as the git path does on a failed
@@ -541,6 +542,7 @@ async function runBundleUpdate(input: {
     );
     if (!background) {
       writeOut(io, renderBundleCheckLine(result.plan, result.remoteVersion, currentVersion, source.baseUrl));
+      if (result.signer !== undefined) writeOut(io, `  ${signedLine(result.signer)}\n`);
       writeOut(io, dailyCheckOffer(input.env, resolvedInstallDir));
       printReleaseProofVerdict(io);
     }
@@ -566,6 +568,7 @@ async function runBundleUpdate(input: {
   const [line, code] = renderBundleOutcome(outcome);
   writeOut(io, line);
   if (outcome.kind === "swapped") {
+    if (outcome.signer !== undefined) writeOut(io, `  ${signedLine(outcome.signer)}\n`);
     writeOut(io, renderKeptLine(outcome, previousInstallDir(installDir)));
     printReleaseProofVerdict(io);
   }
@@ -1118,6 +1121,7 @@ import { homedir } from "node:os";
 import { connectHomeDir } from "../connect/store.js";
 import { maskEchoedSpan } from "../environment-variable-name.js";
 import { installOwnerVerdict } from "./install-owner.js";
+import { signedLine } from "./release-signature.js";
 import { AUTO_DOWNLOAD_LIMIT_MS, downloadLines } from "./slow-download.js";
 import { releaseConfigPath } from "./release-source.js";
 import { autoUpdateOffReason, isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, readAutoUpdateConfig, unknownAutoUpdateSetting, withAutoUpdateLock } from "./auto-update.js";
