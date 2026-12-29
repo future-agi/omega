@@ -147,6 +147,9 @@ export function ensureGatewaySenderDir(dir: string, home: string): void {
 export const GATEWAY_SLASH_REFUSAL =
   "Slash commands are turned off on this bot because it answers more than one user. Send your request as a plain message.";
 
+/** What the bot answers when the chat behind it could not start. The reason can name an address, so only the terminal gets it. */
+export const GATEWAY_NOT_STARTED = "Not answered: Omega could not start here. The reason stands where this bot runs.";
+
 /**
  * What the chat and the terminal get for a turn's reply. A reply that is not a failure goes to the
  * chat as it is. A failure keeps only an exact first line from the shared closed set, otherwise a fixed fallback.

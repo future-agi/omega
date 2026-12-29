@@ -19,7 +19,7 @@ import type { ChatCommandIo } from "../chat/types.js";
 import type { TuiEventHandlers } from "../chat/tui/types.js";
 import { tuiTurnQueueOf } from "../chat/tui/turn-queue.js";
 import type { MessageSource } from "@omega/gateway";
-import { chatReplyForFailedTurn, gatewayControllerArgs } from "./gateway-turn-policy.js";
+import { chatReplyForFailedTurn, GATEWAY_NOT_STARTED, gatewayControllerArgs } from "./gateway-turn-policy.js";
 
 /** Runs one agent turn for a session and returns the reply text (the local-brain shape). */
 export type RunTurn = (input: { readonly sessionKey: string; readonly text: string; readonly source: MessageSource }) => Promise<string>;
@@ -48,6 +48,7 @@ export async function createChatTurnRunner(opts: {
   let lastSystem = "";
   let paused = "";
   let model = "";
+  let notStarted: string | undefined;
   let resolveTurn: ((reply: string) => void) | undefined; chatBegins(opts.io.env);
 
   // The full completion audit, never the interactive `proportional` one: nobody watches a DM turn,
@@ -81,6 +82,8 @@ export async function createChatTurnRunner(opts: {
       if (m.role === "assistant") acc = m.text;
       if (m.liveStream === "discard") acc = "";
       if (m.role === "system") lastSystem = m.text;
+      // A chat that could not start (local-only mode with a remote model, say) sends nothing, and its turn has no end to wait for.
+      if (m.id.startsWith("sys-start-fix-") && resolveTurn !== undefined) { notStarted = m.text; const r = resolveTurn; resolveTurn = undefined; r(m.text); }
       const steps = /^tool-call-cap-/u.test(m.id) ? /\((\d+) call/u.exec(m.text)?.[1] : undefined;
       if (steps !== undefined) paused = `\n\nI stopped after ${steps} steps, the most for one message here. Write "go on" and I go on.`;
       if (/^failover-\d/u.test(m.id)) opts.onOtherProvider?.(m.text);
@@ -104,6 +107,7 @@ export async function createChatTurnRunner(opts: {
     acc = "";
     lastSystem = "";
     paused = "";
+    notStarted = undefined;
     const reply = await new Promise<string>((resolve) => {
       resolveTurn = resolve;
       const before = lastHeld();
@@ -111,6 +115,7 @@ export async function createChatTurnRunner(opts: {
       const now = lastHeld();
       held = now === before ? undefined : now;
     });
+    if (notStarted !== undefined) { opts.onFailedTurn?.(notStarted); return GATEWAY_NOT_STARTED; }
     if (reply.length === 0) return "(no response)";
     const { chat, log } = chatReplyForFailedTurn(reply);
     if (log !== undefined) opts.onFailedTurn?.(log);
