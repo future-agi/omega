@@ -57,6 +57,11 @@ describe("firstLine", () => {
     expect(text!.endsWith("…")).toBe(true);
     expect(firstLine("short")).toBe("short");
   });
+  it("keeps an emoji whole when it fits and omits it when it straddles the cut", () => {
+    const prefix = "a".repeat(88);
+    expect(firstLine(`${prefix}b🌍more`)).toBe(`${prefix}b…`);
+    expect(firstLine(`${prefix}🌍more`)).toBe(`${prefix}🌍…`);
+  });
   it("is undefined when there is no text", () => {
     for (const input of [undefined, null, "", "   \n ", {}, [], 42, { n: 1 }, { messages: [] }]) expect(firstLine(input)).toBeUndefined();
   });

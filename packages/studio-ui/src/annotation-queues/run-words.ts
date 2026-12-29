@@ -26,7 +26,10 @@ function lineOf(text: string): string | undefined {
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (line === "") continue;
-    return line.length > MAX_TITLE ? `${line.slice(0, MAX_TITLE).trimEnd()}…` : line;
+    if (line.length <= MAX_TITLE) return line;
+    // A code point above U+FFFF starting in the last slot would lose its second UTF-16 unit.
+    const end = (line.codePointAt(MAX_TITLE - 1) ?? 0) > 0xffff ? MAX_TITLE - 1 : MAX_TITLE;
+    return `${line.slice(0, end).trimEnd()}…`;
   }
   return undefined;
 }
