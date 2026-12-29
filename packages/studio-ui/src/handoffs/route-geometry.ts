@@ -1,7 +1,8 @@
 // Where a handoff route is drawn: one concern, pure. A route is a curve from the source node's border to the target
 // node's border, bowed to its own right (so a route and its reverse never overlap, and a route never runs along the
 // workflow edge between the same two nodes), with its lock at the curve's middle. Where a card stands in its way, the
-// route is bowed less or more, by the smallest change that leads the line and its lock past every card.
+// route is bowed less or more, by the smallest change that leads the line and its lock past every card without taking the
+// lock away from the map. Where there is no such way it keeps its usual one.
 
 export interface Box { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 export interface Point { readonly x: number; readonly y: number }
@@ -26,47 +27,56 @@ const BOW_SHARE = 0.9;
 /** Room kept between a card and a route's line, and between a card and the middle of its lock. */
 const LINE_ROOM = 4;
 const LOCK_ROOM = 16;
-/** How much the bow changes at a time while a route looks for its way, and the parts of the curve looked at. */
+/** How far outside the box around all cards a route may take its lock to get past them: about half a card. */
+const MAP_ROOM = 120;
+/** How much the bow changes at a time while a route looks for its way. */
 const BOW_STEP = 12;
-const PARTS = 40;
 
 /** The route between two cards, past the `others` (every box drawn; the two themselves and a group around them never count). */
 export function routePath(from: Box, to: Box, others: readonly Box[] = []): RoutePath {
   const inTheWay = others.filter((box) => !holds(box, centre(from)) && !holds(box, centre(to)) && !holds(from, centre(box)) && !holds(to, centre(box)));
   const a = centre(from);
   const b = centre(to);
-  const length = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-  const usual = Math.max(ROUTE_MIN_BOW, length * BOW_SHARE);
+  const usual = Math.max(ROUTE_MIN_BOW, Math.hypot(b.x - a.x, b.y - a.y) * BOW_SHARE);
   const first = bowed(from, to, usual);
-  let best = first;
-  let least = covered(first, inTheWay);
-  // Far enough out, a route is past every card.
-  const far = Math.max(0, ...inTheWay.map((box) => Math.hypot(centre(box).x - a.x, centre(box).y - a.y) + box.width)) * 4;
-  for (let change = BOW_STEP; least > 0 && change <= far; change += BOW_STEP) {
-    for (const bow of [usual - change, usual + change]) {
-      if (bow < ROUTE_MIN_BOW) continue;
-      const route = bowed(from, to, bow);
-      const count = covered(route, inTheWay);
-      if (count < least) { best = route; least = count; }
+  if (isClear(first, inTheWay)) return first;
+  const map = around([from, to, ...inTheWay]);
+  let less = true, more = true;
+  for (let change = BOW_STEP; less || more; change += BOW_STEP) {
+    less &&= usual - change >= ROUTE_MIN_BOW;
+    if (less) {
+      const route = bowed(from, to, usual - change);
+      if (holds(map, route.middle, MAP_ROOM) && isClear(route, inTheWay)) return route;
+    }
+    if (more) {
+      const route = bowed(from, to, usual + change);
+      more = holds(map, route.middle, MAP_ROOM);
+      if (more && isClear(route, inTheWay)) return route;
     }
   }
-  return best;
+  return first;
 }
 
 const holds = (box: Box, point: Point, room = 0): boolean =>
   point.x > box.x - room && point.x < box.x + box.width + room && point.y > box.y - room && point.y < box.y + box.height + room;
 
-/** How many parts of the route lie on one of `boxes`; its lock counts as one more. */
-function covered({ start, middle, end }: RoutePath, boxes: readonly Box[]): number {
-  if (boxes.length === 0) return 0;
+function around(boxes: readonly Box[]): Box {
+  const x = Math.min(...boxes.map((box) => box.x)), y = Math.min(...boxes.map((box) => box.y));
+  return { x, y, width: Math.max(...boxes.map((box) => box.x + box.width)) - x, height: Math.max(...boxes.map((box) => box.y + box.height)) - y };
+}
+
+/** Whether the route's line and its lock pass all `boxes`. */
+function isClear({ start, middle, end }: RoutePath, boxes: readonly Box[]): boolean {
+  if (boxes.some((box) => holds(box, middle, LOCK_ROOM))) return false;
   const control = { x: 2 * middle.x - (start.x + end.x) / 2, y: 2 * middle.y - (start.y + end.y) / 2 };
-  let count = boxes.some((box) => holds(box, middle, LOCK_ROOM)) ? 1 : 0;
-  for (let part = 0; part <= PARTS; part += 1) {
-    const t = part / PARTS;
-    const at = (axis: "x" | "y") => (1 - t) ** 2 * start[axis] + 2 * t * (1 - t) * control[axis] + t ** 2 * end[axis];
-    if (boxes.some((box) => holds(box, { x: at("x"), y: at("y") }, LINE_ROOM))) count += 1;
+  // Points at most two rooms apart, so that no corner of a card slips through between two of them.
+  const parts = Math.ceil((Math.hypot(control.x - start.x, control.y - start.y) + Math.hypot(end.x - control.x, end.y - control.y)) / LINE_ROOM);
+  for (let part = 0; part <= parts; part += 1) {
+    const t = part / parts, u = 1 - t;
+    const point = { x: u * u * start.x + 2 * t * u * control.x + t * t * end.x, y: u * u * start.y + 2 * t * u * control.y + t * t * end.y };
+    if (boxes.some((box) => holds(box, point, LINE_ROOM))) return false;
   }
-  return count;
+  return true;
 }
 
 function bowed(from: Box, to: Box, bow: number): RoutePath {
