@@ -5,8 +5,10 @@
 // memory_store_not_configured. Under omega serve all three are the deployment operator's (agent-server's action table).
 // Records are answered as stored: a value the store masked stays masked.
 
+import { existsSync, realpathSync } from "node:fs";
+import path from "node:path";
 import {
-  memoryDeletionReceiptToJson, memorySupersessionMarks, playbooksOfUsers, verifiablyDeleteMemories, type JsonObject, type MemoryBlock, type MemoryRecord, type MemoryStore,
+  FileSystemMediaVault, memoryDeletionReceiptToJson, memorySupersessionMarks, normalizeMediaVaultTenant, playbooksOfUsers, verifiablyDeleteMemories, type JsonObject, type MediaVaultTenant, type MemoryBlock, type MemoryRecord, type MemoryStore,
   type MemorySupersessionMark
 } from "@omega/core";
 import {
@@ -168,17 +170,23 @@ export const projectMemoryRoutes: readonly StudioRoute[] = [{
     // The selection erase-user.mjs makes: the owner's records, the workspace's, and those of the named sessions (a record
     // written at another scope keeps its session in its metadata, as the runtime writes it). Before them go the playbooks that name
     // no user and are made of a selected task: once the task is gone, nothing says whose words such a playbook has.
-    const ids = await guarded(async () => { const stored = await store.list(), selected = stored.filter((record) => {
+    const selectedRecords = await guarded(async () => { const stored = await store.list(), selected = stored.filter((record) => {
       const sessionId = sessionOf(record);
       return (selectors.ownerId !== undefined && own(record, "ownerId") === selectors.ownerId) ||
         (selectors.workspaceId !== undefined && own(record, "workspaceId") === selectors.workspaceId) ||
         (selectors.sessionIds !== undefined && sessionId !== undefined && selectors.sessionIds.has(sessionId));
-    }); return [...playbooksOfUsers(stored, selected), ...selected].map((record) => record.id); });
-    let answer: StudioProjectMemoryErased;
+    }); return [...playbooksOfUsers(stored, selected), ...selected]; }), ids = selectedRecords.map((record) => record.id);
+    let answer: StudioProjectMemoryErased & { readonly mediaFiles?: readonly MediaFiles[] };
     try {
+      refuseReadOnly(store);
+      // Before the memories, which say whose the files are: an erase that stops part way finds both again.
+      const files = await eraseOriginalFiles(store, context.state.project.root, selectedRecords), withKeptFile = new Set(files.filter((file) => !file.erased).flatMap((file) => file.recordIds));
       const receipts = await verifiablyDeleteMemories(store, ids, { reason: "Erasure request through the project memory erase route", requestedBy: studioReceiptActor(context) });
-      const json: JsonObject[] = receipts.map((receipt) => memoryDeletionReceiptToJson(receipt));
-      answer = { erased: receipts.filter((receipt) => receipt.deleted).length, verified: receipts.filter((receipt) => receipt.verified).length, receipts: json };
+      const isVerified = (receipt: (typeof receipts)[number]): boolean => receipt.verified && !withKeptFile.has(receipt.recordId);
+      const json: JsonObject[] = receipts.map((receipt) => ({
+        ...memoryDeletionReceiptToJson({ ...receipt, verified: isVerified(receipt) }), ...mediaBody(files.filter((file) => file.recordIds.includes(receipt.recordId)))
+      }));
+      answer = { erased: receipts.filter((receipt) => receipt.deleted).length, verified: receipts.filter(isVerified).length, receipts: json, ...mediaBody(files) };
     } catch (error: unknown) { if (own(error, "name") === "MemoryFileReadOnlyError") throw new StudioProtocolError("storage_unavailable", "This server only reads the project memory file. Nothing was erased; the line omega serve printed at start says why.", 503);
       // A store that fails part way has erased some of the selection: say how many (counts only, of the operator's own
       // selection), so the operator erases again with the same selection to finish and receive the remaining receipts.
@@ -195,4 +203,124 @@ export const projectMemoryRoutes: readonly StudioRoute[] = [{
 function memoryKindOf(record: MemoryRecord): Pick<StudioProjectMemoryRecord, "memoryKind"> {
   const memoryKind = recordMemoryKind(record);
   return memoryKind === undefined ? {} : { memoryKind };
+}
+
+// ---- the original files an ingest saved ----
+
+/** What became of one original file. An answer names neither the file, whose name is the hash of its content, nor its folder. */
+interface OriginalFile {
+  /** The erased records that were made from it. */
+  readonly recordIds: readonly string[];
+  readonly erased: boolean;
+  /** Why it is kept. */
+  readonly reason?: string;
+}
+
+/** A file store that is only read fails every erase, and then its files must stay too. */
+function refuseReadOnly(store: MemoryStore): void {
+  const { fileRefusal } = store as { readonly fileRefusal?: (use: "write") => Error | undefined };
+  const refusal = typeof fileRefusal === "function" ? fileRefusal.call(store, "write") : undefined;
+  if (refusal !== undefined) throw refusal;
+}
+
+/** The references (`mmv1:<tenant hash>:<sha256>`) in a record that was made from a saved file. */
+const referencesIn = (record: MemoryRecord): readonly string[] => [...new Set(JSON.stringify(record).match(/mmv1:[a-f0-9]{24}:[a-f0-9]{64}/gu) ?? [])];
+
+/** The tenant that an ingest saved the file of `record` for: the record's own place. */
+function vaultTenantOf(record: MemoryRecord): MediaVaultTenant {
+  const place = Object.fromEntries((["orgId", "workspaceId", "ownerId", "agentId", "sessionId"] as const).flatMap((key) => {
+    const id = text(own(record, key));
+    return id === undefined ? [] : [[key, id]];
+  }));
+  return { scope: record.scope, ...place };
+}
+
+/** The media vaults that exist: the one beside the store's file and the project's own, each once. */
+function mediaVaults(store: MemoryStore, root: string): FileSystemMediaVault[] {
+  const file = text(own(store, "filePath"));
+  const folders = [path.join(root, ".omega", "media-vault"), ...(file === undefined ? [] : [path.join(path.dirname(path.resolve(file)), "media-vault")])];
+  return [...new Set(folders.filter((folder) => existsSync(folder)).map((folder) => realpathSync(folder)))].map((folder) => new FileSystemMediaVault(folder));
+}
+
+/**
+ * Erases the PDFs, images and recordings that `records` were made from, right before the records: each goes with the last memory that
+ * uses it. A file stays, and its records do not read as verified, when another memory uses it or when that cannot be ruled out. An
+ * ingest that replaces a document leaves the old ids in the file's list, so an id counts as gone only when the store logged its delete;
+ * one this store does not know may be in another memory file of the project. It never throws.
+ */
+async function eraseOriginalFiles(store: MemoryStore, root: string, records: readonly MemoryRecord[]): Promise<readonly OriginalFile[]> {
+  if (records.length === 0) return [];
+  const answers: OriginalFile[] = [], seen = new Set<string>(), unread = new Set<string>();
+  const leaving = new Set(records.map((record) => record.id));
+  let usedBecause: ((file: string, listed: readonly string[]) => string | undefined) | undefined;
+  try {
+    const tenants = new Map(records.flatMap((record) => {
+      const tenant = vaultTenantOf(record);
+      try { return [[normalizeMediaVaultTenant(tenant).tenantKey, tenant] as const]; } catch { return []; } // no file was saved for such a place
+    }));
+    for (const vault of mediaVaults(store, root)) for (const [tenantKey, tenant] of tenants) {
+      let saved: Awaited<ReturnType<FileSystemMediaVault["list"]>>;
+      try { saved = await vault.list(tenant); } catch { unread.add(tenantKey); continue; }
+      for (const { artifactRef, recordIds: listed } of saved) {
+        const recordIds = records.filter((record) => listed.includes(record.id) || referencesIn(record).includes(artifactRef)).map((record) => record.id);
+        if (recordIds.length === 0) continue;
+        seen.add(artifactRef);
+        let reason: string | undefined;
+        try {
+          usedBecause ??= await readUses(store, leaving);
+          reason = usedBecause(artifactRef, listed);
+          if (reason === undefined && !(await vault.eraseArtifact(artifactRef, tenant))) reason = "it could not be removed";
+        } catch (error: unknown) {
+          reason = usedBecause === undefined ? "the memory store could not be read, so another memory may use it" : `it could not be removed${codeOf(error)}`;
+        }
+        answers.push({ recordIds, erased: reason === undefined, ...(reason === undefined ? {} : { reason }) });
+      }
+    }
+  } catch (error: unknown) {
+    answers.push({ recordIds: records.filter((record) => referencesIn(record).some((ref) => !seen.has(ref))).map((record) => record.id), erased: false, reason: `the media vault could not be read${codeOf(error)}` });
+    return answers.filter((answer) => answer.recordIds.length > 0);
+  }
+  for (const record of records) {
+    if (referencesIn(record).every((ref) => seen.has(ref))) continue;
+    const isUnread = unread.size > 0 && unread.has(normalizeMediaVaultTenant(vaultTenantOf(record)).tenantKey);
+    answers.push({ recordIds: [record.id], erased: false, reason: isUnread ? "the media vault of its tenant could not be read" : "it is not in the media vault read here: an erase that was stopped can have taken it before, or it was saved in another vault folder and is still there" });
+  }
+  return answers;
+}
+
+/** Reads the store once, and answers why a file is still in use, or undefined when no memory uses it. */
+async function readUses(store: MemoryStore, leaving: ReadonlySet<string>): Promise<(file: string, listed: readonly string[]) => string | undefined> {
+  const more = store as MemoryStore & {
+    listTombstones?: (options: { readonly allTenants: true }) => Promise<readonly { readonly id: string }[]>;
+    listOperations?: (query: { readonly kind: "record.delete" }) => Promise<readonly { readonly memoryId?: string }[]>;
+  };
+  const others = (await store.list(undefined, { allTenants: true })).filter((record) => !leaving.has(record.id));
+  const inUse = new Set(others.map((record) => record.id)), named = new Set(others.flatMap(referencesIn));
+  const parked = new Set(typeof more.listTombstones === "function" ? (await more.listTombstones({ allTenants: true })).map((tombstone) => tombstone.id) : []);
+  const deleted = new Set([...leaving, ...(typeof more.listOperations === "function" ? (await more.listOperations({ kind: "record.delete" })).map((operation) => operation.memoryId) : [])]);
+  return (file, listed) => {
+    if (named.has(file) || listed.some((id) => inUse.has(id))) return "another memory still uses it";
+    if (listed.some((id) => parked.has(id))) return "a parked memory still uses it";
+    return listed.some((id) => !deleted.has(id)) ? "it lists a memory that this store does not hold, which another store may hold" : undefined;
+  };
+}
+
+/** The system's code of a failure. Its message may name a host path. */
+function codeOf(error: unknown): string {
+  const code = own(error, "code");
+  return typeof code === "string" ? ` (${code})` : "";
+}
+
+/** The original files with one outcome, as the answer has them. */
+type MediaFiles = { readonly files: number; readonly recordIds: string[]; readonly erased: boolean; readonly reason?: string };
+
+/** The `mediaFiles` field of the answer and of a receipt: per outcome, how many files. Nothing when no original file belongs to the records. */
+function mediaBody(files: readonly OriginalFile[]): { readonly mediaFiles?: MediaFiles[] } {
+  const groups = new Map<string, OriginalFile[]>();
+  for (const file of files) { const key = JSON.stringify([file.erased, file.reason]); groups.set(key, [...(groups.get(key) ?? []), file]); }
+  const mediaFiles = [...groups.values()].map((group): MediaFiles => ({
+    files: group.length, recordIds: [...new Set(group.flatMap((file) => file.recordIds))], erased: group[0]!.erased,
+    ...(group[0]!.reason === undefined ? {} : { reason: group[0]!.reason })
+  }));
+  return mediaFiles.length > 0 ? { mediaFiles } : {};
 }
