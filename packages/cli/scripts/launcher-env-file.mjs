@@ -364,7 +364,7 @@ if (copyRoot) {
 }
 // A file whose text a power cut took loads without an error and does nothing.
 const isEmpty = () => { try { return fs.statSync(path.join(__dirname, 'omega.mjs')).size === 0; } catch { return false; } };
-const program = copyRoot && isEmpty() ? Promise.reject(new Error('omega.mjs is empty')) : import('./omega.mjs');
+const program = copyRoot && isEmpty() ? Promise.reject(new Error('omega.mjs is empty')) : new Promise((resolve) => setImmediate(resolve)).then(() => import('./omega.mjs')); // a turn of the event loop between two pieces of work
 program.then(() => { if (!isChat()) commandIsGood(); }, (error) => {
   process.stderr.write((error && error.stack ? error.stack : String(error)) + '\\n');
   if (copyRoot && process.platform === 'win32' && error && error.code === 'EBUSY')
