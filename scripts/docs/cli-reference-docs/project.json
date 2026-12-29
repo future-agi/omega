@@ -6,5 +6,10 @@
     "import": {
       "archive": "The archive file to read into the current directory. Existing `.omega` state is never overwritten."
     }
+  },
+  "subcommandFlags": {
+    "export": {
+      "--full": "Add the settings, skills, agents, workflows and rules under `.omega`, the changes of background tasks as patches, and the extra folders to link again. Keys stay out, and every omission is named."
+    }
   }
 }

@@ -39,7 +39,7 @@
   {"id":"cli:omega/fleet/fleet","kind":"command","signature":"611082f9fc400849","doc":"a8b10cf875dd36f8","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega fleet"]},
   {"id":"cli:omega/framework/framework","kind":"command","signature":"980e231d3e0c71da","doc":"e3b0c44298fc1c14","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega framework","omega frameworks"]},
   {"id":"cli:omega/gaia/gaia","kind":"command","signature":"04566c50981544da","doc":"5430aaedde986985","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega gaia"]},
-  {"id":"cli:omega/gateway/gateway","kind":"command","signature":"001c071f122aa130","doc":"4c34cce32c5c28a9","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega gateway"]},
+  {"id":"cli:omega/gateway/gateway","kind":"command","signature":"a4e2396daa0d68ab","doc":"4c34cce32c5c28a9","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega gateway"]},
   {"id":"cli:omega/hooks/hooks","kind":"command","signature":"f8049e4804f27b7d","doc":"664ce13443e7c9aa","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega hooks"]},
   {"id":"cli:omega/hub/hub","kind":"command","signature":"6c2e8de24b692753","doc":"45be44cc3bb80ec4","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega hub"]},
   {"id":"cli:omega/ide/ide","kind":"command","signature":"e43dbc4d5f2e4498","doc":"201cde5bc1075d40","documented":true,"deprecated":false,"edition":"oss","importPaths":["omega ide"]},

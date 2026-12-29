@@ -16,7 +16,5 @@ it("omega gateway service is a command of its own, and omega gateway --help name
     text: expect.stringContaining("omega gateway service install [--activate]"),
   });
   expect((await run(["service", "begin"])).code).toBe(2);
-  expect((await run(["--help"])).text).toContain(
-    "omega gateway service <install|status|uninstall>",
-  );
+  expect((await run(["--help"])).text).toContain("omega gateway service install");
 });
