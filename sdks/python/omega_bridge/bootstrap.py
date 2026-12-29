@@ -22,7 +22,7 @@ watch_parent(); sys.stdout.reconfigure(line_buffering=True)  # Each line that th
 from omega_bridge._orjson_compat import ensure_orjson
 ensure_orjson()
 from omega_bridge.store_migrate import migrate as migrate_legacy_stores, project_store
-from omega_bridge._load_errors import LoadRefused, asked_for, load_error
+from omega_bridge._load_errors import LoadRefused, _refusal, asked_for, load_error
 from omega_bridge.registry import (ContractError, ThreadCopySourceEmpty, UnsafeThreadPath, keep_pause_as_thread, kept_pause_expired, checkpoint_rollback, copy_thread, discover, erase_deployment, forget_thread, json_value, shown_path,
                                    load_adapters, recover_checkpoint_rollbacks, state_parts, supports_native_replay, supports_pending_interrupts, supports_thread_copy, supports_thread_fork, ThreadForkRefused,
                                    supports_state_edit_continue,
@@ -159,8 +159,8 @@ for selected, _, _ in catalog.values():
                                  for key, value in load_error(PROJECT_ROOT, error, subject, asked).items()}
         if selected is entry:
             entry["loadError"]["code"] = "discovery_failed"  # The reason of the whole catalog, not of one graph.
-            if entry["loadError"]["hint"] is None and not isinstance(error, LoadRefused):
-                entry["loadError"]["message"] = "Adapter discovery failed"  # No line of the project had a part in it.
+            if entry["loadError"]["hint"] is None and not isinstance(error, LoadRefused) and _refusal(error) is None:
+                entry["loadError"]["message"] = "Adapter discovery failed"  # No line of the project and no check of ours had a part in it.
 
 CONTROL = Lock()
 from omega_bridge._event_loop import run_on_bridge_loop as _run_on_bridge_loop
