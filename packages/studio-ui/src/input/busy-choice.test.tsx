@@ -25,14 +25,14 @@ afterEach(async () => {
   host.remove();
   vi.unstubAllGlobals();
 });
-const show = (whenBusy: string | undefined) =>
+const show = (whenBusy: string | undefined, lastInput: unknown = { bike: 1 }) =>
   act(async () =>
     root.render(
       <Composer
         entryId="wash"
         agent="Wash bay"
         schema={null}
-        lastInput={{ bike: 1 }}
+        lastInput={lastInput}
         phase={{ kind: "running" }}
         busy={false}
         problem={undefined}
@@ -79,6 +79,26 @@ it("takes a double click, or a key held down, as one send", async () => {
       );
   });
   expect(onSend).toHaveBeenCalledTimes(1);
+});
+
+it("leaves the box as it was written when the sent input comes back as the last one", async () => {
+  await show("Queue the new turn");
+  const area = () => host.querySelector<HTMLTextAreaElement>("#run-input")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+      area(),
+      '{"bike":2}',
+    );
+    area().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await press();
+  expect(onSend).toHaveBeenCalledWith({ bike: 2 });
+  area().select();
+  await show("Queue the new turn", { bike: 2 });
+  expect(area().value).toBe('{"bike":2}');
+  expect([area().selectionStart, area().selectionEnd]).toEqual([0, 10]);
+  await show("Queue the new turn", { bike: 3 });
+  expect(JSON.parse(area().value)).toEqual({ bike: 3 });
 });
 
 it("holds the next turn back without such a choice", async () => {

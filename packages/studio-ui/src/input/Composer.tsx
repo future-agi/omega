@@ -240,7 +240,9 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
   useEffect(() => {
     if (touched.current || lastKey === undefined) return;
     const value = JSON.parse(lastKey) as Json;
-    setRaw(JSON.stringify(value, null, 2));
+    // A box that holds this input already stays as it is: writing it anew would drop what the person has selected in it.
+    const text = JSON.stringify(value, null, 2);
+    setRaw((now) => formatJson(now) === text ? now : text);
     const shown = field === undefined ? undefined : draftFromValue(field, value);
     if (shown !== undefined) { setDraftState(shown); setEditing(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new last input moves them
