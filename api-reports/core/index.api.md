@@ -75261,6 +75261,9 @@ export function preemptProcess(kernel: AgentProcessKernel, id: string, reason: s
 
 export { PREFERENCE_CONTRACT_LINE }
 
+// @public
+export function prepareSandboxProbes(workspace?: string): Promise<void>;
+
 // @public (undocumented)
 const presets: {
     readonly markdown: readonly ["\n## ", "\n### ", "\n#### ", "\n##### ", "\n###### ", "```\n\n", "\n\n***\n\n", "\n\n---\n\n", "\n\n___\n\n", "\n\n", "\n", " ", ""];

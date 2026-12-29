@@ -150,7 +150,8 @@ import {
   watchLinuxMountExposedSockets,
   type LinuxMountPlan,
   type LinuxMountSocketWatchdog,
-  type LinuxMountTools
+  type LinuxMountTools,
+  askLinuxGroupIsolation, askLinuxMountConfinement, eventLoopTurn, lookForLinuxSocketsAhead
 } from "./sandbox-linux-mount-confinement.js"; import { throwClosedFolder } from "./sandbox-linux-hidden-folders.js";
 import {
   MACOS_SEATBELT_EXECUTABLE,
@@ -164,7 +165,7 @@ import {
   type SandboxShellConfinementInput,
   type SandboxShellConfinementMode
 } from "./sandbox-shell-confinement.js";
-import { buildLinuxLandlockCommand, withUnixSocketsBlockedNote } from "./sandbox-linux-landlock.js";
+import { askLinuxLandlock, buildLinuxLandlockCommand, withUnixSocketsBlockedNote } from "./sandbox-linux-landlock.js";
 import { SandboxTempDirectory, type SandboxTempDirectoryMode, type SandboxTempDirectoryOptions, type SandboxTempDirectoryReport } from "./sandbox-temp-directory.js";
 import type { CacheLinks } from "./sandbox-build-cache-links.js"; import { canonicalizeForPolicy } from "./sandbox-kernel-rules.js"; import { applySandboxNpmCache, buildCachesOf, isWritable, makeBuildCaches } from "./sandbox-npm-cache.js";
 import { SandboxOutputCapture, effectiveSandboxMaxOutputBytes, effectiveSandboxOutputEncoding, validatedSandboxOutputEncoding, type SandboxOutputDecoding } from "./sandbox-output-capture.js";
@@ -10041,3 +10042,16 @@ function namesIn(text: string, words: readonly string[]): string[][] {
   return [...new Map(readings.map((names) => [names.join("\0"), names])).values()].filter((names) => names.length > 0);
 }
 import { restrictSearchEnvironment, searchShell, withoutStartupFiles } from "./sandbox-search-process.js";
+
+/**
+ * Asks ahead what a sandbox on Linux asks when it is made: whether the kernel holds Landlock,
+ * allows a mount namespace, and can free a command of the user's groups. Each answer is started
+ * between event-loop turns so the chat can keep reading input while launch work proceeds.
+ */
+export async function prepareSandboxProbes(workspace?: string): Promise<void> {
+  await Promise.all([askLinuxLandlock, askLinuxMountConfinement, askLinuxGroupIsolation].map(async (ask, turns) => {
+    for (let turn = 0; turn < turns; turn += 1) await eventLoopTurn();
+    await ask();
+  }));
+  if (workspace !== undefined) await lookForLinuxSocketsAhead(workspace);
+}
