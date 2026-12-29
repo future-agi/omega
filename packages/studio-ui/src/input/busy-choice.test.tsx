@@ -60,6 +60,27 @@ it("sends the next turn while one runs when it is to be queued, and says so on t
   expect(host.querySelector('[data-testid="input-problem"]')).toBeNull();
 });
 
+it("takes a double click, or a key held down, as one send", async () => {
+  await show("Queue the new turn");
+  const click = (detail: number) =>
+    act(async () => {
+      button("run-submit")!.dispatchEvent(
+        new MouseEvent("click", { bubbles: true, cancelable: true, detail }),
+      );
+    });
+  await click(1);
+  await click(2);
+  expect(onSend).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    host
+      .querySelector("form")!
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, repeat: true }),
+      );
+  });
+  expect(onSend).toHaveBeenCalledTimes(1);
+});
+
 it("holds the next turn back without such a choice", async () => {
   await show(undefined);
   expect(button("run-submit")).toBeNull();

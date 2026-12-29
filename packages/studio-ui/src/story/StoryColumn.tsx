@@ -293,13 +293,18 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   const bridged = pausedRow ?? (lastContinuing && lastRecord?.status === "waiting" && keptBridge.current?.runId === last?.version.runId
     && !lastRecord.decisions.some(isOpenDecision) ? keptBridge.current : undefined);
   const bridgedAt = bridged === undefined ? undefined : pausedWhere(bridged, graph);
+  // A queued turn stopped before its time leaves the turn ahead of it running: the composer is that turn's then, with its Stop.
+  const ahead = lastRecord?.status !== "cancelled" ? undefined : [...plan.shown].reverse().find(({ version }) => {
+    const record = conversation.runs.get(version.runId);
+    return record !== undefined && isRunExecuting(record.status);
+  });
   // A turn that was cut off cannot go on once its agent is another one: the server says which, and says it anew after each save.
   const [lastDrift, setLastDrift] = useState<StudioRunDrift | undefined>();
   const lastChanged = lastDrift?.continues === false && lastDrift.runId === last?.version.runId;
   const phase: ComposerPhase = plan.branch !== undefined && plan.branch.inChat !== true
     ? { kind: "elsewhere", note: `Turn ${plan.branch.turnNumber} continues Branch ${plan.branch.continued.number}. Open that branch to send a message.` }
     : lastRecord === undefined ? { kind: "idle" }
-      : isRunExecuting(lastRecord.status) ? { kind: "running" }
+      : isRunExecuting(lastRecord.status) || ahead !== undefined ? { kind: "running" }
         : lastRecord.status === "waiting" ? (bridgedAt === undefined ? { kind: "waiting" }
           : bridgedAt.side === "before" ? { kind: "paused", before: bridgedAt.names, bridged: true }
             : { kind: "paused", before: undefined, after: bridgedAt.names, bridged: true })
@@ -593,8 +598,8 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
           secondary={primary.kind !== "composer"} stateless={props.stateless === true} runNote={props.runNote} whenBusy={threadId === undefined || props.stateless === true || needsAnswer ? undefined : props.whenBusy} needsAnswer={needsAnswer}
           onRunSettings={foldRunSettings ? undefined : onRunSettings} onRunMany={foldRunSettings ? undefined : onRunMany} extra={props.composerExtra} earlierMessages={props.earlierMessages} messageAgent={props.messageAgent} startsFresh={props.startsFresh} inspecting={replacing || props.timing === true}
           startsConversation={threadId === undefined && props.stateless !== true}
-          onSend={sendTurn} onCancel={() => { if (last !== undefined) props.onCancel(last.version.runId); }}
-          onStopAndUndo={props.onStopAndUndo === undefined || last === undefined ? undefined : () => props.onStopAndUndo?.(last.version.runId)}
+          onSend={sendTurn} onCancel={() => { const turn = ahead ?? last; if (turn !== undefined) props.onCancel(turn.version.runId); }}
+          onStopAndUndo={props.onStopAndUndo === undefined || last === undefined || ahead !== undefined ? undefined : () => props.onStopAndUndo?.(last.version.runId)}
           onEditStateAndFork={props.onEditStateAndFork === undefined || last === undefined ? undefined : () => props.onEditStateAndFork?.(last.version.runId)}
           onRunAgain={props.onRunAgain === undefined || last === undefined ? undefined : () => props.onRunAgain?.(last.version.runId)}
           onContinue={() => {

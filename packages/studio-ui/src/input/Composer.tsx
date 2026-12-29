@@ -392,8 +392,8 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
     const target = event.target as HTMLElement;
     // Esc leaves the box, so the story's single keys (d, w, /) work again.
     if (event.key === "Escape" && target.matches("textarea, input")) { (target as HTMLElement).blur(); return; }
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); send(); return; }
-    if (event.key === "Enter" && !event.shiftKey && !event.altKey && mode === "message" && target.matches("textarea")) { event.preventDefault(); send(); return; }
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (!event.repeat) send(); return; }
+    if (event.key === "Enter" && !event.shiftKey && !event.altKey && mode === "message" && target.matches("textarea")) { event.preventDefault(); if (!event.repeat) send(); return; }
     // ⌘↑ / ⌘↓ (Ctrl outside macOS): earlier and later inputs; plain ↑ on the first line of the message box too. Not in a box the
     // caller's role may not send from: a recalled input would be written into a read-only box.
     if (refused !== null) return;
@@ -554,7 +554,8 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
           && <button type="button" className="button" data-variant="secondary" data-testid="run-action" data-part="send" onClick={refused === null ? onCancel : undefined}
             title={refused ?? "Stop this turn (⌘.)"} {...(refused === null ? {} : { "aria-disabled": true, "data-refused": "true" })}>Stop</button>}
         {(!running || whenBusy !== undefined)
-          && <button type="submit" className="button" data-variant={secondary || running ? "secondary" : "primary"} data-testid="run-submit" data-part="send" aria-busy={busy}
+          // A double click is one send: with a choice for a busy chat, its second click would send the same input once more.
+          && <button type="submit" onClick={(event) => { if (event.detail > 1) event.preventDefault(); }} className="button" data-variant={secondary || running ? "secondary" : "primary"} data-testid="run-submit" data-part="send" aria-busy={busy}
             disabled={refused !== null} title={refused ?? (running ? whenBusy : `${words} (${mode === "message" ? "Enter" : "⌘↵"})`)} {...(refused === null ? {} : { "data-refused": "true" })}>
             {words} <span aria-hidden="true">↵</span></button>}
         </>}

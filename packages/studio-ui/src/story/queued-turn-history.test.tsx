@@ -48,6 +48,7 @@ let conversation: Conversation;
 let root: Root;
 let host: HTMLElement;
 const onSend = vi.fn();
+const onCancel = vi.fn();
 const have = (status: string, input: unknown, output?: unknown) => {
   const view = { id: "r1", status, output, steps: [{ nodeId: "input", kind: "input", input }] };
   const record = {
@@ -84,7 +85,7 @@ const show = (schema: unknown) =>
           problem: undefined,
           whenBusy: "Queue the new turn",
           onSend,
-          onCancel: noop,
+          onCancel,
           onContinue: noop,
           onShowRun: noop,
           onSelectNode: noop,
@@ -104,6 +105,7 @@ const sendButton = () => host.querySelector('[data-testid="run-submit"]');
 
 beforeEach(() => {
   onSend.mockReset();
+  onCancel.mockReset();
   vi.stubGlobal("matchMedia", () => ({
     matches: true,
     addEventListener: noop,
@@ -153,4 +155,22 @@ it("still sends beside Stop when the input carries no history", async () => {
   expect(sendButton()?.getAttribute("title")).toBe("Queue the new turn");
   await say("second question");
   expect(onSend.mock.calls[0]![0]).toEqual({ message: "second question" });
+});
+
+it("keeps Stop for the turn that still runs after the queued one was stopped", async () => {
+  have("running", { message: "first question" });
+  const second = { ...conversation.runs.get("r1")!, runId: "r2", status: "cancelled" as const };
+  conversation = {
+    ...conversation,
+    turns: turnsOf([
+      { id: "r1", createdMs: 1 },
+      { id: "r2", createdMs: 2 },
+    ]),
+    runs: new Map([...conversation.runs, ["r2", second]]),
+  };
+  await show(messageOnly);
+  await act(async () =>
+    host.querySelector<HTMLButtonElement>('[data-testid="run-action"]')!.click(),
+  );
+  expect(onCancel).toHaveBeenCalledWith("r1");
 });
