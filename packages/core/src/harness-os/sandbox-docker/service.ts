@@ -135,7 +135,7 @@ export class ContainerServiceManager {
     const workdir = containerWorkdir(rootDir, input.cwd ?? ".");
     const { args: envArgs, cliEnvKeys } = projectEnvArgs(serviceEnvironment(input)); // `env` and `envPassthrough` by rule R
     const cliEnv = buildCliEnv(cliEnvKeys), imageEnv = await imageBuildFolderEnv(this.binaryPath, policy);
-    const egress = policy.network === "none" ? "none" : "outbound", place = await this.networks.join({ workspaceId: registry.id, providerId: registry.runtimeProviderId, ownershipNonce: registry.ownershipNonce }, egress, policy.runtime ?? containerRuntimeFromExecutable(policy.binaryPath));
+    await makeWorkspaceWorkFolder(rootDir, workdir, "service_start_failed"); const egress = policy.network === "none" ? "none" : "outbound", place = await this.networks.join({ workspaceId: registry.id, providerId: registry.runtimeProviderId, ownershipNonce: registry.ownershipNonce }, egress, policy.runtime ?? containerRuntimeFromExecutable(policy.binaryPath));
     const runArgs = await orLeave(place, () => buildServiceRunArgs(policy, { serviceNetwork: place.networkId, withoutNames: egress === "none", containerName,
       workspaceId: registry.id,
       providerId: registry.runtimeProviderId,
@@ -723,6 +723,7 @@ import { buildFolderEnvArgs } from "./build-folder.js";
 import { imageBuildFolderEnv } from "./container-exec.js";
 import { containerRuntimeFromExecutable } from "../../container-runtime.js";
 import { ServiceNetworks, type ServiceNetworkPlace } from "./service-network.js";
+import { makeWorkspaceWorkFolder } from "./workspace-fs.js";
 
 /** What `start` returns; when it throws, the service gives up its place on the network. */
 async function orLeave<T>(place: ServiceNetworkPlace, start: () => T | Promise<T>): Promise<T> {

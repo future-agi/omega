@@ -2377,8 +2377,11 @@ describe("DockerSandbox isolation spec (network=none + scoped env)", () => {
 
       killChildGroup();
       await childClosed;
-      await expect(sandbox.writeFile("after-recovery.txt", "must-not-land"))
-        .rejects.toThrow("foreign stale lease");
+      const refusal = await sandbox.writeFile("after-recovery.txt", "must-not-land").then(() => "", String);
+      expect(refusal).toContain("foreign stale lease");
+      // What to do about it: the container that may still run, and the file that holds the workspace.
+      expect(refusal).toContain(`--filter volume=${canonicalRoot}\``);
+      expect(refusal).toContain(`then delete ${leasePath}`);
       expect(await readFile(leasePath, "utf8")).toBe(childLease);
       expect(existsSync(path.join(root, "after-recovery.txt"))).toBe(false);
 

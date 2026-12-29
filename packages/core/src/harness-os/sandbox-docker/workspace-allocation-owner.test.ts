@@ -1,10 +1,14 @@
-import { readFileSync } from "node:fs";
+import fs, { readFileSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
+import { hostname } from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { ownField } from "../../own-fields.js";
+import { readProcessStart } from "../runtime/process-owner.js";
 import { classifyAllocationProcessStart } from "./workspace-allocation.js";
 import {
   fixture, provider, options, launch, stopChild, cleanFixture, readHandle, waitFor, hasSignal,
+  ledgerPaths, refused, reservation, snapshot,
   type AllocationFixture, type RunningChild
 } from "./workspace-allocation.fixture.js";
 
@@ -119,4 +123,104 @@ describe.skipIf(process.platform !== "linux")("FSR5-TRUTH-01: unavailable boot i
     expect(preparations === 1 && outcome.state === "absent" && outcome.allocationKey === f.request.allocationKey,
       "the proven owner prepares removal once and retains the contracted terminal outcome").toBe(true);
   }, 60_000);
+});
+
+// After a reboot the process numbers begin again, so the number of a server that is gone can belong to a process of
+// another user. The kernel answers kill(pid, 0) with EPERM then, also for a living server. Number 1 is always running.
+describe.skipIf(process.platform !== "linux")("allocation owner whose number a process of another user has", () => {
+  const otherUser = 1;
+  const running = (): { boot: string; ticks: string; start: string } => {
+    const start = readProcessStart(otherUser)!, split = start.indexOf(":");
+    return { boot: start.slice(0, split), ticks: start.slice(split + 1), start };
+  };
+  const signalIsRefused = (): boolean => {
+    try { process.kill(otherUser, 0); return false; } catch (error) { return ownField(error, "code") === "EPERM"; }
+  };
+  afterEach(() => { vi.restoreAllMocks(); syncBuiltinESMExports(); });
+
+  function refuseSignal(code: string): void {
+    const kill = process.kill.bind(process);
+    vi.spyOn(process, "kill").mockImplementation((pid, signal) => {
+      if (pid === otherUser) throw Object.assign(new Error(`kill ${code}`), { code });
+      return kill(pid, signal);
+    });
+  }
+  /** A real allocation with a file in it; only the server its reservation names is another one. */
+  async function allocatedBy(processStart: string | undefined) {
+    const f = fixture(); fixtures.push(f);
+    const workspace = await provider(f).createAllocatedWorkspace(f.request, { files: { "keep.txt": "kept" } });
+    const { digest, shard } = ledgerPaths(f);
+    writeFileSync(path.join(shard, `${digest}.1`), JSON.stringify({
+      ...reservation(f), owner: { pid: otherUser, hostname: hostname(), instanceId: "0123456789abcdef", processStart }
+    }));
+    return { f, workspace };
+  }
+  async function expectRecovered({ f, workspace }: Awaited<ReturnType<typeof allocatedBy>>): Promise<void> {
+    const p = provider(f);
+    expect((await p.listWorkspaceAllocations(options(f)))[0]?.owner).toEqual({ gen: 0, state: "gone" });
+    const adopted = await p.prepareWorkspaceAdoption(workspace, options(f));
+    await p.commitWorkspaceAdoption(adopted, options(f));
+    expect(readFileSync(path.join(adopted.rootDir, "keep.txt"), "utf8")).toBe("kept");
+    await p.destroyWorkspace(adopted);
+    expect((await p.reconcileWorkspaceAllocation(f.request)).state).toBe("absent");
+  }
+  async function expectFenced({ f, workspace }: Awaited<ReturnType<typeof allocatedBy>>): Promise<void> {
+    const p = provider(f), before = snapshot(f.baseDir);
+    expect((await p.listWorkspaceAllocations(options(f)))[0]?.owner).toEqual({ gen: 0, state: "live" });
+    expect(await refused(() => p.prepareWorkspaceAdoption(workspace, options(f)), ["unsafe_destroy"])).toBe(true);
+    expect(await refused(() => p.recoverWorkspaceCleanup(workspace, options(f)), ["unsafe_destroy"])).toBe(true);
+    expect(await refused(() => p.reconcileWorkspaceAllocation(f.request), ["unsafe_destroy"])).toBe(true);
+    expect(snapshot(f.baseDir) === before, "a refused operation changes nothing").toBe(true);
+  }
+
+  it.each([
+    ["an earlier boot, another start", () => `${bootA}:${running().ticks}1`],
+    ["an earlier boot, the same start", () => `${bootA}:${running().ticks}`],
+    ["this boot, another start", () => `${running().boot}:${running().ticks}1`]
+  ] as const)("lets the next server take over: recorded on %s", async (_name, recorded) => {
+    const allocation = await allocatedBy(recorded());
+    refuseSignal("EPERM");
+    await expectRecovered(allocation);
+  });
+
+  it("stays fenced while the recorded server runs", async () => {
+    const allocation = await allocatedBy(running().start);
+    refuseSignal("EPERM");
+    await expectFenced(allocation);
+  });
+  it("stays fenced when no start was recorded", async () => {
+    const allocation = await allocatedBy(undefined);
+    refuseSignal("EPERM");
+    await expectFenced(allocation);
+  });
+  it("stays fenced when the start cannot be read at the second look", async () => {
+    const allocation = await allocatedBy(`${bootA}:${running().ticks}`);
+    refuseSignal("EPERM");
+    const read = fs.readFileSync;
+    let looks = 0;
+    vi.spyOn(fs, "readFileSync").mockImplementation(((...args: Parameters<typeof fs.readFileSync>) => {
+      if (args[0] === `/proc/${String(otherUser)}/stat` && ++looks % 2 === 0) throw new Error("not readable");
+      return read(...args);
+    }) as typeof fs.readFileSync);
+    syncBuiltinESMExports();
+    await expectFenced(allocation);
+    expect(looks, "every check looked twice").toBeGreaterThanOrEqual(8);
+  });
+  it("stays fenced where the system tells no start times", async () => {
+    const allocation = await allocatedBy(`${bootA}:${running().ticks}`);
+    refuseSignal("EPERM");
+    vi.spyOn(process, "platform", "get").mockReturnValue("darwin");
+    expect((await provider(allocation.f).listWorkspaceAllocations(options(allocation.f)))[0]?.owner).toEqual({ gen: 0, state: "live" });
+  });
+  it.each(["EACCES", "EINVAL", "UNKNOWN"])("stays fenced when the signal fails with %s", async (code) => {
+    const allocation = await allocatedBy(`${bootA}:${running().ticks}`);
+    refuseSignal(code);
+    await expectFenced(allocation);
+  });
+
+  // The same two answers from the kernel itself. As root, or with number 1 of the same user, no signal is refused.
+  it.runIf(signalIsRefused())("real refusal: tells a server that runs from one of an earlier boot", async () => {
+    await expectFenced(await allocatedBy(running().start));
+    await expectRecovered(await allocatedBy(`${bootA}:${running().ticks}`));
+  });
 });

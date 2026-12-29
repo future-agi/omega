@@ -2487,7 +2487,7 @@ export class DockerSandbox implements Sandbox {
       return verifierPreparation.result;
     }
     const user = await this.dockerUserArgs(local, lifecycleOperation, timeoutMs);
-    if ("stopped" in user) return user.stopped;
+    if ("stopped" in user) return user.stopped; await makeDockerWorkFolder(path.resolve(ownField(this.policy, "root")!), containerCwd, containerWorkspaceRoot, () => this.fileSandbox(true), sourceContainers);
     const dockerEnvironment = dockerHostValues(verifierPreparation?.kind === "ready"
       ? verifierPreparation.dockerEnvArgs
       : ["--env", "HOME=/tmp", ...dockerEnvArgs(this.policy, command.env)]);
@@ -4056,7 +4056,7 @@ class CrossProcessSourceRootLease {
     const ownerState = isProcessAlive(existing.pid) ? "live" : "stale";
     throw new Error(
       `DockerSandbox source root has a foreign ${ownerState} lease owned by process ${existing.pid}; ` +
-      "cross-process sharing or automatic stale-lease reclamation is unsupported."
+      `cross-process sharing or automatic stale-lease reclamation is unsupported.${ownerState === "stale" ? wayOutOfStaleLease(this.canonicalRoot, prepared.lockPath) : ""}`
     );
   }
 
@@ -9550,4 +9550,27 @@ class DockerFilePause {
       this.notify();
     }
   }
+}
+
+/**
+ * Makes the folder a container's command starts in, where it is missing (`work-folder.ts`). It is a write like that of a file tool: a
+ * protected place is refused. The commands that run meanwhile go on, for no link they put there is followed.
+ */
+async function makeDockerWorkFolder(root: string, workdir: string, containerRoot: string, files: () => LocalSandbox, sourceContainers: DockerSandboxSourceContainerState | undefined): Promise<void> {
+  const folder = await missingWorkFolder(root, workdir, containerRoot);
+  if (folder === undefined) return;
+  const lease = await sourceContainers?.beginFileOperation();
+  try {
+    await makeWorkFolder(root, folder, files()["admitAntiLeak"]("write"));
+  } finally {
+    await lease?.release();
+  }
+}
+import { makeWorkFolder, missingWorkFolder } from "./harness-os/sandbox-docker/work-folder.js";
+
+/** What a person does about a workspace that an ended process still holds. Its container may run on, so nothing takes the workspace over by itself. */
+function wayOutOfStaleLease(root: string, lease: string): string {
+  const folder = regExpTest(/^[\w./-]+$/, root) ? root : "FOLDER";
+  return ` That process ended without giving the folder back, and its container may still run. Look with \`docker ps -a --filter label=${DOCKER_SOURCE_SANDBOX_LABEL} --filter volume=${folder}\`, ` +
+    `remove what it lists with \`docker rm -f\`, and then delete ${lease}`;
 }
