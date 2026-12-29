@@ -162,6 +162,17 @@ describe("GET /studio/v1/runs/{runId}/memory search", () => {
     }
   });
 
+  it("offers a search by meaning where the store asks another one for its vectors", async () => {
+    const record = { scope: "session", sessionId: "session-a", ownerId: "alice", workspaceId: "ws-a", content: "Asked about a refund for the invoice", tags: [], importance: 0.5 } as const;
+    const vectorSource = await SqliteVectorMemoryStore.open(":memory:", { embedder: conceptEmbedder });
+    const kept = await vectorSource.put(record);
+    await vectorSource.indexVectors();
+    const memory = new InMemoryMemoryStore({ vectorSource });
+    await memory.put({ ...record, id: kept.id });
+    const { client, runId } = await setupMemoryServer(memory);
+    expect(await client.getRunMemory(runId)).toMatchObject({ available: true, semanticSearch: true });
+  });
+
   it("does not call words a match by meaning when the embedder could not answer", async () => {
     const memory = new InMemoryMemoryStore({ embedder: { id: "down", embed: async () => { throw new Error("offline"); } } });
     await memory.put({ scope: "session", sessionId: "session-a", ownerId: "alice", workspaceId: "ws-a", content: "Prefers compact bullet summaries", tags: [], importance: 0.8 });

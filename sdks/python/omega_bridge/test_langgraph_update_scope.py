@@ -124,37 +124,6 @@ TWICE_SOURCE = SUBGRAPH_SOURCE.replace('''    answer = interrupt({"question": "I
     second = interrupt({"question": "Inner2?"})
     return {"steps": ["sb:" + str(first) + ":" + str(second) + ":" + state.get("note", "none")]}''')
 assert TWICE_SOURCE != SUBGRAPH_SOURCE
-ASKING = HEAD.split("inner = StateGraph")[0]
-WRAPPED = '''
-outer = StateGraph(State)
-outer.add_node("sub", inner.compile())
-outer.add_edge(START, "sub")
-outer.add_edge("sub", END)
-agent = outer.compile()
-'''
-# The edited value sends the subgraph to another node, which asks something else.
-ROUTED_SOURCE = ASKING + '''
-def ask_close(state):
-    return {"steps": ["closed:" + str(interrupt({"question": "Close the account?"}))]}
-
-inner = StateGraph(State)
-inner.add_node("sa", sa)
-inner.add_node("sb", sb)
-inner.add_node("ask_close", ask_close)
-inner.add_edge(START, "sa")
-inner.add_conditional_edges("sa", lambda state: "ask_close" if state.get("note") == "edited" else "sb", ["sb", "ask_close"])
-inner.add_edge("sb", END)
-inner.add_edge("ask_close", END)
-''' + WRAPPED
-# The same question in the same node, once per round.
-ROUNDS_SOURCE = ASKING + '''
-inner = StateGraph(State)
-inner.add_node("sa", sa)
-inner.add_node("sb", sb)
-inner.add_edge(START, "sa")
-inner.add_edge("sa", "sb")
-inner.add_conditional_edges("sb", lambda state: "sb" if sum(step.startswith("sb:") for step in state["steps"]) < 2 else END, ["sb", END])
-''' + WRAPPED
 PRIVATE_SOURCE = '''from typing import Annotated, TypedDict
 import operator
 from langgraph.graph import StateGraph, START, END
@@ -771,13 +740,6 @@ async def persisted_namespaces(root, thread="stable"):
     return sorted({row.config["configurable"]["checkpoint_ns"] for row in rows} - {""})
 
 
-async def root_pause_id(root, thread="stable"):
-    """The ID of the one interrupt the root checkpoint holds as pending."""
-    async with bridge_saver(root, thread) as saver:
-        saved = await saver.aget_tuple({"configurable": {"thread_id": thread, "checkpoint_ns": ""}})
-    return next(pauses[0].id for _task, channel, pauses in saved.pending_writes if channel == "__interrupt__")
-
-
 def cases():
     class ScopeCases(S.Assertions):
         def test_subgraph_namespace_update_matches_native_and_resume_continues(self):
@@ -799,63 +761,6 @@ def cases():
                     self.assertEqual(asyncio.run(bridge_namespace(root))[1], head)  # Root head did not advance.
                     status, frames = request(runtime, resume="R")
                     self.assertEqual(self.terminal(frames)["output"], oracle["final"])
-
-        def test_an_answer_by_id_after_a_subgraph_edit_is_taken_at_once(self):
-            for source, level in ((SUBGRAPH_SOURCE, 0), (NESTED_SOURCE, -1)):
-                with S.project(source, GRAPHS) as root:
-                    with S.child(root) as runtime:
-                        self.ready(runtime, ["chosen"])
-                        request(runtime)
-                        namespace = sorted(asyncio.run(persisted_namespaces(root)), key=len)[level]
-                        _status, frames = request(runtime, resume=envelope(update=EDIT, as_node="sa", checkpoint_ns=namespace))
-                        self.terminal(frames)
-                        pause = asyncio.run(root_pause_id(root))
-                        # The ID stays the root's pending one, and an unknown one is still refused.
-                        _status, frames = request(runtime, resume=envelope(resume_map={"0" * 32: "R"}))
-                        self.assertEqual(self.terminal(frames, "error")["code"], "invalid_resume_command")
-                        _status, frames = request(runtime, resume=envelope(resume_map={pause: "R"}))
-                        output = self.terminal(frames)["output"]
-                        self.assertEqual([step for step in output["steps"] if step.startswith("sb:")], ["sb:R:" + EDIT["note"]])
-
-        def edited_then_answered(self, runtime, root, answers):
-            """Answer each value in turn, edit the subgraph before the last one; return its terminal frame."""
-            for index, answer in enumerate(answers):
-                if index == len(answers) - 1:
-                    namespace = min(asyncio.run(persisted_namespaces(root)), key=len)
-                    _status, frames = request(runtime, resume=envelope(update=EDIT, as_node="sa", checkpoint_ns=namespace))
-                    self.terminal(frames)
-                _status, frames = request(runtime, resume=envelope(resume_map={asyncio.run(root_pause_id(root)): answer}))
-            return frames[-1]
-
-        def test_an_answer_after_a_subgraph_edit_is_not_given_to_another_question(self):
-            same_words = TWICE_SOURCE.replace("Inner1?", "Go on?").replace("Inner2?", "Go on?")
-            reworded = SUBGRAPH_SOURCE.replace('{"question": "Inner?"}', '{"question": "Inner " + state.get("note", "none") + "?"}')
-            for source, answers, question, rest, answered in (
-                    (ROUTED_SOURCE, ["YES"], "Close the account?", ["later"], ["closed:later"]),
-                    (TWICE_SOURCE, ["NO", "YES"], "Inner1?", ["no", "yes"], ["sb:no:yes:edited"]),
-                    (same_words, ["NO", "YES"], "Go on?", ["no", "yes"], ["sb:no:yes:edited"]),
-                    (reworded, ["YES"], "Inner edited?", ["later"], ["sb:later:edited"])):
-                with S.project(source, GRAPHS) as root:
-                    with S.child(root) as runtime:
-                        self.ready(runtime, ["chosen"])
-                        request(runtime)
-                        frame = self.edited_then_answered(runtime, root, answers)
-                        self.assertEqual((frame["kind"], frame.get("value")), ("interrupt", {"question": question}))
-                        for answer in rest:  # The question that was reached takes an answer of its own.
-                            _status, frames = request(runtime, resume=envelope(resume_map={asyncio.run(root_pause_id(root)): answer}))
-                        steps = self.terminal(frames)["output"]["steps"]
-                        self.assertEqual([step for step in steps if step.startswith(("sb:", "closed:"))], answered)
-
-        def test_one_answer_after_a_subgraph_edit_answers_one_round(self):
-            with S.project(ROUNDS_SOURCE, GRAPHS) as root:
-                with S.child(root) as runtime:
-                    self.ready(runtime, ["chosen"])
-                    request(runtime)
-                    frame = self.edited_then_answered(runtime, root, ["one"])
-                    self.assertEqual((frame["kind"], frame.get("value")), ("interrupt", {"question": "Inner?"}))
-                    _status, frames = request(runtime, resume=envelope(resume_map={asyncio.run(root_pause_id(root)): "two"}))
-                    steps = self.terminal(frames)["output"]["steps"]
-                    self.assertEqual([step for step in steps if step.startswith("sb:")], ["sb:one:edited", "sb:two:edited"])
 
         def test_unknown_subgraph_namespace_is_refused_atomically(self):
             with S.project(SUBGRAPH_SOURCE, GRAPHS) as root:

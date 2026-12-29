@@ -36,6 +36,11 @@ export function MemoryStays({
           .call((api) => api.getRunMemory(runId))
           .catch(() => undefined);
         if (!live) return;
+        // The items of a LangGraph graph's own store that belong to the chat go with it, others stay: nothing is said of them.
+        if (memory?.available === false && memory.entryStore === true) {
+          setFound(undefined);
+          return;
+        }
         if (memory?.available !== true) unknown = true;
         else if (memory.records.length > 0) {
           setFound({ asked, runId });

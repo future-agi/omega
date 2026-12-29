@@ -23,7 +23,7 @@ vi.mock("./memory-menu.js", () => ({
 
 let host: HTMLElement;
 let root: Root;
-let records: Record<string, readonly string[] | "unread" | "earlier code">;
+let records: Record<string, readonly string[] | "unread" | "earlier code" | "own store">;
 let asked: string[];
 const outer = vi.fn();
 const get = (id: string): HTMLElement | null => host.querySelector(`[data-testid="${id}"]`);
@@ -53,6 +53,7 @@ beforeEach(() => {
     const of = records[runId] ?? [];
     if (of === "unread") throw new Error("no answer");
     if (of === "earlier code") return { available: false, reason: "Your code was loaded again." };
+    if (of === "own store") return { available: false, reason: "The graph keeps a store.", entryStore: true };
     return { available: true, records: of };
   };
   mocks.connection = {
@@ -97,6 +98,15 @@ it("says that the memory stays, without a way to it, where these runs do not tel
   records = { c: "unread" };
   await show(["c"]);
   expect(get("memory-stays")!.textContent).toBe(ANY);
+});
+
+it("says nothing of a graph's own store, whose items of the chat are deleted with it", async () => {
+  const chats = Array.from({ length: 12 }, (_, index) => `run_${index}`);
+  records = Object.fromEntries(chats.map((id) => [id, "own store" as const]));
+  await show(chats.slice(0, 1));
+  expect(get("memory-stays")).toBeNull();
+  await show(chats);
+  expect(get("memory-stays")).toBeNull();
 });
 
 it("opens the memories over the question; Esc closes only them and gives the focus back", async () => {

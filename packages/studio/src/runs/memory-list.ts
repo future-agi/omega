@@ -53,12 +53,18 @@ function normalizeScore(raw: number, maxRaw: number): number {
  */
 function searchesByMeaning(store: object): boolean {
   try {
-    if (Object.hasOwn(store, "embedder")) return Reflect.get(store, "embedder") != null;
+    if (ranksByVectors(store)) return true;
+    if (Object.hasOwn(store, "embedder")) return false;
     // A store in front of another one: the inner one searches.
     const inner: unknown = Object.hasOwn(store, "inner") ? Reflect.get(store, "inner") : undefined;
-    if (inner !== null && typeof inner === "object" && Object.hasOwn(inner, "embedder")) return Reflect.get(inner, "embedder") != null;
+    if (inner !== null && typeof inner === "object" && Object.hasOwn(inner, "embedder")) return ranksByVectors(inner);
     return describesVectorSearch(store);
   } catch { return false; }
+}
+
+/** An embedder of its own, or a vector source it was given to ask (`vectorSource`). */
+function ranksByVectors(store: object): boolean {
+  return ["embedder", "vectorSource"].some((name) => Object.hasOwn(store, name) && Reflect.get(store, name) != null);
 }
 
 function describesVectorSearch(store: object): boolean {
