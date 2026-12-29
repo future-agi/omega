@@ -8,10 +8,10 @@
  * of this file holds a key, a token or what a `credential_process` printed.
  */
 
-import { exec } from "node:child_process";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { chmod, rename, rm, writeFile as writeFileAsync } from "node:fs/promises";
 import type { AwsCredentials } from "@omega/memory/backends";
+import { execFile } from "./own-programs.js";
 import { signAwsRequest } from "./aws-sigv4.js";
 import { ownField } from "./own-fields.js";
 import { hostRegion, withoutTrailingSlashes } from "./path-segment.js";
@@ -340,9 +340,13 @@ export function runAwsProcess(
   return (command) =>
     new Promise((resolve, reject) => {
       const own = { ...env, PATH: env.PATH ?? process.env.PATH };
-      exec(
-        command,
+      // As Node's `exec` does it; on Windows a bare name in the line is looked for on PATH only, not in the open folder.
+      const onWindows = process.platform === "win32";
+      execFile(
+        onWindows ? (process.env.comspec ?? "cmd.exe") : "/bin/sh",
+        onWindows ? ["/d", "/s", "/c", `"${command}"`] : ["-c", command],
         {
+          windowsVerbatimArguments: onWindows,
           env: own,
           timeout: PROCESS_TIMEOUT_MS,
           maxBuffer: 1024 * 1024,
