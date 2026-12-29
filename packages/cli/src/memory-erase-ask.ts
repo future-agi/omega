@@ -79,12 +79,13 @@ async function askAtTerminal(
   try {
     const answer = await new Promise<string>((resolve) => {
       // Ctrl+D is a no.
-      lines.once("close", () => {
+      const ended = (): void => {
         stderr.write("\n");
         resolve("");
-      });
+      };
+      lines.once("close", ended);
       lines.question(`${question} [y/N] `, (typed) => {
-        lines.removeAllListeners("close");
+        lines.off("close", ended);
         resolve(typed);
       });
     });

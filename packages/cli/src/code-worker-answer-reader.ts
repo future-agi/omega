@@ -269,15 +269,14 @@ class CodeWorkerAnswerReader {
         }, CARD_QUIET_MS);
       };
       const abort = () => ticket.finish("interrupt");
-      const outputGone = () => ticket.finish("output-error");
+      const outputGone = () => ticket.finish("output-error"), endOfInput = () => ticket.finish("eof");
       const stopWatchingOutput = () => {
         stdout.removeListener("close", outputGone);
         stdout.removeListener("error", outputGone);
       };
       /** Closes the line editor without ending the card; it opens again once the terminal is quiet. */
       const disarm = () => {
-        rl?.removeAllListeners();
-        rl?.close();
+        rl?.removeAllListeners("line").removeAllListeners("SIGINT").off("close", endOfInput); rl?.close(); // what waits for a stop hears of its end
         keys?.destroy();
         rl = keys = undefined;
         drafted = 0;
@@ -401,7 +400,7 @@ class CodeWorkerAnswerReader {
           }
         });
         rl.once("SIGINT", () => ticket.finish("interrupt"));
-        rl.once("close", () => ticket.finish("eof"));
+        rl.once("close", endOfInput);
       };
       const open = () => {
         settling = card;
