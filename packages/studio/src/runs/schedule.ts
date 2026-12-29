@@ -534,7 +534,7 @@ export class StudioRunScheduler {
     });
   }
 
-  /** finishQueued on a run store URL: the row ends in Postgres, and the local file's copy of its policy records a seed error. */
+  /** finishQueued on a run store URL: the row ends in Postgres, and the local file's copy of its policy and the one in Postgres say why it failed. */
   private async finishQueuedExternal(run: StudioQueuedRun, status: "failed" | "cancelled", at: string,
     diagnostic?: { readonly code: string; readonly message: string }): Promise<boolean> {
     const runId = Object.hasOwn(run, "runId") ? run.runId : undefined;
@@ -547,7 +547,7 @@ export class StudioRunScheduler {
       : status === "failed" ? await index.failQueued(runId, at) : await index.cancelUnowned(runId, ["queued"], at);
     if (changed) {
       this.recordSeedError(runId, diagnostic);
-      if (diagnostic !== undefined) await this.state.devStore.records.policies?.markSeedError(runId, diagnostic, given === undefined ? undefined : copyRuntimeIdentity(given));
+      if (diagnostic !== undefined) await this.state.devStore.records.policies?.markSeedError(runId, diagnostic, at, given === undefined ? undefined : copyRuntimeIdentity(given));
     }
     return changed;
   }

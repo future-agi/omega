@@ -77,9 +77,9 @@ export class PostgresStudioRunPolicyStore {
     return this.mutate(runId, (current) => ({ ...policyToMark(current, runId, at), cancellationReason: "superseded", supersededBy: by }), runtime);
   }
 
-  /** Records why a run that was to start from its thread's state failed to; only a run started that way, with a stored policy, has it. */
-  markSeedError(runId: string, diagnostic: { readonly code: string; readonly message: string }, runtime?: RuntimeIdentity): Promise<void> {
-    return this.mutate(runId, (current) => current?.seedFromThreadState === true ? { ...current, threadStateError: diagnostic } : undefined, runtime);
+  /** Records why a queued run failed before its first event, as no event of it can say; creates its policy row when it had none. */
+  markSeedError(runId: string, diagnostic: { readonly code: string; readonly message: string }, at: string, runtime?: RuntimeIdentity): Promise<void> {
+    return this.mutate(runId, (current) => ({ ...policyToMark(current, runId, at), threadStateError: diagnostic }), runtime);
   }
 
   /**
