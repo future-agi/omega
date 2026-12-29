@@ -38,7 +38,7 @@ function readBranch(workspaceRoot: string): string | undefined {
       cwd: workspaceRoot,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
-      timeout: 1_000
+      timeout: 1_000,
     }).trim();
     if (out.length === 0) {
       return undefined;
@@ -50,7 +50,7 @@ function readBranch(workspaceRoot: string): string | undefined {
           cwd: workspaceRoot,
           encoding: "utf8",
           stdio: ["ignore", "pipe", "ignore"],
-          timeout: 1_000
+          timeout: 1_000,
         }).trim();
         return sha.length > 0 ? `detached@${sha}` : "detached";
       } catch {
@@ -74,7 +74,8 @@ function runGitAsync(workspaceRoot: string, args: readonly string[]): Promise<st
         encoding: "utf8",
         timeout: 1_000,
       },
-      (error, stdout) => resolve(error === null && typeof stdout === "string" ? stdout.trim() : undefined),
+      (error, stdout) =>
+        resolve(error === null && typeof stdout === "string" ? stdout.trim() : undefined),
     );
   });
 }
@@ -102,7 +103,9 @@ export async function projectState(workspaceRoot: string): Promise<string | unde
     readBranchAsync(workspaceRoot),
     runGitAsync(workspaceRoot, ["rev-parse", "--verify", "--quiet", "HEAD"]),
   ]);
-  return branch === undefined && commit === undefined ? undefined : `${branch ?? ""} ${commit ?? ""}`;
+  return branch === undefined && commit === undefined
+    ? undefined
+    : `${branch ?? ""} ${commit ?? ""}`;
 }
 
 /** What {@link currentGitBranchAsync} found last in each folder. */
@@ -119,7 +122,9 @@ export function branchReadBefore(
 ): { readonly branch: string | undefined; readonly isOld: boolean } {
   const last = readLast.get(workspaceRoot);
   return last === undefined
-    ? { branch: currentGitBranch(workspaceRoot, now), isOld: false }
+    ? // The first branch lookup belongs behind the launch. `currentGitBranch` is
+      // synchronous and can hold the event loop on a cold repository.
+      { branch: undefined, isOld: true }
     : { branch: last.value, isOld: now() - last.at >= BRANCH_CACHE_TTL_MS };
 }
 
@@ -130,7 +135,7 @@ export function branchReadBefore(
 export function currentGitBranch(
   workspaceRoot: string,
   now: () => number = defaultNow,
-  read: (root: string) => string | undefined = readBranch
+  read: (root: string) => string | undefined = readBranch,
 ): string | undefined {
   const at = now();
   const cached = branchCache.get(workspaceRoot);

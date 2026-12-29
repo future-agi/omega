@@ -33,7 +33,9 @@ it("the branch that the launch has read is there without another git, also when 
   expect(started).toEqual({ sync: 0, behind: 1 });
 });
 
-it("git is asked when nobody has asked for this folder", () => {
-  expect(branchReadBefore("/nowhere/other")).toEqual({ branch: "asked-now", isOld: false });
-  expect(started.sync).toBe(1);
+it("leaves the first branch lookup to the asynchronous launch work", async () => {
+  expect(branchReadBefore("/nowhere/other")).toEqual({ branch: undefined, isOld: true });
+  expect(started).toEqual({ sync: 0, behind: 0 });
+  await currentGitBranchAsync("/nowhere/other");
+  expect(started).toEqual({ sync: 0, behind: 1 });
 });
