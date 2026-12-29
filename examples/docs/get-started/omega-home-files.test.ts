@@ -65,6 +65,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("doctor/home-drive.ts")]: { writes: [] },
   // Keeps these places closed for a tool that a team wrote, and writes nothing there.
   [cli("chat/team-tool-sandbox.ts")]: { writes: [] },
+  // `omega login bedrock` (connect/aws-profile.ts) writes it, and `omega logout` removes it.
+  [cli("connect/saved-aws-profile.ts")]: { writes: ["aws-profile.json"] },
   [cli("connect/local-model-file.ts")]: { writes: [], other: ["config.json"] },
   [cli("connect/hook-word.ts")]: { writes: ["hook.key"] },
   // Reads which home the Omega above a command was started with, and writes nothing.
