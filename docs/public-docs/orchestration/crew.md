@@ -401,7 +401,7 @@ export async function main() {
 
 <!-- annotations -->
 1. A fresh app is built on the same store each time, as a restarted process would.
-2. Without `executionId` the kickoff fails: `Crew task "refund" attempt 0: A journal-enabled app requires executionId on kickoff.`
+2. Without `executionId` the kickoff fails: `Crew task "refund" attempt 0: A journal-enabled app requires executionId on kickoff.` The error also names `within`, for a crew that a tool starts.
 3. The same id replays the recorded refund: `refunds` stays at 1, and the model is shown the recorded result.
 4. A new id is a new kickoff, so the tool runs again and `refunds` becomes 2.
 
