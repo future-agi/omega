@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createPublicKey, generateKeyPairSync } from "node:crypto";
+import { createHash, createPublicKey, generateKeyPairSync } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -9,6 +9,7 @@ import {
   CYCLONEDX_SERIAL_RE,
   IN_TOTO_STATEMENT_TYPE,
   SLSA_PROVENANCE_V1,
+  checkReleaseSigningKey,
   generateCliArchiveProvenance,
   sha256File,
   shouldSkipReleaseSigning,
@@ -489,7 +490,7 @@ test("CLI generate and verify round-trip succeeds via subprocess with --expected
   );
 });
 
-test("publish.yml handles unprovisioned secret cleanly, enforces fail-closed signing when provisioned, and verifies BEFORE uploading GitHub Release", () => {
+test("publish.yml requires the pinned signing key, signs, and verifies BEFORE uploading GitHub Release", () => {
   const workflow = readFileSync(path.join(REPO_ROOT, ".github/workflows/publish.yml"), "utf8");
   const jobStart = workflow.indexOf("\n  publish-github-release:");
   const jobEnd = workflow.indexOf("\n  publish-homebrew-tap:");
@@ -523,18 +524,15 @@ test("publish.yml handles unprovisioned secret cleanly, enforces fail-closed sig
     job.includes("RELEASE_SIGNING_PRIVATE_KEY: ${{ secrets.RELEASE_SIGNING_PRIVATE_KEY }}"),
     "signing reads RELEASE_SIGNING_PRIVATE_KEY secret",
   );
-  assert.ok(
-    job.includes("REQUIRE_RELEASE_SIGNING: ${{ vars.REQUIRE_RELEASE_SIGNING }}"),
-    "signing honors REQUIRE_RELEASE_SIGNING variable",
+  assert.equal(
+    job.match(/^ +REQUIRE_RELEASE_SIGNING: "true"$/gmu)?.length,
+    2,
+    "the key check and the signing step require a signature, whatever the repository's variables say",
   );
+  assert.doesNotMatch(workflow, /vars\.REQUIRE_RELEASE_SIGNING|--allow-unsigned/u);
   assert.ok(
-    job.includes("::warning::") && job.includes("--allow-unsigned"),
-    "publish-github-release emits a loud warning and skips signing cleanly when secret is not yet provisioned",
-  );
-  assert.ok(
-    job.includes("--expected-key-sha256") &&
-      job.includes("scripts/release/release-signing-key.json"),
-    "publish-github-release verifies against pinned trust anchor when configured",
+    job.includes("--pinned-key-file scripts/release/release-signing-key.json"),
+    "publish-github-release verifies against the pinned trust anchor",
   );
   assert.ok(
     job.includes('"SHA256SUMS.txt"') && job.includes('"release-metadata.json"'),
@@ -555,6 +553,22 @@ test("publish.yml handles unprovisioned secret cleanly, enforces fail-closed sig
     /openssl pkeyutl -verify -pubin\s{4,}/u,
     "publish.yml openssl commands must use clean multi-line continuations",
   );
+});
+
+test("checkReleaseSigningKey takes the pinned key alone, and refuses when none is pinned", (t) => {
+  const f = makeFixture(t);
+  const pinnedKeyPath = path.join(f.dir, "pinned.json");
+  const env = { RELEASE_SIGNING_PRIVATE_KEY: readFileSync(f.keyPath, "utf8") };
+  const sha = createHash("sha256")
+    .update(
+      createPublicKey(env.RELEASE_SIGNING_PRIVATE_KEY).export({ type: "spki", format: "pem" }),
+    )
+    .digest("hex");
+  writeFileSync(pinnedKeyPath, JSON.stringify({ pinnedPublicKeySha256: sha }));
+  assert.equal(checkReleaseSigningKey({ pinnedKeyPath, env }), sha);
+  writeFileSync(pinnedKeyPath, JSON.stringify({ pinnedPublicKeySha256: null }));
+  assert.throws(() => checkReleaseSigningKey({ pinnedKeyPath, env }), /pins no key/u);
+  assert.throws(() => checkReleaseSigningKey({ pinnedKeyPath, env: {} }), /is missing/u);
 });
 
 test("repo pinned trust anchor in release-signing-key.json matches release-signing-public.pem and release-verification.md", () => {

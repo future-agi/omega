@@ -154,6 +154,48 @@ function loadSigningKeys({ signingKeyPath, allowEphemeralKey, env = process.env 
   return { privateKey, publicKeyPem };
 }
 
+/**
+ * What publish.yml asks before it builds a release: the signing key is there and is the pinned one, which `omega update`
+ * ships with. The reason never holds a part of the key.
+ */
+export function checkReleaseSigningKey({ pinnedKeyPath, env = process.env } = {}) {
+  const pem =
+    typeof env.RELEASE_SIGNING_PRIVATE_KEY === "string"
+      ? env.RELEASE_SIGNING_PRIVATE_KEY.trim()
+      : "";
+  if (pem === "") {
+    throw new Error(
+      "RELEASE_SIGNING_PRIVATE_KEY is missing, and an unsigned release would stop the updates of every install from GitHub. Provision it in the github-release environment (docs/maintainers/CI-SECURITY.md).",
+    );
+  }
+  let privateKey;
+  try {
+    privateKey = createPrivateKey(pem);
+  } catch {
+    throw new Error("RELEASE_SIGNING_PRIVATE_KEY is not a private key in PEM form.");
+  }
+  if (privateKey.asymmetricKeyType !== "ed25519") {
+    throw new Error(
+      `RELEASE_SIGNING_PRIVATE_KEY must be an Ed25519 key, not ${privateKey.asymmetricKeyType}.`,
+    );
+  }
+  const actual = sha256Buffer(
+    createPublicKey(privateKey).export({ type: "spki", format: "pem" }).toString(),
+  );
+  const pinned = loadPinnedPublicKeySha256(pinnedKeyPath);
+  if (pinned === null) {
+    throw new Error(
+      "scripts/release/release-signing-key.json pins no key (pinnedPublicKeySha256).",
+    );
+  }
+  if (actual !== pinned) {
+    throw new Error(
+      `RELEASE_SIGNING_PRIVATE_KEY belongs to the public key ${actual}, and scripts/release/release-signing-key.json pins ${pinned}. Installed copies of Omega would refuse the release.`,
+    );
+  }
+  return pinned;
+}
+
 export function signFile(targetPath, privateKey, sigPath) {
   const payload = readFileSync(targetPath);
   const signature = sign(null, payload, privateKey);
@@ -684,9 +726,22 @@ export function verifyCliArchiveProvenance({
 
 function main(argv) {
   const [command, ...rest] = argv;
-  if (command !== "generate" && command !== "verify") {
-    process.stderr.write("usage: cli-archive-provenance.mjs <generate|verify> [options]\n");
+  if (command !== "generate" && command !== "verify" && command !== "check-key") {
+    process.stderr.write(
+      "usage: cli-archive-provenance.mjs <generate|verify|check-key> [options]\n",
+    );
     return 2;
+  }
+
+  if (command === "check-key") {
+    const { values } = parseArgs({
+      args: rest,
+      options: { "pinned-key-file": { type: "string" } },
+      strict: true,
+    });
+    const pinned = checkReleaseSigningKey({ pinnedKeyPath: values["pinned-key-file"] });
+    process.stdout.write(`the release signing key is the pinned one: ${pinned}\n`);
+    return 0;
   }
 
   if (command === "generate") {

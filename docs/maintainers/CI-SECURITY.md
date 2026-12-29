@@ -430,8 +430,8 @@ These are settings and registrations only the owner can make. Until each is done
 
 9. Provision and pin the standalone CLI release signing key (details below). `RELEASE_SIGNING_PRIVATE_KEY` is
    provisioned in the `github-release` environment and its SPKI public key (`scripts/release/release-signing-public.pem`,
-   SHA-256 `50eb095bb24bf6b7d407f1a614bff020a31de79d652e4cfc39bf749f84730c18`) is pinned in `scripts/release/release-signing-key.json`. Repository variable
-   `REQUIRE_RELEASE_SIGNING=true` will be flipped only after the next release dry run signs and verifies cleanly.
+   SHA-256 `50eb095bb24bf6b7d407f1a614bff020a31de79d652e4cfc39bf749f84730c18`) is pinned in `scripts/release/release-signing-key.json`. `publish.yml`
+   sets `REQUIRE_RELEASE_SIGNING=true` itself, so no repository variable is needed and none can turn it off.
 10. Publish the VS Code extension (optional). `publish.yml`'s `publish-vscode` job runs only when dispatched by hand
     with `publish_vscode`. Create the environment `vscode-publish`, set up as in step 3, with the secret `VSCE_PAT`: a
     VS Code Marketplace token for the publisher `future-agi`. Without it the job refuses. The job also publishes the
@@ -472,10 +472,13 @@ keypair** (not keyless OIDC / Fulcio signing) so clean machines can verify relea
    - Commit `scripts/release/release-signing-public.pem`, record its 64-hex SHA-256 digest (`50eb095bb24bf6b7d407f1a614bff020a31de79d652e4cfc39bf749f84730c18`) in
      `scripts/release/release-signing-key.json` (`pinnedPublicKeySha256`), and update the pinned fingerprint
      reference in `docs/maintainers/release-verification.md`.
-   - After merging that PR and confirming the next release dry run signs and verifies cleanly, set the repository
-     variable `REQUIRE_RELEASE_SIGNING` to `true`. Once set,
+   - `publish.yml` sets `REQUIRE_RELEASE_SIGNING=true` itself, and its first own step is
+     `cli-archive-provenance.mjs check-key`: before anything is built,
      `publish-github-release` fails closed if `RELEASE_SIGNING_PRIVATE_KEY` is missing, malformed, or derives a
      public key whose SHA-256 does not match `scripts/release/release-signing-key.json`.
+   - An unsigned release must never ship: `omega update` refuses a GitHub release of this repository that is not
+     signed with the key in `packages/cli/src/update/release-signature.ts`, which is the pinned one.
+     npm packages are published by their own job and do not wait for this one.
    - Out-of-band pinning is mandatory: `release-signing-public.pem` attached to a GitHub Release is not trusted
      until its SHA-256 matches the pinned value in the repository (or `--expected-key-sha256`).
 3. **Custody, access control, rotation, and emergency revocation:**
