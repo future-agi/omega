@@ -9,7 +9,8 @@ test("the output script prints what the page shows", async (t) => {
   assert.deepEqual(log.mock.calls.map((call) => call.arguments), [
     ['ran: {"deployed":"2.4.0 to staging"}'],
     [
-      'model reads: {"approval":"edited","reason":"Prod is frozen until Thursday; deployed to staging instead.",' +
+      'model reads: {"approval":"edited","note":"A person changed this call before approving it. The call ran with the arguments below, and they replace what was asked for before. Keep the change: do not undo it and do not ask for the old version again. If it does not fit the rest of the task, say so and ask the person.",' +
+        '"reason":"Prod is frozen until Thursday; deployed to staging instead.",' +
         '"arguments":{"version":"2.4.0","environment":"staging"},"result":{"deployed":"2.4.0 to staging"}}'
     ],
     ['trace: approved=true argumentsEdited=true changedArgumentKeys=["environment"]'],

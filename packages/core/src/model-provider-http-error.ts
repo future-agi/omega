@@ -109,7 +109,7 @@ export function modelRequestDispatchState(error: unknown, gatewayOnly = false): 
     if (seen.has(entry)) continue;
     seen.add(entry);
     try {
-      let dispatched = oneKeyGatewayEvidenceOf(entry)?.dispatched;
+      const evidence = oneKeyGatewayEvidenceOf(entry); let dispatched = evidence === undefined ? undefined : oneKeyDispatchState(evidence);
       if (!gatewayOnly && dispatched === undefined && entry instanceof ModelProviderHttpError) {
         const metadata = entry.metadata;
         if (metadata !== undefined) {
@@ -153,7 +153,7 @@ export async function modelProviderHttpError(providerId: string, response: Respo
   const errorType = response.headers.get("x-amzn-errortype")?.split(":")[0] || undefined;
   const rateLimit = modelProviderRateLimitFromHeaders(response.headers, Date.now(), retryAfterMs);
   // The status, the wait and the class come from the body as it is; only what is shown is masked.
-  return withMaskedText(withNamedWait(response.headers, withAnswerBodyCut(bodyCut, new ModelProviderHttpError(
+  return withMaskedText(withNamedWait(response.headers, withChargeVeto(gatewayMayHaveCharged(response.headers), withAnswerBodyCut(bodyCut, new ModelProviderHttpError(
     `Model provider ${providerId} failed: ${response.status} ${detail}${body}`,
     response.status,
     retryAfterMs,
@@ -162,7 +162,7 @@ export async function modelProviderHttpError(providerId: string, response: Respo
     gatewayEvidence,
     undefined,
     rateLimit
-  ))), (text) => maskSentHeaders(response, mask?.(text) ?? text));
+  )))), (text) => maskSentHeaders(response, mask?.(text) ?? text));
 }
 
 /** `error` with what it shows of the server's words masked. A mask that refuses withholds the words, and nothing else. */
@@ -295,7 +295,7 @@ function withheldGatewayHttpError(error: unknown, evidence: OneKeyGatewayEvidenc
     if (oneKeyGatewayEvidenceOf(error) !== evidence || !(error instanceof ModelProviderHttpError)) return undefined;
     // Dropping a stronger causal dispatch veto must never turn this root into a replayable refusal.
     // Such compound failures retain the existing generic fail-closed fallback instead.
-    if (modelRequestDispatchState(error) !== evidence.dispatched) return undefined;
+    if (modelRequestDispatchState(error) !== oneKeyDispatchState(evidence)) return undefined;
     const status = ownField(error, "status");
     const refused = ownField(error, "refused");
     const retryAfterMs = ownField(error, "retryAfterMs");
@@ -316,7 +316,7 @@ function withheldGatewayHttpError(error: unknown, evidence: OneKeyGatewayEvidenc
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { registerWithheldGatewayHttpError } from "./one-key-gateway-evidence.js";
+import { gatewayMayHaveCharged, oneKeyDispatchState, registerWithheldGatewayHttpError, withChargeVeto } from "./one-key-gateway-evidence.js";
 import { ownField } from "./own-fields.js";
 import { maskSentBearerTokens } from "./vertex-token-guard.js";
 import { maskSentHeaders } from "./sent-key-mask.js";

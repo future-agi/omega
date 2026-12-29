@@ -53,7 +53,7 @@
       "packages/agent-harness/src/agent/profiles.ts:18-182": [{ "text": "/** The five thresholds RuntimeContextManager requires (core exports no default — these mirror the CLI's). */", "sha": "7838959022ba" }],
       "packages/agent-harness/src/agent/profiles.ts:184-198": [{ "text": "/**", "sha": "2b79693fa70c" }],
       "packages/agent-harness/src/agent/profiles.ts:205-239": [{ "text": "export interface SocietyConfig {", "sha": "ce2c0daa1b40" }],
-      "packages/agent-harness/src/agent/profiles.ts:241-319": [{ "text": "export interface HarnessProfile {", "sha": "1f1e76b2f972" }],
+      "packages/agent-harness/src/agent/profiles.ts:241-319": [{ "text": "export interface HarnessProfile {", "sha": "d683901e592a" }],
       "packages/agent-harness/src/agent/profiles.ts:243-244": [{ "text": "/** Task-scoped persistent Python execution, alongside or instead of file/shell tools. */", "sha": "9523a3fcf2b2" }],
       "packages/agent-harness/src/agent/profiles.ts:246-247": [{ "text": "/** Opt-in bounded reminder to execute a check after workspace mutations; absent means off. */", "sha": "b7ba4560f76d" }],
       "packages/agent-harness/src/agent/profiles.ts:253-254": [{ "text": "/** Opt-in zero-LLM completion audit and one-mutating-call-per-turn hygiene (core `completionAudit`); absent means off. */", "sha": "97ec7e0edf89" }],

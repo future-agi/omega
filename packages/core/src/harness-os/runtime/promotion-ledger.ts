@@ -147,7 +147,7 @@ export function createPromotionLedger(nowIso: () => string, options: PromotionLe
   }
   let entries: PromotionLedgerEntry[] = [];
   const appendLatch = createJsonlAppendLatch();
-  let failedFileAppend = false;
+  const readFile = filePath === undefined ? undefined : createJsonlPrefixReader<PromotionLedgerEntry>(filePath); let checked = CHAIN_START, failedFileAppend = false;
   let nextSeq = 0;
   let lastHash: string = PROMOTION_LEDGER_GENESIS_HASH;
   function adopt(loaded: readonly PromotionLedgerEntry[]): void {
@@ -166,16 +166,16 @@ export function createPromotionLedger(nowIso: () => string, options: PromotionLe
   } else if (filePath !== undefined) {
     withPromotionFileLock(filePath, () => {
       syncJsonlDurabilitySync(filePath);
-      adopt(readJsonlSync<PromotionLedgerEntry>(filePath).records);
+      adopt(readCurrent());
     });
   }
   function append(input: PromotionDecision): PromotionDecision {
     appendLatch.assertWritable(); const decision = wellFormedValue(input); // before the hash: the chain covers what a database can hold
     if (filePath !== undefined) {
       // Reload, verify, seal and fsync under ONE cross-process critical section.
-      const current = readJsonlSync<PromotionLedgerEntry>(filePath).records;
-      if (!verifyPromotionChain(current).valid) throw new Error("Invalid promotion ledger chain; refusing append.");
-      adopt(current);
+      const current = readCurrent(), verified = verifyChainFrom(current, checked); // only what follows the part already verified, when that is unchanged
+      if (!verified.valid) throw new Error("Invalid promotion ledger chain; refusing append.");
+      adopt(current); checked = verified;
     }
     const recordedAt = nowIso();
     const seq = nextSeq;
@@ -192,9 +192,9 @@ export function createPromotionLedger(nowIso: () => string, options: PromotionLe
     lastHash = hash;
     return decision;
   }
-  function refresh(): void {
+  function readCurrent(): readonly PromotionLedgerEntry[] { const { records, kept } = readFile!(); if (kept < checked.legacyPrefix + checked.checkedEntries) checked = CHAIN_START; return records; } function refresh(): void {
     if (filePath !== undefined && !failedFileAppend) {
-      withPromotionFileLock(filePath, () => adopt(readJsonlSync<PromotionLedgerEntry>(filePath).records));
+      withPromotionFileLock(filePath, () => adopt(readCurrent()));
     }
   }
   return {
@@ -240,12 +240,23 @@ export function createPromotionLedger(nowIso: () => string, options: PromotionLe
  * ledger file without constructing a live ledger.
  */
 export function verifyPromotionChain(entries: readonly PromotionLedgerEntry[]): PromotionChainVerification {
-  let legacyPrefix = 0;
-  let chainStarted = false;
-  let checkedEntries = 0;
-  let expectedSeq = 0;
-  let expectedPrev: string = PROMOTION_LEDGER_GENESIS_HASH;
-  for (const entry of entries) {
+  const { lastHash: _lastHash, ...verification } = verifyChainFrom(entries, CHAIN_START);
+  return verification;
+}
+
+/** How far a chain was found intact: the first `legacyPrefix + checkedEntries` entries, the last of them with `lastHash`. */
+interface CheckedChain extends PromotionChainVerification {
+  readonly lastHash: string;
+}
+
+const CHAIN_START: CheckedChain = { valid: true, checkedEntries: 0, legacyPrefix: 0, lastHash: PROMOTION_LEDGER_GENESIS_HASH };
+
+/** Verify the entries that follow the ones `from` stands for. Those have to be unchanged since `from` was returned. */
+function verifyChainFrom(entries: readonly PromotionLedgerEntry[], from: CheckedChain): CheckedChain {
+  let { legacyPrefix, checkedEntries, lastHash: expectedPrev } = from;
+  let chainStarted = checkedEntries > 0;
+  let expectedSeq = checkedEntries;
+  for (const entry of entries.slice(legacyPrefix + checkedEntries)) {
     if (isLegacyEntry(entry)) {
       if (!chainStarted) {
         legacyPrefix += 1;
@@ -272,7 +283,7 @@ export function verifyPromotionChain(entries: readonly PromotionLedgerEntry[]): 
     expectedSeq += 1;
     expectedPrev = entry.hash;
   }
-  return { valid: true, checkedEntries, legacyPrefix };
+  return { valid: true, checkedEntries, legacyPrefix, lastHash: expectedPrev };
 }
 
 /** The v2 entry hash: sha256 over the canonical (key-order-independent) content. */
@@ -297,8 +308,8 @@ function isLegacyEntry(entry: PromotionLedgerEntry): boolean {
   return entry.v === undefined && entry.seq === undefined && entry.prevHash === undefined && entry.hash === undefined;
 }
 
-function broken(checkedEntries: number, legacyPrefix: number, brokenAtSeq: number, reason: PromotionChainBreakReason): PromotionChainVerification {
-  return { valid: false, checkedEntries, legacyPrefix, brokenAtSeq, reason };
+function broken(checkedEntries: number, legacyPrefix: number, brokenAtSeq: number, reason: PromotionChainBreakReason): CheckedChain {
+  return { valid: false, checkedEntries, legacyPrefix, brokenAtSeq, reason, lastHash: PROMOTION_LEDGER_GENESIS_HASH };
 }
 
 /** Local-filesystem lock; it does not age-steal a live, unknown, or other-host owner. */
@@ -333,3 +344,4 @@ function withPromotionFileLock<T>(filePath: string, run: () => T): T {
   }
 }
 import { wellFormedValue } from "../../well-formed-json.js";
+import { createJsonlPrefixReader } from "./jsonl-prefix-reader.js";

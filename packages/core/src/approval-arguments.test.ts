@@ -4,6 +4,7 @@ import {
   approvalEditedResult,
   changedArgumentKeys,
   editedArgumentsProblem,
+  EDITED_CALL_NOTE,
   editedCallMessage,
   settleApprovalDecision
 } from "./approval-arguments.js";
@@ -99,7 +100,7 @@ describe("approval edits: what the runtime accepts from an approver", () => {
   it("the result and the model message describe the edited call", () => {
     const result = approvalEditedResult({ callId: "c", name: "deploy", ok: true, output: {} } as never, original, { approved: true, arguments: { version: "2", replicas: 2 }, reviewerId: "r" });
     expect(result.metadata).toMatchObject({ approval: { required: true, approved: true, argumentsEdited: true, changedArgumentKeys: ["version"], reviewerId: "r" } });
-    expect(editedCallMessage({ version: "2" }, "ok", "typo")).toEqual({ approval: "edited", reason: "typo", arguments: { version: "2" }, result: "ok" });
+    expect(editedCallMessage({ version: "2" }, "ok", "typo")).toEqual({ approval: "edited", note: EDITED_CALL_NOTE, reason: "typo", arguments: { version: "2" }, result: "ok" });
   });
 });
 

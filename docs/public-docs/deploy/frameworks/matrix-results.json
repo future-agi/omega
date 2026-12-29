@@ -154,6 +154,19 @@
   ],
   "frameworks": [
     {
+      "id": "omega-ts",
+      "name": "Omega TypeScript",
+      "initTemplate": null,
+      "starterDir": "examples/deploy-matrix/omega-ts",
+      "requiredSecrets": ["OPENAI_API_KEY"],
+      "starterVerified": true,
+      "starterStatus": "Verified (mock HTTP provider)",
+      "liveStatus": "Not yet",
+      "liveVerified": false,
+      "modelCalls": 0,
+      "reason": "Runnable starter verified over /studio/v1 with --secret OPENAI_API_KEY and mock HTTP provider; live --local-docker run not yet recorded."
+    },
+    {
       "id": "google-adk",
       "name": "Google ADK",
       "initTemplate": null,
@@ -299,6 +312,7 @@
     {
       "id": "llamaindex",
       "name": "LlamaIndex",
+      "customBridgeOnly": true,
       "initTemplate": null,
       "starterDir": null,
       "requiredSecrets": [],

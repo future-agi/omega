@@ -6,20 +6,26 @@
  * For each framework configured with a `starterDir` or `initTemplate`, runs
  * `omega deploy --local-docker` forwarding declared `--secret <NAME>` flags,
  * sends a `/studio/v1/runs` request checking `modelCalls >= 1`, tears down the
- * local deployment, and writes structured results JSON consumed by
- * `scripts/docs/update-deploy-matrix.mjs`.
+ * local deployment, and writes the results. `--out` holds the whole of
+ * `matrix-results.json` with this run's results in it (both tables), so
+ * `node scripts/docs/update-deploy-matrix.mjs --from <file>` records a run;
+ * nothing is copied by hand. It is written again after every framework, so a
+ * run that is cut off keeps what it proved.
  *
  * Fails non-zero unless `--dry-run` is passed, `--starter-harness` passes for
  * all selected starters, or every selected framework completes live deployment
- * verification with `modelCalls >= 1`.
+ * verification with `modelCalls >= 1`. A framework marked `customBridgeOnly`
+ * has no starter to deploy: it is reported as "Not yet" and left out of that
+ * verdict. A run that a stand-in provider answered is never a live one.
  */
 
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { formatMatrix, mergeMatrixResults } from "../docs/update-deploy-matrix.mjs";
 import { extractModelCalls, runStarterHarnessCli } from "./starter-harness.mjs";
 
 const execFileAsync = promisify(execFile);
@@ -69,6 +75,24 @@ export function buildDeploySecretArgs(fw, env = process.env) {
   return args;
 }
 
+/** The provider a starter calls: the vendor's own address, or the base URL the run forwards instead. */
+export function providerOf(fw, env = process.env) {
+  const anthropic = (fw.requiredSecrets ?? []).includes("ANTHROPIC_API_KEY");
+  const override = (anthropic ? env.ANTHROPIC_BASE_URL : env.OPENAI_BASE_URL)?.trim();
+  const base = override || (anthropic ? "https://api.anthropic.com" : "https://api.openai.com/v1");
+  if (!URL.canParse(base)) return { host: base, standIn: true };
+  const { protocol, hostname, host } = new URL(base);
+  const publicName =
+    /\.[a-z][a-z0-9-]*$/u.test(hostname) &&
+    !/\.(?:local|localhost|internal|test|example|invalid)$/u.test(hostname);
+  return { host, standIn: protocol !== "https:" || !publicName };
+}
+
+function commitOf(env) {
+  if (env.GITHUB_SHA) return env.GITHUB_SHA;
+  return execFileSync("git", ["rev-parse", "HEAD"], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
+}
+
 export function buildDryRunPlan(spec, selectedIds = undefined) {
   const entries = (spec.frameworks ?? []).filter(
     (fw) => !selectedIds || selectedIds.includes(fw.id),
@@ -89,16 +113,18 @@ export function buildDryRunPlan(spec, selectedIds = undefined) {
       liveVerified: false,
       liveStatus: fw.liveStatus ?? "Not yet",
       modelCalls: 0,
-      steps: [
-        fw.starterDir
-          ? `starter:${fw.starterDir}`
-          : fw.initTemplate
-            ? `omega init --template ${fw.initTemplate}`
-            : `fixture:${fw.id}`,
-        deployCmd,
-        "POST /studio/v1/runs (assert modelCalls >= 1)",
-        "omega deploy teardown --local-docker --yes",
-      ],
+      steps: fw.customBridgeOnly
+        ? []
+        : [
+            fw.starterDir
+              ? `starter:${fw.starterDir}`
+              : fw.initTemplate
+                ? `omega init --template ${fw.initTemplate}`
+                : `fixture:${fw.id}`,
+            deployCmd,
+            "POST /studio/v1/runs (assert modelCalls >= 1)",
+            "omega deploy teardown --local-docker --yes",
+          ],
       reason: fw.reason ?? "dry-run only; live Docker deployment check not executed",
     };
   });
@@ -126,7 +152,7 @@ export async function runLiveFrameworkCheck(
   fw,
   { fetchImpl = fetch, env = process.env, cliRunner = runOmegaCli } = {},
 ) {
-  if (!existsSync(CLI_DIST_ENTRY)) {
+  if (cliRunner === runOmegaCli && !existsSync(CLI_DIST_ENTRY)) {
     return {
       id: fw.id,
       name: fw.name,
@@ -244,18 +270,31 @@ export async function runLiveFrameworkCheck(
     });
     const runBody = await runRes.json().catch(() => ({}));
     const modelCalls = extractModelCalls(runBody);
-    const passed = runRes.ok && Number.isFinite(modelCalls) && modelCalls >= 1;
+    const answered = runRes.ok && runBody?.status === "succeeded" && modelCalls >= 1;
+    const provider = providerOf(fw, env);
+    const passed = answered && !provider.standIn;
     return {
       id: fw.id,
       name: fw.name,
       initTemplate: fw.initTemplate ?? null,
       starterDir: fw.starterDir ?? null,
       liveVerified: passed,
-      liveStatus: passed ? "Verified (live)" : "Failed",
-      modelCalls: Number.isFinite(modelCalls) ? modelCalls : 0,
+      liveStatus: passed ? "Verified (live)" : answered ? "Not yet" : "Failed",
+      modelCalls,
       reason: passed
         ? `Live --local-docker run succeeded on /studio/v1/runs with modelCalls=${modelCalls}.`
-        : `/studio/v1/runs returned HTTP ${runRes.status} with modelCalls=${modelCalls} (< 1).`,
+        : answered
+          ? `The --local-docker run was answered by a stand-in provider at ${provider.host}, which is not a live run.`
+          : `/studio/v1/runs returned HTTP ${runRes.status}, status ${runBody?.status ?? "unknown"}, modelCalls=${modelCalls}; a succeeded run with at least 1 is needed.`,
+      ...(passed
+        ? {
+            liveRun: {
+              at: new Date().toISOString(),
+              commit: commitOf(env),
+              providerHost: provider.host,
+            },
+          }
+        : {}),
     };
   } finally {
     await cliRunner(
@@ -272,6 +311,7 @@ export async function runLiveFrameworkCheck(
 export async function runMatrixCli(
   argv = process.argv.slice(2),
   io = { stdout: (s) => process.stdout.write(s), stderr: (s) => process.stderr.write(s) },
+  deps = {},
 ) {
   if (argv.includes("--starter-harness") || argv.includes("--mock")) {
     return runStarterHarnessCli(
@@ -298,6 +338,11 @@ export async function runMatrixCli(
       : undefined;
 
   const spec = loadMatrixSpec(matrixPath);
+  const unknown = (selectedIds ?? []).filter((id) => !spec.frameworks?.some((fw) => fw.id === id));
+  if (unknown.length > 0) {
+    io.stderr(`deploy-matrix: no such framework: ${unknown.join(", ")}.\n`);
+    return 2;
+  }
   const targets = (spec.frameworks ?? []).filter(
     (fw) => !selectedIds || selectedIds.includes(fw.id),
   );
@@ -307,26 +352,43 @@ export async function runMatrixCli(
   }
 
   let results;
+  let payload;
+  const write = () => {
+    if (!outPath) return;
+    mkdirSync(path.dirname(outPath), { recursive: true });
+    writeFileSync(outPath, formatMatrix(payload), "utf8");
+  };
   if (dryRun) {
     results = buildDryRunPlan(spec, selectedIds);
+    payload = {
+      schemaVersion: 1,
+      updatedAt: new Date().toISOString(),
+      dryRun,
+      liveRunCriteria: spec.liveRunCriteria,
+      frameworks: results,
+    };
+    write();
   } else {
     results = [];
     for (const fw of targets) {
-      results.push(await runLiveFrameworkCheck(fw));
+      const result = await runLiveFrameworkCheck(fw, deps).catch((error) => ({
+        id: fw.id,
+        name: fw.name,
+        initTemplate: fw.initTemplate ?? null,
+        starterDir: fw.starterDir ?? null,
+        liveVerified: false,
+        liveStatus: "Failed",
+        modelCalls: 0,
+        reason: `The live check stopped: ${String(error?.message ?? error).slice(0, 240)}`,
+      }));
+      results.push(result);
+      payload = {
+        ...mergeMatrixResults(spec, results, new Date().toISOString()),
+        dryRun,
+        runResults: results,
+      };
+      write();
     }
-  }
-
-  const payload = {
-    schemaVersion: 1,
-    updatedAt: new Date().toISOString(),
-    dryRun,
-    liveRunCriteria: spec.liveRunCriteria,
-    frameworks: results,
-  };
-
-  if (outPath) {
-    mkdirSync(path.dirname(outPath), { recursive: true });
-    writeFileSync(outPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
   }
 
   if (json) {
@@ -338,7 +400,9 @@ export async function runMatrixCli(
   }
 
   if (dryRun) return 0;
-  return results.every((r) => r.liveVerified === true) ? 0 : 1;
+  const bridgeOnly = new Set(targets.filter((fw) => fw.customBridgeOnly).map((fw) => fw.id));
+  const judged = results.filter((r) => !bridgeOnly.has(r.id));
+  return judged.length > 0 && judged.every((r) => r.liveVerified === true) ? 0 : 1;
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

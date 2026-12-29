@@ -172,6 +172,64 @@ describe("S6: the front's verified user reaches a LangGraph bridge run, and noth
     for (const text of texts) { expect(text).not.toContain(ALICE_EMAIL); expect(text).not.toContain("serverAuthUser"); }
   });
 
+  for (const mode of ["direct callback", "run events address"] as const) {
+    it(`webhook deliveries of two members' runs carry neither member's email (${mode})`, async () => {
+      const webhook = "https://hooks.example.com/omega/run-done";
+      const received: Array<{ headers: string; body: string; run: { id: string; status: string; webhook: string } }> = [];
+      const receiver: Server = createServer((req, res) => {
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => chunks.push(chunk));
+        req.on("end", () => {
+          const body = Buffer.concat(chunks).toString("utf8");
+          received.push({ headers: JSON.stringify(req.rawHeaders), body, run: (JSON.parse(body) as { run: { id: string; status: string; webhook: string } }).run });
+          res.writeHead(202, { "content-type": "application/json" }).end("{}");
+        });
+      });
+      await new Promise<void>(resolve => receiver.listen(0, "127.0.0.1", resolve));
+      cleanups.push(() => new Promise<void>(resolve => { receiver.closeAllConnections(); receiver.close(() => resolve()); }));
+      const address = `http://127.0.0.1:${(receiver.address() as AddressInfo).port}/received`;
+      // Direct callbacks go to https only: the test sends that one address to the loopback receiver instead.
+      const nativeFetch = globalThis.fetch;
+      vi.stubGlobal("fetch", (input: Parameters<typeof fetch>[0], init?: RequestInit) => nativeFetch(String(input) === webhook ? address : input, init));
+      cleanups.push(() => { vi.unstubAllGlobals(); });
+      const secrets = await mkdtemp(path.join(SCRATCH, "auth-user-webhook-"));
+      cleanups.push(() => rm(secrets, { recursive: true, force: true }));
+      const secretFile = path.join(secrets, "signing-once");
+      await writeFile(secretFile, "synthetic-signing-value", { mode: 0o400 });
+      const { as, bodies } = await fixture({ env: { ...process.env, OMEGA_DEPLOY_NAME: "", OMEGA_DEPLOY_REVISION: "3", ...(mode === "direct callback"
+        ? { OMEGA_RUN_CALLBACK_ORIGINS: new URL(webhook).origin, OMEGA_RUN_CALLBACK_SECRET_FILE: secretFile }
+        : { OMEGA_RUN_EVENTS_URL: address, OMEGA_RUN_EVENTS_KEY_ID: "synthetic-key-id", OMEGA_RUN_EVENTS_SECRET_FILE: secretFile }) } });
+      const alice = as("alice-cred"), bob = as("bob-cred");
+      const start = async (client: StudioClient, input: string) => client.runOnThread((await client.createThread({ entryId: "graph" })).id, { input, webhook });
+
+      // Each member's run did get that member's email in the graph, so its delivery is one that could have leaked it.
+      const first = await start(alice, "hello");
+      expect(first.status).toBe("succeeded");
+      expect(await lastUser(bodies)).toEqual(ALICE_WITH_EMAIL);
+      const second = await start(bob, "hello");
+      expect(second.status).toBe("succeeded");
+      expect(await lastUser(bodies)).toEqual(BOB);
+      // A run one member starts and the other resumes: in direct mode its wait is delivered too, with the checkpoint's state.
+      const waiting = await start(alice, "please interrupt");
+      expect(waiting.status).toBe("waiting");
+      const [row] = (await listInterrupts(bob, { runId: waiting.id })).interrupts;
+      expect((await resolveInterrupt(bob, row!.id, { decision: "answer", answer: "yes" })).run.status).toBe("succeeded");
+      expect(await lastUser(bodies)).toEqual(BOB);
+
+      const expected = [[first.id, "succeeded"], [second.id, "succeeded"], ...(mode === "direct callback" ? [[waiting.id, "waiting"]] : []), [waiting.id, "succeeded"]]
+        .map(pair => pair.join(" ")).sort();
+      const delivered = () => [...new Set(received.map(({ run }) => `${run.id} ${run.status}`))].sort();
+      await vi.waitFor(() => { expect(delivered()).toEqual(expected); }, { timeout: 20_000, interval: 50 });
+      expect(received.every(({ run }) => run.webhook === webhook)).toBe(true);
+      const encoded = [ALICE_WITH_EMAIL, BOB].map(user => (encodeServeAuthUser(user as never) as { value: string }).value);
+      for (const { headers, body } of received) {
+        for (const needle of [ALICE_EMAIL, BOB_EMAIL, ALICE_NAME, "Bob Synthetic", "serverAuthUser", "x-omega-auth-user", ...encoded]) {
+          expect(`${headers}\n${body}`.toLowerCase().includes(needle.toLowerCase()), needle).toBe(false);
+        }
+      }
+    }, 60_000);
+  }
+
   it("a client-sent x-omega-auth-user never reaches Studio, in any spelling, repeated or comma-joined", async () => {
     const { as, bodies, server } = await fixture();
     const forward = vi.spyOn(proxy, "forwardRequest");

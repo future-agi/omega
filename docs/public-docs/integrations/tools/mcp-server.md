@@ -355,7 +355,7 @@ The MCP Inspector's CLI also lists and calls the agent from the client config ab
 
 `approveTool` and `approvalRiskThreshold` decide which tools need approval and who answers, as in [Approve calls on the server](#approve-calls-on-the-server). Lower the threshold to withhold more tools: at `medium`, a `medium` risk tool with no approval policy needs the handler too. `toolTimeoutMs` limits each call: a call still running then fails with `Tool <name> timed out after <n> ms.` and its signal aborts. The abort comes first, so a tool that settles as soon as it sees the abort may return its own result or error instead.
 
-A decision can approve with edited `arguments`, as in a run. The handler gets a copy of the call's arguments, an edit that fails the tool's schema refuses the call, and the edited call runs. Its result tells the client what ran: `{ approval: "edited", reason, arguments, result }`, as text and as `structuredContent`, with `isError` when the edited call fails.
+A decision can approve with edited `arguments`, as in a run. The handler gets a copy of the call's arguments, an edit that fails the tool's schema refuses the call, and the edited call runs. Its result tells the client what ran: `{ approval: "edited", note, reason, arguments, result }`, as text and as `structuredContent`, with `isError` when the edited call fails.
 
 `unannotatedTools` decides a tool with no `annotations`, as the runtime option of that name does: `"allow"` serves it, and `"ask"` treats it as needing approval. Pass the threshold and `unannotatedTools` your runtime uses, and a tool needs approval here exactly when it does in a run.
 
