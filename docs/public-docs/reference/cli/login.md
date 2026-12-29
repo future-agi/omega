@@ -95,7 +95,7 @@ Signs in to the Future AGI AI Gateway and stores the gateway session in `~/.omeg
 
 ### Multi-provider login (`omega login --provider <id>`)
 
-`--provider <id>` stores a credential in the multi-provider keyring `~/.omega/auth.json` (mode `0600`), which [`omega auth list|switch|remove|refresh`](auth.md#multi-provider-keyring-list-providers-switch-remove-refresh) manages. Provider IDs: `future-agi`, `openai`, `anthropic`, `google`, `github-copilot`, `openrouter`, `custom`.
+`--provider <id>` stores a credential in the multi-provider keyring `~/.omega/auth.json` (mode `0600`), which [`omega auth list|switch|remove|refresh`](auth.md#multi-provider-keyring-list-providers-switch-remove-refresh) manages. Provider IDs: `future-agi`, `openai`, `anthropic`, `google`, `github-copilot`, `openrouter`, `custom`. `--provider bedrock` and `--provider antigravity` do what `omega login bedrock` and `omega login antigravity` do, and put nothing into the keyring.
 
 | Flag | Value | Description |
 | --- | --- | --- |

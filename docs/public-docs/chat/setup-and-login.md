@@ -400,7 +400,7 @@ Anthropic Claude Pro/Max subscriptions sign in directly through the native OAuth
 | Account | Command | What Omega does | Good to know |
 | --- | --- | --- | --- |
 | Google | `omega login google --oauth`, then `1` | Signs in with the Google Cloud CLI, for Gemini on [Vertex AI](#use-vertex-ai). Your Google Cloud project pays | No OAuth client ID is needed |
-| AWS | `omega login bedrock [--profile <name>]` | Saves the name of an AWS profile for `omega chat --backend bedrock --model <id>`, and runs `aws sso login` when its SSO session has ended | AWS credentials in the environment come before the saved profile. `--region` sets a region, and `--model <id> --default` the default of `omega chat`. `omega auth logout bedrock` forgets the profile |
+| AWS | `omega login bedrock [--profile <name>]` | Checks an AWS profile, also one with SSO or an assumed role, saves its name for `omega chat --backend bedrock --model <id>`, and runs `aws sso login` when its SSO session has ended | AWS credentials in the environment come before the saved profile. `--region` sets a region, and `--model <id> --default` the default of `omega chat`. `omega auth logout bedrock` forgets the profile |
 | Google Antigravity | `omega login antigravity` | Runs `agy login` | It is no backend: [Google's terms](https://antigravity.google/terms) let other programs only start its CLI. In a chat, Omega can hand a task to it with `agy -p "<task>"` |
 
 Each OAuth vendor shows **only its own** terms notice before sign-in and records acceptance per vendor. In non-interactive shells, `--yes` alone is refused; pass `--accept-subscription-terms` explicitly:
