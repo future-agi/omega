@@ -112,6 +112,46 @@ export function listedModelId(
   return undefined;
 }
 
+/** `typed` as `ids` spell it. As typed when it is one of them, when none matches, and when two differ only in capitals. */
+export function modelIdAsListed(ids: readonly string[], typed: string): string {
+  if (ids.includes(typed)) return typed;
+  const wanted = typed.toLowerCase();
+  const spellings = new Set(ids.filter((id) => id.toLowerCase() === wanted));
+  return spellings.size === 1 ? [...spellings][0]! : typed;
+}
+
+/**
+ * The model id typed for one of Omega's own providers, in that provider's spelling: most of them know an id only in its
+ * own capitals. The server that OPENAI_BASE_URL or ANTHROPIC_BASE_URL names has models of its own, so it gets the name as
+ * typed. A ChatGPT sign-in has no list and serves OpenAI's ids.
+ */
+export function modelIdAsProviderSpells(
+  providerId: string,
+  typed: string,
+  env: NodeJS.ProcessEnv,
+  registry?: KnownModelIds,
+): string {
+  const address =
+    providerId === "openai"
+      ? env.OPENAI_BASE_URL
+      : providerId === "anthropic"
+        ? env.ANTHROPIC_BASE_URL
+        : undefined;
+  if (address?.trim()) return typed;
+  const lists = idLists(providerId === "openai-chatgpt" ? "openai" : providerId, registry);
+  return modelIdAsListed(lists.flat(), typed);
+}
+
+/** The line that says once that `model` went out in other capitals than the name typed for it; undefined when it did not. */
+export function respelledModelLine(typed: string | undefined, model: string): string | undefined {
+  const name = typed?.trim() ?? "";
+  const id = name.slice(-model.length);
+  const before = name.slice(0, -model.length);
+  if (id === model || id.toLowerCase() !== model.toLowerCase() || !/^$|[/:]$/u.test(before))
+    return undefined;
+  return `omega: the provider spells this model ${model}, so that is the name sent, not ${id}.`;
+}
+
 const idLists = (
   providerId: string,
   registry: KnownModelIds | undefined,
