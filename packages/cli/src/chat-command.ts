@@ -511,7 +511,8 @@ const CHAT_LANE_SETTLE_ON_INPUT_END_MS = 60_000;
 
 export async function chatCommand(
   args: readonly string[],
-  io: ChatCommandIo = {}
+  io: ChatCommandIo = {
+}
 ): Promise<number> {
   if (args[0] === "send") {
     const { chatSendCommand } = await import("./chat/operator-send.js");
