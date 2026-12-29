@@ -2,6 +2,8 @@
 of a missing package or variable. What is never said: any text of the error, because it can hold what the project read. Each case is a real
 project under the real bridge process."""
 import http.client
+import importlib
+import inspect
 import json
 import os
 import re
@@ -10,11 +12,11 @@ import shlex
 import socket
 import subprocess
 import sys
+import tempfile
 import textwrap
 import time
+import unittest
 from pathlib import Path
-
-import pytest
 
 BOOTSTRAP = Path(__file__).resolve().parent / "bootstrap.py"
 
@@ -51,8 +53,24 @@ class Bridge:
         return self.process.communicate(timeout=10)[0].decode()
 
 
-@pytest.fixture
-def described(tmp_path):
+def needs(module):
+    """Skips the test where the environment does not hold `module`."""
+    try:
+        importlib.import_module(module)
+    except ImportError as error:
+        raise unittest.SkipTest(f"needs {module}") from error
+
+
+def each(*cases):
+    """Runs a test once with every one of `cases` behind its folder and its project."""
+    def mark(test):
+        test.cases = cases
+        return test
+
+    return mark
+
+
+def described_in(tmp_path):
     """Writes a project whose file `agent.py` names a framework, and returns its entries by id and all that the process printed."""
     def run(source, files=None, **environment):
         for name, text in {"agent.py": "import typing\nif typing.TYPE_CHECKING:\n    import langgraph\n" + textwrap.dedent(source), **(files or {})}.items():
@@ -101,7 +119,7 @@ READ = {
 }
 
 
-@pytest.mark.parametrize("kind", READ)
+@each(*((kind,) for kind in READ))
 def test_nothing_that_the_project_read_is_said(described, kind):
     files = {"read.txt": "8080\nadmin hunter2\n", "read.ini": "[db]\npassword = pa%w0rd-hunter2\n", ".env": "PASSWORD=hunter2\n"}
     entries, printed = described(READ[kind] + "\n", files)
@@ -112,7 +130,7 @@ def test_nothing_that_the_project_read_is_said(described, kind):
 
 
 def test_a_validation_error_lists_no_value(described):
-    pytest.importorskip("pydantic")
+    needs("pydantic")
     entries, printed = described("""
         from pydantic import BaseModel
         class Settings(BaseModel):
@@ -125,7 +143,7 @@ def test_a_validation_error_lists_no_value(described):
 
 
 def test_a_settings_field_without_a_value_names_its_variable(described):
-    pytest.importorskip("pydantic")
+    needs("pydantic")
     entries, _ = described("""
         from pydantic import BaseModel
         class Settings(BaseModel):
@@ -141,12 +159,12 @@ def test_a_text_that_is_not_json_is_named_with_its_place(described):
     assert "made-up-password" not in json.dumps(entries) + printed
 
 
-@pytest.mark.parametrize(("line", "message"), [
+@each(
     ("def agent(:", "agent.py:4:11 has a syntax error: invalid syntax"),
     ("client(hunter2=1, hunter2=2)", "agent.py:4:19 has a syntax error: keyword argument repeated"),
     ("key = 'hunter2", "agent.py:4:7 has a syntax error: unterminated string literal (detected at line 4)"),
     ("key = hunter2 'value'", "agent.py:4:15 has a syntax error: invalid syntax"),
-])
+)
 def test_a_syntax_error_names_no_word_of_the_source(described, line, message):
     entries, printed = described(line + "\n")
     assert said(entries) == (message, "Correct line 4 of agent.py and save the file.", [])
@@ -158,8 +176,8 @@ def test_a_syntax_error_of_the_first_line_names_no_word_of_the_source(described)
     assert re.fullmatch(r"agent\.py:1(?::\d+)? has a syntax error: this future feature is not defined", said(entries)[0])
 
 
-@pytest.mark.parametrize("source", ["from helper import tool", "import importlib\nimportlib.import_module('helper')",
-                                    "try:\n    import helper\nexcept SyntaxError as error:\n    raise error"])
+@each(("from helper import tool",), ("import importlib\nimportlib.import_module('helper')",),
+      ("try:\n    import helper\nexcept SyntaxError as error:\n    raise error",))
 def test_a_syntax_error_in_a_file_that_the_agent_imports_keeps_its_place(described, source):
     entries, _ = described(source + "\n", {"helper.py": "key = 1\ndef tool(:\n"})
     assert said(entries) == ("helper.py:2:10 has a syntax error: invalid syntax", "Correct line 2 of helper.py and save the file.", [])
@@ -184,7 +202,7 @@ def shows_the_error(root, hint, text):
 
 
 def test_the_command_shows_the_error_that_omega_met(described, tmp_path):
-    pytest.importorskip("langgraph.checkpoint.sqlite")
+    needs("langgraph.checkpoint.sqlite")
     (tmp_path / "langgraph.json").write_text(json.dumps({"dependencies": [".", "./shared"], "graphs": {
         "module": "tutor.graph:agent", "file": "./flat.py:agent", "factory": "./made.py:make"}}))
     entries, _ = described("", {
@@ -216,13 +234,13 @@ def test_a_key_that_a_library_asks_for_belongs_to_that_file(described):
     assert said(entries)[1:] == (stopped(3, "library.py", "agent"), [])
 
 
-@pytest.mark.parametrize(("source", "asked"), [
+@each(
     ("import os\nos.environ['SEARCH_TOKEN']\n", ["SEARCH_TOKEN"]),
     ("settings = {}\nsettings['MODEL_API_KEY']\n", []),
     ("import os\nos.environ['OMEGA_SERVE_TOKEN']\n", []),
     ("raise ValueError('the graph has no nodes')\n", []),
     ("import not_installed_here\n", []),
-])
+)
 def test_a_name_is_asked_for_only_when_the_environment_lacks_it(described, source, asked):
     entries, _ = described(source)
     _, hint, names = said(entries)
@@ -238,7 +256,7 @@ def test_a_missing_package_names_the_python_and_the_command(described):
 
 def test_a_missing_package_that_the_projects_list_does_not_name(described):
     if sys.prefix == sys.base_prefix:
-        pytest.skip("needs a virtual environment")
+        raise unittest.SkipTest("needs a virtual environment")
     hint = said(described("import not_installed_here\n", {"requirements.txt": "langgraph\n"})[0])[1]
     assert "Check that requirements.txt names the package that has not_installed_here, run `" in hint
 
@@ -250,7 +268,7 @@ def test_a_missing_file_of_the_project_is_no_package(described):
 
 
 def test_a_graph_has_the_name_it_was_compiled_with_else_its_name_in_langgraph_json(described):
-    pytest.importorskip("langgraph.checkpoint.sqlite")
+    needs("langgraph.checkpoint.sqlite")
     graph = """from langgraph.graph import END, START, MessagesState, StateGraph
 builder = StateGraph(MessagesState).add_node("one", lambda state: {}).add_edge(START, "one").add_edge("one", END)
 plain, other, named = builder.compile(), builder.compile(), builder.compile(name="Refund desk")
@@ -261,5 +279,25 @@ plain, other, named = builder.compile(), builder.compile(), builder.compile(name
     assert {name: entry["label"] for name, entry in entries.items()} == {"claims": "claims", "travel": "travel", "refunds": "Refund desk"}
 
 
+def in_a_folder_of_its_own(test, case):
+    def run(self):
+        with tempfile.TemporaryDirectory() as folder:
+            tmp_path = Path(folder).resolve()
+            given = {"described": described_in(tmp_path), "tmp_path": tmp_path}
+            names = [name for name in inspect.signature(test).parameters if name not in given]
+            test(**{name: given[name] for name in inspect.signature(test).parameters if name in given}, **dict(zip(names, case)))
+
+    return run
+
+
+class LoadErrors(unittest.TestCase):
+    """Every `test_` function above, once for each of its cases."""
+
+
+for name, test in [(name, value) for name, value in globals().items() if name.startswith("test_")]:
+    for number, case in enumerate(getattr(test, "cases", ((),))):
+        setattr(LoadErrors, f"{name}_{number}", in_a_folder_of_its_own(test, case))
+
+
 if __name__ == "__main__":
-    os.execv(sys.executable, [sys.executable, "-m", "pytest", "-q", __file__])
+    unittest.main()

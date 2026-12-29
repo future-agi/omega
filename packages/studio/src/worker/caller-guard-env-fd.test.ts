@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { StudioWorkerHost } from "./host.js";
+import { STUDIO_DEV_WORKER_VARIABLE } from "./launch-policy.js";
 import { spawnStudioWorker } from "./spawn.js";
 import { spawnChild } from "../../e2e/run-child.js";
 
@@ -113,7 +114,8 @@ describe("C-ENV: the worker environment is the parent's minus exactly the named 
     const before = JSON.stringify(parent);
     const worker = await spawnFixture(root, parent);
     const seen = (worker.project as unknown as { readonly report: FixtureReport }).report;
-    expect(exactSetViolations(seen, parent, "--max-old-space-size=64 --no-warnings")).toEqual([]);
+    // One name is added: a worker that omega serve did not start says so to the project's loader.
+    expect(exactSetViolations(seen, { ...parent, [STUDIO_DEV_WORKER_VARIABLE]: "1" }, "--max-old-space-size=64 --no-warnings")).toEqual([]);
     expect(JSON.stringify(parent), "the caller's env object is never mutated").toBe(before);
   }, 20_000);
 
@@ -130,7 +132,7 @@ describe("C-ENV: the worker environment is the parent's minus exactly the named 
     const delivered = report(root, live).events.filter((item) => item.name === "env").map((item) => (item.detail as { readonly names: readonly string[] }).names);
     expect(delivered.flat()).not.toContain("OMEGA_MANAGED_BEARER");
     await host.reload(["entry.mjs"]);
-    const overridden: Record<string, string> = { ...parent, OPENAI_API_KEY: "KI09_FAKE_SESSION_KEY", ANTHROPIC_API_KEY: "KI09_FAKE_SESSION_KEY_2" };
+    const overridden: Record<string, string> = { ...parent, OPENAI_API_KEY: "KI09_FAKE_SESSION_KEY", ANTHROPIC_API_KEY: "KI09_FAKE_SESSION_KEY_2", [STUDIO_DEV_WORKER_VARIABLE]: "1" };
     delete overridden.KI09_FAKE_USER;
     expect(exactSetViolations(report(root, host.info().pid!), overridden, "--max-old-space-size=64 --no-warnings")).toEqual([]);
   }, 30_000);

@@ -1506,6 +1506,49 @@
             },
             "deletesRuns": {
               "type": "boolean"
+            },
+            "retention": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "maxAgeDays": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "maxBytes": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "removed": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "runs": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "runs"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "maxAgeDays",
+                    "maxBytes"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
