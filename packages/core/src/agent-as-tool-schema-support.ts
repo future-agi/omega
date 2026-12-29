@@ -207,3 +207,28 @@ function copySchemaData(value: unknown, context: CopyContext, depth: number): Sc
   context.completed.set(value, snapshot);
   return snapshot;
 }
+
+/** The keywords by which `tool()` tells a finished JSON Schema from a map of parameters, whatever their value. */
+const SCHEMA_WORDS = ["type", "properties", "items", "enum", "const", "anyOf", "oneOf", "allOf"];
+/** Keywords that hold a schema, a map of schemas or a list. A parameter of that name has a type name as its value. */
+const SCHEMA_HOLDERS: ReadonlySet<string> = new Set([
+  "not", "if", "then", "else", "required", "additionalProperties", "patternProperties", "propertyNames", "contains", "prefixItems",
+  "additionalItems", "unevaluatedItems", "unevaluatedProperties", "dependentSchemas", "dependentRequired", "dependencies", "$defs", "definitions"
+]);
+
+/**
+ * Whether an agent tool's `inputSchema` is the parameter map `tool()` takes, such as `{ question: "string" }`. Every value must
+ * be a type: a map JSON Schema gives another meaning to, such as `{}`, `{ description }` or `{ required, $defs }`, is a schema.
+ */
+export function isParameterMap(value: JsonObject): boolean {
+  const entries = Object.entries(value);
+  if (entries.length === 1 && entries[0]![0] === "$params") return isObject(entries[0]![1]);
+  return entries.length > 0 && !SCHEMA_WORDS.some((word) => Object.hasOwn(value, word)) &&
+    entries.every(([key, type]) => isParameterType(type) && (typeof type === "string" || !SCHEMA_HOLDERS.has(key)));
+}
+
+function isParameterType(value: unknown): boolean {
+  if (typeof value === "string") return TYPES.has(value);
+  if (Array.isArray(value)) return value.length === 1 && isParameterType(value[0]);
+  return isObject(value) && (SCHEMA_WORDS.some((word) => Object.hasOwn(value, word)) || isParameterMap(value));
+}
