@@ -174,7 +174,6 @@ export async function discover(projectRoot, adapters) {
 // numbers, a code of a fixed list, and the names of packages and variables. Nothing of the error's own text is said: it can hold what the project
 // read, and no mask finds every value.
 const PACKAGES = new Set(['node_modules', 'venv', 'env']);
-const ASKED_KEY = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:KEY|TOKEN)\b/;
 const SECRET_NAMES = ['KEY', 'TOKEN', 'SECRET', 'PASS', 'AUTH', 'CREDENTIAL', '_URL', '_URI', 'DSN', 'HEADERS', 'PROXY'];
 const SYSTEM_CODES = new Set([...Object.keys(constants.errno), 'ENOTFOUND', 'EAI_AGAIN']);
 /** The project's code runs in this process and can change RegExp.prototype: this pattern carries what a replacement reads of it. */
@@ -219,7 +218,7 @@ function placeOf(error, root) {
 /** A key that the error asks for by its name and that is not set. */
 function askedFor(error) {
   for (let each = error, depth = 0; each instanceof Error && depth < 8; each = each.cause, depth++) {
-    const name = ASKED_KEY.exec(each.message)?.[0];
+    const name = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:KEY|TOKEN)\b/.exec(each.message)?.[0];
     if (name !== undefined && !/^(FI_|OMEGA_|PYTHON|NODE_)/.test(name) && !process.env[name]) return name;
   }
   return undefined;

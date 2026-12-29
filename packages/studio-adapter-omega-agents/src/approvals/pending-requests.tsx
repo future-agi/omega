@@ -35,7 +35,11 @@ export function pendingRequestsOf(input: unknown): readonly PendingRequest[] | u
   const requests: PendingRequest[] = [];
   for (const item of list as unknown[]) {
     if (!isObject(item)) return undefined;
-    const { callId, toolName, arguments: args, reason, ask, ...others } = { ...item };
+    const args = own(item, "arguments");
+    const { callId, toolName, reason, ask, ...rest } = { ...item };
+    const others = Object.fromEntries(
+      Object.entries(rest).filter(([name]) => name !== "arguments"),
+    );
     if (typeof callId !== "string" || typeof toolName !== "string" || !isObject(args))
       return undefined;
     const question = own(ask, "question");

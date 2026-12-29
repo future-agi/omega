@@ -27,7 +27,7 @@ const makeMockContext = (projectName: string) => {
     server: { name: "omega dev", version: "test" }
   };
   return {
-    connection: { info, call: async () => undefined, epoch: 1, api: {} },
+    connection: { info, call: async () => undefined, epoch: 1, api: {}, gate: { kind: "ready", info } },
     gate: { kind: "ready", info },
     offerRefused: undefined
   };

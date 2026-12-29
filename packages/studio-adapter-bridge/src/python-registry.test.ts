@@ -186,6 +186,13 @@ describe("synthetic Python registry frozen contract", () => {
   });
 
   it("sanitizes adapter import, selected module import, syntax and find failures", async () => {
+    /** What is said of a file of the project: the kind of the error, its place and one step, never the error's text. */
+    const said: Record<string, readonly [message: string, hint: unknown]> = {
+      module: ["RuntimeError (agent.py:2)", expect.stringMatching(/^Line 2 of agent\.py stopped it\. .* Repair the cause and save the file\.$/)],
+      syntax: ["agent.py:2:9 has a syntax error: invalid syntax", "Correct line 2 of agent.py and save the file."],
+      find: ["RuntimeError", null],
+      collision: ["json.py is hidden by another Python module with the name json", "Rename the file."]
+    };
     for (const where of ["adapter", "module", "syntax", "find", "collision"]) {
       const root = project();
       if (where === "adapter") put(root, ".installed/omega_bridge/adapters/broken.py", "raise RuntimeError('private-import-detail')\n");
@@ -193,7 +200,12 @@ describe("synthetic Python registry frozen contract", () => {
       if (where === "syntax") put(root, "agent.py", "import synthetic_framework\ninvalid syntax here\n");
       if (where === "collision") put(root, "json.py", "import synthetic_framework\nalpha = synthetic_framework.NativeAgent()\n");
       if (where === "find") put(root, ".installed/omega_bridge/adapters/synthetic.py", adapter + "\ndef find(module):\n    raise RuntimeError('private-find-detail')\n");
-      await failedCatalog(root);
+      if (where === "adapter") { await failedCatalog(root); continue; }
+      const child = await start(root), [message, hint] = said[where]!;
+      const failed = child.description.entries.find((entry) => entry.loadError !== undefined && entry.loadError !== null);
+      expect(failed, where).toMatchObject({ id: where === "collision" ? "json" : "agent", loadError: { code: "module_failed", message, hint } });
+      expect(JSON.stringify(child.description), where).not.toContain("private-");
+      expect(await frames(child, request({ entryId: failed!.id })), where).toEqual([{ kind: "error", message, code: "module_failed" }]);
     }
   });
 

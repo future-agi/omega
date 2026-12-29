@@ -14,6 +14,7 @@ import {
 } from "@omega/core";
 import { studioChatTurnOf, type StudioChatPosition } from "@omega/studio-protocol";
 import type { SqliteConnection } from "../store/sqlite.js";
+import { ownField } from "../own-fields.js";
 
 /** One core record's light row. */
 export interface StudioCoreRunRow {
@@ -132,10 +133,10 @@ export function sqliteCoreRunRows(db: SqliteConnection): StudioCoreRunRows {
   const columns = `id, workflow_id, trace_id, status, created_at, updated_at, ended_at, supersteps, step_count, checkpoint_count, stream_event_count`;
   const rowOf = (row: Record<string, unknown>): StudioCoreRunRow => ({
     id: String(row.id),
-    status: String(row.status) as AgentWorkflowRunStatus,
+    status: String(ownField(row, "status")) as AgentWorkflowRunStatus,
     version: JSON.stringify(
       [
-        row.status,
+        ownField(row, "status"),
         row.updated_at,
         row.ended_at,
         row.trace_id,

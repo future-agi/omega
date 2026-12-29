@@ -159,6 +159,8 @@ for selected, _, _ in catalog.values():
                                  for key, value in load_error(PROJECT_ROOT, error, subject, asked).items()}
         if selected is entry:
             entry["loadError"]["code"] = "discovery_failed"  # The reason of the whole catalog, not of one graph.
+            if entry["loadError"]["hint"] is None and not isinstance(error, LoadRefused):
+                entry["loadError"]["message"] = "Adapter discovery failed"  # No line of the project had a part in it.
 
 CONTROL = Lock()
 from omega_bridge._event_loop import run_on_bridge_loop as _run_on_bridge_loop

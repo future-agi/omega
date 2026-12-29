@@ -172,10 +172,12 @@ export function RunDrawerHost({ control, entryId, runId, threadId, run, graph }:
   const about = drawerRunId(open, runId);
   if (about === runId) held.current = run;
   const thread = Object.hasOwn(open, "threadId") ? open.threadId ?? undefined : threadId;
+  // A drawer about a whole chat stays the same one while the page goes from run to run of it.
+  const of = CHAT_DRAWERS.has(drawer.id) && thread !== undefined ? `chat:${thread}` : about ?? "";
   const follow = control.follow === undefined ? undefined : (to: string) => control.follow!(about, to);
   return (
     <DrawerFollow.Provider value={follow}>
-      <drawer.Drawer key={`${drawer.id}:${CHAT_DRAWERS.has(drawer.id) && thread !== undefined ? `chat:${thread}` : about ?? ""}:${open.focus ?? ""}`} close={control.close} entryId={entryId} runId={about} threadId={thread}
+      <drawer.Drawer key={`${drawer.id}:${of}:${open.focus ?? ""}`} close={control.close} entryId={entryId} runId={about} threadId={thread}
         run={about === runId ? run : open.stays !== undefined && open.stays === runId ? held.current : undefined} focus={open.focus} graph={graph} />
     </DrawerFollow.Provider>
   );

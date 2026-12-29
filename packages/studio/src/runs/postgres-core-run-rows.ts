@@ -17,6 +17,7 @@ import {
   type StudioCoreRunRows,
 } from "./core-run-rows.js";
 import { query, type PostgresPool } from "./postgres-connection.js";
+import { ownField } from "../own-fields.js";
 
 export class PostgresStudioCoreRunRows implements StudioCoreRunRows {
   constructor(private readonly pool: PostgresPool) {}
@@ -31,7 +32,7 @@ export class PostgresStudioCoreRunRows implements StudioCoreRunRows {
     );
     return rows.map((row) => ({
       id: String(row.id),
-      status: String(row.status) as AgentWorkflowRunStatus,
+      status: String(ownField(row, "status")) as AgentWorkflowRunStatus,
       version: String(row.version),
     }));
   }
@@ -74,7 +75,7 @@ export class PostgresStudioCoreRunRows implements StudioCoreRunRows {
       if (typeof workflow !== "object" || workflow === null || !Array.isArray(checkpointIds))
         continue;
       const id = String(row.id),
-        status = String(row.status) as AgentWorkflowRunStatus,
+        status = String(ownField(row, "status")) as AgentWorkflowRunStatus,
         last: unknown = checkpointIds.at(-1),
         // The talk before the message stays in the database: only its place is asked for.
         chat = studioChatTurnOf({ message: "", history: [], chat: row.chat })?.chat;

@@ -7,6 +7,7 @@ import type { StudioRunIndexEntry } from "../runs/run-index.js";
 import type { StudioRunEventStore, StudioRunIndexStore } from "../runs/run-store.js";
 import { StudioChatTree } from "./transcript.js";
 import { omegaAgentHistoryMismatch, omegaAgentLedgerRevision } from "./omega-agent-revision.js";
+import { ownField } from "../own-fields.js";
 
 /** A queued request can fail/cancel before execution. Only an actually recorded start admits its input. */
 export async function omegaAgentRunWasAdmitted(events: StudioRunEventStore, runId: string): Promise<boolean> {
@@ -25,7 +26,7 @@ export async function omegaAgentSessionRuns(
 ): Promise<StudioRunIndexEntry[]> {
   const rows: StudioRunIndexEntry[] = [];
   for (const { id, workflowId: ran, input } of await index.heads()) {
-    if (ran !== workflowId || !Object.hasOwn(input, "sessionId") || input.sessionId !== sessionId || !await omegaAgentRunWasAdmitted(events, id)) continue;
+    if (ran !== workflowId || ownField(input, "sessionId") !== sessionId || !await omegaAgentRunWasAdmitted(events, id)) continue;
     const row = await index.get(id);
     if (row !== undefined) rows.push(row);
   }

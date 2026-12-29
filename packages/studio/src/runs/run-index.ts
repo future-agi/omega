@@ -26,6 +26,7 @@ import { claimNotice, settleNoticeObligations } from "../store/revision-drain.js
 import { adoptRevisionQueue, settleRevisionWork } from "../store/revision-work.js";
 import type { StudioRunNoticeInsert } from "./run-store-records.js";
 import { copyRuntimeIdentity, ownRuntime, RevisionOwnership, revisionOwner, runtimeKey, type RuntimeIdentity } from "../store/revision-ownership.js";
+import { ownField } from "../own-fields.js";
 
 /** The process and execution attempt that owns a running run. */
 export interface StudioRunOwner {
@@ -918,7 +919,7 @@ function ownerFromRow(row: Record<string, unknown>): StudioRunOwner | undefined 
 /** A row's RUN_OWNER_COLUMNS. */
 export function ownedFromRow(row: Record<string, unknown>): StudioRunOwned {
   const owner = ownerFromRow(row);
-  return { id: String(row.id), status: String(row.status) as StudioRunStatus, ...(owner === undefined ? {} : { owner }) };
+  return { id: String(row.id), status: String(ownField(row, "status")) as StudioRunStatus, ...(owner === undefined ? {} : { owner }) };
 }
 
 /** A row's RUN_HEAD_COLUMNS. The input is parsed when it is read: a chat's holds the talk so far. */
@@ -931,7 +932,7 @@ function headFields(row: Record<string, unknown>): Omit<StudioRunIndexHead, "wor
   return {
     id: String(row.id),
     workflowId: String(row.workflow_id),
-    status: String(row.status) as StudioRunStatus,
+    status: String(ownField(row, "status")) as StudioRunStatus,
     attempt: Number(row.attempt),
     ...(typeof row.execution_id === "string" ? { executionId: row.execution_id } : {}),
     traceId: String(row.trace_id),

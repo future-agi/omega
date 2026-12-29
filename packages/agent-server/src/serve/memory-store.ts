@@ -100,7 +100,7 @@ function namespaceParts(value: unknown): string[] {
 }
 /** The field that holds the namespace, or the prefix of a search or a listing. */
 const namespaceField = (data: Record<string, unknown>, listing: boolean): unknown =>
-  listing ? (data.prefix === undefined ? [] : data.prefix) : Object.hasOwn(data, "namespace_prefix") ? data.namespace_prefix : data.namespace;
+  listing ? (data.prefix === undefined ? [] : data.prefix) : Object.hasOwn(data, "namespace_prefix") ? data.namespace_prefix : Object.hasOwn(data, "namespace") ? data.namespace : undefined;
 /**
  * What the request names, for the authorization handlers: the same namespace and key that the operation then uses. Undefined when they
  * are not valid (the request is refused below) and for a listing with a `*`, which stands for any label, so no handler can check it.

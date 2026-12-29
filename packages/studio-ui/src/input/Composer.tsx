@@ -555,7 +555,7 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
           {!messageAgent && choices}
         {running && refused === null && onStopAndUndo !== undefined && <StopAndUndo testId="run-stop-undo" onUndo={onStopAndUndo} />}
         {running
-          && <button type="button" className="button" data-variant="secondary" data-testid="run-action" data-part="send" onClick={refused === null ? (event) => { if (!(event.detail > 1)) onCancel(); } : undefined}
+          && <button type="button" className="button" data-variant="secondary" data-testid="run-action" data-part="send" onClick={refused === null ? (event?: { readonly detail: number }) => { if ((event?.detail ?? 1) <= 1) onCancel(); } : undefined}
             title={refused ?? "Stop this turn (⌘.)"} {...(refused === null ? {} : { "aria-disabled": true, "data-refused": "true" })}>Stop</button>}
         {(!running || whenBusy !== undefined)
           // A double click is one send: with a choice for a busy chat, its second click would send the same input once more.
