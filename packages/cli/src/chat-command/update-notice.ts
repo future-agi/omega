@@ -22,10 +22,11 @@ export async function maybeShowChatUpdateNotice(
   }
   const env = io.env ?? process.env;
   try {
-    const [{ maybeShowUpdateNotice, sayLooksAreOff }, { looksAreOff }] = await Promise.all([
-      import("../update/update-command.js"),
-      import("../update/auto-update.js"),
-    ]);
+    const [{ maybeShowUpdateNotice, sayLooksAreOff, detectInstallMethodBehind }, { looksAreOff }] =
+      await Promise.all([
+        import("../update/update-command.js"),
+        import("../update/auto-update.js"),
+      ]);
     const { writeBesideAnswer } = await import("../chat/terminal-io.js");
     const { toldInChat } = await import("../chat/before-chat.js");
     const write =
@@ -33,14 +34,23 @@ export async function maybeShowChatUpdateNotice(
       ((text: string) => {
         if (!toldInChat(text)) writeBesideAnswer(io, text);
       });
-    const above = { ...io, stdout: { write: (text: string) => (write(String(text)), true) } };
+    const above = {
+      ...io,
+      stdout: {
+        write: (text: string): boolean => {
+          write(String(text));
+          return true;
+        },
+      },
+    };
     if (looksAreOff(env)) return sayLooksAreOff(above, env);
-    announced = maybeShowUpdateNotice(
-      above,
-      io.workspace ?? process.cwd(),
-      env,
-      writeAboveScreen === undefined ? {} : { laterMs },
-    );
+    // Install detection can inspect a checkout with Git. Resolve it asynchronously before the
+    // synchronous notice formatter so launch never waits on Git while the TUI is taking input.
+    const method = await detectInstallMethodBehind();
+    announced = maybeShowUpdateNotice(above, io.workspace ?? process.cwd(), env, {
+      detectMethod: () => method,
+      ...(writeAboveScreen === undefined ? {} : { laterMs }),
+    });
   } catch {
     /* the update check must never block or break chat startup */
   }
