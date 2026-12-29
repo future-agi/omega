@@ -1,6 +1,7 @@
 // How long a module of the project may take to load: one concern. A module that waits for something while it is imported (an
 // `await fetch(...)` at its top, to a server that does not answer) would keep every other entry waiting too. After the limit
-// it is that entry's own load error, and the entries after it are loaded.
+// it is that entry's own load error, and the entries after it are loaded. Only `omega dev` has a limit (worker/host.ts): a server that
+// serves gives a slow module the time it takes, since no save would load it again.
 
 import type { StudioEntryLoadError } from "@omega/studio-protocol";
 
@@ -18,17 +19,19 @@ export class StudioLoadTooLong extends Error {
 }
 
 export interface StudioLoadWait {
-  /** Rejects with StudioLoadTooLong once the limit is over; never settles otherwise. */
-  readonly over: Promise<never>;
+  /** Rejects with StudioLoadTooLong once the limit is over; never settles otherwise. Absent without a limit. */
+  readonly over?: Promise<never>;
   end(): void;
 }
 
 export class StudioLoadLimit {
   private exceeded = false;
 
-  constructor(private readonly limitMs: number = DEFAULT_IMPORT_LIMIT_MS) {}
+  /** `limitMs`: absent, a module may take as long as it needs. */
+  constructor(private readonly limitMs?: number) {}
 
   begin(): StudioLoadWait {
+    if (this.limitMs === undefined) return { end: () => undefined };
     const limitMs = this.exceeded ? this.limitMs / LATER_PART : this.limitMs;
     let timer: ReturnType<typeof setInterval> | undefined;
     const over = new Promise<never>((_, reject) => {
@@ -54,7 +57,7 @@ export function tooLongLoadError(
   return {
     code: "module_failed",
     message: `Entry "${entry.id}": ${entry.module} did not finish loading within ${seconds(error.limitMs)}.`,
-    hint: "Something that it, or a file it imports, waits for while it is loaded did not answer: often an `await` at the top of the file. Move it into the function that needs it. Saving a file tries again.",
+    hint: "Something that it, or a file it imports, waits for while it is loaded did not answer: often an `await` at the top of the file. Move it into the function that needs it. Saving a file, or a new start, tries again.",
   };
 }
 

@@ -146,7 +146,7 @@ export interface StudioWorkerSpawnOptions {
   readonly timeoutMs: number;
   /** The folder the worker keeps its tool journal in unless the project names a journal (dev-tool-journal.ts). */
   readonly toolJournalDir?: string;
-  /** How long a module of the project may take to load (tests; the worker's default when absent). */
+  /** How long a module of the project may take to load; as long as it needs when absent. */
   readonly importLimitMs?: number;
   /** Operator-owned qualification only. Never enabled by an environment variable. */
   readonly observation?: StudioSpawnObservationOptions;

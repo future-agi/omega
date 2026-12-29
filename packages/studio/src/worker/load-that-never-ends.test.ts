@@ -106,3 +106,15 @@ it.each([
   },
   60_000,
 );
+
+it("has no limit under serve, where no save would load the module again", async () => {
+  const { host, errors } = await start(
+    entry("slow", "await new Promise((resolve) => setTimeout(resolve, 3_000));"),
+    { importLimitMs: 1_000, reload: "off", startupMode: "serve" },
+  );
+  expect(errors()).toEqual([
+    ["slow", "loaded"],
+    ["good", "loaded"],
+  ]);
+  expect(host.info().state).toBe("ready");
+}, 60_000);

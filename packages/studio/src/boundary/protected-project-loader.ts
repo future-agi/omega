@@ -104,7 +104,7 @@ export interface ProtectedProjectLoadOptions {
   readonly beforeImport: (secretValues: readonly string[], exactValues?: readonly string[]) => Promise<void>;
   /** Worker-owned live session history, including exact inline values replayed by the parent handshake. */
   readonly secrets?: StudioSecretValues;
-  /** How long a module may take to load (project/load-limit.ts); the default in production. */
+  /** How long a module may take to load (project/load-limit.ts); absent, as long as it needs. */
   readonly importLimitMs?: number | undefined;
 }
 

@@ -59,7 +59,7 @@ export interface StudioWorkerHostOptions {
   readonly graceMs?: number;
   /** How long a request waits for a worker that starts (tests). */
   readonly readyWaitMs?: number;
-  /** How long a module of the project may take to load (tests; default 30 s). */
+  /** How long a module of the project may take to load under `omega dev` (tests; default 30 s). Serve has no limit: nothing would load it again. */
   readonly importLimitMs?: number;
   /** --inspect: the worker's inspector port on 127.0.0.1 (0: any free one). */
   readonly inspectPort?: number;
@@ -275,12 +275,6 @@ export class StudioWorkerHost implements StudioDevControl {
   /** A save whose code is not loaded yet (dev-control.ts). */
   changing(): boolean { return this.reloading !== undefined; }
 
-  /** While `changing`: a worker is still to start, and reads what is saved now as well. */
-  takesSaves(): boolean { return this.state === "reloading" || this.reloadAgain !== undefined; }
-
-  /** When no saved change waits for its code any more, however many reloads that takes. */
-  async settled(): Promise<void> { while (this.reloading !== undefined) await this.reloading.catch(() => undefined); }
-
   /** After a save: the runs that are going may finish, however long they take, before the changed code is loaded (dev-control.ts). */
   letRunsFinish(): number | undefined {
     if (this.liftGrace === undefined) return undefined;
@@ -481,7 +475,7 @@ export class StudioWorkerHost implements StudioDevControl {
         ...(this.options.startupMode === undefined ? {} : { startupMode: this.options.startupMode }),
         // omega serve journals into its run store instead (tool-journal.ts).
         ...(this.options.startupMode === "serve" ? {} : { toolJournalDir: studioDevToolJournalDir(this.options.root) }),
-        ...(this.options.importLimitMs === undefined ? {} : { importLimitMs: this.options.importLimitMs }),
+        ...(this.options.startupMode === "serve" ? {} : { importLimitMs: this.options.importLimitMs ?? DEFAULT_IMPORT_LIMIT_MS }),
         ...(this.options.inspectPort === undefined ? {} : { inspectPort: this.options.inspectPort }),
         ...(this.options.execArgv === undefined ? {} : { execArgv: this.options.execArgv }),
         ...(this.workerEnv() === undefined ? {} : { env: this.workerEnv()! }),
@@ -919,6 +913,7 @@ function effectiveTypeScriptLoader(choice: StudioTypeScriptChoice): StudioTypeSc
 
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { withMaskedLoadErrors } from "../project/load-error-mask.js";
+import { DEFAULT_IMPORT_LIMIT_MS } from "../project/load-limit.js";
 import path from "node:path";
 import { changedSince, statsOf } from "../watch/watcher.js";
 import { mayBeRunData, waitsForRunsLine } from "./run-data.js";

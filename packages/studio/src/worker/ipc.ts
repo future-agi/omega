@@ -26,7 +26,7 @@ export interface StudioWorkerLoadStartup {
   readonly startup?: StudioWorkerStartup;
   /** omega dev only: the folder of the tool journal it keeps by itself (dev-tool-journal.ts). */
   readonly toolJournalDir?: string;
-  /** How long a module of the project may take to load; the worker's default when absent. */
+  /** How long a module of the project may take to load; as long as it needs when absent. */
   readonly importLimitMs?: number;
 }
 
