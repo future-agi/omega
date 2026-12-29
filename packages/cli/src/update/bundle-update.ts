@@ -3,7 +3,8 @@
  * it pulls a sha256-pinned tarball from the owner's release server instead. This module owns:
  *   - the DECISION (pure, unit-tested): compare the running version to the server's latest.json and gate
  *     on the Node floor →  up-to-date | node-too-old | update-available,
- *   - the download + sha256 VERIFY (the digest is the ONLY trust anchor — a mismatch aborts, never swaps),
+ *   - the download + sha256 VERIFY (a mismatch aborts, never swaps), against a digest whose file must carry a valid
+ *     signature when it comes from Omega's GitHub releases or a release key is set (./release-signature.ts),
  *   - the atomic SWAP, delegated to the POSIX helper `scripts/apply-bundle-swap.sh` whose transaction shape
  *     mirrors install.sh (extract → rename-old-aside → rename-new-in → the `omega` symlink is unchanged
  *     because the install dir keeps its path). Only install.sh's install is swapped: without its receipt
@@ -12,7 +13,7 @@
  *
  * Every side effect — HTTP, hashing, temp-file writes, the swap — is an INJECTABLE seam, so the decision
  * logic is tested with no network and no real install to clobber. Nothing here writes to the credential
- * store or prints secrets; the release server is unauthenticated (public builds), sha256 is the integrity gate.
+ * store or prints secrets.
  */
 import { createHash } from "node:crypto";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -95,7 +96,15 @@ export interface BundleUpdateSeams {
 
 /** The outcome of a remote check — used both by `--check` and the startup-notice refresh. */
 export type BundleCheckResult =
-  | { readonly kind: "checked"; readonly remoteVersion: string; readonly plan: BundleUpdatePlan; readonly manifestUrl: string; readonly baseUrl: string }
+  | {
+      readonly kind: "checked";
+      readonly remoteVersion: string;
+      readonly plan: BundleUpdatePlan;
+      readonly manifestUrl: string;
+      readonly baseUrl: string;
+      /** The key whose signature on the manifest was checked. Unset when this server needs none. */
+      readonly signer?: ReleaseSigner;
+    }
   | { readonly kind: "error"; readonly reason: string; readonly manifestUrl: string; readonly baseUrl: string };
 
 const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
@@ -131,7 +140,7 @@ export async function checkBundleUpdate(input: {
   const nodeMajor = seams.nodeMajor ?? runningNodeMajor();
   const githubMode = isGitHubReleasesSource(baseUrl, channel);
   const probeUrl = githubMode ? githubChecksumsUrl(baseUrl) : manifestUrl;
-  const pinned = pinnedReleaseKey(env);
+  const pinned = releaseKeyFor(env, baseUrl);
   if (pinned.kind === "unusable") return { kind: "error", reason: pinned.reason, manifestUrl: probeUrl, baseUrl };
 
   let raw: string;
@@ -149,7 +158,7 @@ export async function checkBundleUpdate(input: {
   }
 
   // Note on checksum origin: latest.json / SHA256SUMS.txt is fetched over HTTPS from the release origin.
-  // When OMEGA_RELEASE_PUBLIC_KEY (Ed25519 PEM) is configured, require a valid detached .sig before trusting sha256.
+  // Omega's own releases, and any server once OMEGA_RELEASE_PUBLIC_KEY is set, need a valid detached .sig before sha256 is trusted.
   if (pinned.kind === "key") {
     try {
       const sigRes = await fetchImpl(`${probeUrl}.sig`, { signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS) });
@@ -159,7 +168,7 @@ export async function checkBundleUpdate(input: {
       const sigBytes = new Uint8Array(await sigRes.arrayBuffer());
       const ok = verifyReleaseSignature(Buffer.from(raw, "utf8"), sigBytes, pinned.key);
       if (!ok) {
-        return { kind: "error", reason: "manifest Ed25519 signature verification failed", manifestUrl: probeUrl, baseUrl };
+        return { kind: "error", reason: `manifest Ed25519 signature verification failed: it was not signed with the key ${pinned.signer.fingerprint}. Nothing was changed`, manifestUrl: probeUrl, baseUrl };
       }
     } catch (error) {
       return { kind: "error", reason: maskCaughtErrorText(error, `manifest signature verification error: ${(error as Error).message}`), manifestUrl: probeUrl, baseUrl };
@@ -173,7 +182,7 @@ export async function checkBundleUpdate(input: {
     return { kind: "error", reason: `bad manifest at ${probeUrl}: ${maskEchoedSpan(parsed.reason)}`, manifestUrl: probeUrl, baseUrl };
   }
   const plan = planBundleUpdate({ currentVersion: input.currentVersion, manifest: parsed.manifest, nodeMajor });
-  return { kind: "checked", remoteVersion: parsed.manifest.version, plan, manifestUrl: probeUrl, baseUrl };
+  return { kind: "checked", remoteVersion: parsed.manifest.version, plan, manifestUrl: probeUrl, baseUrl, ...(pinned.kind === "key" ? { signer: pinned.signer } : {}) };
 }
 
 /** The terminal outcome of a download+verify+swap attempt (what `omega update --yes` reports). */
@@ -189,6 +198,8 @@ export type BundleUpdateOutcome =
       readonly toVersion: string;
       /** What the swap helper warned about although the swap succeeded, e.g. that it could not keep the replaced install. */
       readonly warnings?: readonly string[];
+      /** The key whose signature was checked before the download. */
+      readonly signer?: ReleaseSigner;
     };
 
 /**
@@ -296,7 +307,7 @@ export async function performBundleUpdate(input: {
   }
   await rm(kept, { force: true }).catch(() => undefined);
   const warnings = report?.warnings ?? [];
-  return { kind: "swapped", fromVersion: input.currentVersion, toVersion: manifest.version, ...(warnings.length > 0 ? { warnings } : {}) };
+  return { kind: "swapped", fromVersion: input.currentVersion, toVersion: manifest.version, ...(warnings.length > 0 ? { warnings } : {}), ...(check.signer === undefined ? {} : { signer: check.signer }) };
 }
 
 // ── default seam implementations ──────────────────────────────────────────────────────────
@@ -364,6 +375,6 @@ function defaultApplySwap(args: { readonly tarballPath: string; readonly install
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { DOWNLOAD_LIMIT_MS, DOWNLOAD_SILENCE_MS, loadWhole, type DownloadProgress } from "./slow-download.js";
-import { pinnedReleaseKey, verifyReleaseSignature } from "./release-signature.js";
+import { releaseKeyFor, verifyReleaseSignature, type ReleaseSigner } from "./release-signature.js";
 import { maskCaughtErrorText, maskEchoedSpan } from "../environment-variable-name.js";
 import { githubChecksumsUrl, githubDownloadBaseUrl, isGitHubReleasesSource, parseGitHubChecksumsManifest } from "./github-release-source.js";

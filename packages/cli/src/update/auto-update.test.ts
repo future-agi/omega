@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { execFileSync, spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -134,6 +134,10 @@ function serverFetch(version: string, bytes: Uint8Array<ArrayBuffer>, opts: { re
   }) as unknown as typeof fetch;
 }
 
+/** Omega's own releases are refused without a signature, so these are signed with a key of the test. */
+const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+const TEST_KEY = { OMEGA_RELEASE_PUBLIC_KEY: publicKey.export({ type: "spki", format: "pem" }).toString() };
+
 function githubFetch(version: string, bytes: Uint8Array<ArrayBuffer>, opts: { readonly badSha?: boolean } = {}): typeof fetch {
   const sha256 = opts.badSha ? "0".repeat(64) : createHash("sha256").update(bytes).digest("hex");
   const base = "https://github.com/future-agi/omega/releases/latest/download";
@@ -143,6 +147,9 @@ function githubFetch(version: string, bytes: Uint8Array<ArrayBuffer>, opts: { re
     const href = String(input);
     if (href === `${base}/SHA256SUMS.txt`) {
       return new Response(checksums, { status: 200 });
+    }
+    if (href === `${base}/SHA256SUMS.txt.sig`) {
+      return new Response(new Uint8Array(sign(null, Buffer.from(checksums), privateKey)), { status: 200 });
     }
     if (href === `${base}/${asset}`) {
       return new Response(bytes, { status: 200 });
@@ -274,12 +281,12 @@ describe("GitHub Releases SHA256SUMS.txt source adapter (pure + checkBundleUpdat
   it("checkBundleUpdate probes SHA256SUMS.txt for GitHub Releases sources", async () => {
     const sha = "c".repeat(64);
     const fetchImpl = vi.fn(async (url: string | URL | Request) => {
-      expect(String(url)).toBe("https://github.com/future-agi/omega/releases/latest/download/SHA256SUMS.txt");
+      expect(String(url)).toBe("https://github.com/someone/omega/releases/latest/download/SHA256SUMS.txt");
       return new Response(`${sha}  omega-cli-1.2.0.tar.gz\n`, { status: 200 });
     }) as unknown as typeof fetch;
     const result = await checkBundleUpdate({
       currentVersion: "1.0.0",
-      env: { OMEGA_RELEASE_BASE_URL: "https://github.com/future-agi/omega/releases", OMEGA_RELEASE_CHANNEL: "github" },
+      env: { OMEGA_RELEASE_BASE_URL: "https://github.com/someone/omega/releases", OMEGA_RELEASE_CHANNEL: "github" },
       seams: { fetchImpl, nodeMajor: 22 }
     });
     expect(result.kind).toBe("checked");
@@ -335,7 +342,7 @@ describe("automatic background self-update, rollback, lock, and opt-outs (real a
 
   it("`omega update --auto --background` works end-to-end against GitHub Releases SHA256SUMS.txt and preserves rollback", async () => {
     const bundle = installShBundle("1.0.0", { base: "https://github.com/future-agi/omega/releases", channel: "github" });
-    const env = { OMEGA_HOME: scratch("omega-auto-gh-home-") };
+    const env = { ...TEST_KEY, OMEGA_HOME: scratch("omega-auto-gh-home-") };
     vi.stubGlobal("fetch", githubFetch("1.1.0", bundleTarball(bundle.root, "1.1.0")));
 
     await asEntry(bundle.entry, async () => {
