@@ -51,6 +51,8 @@ export const lookupOrder = tool({
   name: "lookup_order",
   description: "Look up an order's shipping status.",
   inputSchema: { orderId: "string" },
+  // A lookup changes nothing, so a Continue may run it again after a crash. Without this the tool journal holds the call back.
+  annotations: { readOnly: true },
   execute: async ({ orderId }: { orderId: string }) => {
     await sleep(LOOKUP_DELAY_MS);
     return { orderId, status: "shipped", servedByPid: process.pid };
