@@ -742,7 +742,7 @@ import {
   type ChatUsageAccounting
 } from "../session-controls.js";
 import { createSessionSearchTool, whereItWasSaid } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
-import { liveChatSessionRef, parseChatContinueFlag, resolveLiveChatSessionRecordId, switchLiveChatSession } from "../session-switch.js";
+import { keepEditHistory, openEditHistory } from "../saved-edit-history.js"; import { liveChatSessionRef, parseChatContinueFlag, resolveLiveChatSessionRecordId, switchLiveChatSession } from "../session-switch.js";
 import { chatSessionStoreV2Root } from "../session-store-v2.js"; import { maskChatAhead } from "../mask-ahead.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
 import { requestLedgerFromCalls, type ChatLedgerCall } from "../request-ledger.js";
@@ -6983,7 +6983,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           omega.app.registerAgent(agent);
         }
         lastWorkflowReceipt = restoreWorkflowReceipt(session.sessionRecord);
-        pinnedContexts = restorePinnedContexts(session.sessionRecord);
+        pinnedContexts = restorePinnedContexts(session.sessionRecord); openEditHistory(session.sessionStore, session.sessionRecord.id, session.sessionRecord, { undoStack: structuredEditUndoStack, redoStack: structuredEditRedoStack });
         taskTreeReceipts = restoreTaskTreeReceipts(session.sessionRecord);
         const mayReadTree = wordsOfChats.ofWindow(() => taskTreeReceipts, ({ id }) => id), treesForModel = () => taskTreeReceipts.filter(mayReadTree); autonomyTools.attachTaskTreeReceipts(treesForModel, () => taskTreeReceipts.length); wordsOfChats.chatOpened();
         const restoredUsage = session.restoredUsage ?? zeroChatUsageAccounting();
@@ -13627,7 +13627,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         turn = countTurns(history);
         return { ok: false, reason: persisted.warning ?? "the edited branch could not be saved; the original branch is still intact." };
       }
-      switchLiveChatSession(store, { sessionId: fork.sessionId, recordId: fork.durableRunId }); forgetStepsTakenBack(); filesRead.branchedFrom(live.sessionId); chatAnswersFn(fork.durableRunId);
+      switchLiveChatSession(store, { sessionId: fork.sessionId, recordId: fork.durableRunId }); keepEditHistory(store, fork.durableRunId, { undoStack: structuredEditUndoStack, redoStack: structuredEditRedoStack }); forgetStepsTakenBack(); filesRead.branchedFrom(live.sessionId); chatAnswersFn(fork.durableRunId);
       handlers?.onTranscriptLoad?.(resumedTranscriptMessages(history));
       handlers?.onStatus({ turn });
       return { ok: true, text };
@@ -14912,7 +14912,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       }
       const step = stepEditHistory("undo", { undoStack: structuredEditUndoStack, redoStack: structuredEditRedoStack }, { workspaceRoot: options.workspaceRoot, wholeReply: true, force });
       // GATE-RW-205 — an empty stack still owes a next step (empty-state-next-steps.ts).
-      if (step === undefined) { say(emptyStateForPerson("undo", { resumedSession: resumedSessionIsLive() })); return; } if (noteTakenBack(history, "undo", [...step.written, ...step.removed])) void queueTranscriptSave();
+      if (step === undefined) { say(emptyStateForPerson("undo", { resumedSession: resumedSessionIsLive() })); return; } noteTakenBack(history, "undo", [...step.written, ...step.removed]); void queueTranscriptSave();
       const byShell = filesOfCommands(step.reply), passed = notesOnPassed(step.reply, { lastMessage, replies: passedMessages.untold, byCommands: () => [] });
       for (const entry of byShell) entry.named = true;
       if (step.written.length + step.removed.length > 0) passedMessages.tellFrom(step.reply?.nth ?? 0);
@@ -14926,7 +14926,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (step === undefined) return { ok: false, note: `No undoable edit found for ${filePath}.` };
       const doneCount = step.written.length + step.removed.length;
       if (doneCount > 0) {
-        if (noteTakenBack(history, "undo", [...step.written, ...step.removed])) void queueTranscriptSave();
+        noteTakenBack(history, "undo", [...step.written, ...step.removed]); void queueTranscriptSave();
         return { ok: true, note: onOneLine(describeEditStep("undo", step, true)) };
       }
       const needsForce = step.left.some((entry) => entry.force);
@@ -14940,7 +14940,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (step === undefined) return { ok: false, note: `No undone edit found for ${filePath}.` };
       const doneCount = step.written.length + step.removed.length;
       if (doneCount > 0) {
-        if (noteTakenBack(history, "redo", [...step.written, ...step.removed])) void queueTranscriptSave();
+        noteTakenBack(history, "redo", [...step.written, ...step.removed]); void queueTranscriptSave();
         return { ok: true, note: onOneLine(describeEditStep("redo", step, true)) };
       }
       return { ok: false, note: onOneLine(describeEditStep("redo", step)) };
@@ -14951,7 +14951,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     redoEdits(force = false) {
       const say = (text: string): void => handlers?.onMessage({ id: `redo-${createIdentifierSuffix()}`, role: "system", text });
       const step = stepEditHistory("redo", { undoStack: structuredEditUndoStack, redoStack: structuredEditRedoStack }, { workspaceRoot: options.workspaceRoot, wholeReply: true, force });
-      if (step !== undefined) { if (step.written.length + step.removed.length > 0) passedMessages.tellAgainBehind(step.reply?.nth ?? 0); if (noteTakenBack(history, "redo", [...step.written, ...step.removed])) void queueTranscriptSave(); say(onOneLine(describeEditStep("redo", step))); return; }
+      if (step !== undefined) { if (step.written.length + step.removed.length > 0) passedMessages.tellAgainBehind(step.reply?.nth ?? 0); noteTakenBack(history, "redo", [...step.written, ...step.removed]); void queueTranscriptSave(); say(onOneLine(describeEditStep("redo", step))); return; }
       const rewound = rewindCheckpoints?.hasRestoreToRedo?.() === true ? rewindCheckpoints.redoLastRestore?.() : undefined;
       // GATE-RW-205 — with no /rewind to take back either, /redo's next step is /undo.
       if (rewound === undefined) { say(emptyStateForPerson("redo")); return; }

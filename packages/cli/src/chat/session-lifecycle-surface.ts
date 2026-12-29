@@ -787,7 +787,7 @@ function createHistorySlashCommand<Ctx>(
           json: parsed.json,
           sessionId: liveSessionId(input),
           projectId: input.projectId,
-          history: input.history,
+          history: expandCompactedHistory(input.history),
           ...(workflow !== undefined ? { workflow } : {}),
           ...(parsed.query !== undefined ? { query: parsed.query } : {}),
         }),
@@ -829,7 +829,7 @@ function createExportSlashCommand<Ctx>(
       const sessionId = liveSessionId(input);
       // SC-012 — filter internal harness guardrail prompts (`[tool convergence guard]`, etc.) so
       // exported Markdown contains only genuine user/assistant turns, matching resumed transcripts.
-      const exportHistory = filterExportableTranscriptHistory(input.history);
+      const exportHistory = filterExportableTranscriptHistory(expandCompactedHistory(input.history));
       const person = input.forPerson === true && !parsed.json;
       const whole = formatTranscriptMarkdown({
         sessionId,
@@ -2788,6 +2788,7 @@ import {
 import { chatSessionFirstMessage } from "./session-first-message.js";
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat-user-id.js";
 import { CHAT_SESSION_METADATA_KEY, restOfDeletedChat } from "./session-controls.js";
+import { expandCompactedHistory } from "./compact-surface.js";
 import {
   removeItsTasks,
   workOfItsTasks,

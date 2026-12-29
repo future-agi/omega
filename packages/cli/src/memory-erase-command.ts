@@ -757,7 +757,7 @@ const countWords = (count: number): string => (count === 1 ? "1 record of a past
 
 /** Asked before the chats are erased: only they say whose a past turn is. */
 async function pastTurnsOf(selection: MemoryEraseSelection, records: readonly MemoryRecord[], transcripts: SelectedTranscripts | undefined, storePath: string): Promise<PastTurns> {
-  const [words, { restoreTranscript }] = await Promise.all([import("./chat-words-left.js"), import("./chat/session-controls.js")]);
+  const [words, { wholeTranscript }] = await Promise.all([import("./chat-words-left.js"), import("./chat/session-controls.js")]);
   const saved = transcripts?.records ?? [], store = transcripts === undefined ? undefined : path.dirname(path.resolve(transcripts.storePath));
   // Sessions saved outside of a project's .omega (OMEGA_STATE_DIR) can be of any folder; those of this one lie under a hash of it.
   const isHere = store === undefined || store.endsWith(path.join("projects", createHash("sha256").update(process.cwd()).digest("hex").slice(0, 16)));
@@ -768,7 +768,7 @@ async function pastTurnsOf(selection: MemoryEraseSelection, records: readonly Me
   const isShared = ({ sessionId, userId }: ReturnType<typeof ownerOf>): boolean => stay.some((other) => other.sessionId === sessionId && (other.userId === userId || other.userId?.includes("[redacted") === true));
   const erased: Parameters<typeof words.findChatWordsLeft>[0] = {
     sessions: saved.map(ownerOf).map((of) => ({ ...of, isShared: isShared(of) })), userId: ownField(selection, "ownerId"),
-    typed: saved.flatMap((record) => words.typedIn(restoreTranscript(record))),
+    typed: saved.flatMap((record) => words.typedIn(wholeTranscript(record))),
     remembered: records.map(({ content }) => content),
     workspaceRoot: folder, env: process.env, files: [path.join(path.dirname(path.resolve(storePath)), "trajectories.jsonl")]
   };

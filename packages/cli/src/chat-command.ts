@@ -2189,7 +2189,7 @@ async function runChatCommand(
   const startBackgroundTask = backgroundRuntime.startBackgroundTask;
   autonomyTools.attachBackgroundRuntime(helpersForModel(backgroundRuntime, wordsOfChats.admitsHelper, () => treesForModel().map(({ task }) => task)));
   const resumeBackgroundTask = backgroundRuntime.resumeBackgroundTask;
-  const pinnedContexts: ChatPinnedContext[] = restorePinnedContexts(sessionRecord);
+  const pinnedContexts: ChatPinnedContext[] = restorePinnedContexts(sessionRecord); openEditHistory(sessionStore, sessionRecord.id, sessionRecord, { undoStack: editUndoStack, redoStack: editRedoStack });
 
   const healthRuntime = createChatHealthRuntime({
     workspaceRoot,
@@ -3699,8 +3699,8 @@ async function runChatCommand(
     // DEFECT 2 — fail-closed final answer (live audit 2026-08-05, case 2e): an elastic/society-route
     // task-tree turn that ends with the tree still OPEN must never present the model's mid-deliberation
     // reasoning as the answer — close with an honest could-not-assemble receipt instead.
-    const content = guardTaskTreeTurnFinalAnswer(
-      eventStream !== undefined ? contentToText(run.content) : chooseAssistantContent(contentToText(run.content), completedContent),
+    const withFirstSummary = (answer: string): string => oneShot && outputSchemaFlag.schema === undefined ? answerWithFirstSummary(answer, run.messages) : answer; const content = guardTaskTreeTurnFinalAnswer(
+      withFirstSummary(eventStream !== undefined ? contentToText(run.content) : chooseAssistantContent(contentToText(run.content), completedContent)),
       {
         expected: workflowReceipt.execution.taskTree.expected,
         engaged: workflowReceipt.execution.taskTree.toolCalled,
@@ -4334,7 +4334,7 @@ import { maskEchoedSpan, maskEchoedField } from "./environment-variable-name.js"
 import { changedFilesRow } from "./chat/undo-plan.js"; import { typedInputOption } from "./chat/typed-input.js"; import { FilesReadInWindow } from "./chat/files-read.js"; import { didBefore } from "./chat/finished-steps.js"; import { textToSearchWith } from "./chat/recalled-facts.js"; import { turnRecallQuery } from "./chat/turn-recall-query.js"; import { PassedMessages } from "./chat/passed-messages.js"; import { beginReply, undoKeepsDeletedFile } from "./chat/edit-history-recorder.js"; import { mergedEdits } from "./chat/background-merge-receipt.js";
 // (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
 import { withChatMemoryBlockSection } from "./chat/memory-block-send.js"; import { standingSectionReader } from "./chat/standing-section.js"; import { putFactsPlace, withPutFacts } from "./chat/put-facts.js"; import { fewFacts, openingOf, withoutFactsInBlock } from "./chat/few-facts.js"; import { chatRules } from "./chat/rules.js";  import { resolveChatMemoryBlockSend } from "./chat/memory-block-flag.js";
-import { chatHeadlessVerifyGateOption, chatVerifyGateLaunchError, chatVerifyGateSetting } from "./chat/headless-verify-gate.js"; // appended so no line above moves
+import { openEditHistory } from "./chat/saved-edit-history.js"; import { answerWithFirstSummary, chatHeadlessVerifyGateOption, chatVerifyGateLaunchError, chatVerifyGateSetting } from "./chat/headless-verify-gate.js"; // appended so no line above moves
 
 // Appended so no line above moves.
 import { EpistemicLedger, PidBudgetController, WorkspaceTransactionManager, createWorkspaceSnapshotTool, resolvePidBudgetControllerOptionsFromEnv, type ClthFusionTelemetry, type ToolDefinition } from "@omega/core";

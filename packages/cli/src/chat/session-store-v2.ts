@@ -1037,7 +1037,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     const id = this.storedId(asked), name = chatSessionRecordFileName(id), record = await this.readRecordFile(name) ?? this.cleared.get(id);
     if (record === undefined) return undefined;
     await this.removeOutputFiles(record); // `/delete` looks at them once more, and says what stays
-    const emptied = patchDurableRunRecord(record, { metadata: { transcript: [], unreadMessages: null, [CHAT_TOOL_OUTPUTS_METADATA_KEY]: [], deletedAt } });
+    const emptied = patchDurableRunRecord(record, { metadata: { transcript: [], editHistory: null, unreadMessages: null, [CHAT_TOOL_OUTPUTS_METADATA_KEY]: [], deletedAt } });
     const parts = (await readdir(this.recordsDir).catch(() => [])).filter((file) => file.startsWith(`${name}.`) && file.endsWith(".tmp"));
     // The record goes last: until then the chat is whole, and once it is gone nothing is left that can fail.
     for (const file of [...parts.map((part) => path.join(this.recordsDir, part)), this.indexPath, path.join(this.recordsDir, name)]) await rm(file, { force: true });

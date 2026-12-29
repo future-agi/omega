@@ -128,6 +128,14 @@ async function runChat(script: readonly ModelResponse[], args: readonly string[]
 }
 
 describe("headless omega chat: the verify gate on a one-shot run", () => {
+  it("keeps the summary that the reminder followed, with what came after it, in --json content", async () => {
+    const summary: ModelResponse = { content: "I set ANSWER. The CSV path is not finished." };
+    const recap: ModelResponse = { content: "I ran the tests: 1 passed." };
+    const run = await runChat([write(), summary, recap, recap, recap], ["fix it"]);
+    expect(run.provider.reminders()).toHaveLength(1);
+    expect(run.record?.content).toBe("I set ANSWER. The CSV path is not finished.\n\nI ran the tests: 1 passed.");
+  });
+
   it("a one-shot that changed a file in a workdir with tests gets the gate's reminder in its next request after it answers", async () => {
     const run = await runChat([write(), done, done, done, done], ["fix it"]);
     expect(run.code).toBe(0);
