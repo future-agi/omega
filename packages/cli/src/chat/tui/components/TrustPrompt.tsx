@@ -579,7 +579,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
   // Other settings make it another question. Trust waits when the folder is drawn in other rows; the other keys do not.
   const layout = `${pathRows} ${reasonRows} ${reach} ${starts} ${reading} ${opening}`;
   const asks = `trust ${settings?.holds}`;
-  const clock = usePromptClock(asks, now, layout);
+  const clock = usePromptClock(asks, now, layout, true);
   /** The first screen had the same words in the same window, and nothing has changed here since: the person has read them already. */
   const layoutAtFirst = useRef(asks + layout);
   const isPlain = [starts, reasonText, nowText, warning, rememberText].every((text) => text === "") && !small && !refused && listLines().length === 0;
