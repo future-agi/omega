@@ -231,12 +231,14 @@ export function buildTurnFailureRecovery(input: {
 const TURN_REPLY_FORMAT = "Claude's reply did not match the required format, so nothing in it was used.";
 
 export function renderFailedTurnOutput(input: RenderFailedTurnOutputInput): void {
-  const refusedModel = input.answerCut !== true ? rulesRefusedErrorIn(input.error)?.advice ?? refusedModelAdvice(input.message, input.asked) ?? (input.oneShot !== undefined ? knownTurnCause : knownChatTurnCause)({ message: input.message, asked: input.asked ?? (input.oneShot !== undefined ? { model: input.oneShot.model, provider: input.oneShot.backend, env: {} } : undefined), untrustedCertificate: input.untrustedCertificate === true }) : undefined;
+  const screened = contentScreeningAdvice(input.message, input.asked ?? (input.oneShot !== undefined ? { model: input.oneShot.model, provider: input.oneShot.backend, env: {} } : undefined));
+  const refusedModel = input.answerCut !== true ? rulesRefusedErrorIn(input.error)?.advice ?? refusedModelAdvice(input.message, input.asked) ?? screened ?? (input.oneShot !== undefined ? knownTurnCause : knownChatTurnCause)({ message: input.message, asked: input.asked ?? (input.oneShot !== undefined ? { model: input.oneShot.model, provider: input.oneShot.backend, env: {} } : undefined), untrustedCertificate: input.untrustedCertificate === true }) : undefined;
   if (input.oneShot !== undefined) {
     const failed: OneShotTurnFailureInput = { ...input.oneShot, ...reopenedOnNext(ownField(input.oneShot, "sessionId"), refusedModel), message: input.message, error: input.error, endpoint: ownField(input, "endpoint"), ...(input.askedWaitMs ? { askedWaitMs: input.askedWaitMs } : {}), ...(input.answerCut === true ? { answerCut: true } : {}) };
     if (input.json) writeOut(input.io, `${JSON.stringify({ turn: input.turn, input: input.line, sessionId: ownField(input, "sessionId"), ...(input.initiator !== undefined ? { initiator: input.initiator } : {}), error: copilotRefusalIn190(input.message), stopReason: "failed", ...failedTurnProgressRecord(input.progress), recovery: oneShotFailureRecord(failed, refusedModel) })}\n`), writeBesideRecord(input.io, failed, refusedModel);
     else if (isInteractiveChatIo(input.io)) writeOut(input.io, formatOneShotTurnFailure(withRefusedModel(buildEndpointTurnFailure(failed), refusedModel)));
     else writeOneShotFailureForScript(input.io, failed, input.notRunning, refusedModel);
+    if (input.json && screened !== undefined) (input.io.stderr ?? process.stderr).write(`  Cause: ${screened.what}\n  Fix: ${screened.again}\n`); // the record keeps its words
     return;
   }
   const recovery = buildTurnFailureRecovery(input.json ? { ...input, message: copilotRefusalIn190(input.message) } : input);
@@ -617,3 +619,34 @@ import { isSameAnswer, refusedAnswerLine, type RefusedAnswer } from "./refused-a
 import { failedTestOfTurn } from "./tui/turn-progress-guard.js";
 import { buildEndpointTurnFailure, endpointTrouble, withWhat, type OwnEndpoint } from "./own-endpoint-failure.js";
 import { failedTurnProgressRecord, type FailedTurnProgress } from "./failed-turn-progress.js";
+import { chatProviderCatalogEntryForBackend } from "./provider-catalog.js";
+import { otherModels } from "./other-models.js";
+import { allowedDefault, type RefusedModelAdvice } from "./refused-model-advice.js";
+import { wordToCopy } from "../copy-line.js";
+
+const SCREENED = /\binput rejected by content safety screening\b/iu;
+
+/**
+ * What to say when NVIDIA refuses a request with these words. Some of its models answer so to a request whose text is
+ * harmless, so the person is not told to change it, but which other model to take. Undefined for every other failure.
+ */
+export function contentScreeningAdvice(message: string, asked: AskedModel | undefined): RefusedModelAdvice | undefined {
+  const entry = chatProviderCatalogEntryForBackend(asked?.provider);
+  if (asked === undefined || entry?.vendor !== "nvidia" || !/(?:^|\D)422(?:\D|$)/u.test(message) || !SCREENED.test(withoutQuotedText(message))) return undefined;
+  const used = asked.model.trim(), usual = allowedDefault(entry.vendor, "apiKey", asked.env);
+  const next = usual !== undefined && usual !== used ? usual : otherModels({ vendor: entry.vendor, standard: used }, [used], asked.env)[0];
+  const what = `NVIDIA refused the request for ${safeTuiDetailText(used, 120)} in its content safety screening. This is often not about your text: some models there refuse harmless requests too.`;
+  const [backend, model] = [wordToCopy(entry.backend, "BACKEND"), next === undefined ? undefined : wordToCopy(next, "MODEL")];
+  return model === undefined || next === undefined
+    ? { what, inChat: "Choose another model with /model.", again: "Run this command again with another --model. `omega models` lists the ones Omega knows." }
+    : {
+        what,
+        inChat: `Try another model: type \`/model ${model}\`.`,
+        inScreen: `Try another model: type \`/model ${backend}/${model}\`.`,
+        again: `Try another model: run this command again with \`--backend ${backend} --model ${model}\`.`,
+        next: { backend: entry.backend, model: next },
+      };
+}
+
+import { withoutQuotedText } from "./auth-error-hint.js";
+import { safeTuiDetailText } from "./tui/error-safety.js";
