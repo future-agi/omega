@@ -158,7 +158,6 @@ describe("project memory records carry the record's memory kind", () => {
 });
 
 // `omega memory ingest` and `/ingest` keep the original PDF or image in the vault beside the memory file: a set erase takes it too.
-// The answers are read as they are, without the check against the document of the wire shape.
 describe("a set erase and the original files of an ingest", () => {
   const PDF = `%PDF-1.4
 1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
@@ -186,6 +185,8 @@ trailer<</Root 1 0 R>>
     const erase = async (body: unknown) => {
       const response = await fetch(`${server.url}/studio/v1/memory/erase`, { method: "POST", headers: { authorization: studioAuthorization(server.token), "content-type": "application/json" }, body: JSON.stringify(body) });
       const text = await response.text();
+      const checked = checkResponse(studioOpenApiDocument(), "post", "/studio/v1/memory/erase", response.status, response.headers.get("content-type") ?? "", text);
+      expect(checked.violations).toEqual([]);
       return { status: response.status, body: JSON.parse(text) as { erased: number; verified: number; mediaFiles?: unknown; receipts: Array<Record<string, unknown>> }, text };
     };
     return { root, omega, vaultDir, store, ingest, blobs, erase };

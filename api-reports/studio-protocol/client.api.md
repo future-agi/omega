@@ -6614,6 +6614,7 @@ export interface StudioProjectMemoryErase {
 export interface StudioProjectMemoryErased {
     // (undocumented)
     readonly erased: number;
+    readonly mediaFiles?: readonly StudioProjectMemoryMediaFiles[];
     // (undocumented)
     readonly receipts: readonly JsonObject[];
     // (undocumented)
@@ -6622,6 +6623,16 @@ export interface StudioProjectMemoryErased {
 
 // @public
 export type StudioProjectMemoryKind = "fact" | "user_turn" | "assistant_reply" | "other";
+
+// @public
+export interface StudioProjectMemoryMediaFiles {
+    // (undocumented)
+    readonly erased: boolean;
+    // (undocumented)
+    readonly files: number;
+    readonly reason?: string;
+    readonly recordIds: readonly string[];
+}
 
 // @public
 export interface StudioProjectMemoryRecord {

@@ -65,6 +65,9 @@ const block: StudioJsonSchema = {
   properties: { id: text, label: text, scope: { enum: [...scopes] }, limit: count, length: count, version: count, content: text }
 };
 // memoryDeletionReceiptToJson (@omega/memory): the fields it writes, each optional one only when the receipt has it.
+/** What became of the original files of an ingest, per outcome; only when a record was made from one. */
+const mediaFiles: StudioJsonSchema = { type: "array", items: { type: "object", additionalProperties: false, required: ["files", "recordIds", "erased"],
+  properties: { files: count, recordIds: { type: "array", items: { type: "string" } }, erased: { type: "boolean" }, reason: text } } };
 const receipt: StudioJsonSchema = {
   type: "object", additionalProperties: false,
   required: ["protocol", "recordId", "deletedAt", "found", "deleted", "cascadedLinkIds", "danglingLinkIds", "auditEntriesRedacted",
@@ -75,7 +78,7 @@ const receipt: StudioJsonSchema = {
     cascadedLinkIds: { type: "array", items: text }, danglingLinkIds: { type: "array", items: text },
     auditEntriesRedacted: count, auditContentResidual: { type: "boolean" }, auditVerificationReason: text,
     physicalResidual: { type: "boolean" }, physicalResidualReason: text, physicalResidualReasons: { type: "array", items: text },
-    tombstonesErased: count, verified: { type: "boolean" }, reason: text, requestedBy: text, setErase: { const: true }
+    tombstonesErased: count, verified: { type: "boolean" }, reason: text, requestedBy: text, setErase: { const: true }, mediaFiles
   }
 };
 const selector: StudioJsonSchema = { type: "string", minLength: 1 };
@@ -91,5 +94,5 @@ export const STUDIO_MEMORY_PROJECT_COMPONENT_SCHEMAS: Readonly<Record<string, St
     anyOf: [{ required: ["ownerId"] }, { required: ["workspaceId"] }, { required: ["sessionIds"] }],
     properties: { ownerId: selector, workspaceId: selector, sessionIds: { type: "array", minItems: 1, items: selector } } },
   StudioProjectMemoryErased: { type: "object", additionalProperties: false, required: ["erased", "verified", "receipts"],
-    properties: { erased: count, verified: count, receipts: { type: "array", items: receipt } } }
+    properties: { erased: count, verified: count, receipts: { type: "array", items: receipt }, mediaFiles } }
 };
