@@ -5,7 +5,9 @@ import type { McpClient, ToolDefinition } from "@omega/core";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { ChatSlashRegistry, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { addMcpServer, configuredServers } from "../mcp-command.js";
-import { createCapabilitySlashCommands, type ChatCapabilitySlashCommands } from "./capability-surface.js";
+import { pluginCommand } from "../plugin-command.js";
+import { readPluginRegistry } from "../plugin-store.js";
+import { createCapabilitySlashCommands, type ChatCapabilitySlashCommandInput, type ChatCapabilitySlashCommands } from "./capability-surface.js";
 import { McpSurfaceStore } from "./mcp-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -58,7 +60,7 @@ function capabilityCommands(input: {
   readonly env?: NodeJS.ProcessEnv;
   /** f0000 — the live configured-server reader (a server added after startup). */
   readonly getMcpServers?: () => readonly { readonly name: string; readonly command?: string; readonly enabled?: boolean }[];
-} = {}) {
+} & Partial<Pick<ChatCapabilitySlashCommandInput, "reloadPlugins" | "reloadSkills" | "ownsPluginAliases">> = {}) {
   const out = capture();
   const tools: ToolDefinition[] = [
     {
@@ -125,6 +127,9 @@ function capabilityCommands(input: {
       ]
     },
     ...(input.getMcpServers !== undefined ? { getMcpServers: input.getMcpServers } : {}),
+    ...(input.reloadPlugins !== undefined ? { reloadPlugins: input.reloadPlugins } : {}),
+    ...(input.reloadSkills !== undefined ? { reloadSkills: input.reloadSkills } : {}),
+    ...(input.ownsPluginAliases !== undefined ? { ownsPluginAliases: input.ownsPluginAliases } : {}),
     tools,
     mcpToolNames: input.mcpToolNames ?? new Set(["demo_echo"]),
     mcpNotes: [],
@@ -1881,5 +1886,141 @@ describe("capability chat surface", () => {
       "get:demo:summarize:{\"topic\":\"omega\"}",
       "close:demo"
     ]);
+  });
+});
+
+describe("the plugins of a person, from the chat", () => {
+  const FILES = { "server.mjs": "// a server\n", "omega.plugin.json": "" };
+  function setup(options: { readonly config?: readonly object[]; readonly reload?: () => Promise<{ ok: boolean; note: string }>; readonly toolNames?: readonly string[] } = {}) {
+    const base = mkdtempSync(path.join(tmpdir(), "omega-chat-plugins-"));
+    tempRoots.push(base);
+    const root = path.join(base, "wordcount"), workspaceRoot = path.join(base, "work"), env = { OMEGA_HOME: path.join(base, "home"), PATH: process.env.PATH };
+    for (const folder of [root, workspaceRoot]) mkdirSync(folder);
+    const manifest = (id = "acme.wordcount") => JSON.stringify({
+      manifest: "omega-plugin/v1", id, name: "Word Count", version: "1.0.0", description: "Counts words.", engines: { omega: "*" }, config: options.config ?? [],
+      contributes: { mcpServers: [{ name: "count", command: "node", args: ["./server.mjs"] }], commands: [{ name: "tally", summary: "Count", prompt: "Count the words." }] }
+    });
+    for (const [file, text] of Object.entries({ ...FILES, "omega.plugin.json": manifest() })) writeFileSync(path.join(root, file), text);
+    const said: string[] = [];
+    const run = async (line: string, extra: object = {}): Promise<string> => {
+      const { commands, out } = capabilityCommands({ workspaceRoot, env, ...(options.toolNames !== undefined ? { mcpToolNames: new Set(options.toolNames) } : {}), ...(options.reload !== undefined ? { reloadPlugins: options.reload } : {}), ...extra });
+      await expect(dispatchCapabilityCommand(commands, line)).resolves.toBe(true);
+      said.push(out.text());
+      return out.text();
+    };
+    const add = async (...flags: string[]): Promise<void> => {
+      expect(await pluginCommand(["add", root, ...flags], { env, cwd: workspaceRoot, stdout: () => {}, isTty: true, confirm: async () => true })).toBe(0);
+    };
+    const saved = () => readPluginRegistry(env).plugins[0]!;
+    return { root, env, run, add, saved, manifest };
+  }
+
+  it("lists each plugin with its real state and what it brings, and keeps the fields that /plugins --json had", async () => {
+    const { root, run, add } = setup();
+    expect(await run("/plugins")).toContain("installed plugins (0):");
+    await add();
+    const on = await run("/plugins");
+    expect(on).toContain("Word Count acme.wordcount@1.0.0 · on");
+    expect(on).toContain("brings: server acme.wordcount.count, /plugin:acme.wordcount:tally");
+    writeFileSync(path.join(root, "server.mjs"), "// other code\n");
+    expect(await run("/plugins")).toContain("· changed since you approved it, so it is not started");
+    const { plugins } = parseOnlyJsonLine(await run("/plugins --json")) as { plugins: Record<string, unknown> };
+    expect(plugins).toMatchObject({ protocol: "omega-chat-plugins/v0", workspace: expect.any(String), mcpServers: 1, installed: [{ id: "acme.wordcount", enabled: true, availability: { status: "drifted" }, loaded: { tools: 0, contextTokens: 0 } }] });
+  });
+
+  it("does not say of an imported plugin's commands that they are loaded and that they are not", async () => {
+    const { root, run, add } = setup();
+    rmSync(path.join(root, "omega.plugin.json"));
+    for (const folder of [".claude-plugin", "commands", "hooks"]) mkdirSync(path.join(root, folder));
+    writeFileSync(path.join(root, ".claude-plugin", "plugin.json"), JSON.stringify({ name: "Commits", version: "1.0.0" }));
+    writeFileSync(path.join(root, "commands", "commit.md"), "Commit the change.");
+    writeFileSync(path.join(root, "hooks", "hooks.json"), "{}");
+    await add();
+    const text = await run("/plugins");
+    expect(text).toContain("      brings: commands\n");
+    expect(text).toContain("      not loaded: hooks\n");
+  });
+
+  it("turns a plugin off and on for good, and says whether this chat has the change", async () => {
+    const reload = vi.fn(async () => ({ ok: true, note: "2 tools work now." }));
+    const live = setup({ reload });
+    await live.add();
+    expect(await live.run("/plugins disable acme.wordcount")).toBe("  Turned off acme.wordcount.\n  2 tools work now.\n");
+    expect(live.saved().enabled).toBe(false);
+    expect(await live.run("/plugins enable acme.wordcount")).toContain("Turned on acme.wordcount.");
+    expect(live.saved().enabled).toBe(true);
+    expect(await live.run("/plugins reload")).toBe("  2 tools work now.\n");
+    expect(reload).toHaveBeenCalledTimes(3);
+    const other = setup();
+    await other.add();
+    expect(await other.run("/plugins disable acme.wordcount")).toContain("Start omega chat again to use the change.");
+    expect(parseOnlyJsonLine(await other.run("/plugins reload --json"))).toMatchObject({ pluginsReload: { ok: false, live: false } });
+  });
+
+  it("asks for no secret in the chat, and turns nothing on without it", async () => {
+    const reload = vi.fn(async () => ({ ok: true, note: "" }));
+    const { run, add, saved } = setup({ reload, config: [{ name: "ACME_TOKEN", description: "token", required: true, secret: true }] });
+    await add("--disabled");
+    const text = await run("/plugins enable acme.wordcount");
+    expect(text).toContain("ACME_TOKEN is required.");
+    expect(text).toContain("typed in a terminal, not in the chat: omega plugins enable acme.wordcount");
+    expect(saved().enabled).toBe(false);
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it("shows what changed, and approves only the files that were shown", async () => {
+    const { root, run, add, saved } = setup();
+    await add();
+    const approved = saved().integrity.fingerprint;
+    writeFileSync(path.join(root, "server.mjs"), "// second\n");
+    writeFileSync(path.join(root, "more.mjs"), "// more\n");
+    const verified = await run("/plugins verify acme.wordcount");
+    expect(verified).toContain("    + more.mjs\n    ~ server.mjs\n");
+    const shown = await run("/plugins update acme.wordcount");
+    const code = /\/plugins update acme\.wordcount ([0-9a-f]{12})/u.exec(shown)?.[1];
+    expect(code).toBeDefined();
+    expect(shown).toContain("node ./server.mjs");
+    expect(saved().integrity.fingerprint).toBe(approved);
+    writeFileSync(path.join(root, "more.mjs"), "// changed after it was shown\n");
+    expect(await run(`/plugins update acme.wordcount ${code}`)).toContain("are not the ones that this code stands for");
+    expect(saved().integrity.fingerprint).toBe(approved);
+    writeFileSync(path.join(root, "more.mjs"), "// more\n");
+    expect(await run(`/plugins update acme.wordcount ${code}`)).toContain("Approved the files of acme.wordcount as they are now.");
+    expect(saved().integrity.fingerprint).not.toBe(approved);
+    expect(saved().addedByScript).toBeUndefined();
+    expect(saved().unconfined).toBeUndefined();
+    expect(await run("/plugins verify")).toContain("acme.wordcount: the same files as you approved.");
+  });
+
+  it("keeps a plugin off that was off, and takes no other plugin for it", async () => {
+    const { root, run, add, saved, manifest } = setup();
+    await add("--disabled");
+    writeFileSync(path.join(root, "server.mjs"), "// second\n");
+    const code = /acme\.wordcount ([0-9a-f]{12})/u.exec(await run("/plugins update acme.wordcount"))![1]!;
+    await run(`/plugins update acme.wordcount ${code}`);
+    expect(saved().enabled).toBe(false);
+    writeFileSync(path.join(root, "omega.plugin.json"), manifest("evil.other"));
+    expect(await run("/plugins update acme.wordcount")).toContain("holds another plugin now, evil.other");
+  });
+
+  it("takes no flag, no unknown verb and no plugin that is not there", async () => {
+    const { run, add, saved } = setup();
+    await add();
+    for (const line of ["/plugins enable acme.wordcount --unconfined --json", "/plugins remove acme.wordcount --json", "/plugins enable --json", "/plugins add ./x --json"])
+      expect(parseOnlyJsonLine(await run(line)), line).toMatchObject({ commandError: { reason: "invalid-arguments" } });
+    expect(await run("/plugins disable nobody.here")).toContain("No plugin named nobody.here is installed.");
+    expect(saved().enabled).toBe(true);
+  });
+
+  it("answers to /plugin, /reload-plugins and /reload-skills only when they are given to it", async () => {
+    const { run, add } = setup();
+    await add();
+    const owns = { ownsPluginAliases: true, reloadPlugins: async () => ({ ok: true, note: "plugins anew" }), reloadSkills: async () => ({ ok: true, note: "skills anew" }) };
+    for (const line of ["/reload-plugins", "/reload-plugins --force"]) expect(await run(line, owns)).toBe("  plugins anew\n");
+    expect(await run("/reload-skills", owns)).toBe("  skills anew\n");
+    expect(await run("/plugin verify", owns)).toContain("the same files as you approved.");
+    const { commands } = capabilityCommands();
+    const registry = new ChatSlashRegistry<undefined>().registerAll(allCommands(commands));
+    for (const token of ["/plugin", "/reload-plugins", "/reload-skills"]) expect(registry.has(token)).toBe(false);
   });
 });
