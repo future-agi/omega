@@ -96,9 +96,9 @@ export class StudioDecisions {
       if (row === undefined) throw new StudioProtocolError("interrupt_not_found", `No interrupt has the id ${JSON.stringify(interruptId)}`, 404);
       if (row.status === "resolving") {
         const winner = this.deciding.get(interruptId);
-        if (winner === undefined && this.interrupts.external === undefined && Date.parse(row.updatedAt) < this.clock().getTime() - ABANDONED_MS) {
+        if (winner === undefined && row.claimId !== null && this.interrupts.external === undefined && Date.parse(row.updatedAt) < this.clock().getTime() - ABANDONED_MS) {
           // Its process ended before the run took the decision. Core's claim on the run still lets only one of two answers through.
-          this.interrupts.store.release(row.id, row.claimId ?? "", this.now());
+          this.interrupts.store.release(row.id, row.claimId, this.now());
           await this.interrupts.syncRun(row.runId);
           continue;
         }

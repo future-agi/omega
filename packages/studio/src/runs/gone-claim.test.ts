@@ -138,6 +138,17 @@ describe("a decision whose process ended before the run took it", () => {
     30_000,
   );
 
+  it("is refused, and not tried for ever, where nothing says who holds its question", async () => {
+    const page = await waitingRun();
+    await page.leftBehind({ ownerPid: gonePid() }, "2026-01-01T00:00:00.000Z");
+    page.devStore.sqlite
+      .prepare("UPDATE studio_interrupts SET claim_id = NULL WHERE id = ?")
+      .run(page.ask.id);
+    await expect(
+      resolveInterrupt(page.client, page.ask.id, { decision: "approve" }),
+    ).rejects.toMatchObject({ code: "idempotency_in_flight" });
+  }, 30_000);
+
   it("is refused for a moment while another decision may still be on its way", async () => {
     const page = await waitingRun();
     await page.leftBehind({ ownerPid: gonePid() }, new Date().toISOString());
