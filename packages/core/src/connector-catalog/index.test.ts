@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   ConnectorSecurityError,
   ConnectorValidationError,
@@ -194,5 +194,100 @@ describe("@omega/core/connector-catalog (400 verified connectors: 171 native RES
       },
     });
     expect(deniedRes.error).toBeDefined();
+  });
+
+  it("compiles a request for every catalog tool from its required arguments", () => {
+    const registry = getEnterpriseConnectorCatalog();
+    const samples: Record<string, unknown> = { string: "x", integer: 1, number: 1, boolean: true, array: [], object: {} };
+    const failed: string[] = [];
+    for (const tool of registry.tools) {
+      const args = Object.fromEntries((tool.inputSchema.required ?? []).map((key) => {
+        const property = tool.inputSchema.properties[key] ?? {};
+        return [key, (property.enum as readonly unknown[] | undefined)?.[0] ?? samples[String(property.type)] ?? "x"];
+      }));
+      try {
+        registry.compileRequest(tool, args);
+      } catch (error) {
+        failed.push(`${tool.fullName}: ${(error as Error).message}`);
+      }
+    }
+    expect(failed).toEqual([]);
+    expect(registry.tools.filter((tool) => !Array.isArray(tool.inputSchema.required))).toEqual([]);
+  });
+
+  it("sends the stored credential under both spellings of a tool's name", async () => {
+    const client = createConnectorClient();
+    client.vault.storeConnection({ tenantId: "t1", connectorSlug: "github", authScheme: "bearer", material: { accessToken: "stored-token-1" } });
+    const sent: Array<string | null> = [];
+    const fetchImpl = (async (_url: unknown, init?: RequestInit) => {
+      sent.push(new Headers(init?.headers).get("authorization"));
+      return new Response("[]", { status: 200 });
+    }) as typeof fetch;
+    const routed = client.routeTools({ query: "list github issues", topK: 1 }).matches[0]!.tool.fullName;
+    expect(routed).toBe("github__list_issues");
+    for (const name of [routed, "github.list_issues"]) {
+      await client.execute("t1", name, { owner: "o", repo: "r" }, { fetchImpl });
+    }
+    await client.execute("t2", routed, { owner: "o", repo: "r" }, { fetchImpl });
+    expect(sent).toEqual(["Bearer stored-token-1", "Bearer stored-token-1", null]);
+    expect(await client.execute("t1", "github__no_such_tool", {})).toMatchObject({ ok: false, status: 404 });
+  });
+
+  it("does not send a request that only an example address or no query stands behind", async () => {
+    const client = createConnectorClient();
+    for (const connectorSlug of ["zendesk", "linear", "github"]) {
+      client.vault.storeConnection({ tenantId: "t1", connectorSlug, authScheme: "bearer", material: { accessToken: "stored-token-1" } });
+    }
+    const sent: string[] = [];
+    const answer = async (url: string | URL | Request) => {
+      sent.push(String(url));
+      return new Response("{}", { status: 200 });
+    };
+    vi.stubGlobal("fetch", answer);
+    try {
+      const example = await client.execute("t1", "zendesk__list_tickets", {});
+      expect(example).toMatchObject({ ok: false, status: 400, dryRun: false });
+      expect(example.error).toBe('Nothing was sent: the catalog has no address for "zendesk", only the example https://your-subdomain.zendesk.com. Pass your account\'s own address as baseUrlOverride.');
+      const operation = await client.execute("t1", "linear__get_viewer", {});
+      expect(operation).toMatchObject({ ok: false, status: 400 });
+      expect(operation.error).toContain("this tool cannot run yet");
+      const noAddress = { baseUrlOverride: null } as unknown as { baseUrlOverride?: string }; // JavaScript, a value from a database
+      expect(await client.execute("t1", "zendesk__list_tickets", {}, noAddress)).toEqual({ ...example, latencyMs: expect.any(Number) });
+      for (const query of ["viewer", "query viewer"]) expect(await client.execute("t1", "linear__get_viewer", { query })).toMatchObject({ ok: false, status: 400 });
+      const noFetch = { fetchImpl: null } as unknown as { fetchImpl?: typeof fetch };
+      expect(await client.execute("t1", "zendesk__list_tickets", {}, noFetch)).toMatchObject({ ok: false, status: 400 });
+      const filter = await client.execute("t1", "shopify__list_products", { query: "vendor:{acme}" }, { baseUrlOverride: "https://acme.myshopify.com" });
+      expect(filter.error).toContain("this tool cannot run yet");
+      expect(sent).toEqual([]);
+      expect(JSON.stringify([example, operation])).not.toContain("stored-token-1");
+
+      // A caller's own GraphQL query is a whole request, for the service's or the account's address.
+      expect(await client.execute("t1", "linear__get_viewer", { query: "{ viewer { id } }" })).toMatchObject({ ok: true });
+      expect(await client.execute("t1", "shopify__get_shop_info", { query: "query { shop { name } }" })).toMatchObject({ ok: false });
+      expect(await client.execute("t1", "linear__get_viewer", { query: "\n# who am I\nquery Me { viewer { id } }" })).toMatchObject({ ok: true });
+      expect(sent.splice(0).map((url) => new URL(url).host)).toEqual(["api.linear.app", "api.linear.app"]);
+
+      expect(await client.execute("t1", "zendesk__list_tickets", {}, { baseUrlOverride: "https://acme.zendesk.com" })).toMatchObject({ ok: true });
+      expect(await client.execute("t1", "github__list_issues", { owner: "o", repo: "r" })).toMatchObject({ ok: true });
+      expect(sent.map((url) => new URL(url).host)).toEqual(["acme.zendesk.com", "api.github.com"]);
+      // A fetch of your own gets every request, as before.
+      expect(await client.execute("t1", "zendesk__list_tickets", {}, { fetchImpl: answer as typeof fetch })).toMatchObject({ ok: true });
+      expect(await client.execute("t1", "linear__get_viewer", {}, { fetchImpl: answer as typeof fetch })).toMatchObject({ ok: true });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    // A dry run still succeeds, and says what a real call would meet.
+    const dry = await client.execute("t1", "linear__get_viewer", {}, { dryRun: true });
+    expect(dry).toMatchObject({ ok: true, status: 200, dryRun: true, data: { simulated: true } });
+    expect((dry.data as { notSendable?: string }).notSendable).toContain("cannot run yet");
+    expect((await client.execute("t1", "github__list_issues", { owner: "o", repo: "r" }, { dryRun: true })).data).not.toHaveProperty("notSendable");
+    // No other entry has an example address: this fails when the catalog gains one that is spelled differently.
+    const examples = client.registry.connectors.filter((connector) => connector.tools.length > 0 && /your|example|placeholder|[{}<>]/i.test(connector.baseUrl));
+    expect(examples).toHaveLength(18);
+    for (const connector of examples) {
+      const args = Object.fromEntries((connector.tools[0]!.inputSchema.required).map((key) => [key, connector.tools[0]!.inputSchema.properties[key]?.type === "string" ? "x" : { integer: 1, number: 1, boolean: true, array: [], object: {} }[String(connector.tools[0]!.inputSchema.properties[key]?.type)]]));
+      const result = await client.registry.executeTool(connector.tools[0]!.fullName, args, { dryRun: true });
+      expect((result.data as { notSendable?: string }).notSendable, connector.slug).toContain("only the example");
+    }
   });
 });

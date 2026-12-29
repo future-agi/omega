@@ -372,7 +372,7 @@ export class EnterpriseConnectorRegistry {
           connectorSlug: rawConn.slug,
           title: safeTool.title ?? safeTool.name,
           description: safeTool.description ?? "",
-          inputSchema: safeTool.inputSchema ?? { type: "object", properties: {}, required: [] },
+          inputSchema: { type: "object", properties: {}, required: [], ...safeTool.inputSchema }, // most read tools leave out `required`
           readOnly: Boolean(safeAnn.readOnlyHint),
           idempotent: Boolean(safeAnn.idempotentHint),
           destructive: Boolean(safeAnn.destructiveHint),
@@ -634,7 +634,7 @@ export class EnterpriseConnectorRegistry {
 
     const compiled = this.compileRequest(tool, args, safeOpts);
     const headerNames = Object.keys(compiled.headers);
-
+    const notSendable = whyNotSendable(tool, args, this.connectorBySlug.get(tool.connectorSlug), safeOpts.baseUrlOverride);
     if (safeOpts.dryRun) {
       return {
         ok: true,
@@ -651,11 +651,11 @@ export class EnterpriseConnectorRegistry {
           method: compiled.method,
           endpoint: compiled.url,
           posture: tool.defaultPosture,
-          validatedParams: Object.keys(args),
+          validatedParams: Object.keys(args), ...(notSendable !== undefined ? { notSendable } : {}),
         },
       };
     }
-
+    if (notSendable !== undefined && (options.fetchImpl ?? undefined) === undefined) return notSent(tool, compiled, start, notSendable);
     const fetchFn = sameHostFetch(options.fetchImpl ?? globalThis.fetch, { download: { allowed: mayCall, keys: keysInQuery(this.connectorBySlug.get(tool.connectorSlug), compiled.url) } });
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 15_000);
@@ -1347,8 +1347,8 @@ export function createConnectorClient(options: { readonly masterKeyHex?: string 
     getConnector: (slug) => registry.get(slug),
     routeTools: (req) => router.route(req),
     execute: (tenantId, fullName, args, opts = {}) => {
-      const slug = fullName.split(".")[0] ?? "";
-      const auth = vault.resolveMaterial(tenantId, slug) ?? undefined;
+      const tool = registry.getTool(fullName); // `github__list_issues` and `github.list_issues` name the same tool
+      const auth = tool === undefined ? undefined : vault.resolveMaterial(tenantId, tool.connectorSlug) ?? undefined;
       return registry.executeTool(fullName, args, { ...opts, ...(auth ? { auth } : {}) });
     },
     createVirtualMcp: (opts) =>
@@ -1373,4 +1373,40 @@ function mayCall(to: URL): boolean {
 function keysInQuery(connector: EnterpriseConnectorEntry | undefined, url: string): string[] {
   const name = connector?.authSpec.queryParam;
   return name === undefined ? [] : new URL(url).searchParams.getAll(name);
+}
+
+/**
+ * Why a real call of this tool cannot work, or `undefined`: such a request is not sent, and its credential stays here.
+ * A `fetch` of the caller's own may translate or redirect the request, so it always gets it.
+ */
+function whyNotSendable(
+  tool: ConnectorToolDefinition,
+  args: Readonly<Record<string, unknown>>,
+  connector: EnterpriseConnectorEntry | undefined,
+  baseUrlOverride: string | null | undefined,
+): string | undefined {
+  // An address such as https://your-subdomain.zendesk.com stands for the account's own, and somebody else may hold it.
+  if ((baseUrlOverride ?? undefined) === undefined && connector !== undefined && /^https:\/\/your[a-z-]*\./.test(connector.baseUrl)) {
+    return `the catalog has no address for "${connector.slug}", only the example ${connector.baseUrl}. Pass your account's own address as baseUrlOverride.`;
+  }
+  // `/graphql#listTeams` names an operation, but the entry has no query for it, and a URL's fragment never leaves the machine.
+  // A caller who passes a whole GraphQL query sends a real request; a search filter such as `vendor:{x}` is not one.
+  const query = ownEntry(args, "query");
+  if (tool.http.path.includes("#") && !(typeof query === "string" && /^\s*(?:[{#]|(?:query|mutation|subscription|fragment)\b)/.test(query) && query.includes("{"))) {
+    return `the catalog names the operation of "${tool.fullName}" but not the request the service expects for it, so this tool cannot run yet.`;
+  }
+  return undefined;
+}
+
+function notSent(tool: ConnectorToolDefinition, compiled: CompiledHttpRequest, start: number, why: string): ToolExecutionResult {
+  return {
+    ok: false,
+    tool: tool.fullName,
+    connector: tool.connectorSlug,
+    status: 400,
+    latencyMs: Math.round((performance.now() - start) * 1000) / 1000,
+    dryRun: false,
+    request: { method: compiled.method, url: compiled.url, headerNames: Object.keys(compiled.headers) },
+    error: `Nothing was sent: ${why}`,
+  };
 }
