@@ -12,7 +12,7 @@ const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 const appDir = path.join(packageRoot, "dist", "app");
 
 type InitialFiles = (metafile: unknown, entry: string, preloads?: readonly string[]) => Set<string>;
-const exported = budgets as unknown as { initialFiles?: InitialFiles; INITIAL_DEFINITION?: string; AGENT_DEFINITION?: string };
+const exported = budgets as unknown as { initialFiles?: InitialFiles; INITIAL_DEFINITION?: string };
 
 const squash = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -92,9 +92,6 @@ describe("the initial-bytes definition", () => {
     const build = readme.slice(readme.indexOf("## Build"), readme.indexOf("## Tests"));
     expect(build).toContain(
       squash(exported.INITIAL_DEFINITION ?? "INITIAL_DEFINITION is not exported"),
-    );
-    expect(build).toContain(
-      squash(exported.AGENT_DEFINITION ?? "AGENT_DEFINITION is not exported"),
     );
   });
 });

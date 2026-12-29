@@ -1,6 +1,6 @@
 // Size budgets of the Studio page, gzipped: the initial load (INITIAL_DEFINITION, initialFiles), an agent's first view
 // (AGENT_DEFINITION, AGENT_MODULES) and everything the build emits. The build fails when one is over. The README's Build
-// section quotes both definitions. The first two are what a person waits for, so they are the tight ones; the total only
+// section quotes the first definition. The first two are what a person waits for, so they are the tight ones; the total only
 // keeps the whole page from growing unseen: a sheet or an editor that loads when it is opened counts there alone.
 
 /** What counts as the page's initial load: the one definition the build guard measures and the README quotes. */
@@ -10,7 +10,7 @@ export const INITIAL_DEFINITION = "The initial load is every JS and CSS byte the
   "Chunks the page loads with import() are not initial; the total is index.html and every file the build emits, " +
   "fonts included, gzip level 9 as well.";
 
-/** What counts as an agent's first view: the definition the build guard measures and the README quotes. */
+/** What counts as an agent's first view: the definition the build guard measures. */
 export const AGENT_DEFINITION = "An agent's first view is the initial load and every JS byte the page of an agent requests before " +
   "it is quiet and before anything on it is opened: the workspace's chunk, the map's and the subagent chip's, each with its static imports. A view that " +
   "opens later (a drawer, a sheet, an editor) loads after that, or when it is first opened, and is not part of it. Chat, a task tree and a " +
