@@ -2937,6 +2937,8 @@ interface ModelProvider {
     }>;
     generate(request: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget?: ModelProviderHardBudgetCapability;
+    // (undocumented)
+    readonly holdsConversation?: boolean;
     readonly honorsMaxOutputTokens?: boolean;
     readonly id: string;
     readonly keepsTurnHints?: boolean;
@@ -4524,7 +4526,9 @@ interface RunOutput {
 
 // @public
 interface RunShellJobs {
+    foreground(): ShellJobSummary[];
     list(): ShellJobSummary[];
+    moveToBackground(jobId?: string): ShellJobSummary;
     readonly persistent: boolean;
     poll(jobId: string, cursor?: {
         readonly stdout: number;
@@ -4534,6 +4538,9 @@ interface RunShellJobs {
         readonly timeoutMs?: number;
     }): Promise<ShellJobReapReport>;
     stop(jobId: string): Promise<ShellJobSummary>;
+    write(jobId: string, text: string, options?: {
+        readonly end?: boolean;
+    }): Promise<ShellJobSummary>;
 }
 
 // @public
@@ -5324,6 +5331,7 @@ type ShellJobState = "running" | "exited" | "killed" | "timed_out" | "failed";
 
 // @public
 interface ShellJobSummary {
+    readonly acceptsInput?: true;
     readonly command: string;
     readonly commandLine?: string;
     // (undocumented)
@@ -5335,6 +5343,7 @@ interface ShellJobSummary {
     readonly startedAt: string;
     // (undocumented)
     readonly state: ShellJobState;
+    readonly tty?: true;
 }
 
 // @public (undocumented)
