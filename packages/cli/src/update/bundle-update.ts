@@ -105,7 +105,14 @@ export type BundleCheckResult =
       /** The key whose signature on the manifest was checked. Unset when this server needs none. */
       readonly signer?: ReleaseSigner;
     }
-  | { readonly kind: "error"; readonly reason: string; readonly manifestUrl: string; readonly baseUrl: string };
+  | {
+      readonly kind: "error";
+      readonly reason: string;
+      readonly manifestUrl: string;
+      readonly baseUrl: string;
+      /** The server answered, and its release is not signed as it must be. */
+      readonly refused?: true;
+    };
 
 const DEFAULT_FETCH_TIMEOUT_MS = 15_000;
 
@@ -163,12 +170,12 @@ export async function checkBundleUpdate(input: {
     try {
       const sigRes = await fetchImpl(`${probeUrl}.sig`, { signal: AbortSignal.timeout(DEFAULT_FETCH_TIMEOUT_MS) });
       if (!isAllowedResponseUrl(sigRes.url) || !sigRes.ok) {
-        return { kind: "error", reason: `manifest signature check failed: HTTP ${sigRes.status} for ${probeUrl}.sig`, manifestUrl: probeUrl, baseUrl };
+        return { kind: "error", reason: `manifest signature check failed: HTTP ${sigRes.status} for ${probeUrl}.sig`, manifestUrl: probeUrl, baseUrl, refused: true };
       }
       const sigBytes = new Uint8Array(await sigRes.arrayBuffer());
       const ok = verifyReleaseSignature(Buffer.from(raw, "utf8"), sigBytes, pinned.key);
       if (!ok) {
-        return { kind: "error", reason: `manifest Ed25519 signature verification failed: it was not signed with the key ${pinned.signer.fingerprint}. Nothing was changed`, manifestUrl: probeUrl, baseUrl };
+        return { kind: "error", reason: `manifest Ed25519 signature verification failed: it was not signed with the key ${pinned.signer.fingerprint}. Nothing was changed`, manifestUrl: probeUrl, baseUrl, refused: true };
       }
     } catch (error) {
       return { kind: "error", reason: maskCaughtErrorText(error, `manifest signature verification error: ${(error as Error).message}`), manifestUrl: probeUrl, baseUrl };

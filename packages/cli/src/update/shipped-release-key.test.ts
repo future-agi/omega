@@ -78,7 +78,11 @@ describe("the release key that ships with Omega", () => {
     ];
     for (const [published, why] of refused) {
       const { result, release, seams } = await look(OMEGA, published);
-      expect(result).toMatchObject({ kind: "error", reason: expect.stringContaining(why) });
+      expect(result).toMatchObject({
+        kind: "error",
+        refused: true,
+        reason: expect.stringContaining(why),
+      });
       const applySwap = vi.fn(async () => undefined);
       const outcome = await performBundleUpdate({
         currentVersion: "1.15.2",
