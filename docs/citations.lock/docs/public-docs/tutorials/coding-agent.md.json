@@ -28,11 +28,11 @@
       "packages/core/src/sandbox-shell-confinement.ts:40-47": [{ "text": "* ## Mechanisms", "sha": "6a09f61402dd" }],
       "packages/core/src/sandbox-shell-confinement.ts:515-519": [{ "text": "const writableRoots = dedupeSorted([", "sha": "dfdef7d41150" }],
       "packages/core/src/sandbox-shell-confinement.ts:63-71": [{ "text": "/**", "sha": "541caf6cc055" }],
-      "packages/core/src/sandbox.ts:1174-1177": [{ "text": "const cwd = this.resolveInsideRoot(command.cwd ?? \".\");", "sha": "66d96ed5d89a" }],
-      "packages/core/src/sandbox.ts:1906-1947": [{ "text": "}", "sha": "bf0b04eaa105" }],
-      "packages/core/src/sandbox.ts:2006-2038": [{ "text": "* Returns the whole line it graded, and whether `commandApprover` approved it; `undefined` without a policy. `unread`: the", "sha": "02fa3acab8b1" }],
-      "packages/core/src/sandbox.ts:7176-7202": [{ "text": "}", "sha": "dfef8ad30d6a" }],
-      "packages/core/src/sandbox.ts:7204-7212": [{ "text": "* (its script or input is code the guard never reads); a spawned shell that runs a script or its", "sha": "4b87261bb67e" }],
+      "packages/core/src/sandbox.ts:1161-1164": [{ "text": "}", "sha": "ca67930a124d" }],
+      "packages/core/src/sandbox.ts:1893-1934": [{ "text": "await unlinkInside(this.root, resolved, this.admitAntiLeak(\"write\", true));", "sha": "0f15137f9381" }],
+      "packages/core/src/sandbox.ts:1993-2025": [{ "text": "* (from {@link inspectCommand}) does not ask: a line the approver would decide is reported as runnable.", "sha": "9ca780a15002" }],
+      "packages/core/src/sandbox.ts:7163-7189": [{ "text": "return parsed.directories;", "sha": "ee5ff48fe4ad" }],
+      "packages/core/src/sandbox.ts:7191-7199": [{ "text": "* startup file, or that evaluates an argument as arithmetic or a subscript; a shell the line starts", "sha": "5c1e88509ae9" }],
       "packages/core/src/worker-command-approval.ts:917-957": [{ "text": "*/", "sha": "6d67cbdf5238" }]
     }
   }
