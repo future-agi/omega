@@ -854,6 +854,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const prevLiveColsRef = useRef(columns ?? stdout?.columns ?? 80);
   const firstRunCardActiveRef = useRef(false);
   const cursorInInputRef = useRef(false);
+  /** The window became narrower since the visible rows were last drawn anew, from this many columns at the most: some rows can have lost their right side. */
+  const cutFrom = useRef<number | undefined>(undefined);
+  /** The drawing of the chat that follows such a window. It writes only the end of the chat: the rest stands above, in the terminal. */
+  const redrawnEnd = useRef<RedrawnEnd | undefined>(undefined), keyNow = useRef(0);
   useEffect(() => {
     if ((columns !== undefined && rowsProp !== undefined) || stdout === undefined) return; // fixed size (tests) → no live tracking
     const onPreResize = (): void => {
@@ -877,9 +881,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       // BUG-019: in a terminal that may cut its rows off, a window that was narrower than 64 columns leaves the banner
       // without its right side. Draw what can be seen anew (ESC[2J ESC[H, never ESC[3J). A terminal that is known to wrap
-      // joins the rows again.
-      if (!wrapsRows && !fullscreen && stdout.isTTY === true && prevCols > 0 && prevCols < 64 && nextCols >= 64) {
+      // joins the rows again, and what was only printed in the narrow window has lost nothing: there nothing is written twice.
+      if (prevCols > nextCols) cutFrom.current = Math.max(prevCols, cutFrom.current ?? 0);
+      if (!wrapsRows && !fullscreen && stdout.isTTY === true && prevCols > 0 && prevCols < 64 && nextCols >= 64 && cutFrom.current !== undefined) {
         stdout.write("\x1b[2J\x1b[H");
+        redrawnEnd.current = { key: keyNow.current + 1, columns: Math.max(nextCols, cutFrom.current) };
+        cutFrom.current = undefined;
         setTranscriptKey((k) => k + 1);
       }
     };
@@ -1770,7 +1777,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [resourceManagerOpen, setResourceManagerOpen] = useState(false);
   const [resourceManagerTabs, setResourceManagerTabs] = useState<readonly ResourceManagerTab[]>([]);
   // Bumped to remount the transcript's <Static> (clear / resume reload, SE1b).
-  const [transcriptKey, setTranscriptKey] = useState(0);
+  const [transcriptKey, setTranscriptKey] = useState(0); keyNow.current = transcriptKey;
   // Clear the screen + scrollback so /clear and resume redraw fresh; full-screen has Ink repaint its whole frame instead.
   const ESC = String.fromCharCode(27);
   // Ctrl+L. What stood in the terminal before stays above, in the chat and before it.
@@ -7510,6 +7517,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const safetyLine = fullscreen ? (isRaw || remoteOrigin !== undefined ? undefined : neededAtStart(safetyAtStart(state.messages))) : headerWaits ? safetyForHeader : printedHeader.current?.safety;
   /** What the chat prints below its header: without the line that the header has said. */
   const belowHeader = (messages: readonly TuiMessage[]): readonly TuiMessage[] => (printedHeader.current?.safety === undefined ? messages : withoutSafety(messages));
+  const printedKey = fullscreen ? printed.current?.key : transcriptKey;
+  const printedMessages = headerWaits ? NO_MESSAGES : belowHeader(fullscreen ? (printed.current?.messages ?? NO_MESSAGES) : committedMessages);
+  const chatEnd = redrawnEnd.current === undefined || redrawnEnd.current.key !== printedKey ? undefined : endOfChat(redrawnEnd.current, printedMessages, (message) => isRaw || !drawsNothing(message), rows);
   // With the message box at the bottom the start stands in the same rows of the window on every screen, until somebody speaks. Where a
   // question or a list needs the rows of the star, its place is dark meanwhile, and the words beside it stay where they are.
   const isStart = isProgramStart && nobodySpoke && !hasSpokenRef.current;
@@ -7820,14 +7830,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {fullscreen && printed.current === undefined ? null : (
         <Transcript
           theme={theme}
-          messages={headerWaits ? NO_MESSAGES : belowHeader(fullscreen ? printed.current!.messages : committedMessages)}
+          messages={chatEnd ?? printedMessages}
           columns={cols}
-          resetKey={fullscreen ? printed.current!.key : transcriptKey}
+          resetKey={printedKey!}
           progressGrouping={progressGrouping}
           {...(verbose ? { outputMax: 1000 } : {})}
           {...(plain ? { plain: true } : {})}
           {...(isRead ? { saysWho: true } : {})} {...(isLowWindow(rows) ? { isLow: true } : {})}
-          {...(headerPrintedRef.current === (fullscreen ? printed.current!.key : transcriptKey) ? { header: brandingHeader } : {})}
+          {...(headerPrintedRef.current === printedKey && chatEnd === undefined ? { header: brandingHeader } : {})}
         />
       )}
       {fullscreen ? (
@@ -9354,11 +9364,47 @@ import { useChatOnlyNote } from "./use-chat-only-note.js"; import { FindDoor, WO
 import { inPieces } from "./long-run.js";
 import { createTrustEnterHold } from "./trust-enter-hold.js";
 import { withEarlyEnter } from "./folder-question-start.js";
+import { estimateMessageLines } from "./fullscreen-scroll.js";
 
 const NO_MESSAGES: readonly TuiMessage[] = [];
 const NO_NEWS: readonly string[] = [];
 /** Behind a file that was clicked stands no list. */
 const NO_LIST: FilesOfChat = { files: [], isCut: false };
+/** The drawing of the chat with this key writes only its end. `from`: the first message of it, 0 for all of them; known with the first picture. */
+interface RedrawnEnd {
+  readonly key: number;
+  /** The widest window that its rows were printed in: there they were the fewest. */
+  readonly columns: number;
+  from?: number;
+  /** The same list for the same messages, so that the chat is not drawn again for it. */
+  last?: { readonly of: readonly TuiMessage[]; readonly end: readonly TuiMessage[] };
+}
+/** Stands in the place of the messages that are not written once more. */
+const REST_IS_ABOVE: TuiMessage = { id: "sys-chat-goes-on-above", role: "system", text: "The rest of this chat stands further up. Ctrl+T shows the whole chat." };
+/** So many rows a message had at the least: a link, a table and marks of Markdown are shorter on the screen than as they are written. */
+function fewestRows(message: TuiMessage, columns: number): number {
+  if (message.role === "tool") return 1;
+  const written = estimateMessageLines({ ...message, text: message.text.trim() }, columns) - 2; // without a name and an empty row
+  return Math.max(1, /[[\]`|*_#<>]|\n\s*\n/u.test(message.text) ? Math.floor(written / 2) : written);
+}
+/**
+ * The last messages of the chat, behind the line that says where the rest is. Undefined: all of them. They are at least all that stood in the
+ * window, which was cleared: one that is above it as well stands in the terminal twice, and none is lost.
+ */
+function endOfChat(redrawn: RedrawnEnd, messages: readonly TuiMessage[], isDrawn: (message: TuiMessage) => boolean, windowRows: number): readonly TuiMessage[] | undefined {
+  if (redrawn.from === undefined) {
+    let from = messages.length;
+    for (let used = 0; from > 0 && used < windowRows; ) {
+      from -= 1;
+      if (isDrawn(messages[from]!)) used += fewestRows(messages[from]!, redrawn.columns);
+    }
+    // What stands before the first drawn message is not seen: then nothing is left out.
+    redrawn.from = messages.slice(0, from).some(isDrawn) ? from : 0;
+  }
+  if (redrawn.from === 0) return undefined;
+  if (redrawn.last?.of !== messages) redrawn.last = { of: messages, end: [REST_IS_ABOVE, ...messages.slice(redrawn.from)] };
+  return redrawn.last.end;
+}
 /** The line of the start that says what Omega does without asking (start-safety-line.ts). */
 const saysSafety = ({ id }: Pick<TuiMessage, "id">): boolean => id.startsWith("start-safety-");
 /** The same list for the same messages, so that a long chat is not drawn again for it. */
