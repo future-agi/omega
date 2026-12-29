@@ -1,6 +1,6 @@
 [
   {"id":"typescript:omega-langchain-adapter/index/InvalidLangGraphNamespaceError","kind":"class","signature":"b200b05e0c7c3a84","doc":"a289f0ee3be6abcb","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/langchain-adapter"]},
-  {"id":"typescript:omega-langchain-adapter/index/LangChainChatModelLike","kind":"interface","signature":"120c66ba3dc9516d","doc":"77e3fba20894abaa","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/langchain-adapter"]},
+  {"id":"typescript:omega-langchain-adapter/index/LangChainChatModelLike","kind":"interface","signature":"a180150daaaa43b1","doc":"77e3fba20894abaa","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/langchain-adapter"]},
   {"id":"typescript:omega-langchain-adapter/index/LangChainChatModelOptions","kind":"interface","signature":"3f0445d91eb58bac","doc":"e6eddc54668db89c","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/langchain-adapter"]},
   {"id":"typescript:omega-langchain-adapter/index/LangChainRetrieverLike","kind":"interface","signature":"a5807851ddab19ce","doc":"cbe8e71e1f565a73","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/langchain-adapter"]},
   {"id":"typescript:omega-langchain-adapter/index/LangChainRetrieverOptions","kind":"interface","signature":"3937f6b7b66f66bb","doc":"f026a5062c084197","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/langchain-adapter"]},
