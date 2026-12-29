@@ -17,7 +17,7 @@ import { modelServerEndpoints, parseGenAiServerEndpoint, providerAppliedDefaults
 import { modelCall, modelCallDeadlineOptions, type ModelCall, type ModelCallDeadlineOptions } from "./model-call-deadline.js";
 import { ModelStreamInterruptedError, isStreamTransportCutError } from "./model-stream-integrity.js"; import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { readAwsEventStream } from "./aws-event-stream.js";
-import { resolveAwsCredentials, resolveAwsRegion, type AwsCredentialProvider } from "./aws-credentials.js";
+import { awsEndpointInEnvironment, createAwsCredentialProvider, resolveAwsEndpoint, resolveAwsRegion, type AwsCredentialProvider, type AwsEnvironmentOptions } from "./aws-credentials.js";
 import type { AwsCredentials } from "@omega/memory/backends";
 import { signAwsRequest } from "./aws-sigv4.js";
 import { BedrockConverseAnswer, BedrockThinkingOnlyError, withThinkingOnlyNudge } from "./bedrock-converse-answer.js";
@@ -71,8 +71,8 @@ export interface BedrockProviderOptions {
   /** Reads a shared config or credentials file, resolving `undefined` when it is missing. When absent, the file system. */
   readonly readFile?: (path: string) => Promise<string | undefined>;
   /**
-   * The runtime endpoint, for a VPC endpoint or a proxy; requests go to `<endpoint>/model/<id>/converse`.
-   *
+   * The runtime endpoint, for a VPC endpoint or a proxy; requests go to `<endpoint>/model/<id>/converse`. When absent,
+   * `AWS_ENDPOINT_URL_BEDROCK_RUNTIME`, `AWS_ENDPOINT_URL`, then the profile's `endpoint_url`, as the AWS CLI reads them.
    * @default `https://bedrock-runtime.${region}.amazonaws.com`
    */
   readonly endpoint?: string;
@@ -189,7 +189,7 @@ export class BedrockConverseProvider implements ModelProvider {
     // Only an explicit endpoint or region is known before model.requested: the request resolves environment and
     // profile regions lazily on its first call, so a construction-time guess could name the wrong host. Omit instead.
     // send() reads the same own endpoint, so an inherited one never picks the host.
-    const endpoint = Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined;
+    const endpoint = (Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined) ?? awsEndpointInEnvironment("bedrock_runtime", this.environment().env ?? {});
     const region = Object.hasOwn(this.options, "region") ? this.options.region?.trim() : undefined;
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(endpoint ?? (typeof region === "string" && region.length > 0 && region.length <= 63
       ? `https://bedrock-runtime.${region}.amazonaws.com${region.startsWith("cn-") ? ".cn" : ""}` : undefined)));
@@ -248,7 +248,7 @@ export class BedrockConverseProvider implements ModelProvider {
       yield* this.answerInOnePiece(providerRequest);
       return;
     }
-    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_TIMEOUT_MS, { providerId: this.id, local: isLocalModelBaseUrl((Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined) ?? "") });
+    const call = modelCall(this.fetchImpl, providerRequest.signal, this.options, DEFAULT_TIMEOUT_MS, { providerId: this.id, local: isLocalModelBaseUrl(await this.endpoint() ?? "") });
     const signal = call.signal;
     const names = bedrockToolNameMaps(providerRequest.tools, this.id, true);
     const response = await this.send("converse-stream", this.body(providerRequest, true, names), call);
@@ -311,7 +311,7 @@ export class BedrockConverseProvider implements ModelProvider {
   private async send(operation: "converse" | "converse-stream", body: JsonObject, call: ModelCall): Promise<Response> {
     const region = hostRegion(await this.region(), "The Bedrock region");
     const base = withoutTrailingSlashes(
-      (Object.hasOwn(this.options, "endpoint") ? this.options.endpoint : undefined)
+      await this.endpoint()
       ?? `https://bedrock-runtime.${region}.amazonaws.com${region.startsWith("cn-") ? ".cn" : ""}`);
     const url = `${base}/model/${pathSegment(this.options.model, "The Bedrock model id")}/${operation}`;
     const payload = JSON.stringify(body);
@@ -401,22 +401,22 @@ export class BedrockConverseProvider implements ModelProvider {
     const env = this.environment().env ?? {};
     const bearer = apiKey ?? (profile === undefined ? env.AWS_BEARER_TOKEN_BEDROCK : undefined);
     if (bearer !== undefined && bearer.trim().length > 0) return { kind: "bearer", token: bearer.trim() };
-    try {
-      const resolved = await resolveAwsCredentials(this.environment());
-      return { kind: "sigv4", credentials: async () => resolved };
-    } catch (error) {
+    // Temporary credentials are renewed before they end, so the provider is kept, not what it gave first.
+    const provider = createAwsCredentialProvider(this.environment()), resolved = () => provider().catch((error: unknown) => {
       throw new Error(`Model provider ${this.id}: ${(error as Error).message} A Bedrock API key in AWS_BEARER_TOKEN_BEDROCK also works.`);
-    }
+    });
+    await resolved();
+    return { kind: "sigv4", credentials: resolved };
   }
 
-  private environment(): { env?: Readonly<Record<string, string | undefined>>; profile?: string; readFile?: (path: string) => Promise<string | undefined> } {
-    const env = this.options.env ?? (typeof process !== "undefined" ? process.env : {});
-    return {
-      env,
-      ...(this.options.profile !== undefined ? { profile: this.options.profile } : {}),
-      ...(this.options.readFile !== undefined ? { readFile: this.options.readFile } : {})
-    };
+  private environment(): AwsEnvironmentOptions {
+    const { profile, readFile, fetch, now } = this.options, region = ownField(this.options, "region"), env = this.options.env ?? (typeof process !== "undefined" ? process.env : {});
+    return { env, ...(profile !== undefined ? { profile } : {}), ...(readFile !== undefined ? { readFile } : {}),
+      ...(region !== undefined ? { region } : {}), ...(fetch !== undefined ? { fetch } : {}), ...(now !== undefined ? { now } : {}) };
   }
+
+  /** The `endpoint` option, else the one the environment or the profile configures; undefined for AWS's own. */
+  private endpoint(): Promise<string | undefined> { return configuredEndpoint(this, this.options, this.environment()); }
 }
 
 /**
@@ -592,4 +592,22 @@ async function* withNamedCut<T>(messages: AsyncIterable<T>, providerId: string, 
     const message = `Model provider ${providerId} stream interrupted after ${eventsReceived} event(s) (${API}).`;
     throw new ModelStreamInterruptedError(providerId, API, "messageStop", message, { eventsReceived, transportCut: true, cause: caught });
   }
+}
+
+/** The configured endpoint of each provider, read once; a failed read is tried again on the next request. */
+const configuredEndpoints = new WeakMap<ModelProvider, Promise<string | undefined>>();
+
+/** Where the requests of `provider` go when it is not AWS's own host. The trace names that host from then on. */
+function configuredEndpoint(provider: ModelProvider, options: BedrockProviderOptions, environment: AwsEnvironmentOptions): Promise<string | undefined> {
+  const own = Object.hasOwn(options, "endpoint") ? options.endpoint : undefined;
+  if (own !== undefined) return Promise.resolve(own);
+  const known = configuredEndpoints.get(provider);
+  if (known !== undefined) return known;
+  const pending = resolveAwsEndpoint("bedrock_runtime", environment).then((configured) => {
+    if (configured !== undefined) modelServerEndpoints.set(provider, parseGenAiServerEndpoint(configured));
+    return configured;
+  });
+  configuredEndpoints.set(provider, pending);
+  pending.catch(() => configuredEndpoints.delete(provider));
+  return pending;
 }

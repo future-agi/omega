@@ -21,7 +21,7 @@
  */
 
 import type { AwsCredentials } from "@omega/memory/backends";
-import { resolveAwsCredentials, resolveAwsRegion, type AwsCredentialProvider } from "./aws-credentials.js";
+import { createAwsCredentialProvider, resolveAwsEndpoint, resolveAwsRegion, type AwsCredentialProvider } from "./aws-credentials.js";
 import { signAwsRequest } from "./aws-sigv4.js";
 import type { MemoryEmbeddingKind } from "@omega/memory/machinery";
 import { checkEmbeddingDimensions, createFailSoftEmbedder, embeddingTimeout } from "./fail-soft-embedder.js";
@@ -85,7 +85,7 @@ export interface BedrockEmbedderOptions {
   readonly readFile?: (path: string) => Promise<string | undefined>;
   /**
    * The runtime endpoint, for a VPC endpoint or a proxy; requests go to `<endpoint>/model/<id>/invoke`.
-   * When absent, `https://bedrock-runtime.<region>.amazonaws.com`.
+   * When absent, the one the environment or the profile configures (`resolveAwsEndpoint`), else `https://bedrock-runtime.<region>.amazonaws.com`.
    */
   readonly endpoint?: string;
   /**
@@ -152,10 +152,10 @@ export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): Bat
   const environment = {
     env: options.env ?? (typeof process !== "undefined" ? process.env : {}),
     ...(profile !== undefined ? { profile } : {}),
-    ...(options.readFile !== undefined ? { readFile: options.readFile } : {})
+    ...(options.readFile !== undefined ? { readFile: options.readFile } : {}), ...(ownField(options, "region") !== undefined ? { region: ownField(options, "region")! } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {}), now
   };
   let resolvedAuth: Promise<BedrockAuth> | undefined;
-  let resolvedRegion: Promise<string> | undefined;
+  let resolvedRegion: Promise<string> | undefined, resolvedEndpoint: Promise<string | undefined> | undefined;
 
   /** Reads a value once; a failed read is retried on the next request. */
   function once<T>(current: Promise<T> | undefined, read: () => Promise<T>, keep: (value: Promise<T> | undefined) => void): Promise<T> {
@@ -179,12 +179,12 @@ export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): Bat
       if (credentials !== undefined) return { kind: "sigv4", credentials: async () => credentials };
       const bearer = apiKey ?? (profile === undefined ? environment.env.AWS_BEARER_TOKEN_BEDROCK : undefined);
       if (bearer !== undefined && bearer.trim().length > 0) return { kind: "bearer", token: bearer.trim() };
-      try {
-        const found = await resolveAwsCredentials(environment);
-        return { kind: "sigv4", credentials: async () => found };
-      } catch (error) {
+      // Temporary credentials are renewed before they end, so the provider is kept, not what it gave first.
+      const provider = createAwsCredentialProvider(environment), found = () => provider().catch((error: unknown) => {
         throw new Error(`${label}: ${(error as Error).message} A Bedrock API key in AWS_BEARER_TOKEN_BEDROCK also works.`);
-      }
+      });
+      await found();
+      return { kind: "sigv4", credentials: found };
     }, (value) => (resolvedAuth = value));
 
   /** One InvokeModel call: signs `payload` and returns the parsed JSON answer. */
@@ -237,7 +237,7 @@ export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): Bat
 
   async function request(texts: readonly string[], kind: MemoryEmbeddingKind | undefined, call?: EmbedCallOptions): Promise<number[][]> {
     const at = await region();
-    const base = (options.endpoint ?? `https://bedrock-runtime.${at}.amazonaws.com${at.startsWith("cn-") ? ".cn" : ""}`).replace(/\/+$/, "");
+    const base = (options.endpoint ?? await once(resolvedEndpoint, () => resolveAwsEndpoint("bedrock_runtime", environment), (value) => (resolvedEndpoint = value)) ?? `https://bedrock-runtime.${at}.amazonaws.com${at.startsWith("cn-") ? ".cn" : ""}`).replace(/\/+$/, "");
     const url = `${base}/model/${modelSegment}/invoke`;
     const signer = await auth();
     if (cohere) return embedCohere(texts, kind, url, at, signer, call);
@@ -258,7 +258,7 @@ export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): Bat
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { sendEmbeddingRequest, isEmbeddingSendRefusal, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
-import { pathSegment } from "./path-segment.js";
+import { pathSegment } from "./path-segment.js"; import { ownField } from "./own-fields.js";
 
 /** A fast provider failure must not hide a later refusal from another Titan invocation in the chunk. */
 function collectBedrockEmbeddings(requests: readonly Promise<number[]>[], call: EmbedCallOptions | undefined): Promise<number[][]> {
