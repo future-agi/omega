@@ -5,22 +5,22 @@
 
 import { realpathSync, statSync } from "node:fs";
 import path from "node:path";
-import { deployCommand, parseDeployArgs } from "../deploy-command.js";
+import { deployCommand, parseDeployArgs } from "../deploy-command.js"; import { dockerBinaryMissing } from "../deploy-walk-output.js";
 import type { WorkflowRunStore } from "@omega/core";
 import {
-  chooseStudioTypeScript, discoverStudioProject, LegacyStudioRuns, loadStudioProject, startStudioServer, studioAuditLocation, StudioDevStore, StudioOriginPolicy, StudioWorkerHost, watchStudioProject,
+  chooseStudioTypeScript, discoverStudioProject, loadStudioProject, startStudioServer, studioAuditLocation, StudioDevStore, StudioOriginPolicy, StudioWorkerHost, watchStudioProject,
   workflowModuleSource,
   type StudioDevEvent, type StudioProject, type StudioProjectWatcher, type StudioReloadMode, type StudioServerHandle, type StudioServerOptions, type StudioWorkerTarget,
   type StudioWorkflowFixture
 } from "@omega/studio";
-import { studioTraceDirectory } from "@omega/studio";
+import { studioTraceDirectory } from "@omega/studio"; import { watchQueuedRuns } from "./queued-runs-found.js";
 import { DEV_RUN_EVENTS, serveDevRoutes, startDevRunEvents, type ServeDevRoutes } from "@omega/agent-server";
 import { validateOperatorObservation, type StudioDevArgs } from "./dev-command.js";
 import type { DevObservation, ObservationCode, ObservationError } from "./dev-observation.js";
 import { ensureOmegaIgnored, projectStudioKey, type StudioProjectKey } from "./dev-key.js";
 import { removeStaleStudioOpenPage } from "./dev-open.js";
 import { DEFAULT_STUDIO_PORT, startOnFreePort } from "./dev-port.js";
-import { retentionFailureLine, tracingChangeLine } from "./dev-print.js";
+import { queuedRunsFoundLines, queuedRunsLeftLine, retentionFailureLine, tracingChangeLine } from "./dev-print.js";
 import { problemLine } from "./dev-human-print.js";
 import { servedModelRefusal } from "../model-policy.js";
 import { writeStudioTokenFile } from "./token-file.js";
@@ -123,14 +123,14 @@ function studioDeployEnvironment() {
   }
   return { controlPlane, env, workerEnv: Object.freeze(workerEnv) };
 }
-function projectDeploy(args: StudioDevArgs, root: string, config: ReturnType<typeof studioDeployEnvironment>): Pick<StudioServerOptions, "deploy" | "deployTarget"> {
+function projectDeploy(args: StudioDevArgs, root: string, config: ReturnType<typeof studioDeployEnvironment>): Pick<StudioServerOptions, "deploy" | "deployTarget" | "deployRefusal"> {
   return args.workflowPath === undefined ? {
-    ...(config.controlPlane === undefined ? {} : { deployTarget: "self-hosted" as const }),
+    ...(config.controlPlane === undefined ? { deployRefusal: () => dockerBinaryMissing() ? "docker_missing" as const : undefined } : { deployTarget: "self-hosted" as const }),
     deploy: (onDeploy) => deployCommand([...(config.controlPlane === undefined ? ["--local-docker"] : ["--control-plane", config.controlPlane]), "--project", root], {
       // No terminal behind a Studio deploy: it never prompts (a deploy that would drop a recorded secret refuses instead).
       // Its error lines go to the terminal running omega dev (the panel says to look there); none reaches the browser.
       // An observed session's stderr is captured by its host, so there they stay out of it, as before.
-      print: () => undefined, env: config.env, isTty: false, onDeploy,
+      print: () => undefined, env: config.env, isTty: false, onDeploy, dockerMissing: () => dockerBinaryMissing(),
       printError: "operatorObservation" in args ? () => undefined : (line) => { process.stderr.write(`Studio Deploy: ${line}\n`); }
     }) } : {};
 }
@@ -189,7 +189,7 @@ export async function startStudioDev(args: StudioDevArgs, options: StudioDevStar
     target, root, reload: args.reload, ...(deployment.workerEnv === undefined ? {} : { env: deployment.workerEnv }), ...(args.inspectPort === undefined ? {} : { inspectPort: args.inspectPort }),
     ...(args.pythonDebug === undefined ? {} : { pythonDebug: args.pythonDebug }), contentLane: args.contentLane !== "off", modelRefusal: servedModelRefusal(process.env, undefined, options.print)
   });
-  let devStore: StudioDevStore | undefined;
+  let devStore: StudioDevStore | undefined, stopQueued: (() => void) | undefined;
   let runEvents: { stop(): Promise<void> } | undefined;
   let server: StudioServerHandle | undefined;
   let originPolicy: StudioOriginPolicy | undefined;
@@ -205,10 +205,10 @@ export async function startStudioDev(args: StudioDevArgs, options: StudioDevStar
     devStore = await StudioDevStore.open({ location: args.storePath, runEvents: DEV_RUN_EVENTS, ...(moduleStore === undefined ? {} : { runs: moduleStore }) });
     // A run that names an https webhook has its callback sent straight there (no setup, unsigned).
     runEvents = startDevRunEvents(devStore, options.print === undefined ? {} : { log: options.print });
-    const legacyRuns = LegacyStudioRuns.find(args.legacyStorePath);
+    const legacyRuns = await oldRunFile(args.legacyStorePath, root, options.print);
     // One key per project (OD-1 b): a bookmarked tab keeps working when omega dev starts again; --new-key replaces it.
     key = projectStudioKey(root, { rotate: args.newKey });
-    const opened = devStore;
+    const opened = devStore; if (options.print !== undefined) stopQueued = watchQueuedRuns(opened, (found) => { for (const line of queuedRunsFoundLines(found, args.queuedRunsOnRestart)) options.print!(line); });
     // Studio's own port (4191, else the next free one a browser opens) unless --port names one.
     if (Object.hasOwn(args, "tunnel") && args.tunnel === true) {
       originPolicy = new StudioOriginPolicy(args.allowOrigins, (Object.hasOwn(args, "embedOrigins") ? args.embedOrigins : undefined) ?? []);
@@ -291,7 +291,8 @@ export async function startStudioDev(args: StudioDevArgs, options: StudioDevStar
     closePromise = (async () => {
       for (const signal of STOP_SIGNALS) process.off(signal, stop);
       watcher?.close();
-      stopLines?.();
+      stopLines?.(); stopQueued?.();
+      if (serving.ownedQueuedRunCount > 0) options.print?.(queuedRunsLeftLine(serving.ownedQueuedRunCount, args.queuedRunsOnRestart));
       // A failed bounded shutdown can leave an in-flight store operation. Do not dispose
       // that store underneath it; surface the incomplete shutdown through close and wait.
       removeTokenExport?.();
@@ -411,7 +412,7 @@ async function startObservedStudioDev(args: StudioDevArgs, _options: StudioDevSt
     store = await StudioDevStore.open({ location: args.storePath, runEvents: DEV_RUN_EVENTS, ...(moduleStore === undefined ? {} : { runs: moduleStore }) });
     runEvents = startDevRunEvents(store, { log: () => undefined }); // observation prints nothing of its own
     healthy(); const opened = store;
-    const legacyRuns = LegacyStudioRuns.find(args.legacyStorePath); healthy();
+    const legacyRuns = await oldRunFile(args.legacyStorePath, root); healthy();
     // Unchanged authoritative project key behavior; never a copy of observation or pipe bytes.
     key = projectStudioKey(root, { rotate: args.newKey }); healthy(); const projectKey = key;
     if (Object.hasOwn(args, "tunnel") && args.tunnel === true) {
@@ -531,3 +532,4 @@ function insideDirectory(root: string, directory: string): (relative: string) =>
 import { stopHandling } from "../second-signal.js";
 import { withoutReloadLoops } from "./reload-guard.js";
 import { VISITOR_DOOR } from "./dev-tunnel.js";
+import { oldRunFile } from "./dev-old-runs.js";
