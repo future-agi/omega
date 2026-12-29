@@ -961,6 +961,7 @@ function shellInputTool(options: ShellJobToolOptions, maxChars: number): ToolDef
       if (typeof text !== "string") throw new Error("shell_input needs text, a string.");
       if (text.length > MAX_INPUT_CHARS) throw new Error(`shell_input takes up to ${MAX_INPUT_CHARS} characters at once; this text has ${text.length}. Write it to a file and let the job read that.`);
       const reads = openInput(job);
+      if (reads.sentChars + text.length > MAX_JUDGED_INPUT_CHARS) throw new ShellJobError("no_input", `job ${job.id} was sent ${reads.sentChars} characters already, and Omega checks no more than ${MAX_JUDGED_INPUT_CHARS} together. Nothing was sent. Start a new job, or write the text to a file and let the job read that.`);
       // Judged with all that was sent before it: a command that comes in pieces, or by a name set earlier, is seen whole.
       await judged(context.sandbox, { ...reads.spec!, stdin: `${reads.sent}${text}` }, (why) => `Not sent: the sandbox holds this input for approval (${why}). Run it as a shell command so it can be approved.`);
       context.signal?.throwIfAborted();
@@ -1126,7 +1127,7 @@ export const SANDBOX_INTERACTIVE_SPAWN: unique symbol = Symbol.for("omega.sandbo
 const MAX_INPUT_CHARS = 65_536;
 /** What may wait in this process for a job that does not read. */
 const MAX_WAITING_INPUT_BYTES = 1024 * 1024;
-/** What was sent and is judged again with the next text. */
+/** What was sent is judged again with each text of the model. Beyond this much it types nothing more: a part of it would go unseen. */
 const MAX_JUDGED_INPUT_CHARS = 262_144;
 const INPUT_TAKEN_MS = 1_000;
 /** How long the output pipes of a job may stay open after its program ended, as in the sandbox. */
@@ -1143,12 +1144,14 @@ interface JobInput {
   spec?: SandboxRunCommand;
   stream?: Writable;
   sent: string;
+  /** How long all of it was. */
+  sentChars: number;
   isOpen: boolean;
 }
 
 function newInput(first: string, tty: boolean): JobInput {
   if (first.length > MAX_INPUT_CHARS) throw new Error(`A background job takes up to ${MAX_INPUT_CHARS} characters of stdin at its start; this has ${first.length}. Write it to a file and let the job read that.`);
-  return { first, tty, sent: first, isOpen: true };
+  return { first, tty, sent: first, sentChars: first.length, isOpen: true };
 }
 
 function newJob(name: string, commandLine: string, wallClockMs: number, abort: AbortController): ShellJob {
@@ -1207,9 +1210,9 @@ async function sendInput(job: ShellJob, text: string, end: boolean): Promise<boo
   const input = openInput(job), stream = input.stream!;
   const waiting = stream.writableLength + Buffer.byteLength(text, "utf8");
   if (waiting > MAX_WAITING_INPUT_BYTES) throw new ShellJobError("no_input", `job ${job.id} does not read its input: ${stream.writableLength} bytes wait already.`);
-  input.sent = `${input.sent}${text}`;
-  // The oldest text goes first, so that what is judged stays bounded.
-  if (input.sent.length > MAX_JUDGED_INPUT_CHARS) input.sent = input.sent.substring(input.sent.length - MAX_JUDGED_INPUT_CHARS);
+  // What the person sends beyond that is not kept, and the length still says that there was more.
+  if (input.sentChars <= MAX_JUDGED_INPUT_CHARS) input.sent = `${input.sent}${text}`.substring(0, MAX_JUDGED_INPUT_CHARS);
+  input.sentChars += text.length;
   // A terminal goes on after Ctrl-D: the program decides what it means. A pipe is closed.
   const last = end && input.tty ? `${text}\u0004` : text;
   const taken = new Promise<void>((resolve) => { if (last === "") resolve(); else stream.write(last, () => { resolve(); }); });
@@ -1217,20 +1220,40 @@ async function sendInput(job: ShellJob, text: string, end: boolean): Promise<boo
   return settleWithin(taken, INPUT_TAKEN_MS);
 }
 
-/** How `sandbox` starts a job that reads input, or `background_unsupported`. */
-function interactiveSpawnerFor(sandbox: Sandbox): (command: SandboxRunCommand) => Promise<ChildProcess> {
-  const hook = typeof sandbox === "object" && sandbox !== null && !Object.hasOwn(Object.prototype, SANDBOX_INTERACTIVE_SPAWN)
-    ? (sandbox as { readonly [SANDBOX_INTERACTIVE_SPAWN]?: unknown })[SANDBOX_INTERACTIVE_SPAWN] : undefined;
-  if (typeof hook === "function") return (command) => Promise.resolve((hook as (command: SandboxRunCommand) => Promise<ChildProcess>).call(sandbox, command));
-  if (sandbox instanceof LocalSandbox && sandbox.describeConfinement().shell.writeConfinement === "enforced") return (command) => sandbox.spawn(command);
-  const mode = typeof sandbox?.mode === "string" ? sandbox.mode : "unknown";
-  const why = sandbox instanceof LocalSandbox ? "the local sandbox starts a job with stdin or tty only where the system confines its shell" : `the ${mode} sandbox gives a background job no stdin and no tty`;
-  throw new ShellJobError("background_unsupported", `${why}; start the job without them, or run the command without background and give it all its stdin.`, mode);
+/** The function under this symbol gets the input of a command that a `LocalSandbox` runs, and the input stays open (sandbox.ts). */
+const SANDBOX_OPEN_INPUT: unique symbol = Symbol.for("omega.sandbox.open-input");
+
+/** The input of a job is there: what is sent from now on goes to it. */
+function takeInput(input: JobInput, stream: Writable): void {
+  stream.on("error", () => { input.isOpen = false; }); // it ended, or closed its input
+  input.stream = stream;
 }
 
-/** Runs a job with an open input as `sandbox.run` runs one without: its signal, time limit, observers and stop are the same. */
+/**
+ * Runs a job with an open input as `sandbox.run` runs one without. In a `LocalSandbox` it is `run` itself: what a host puts around that,
+ * such as hiding its secrets in the output or asking for a yes to a line, holds for these jobs as for all others.
+ */
 function runnerWithInput(sandbox: Sandbox, input: JobInput): (command: SandboxRunCommand) => Promise<SandboxCommandResult> {
-  const spawn = interactiveSpawnerFor(sandbox);
+  const hook = typeof sandbox === "object" && sandbox !== null && !Object.hasOwn(Object.prototype, SANDBOX_INTERACTIVE_SPAWN)
+    ? (sandbox as { readonly [SANDBOX_INTERACTIVE_SPAWN]?: unknown })[SANDBOX_INTERACTIVE_SPAWN] : undefined;
+  if (typeof hook === "function") return runnerOfSpawn(sandbox, (command) => Promise.resolve((hook as (command: SandboxRunCommand) => Promise<ChildProcess>).call(sandbox, command)), input);
+  if (!(sandbox instanceof LocalSandbox) || sandbox.describeConfinement().shell.writeConfinement !== "enforced") {
+    const mode = typeof sandbox?.mode === "string" ? sandbox.mode : "unknown";
+    const why = sandbox instanceof LocalSandbox ? "the local sandbox starts a job with stdin or tty only where the system confines its shell" : `the ${mode} sandbox gives a background job no stdin and no tty`;
+    throw new ShellJobError("background_unsupported", `${why}; start the job without them, or run the command without background and give it all its stdin.`, mode);
+  }
+  return async (command) => {
+    const open = { [SANDBOX_OPEN_INPUT]: (stream: Writable) => { takeInput(input, stream); } };
+    try {
+      return await sandbox.run({ ...command, ...(input.first === "" ? {} : { stdin: input.first }), ...open } as SandboxRunCommand);
+    } finally {
+      input.isOpen = false;
+    }
+  };
+}
+
+/** The same for a sandbox of a host's own that starts the process itself: its signal, time limit, observers and stop are those of `run`. */
+function runnerOfSpawn(sandbox: Sandbox, spawn: (command: SandboxRunCommand) => Promise<ChildProcess>, input: JobInput): (command: SandboxRunCommand) => Promise<SandboxCommandResult> {
   return async (command) => {
     const { command: program, args = [], cwd, env, signal, timeoutMs = 0, onStdoutChunk, onStderrChunk } = command;
     const child = await spawn({ command: program, args, ...(cwd !== undefined ? { cwd } : {}), ...(env !== undefined ? { env } : {}) });
@@ -1255,8 +1278,7 @@ function runnerWithInput(sandbox: Sandbox, input: JobInput): (command: SandboxRu
       return () => { const rest = decoder.end(); if (rest !== "") void tell?.(rest); stream?.destroy(); };
     });
     if (stdin !== null) {
-      stdin.on("error", () => { input.isOpen = false; }); // it ended, or closed its input
-      input.stream = stdin;
+      takeInput(input, stdin);
       if (input.first !== "") stdin.write(input.first);
     }
     try {

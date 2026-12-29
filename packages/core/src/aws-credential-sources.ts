@@ -141,12 +141,13 @@ async function askSts(
   const response = await send(io, what, url, { method: "POST", headers, body });
   const text = await response.text();
   if (!response.ok) {
+    // A refused signature is answered with what was signed, the session token among it.
+    const inUse = [source?.secretAccessKey, source?.sessionToken, fields["WebIdentityToken"]];
     const reason = [xmlText(text, "Code"), xmlText(text, "Message")]
       .filter((part) => part !== undefined)
+      .map((part) => redactSecretsInText(withoutValues(part, inUse)))
       .join(": ");
-    throw new Error(
-      `${what}: ${response.status}${reason === "" ? "" : ` ${redactSecretsInText(reason)}`}`,
-    );
+    throw new Error(`${what}: ${response.status}${reason === "" ? "" : ` ${reason}`}`);
   }
   return checked(what, {
     accessKeyId: xmlText(text, "AccessKeyId"),
@@ -460,6 +461,15 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
+/** `text` without these values, also where XML or an address writes them differently. */
+function withoutValues(text: string, values: readonly (string | undefined)[]): string {
+  const forms = values.flatMap((value) =>
+    value === undefined || value === ""
+      ? []
+      : [value, encodeURIComponent(value), value.replaceAll("&", "&amp;")],
+  );
+  return forms.reduce((left, form) => left.replaceAll(form, "[redacted]"), text);
+}
 function xmlText(text: string, name: string): string | undefined {
   return new RegExp(`<${name}>([^<]*)</${name}>`, "u").exec(text)?.[1];
 }

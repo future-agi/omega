@@ -164,7 +164,7 @@ export interface CreateChatToolRuntimeOptions {
    */
   readonly mcpHintSurface?: McpFailureHintSurface;
   readonly discoverPlatformTools?: () => Promise<PlatformAgentTools>;
-  readonly buildBaseTools?: (provider: ModelProvider) => ToolDefinition[];
+  readonly buildBaseTools?: (provider: ModelProvider) => ToolDefinition[]; /** The commands of a chat with a person at it: the model may type into those that take input, after a yes to each text. */ readonly typesInto?: RunShellJobs;
   /** Session spend reservation for orchestration tools constructed by the default base builder. */
   readonly getSessionSpend?: () => Pick<import("./turn-cost.js").ChatSessionSpend, "reserve"> | undefined;
   /**
@@ -1420,10 +1420,10 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const readingChat = () => options.pageRules?.() ?? { profile: undefined, canAsk: false };
   const buildBaseTools = options.buildBaseTools
     ?? ((provider: ModelProvider) => chatTools(provider, {
-      defaultTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs, backgroundJobs: benchmarkIsolation === undefined && !terminalBenchReleasePolicy.releaseGate,
+      defaultTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs, backgroundJobs: benchmarkIsolation === undefined && !terminalBenchReleasePolicy.releaseGate, backgroundInput: options.typesInto !== undefined,
       ...(options.getSessionSpend !== undefined ? { getSessionSpend: options.getSessionSpend } : {}),
       ...(options.delegateSociety !== undefined ? { delegateSociety: options.delegateSociety } : {})
-    }).map((tool) => tool.name === "fetch_url" ? readsPagesFor(tool, readingChat) : tool));
+    }).map((tool) => tool.name === "fetch_url" ? readsPagesFor(tool, readingChat) : options.typesInto === undefined ? tool : typesOnlyInto(tool, options.typesInto)));
 
   // Installed `omega plugins` contribute their declared MCP servers here, alongside the operator's own.
   // Same bridge, same supervisor, same approval gate — a plugin gets no privileged path. Benchmark
@@ -1892,3 +1892,5 @@ export interface CreateChatToolRuntimeOptions {
 import { ownField } from "../own-fields.js";
 import { withoutOwnFolders } from "./own-folder.js";
 import { withUsualLimit } from "./usual-command-limit.js";
+import type { RunShellJobs } from "@omega/core";
+import { typesOnlyInto } from "./typed-input.js";

@@ -2902,7 +2902,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           id: `tool-${id}`,
           command,
           ...(started !== undefined ? { startedAt: new Date(started).toISOString() } : {}),
-          detail: COMMAND_OF_A_STEP,
+          detail: COMMAND_OF_A_STEP, ...(stepThatCanGoOn(`tool-${id}`) !== undefined ? { holdsChat: true as const } : {}),
         };
       });
     // What the person started with /run, /test, /lint or /git is known here, also where the process table shows none of it.
@@ -2913,7 +2913,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const lifecycle = activeGovernedCommandLifecycles.get(ownedGovernedChildGroups.get(row.pgid)?.lifecycleId ?? -1);
         // `PORT=3000 npm start` runs as `npm start`, so the words alone do not find it.
         if (isOwnLine(index) || (lifecycle !== undefined && (typed.includes(lifecycle) || (lifecycle.signal !== undefined && quickShellCancel.isLive(lifecycle.signal))))) return [];
-        return [{ id: `pid-${row.pid}`, ...commandRow(row, lifecycle), ...(lifecycle?.isTyped === true ? { detail: "! shell" } : {}) }];
+        return [{ id: `pid-${row.pid}`, ...commandRow(row, lifecycle), ...(lifecycle?.isTyped === true ? { detail: "! shell" } : {}), ...(stepThatCanGoOn(`pid-${row.pid}`) !== undefined ? { holdsChat: true as const } : {}) }];
       }),
       ...quickShells,
       ...toolShells,
@@ -4110,6 +4110,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    * (chat-relaunch.ts), so a command that is only told to stop would hold its port until that chat is closed too.
    */
   const endShellJobs = async (): Promise<void> => { besideChat.keep(true); await Promise.all(runningShellJobs().map((id) => sessionShellJobs.stop(id))); };
+  /** The command behind a row of what runs, where the answer waits for it and can go on without it. */
+  const stepThatCanGoOn = (id: string) => {
+    const pid = /^pid-(\d+)$/u.exec(id)?.[1], step = inFlightShellCommands.get(/^tool-(.+)$/u.exec(id)?.[1] ?? "");
+    return sessionShellJobs.foreground().find((job) => pid !== undefined ? job.pid === Number(pid) : step !== undefined && job.commandLine === redactSecretsInText(step));
+  };
   /** When each of them was first seen ended: while one runs, somebody looks every second. */
   const shellJobEnds = new Map<string, number>();
   const sessionShellCursors = new Map<string, { stdout: number; stderr: number }>();
@@ -5472,7 +5477,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           mayKeepPage: (path) => mayKeepPage?.(path) === true, pageRules: () => ({ profile: activePermissionProfile?.(), canAsk: options.headless !== true }),
           getSessionSpend: () => sessionSpendFn(),
           elicitation: mcpElicitation,
-          ...(options.headless === true ? {} : { askPluginUnconfined, plainStart: true }),
+          ...(options.headless === true ? {} : { askPluginUnconfined, plainStart: true, typesInto: sessionShellJobs }),
           config: rt.config,
           workspaceRoot: options.workspaceRoot,
           ...(pluginDirectoriesFromChatArgs(options.args, options.workspaceRoot).length > 0 ? { pluginDirectories: pluginDirectoriesFromChatArgs(options.args, options.workspaceRoot) } : {}),
@@ -15933,6 +15938,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // a governed shell child of this session (direct child + own process group) qualifies — this
     // can never signal an arbitrary pid the operator didn't see as a row.
     letGoProcess(id: string) {
+      const step = stepThatCanGoOn(id);
+      if (step !== undefined) { // its call returns with the id of the job, and the answer goes on
+        const words = step.commandLine ?? step.command;
+        let said = formatQuickShellLetGo(words, "");
+        try {
+          sessionShellJobs.moveToBackground(step.jobId);
+          for (const [call, command] of inFlightShellCommands) if (redactSecretsInText(command) === words) inFlightShellCommands.delete(call); // Esc ends what the answer waits for
+        } catch (error) {
+          said = `The answer still waits for \`${words}\`: ${error instanceof Error ? error.message : String(error)}`;
+        }
+        if (!stopped) handlers?.onMessage({ id: `sh-on-${createIdentifierSuffix()}`, role: "system", text: redactApprovalVisibleText(said) });
+        return;
+      }
       const run = quickShellCancel.letGo(Number.parseInt(/^qs-(\d+)$/u.exec(id)?.[1] ?? "", 10));
       const h = handlers;
       if (run === undefined || h === undefined || stopped) { return; }
@@ -16222,3 +16240,4 @@ import { mergePluginMcpServers } from "../plugin-mcp-servers.js";
 import { installedPluginRoots } from "../../plugin-runtime-roots.js";
 /** The plugins that are on and have the files that were approved, with or without all their settings. */
 const intactPlugins = (env: NodeJS.ProcessEnv): ReadonlySet<string> => new Set(installedPluginRoots(env, { includeNeedsConfig: true }).map(({ id }) => id));
+import { redactSecretsInText } from "@omega/core";

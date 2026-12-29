@@ -176,6 +176,34 @@ describe.skipIf(isWindows)("a background job with stdin", () => {
     ).rejects.toThrow(/denied by policy: rm/u);
   }, 20_000);
 
+  it("sends nothing more once all that was sent could not be judged together", async () => {
+    const seen: string[] = [];
+    const sandbox = open();
+    const context = contextOf(
+      Object.assign(sandbox, {
+        inspectCommand: async (command: SandboxRunCommand) => {
+          seen.push(command.stdin ?? "");
+          return { unresolved: [] };
+        },
+      }),
+    );
+    const { jobId } = await call(
+      "shell",
+      { command: "cat > /dev/null", background: true, stdin: "first=definition\n" },
+      context,
+    );
+    const filler = `${"#".repeat(65_534)}\n`;
+    for (let time = 0; time < 3; time += 1)
+      await call("shell_input", { jobId: jobId!, text: filler }, context);
+    expect(seen.at(-1)).toMatch(/^first=definition/u);
+    const judged = seen.length;
+    await expect(call("shell_input", { jobId: jobId!, text: filler }, context)).rejects.toThrow(
+      /Nothing was sent/u,
+    );
+    await call("shell_input", { jobId: jobId!, text: "still\n" }, context);
+    expect(seen.length).toBe(judged + 1);
+    expect(seen.at(-1)).toMatch(/^first=definition[^]*still\n$/u);
+  }, 30_000);
   it("is off unless the host allows it: no tool sends input, and a start with stdin or tty is refused", async () => {
     const own = createBaselineBashTools({ backgroundJobs: true, allowNetwork: false });
     expect(own.map(({ name }) => name)).toContain("shell_kill");

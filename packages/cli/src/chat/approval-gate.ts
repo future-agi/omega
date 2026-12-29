@@ -814,6 +814,11 @@ function makeChatApproveToolBase(
     if (profileToolEffect === "deny") {
       return { approved: false, reason: refusedByProfile(activeProfile!.name, profileToolDecision!, request.reason === RULE_NAMES_CALL), ...(profileToolDecision?.through === undefined ? {} : { metadata: { posture: "sandbox-policy", ...goesThroughClosed(profileToolDecision.through, isOfCompany(activeProfile) ? "company" : "profile") } }) };
     }
+    if (builtIn === "shell_input" && mode !== "plan") {
+      const nobody = lane !== undefined || asksAsLane() || !canAsk ? `Not typed: nobody can be asked about it here. Run it as a command of its own with shell.` : undefined;
+      const no = nobody ?? whyNothingIsTyped(io, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io) ?? process.cwd());
+      return no !== undefined ? { approved: false, reason: no, reviewerId: CHAT_CONFIRM_REVIEWER } : approveNonShellTool(request, io, isTty, sandbox);
+    }
     const tooLong = mode === "plan" ? undefined : refuseTooLongCommand(request, builtIn, sandbox); if (tooLong !== undefined) return tooLong;
     const asking = managedToolDecision.decision === "ask" || profileToolEffect === "ask" ? ruleForCall(ruledCall, { company: managedSettings.tools, profile: activeProfile }, goesPast ? commands : withStartedCommands(commands, request.arguments), goesPast) : undefined;
     // Without the rule this call would not have come here, or nothing would have asked because of it (tool-rules-in-force.ts).
@@ -4918,3 +4923,4 @@ const toldInPlanMode = (builtIn: string): { readonly reasonForModel?: string } =
     ? { reasonForModel: `${PLAN_MODE_REFUSAL_REASON} Nothing was changed, and the person has not seen this change. Show it in your answer: the name of the file and the lines that would change.` }
     : {};
 import { saidOfChangeWithOthers, severalChangedFiles } from "./several-changed-files.js";
+import { whyNothingIsTyped } from "./typed-input.js";

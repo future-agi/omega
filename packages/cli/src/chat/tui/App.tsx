@@ -8611,6 +8611,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // W2-05 — the selected row and no other (no interrupt fall-through).
               cancelProcessRow(id);
             }}
+            onLetGo={(id) => { setProcessPanelOpen(false); controller.letGoProcess?.(id); void refreshProcessesAsync(); }}
             onKey={handleProcessPanelKey}
             onText={(text, isPaste) => { setProcessPanelOpen(false); takeForMessage(text, isPaste); }}
           />

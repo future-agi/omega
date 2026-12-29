@@ -1064,7 +1064,7 @@ export class LocalSandbox implements Sandbox {
         // A Linux network namespace holds nothing past the command; the bridge's channel is this command's alone. Nor do restored read-only paths.
         ...(this.network.mechanism === "linux-network-namespace" || commandToken !== undefined ? { reapGroup: true } : {}), ...sandboxCommandSupervision(confined, commandToken), onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command, commandLine), onStop: (pid: number, graceMs: number) => notifySandboxSpawn(command, { stopping: noteLocalSandboxCommandStop(this, pid, command.command, graceMs, command.args) }),
         ...(this.network.egressBridge !== undefined && this.egressProxy !== undefined ? { channel: (stream: Duplex) => this.egressProxy?.serveChannel(stream) } : {}),
-        ...(command.stdin !== undefined ? { stdin: command.stdin } : {}),
+        ...(command.stdin !== undefined ? { stdin: command.stdin } : {}), ...openInputOf(original),
         ...(command.signal !== undefined ? { signal: command.signal } : {}),
         ...(command.onStdoutChunk !== undefined ? { onStdoutChunk: command.onStdoutChunk } : {}),
         ...(command.onStderrChunk !== undefined ? { onStderrChunk: command.onStderrChunk } : {}),
@@ -6451,7 +6451,7 @@ interface SpawnOptions {
   readonly onStdoutChunk?: (chunk: string) => void | Promise<void>;
   readonly onStderrChunk?: (chunk: string) => void | Promise<void>;
   /** Bytes kept per stream ({@link effectiveSandboxMaxOutputBytes}); the rest is dropped from the middle. */
-  readonly maxOutputBytes: number;
+  readonly maxOutputBytes: number; /** Gets the input, which then stays open behind `stdin`. */ readonly onInput?: (input: Writable) => void;
   /** Linux `exposed-groups`: when it trips, the command's whole process group is killed with SIGKILL and the result says why. */
   readonly watchdog?: LinuxMountSocketWatchdog;
 }
@@ -6779,7 +6779,7 @@ function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxComma
       if (options.stdin !== undefined) {
         child.stdin.write(options.stdin);
       }
-      child.stdin.end();
+      if (options.onInput === undefined) child.stdin.end(); else options.onInput(child.stdin);
     }
   });
 }
@@ -8066,7 +8066,7 @@ function settleOnExitAfterDrain(child: ChildProcess, settled: () => boolean, set
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import type { ChildProcess } from "node:child_process";
 import { SANDBOX_REAP_TOKEN_ENV, getSandboxReapToken, noteLocalSandboxCommandStop, reapLocalSandboxCommandGroups, trackLocalSandboxCommandGroup, type SandboxCommandStop } from "./sandbox-orphan-reap.js"; import { linuxCommandThatEndsWithUs } from "./sandbox-linux-mount-confinement.js";
-import type { McpStdioSpawnPlan } from "./mcp-stdio-spawn.js";
+import type { McpStdioSpawnPlan } from "./mcp-stdio-spawn.js"; import type { Writable } from "node:stream";
 import { bashLine, killWindowsProcessTree, searchEnvironment, windowsCommandSpawn, windowsMissingCommandMessage, windowsSpawnHost } from "./windows-command-spawn.js";
 
 // The spawn observer (background shell jobs and the run-end orphan reap). At the end so that no line above it moves (the docs cite this file by line number).
@@ -8080,6 +8080,15 @@ function withSpawnObserverOf(original: SandboxRunCommand, copy: SandboxRunComman
   const observer = typeof original === "object" && original !== null && Object.hasOwn(original, SANDBOX_SPAWN_OBSERVER) ? (original as { readonly [SANDBOX_SPAWN_OBSERVER]?: unknown })[SANDBOX_SPAWN_OBSERVER] : undefined;
   if (typeof observer === "function") sandboxSpawnObservers.set(copy, observer as (spawn: SandboxSpawn) => void);
   return copy;
+}
+/**
+ * A run command may carry a function under this symbol: it gets the input of the command, which stays open behind `stdin`. Everything else about
+ * the run is as without it, so a sandbox that puts its own rules around `run` has them around a background job that reads input too.
+ */
+const SANDBOX_OPEN_INPUT: unique symbol = Symbol.for("omega.sandbox.open-input");
+function openInputOf(command: SandboxRunCommand): { readonly onInput?: (input: Writable) => void } {
+  const give = Object.hasOwn(command, SANDBOX_OPEN_INPUT) ? (command as { readonly [SANDBOX_OPEN_INPUT]?: unknown })[SANDBOX_OPEN_INPUT] : undefined;
+  return typeof give === "function" ? { onInput: give as (input: Writable) => void } : {};
 }
 function notifySandboxSpawn(command: SandboxRunCommand, spawn: SandboxSpawn): void {
   try { sandboxSpawnObservers.get(command)?.(spawn); } catch { /* an observer cannot change or fail the command */ }

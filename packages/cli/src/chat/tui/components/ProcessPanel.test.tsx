@@ -160,3 +160,27 @@ describe("processPanelKeyAction — no letter does anything", () => {
     expect(processPanelKeyAction("[<0;10;5M", {})).toEqual({ kind: "noop" });
   });
 });
+
+it("offers to go on without a command that the answer waits for, and only for that one", async () => {
+  const rows = (holdsChat: boolean) =>
+    aggregateProcesses({ shellJobs: [{ id: "pid-7", command: "npm test", ...(holdsChat ? { holdsChat: true as const } : {}) }] });
+  for (const holdsChat of [true, false]) {
+    const gone: string[] = [];
+    const stopped: (string | undefined)[] = [];
+    const { stdin, lastFrame, unmount } = render(
+      <ProcessPanel theme={defaultTuiTheme} processes={rows(holdsChat)} selectedId="pid-7"
+        onKey={() => undefined} onCancel={(id) => void stopped.push(id)} onLetGo={(id) => void gone.push(id)} />
+    );
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 60));
+    await tick();
+    stdin.write("\r");
+    await tick();
+    expect(lastFrame()?.includes("Go on while it runs")).toBe(holdsChat);
+    stdin.write("\u001b[B");
+    await tick();
+    stdin.write("\r");
+    await tick();
+    expect([gone, stopped]).toEqual(holdsChat ? [["pid-7"], []] : [[], ["pid-7"]]);
+    unmount();
+  }
+});

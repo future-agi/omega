@@ -275,6 +275,25 @@ describe("assumed roles", () => {
     expect(asked[0]!.headers.authorization).toContain("Credential=AKIDENV/");
   });
 
+  it("does not repeat what it was asked with when AWS does", async () => {
+    // The answer to a signature that does not fit holds what was signed.
+    const secret = "k7Q2+x9/fixture-of-forty-characters-abcd", token = "fixture+token/of&session==";
+    const { options } = world(
+      {
+        [CONFIG]: "[profile role]\nrole_arn = arn:aws:iam::1:role/r\nsource_profile = base\n",
+        [CREDENTIALS]: `[base]\naws_access_key_id = id\naws_secret_access_key = ${secret}\naws_session_token = ${token}\n`,
+      },
+      () =>
+        new Response(
+          `<ErrorResponse><Error><Code>SignatureDoesNotMatch</Code><Message>x-amz-security-token:${token.replaceAll("&", "&amp;")} ${encodeURIComponent(token)} ${secret}</Message></Error></ErrorResponse>`,
+          { status: 403 },
+        ),
+    );
+    const said = await resolveAwsCredentials({ ...options, profile: "role" }).then(String, String);
+    expect(said).toContain("403 SignatureDoesNotMatch: x-amz-security-token:[redacted] [redacted] [redacted]");
+    expect(said).not.toMatch(/fixture/u);
+  });
+
   it("passes on why STS refused, and says that it cannot ask for an MFA code", async () => {
     const denied =
       "<ErrorResponse><Error><Type>Sender</Type><Code>AccessDenied</Code><Message>User x is not authorized to perform: sts:AssumeRole</Message></Error></ErrorResponse>";

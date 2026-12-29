@@ -65,7 +65,7 @@ export interface ChatToolsOptions {
   /** Exact release mode may explicitly disable the normal terminal/shell command deadline. */
   readonly defaultTimeoutMs?: number;
   /** Recursive file discovery gets a tighter interactive deadline than arbitrary shell work. */
-  readonly findFilesTimeoutMs?: number; /** Offer background shell jobs (`shell` with `background`, `shell_output`, `shell_kill`); the chat tool runtime turns it on. */ readonly backgroundJobs?: boolean;
+  readonly findFilesTimeoutMs?: number; /** Offer background shell jobs (`shell` with `background`, `shell_output`, `shell_kill`); the chat tool runtime turns it on. */ readonly backgroundJobs?: boolean; /** With them: `stdin` or `tty` for a background command, and `shell_input` that types into it. Only where approval-gate.ts asks about each text. */ readonly backgroundInput?: boolean;
   /** Reserve model calls made by orchestration tools against the chat session budget. */
   readonly getSessionSpend?: () => Pick<ChatSessionSpend, "reserve"> | undefined;
   /**
@@ -149,7 +149,7 @@ export function chatTools(
     networkApproval: { mode: "on-risk", reason: "Fetching a URL contacts an external network service." },
     // F7 — a whole command line sent to terminal_exec (`npm test | tail`) runs the way `shell` runs it
     // instead of failing execvp; the chat gate grades such a call as a shell line (approval-gate.ts).
-    terminalExecShellLines: "shell", ...(options.backgroundJobs === true ? { backgroundJobs: true } : {})
+    terminalExecShellLines: "shell", ...(options.backgroundJobs === true ? { backgroundJobs: true, ...(options.backgroundInput === true ? { backgroundInput: true } : {}) } : {})
   });
   return [
     ...coreTools,

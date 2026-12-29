@@ -423,22 +423,28 @@ function maskSecretValues(text: string, values: readonly string[]): string {
 
 /**
  * Mask `values` in a stream of chunks before `forward` sees them. A value can arrive split across two
- * chunks, so the last (longest value - 1) characters are held until the next chunk or `flush`, and a
- * value that straddles the cut is held whole.
+ * chunks, so an end that can be the begin of a value is held until the next chunk or `flush`, and a
+ * value that straddles the cut is held whole. Any other end goes out at once: a prompt waits for its
+ * answer, so nothing would come behind it.
  */
 export function createSecretChunkMasker(
   values: readonly string[],
   forward: (chunk: string) => void | Promise<void>
 ): { readonly push: (chunk: string) => void | Promise<void>; readonly flush: () => void | Promise<void> } {
   const secrets = values.filter((value) => value.length > 0);
-  const hold = Math.max(0, ...secrets.map((value) => value.length - 1));
+  /** How many characters at the end of `text` are the begin of a value. */
+  const begun = (text: string): number => Math.max(0, ...secrets.map((value) => {
+    let length = Math.min(value.length - 1, text.length);
+    while (length > 0 && !text.endsWith(value.slice(0, length))) length -= 1;
+    return length;
+  }));
   let pending = "";
   const emit = (text: string): void | Promise<void> => (text.length === 0 ? undefined : forward(maskSecretValues(text, secrets)));
   return {
     push: (chunk) => {
       if (secrets.length === 0) return forward(chunk);
       const buffer = pending + chunk;
-      let cut = Math.max(0, buffer.length - hold);
+      let cut = buffer.length - begun(buffer);
       for (let moved = true; moved && cut > 0;) {
         moved = false;
         for (const value of secrets) {
