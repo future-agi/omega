@@ -687,3 +687,68 @@ function writeFileAtomic(file: string, content: string): void {
 }
 // P-POLL B2 close-out (R57-1): the key check above calls the RegExp method own-fields.ts captured at load.
 import { ownField, regExpTest } from "../own-fields.js";
+
+// ── The certificate of the chosen provider ───────────────────────────────────────────
+
+/** The part of a TLS connection that the check needs. */
+export interface TlsProbeSocket {
+  once(event: "secureConnect" | "error" | "close", listener: (error?: unknown) => void): unknown;
+  setTimeout(ms: number, listener: () => void): unknown;
+  unref(): unknown;
+  destroy(): unknown;
+}
+
+export interface CertificateCheckOptions {
+  readonly env?: NodeJS.ProcessEnv;
+  /** Nobody waits for the answer, and after this time it no longer matters. */
+  readonly timeoutMs?: number;
+  /** Test seam: opens the connection. */
+  readonly connect?: (at: { readonly host: string; readonly port: number; readonly servername?: string }) => TlsProbeSocket;
+}
+
+const PROXIES = ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"];
+
+/**
+ * Whether this computer refuses the certificate at `address`, and why. It opens one connection, sends no request and no key, and
+ * closes it. Undefined for everything else: an address that does not answer, no network and a slow one say nothing about a
+ * certificate. Not asked behind a proxy, which this connection would pass by, nor where the person switched the check off.
+ */
+export async function certificateProblemAt(address: string, options: CertificateCheckOptions = {}): Promise<{ readonly host: string; readonly problem: TlsProblem } | undefined> {
+  const env = options.env ?? process.env;
+  if (!URL.canParse(address) || env.NODE_TLS_REJECT_UNAUTHORIZED === "0" || PROXIES.some((name) => (env[name] ?? "").trim() !== "")) return undefined;
+  const url = new URL(address);
+  if (url.protocol !== "https:") return undefined;
+  const host = url.hostname.replace(/^\[(.*)\]$/u, "$1");
+  try {
+    const [{ connect }, { isIP }] = await Promise.all([import("node:tls"), import("node:net")]);
+    const socket = (options.connect ?? connect)({ host, port: Number(url.port || 443), ...(isIP(host) === 0 ? { servername: host } : {}) });
+    const problem = await new Promise<TlsProblem | undefined>((resolve) => {
+      socket.unref();
+      socket.once("secureConnect", () => resolve(undefined));
+      socket.once("error", (error) => resolve(tlsVerificationProblem(error)));
+      socket.once("close", () => resolve(undefined));
+      socket.setTimeout(options.timeoutMs ?? 4_000, () => resolve(undefined));
+    });
+    socket.destroy();
+    return problem === undefined ? undefined : { host, problem };
+  } catch {
+    return undefined;
+  }
+}
+
+/** The address that the messages of a chat with `provider` go to; undefined where nobody knows it before the first one. */
+export async function addressOfProvider(provider: string, env: NodeJS.ProcessEnv = process.env): Promise<string | undefined> {
+  if (provider === "gateway") return (await import("./words-of-chats.js")).gatewayAddress(env);
+  const [{ vendorBaseUrl }, { anthropicBaseUrlFromEnv, VENDOR_PROFILES }, { loadCustomProviders }] = await Promise.all([
+    import("../connect/backend.js"), import("../connect/vendor-metadata.js"), import("./custom-providers/with-overlay.js")
+  ]);
+  if (provider === "anthropic") return anthropicBaseUrlFromEnv(env) ?? "https://api.anthropic.com";
+  if (provider === "openai") return env.OPENAI_BASE_URL?.trim() || "https://api.openai.com";
+  if (provider === "openai-chatgpt") return "https://chatgpt.com";
+  const profile = ownField(VENDOR_PROFILES as Readonly<Record<string, (typeof VENDOR_PROFILES)[keyof typeof VENDOR_PROFILES]>>, provider);
+  const address = profile !== undefined ? vendorBaseUrl(provider as keyof typeof VENDOR_PROFILES, profile, env)
+    : loadCustomProviders(env).find(({ id }) => id.toLowerCase() === provider.toLowerCase())?.baseUrl;
+  // An address with a part to fill in (`https://{resource}.example`) is none yet.
+  return address === undefined || address === "" || address.includes("{") ? undefined : address;
+}
+import { type TlsProblem, tlsVerificationProblem } from "./auth-error-hint.js";

@@ -19,7 +19,7 @@ import {
   decorateTurnError,
   formatTlsSetupCard,
   isNetworkError,
-  isTlsCertificateVerificationError, withoutQuotedText,
+  tlsVerificationProblem, withoutQuotedText,
   providerTurnDiagnostic,
   providerUsageStatusFromError,
   type TurnErrorContext,
@@ -175,8 +175,9 @@ export function formatTuiTurnError(error: unknown, context: TurnErrorContext = {
       `[${TUI_TURN_CODE}]`
     ].join("\n"))}`;
   }
-  if (isTlsCertificateVerificationError(error)) {
-    return formatTlsSetupCard("turn", TUI_TURN_CODE);
+  const tls = tlsVerificationProblem(error);
+  if (tls !== undefined) {
+    return formatTlsSetupCard("turn", TUI_TURN_CODE, tls);
   }
   const notRunning = localServerNotRunning(error);
   if (notRunning !== undefined) {
@@ -292,8 +293,9 @@ export function formatTuiStartupException(error: unknown): string {
       "Fix: run `omega auth login` (or start omega and type /login) to connect a provider.",
     );
   }
-  if (isTlsCertificateVerificationError(error)) {
-    return formatTlsSetupCard("startup", TUI_STARTUP_EXCEPTION_CODE);
+  const tls = tlsVerificationProblem(error);
+  if (tls !== undefined) {
+    return formatTlsSetupCard("startup", TUI_STARTUP_EXCEPTION_CODE, tls);
   }
   if (isNetworkError(cause)) {
     return line(
