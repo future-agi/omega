@@ -84,20 +84,45 @@ function attachmentError(ref: ChatAttachmentRef, message: string): Error {
 
 function isInside(root: string, candidate: string): boolean {
   const relative = path.relative(root, candidate);
-  return relative === "" || (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative));
+  return (
+    relative === "" ||
+    (relative !== ".." && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative))
+  );
 }
 
 function isProtectedPath(candidate: string): boolean {
-  return candidate.split(path.sep).some((part) => part === ".git" || part === "secrets" || part === ".ssh" || part === ".env" || part.startsWith(".env.") || /^id_(?:rsa|dsa|ecdsa|ed25519)$/u.test(part));
+  return candidate
+    .split(path.sep)
+    .some(
+      (part) =>
+        part === ".git" ||
+        part === "secrets" ||
+        part === ".ssh" ||
+        part === ".env" ||
+        part.startsWith(".env.") ||
+        /^id_(?:rsa|dsa|ecdsa|ed25519)$/u.test(part),
+    );
 }
 
 function signatureMatches(filePath: string, bytes: Buffer): boolean {
   const extension = extensionOf(filePath);
   if (extension === ".pdf") return bytes.subarray(0, 5).toString("latin1") === "%PDF-";
-  if (extension === ".png") return bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-  if (extension === ".jpg" || extension === ".jpeg") return bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
-  if (extension === ".gif") return bytes.subarray(0, 6).toString("ascii") === "GIF87a" || bytes.subarray(0, 6).toString("ascii") === "GIF89a";
-  if (extension === ".webp") return bytes.subarray(0, 4).toString("ascii") === "RIFF" && bytes.subarray(8, 12).toString("ascii") === "WEBP";
+  if (extension === ".png")
+    return bytes
+      .subarray(0, 8)
+      .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+  if (extension === ".jpg" || extension === ".jpeg")
+    return bytes.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]));
+  if (extension === ".gif")
+    return (
+      bytes.subarray(0, 6).toString("ascii") === "GIF87a" ||
+      bytes.subarray(0, 6).toString("ascii") === "GIF89a"
+    );
+  if (extension === ".webp")
+    return (
+      bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
+      bytes.subarray(8, 12).toString("ascii") === "WEBP"
+    );
   return true;
 }
 
@@ -105,7 +130,9 @@ async function readAttachmentFile(
   ref: ChatAttachmentRef,
   workspaceRoot: string,
 ): Promise<AttachmentFile> {
-  const absolutePath = path.isAbsolute(ref.path) ? path.resolve(ref.path) : path.resolve(workspaceRoot, ref.path);
+  const absolutePath = path.isAbsolute(ref.path)
+    ? path.resolve(ref.path)
+    : path.resolve(workspaceRoot, ref.path);
   let metadata: Awaited<ReturnType<typeof lstat>>;
   let realWorkspace: string;
   let realFile: string;
@@ -130,7 +157,8 @@ async function readAttachmentFile(
   }
   try {
     const bytes = await readFile(absolutePath);
-    if (!signatureMatches(absolutePath, bytes)) throw attachmentError(ref, "the file extension does not match its contents");
+    if (!signatureMatches(absolutePath, bytes))
+      throw attachmentError(ref, "the file extension does not match its contents");
     if (bytes.byteLength > CHAT_ATTACHMENT_MAX_BYTES) {
       throw attachmentError(
         ref,
@@ -188,9 +216,15 @@ export async function buildChatAttachmentInput(
     }
     if (ref.kind === "image") {
       try {
-        const absolutePath = path.isAbsolute(ref.path) ? path.resolve(ref.path) : path.resolve(options.workspaceRoot, ref.path);
-        const [realWorkspace, realFile] = await Promise.all([realpath(options.workspaceRoot), realpath(absolutePath)]);
-        if (!isInside(realWorkspace, realFile) || isProtectedPath(realFile)) throw attachmentError(ref, "the path is outside the trusted workspace or is protected");
+        const absolutePath = path.isAbsolute(ref.path)
+          ? path.resolve(ref.path)
+          : path.resolve(options.workspaceRoot, ref.path);
+        const [realWorkspace, realFile] = await Promise.all([
+          realpath(options.workspaceRoot),
+          realpath(absolutePath),
+        ]);
+        if (!isInside(realWorkspace, realFile) || isProtectedPath(realFile))
+          throw attachmentError(ref, "the path is outside the trusted workspace or is protected");
         const part = await loadImagePart(
           { kind: "file", value: realFile },
           options.signal === undefined ? {} : { signal: options.signal },

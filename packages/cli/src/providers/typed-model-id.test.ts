@@ -233,7 +233,9 @@ describe("a model id typed in other capitals", () => {
       expect(modelIdAsProviderSpells("openai", typed, {})).toBe("gpt-6.3-astra");
       expect(modelIdAsProviderSpells("openai-chatgpt", typed, {})).toBe("gpt-6.3-astra");
     }
-    const mixed = bundledCatalogForVendor("together")!.models.find((id) => id !== id.toLowerCase())!;
+    const mixed = bundledCatalogForVendor("together")!.models.find(
+      (id) => id !== id.toLowerCase(),
+    )!;
     expect(modelIdAsProviderSpells("together", mixed.toLowerCase(), {})).toBe(mixed);
   });
 
@@ -253,7 +255,8 @@ describe("a model id typed in other capitals", () => {
   });
 
   it("is said in one line, and only when the capitals changed", () => {
-    const line = "omega: the provider spells this model gpt-x, so that is the name sent, not GPT-X.";
+    const line =
+      "omega: the provider spells this model gpt-x, so that is the name sent, not GPT-X.";
     expect(respelledModelLine("GPT-X", "gpt-x")).toBe(line);
     expect(respelledModelLine(" openai/GPT-X ", "gpt-x")).toBe(line);
     for (const typed of [undefined, "", "gpt-x", "openai:gpt-x", "fable", "myGPT-X"]) {
