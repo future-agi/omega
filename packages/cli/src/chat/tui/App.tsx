@@ -6559,7 +6559,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (verb === "agents" && value !== undefined) {
-          largeTeamYes.current ??= new LargeTeamYes(controller.societyConfig?.().maxAgents); const question = largeTeamYes.current.question(value, controller.chatLimitUsd?.()); if (question !== undefined) { dispatch({ type: "system", text: question }); return; } const applied = controller.setSocietyAgents?.(value);
+          largeTeamYes.current ??= new LargeTeamYes(controller.societyConfig?.().maxAgents); const question = largeTeamYes.current.toSay(value, controller.chatLimitUsd?.()); if (question !== undefined) { dispatch({ type: "system", text: question }); return; } const applied = controller.setSocietyAgents?.(value);
           dispatch({ type: "system", text: applied !== undefined ? renderSocietyConfigSetReceipt({ field: "agents", value: applied }) : "society config isn't available in this session." });
           return;
         }

@@ -92,7 +92,7 @@ export class LargeTeamYes {
   }
 
   /** What to say in place of the change; undefined when `agents` may be set now. */
-  question(agents: number, chatLimitUsd?: number): string | undefined {
+  toSay(agents: number, chatLimitUsd?: number): string | undefined {
     if (agents <= Math.max(FEW_AGENTS, this.allowed)) {
       this.asked = undefined;
       return undefined;

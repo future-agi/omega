@@ -72,38 +72,38 @@ describe("society mode action receipts", () => {
 describe("a team of more agents than start without a question", () => {
   it("needs the same command a second time, and says where the agents stop", () => {
     const yes = new LargeTeamYes();
-    expect(yes.question(10)).toBeUndefined();
-    const asked = yes.question(50);
+    expect(yes.toSay(10)).toBeUndefined();
+    const asked = yes.toSay(50);
     expect(asked).toContain("Up to 50 agents");
     expect(asked).toContain("50,000,000 tokens");
     expect(asked).toContain("Nothing has changed yet.");
     expect(asked).toContain("type the same command again: /society-config agents 50");
-    expect(yes.question(50)).toBeUndefined();
+    expect(yes.toSay(50)).toBeUndefined();
   });
 
   it("names the limit of the chat where there is one", () => {
-    expect(new LargeTeamYes().question(50, 5)).toContain("They all stop at your limit of $5.00.");
+    expect(new LargeTeamYes().toSay(50, 5)).toContain("They all stop at your limit of $5.00.");
   });
 
   it("is asked once: a yes covers fewer agents, and not more", () => {
     const yes = new LargeTeamYes();
-    yes.question(50);
-    yes.question(50);
-    expect(yes.question(5)).toBeUndefined();
-    expect(yes.question(40)).toBeUndefined();
-    expect(yes.question(51)).toContain("Up to 51 agents");
+    yes.toSay(50);
+    yes.toSay(50);
+    expect(yes.toSay(5)).toBeUndefined();
+    expect(yes.toSay(40)).toBeUndefined();
+    expect(yes.toSay(51)).toContain("Up to 51 agents");
   });
 
   it("takes no yes from a command with another number, or from one that came in between", () => {
     const yes = new LargeTeamYes();
-    yes.question(50);
-    expect(yes.question(60)).toContain("Up to 60 agents");
-    expect(yes.question(50)).toContain("Up to 50 agents");
-    yes.question(8);
-    expect(yes.question(50)).toContain("Up to 50 agents");
+    yes.toSay(50);
+    expect(yes.toSay(60)).toContain("Up to 60 agents");
+    expect(yes.toSay(50)).toContain("Up to 50 agents");
+    yes.toSay(8);
+    expect(yes.toSay(50)).toContain("Up to 50 agents");
   });
 
   it("is not asked about the number the chat was started with", () => {
-    expect(new LargeTeamYes(30).question(30)).toBeUndefined();
+    expect(new LargeTeamYes(30).toSay(30)).toBeUndefined();
   });
 });
