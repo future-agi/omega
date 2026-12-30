@@ -53,7 +53,7 @@
       "packages/cli/src/chat/orchestration-script-journal.ts:750-762": [{ "text": "export class OrchestrationRunLockedError extends Error {", "sha": "b72ec3e42189" }],
       "packages/cli/src/chat/orchestration-script-journal.ts:92-115": [{ "text": "export function readApprovedOrchestrationRoster(", "sha": "0d4fad7b5d8d" }],
       "packages/cli/src/chat/orchestration-script-journal.ts:985-1044": [{ "text": "/** Largest file journal the approval card will compare (1 MiB). Does not limit run replay or inspection. */", "sha": "a44dbfed342a" }],
-      "packages/cli/src/chat/orchestration-script-lane-caps.ts:6-14": [{ "text": "/** The fields an agent request from the engine may carry. */", "sha": "ce2c55769755" }],
+      "packages/cli/src/chat/orchestration-script-lane-caps.ts:16-24": [{ "text": "/**", "sha": "9d49b9c759f2" }],
       "packages/cli/src/chat/orchestration-script-lanes.ts:363-369": [{ "text": "if (!started.ok || started.id === undefined) {", "sha": "0ed761d7d29a" }],
       "packages/cli/src/chat/orchestration-script-lanes.ts:64-73": [{ "text": "/** Run-wide lane options from the tool call, applied to every lane the run starts. */", "sha": "fff5853f7ce1" }],
       "packages/cli/src/chat/orchestration-script-launcher-docker.ts:46-49": [{ "text": "export const ORCHESTRATION_DOCKER_IMAGE = \"node@sha256:752ea8a2f758c34002a0461bd9f1cee4f9a3c36d48494586f60ffce1fc708e0e\";", "sha": "15cc4e89ca4b" }],

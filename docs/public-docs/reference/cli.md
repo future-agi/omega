@@ -139,8 +139,6 @@ Getting started:
   omega setup                            connect a model, step by step
   omega login [<vendor>]                 sign in, or save an API key
   omega auth status                      show what is connected (no secrets)
-  omega usage [--json] [--refresh]         show session and provider usage limits
-  omega limits [--json] [--refresh]        show account windows and reset times
   omega doctor                           check your setup
   omega update                           get the newest version
 
@@ -2051,9 +2049,3 @@ omega runtime-session get <sessionId|recordId> --server http://127.0.0.1:8787 [-
 ```
 
 Source: `omega help --all`.
-
-## Internal and experimental commands
-
-The CLI also dispatches these families. They are benchmark, research and operator tooling that Omega's own development uses, and they are not part of the public command set: their flags, output and exit codes can change without notice. `omega <family> --help` prints one of them; `omega help --internal` lists them all.
-
-### `omega accounts`

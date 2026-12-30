@@ -23,7 +23,7 @@
       "packages/core/src/bedrock-converse.ts:42-58": [{ "text": "/**", "sha": "2b5382ac8178" }],
       "packages/core/src/bedrock-embedder.test.ts:1-173": [{ "text": "import { inspect } from \"node:util\";", "sha": "024d7ec00295" }],
       "packages/core/src/bedrock-embedder.test.ts:143-164": [{ "text": "it(\"reads the credentials again after a 401 or 403, and keeps them after any other answer\", async () => {", "sha": "3553f65d3c9d" }],
-      "packages/core/src/bedrock-embedder.ts:133-249": [{ "text": "export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): BatchMemoryEmbedder {", "sha": "4a2fa357374a" }],
+      "packages/core/src/bedrock-embedder.ts:133-249": [{ "text": "export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): BatchMemoryEmbedder {", "sha": "f90775f2cfa3" }],
       "packages/core/src/bedrock-embedder.ts:160-188": [{ "text": "/** Reads a value once; a failed read is retried on the next request. */", "sha": "7c2cef1e2928" }],
       "packages/core/src/bedrock-embedder.ts:204": [{ "text": "if (response.status === 401 || response.status === 403) resolvedAuth = undefined;", "sha": "8bf45282e717" }],
       "packages/core/src/bedrock-embedder.ts:212-238": [{ "text": "async function embedOne(text: string, url: string, at: string, signer: BedrockAuth, call?: EmbedCallOptions): Promise<number[]> {", "sha": "cbf745f06581" }],
