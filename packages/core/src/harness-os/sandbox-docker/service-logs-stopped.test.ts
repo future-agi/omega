@@ -28,6 +28,9 @@ vi.mock("node:child_process", async (importOriginal) => {
       });
       queueMicrotask(() => {
         switch (args[0]) {
+          case "image": // what the image sets for Go's build files: nothing
+            child.stdout.emit("data", Buffer.from("[]\n"));
+            break;
           case "port":
             child.stdout.emit("data", Buffer.from("127.0.0.1:45678\n"));
             break;
@@ -39,8 +42,6 @@ vi.mock("node:child_process", async (importOriginal) => {
             break;
           case "rm":
             runtime.removed = true;
-            break;
-          case "image": // which variables the image sets: no answer
             break;
           default:
             throw new Error(`Unexpected container command: ${args[0]}`);
@@ -58,6 +59,15 @@ vi.mock("./container-exec.js", async (importOriginal) => ({
     stdout: "a".repeat(64), stderr: "", exitCode: 0, spawnFailed: false, timedOut: false
   })),
   inspectOwnedWorkspaceContainer: vi.fn(async () => runtime.removed ? "absent" : "owned")
+}));
+
+// The network of a workspace's services has its own tests (service-network.test.ts).
+vi.mock("./service-network.js", async (importOriginal) => ({
+  ...await importOriginal<typeof import("./service-network.js")>(),
+  ServiceNetworks: class {
+    join = async () => ({ networkId: "b".repeat(64), leave: async () => undefined });
+    close = async () => undefined;
+  }
 }));
 
 vi.mock("../sandbox/service-support.js", async (importOriginal) => ({

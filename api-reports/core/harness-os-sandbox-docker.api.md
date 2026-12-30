@@ -1050,6 +1050,8 @@ export interface ServiceRunArgsParams {
     readonly serviceId: string;
     readonly serviceNetwork?: string;
     // (undocumented)
+    readonly withoutNames?: boolean;
+    // (undocumented)
     readonly workdir: string;
     // (undocumented)
     readonly workspaceHostRoot: string;

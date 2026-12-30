@@ -1008,7 +1008,16 @@ async function readRulesForSchedule(
       })
     : undefined;
   const call = { toolName: SHELL_TOOL, arguments: { command }, root };
-  const managed = ruleOnCall(settings.tools, call, read);
+  const found = ruleWithStarted(
+    (some) => ruleOnCall(settings.tools, call, some),
+    read,
+    call.arguments,
+  );
+  // A question that is new stops no schedule that ran before.
+  const managed: RuleOnCall =
+    found.decision === "ask" && found.isNew === true
+      ? ruleOnCall(settings.tools, call, read)
+      : found;
   if (managed.decision === "deny")
     return { denied: `Blocked by managed settings: ${managed.reason}` };
   // Nobody is there when it runs: a rule of the person's own stops there what it stopped before.
@@ -1060,3 +1069,4 @@ export const toolRulesForSchedule: typeof readRulesForSchedule = async (...given
 };
 import { ShellResolutionError } from "@omega/core"; // last, so the lines above keep their numbers
 import { END_WORD_NOT_READ, NOT_READ } from "./rule-not-read.js";
+import { ruleWithStarted } from "./company-rules.js";

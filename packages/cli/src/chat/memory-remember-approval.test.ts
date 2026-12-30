@@ -269,7 +269,7 @@ describe("trifecta egress approval", () => {
     expect(prompts).toHaveLength(1);
     expect(prompts[0]?.factor).toBe("trifecta_egress");
     expect(prompts[0]?.grants).toEqual([]);
-    expect(prompts[0]?.detail).toContain("web_fetch (attacker.example)");
+    expect(prompts[0]?.detail).toBe("Read before: a page of attacker.example, from outside; .env, private.");
     expect(prompts[0]?.detail).toContain(".env");
 
     const webReason = required(undefined, { id: "fetch", name: "web_fetch", arguments: { url: "https://allowed.example/docs" } });
@@ -285,7 +285,7 @@ describe("trifecta egress approval", () => {
     expect(webDecision.approved).toBe(false);
     expect(prompts[1]?.factor).toBe("trifecta_egress");
     expect(prompts[1]?.grants).toEqual([]);
-    expect(prompts[1]?.detail).toContain("web_fetch (attacker.example)");
+    expect(prompts[1]?.detail).toContain("Read before: a page of attacker.example, from outside; .env, private.");
 
     tracker.middleware.afterAgent?.({ agentId: "chat-agent", context: context as never, input: "", output: "" } as never);
     expect(tracker.hasUntrustedTurnRead()).toBe(false);
@@ -1108,7 +1108,7 @@ describe("createChatOmegaRuntime trifecta egress", () => {
     expect(prompts).toHaveLength(1);
     expect(prompts[0]?.factor).toBe("trifecta_egress");
     expect(prompts[0]?.grants).toEqual([]);
-    expect(prompts[0]?.detail).toContain("web_fetch (attacker.example)");
+    expect(prompts[0]?.detail).toBe("Read before: a page of attacker.example, from outside; .env, private.");
   });
 
   /** A script's turn: it reads an issue and a `.env`, then makes these calls. Returns what ran and what stderr got. */

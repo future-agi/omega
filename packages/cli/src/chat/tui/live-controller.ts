@@ -1,4 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+
+const SESSION_ENV_KEYS = ["OMEGA_HOME", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "all_proxy", "no_proxy"] as const;
+const sessionEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv => Object.fromEntries(SESSION_ENV_KEYS.flatMap((key) => env[key] === undefined ? [] : [[key, env[key]]])) as NodeJS.ProcessEnv;
 import { bindLiveTaskTreeTodoSource, createLiveTaskTreeTodoReader } from "./todo-feed.js"; import { createLevelFacts } from "./level-facts.js"; import { contextNow, levelChanged, levelWords } from "./bottom-rows.js"; import { JobsForModel } from "./jobs-for-model.js";
 import { haveOwnTemporaryFolder } from "../refused-anyway.js";
 import {
@@ -8047,11 +8050,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const typedFolder = createTypedFolder(options.workspaceRoot);
         runShellImpl = async (cmd: string, signal?: AbortSignal, onNoResult?: (how: QuickShellNoResult) => void, watch?: QuickShellWatch, onEnd?: (how: string) => void, terminal?: PersonsTerminal) => {
           currentCommandOutput().length = 0;
+          const quickShellIo = { ...captureIo, env: { ...(captureIo.env ?? process.env), ...sessionEnv(captureIo.env ?? process.env) } };
           await handleQuickShell({
             command: cmd,
             sandbox: mentionSandbox!,
             folder: typedFolder,
-            io: captureIo,
+            io: quickShellIo,
             json: false,
             // NOT a tty. `isTty` controls exactly one thing in handleQuickShell
             // (input-workflow.ts:151): whether to run the line-mode activity spinner. That spinner

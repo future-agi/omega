@@ -14,7 +14,7 @@ import type { StudioServerState } from "../routes/route.js";
 import { projectRunSteers } from "../threads/run-steer-inspection.js";
 import { readPlanningRunView, readRunView } from "../threads/run-views.js";
 import { StudioChatTree, type StudioChatAttempt } from "./transcript.js";
-import { conversationOf } from "./chat-app.js";
+import { conversationOf, plainUserMessageOf } from "./chat-app.js";
 import { isOmegaAgentWorkflow, omegaAgentSessionRuns } from "./omega-agent-admission.js";
 import { redactStudioValue, type StudioSecretSet } from "../http/redaction.js";
 import { createLaneRedaction } from "../stream/modes/lane-redaction.js";
@@ -64,7 +64,7 @@ export async function readChatAttempts(state: StudioServerState, threadId: strin
     } : undefined);
     if (turn === undefined && !pinsSubagentModel && showsPlainRuns && (workflow === undefined || row.workflowId === workflow.id)) {
       // A run started in Graph with one user message is a turn that follows the run before it in thread order.
-      const message = studioChatGraphMessageOf(row.input.input);
+      const message = studioChatGraphMessageOf(row.input.input) ?? (nativeAgent ? plainUserMessageOf(row.input.input) : undefined);
       if (message !== undefined) {
         const after = attempts.at(-1)?.runId ?? null;
         turn = { message, history: after === null ? [] : new StudioChatTree(attempts).historyAfter(after), chat: { turn: `graph:${runId}`, after } };

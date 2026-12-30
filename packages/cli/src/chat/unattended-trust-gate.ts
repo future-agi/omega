@@ -224,7 +224,7 @@ export function chatReducedTrustNotice(input: { readonly workspaceRoot: string; 
 /** The session line's clause for each outcome ({@link reducedTrustSessionNotice}). */
 const REDUCED_SESSION_OUTCOME: Readonly<Record<"ask" | "refuse" | "stop" | "full-access", string>> = {
   ask: "so commands and network tools ask before they run, unless you chose full access",
-  refuse: "so commands and network tools ask before they run, and nobody here can answer, so they are refused",
+  refuse: "so commands and network tools ask on the page before they run, and are refused for a program that uses the API",
   stop: "so commands and network tools ask before they run, and nobody here can answer, so the run stops at the first one",
   "full-access": "but full access approves every call, commands and network tools included"
 };

@@ -170,6 +170,23 @@ export async function resolveCustomProviderBackend(
     source: "env",
   };
 }
+
+/**
+ * The secrets that a provider of {@link resolveCustomProviderBackend} sends, for masking them where its endpoint gives them
+ * back: its key, stored or in a variable, and each header value read from a variable, also without its scheme (`Bearer`). A
+ * header value written in the file is no secret: the overlay refuses one that carries a credential.
+ */
+export async function customProviderSecrets(definition: CustomProviderDef, env: NodeJS.ProcessEnv): Promise<string[]> {
+  const stored = definition.credentialRef !== undefined ? await overlayProviderKey(definition, env) : undefined;
+  const headers = Object.values(definition.headers ?? {}).flatMap((value) => (typeof value === "string" ? [] : [env[value.env] ?? ""]));
+  return [
+    stored?.ok === true ? stored.key : env[definition.apiKeyEnv] ?? "",
+    ...headers.flatMap((value) => [value, regExpReplace(value.trim(), /^\S+\s+/gu, "")]),
+  ];
+}
+
+// Imported last (imports are hoisted) so the lines above keep their numbers.
+import { regExpReplace } from "../../own-fields.js";
 import { normalizeAnthropicBaseUrl } from "../../connect/vendor-metadata.js"; import { withServedContextWindow } from "../../connect/served-context-window.js";
 import { toolPictures } from "../../connect/tool-pictures.js";
 import { localServerCallOptions, withLocalServerPatience } from "../../connect/local-server-patience.js"; import { noteAddedEndpoint } from "../../connect/added-endpoint.js";

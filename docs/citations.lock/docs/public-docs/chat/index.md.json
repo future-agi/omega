@@ -5,8 +5,8 @@
     "docs/public-docs/chat/index.md": {
       "packages/agent-harness/src/agent/profiles.ts:433-464": [{ "text": "export function alphaParityProfile(): HarnessProfile {", "sha": "6d29925e1c95" }],
       "packages/agent-harness/src/agent/runtime-composition.ts:169-184": [{ "text": "/** The alpha product/TUI/managed/benchmark composition with fail-closed verifier identity. */", "sha": "d6dd9cb757f5" }],
-      "packages/cli/src/chat-command.ts:2444-2490": [{ "text": "// enter the multiline assembler, active-turn command queue, or physical approval reader.", "sha": "c72c025ebebe" }],
-      "packages/cli/src/chat-command.ts:3672-3678": [{ "text": "await activeTurnCommands.drain();", "sha": "56ae61749b18" }],
+      "packages/cli/src/chat-command.ts:2449-2495": [{ "text": "// enter the multiline assembler, active-turn command queue, or physical approval reader.", "sha": "c72c025ebebe" }],
+      "packages/cli/src/chat-command.ts:3678-3684": [{ "text": "await activeTurnCommands.drain();", "sha": "56ae61749b18" }],
       "packages/cli/src/chat-command.ts:599-647": [{ "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "c764fb86b6ba" }, { "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "c764fb86b6ba" }],
       "packages/cli/src/chat-command.ts:884-994": [{ "text": "const inputCoordinator = createChatInputCoordinator({", "sha": "232bd124a306" }],
       "packages/cli/src/chat-command/tui-routing.ts:13-38": [{ "text": "", "sha": "b58c349de56b" }],

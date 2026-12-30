@@ -9,6 +9,7 @@ import type { StudioServerState } from "../routes/route.js";
 import { addRunTurns, hasChatTurns } from "../chat-messages-state.js";
 import { publicCheckpointState } from "../checkpoint-public-state.js";
 import { ownField } from "../own-fields.js";
+import { isRunMaskRefusal } from "../runs/run-masks.js";
 import { readRunView } from "./run-views.js";
 
 /** The conversation a run continues from, and the id its generated message ids carry (an edit of a run keeps that run's). */
@@ -17,7 +18,28 @@ export interface ChatPrior {
   readonly scope: string;
 }
 
+/**
+ * How a new run reads the conversation it is given: at most `limit` runs back, as they are stored, and only the turns after the
+ * last run this server may not show (runs/run-masks.ts), which `refused` is told. Without it a refused run is the reader's error.
+ */
+export interface ChatHistoryRead {
+  readonly limit: number;
+  readonly refused: (runId: string, reason: string) => void;
+}
+
 const NONE: readonly JsonValue[] = [];
+
+const isMissingRun = (error: unknown): boolean => error instanceof StudioProtocolError && error.code === "not_found";
+
+/** One earlier run of a history; undefined when this server may not show it. */
+async function historyView(state: StudioServerState, runId: string, history: ChatHistoryRead): Promise<StudioRunView | undefined> {
+  try { return await readRunView(state, runId, "seed"); }
+  catch (error) {
+    if (!isRunMaskRefusal(error)) throw error;
+    history.refused(runId, error.message);
+    return undefined;
+  }
+}
 
 const lastCheckpointOf = (view: StudioRunView) => view.checkpoints.find((item) => item.id === view.lastCheckpointId) ?? view.checkpoints.at(-1);
 
@@ -30,9 +52,23 @@ export async function priorFor(state: StudioServerState, view: StudioRunView, ch
 }
 
 /** The conversation before one run of the thread (an empty one for a run the thread does not hold). */
-export async function priorChat(state: StudioServerState, threadId: string | null | undefined, runId: string): Promise<ChatPrior> {
+export async function priorChat(state: StudioServerState, threadId: string | null | undefined, runId: string, history?: ChatHistoryRead): Promise<ChatPrior> {
   if (threadId === null || threadId === undefined) return { messages: NONE, scope: runId };
-  return (await collectPriors(state, threadId, runId, true)).get(runId) ?? { messages: NONE, scope: runId };
+  return (await collectPriors(state, threadId, runId, true, history)).get(runId) ?? { messages: NONE, scope: runId };
+}
+
+/** The conversation a new run is given after one run of the thread, or after one of its checkpoints. */
+export async function chatAfter(state: StudioServerState, threadId: string, runId: string, history: ChatHistoryRead, checkpointId?: string): Promise<readonly JsonValue[]> {
+  const before = await priorChat(state, threadId, runId, history);
+  let view: StudioRunView | undefined;
+  try { view = await historyView(state, runId, history); }
+  catch (error) {
+    if (!isMissingRun(error) || checkpointId !== undefined) throw error;
+    return before.messages;
+  }
+  if (view === undefined) return NONE;
+  const at = view.checkpoints.find((item) => item.id === checkpointId) ?? lastCheckpointOf(view);
+  return addRunTurns(before.messages, publicCheckpointState(at?.state), before.scope);
 }
 
 /**
@@ -43,18 +79,18 @@ export async function threadChatPriors(state: StudioServerState, threadId: strin
   return collectPriors(state, threadId, through, false);
 }
 
-async function collectPriors(state: StudioServerState, threadId: string, through: string | undefined, targeted: boolean): Promise<Map<string, ChatPrior>> {
+async function collectPriors(state: StudioServerState, threadId: string, through: string | undefined, targeted: boolean, history?: ChatHistoryRead): Promise<Map<string, ChatPrior>> {
   const priors = new Map<string, ChatPrior>();
   const { threads, policies: remotePolicies } = state.devStore.records;
   const ids = await threads.runsOf(threadId);
   const positions = new Map(ids.map((id, i) => [id, i]));
   const end = through === undefined ? ids.length - 1 : positions.get(through);
   if (end === undefined) return priors;
-  const lineage = state.devStore.lineageRecords;
+  const lineage = state.devStore.lineageRecords, limit = history?.limit ?? Infinity;
   const invalidSource = (runId: string) => new StudioProtocolError("invalid_run", "The conversation source is not an earlier checkpoint of this thread", 409, { threadId, runId });
   const sources = new Map<string, { id?: string; edit?: boolean; checkpoint?: string }>();
   // Follow the requested turn backwards. A branch can skip intervening turns entirely.
-  for (let i = end; i >= 0;) {
+  for (let i = end; i >= 0 && sources.size < limit;) {
     const id = ids[i]!;
     const edit = await lineage.get(id);
     let source: { id?: string; edit?: boolean; checkpoint?: string } = i > 0 ? { id: ids[i - 1]! } : {};
@@ -88,9 +124,13 @@ async function collectPriors(state: StudioServerState, threadId: string, through
       continue;
     }
     if (!views.has(source.id)) {
-      try { views.set(source.id, await readRunView(state, source.id)); }
+      try {
+        const read = history === undefined ? await readRunView(state, source.id) : await historyView(state, source.id, history);
+        if (read === undefined) { priors.set(id, { messages: NONE, scope: id }); continue; }
+        views.set(source.id, read);
+      }
       catch (error) {
-        if (!(error instanceof StudioProtocolError && error.code === "not_found") || source.checkpoint !== undefined) throw error;
+        if (!isMissingRun(error) || source.checkpoint !== undefined) throw error;
         views.set(source.id, undefined);
       }
     }

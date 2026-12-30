@@ -5,6 +5,7 @@ import {
   redactSecretsForRendering,
   redactSecretsInJsonObject,
   redactSecretsInJsonValue,
+  redactSecretsInText,
   redactSecretValuesInText,
   REDACTED_PLACEHOLDER,
   SECRET_VALUE_PATTERNS,
@@ -408,5 +409,13 @@ describe("key material is named as a credential", () => {
   it("masks a scalar private key in structured JSON and leaves the public key", () => {
     expect(redactSecretsInJsonValue({ privateKey: "fake-key-value", signing_key: "fake-key-value", publicKey: "fake-public" }))
       .toEqual({ privateKey: REDACTED_PLACEHOLDER, signing_key: REDACTED_PLACEHOLDER, publicKey: "fake-public" });
+  });
+
+  it("reads a long run of backslashes behind a name in time that grows with its length alone", () => {
+    const text = `token=${"\\".repeat(64_000)}`;
+    const start = performance.now();
+    redactSecretsInText(text);
+    expect(performance.now() - start).toBeLessThan(2_000);
+    expect(redactSecretsInText(`token=\\"Zq8vT3kLm9PxR2nW\\"`)).not.toContain("Zq8vT3kLm9PxR2nW");
   });
 });

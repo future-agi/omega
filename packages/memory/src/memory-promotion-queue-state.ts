@@ -7,9 +7,9 @@
  * of reusing `mpq_0001`. A restore re-verifies the chain and refuses state whose chain was edited.
  */
 
-import { readFile } from "node:fs/promises";
 import { hashCanonical } from "./event-log/index.js";
 import { writeFileAtomically } from "./memory-file-lock.js";
+import { PinnedStoreFile } from "./pinned-store-file.js";
 import { verifyMemoryReviewChain, type MemoryReviewReceipt } from "./memory-review-authority.js";
 import {
   MemoryPromotionStateError,
@@ -163,14 +163,15 @@ function assertApprovalBinding(receipt: MemoryReviewReceipt, item: MemoryPromoti
 
 /** Write a queue's state to a JSON file, atomically and synced. */
 export async function saveMemoryPromotionQueueState(filePath: string, queue: MemoryPromotionQueue): Promise<void> {
-  await writeFileAtomically(filePath, `${JSON.stringify(queue.exportState(), null, 2)}\n`);
+  const file = new PinnedStoreFile(filePath);
+  await writeFileAtomically(file.path, `${JSON.stringify(queue.exportState(), null, 2)}\n`, file.directory.writeOptions());
 }
 
 /** Read state saved by `saveMemoryPromotionQueueState`. `undefined` when the file does not exist yet. */
 export async function loadMemoryPromotionQueueState(filePath: string): Promise<MemoryPromotionQueueState | undefined> {
   let text: string;
   try {
-    text = await readFile(filePath, "utf8");
+    text = await new PinnedStoreFile(filePath).readText();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw error;

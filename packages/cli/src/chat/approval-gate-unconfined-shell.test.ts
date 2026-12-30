@@ -59,7 +59,7 @@ describe("unconfined chat shell", () => {
     expect(decision.approved).toBe(false);
     expect(asked).toHaveLength(1);
     expect(asked[0]?.factor).toBe("unconfined_shell");
-    expect(describeApprovalFactor("unconfined_shell")).toContain("no filesystem isolation");
+    expect(describeApprovalFactor("unconfined_shell")).toContain("cannot confine shell file access");
   });
 
   it("offers once or deny only on the card when the shell is unconfined, and session/always where it is confined", async () => {

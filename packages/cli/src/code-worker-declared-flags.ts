@@ -26,8 +26,8 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --benchmark-top-5-priority-run-next-receipt --benchmark-top5-priority-plan
 --benchmark-top5-priority-run-next-receipt --brief-out --browser-approve --by --by-id --by-kind --caller --caller-kind --capture-learning --capture-patch
 --capture-proof-learning --case-file-id --case-file-record-id --case-file-source --case-file-tag --case-record-id
---check --claim-lease-ms --claimed-by --claimer --claimer-id --claimer-kind --claude-bin --code-worker-learning-out
---confine-shell --flag --confidentiality --content --content-file --content-json --context-compact-fraction --context-compaction
+--check --claim-lease-ms --claimed-by --claimer --claimer-id --claimer-kind --classic --claude-bin --code-worker-learning-out
+--confine-shell --events --flag --confidentiality --content --content-file --content-json --context-compact-fraction --context-compaction
 --context-compaction-input-chars --context-compaction-keep-recent --context-deliveries --context-engage-min-tokens
 --context-max-chars --context-max-fresh-starts --context-ref --context-stall-turns --context-stuck-repeats
 --context-window-max --continue --continuity-mailbox-store --continuity-session-id --continuity-store
@@ -54,7 +54,7 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --native-worker-pool-eval --no-ack --no-auto-compact --no-auto-resume --no-command-approval --no-diff --no-eval --no-ext-diff --no-filters --no-forge-governed
 --no-idle-limit --no-index --no-learning --no-memory --no-model-retry --no-patch-diff --no-redact-patch
 --no-require-ack --no-resume --no-resume-interactive-session --no-resume-worker-session --no-save --no-save-eval
---no-save-interactive-session --no-save-worker-session --no-textconv --no-ui-prototype-readiness-out --now --null
+--no-save-interactive-session --no-save-worker-session --no-textconv --no-tui --no-ui-prototype-readiness-out --now --null
 --numstat --oauth --oauth-authorize --oauth-client-id --oauth-redirect --oauth-resource --oauth-scope --oauth-token --objective --once
 --orchestration-receipt --orchestration-scripts --out --owner-id --pair --parent-delivery-id --participant --participant-id --paste
 --patch-base --patch-capture-id --patch-capture-record-id --patch-out --patch-record-id --patch-source
@@ -96,7 +96,7 @@ export const CODE_WORKER_DECLARED_FLAGS: ReadonlySet<string> = new Set(
 --task-prefix --team-receipt --temperature --terminal-bench-env-file --terminal-bench-omega-cli
 --terminal-bench-top5-priority-plan --terminal-bench-top5-priority-run-next-receipt --terminal-profile --thread-id
 --timeout-ms --timestamp --to --to-id --to-kind --token-budget --token-file --tool-concurrency --tool-timeout-ms
---top5-priority-plan --top5-priority-run-next-receipt --trace-id --trace-out --trace-ref --ttl --updated-at
+--top5-priority-plan --top5-priority-run-next-receipt --trace-id --trace-out --trace-ref --ttl --tui --updated-at
 --vendor --verbose --watch --with-mailbox-context --work-item-id --worker --worker-capability --worker-control-answer
 --worker-control-answer-arg --worker-control-answer-command --worker-control-answer-cwd --worker-control-answer-file
 --worker-control-answer-json --worker-control-answer-timeout-ms --worker-control-file --worker-control-poll

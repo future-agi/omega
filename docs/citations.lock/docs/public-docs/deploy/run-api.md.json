@@ -40,10 +40,10 @@
       "packages/studio/src/runs/entry-execution.ts:8-45": [{ "text": "export function entryExecution(", "sha": "82dad6a54cf8" }],
       "packages/studio/src/script-runs/routes.ts:14-82": [{ "text": "/** The run id in the path: an orchestration-script run id, or 400 naming `runId`. */", "sha": "e821d1642cdc" }],
       "packages/studio/src/script-runs/store.ts:80-88": [{ "text": "/** Appends the event with the next sequence number, unless the run is missing or already holds the most events one run may. */", "sha": "df0e062ce6f5" }],
-      "packages/studio/src/threads/run-start.ts:234": [{ "text": "if (request.project !== undefined && project === undefined) throw new StudioProtocolError(\"project_not_found\", `tracing project ${request.project} was not found`, 404, { field: \"project\" });", "sha": "c26620ae0b9d" }, { "text": "if (request.project !== undefined && project === undefined) throw new StudioProtocolError(\"project_not_found\", `tracing project ${request.project} was not found`, 404, { field: \"project\" });", "sha": "c26620ae0b9d" }],
-      "packages/studio/src/threads/run-start.ts:536-547": [{ "text": "if (webhook === undefined) return undefined;", "sha": "b9cc7defe94d" }],
-      "packages/studio/src/threads/run-start.ts:562-573": [{ "text": "", "sha": "c0746f4c9255" }],
-      "packages/studio/src/threads/run-start.ts:57-69": [{ "text": "export function prefersAsync(req: IncomingMessage): boolean {", "sha": "e0e829d0ace2" }]
+      "packages/studio/src/threads/run-start.ts:235": [{ "text": "if (request.project !== undefined && project === undefined) throw new StudioProtocolError(\"project_not_found\", `tracing project ${request.project} was not found`, 404, { field: \"project\" });", "sha": "c26620ae0b9d" }, { "text": "if (request.project !== undefined && project === undefined) throw new StudioProtocolError(\"project_not_found\", `tracing project ${request.project} was not found`, 404, { field: \"project\" });", "sha": "c26620ae0b9d" }],
+      "packages/studio/src/threads/run-start.ts:538-549": [{ "text": "if (webhook === undefined) return undefined;", "sha": "b9cc7defe94d" }],
+      "packages/studio/src/threads/run-start.ts:564-575": [{ "text": "", "sha": "c0746f4c9255" }],
+      "packages/studio/src/threads/run-start.ts:58-70": [{ "text": "export function prefersAsync(req: IncomingMessage): boolean {", "sha": "e0e829d0ace2" }]
     }
   }
 }

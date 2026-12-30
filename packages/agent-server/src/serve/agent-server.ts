@@ -434,7 +434,7 @@ async function startWithProjectAuth(
     const runtime = managed?.identity ?? (stamp === null ? undefined : await devStore.revisionLedger.ownership.activeRuntime(stamp.name, stamp.revision));
     const telemetryOptions = Object.hasOwn(options, "telemetry") && options.telemetry !== undefined ? options.telemetry : undefined; telemetry = createAgentServerTelemetryMount({ env: options.env ?? process.env, ...(telemetryOptions === undefined ? {} : telemetryOptions) }); studio = await startStudioServer({ telemetry: { skipLifecycle: true, env: options.env ?? process.env, ...(telemetryOptions === undefined ? {} : telemetryOptions) },
       dev: worker, devStore, host: "127.0.0.1", port: 0, token: studioToken, trustedRunBodyBytes: CHANNEL_RUN_BODY_BYTES, ...(projectMemory === undefined ? {} : { projectMemory }), startStopped: stopped === "1" || stopped === "true",
-      outputTruncationBytes: outputTruncation, privateAskPrincipal: true,
+      outputTruncationBytes: outputTruncation, privateAskPrincipal: true, onRunFailed: logFailedRun,
       ...(authenticate === undefined ? {} : { signIn: {
         ...(actsForUsers === undefined ? {} : { actsForUsers }), onNotice: (line: string) => { process.stderr.write(`${line}\n`); }
       } }),
@@ -777,4 +777,9 @@ function cutOffRunsLine(ids: readonly string[]): string {
   const more = ids.length > 5 ? ` and ${ids.length - 5} more` : "";
   return `${ids.length === 1 ? "1 run was" : `${ids.length} runs were`} cut off when an earlier server stopped: ${ids.slice(0, 5).join(", ")}${more}. ` +
     "An interrupted run does not go on by itself: press Continue in Studio, or POST /studio/v1/runs/<run id>/continue. One that stopped before its first checkpoint has to be started again";
+}
+
+/** One line in the server's log per run that failed: which run and entry, and where the reason is. Never the reason: it can hold what a user wrote. */
+function logFailedRun(run: { readonly runId: string; readonly entryId: string }): void {
+  process.stderr.write(`omega serve: run ${run.runId} of ${run.entryId} failed. To see why: omega runs join ${run.runId} --server <url> --token-file <path>\n`);
 }

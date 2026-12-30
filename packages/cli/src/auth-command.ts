@@ -333,11 +333,11 @@ export async function behindHiddenField<T>(questions: () => Promise<T>): Promise
  */
 export async function readLine(
   question: string,
-  opts?: { readonly masked?: boolean },
+  opts?: { readonly masked?: boolean; readonly typedOnly?: boolean },
 ): Promise<string> {
   let afterKey = false;
   for (;;) {
-    const { answer, more, isKey } = await readOneLine(question, opts?.masked === true, afterKey);
+    const { answer, more, isKey } = await readOneLine(question, opts?.masked === true, afterKey, opts?.typedOnly === true);
     if (isKey) {
       afterKey = true;
       if (hiddenFieldBefore > 0) throw new KeyTypedError();
@@ -360,6 +360,7 @@ async function readOneLine(
   question: string,
   masked: boolean,
   afterKey: boolean,
+  typedOnly: boolean,
 ): Promise<{ readonly answer: string; readonly more: boolean; readonly isKey?: boolean }> {
   const rl = sharedInterface();
   // Pass `question` directly to `rl.question` so readline's initial `\x1b[1G\x1b[0J` refresh redraws
@@ -467,7 +468,7 @@ async function readOneLine(
         unseen = open?.held() === true;
         open?.end();
         // A person who types an open answer sends nothing behind it. Behind a paste, and behind a key, the rest of it can come.
-        if (!masked && !unseen && !looksLikeTypedKey(answer) && !afterKey) return finish();
+        if (!masked && !unseen && !looksLikeTypedKey(answer) && !afterKey && !typedOnly) return finish();
         sharedMuted = true;
         rl.on("line", onExtraLine);
         process.stdin.on("data", onData);
@@ -3005,7 +3006,7 @@ async function ensureTosAcknowledged(
   store: OmegaConnectStore,
   prompt: (
     q: string,
-    opts?: { readonly masked?: boolean; readonly notice?: string },
+    opts?: { readonly masked?: boolean; readonly notice?: string; readonly typedOnly?: boolean },
   ) => Promise<string>,
   opts: TosGateOptions,
 ): Promise<boolean> {
@@ -3039,6 +3040,7 @@ async function ensureTosAcknowledged(
   const answer = (
     await prompt(`${notice}    Type 'yes' to acknowledge and continue: `, {
       notice: opts.noticeText,
+      typedOnly: true,
     })
   )
     .trim()

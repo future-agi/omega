@@ -16,6 +16,7 @@ export {
   detectAllProviderOptions,
 } from "./custom-providers/options.js";
 export {
+  customProviderSecrets,
   resolveCustomProviderBackend,
   type CustomProviderBackendResolution,
   type ResolveCustomProviderBackendOptions,

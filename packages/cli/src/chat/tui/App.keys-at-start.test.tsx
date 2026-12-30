@@ -1,6 +1,9 @@
 /** The keys that leave while a chat starts, and Esc+key on Ctrl+R history search and slash menus. */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { render } from "ink-testing-library";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
@@ -10,6 +13,8 @@ vi.mock("../reusable-login.js", async (importOriginal) => ({
 
 import { ChatApp } from "./App.js";
 import { STARTUP_STATUS_LABEL } from "./busy-input-policy.js";
+import { buildTrustCeremony } from "../directory-trust.js";
+import { createMockTuiController } from "./mock-controller.js";
 import type { ChatTuiController, TuiEventHandlers } from "./types.js";
 
 const [CTRL_C, CTRL_D, CTRL_R, ESC, DOWN, ENTER] = ["\x03", "\x04", "\x12", "\x1b", "\x1b[B", "\r"];
@@ -57,6 +62,47 @@ it("Ctrl+D leaves at once while the chat starts", async () => {
   const { stop, press } = await chat(STARTUP_STATUS_LABEL);
   press(CTRL_D);
   await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce());
+});
+
+it("keeps the terminal in key mode when the folder question closes: a Ctrl+D right behind it is not lost", async () => {
+  const folder = mkdtempSync(path.join(tmpdir(), "omega-keys-at-start-"));
+  onTestFinished(() => rmSync(folder, { recursive: true, force: true }));
+  const stop = vi.fn();
+  const env = { OMEGA_HOME: path.join(folder, "home") } as NodeJS.ProcessEnv;
+  const status = { model: "sim-model", sandbox: true, turn: 0, inputTokens: 0, outputTokens: 0 };
+  const app = render(
+    <ChatApp
+      controller={{ ...createMockTuiController({ schedule: () => {} }), stop }}
+      initialStatus={{
+        ...status,
+        costUsd: 0,
+        costPriced: false,
+        bgTasks: 0,
+        busy: false,
+        statusLabel: "ready",
+      }}
+      workspaceRoot={folder}
+      env={env}
+      trustCeremony={buildTrustCeremony({ workspaceRoot: folder, homeDir: "/home/dev" })}
+      columns={80}
+      rows={30}
+    />,
+  );
+  apps.push(app);
+  await vi.waitFor(() => expect(app.lastFrame()).toContain("Do you trust the folder"));
+  await pause(300);
+  // In line mode the terminal keeps a Ctrl+D for itself: it ends a line that nobody reads.
+  const stdin = app.stdin as unknown as { setRawMode: (raw: boolean) => void };
+  const mode = vi.spyOn(stdin, "setRawMode");
+  app.stdin.write(ESC);
+  await vi.waitFor(() => expect(app.lastFrame()).toContain("What should we do?"));
+  await pause(100);
+  expect(mode.mock.calls.filter(([raw]) => !raw)).toEqual([]);
+  app.stdin.write(CTRL_D);
+  await vi.waitFor(() => expect(stop).toHaveBeenCalledOnce());
+  // At the end the terminal is given back.
+  app.unmount();
+  expect(mode).toHaveBeenLastCalledWith(false);
 });
 
 it("Ctrl+D does nothing while an answer is written, or while something stands in the box", async () => {

@@ -1,7 +1,7 @@
 // A worker run whose events and result are too large to send the parent ends failed with a reason that names only sizes,
 // instead of an attempt the parent loses (a reply carrying a ~21 MiB file left its channel run without an answer).
 import { describe, expect, it } from "vitest";
-import type { AgentWorkflow } from "@omega/core";
+import type { AgentWorkflow, AgentWorkflowRunOutput } from "@omega/core";
 import { executeWorkerAttempt, isRunResultTooLarge, returnableRun, runResultTooLargeMessage } from "./exec.js";
 
 const echo: AgentWorkflow = {
@@ -50,7 +50,7 @@ describe("a worker run too large to send the parent", () => {
     const checkpoints = [checkpoint("a1"), checkpoint("b2"), checkpoint("c3")];
     const base = { id: "workflow_run_1", workflowId: "echo", traceId: "trace_1", status: "succeeded" as const, startedAt: "2026-11-30T00:00:00.000Z",
       endedAt: "2026-11-30T00:00:01.000Z", supersteps: 1, output: "done", steps: [], checkpoints };
-    const held = { has: (item: { readonly id: string }) => item.id !== "c3" };
+    const held = { named: (run: AgentWorkflowRunOutput) => ({ ...run, checkpoints: run.checkpoints.map((item) => item.id === "c3" ? item : { id: item.id } as typeof item) }) };
     expect(returnableRun(base, 4 * MiB, 0, held)).toEqual(base);
     expect(returnableRun(base, 2 * MiB, 0, held)).toEqual({ ...base, checkpoints: [{ id: "a1" }, { id: "b2" }, checkpoints[2]] });
     expect(isRunResultTooLarge(returnableRun(base, MiB, 0, held))).toMatch(/^run result too large to return \(3\.0 MB; the limit is 1 MB\)$/);

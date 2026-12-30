@@ -27,14 +27,14 @@ export interface ServiceRunArgsParams {
   readonly envArgs: readonly string[];
   readonly command: string;
   readonly commandArgs: readonly string[];
-  /** Optional isolated Docker network (e.g., ICC-disabled service bridge). Refuses `host` and `container:*`. */
-  readonly serviceNetwork?: string;
+  /** The workspace's own network for its services (service-network.ts). Refuses `host` and `container:*`; without one, `none`. */
+  readonly serviceNetwork?: string; /** Whether no name is looked up in the container (`network: "none"`). */ readonly withoutNames?: boolean;
 }
 
 /**
  * Build the hardened `run -d` argv for a persistent service container. Same isolation as
  * the exec path, with three deliberate service differences: detached (`-d`), no `--rm`
- * (the manager owns removal so logs survive teardown), and a service bridge network with each
+ * (the manager owns removal so logs survive teardown), and the workspace's own bridge with each
  * port published LOOPBACK-ONLY (`-p 127.0.0.1::<port>`) - publishing needs a network, and
  * a `127.0.0.1` publish keeps the host side off every non-loopback interface.
  */
@@ -67,7 +67,7 @@ export function buildServiceRunArgs(policy: ResolvedContainerPolicy, params: Ser
     "--label",
     `omega.sandbox.service=${params.serviceId}`,
     "--network",
-    serviceNetwork ?? "bridge",
+    serviceNetwork ?? "none", ...(ownField(params, "withoutNames") === true ? ["--dns", "127.0.0.1"] : []), // never the shared default bridge
     "--memory",
     policy.memory,
     "--memory-swap",
@@ -296,7 +296,7 @@ import type { EveryField } from "../../sandbox-request.js";
 
 /** Every field of {@link ServiceRunArgsParams}. */
 const SERVICE_RUN_ARGS_PARAMS_FIELDS = [
-  "serviceNetwork", "envArgs", "ports", "containerName", "workspaceId", "providerId", "ownershipNonce", "launchNonce", "serviceId",
+  "serviceNetwork", "withoutNames", "envArgs", "ports", "containerName", "workspaceId", "providerId", "ownershipNonce", "launchNonce", "serviceId",
   "workspaceHostRoot", "workdir", "command", "commandArgs"
 ] as const satisfies readonly (keyof ServiceRunArgsParams)[];
 const serviceRunArgsParamsFieldsComplete: EveryField<ServiceRunArgsParams, typeof SERVICE_RUN_ARGS_PARAMS_FIELDS> = true;

@@ -176,7 +176,7 @@ An MCP tool, a forged, team-written or composite tool, or a tool with no known s
 | `full-access` approves its call, but asks about a `command` argument that runs `rm` in a confined shell or cannot be fully checked |
 | `plan` refuses it |
 | the default and auto-edit modes ask about it, rated high risk or higher |
-| `omega web` refuses it |
+| `omega web` asks about it on the page, and refuses it for a program that uses its API |
 
 In the default and auto-edit modes, a `command` argument of any tool that is not Omega's own is refused before anyone is asked when the sandbox refuses that line from Omega's own command tools.
 

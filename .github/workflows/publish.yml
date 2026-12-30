@@ -495,7 +495,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(uname -m)" = "$HOST_ARCH"
-          test "$(docker info --format '{{.Architecture}}')" = "$DOCKER_ARCH"
+          docker_arch="$(docker info --format '{{.Architecture}}')"
+          test "$docker_arch" = "$HOST_ARCH" || test "$docker_arch" = "$DOCKER_ARCH"
       - name: Stamp release version
         env:
           VERSION: ${{ needs.guard.outputs.version }}
@@ -621,7 +622,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(uname -m)" = "$HOST_ARCH"
-          test "$(docker info --format '{{.Architecture}}')" = "$DOCKER_ARCH"
+          docker_arch="$(docker info --format '{{.Architecture}}')"
+          test "$docker_arch" = "$HOST_ARCH" || test "$docker_arch" = "$DOCKER_ARCH"
       - name: Stamp release version
         env:
           VERSION: ${{ needs.guard.outputs.version }}

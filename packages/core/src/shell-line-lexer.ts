@@ -19,6 +19,7 @@
  * here-document with no terminator) is recorded in `anomalies`; the guard treats a line with any
  * anomaly as one it cannot resolve statically (fail closed: the approval gate must ask).
  */
+import { regExpTest } from "./own-fields.js";
 
 export type ShellPart =
   | { readonly kind: "text"; readonly text: string; readonly quoted: boolean }
@@ -238,6 +239,12 @@ const LINE_END = /\n/g;
 const NO_BLANK = /\S/g;
 const SETS_A_NAME = /^[A-Za-z_]\w*(?:\[[^]*\])?\+?=/;
 const OPENS_AN_INDEX = /^[A-Za-z_]\w*\[/;
+const IS_A_NAME = /^[A-Za-z_]\w*$/;
+const IS_A_NUMBER = /^[0-9]+$/;
+/** What the index of an element holds that ends a word elsewhere, or that hides its end from a simple look: `a[1 + 1]=`, `a[b[1]]=`. */
+const SPLITS_AN_INDEX = /[\s;&|()<>['"\\]/;
+/** A redirect of zsh for one descriptor: `1&>file`. For Bash the digit is a word. */
+const ONE_DESCRIPTOR = /[0-9](?=&>)/y;
 const ENDS_A_WORD = /[\s;&|(){}`<>]/;
 /** How many `[` of `text` no `]` closes, or less than 0. */
 function openBrackets(text: string): number {
@@ -356,6 +363,7 @@ class Lexer {
     let from = 0; // where this command starts
     let evaluated = -1; // where an `eval` stands
     let naming = -1; // where a command stands that is given names
+    let assigns = true; // the words of this command so far leave room for an assignment
     let again: { readonly words: ShellToken[]; readonly read: number } | undefined; // the part of this command that is read again
     let level = 0; // in how many brackets this command stands
     const nextCommand = (ends = false): void => {
@@ -375,6 +383,8 @@ class Lexer {
     const src = this.src;
     while (this.i < src.length) {
       const ch = src[this.i]!;
+      const before = tokens[tokens.length - 1];
+      if (before === undefined || before.kind === "op" || before.kind === "arith-command") assigns = true;
       if (ch === " " || ch === "\t") { this.i += 1; continue; }
       if (ch === "\\" && src[this.i + 1] === "\n") { if (behind === this.i) behind += 2; this.i += 2; continue; }
       const goesOn = list && this.i === behind;
@@ -446,6 +456,10 @@ class Lexer {
         tokens.push({ kind: "op", op: "&" });
         continue;
       }
+      if (this.seen.plainSh !== true && this.seen.partly !== true && matchAt(ONE_DESCRIPTOR, src, this.i) !== null) {
+        this.seen.differs = true;
+        if (this.seen.simple === true) { this.i += 1; continue; }
+      }
       const redirect = matchAt(REDIRECT_AT, src, this.i);
       if (redirect !== null && !(ch === "{" && this.seen.plainSh === true) && !((redirect[1] === "<" || redirect[1] === ">") && src[this.i + redirect[0].length] === "(")) {
         inNoList();
@@ -454,7 +468,7 @@ class Lexer {
         continue;
       }
       const start = this.i;
-      const word = this.word();
+      const word = this.word(assigns && !test && parens !== array);
       if (this.isDescriptor(start)) {
         // For the shells that do not know it, it is a word of the command.
         this.seen.differs = true;
@@ -471,6 +485,7 @@ class Lexer {
       const plain = plainText(word) ?? "";
       if (plain === "eval") evaluated = start;
       const [name, sets] = leadingName(word);
+      assigns &&= sets || BEFORE_A_COMMAND.has(plain);
       if (name.length > 0 && (sets || naming >= from) && !this.names.has(name)) this.names.set(name, word);
       if (GIVEN_NAMES.has(plain)) naming = start;
       this.spans.set(word, [start, this.i]);
@@ -690,7 +705,8 @@ class Lexer {
   }
 
   /** One word: adjacent unquoted text, quoted strings and expansions, joined. */
-  private word(): ShellWord {
+  /** The next word. `assigns`: an assignment may stand here, and Bash reads the index of an element in one piece then. */
+  private word(assigns = false): ShellWord {
     const parts: ShellPart[] = [];
     let text = "";
     const flush = (): void => { if (text.length > 0) { parts.push({ kind: "text", text, quoted: false }); text = ""; } };
@@ -701,6 +717,22 @@ class Lexer {
         this.i += 2;
         parts.push({ kind: "process-sub", body: this.nestedList() });
         continue;
+      }
+      if (assigns && ch === "[" && parts.length === 0 && this.seen.plainSh !== true && this.seen.simple !== true && regExpTest(IS_A_NAME, text)) {
+        const end = this.elementEnd(this.i + 1);
+        if (end >= 0) {
+          // Other shells end the word in the index. So does the simpler reading, which has the commands in the index too.
+          this.seen.differs = true;
+          const isSet = src[end + 1] === "=" || src.startsWith("+=", end + 1);
+          text += isSet ? "[0]" : src.slice(this.i, end + 1); // without a value it is the name of a program, in one piece all the same
+          this.i = end + 1;
+          continue;
+        }
+      }
+      if (assigns && (ch === "=" || ch === "+") && parts.length === 0 && this.seen.plainSh !== true && this.seen.partly !== true && regExpTest(IS_A_NUMBER, text) && src[ch === "+" ? this.i + 1 : this.i] === "=") {
+        // `1=a CMD`: zsh gives a value to `$1`, and the program is the next word.
+        this.seen.differs = true;
+        if (this.seen.simple === true) text = `_${text}`;
       }
       if (WORD_BREAK.has(ch)) break;
       if ((ch === "'" || ch === "\"") && src[this.i + 1] === ch) {
@@ -714,6 +746,11 @@ class Lexer {
       if (ch === "\\") {
         const next = src[this.i + 1];
         if (next === "\n") { this.i += 2; continue; }
+        if (next === undefined && this.seen.partly !== true && (text.length > 0 || parts.length > 0)) {
+          // zsh leaves out a `\` that ends the text, and runs what stands before it.
+          this.seen.differs = true;
+          if (this.seen.simple === true) { this.i += 1; continue; }
+        }
         flush();
         parts.push({ kind: "text", text: next ?? "\\", quoted: true });
         this.i += next === undefined ? 1 : 2;
@@ -968,6 +1005,37 @@ class Lexer {
     const nested = [...ends].flatMap((close) => close < 0 || src[close + 1] !== ")" ? [] : this.nestedIn(src.slice(from, close)));
     return nested.length === 0 ? [] : [{ kind: "arith-command", body: "", nested }, { kind: "op", op: ";" }];
   }
+
+  /**
+   * Where the `]` stands that ends the index of an element, whose text begins at `from`, or -1: also when the index is one that every
+   * reading has in one piece. As Bash finds it: brackets in quotes, in a `$(…)` and in a `${…}` do not count,
+   * and a `(` alone is a sign like any other.
+   */
+  private elementEnd(from: number): number {
+    const src = this.src;
+    const inner: string[] = []; // what ends each `$(`, `${` and `(` in one that is open
+    let open = 1;
+    let quote = "";
+    let escapes = true; // a `\\` takes the next sign with it
+    for (let at = from; at < src.length; at += 1) {
+      const ch = src[at]!;
+      if (ch === "\n") return -1;
+      if (ch === "\\" && escapes) at += 1;
+      else if (quote !== "") {
+        if (ch === quote) [quote, escapes] = ["", true];
+      } else if (ch === "$" && src[at + 1] === "'") [quote, escapes, at] = ["'", true, at + 1];
+      else if (ch === "'" || ch === "\"" || ch === "`") [quote, escapes] = [ch, ch !== "'"];
+      else if (ch === "$" && (src[at + 1] === "(" || src[at + 1] === "{")) inner.push(src[(at += 1)] === "(" ? ")" : "}");
+      else if (inner.length > 0) {
+        if (ch === inner[inner.length - 1]) inner.pop();
+        else if (ch === "(" && inner[inner.length - 1] === ")") inner.push(")");
+      } else if (ch === "[") open += 1;
+      else if (ch === "]" && (open -= 1) === 0)
+        return regExpTest(SPLITS_AN_INDEX, src.slice(from, at)) ? at : -1;
+    }
+    return -1;
+  }
+
 
   /** Where the index of an element ends whose first part is `token`, right before this place: `[a;b]=`, on one line and without quotes or expansions. */
   private indexEnd(token: ShellToken | undefined): number {

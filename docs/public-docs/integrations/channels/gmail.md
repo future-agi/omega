@@ -38,7 +38,7 @@ Put a deployed agent behind a Gmail mailbox. Gmail publishes mailbox changes to 
 
 <details><summary>Source</summary>
 
-The channel is `createGmailChannelMount` (`packages/agent-server/src/serve/mounts/channels-gmail.ts:125-127`), and the Gmail mount factory is `packages/agent-server/src/serve/mounts/channels-gmail.ts:117`. `startAgentServer` mounts Gmail from its `gmail` option (`packages/agent-server/src/serve/agent-server.ts:132-133`, `packages/agent-server/src/serve/agent-server.ts:286`, `packages/agent-server/src/serve/agent-server.ts:299`, `packages/agent-server/src/serve/agent-server.ts:486`, `packages/agent-server/src/serve/agent-server.ts:528`). The push check is `packages/gateway/src/adapters/gmail.ts:268-284`. The route is `packages/agent-server/src/serve/mounts/channels-gmail.ts:320`.
+The channel is `createGmailChannelMount` (`packages/agent-server/src/serve/mounts/channels-gmail.ts:126-128`), and the Gmail mount factory is `packages/agent-server/src/serve/mounts/channels-gmail.ts:118`. `startAgentServer` mounts Gmail from its `gmail` option (`packages/agent-server/src/serve/agent-server.ts:132-133`, `packages/agent-server/src/serve/agent-server.ts:286`, `packages/agent-server/src/serve/agent-server.ts:299`, `packages/agent-server/src/serve/agent-server.ts:486`, `packages/agent-server/src/serve/agent-server.ts:528`). The push check is `packages/gateway/src/adapters/gmail.ts:268-284`. The route is `packages/agent-server/src/serve/mounts/channels-gmail.ts:333`.
 
 </details>
 
@@ -198,7 +198,7 @@ A field error or a missing credential stops startup with the same message, `Gmai
 
 <details><summary>Source</summary>
 
-The fields are `packages/agent-server/src/serve/mounts/channels-gmail.ts:20-71`, checked and resolved in `packages/agent-server/src/serve/mounts/channels-gmail.ts:95-118`; the topic syntax is `packages/agent-server/src/serve/mounts/channels-gmail.ts:88`. The sender check is `packages/agent-server/src/serve/mounts/channels-gmail.ts:168-171`.
+The fields are `packages/agent-server/src/serve/mounts/channels-gmail.ts:21-72`, checked and resolved in `packages/agent-server/src/serve/mounts/channels-gmail.ts:96-119`; the topic syntax is `packages/agent-server/src/serve/mounts/channels-gmail.ts:89`. The sender check is `packages/agent-server/src/serve/mounts/channels-gmail.ts:169-172`.
 
 </details>
 
@@ -225,7 +225,7 @@ Without `watchTopic`, the server does not call the watch API. Register the watch
 
 <details><summary>Source</summary>
 
-The mount's watch is `packages/agent-server/src/serve/mounts/channels-gmail.ts:136-167`, and close stops it in `packages/agent-server/src/serve/mounts/channels-gmail.ts:350-355`. Renewal is `createGmailWatch` from `@omega/gateway`: the renewal time is `packages/gateway/src/adapters/gmail-watch.ts:86` and the retries `packages/gateway/src/adapters/gmail-watch.ts:94-107`; stop waits for a watch already under way before its own deadline (`packages/gateway/src/adapters/gmail-watch.ts:136-150`).
+The mount's watch is `packages/agent-server/src/serve/mounts/channels-gmail.ts:137-168`, and close stops it in `packages/agent-server/src/serve/mounts/channels-gmail.ts:363-368`. Renewal is `createGmailWatch` from `@omega/gateway`: the renewal time is `packages/gateway/src/adapters/gmail-watch.ts:86` and the retries `packages/gateway/src/adapters/gmail-watch.ts:94-107`; stop waits for a watch already under way before its own deadline (`packages/gateway/src/adapters/gmail-watch.ts:136-150`).
 
 Tested in `packages/agent-server/src/serve/mounts/channels-gmail.test.ts`: registration at startup (`packages/agent-server/src/serve/mounts/channels-gmail.test.ts:173-188`), the bounded stop (`packages/agent-server/src/serve/mounts/channels-gmail.test.ts:253-263`), no watch without `watchTopic` (`packages/agent-server/src/serve/mounts/channels-gmail.test.ts:278-281`) and the 30-minute retry (`packages/agent-server/src/serve/mounts/channels-gmail.test.ts:312-328`).
 
@@ -262,7 +262,7 @@ The stderr lines (these two and `omega serve: channel inbox dead-lettered (run_i
 
 <details><summary>Source</summary>
 
-`packages/agent-server/src/serve/mounts/channels-gmail.ts:137-139` and `packages/agent-server/src/serve/mounts/channels-gmail.ts:202` write the lines; the push answers are `packages/agent-server/src/serve/mounts/channels-gmail.ts:322-346`.
+`packages/agent-server/src/serve/mounts/channels-gmail.ts:138-140` and `packages/agent-server/src/serve/mounts/channels-gmail.ts:203` write the lines; the push answers are `packages/agent-server/src/serve/mounts/channels-gmail.ts:335-359`.
 
 </details>
 
@@ -275,7 +275,7 @@ The stderr lines (these two and `omega serve: channel inbox dead-lettered (run_i
 
 <details><summary>Source</summary>
 
-Credential names leave the project's environment in `packages/agent-server/src/serve/agent-server.ts:305-313`; values are registered for masking in `packages/agent-server/src/serve/mounts/channels-gmail.ts:115-116`. The principal is `packages/agent-server/src/serve/mounts/channels-gmail.ts:181-182`.
+Credential names leave the project's environment in `packages/agent-server/src/serve/agent-server.ts:305-313`; values are registered for masking in `packages/agent-server/src/serve/mounts/channels-gmail.ts:116-117`. The principal is `packages/agent-server/src/serve/mounts/channels-gmail.ts:182-183`.
 
 </details>
 

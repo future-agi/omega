@@ -17,6 +17,7 @@ import { isReservedCredentialEnvName } from "./channel-credential-env.js";
 import { createChannelStopHold } from "./channel-stop-hold.js";
 import { markChannelRunBody } from "./channel-run-body.js";
 import { MEDIA_REFUSAL, MediaRefusal, buildMediaParts, guardedFetch, mediaLimits, readCapped, readJson, type ChannelMediaOptions, type MediaFields, type MediaRef } from "./channel-media.js";
+import { joinChannelRun, tellToolWait } from "./channel-tool-wait.js";
 import { createTelegramApprovals } from "./channels-telegram-approvals.js";
 import { createChannelRedrive } from "./channel-redrive.js";
 import { channelCancelledText, channelRunControl, createChannelRunControl, type ChannelRunControlSource } from "./channel-run-control.js";
@@ -515,7 +516,8 @@ function telegramMount(config: TelegramChannelConfig, botId: string, botToken: s
     runControl.running(key, started.id);
     const preview = work.open(client, started.id);
     let joined;
-    try { joined = await client.join(started.id).finally(work.stop); } finally { await preview.finish(); }
+    try { joined = await joinRun(client, started.id, item).finally(work.stop); } finally { await preview.finish(); }
+    if (joined === undefined) { dropReplyPreview(inbox, item); await toolWaits(item); return true; }
     if (joined.id !== started.id || joined.entryId !== config.entryId || joined.threadId !== thread.id) throw fault();
     // A run that waits for an approval leaves its preview as shown; the reply after the decision is a normal final that opens no stream.
     if (joined.status === "waiting" || joined.status === "interrupted") dropReplyPreview(inbox, item);
@@ -530,6 +532,13 @@ function telegramMount(config: TelegramChannelConfig, botId: string, botToken: s
     await deliver(item, runReply(joined), false, preview.shown());
     return false;
   };
+  /** The run, or undefined when it waits for a decision on a tool call: its admission is taken up again after the decision. */
+  const joinRun = (client: StudioClient, runId: string, item: ChannelInboxItem<TelegramEvent>) => joinChannelRun(client, runId, closing.signal, () => {
+    active.delete(item.eventId);
+    const current = inbox.get(item);
+    if (current) schedule(current);
+  });
+  const toolWaits = (item: ChannelInboxItem<TelegramEvent>) => tellToolWait("Telegram", text => replyTo(item.payload, text, false, true));
   const enqueue = (key: string, task: () => Promise<void>) => {
     const work = (queues.get(key) ?? Promise.resolve()).then(task)
       .catch(() => { process.stderr.write("omega serve: Telegram delivery failed\n"); })
@@ -572,7 +581,11 @@ function telegramMount(config: TelegramChannelConfig, botId: string, botToken: s
     timer.unref(); timers.add(timer);
   };
   const approvals = createTelegramApprovals<ChannelInboxItem<TelegramEvent>>(config, botId, secretToken, {
-    clientFor: userId => clientFor(`${botId}:${userId}`), call, deliver, requester, retry, enqueue, draining: options.draining,
+    clientFor: userId => clientFor(`${botId}:${userId}`), call, deliver, join: async (client, runId, item) => {
+      const joined = await joinRun(client, runId, item);
+      if (joined === undefined) await toolWaits(item);
+      return joined;
+    }, requester, retry, enqueue, draining: options.draining,
     unavailable: () => closing.signal.aborted });
   const schedule = (item: ChannelInboxItem<TelegramEvent>) => {
     if (item.state !== "admitted" || active.has(item.eventId)) return;

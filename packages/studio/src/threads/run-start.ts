@@ -11,6 +11,7 @@
 // default (`omega serve`: enqueue), and the run's policy records the strategy that applied.
 
 import { coerceStudioEntryInput } from "../project/entry-about.js";
+import { messagesGraphRunInput } from "../project/messages-graph.js";
 import { withRequestConfigurable } from "./configurable-headers.js";
 import { studioTrustedChannelRun } from "../http/body.js";
 import type { IncomingMessage } from "node:http";
@@ -241,7 +242,8 @@ export async function startStudioV1Run(
     entry: _entry, project: _project, fromThreadState: _fromThreadState, checkpointId: _checkpointId, ifNotExists: _ifNotExists, onCompletion: _onCompletion, multitaskStrategy: asked, onDisconnect, afterSeconds, durability, streamMode, streamSubgraphs, streamResumable,
     webhook: _webhook, webhookContext: _webhookContext, ...rawRunRequest
   } = request;
-  const coercedInput = coerceStudioEntryInput(rawRunRequest.input, state.entries.get(entryId)?.inputSchema, state.executions.get(entryId)?.fixture.workflow);
+  const coercedInput = messagesGraphRunInput(state.entries.get(entryId),
+    coerceStudioEntryInput(rawRunRequest.input, state.entries.get(entryId)?.inputSchema, state.executions.get(entryId)?.fixture.workflow));
   const runRequest = coercedInput === rawRunRequest.input ? rawRunRequest : { ...rawRunRequest, input: coercedInput };
   // A preset stored earlier can carry a provider file id: the merged request is refused before an idempotency record, a thread change or a
   // multitask action. Any other preset error stays where it was, so a keyed replay still answers first.
@@ -332,7 +334,7 @@ export async function startStudioV1Run(
       await omegaAgentExpectedRevision(execution, sessioned, { allowRunningTail: true });
     }
     const { afterThread, cancelled } = thread === undefined ? { afterThread: false, cancelled: [] } : await applyMultitaskStrategy(
-      state, thread.id, multitaskStrategy, () => state.controls.deploymentStop.assertRunning()
+      state, thread.id, multitaskStrategy, () => state.controls.deploymentStop.assertRunning(), studioTrustedChannelRun(context) && !omegaAgent && !bridge
     );
     if (seedAfterStrategy) sessioned = await withStudioThreadState(state, thread!.id, sessioned, {
       afterMultitask: cancelled, ...(seedPlan === undefined ? {} : seedPlan.kind === "rollback" ? { threadState: seedPlan.threadState }
@@ -416,7 +418,7 @@ export async function startStudioV1Run(
       const immediateStamp = threadId === null && bridge ? studioThreadStamp(context) : undefined;
       const started = startStudioExecution(withStudioServerAuthUser(askExecution, studioServerAuthUser(context)), { kind: "run", request: sessioned }, {
         ...(durability === undefined ? {} : { durability }),
-        threadId,
+        threadId, startedAs: { ...(rerunOf === undefined ? {} : { repeats: rerunOf }), seeded: Object.hasOwn(seedEvidence, "threadStateSeeded"), scheduled: startedBy?.kind === "schedule" },
         onRunId: (id) => {
           runId = id; place?.();
           const after = () => { recorded?.(id); release?.(); waiting?.follow(id); announce(id, "running"); };

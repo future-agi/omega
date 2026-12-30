@@ -2,6 +2,7 @@
 // Origin, this start's token) and dispatches to the route table. It serves a project (many entries), one
 // in-process workflow fixture, or the project `omega dev`'s worker loaded (swapped in after every reload).
 
+import { readThreadHistory } from "../chat/thread-history.js";
 import type { StudioLangGraphConfigurableHeaders } from "../langgraph/http-config.js";
 import { createServer, type IncomingMessage, type OutgoingHttpHeader, type OutgoingHttpHeaders, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -95,6 +96,8 @@ export interface StudioServerOptions {
   readonly store?: WorkflowRunStore;
   /** The durable dev store (core records, run index, event log); the caller owns and closes it. */
   readonly devStore?: StudioDevStore;
+  /** Told which run of which entry ended failed, once it is stored: for the server's own log. A cancelled run is not one. */
+  readonly onRunFailed?: (run: { readonly runId: string; readonly entryId: string }) => void;
   /** Parsed serve configuration cause, used only when the store's run notices are disabled. */
   readonly runEventsDisabledReason?: "invalid_revision";
   /** Runs read, never written, from the legacy JSON store. */
@@ -403,7 +406,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
   const stopKeys = calls.keys.onSecretValues((values) => { for (const value of values) sessionOnly.add(value); secrets.add(values); });
   // A reload swaps in the project the new worker loaded: entries, fingerprints, runnable entries, env values.
   const stopProject = options.dev?.onProject((next) => {
-    Object.assign(state, projectState(next, devStore, registry, serverId, options, secrets, controls, calls, replica));
+    Object.assign(state, projectState(next, devStore, registry, serverId, options, secrets, controls, calls, replica, threadHistoryOf(() => state)));
     secrets.add(next.secretValues, next.exactSecretValues);
     countProjectKeys(calls.keys, next);
   });
@@ -569,8 +572,8 @@ function serverState(
     runs: devStore.runs, index: devStore.runStore.index, events: devStore.runStore.events, registry,
     ...(options.legacyRuns === undefined ? {} : { legacy: options.legacyRuns })
   };
-  return {
-    ...projectState(project, devStore, registry, serverId, options, secrets, controls, calls, replica), reads, controls, calls, secrets,
+  const state: StudioServerState = {
+    ...projectState(project, devStore, registry, serverId, options, secrets, controls, calls, replica, threadHistoryOf(() => state)), reads, controls, calls, secrets,
     ...(runEventsDisabledReason === undefined ? {} : { runEventsDisabledReason }),
     deploy: createStudioDeploy(options.identity?.mode === "serve" ? undefined : options.deploy, options.deployTarget),
     ...(options.configurableHeaders === undefined ? {} : { configurableHeaders: options.configurableHeaders }),
@@ -583,12 +586,25 @@ function serverState(
     ...(options.scriptApprovals === undefined ? {} : { scriptApprovals: { crossUserApprove: options.scriptApprovals.crossUserApprove === true } }),
     launchEnvironment: captureHostLaunchEnvironment()
   };
+  return state;
+}
+
+/** Reads a run's earlier turns from the state as it is when the attempt starts (a reload swaps the project in it). */
+function threadHistoryOf(state: () => StudioServerState): NonNullable<StudioExecutionContext["readThreadHistory"]> {
+  const told = new Set<string>(); // Once per thread: with several servers and no key every message would say it again.
+  return (target, input) => readThreadHistory(state(), target, input, (threadId, runId, reason) => {
+    if (told.has(threadId)) return;
+    if (told.size >= 10_000) told.clear();
+    told.add(threadId);
+    console.warn(`Studio left earlier turns of thread ${threadId} out of what its agent is given (run ${runId} and before). ${reason}`);
+  });
 }
 
 /** Everything in the server's state that comes from the project, rebuilt when a reload swaps the project. */
 function projectState(
   project: StudioProject, devStore: StudioDevStore, registry: StudioRunRegistry, serverId: string, options: StudioServerOptions,
-  secrets: StudioSecretValues, controls: StudioControls, calls?: StudioCallsState, replica?: StudioReplicaLease
+  secrets: StudioSecretValues, controls: StudioControls, calls?: StudioCallsState, replica?: StudioReplicaLease,
+  readThreadHistory?: StudioExecutionContext["readThreadHistory"]
 ) {
   const entries = new Map(project.entries.map((entry) => [entry.id, entry]));
   if (entries.size !== project.entries.length) throw new StudioProtocolError("invalid_manifest", "Two entries share one id");
@@ -609,6 +625,8 @@ function projectState(
         readReviewerNotes: (target) => new StudioReviewerNotesRead({ calls, devStore, reads: { runs: devStore.runs, registry,
           ...(options.legacyRuns === undefined ? {} : { legacy: options.legacyRuns }) }, controls }).read(target)
       }),
+      ...(readThreadHistory === undefined ? {} : { readThreadHistory }),
+      ...(options.onRunFailed === undefined ? {} : { onRunFailed: (runId: string) => options.onRunFailed!({ runId, entryId: entry.id }) }),
       ...(options.legacyRuns === undefined ? {} : { legacy: options.legacyRuns })
     }, replica));
   }

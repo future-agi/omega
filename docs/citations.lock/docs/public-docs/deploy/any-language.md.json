@@ -23,9 +23,9 @@
       "packages/studio-adapter-bridge/src/client.ts:104-577": [{ "text": "private url(route: string): string {", "sha": "2e33c0a6bbcd" }],
       "packages/studio-adapter-bridge/src/client.ts:603-642": [{ "text": "/** Parses a text/event-stream (comments and `id:`/`retry:` fields are skipped); `activity` runs on every chunk of bytes. */", "sha": "c273ead3a34c" }],
       "packages/studio-adapter-bridge/src/events.ts:204-277": [{ "text": "const metadata = Object.hasOwn(options, \"metadata\") ? options.metadata : undefined;", "sha": "dc83618a7c56" }],
-      "packages/studio-adapter-bridge/src/events.ts:367-609": [{ "text": "const request: BridgeRunRequest = {", "sha": "76960d8045b6" }],
-      "packages/studio-adapter-bridge/src/events.ts:577-694": [{ "text": "for (;;) {", "sha": "5ced9ec0291f" }],
-      "packages/studio-adapter-bridge/src/events.ts:699-714": [{ "text": "// The thread's state moves only when the turn completed.", "sha": "28ede0ed5235" }],
+      "packages/studio-adapter-bridge/src/events.ts:367-623": [{ "text": "const request: BridgeRunRequest = {", "sha": "bbb2f0905d6a" }],
+      "packages/studio-adapter-bridge/src/events.ts:587-708": [{ "text": "for (;;) {", "sha": "87ed078850d9" }],
+      "packages/studio-adapter-bridge/src/events.ts:713-728": [{ "text": "// The thread's state moves only when the turn completed.", "sha": "28ede0ed5235" }],
       "packages/studio-adapter-bridge/src/kind.ts:111-182": [{ "text": "export async function startBridge(options: {", "sha": "5ef2e6ce2a3c" }],
       "packages/studio-adapter-bridge/src/kind.ts:172-180": [{ "text": "// Reconcile only each marker's owning entry; only a completed forgotten acknowledgement retires cleanup work.", "sha": "2cb786d8a589" }],
       "packages/studio-adapter-bridge/src/kind.ts:18-20": [{ "text": "export const BRIDGE_ENTRY_KIND = \"bridge\" as const;", "sha": "48f214f459c8" }],
@@ -51,7 +51,7 @@
       "sdks/python/omega_bridge/bootstrap.py:441-546": [{ "text": "async def execute(self, body, record, *, checkpoint_id=None):", "sha": "88a5f5fe047f" }],
       "sdks/python/omega_bridge/bootstrap.py:462-504": [{ "text": "try:", "sha": "22ecbf8ca6a5" }],
       "sdks/python/omega_bridge/bootstrap.py:553-612": [{ "text": "def parse_request(self):", "sha": "19b660de16b8" }],
-      "sdks/python/omega_bridge/registry.py:1521-1544": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }],
+      "sdks/python/omega_bridge/registry.py:1531-1554": [{ "text": "async def forget_thread(entry, adapter, agent, thread_id, root):", "sha": "fe1e236583bb" }],
       "sdks/python/omega_client/src/omega_client/__init__.py:238-282": [{ "text": "if value is not None:", "sha": "8e10386678a4" }],
       "sdks/python/omega_client/src/omega_client/__init__.py:3381-3382": [{ "text": "if event == \"studio.replayed\":", "sha": "9904a5d778ac" }]
     }

@@ -17,7 +17,8 @@
  * turns to a warning with the action to take. A model call that has sent nothing to show for that
  * long is no longer called "thinking": the line says it is {@link WAITING_PHASE}. Before the first word of an answer it
  * says after {@link LATE_ANSWER_MS} who has not answered yet, or what Omega does itself before it asks. A running tool is not silence (a test suite is quiet
- * while it works), so tools get a "still running" note instead, after {@link SLOW_TOOL_NOTICE_MS}.
+ * while it works), so the line says for how long a command runs and what it printed last, and in a quiet tone that nothing has come from
+ * it for a while. A tool of which nothing can be heard gets a "still running" note after {@link SLOW_TOOL_NOTICE_MS}.
  */
 import type { QuickShellNoResult } from "./quick-shell-cancel.js";
 import type { TuiToolState } from "./types.js";
@@ -39,6 +40,12 @@ export const STALL_NOTICE_MS = 30_000;
 export const SLOW_TOOL_NOTICE_MS = 60_000;
 /** A tool whose own work has not started, or has ended without a result yet, says what it waits for after this long. */
 export const TOOL_WAIT_NOTICE_MS = 3_000;
+/** The time of a command is no news before. */
+const COMMAND_TIME_MS = 3_000;
+/** So much of a command stays in a narrow window before its last line gives way. */
+const LEAST_COMMAND = 16;
+/** A shorter piece of a summary says nothing. */
+const LEAST_SUMMARY = 12;
 /** How long a provider failover stays named on the line after it happened. */
 export const FAILOVER_NOTICE_MS = 15_000;
 /** How long a one-off status notice (see {@link isStatusNotice}) rides along on the line. */
@@ -48,6 +55,16 @@ export const STILL_ACTIVITY_GLYPH = "●";
 
 /** How the line is coloured: calm work, a quiet wait, a stall, a retry/failover, a slow tool. */
 export type ActivityTone = "working" | "quiet" | "stalled" | "retry" | "slow";
+
+/** What is heard of the tools that run now (live-activity-tracker.ts). Left out where their output cannot be heard. */
+export interface ToolNow {
+  /** When the command began, while it is the only tool that runs. */
+  readonly since?: number;
+  /** The last line that it printed. */
+  readonly line?: string;
+  /** Nothing has come from any of them for a while: `no output for 40s`, `no answer for 40s`. */
+  readonly quiet?: string;
+}
 
 /** The slice of a live tool row the line reads. */
 export interface ActivityTool {
@@ -97,6 +114,7 @@ export interface LiveActivityInput {
   readonly stallAfterMs?: number;
   /** What a running tool waits for while its own work does not run (`tool-wait.ts`). */
   readonly toolWait?: ToolWait;
+  readonly toolNow?: ToolNow;
   /** What stands between the message and the first word of its answer (own-wait.ts, held-request.ts). */
   readonly answerWait?: AnswerWait;
   /** What a silent local server does meanwhile ("the server is loading the model"): work to wait for, not a stall. */
@@ -110,7 +128,11 @@ export interface LiveActivityView {
   readonly phase: string;
   /** Thoughts of the model come right now: without them nobody can say that it thinks. */
   readonly thinks?: true;
-  /** A secondary detail: the reasoning summary, a retry's reason, the failover target. */
+  /** How long the command of {@link phase} runs: "for 45s". It stays when the phase is cut. */
+  readonly runs?: string;
+  /** What a tool lets hear stands here: the way out and the silence stay longest. */
+  readonly ofTool?: true;
+  /** A secondary detail: the reasoning summary, a retry's reason, the failover target, the last line of a command. */
   readonly summary?: string;
   /** Silence or slowness, stated as a fact: "no data for 34s", "still running after 1m 02s". */
   readonly notice?: string;
@@ -430,6 +452,9 @@ export const STALLED_HINT = "esc to stop, then ↑ to resend";
 const LONG_THOUGHT_ADVICE_MS = 180_000;
 const LONG_THOUGHT_ADVICE = "A long thought can take minutes. Esc stops.";
 
+const STILL_RUNNING = ", still running";
+const STILL_WAITING = ", still waiting";
+
 /** Decide what the activity line says right now. Pure; call it on every tick with the current time. */
 export function describeLiveActivity(input: LiveActivityInput): LiveActivityView {
   const now = input.now;
@@ -523,13 +548,22 @@ export function describeLiveActivity(input: LiveActivityInput): LiveActivityView
   if (toolPhraseNow !== undefined) {
     const runFor = input.oldestToolSince !== undefined ? now - input.oldestToolSince : 0;
     const wait = runFor >= TOOL_WAIT_NOTICE_MS && input.toolWait !== undefined && now - input.toolWait.since >= 1_000 ? input.toolWait.what : undefined;
-    const slow = runFor >= SLOW_TOOL_NOTICE_MS || wait !== undefined;
+    const { since, line, quiet } = wait === undefined ? (input.toolNow ?? {}) : {};
+    const runs = since !== undefined && now - since >= COMMAND_TIME_MS ? `for ${formatActivityElapsed(now - since)}` : undefined;
+    const slow = wait !== undefined || (runFor >= SLOW_TOOL_NOTICE_MS && runs === undefined && quiet === undefined);
+    const summary = failoverSummary ?? line;
     return {
       ...base,
-      tone: slow ? "slow" : "working",
+      tone: slow ? "slow" : quiet !== undefined ? "quiet" : "working",
       phase: toolPhraseNow,
-      ...(failoverSummary !== undefined ? { summary: failoverSummary } : {}),
-      ...(slow ? { notice: wait ?? `still running after ${formatActivityElapsed(runFor)}` } : {}),
+      ...(runs !== undefined ? { runs } : {}),
+      ...(runs !== undefined || line !== undefined || quiet !== undefined ? { ofTool: true as const } : {}),
+      ...(summary !== undefined ? { summary } : {}),
+      ...(slow
+        ? { notice: wait ?? `still running after ${formatActivityElapsed(runFor)}` }
+        : quiet !== undefined
+          ? { notice: `${quiet}${quiet.startsWith("no answer") ? STILL_WAITING : STILL_RUNNING}` }
+          : {}),
       hint: INTERRUPT_HINT,
     };
   }
@@ -541,7 +575,7 @@ export function describeLiveActivity(input: LiveActivityInput): LiveActivityView
     return {
       ...base,
       tone: "working",
-      phase: label,
+      phase: label.replace(/^shell: (?=\S)/u, "running "), // a `!` line is said as every other command
       ...(failoverSummary !== undefined ? { summary: failoverSummary } : {}),
       hint: INTERRUPT_HINT,
     };
@@ -666,22 +700,28 @@ export interface ActivitySegment {
  * the summary (clipped while 12 cells of it still fit, else dropped), then the hint (it becomes a short
  * "esc to stop"; a calm line drops that too, a stall keeps it), then the phase is clipped, and a stall gives up its elapsed
  * time before its "no data for N s" notice is clipped. A stall keeps its notice and its way out longest.
+ * Of a tool the time of the whole turn goes first, then a long command is cut, and only then the last line that it printed.
  */
 export function fitLiveActivity(
   view: LiveActivityView,
   columns: number,
 ): readonly ActivitySegment[] {
   const budget = Math.max(8, Math.floor(columns) - 3);
-  const urgent = view.tone === "stalled" || view.tone === "slow";
+  const ofTool = view.ofTool === true;
+  const urgent = view.tone === "stalled" || view.tone === "slow" || (ofTool && view.tone === "quiet");
   const cells = (text: string): number => [...text].length;
   let phase = plainLine(view.phase);
   let summary = view.summary !== undefined ? plainLine(view.summary) : undefined;
   let notice = view.notice !== undefined ? plainLine(view.notice) : undefined;
-  let elapsed: string | undefined = view.hasOwnTime === true ? undefined : view.elapsed;
+  // A command that began with the turn has the same time: it is said once.
+  let elapsed: string | undefined =
+    view.hasOwnTime === true || view.runs === `for ${view.elapsed}` ? undefined : view.elapsed;
   let counter = view.counter;
   let hint: string | undefined = view.hint;
+  let runs = view.runs;
   const build = (): ActivitySegment[] => {
     const out: ActivitySegment[] = [{ role: "phase", text: phase }];
+    if (runs !== undefined) out.push({ role: "meta", text: ` ${runs}` });
     if (summary !== undefined) out.push({ role: "summary", text: ` · ${summary}` });
     if (notice !== undefined) out.push({ role: "notice", text: ` — ${notice}` });
     const meta = [elapsed, counter].filter((part): part is string => part !== undefined);
@@ -691,9 +731,21 @@ export function fitLiveActivity(
   };
   const over = (): number => build().reduce((n, s) => n + cells(s.text), 0) - budget;
   if (over() > 0) counter = undefined;
+  if (ofTool) {
+    if (over() > 0) hint = "esc to stop";
+    // That it still runs is what the moving glyph says too.
+    if (over() > 0 && notice !== undefined) notice = notice.replace(/, still (?:running|waiting)$/u, "");
+    if (over() > 0 && runs !== undefined) elapsed = undefined;
+    // What no cut of the command makes room for: beside a silence its own time goes, beside a last line the key.
+    const lacks = (): number => over() - Math.max(0, cells(phase) - LEAST_COMMAND);
+    if (urgent && lacks() > 0) summary = undefined;
+    if (urgent && lacks() > 0) runs = undefined;
+    if (!urgent && summary !== undefined && lacks() > Math.max(0, cells(summary) - LEAST_SUMMARY)) hint = undefined;
+    if (over() > 0) phase = clip(phase, Math.max(LEAST_COMMAND, cells(phase) - over()));
+  }
   if (over() > 0 && summary !== undefined) {
     const keep = cells(summary) - over();
-    summary = keep >= 12 ? clip(summary, keep) : undefined;
+    summary = keep >= LEAST_SUMMARY ? clip(summary, keep) : undefined;
   }
   if (over() > 0 && hint !== undefined) hint = "esc to stop";
   if (over() > 0 && !urgent && view.hasOwnTime !== true) hint = undefined;

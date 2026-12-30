@@ -80,6 +80,16 @@ export function isStandIn(value: string): boolean {
 const LAST_WORD = /\S+$/;
 /** The mark of an earlier rule, or of the model's screen. */
 const MARK = /^\[redacted[^\]]*\]/i;
+/** A mark, and behind it a line break or a tab as JSON writes it, or the name of the next secret: the value has ended there. */
+const endsInMark = regExpTester(
+  /^\[redacted(?:-key|-jwt| private key|:sha256:[0-9a-f]+|:secret\.[a-z-]+)?\](?:\\+[nrt]|[\w.-]{0,128}(?:secret|passw(?:or)?d|passwd|pwd|_pass|passphrase|key|credential|token|authorization)[\w.-]{0,64}(?:\\{0,7}["'])?[:=])/i,
+);
+/** Where `value` ends without the backslashes at its end: they belong to the quote that follows, and JSON does not parse without them. */
+function endBeforeSlashes(value: string, end = value.length): number {
+  let at = end;
+  while (at > 0 && value[at - 1] === "\\") at -= 1;
+  return at;
+}
 /** What a sentence has behind a value written as code, "`token=x`, which": no part of the value. */
 const AFTER_CODE = /^([^`]+)(`[^`\w]*(?:-[a-z]+)?)$/;
 
@@ -94,11 +104,11 @@ export function maskValue(match: string, mark: string): string {
     match.slice(start),
     "",
   ];
-  // A mark that stands there stays, and what is stuck to it goes.
+  // A mark that stands there stays, and what is stuck to it goes, but not the next line.
   const done = regExpExec(MARK, value!)?.[0] ?? "";
-  return isStandIn(value!.slice(done.length))
+  return isStandIn(value!.slice(done.length)) || endsInMark(value!)
     ? match
-    : match.slice(0, start) + done + mark + after!;
+    : match.slice(0, start) + done + mark + value!.slice(endBeforeSlashes(value!)) + after!;
 }
 
 const hasLetter = regExpTester(/[A-Za-z]/);
@@ -167,7 +177,8 @@ export function maskPlacedSecrets(text: string, mark: string): string {
     hasDigit(value) && !isNumber(value) && !isStandIn(value);
   const masked = (out: string, pattern: RegExp, isSecret: (value: string) => boolean): string =>
     regExpReplace(out, pattern, (match, before: string, value: string) => {
-      const end = valueEnd(before, value);
+      const end = endBeforeSlashes(value, valueEnd(before, value));
+      if (endsInMark(value)) return match;
       return isSecret(value.slice(0, end)) ? before + mark + value.slice(end) : match;
     });
   let out = regExpReplace(
@@ -183,7 +194,7 @@ export function maskPlacedSecrets(text: string, mark: string): string {
     out,
     USER_OPTION,
     (match, option: string, user: string, value: string, at: number, whole: string) => {
-      const password = value.slice(0, valueEnd(option, value));
+      const password = value.slice(0, endBeforeSlashes(value, valueEnd(option, value)));
       // With no password the key stands as the name: `curl -u KEY:`.
       const isKey = password === "" && user.length >= 16 && isReal(user);
       if ((!isKey && isStandIn(password)) || !isFetching(whole, at)) return match;
@@ -287,7 +298,7 @@ export function maskAroundMarks(text: string): string {
       const end = quoted === undefined ? value.length : valueEnd(between + quote, value);
       const whole = value.slice(0, end);
       const mark = regExpExec(firstMark, whole);
-      if (mark === null || mark[0] === whole) return match;
+      if (mark === null || mark[0] === whole || endsInMark(whole)) return match;
       const front = whole.slice(0, mark.index);
       const rest = whole.slice(mark.index + mark[0].length);
       if (beginsAPlace(front) || front.includes("://")) return match;
@@ -657,6 +668,19 @@ function wordsOf(text: string): ReadonlyMap<string, number> {
   return words;
 }
 
+/** Tells whether a masked form of `text` shows a word of it that `plain` hides. */
+export function showsMoreThan(text: string, plain: string): (masked: string) => boolean {
+  const all = wordsOf(text);
+  const left = wordsOf(plain);
+  return (masked) => {
+    for (const [word, count] of wordsOf(masked)) {
+      const known = left.get(word) ?? 0;
+      if (count > known && word !== "redacted" && (all.get(word) ?? 0) > known) return true;
+    }
+    return false;
+  };
+}
+
 /**
  * `whole`, in which each secret in quotes is masked to its end, unless it shows a word of `text` that `plain` hides, the text after the
  * rules alone. Quotes can be broken or cut off, and then the line stays as the rules leave it. It has to stand around all the steps
@@ -669,15 +693,7 @@ export function neverLess(
   maskLine: (line: string) => string,
 ): string {
   if (whole === plain) return plain;
-  const all = wordsOf(text);
-  const left = wordsOf(plain);
-  const showsMore = (masked: string): boolean => {
-    for (const [word, count] of wordsOf(masked)) {
-      const known = left.get(word) ?? 0;
-      if (count > known && word !== "redacted" && (all.get(word) ?? 0) > known) return true;
-    }
-    return false;
-  };
+  const showsMore = showsMoreThan(text, plain);
   if (!showsMore(whole)) return whole;
   const lines = text.split("\n");
   if (lines.length === 1) return plain;

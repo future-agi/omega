@@ -1,10 +1,4 @@
-import {
-  defineTool,
-  type JsonValue,
-  type ModelProvider,
-  type ToolDefinition,
-  vizGenerator,
-} from "@omega/core";
+import { defineTool, type JsonValue, type ModelProvider, type ToolDefinition } from "@omega/core";
 
 const VIZ_TOOL_NAME = "create_visualization" as const;
 const DEFAULT_OUTPUT_DIRECTORY = "visualizations";
@@ -84,6 +78,7 @@ export function createChatVisualizationTool(provider: ModelProvider): ToolDefini
         ...(mode !== undefined ? { mode } : {}),
         ...(style !== undefined ? { style } : {}),
       };
+      const { vizGenerator } = await import("./viz-engine.js");
       const generated = await vizGenerator.generate(generationInput, { gemini: provider });
       context.signal?.throwIfAborted();
       if (format !== "html" && vizGenerator.export === undefined) {

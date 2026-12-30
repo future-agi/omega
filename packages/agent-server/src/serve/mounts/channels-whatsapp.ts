@@ -12,6 +12,7 @@ import { channelCancelledText, channelRunControl } from "./channel-run-control.j
 import { ChannelInbox, type ChannelInboxItem } from "./channel-inbox.js";
 import { recoverChannelRun } from "./channel-run-recovery.js";
 import { isReservedCredentialEnvName } from "./channel-credential-env.js";
+import { joinChannelRun, tellToolWait } from "./channel-tool-wait.js";
 import { createWhatsAppApprovals, type WhatsAppButtonReply } from "./channels-whatsapp-approvals.js";
 import { createChannelStopHold } from "./channel-stop-hold.js";
 import { createChannelRedrive } from "./channel-redrive.js";
@@ -286,9 +287,22 @@ function whatsappMount(config: WhatsAppChannelConfig, verifyToken: string, appSe
     jobs.add(job); queues.set(key, job);
   };
   const approvals = createWhatsAppApprovals({ deploymentId: config.deploymentId, entryId: config.entryId, phoneNumberId: config.phoneNumberId,
+    join: async (client, runId, item) => {
+      const joined = await joinRun(client, runId, item);
+      if (joined === undefined) await toolWaits(item);
+      return joined;
+    },
     approvers: config.approvers ?? config.allowedNumbers, appSecret, adapter, clientFor, deliver, enqueue, keyOf: threadKeyOf, unavailable: () => closing.signal.aborted,
     ...(options.approvalPollMs === undefined ? {} : { pollMs: options.approvalPollMs }) });
-  const run = async (item: ChannelInboxItem<WhatsAppEvent>) => {
+  /** The run, or undefined when it waits for a decision on a tool call: its admission is taken up again after the decision. */
+  const joinRun = (client: StudioClient, runId: string, item: ChannelInboxItem<WhatsAppEvent>) => joinChannelRun(client, runId, closing.signal, () => {
+    active.delete(item.eventId);
+    const current = inbox.get(item);
+    if (current) schedule(current);
+  });
+  const toolWaits = (item: ChannelInboxItem<WhatsAppEvent>) => tellToolWait("WhatsApp", text => adapter.send(item.payload.source.chatId, text));
+  /** True when the run waits for a decision on a tool call: the message stays active, so a repeated webhook does not join it again. */
+  const run = async (item: ChannelInboxItem<WhatsAppEvent>): Promise<true | void> => {
     const event = item.payload, key = item.threadKey;
     if (!config.allowedNumbers.includes(event.source.userId)) throw fault();
     closing.signal.throwIfAborted();
@@ -349,7 +363,8 @@ function whatsappMount(config: WhatsAppChannelConfig, verifyToken: string, appSe
       idempotencyKey: hash([installation, key, item.eventId]) });
     const runId = ownField(started, "id");
     if (!runId || ownField(started, "entryId") !== config.entryId || ownField(started, "threadId") !== id) throw fault();
-    const joined = await client.join(runId);
+    const joined = await joinRun(client, runId, item);
+    if (joined === undefined) { await toolWaits(item); return true; }
     if (ownField(joined, "id") !== runId || ownField(joined, "entryId") !== config.entryId || ownField(joined, "threadId") !== id) throw fault();
     // A run waiting on a human approval is answered from the chat; its reply is delivered when the decision lands.
     if (await approvals.post(client, joined, item)) return;
@@ -364,9 +379,10 @@ function whatsappMount(config: WhatsAppChannelConfig, verifyToken: string, appSe
   const schedule = (item: ChannelInboxItem<WhatsAppEvent>) => {
     if (item.state !== "admitted" || active.has(item.eventId)) return;
     active.add(item.eventId);
-    const work = (queues.get(item.threadKey) ?? Promise.resolve()).then(() => run(item))
+    let waiting = false;
+    const work = (queues.get(item.threadKey) ?? Promise.resolve()).then(() => run(item)).then(held => { waiting = held === true; })
       .catch(() => { process.stderr.write("omega serve: WhatsApp delivery failed\n"); redrive.failed(item); })
-      .finally(() => { active.delete(item.eventId); jobs.delete(work); if (queues.get(item.threadKey) === work) queues.delete(item.threadKey); });
+      .finally(() => { if (!waiting) active.delete(item.eventId); jobs.delete(work); if (queues.get(item.threadKey) === work) queues.delete(item.threadKey); });
     jobs.add(work); queues.set(item.threadKey, work);
   };
   const stopHold = createChannelStopHold<WhatsAppEvent>(() => ownField(options, "stopped")?.() === true, held => { const current = inbox.get(held); if (current) schedule(current); }, options.draining);

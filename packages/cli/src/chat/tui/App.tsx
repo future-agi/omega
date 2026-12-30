@@ -956,7 +956,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     draw(event);
   }, [printRows, tally]);
   // The live activity line, the settled summary and the background tray, fed where events arrive (use-live-activity.ts).
-  const liveActivity = useLiveActivity({
+  const [toolHearing] = useState(createToolHearing); const liveActivity = useLiveActivity({
     // The live controller exposes an async process snapshot: prefer it, so the tray never runs a
     // synchronous `ps` on the Ink event loop.
     listProcesses: controller.listProcessesAsync !== undefined
@@ -1957,8 +1957,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Ink's raw mode is suspended while the editor owns the TTY; afterwards the screen is cleared and
   // the transcript <Static> remounted (the editor scribbled over the frame). Re-entry guarded;
   // `editLineInEditor` is fail-soft (missing editor / IO error returns the draft unchanged).
-  const { stdin, setRawMode, isRawModeSupported, internal_eventEmitter: emitter } = useStdin();
-  const editorOpenRef = useRef(false);
+  const { stdin, setRawMode, isRawModeSupported, internal_eventEmitter: emitter } = useStdin(); const keysHeld = useRef(false);
+  const editorOpenRef = useRef(false); /* One view closes before the next one opens: the chat asks for keys itself, or a Ctrl+D between the two ends a line that nobody reads. */ const holdKeys = (held: boolean): void => { if (isRawModeSupported && keysHeld.current !== held) { keysHeld.current = held; setRawMode(held); } }; useEffect(() => { holdKeys(true); return () => holdKeys(false); }, []);
   const mouseOverlayActiveRef = useRef(false);
   const chatHasMouseRef = useRef(false);
   const preAccessSnapshotRef = useRef<{
@@ -1973,7 +1973,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Suspend terminal modes before handing the TTY to $VISUAL/$EDITOR so vi/nano does not
   // receive CSI-u/modifyOtherKeys or drop alt-screen, mouse tracking, or bracketed paste on return.
   const suspendTerminalForEditor = (): void => {
-    holdFrames(true); if (isRawModeSupported) setRawMode(false);
+    holdFrames(true); holdKeys(false); if (isRawModeSupported) setRawMode(false);
     if (stdout?.isTTY) {
       disableKeyboardEnhance(stdout, true);
       writeTtyControlSequence(stdout, `${BRACKETED_PASTE_DISABLE}${chatHasMouseRef.current ? MARKING_DISABLE : MOUSE_DISABLE}`);
@@ -1993,7 +1993,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         writeTtyControlSequence(stdout, chatHasMouseRef.current ? MARKING_ENABLE : MOUSE_ENABLE);
       }
     }
-    if (isRawModeSupported) setRawMode(true);
+    holdKeys(true); if (isRawModeSupported) setRawMode(true);
     holdFrames(false); clearScreen();
     setTranscriptKey((k) => k + 1);
   };
@@ -2731,7 +2731,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "streamEnd" });
       },
       onTool: (tool) => {
-        liveActivity.handle.tool(tool);
+        liveActivity.handle.tool(tool); toolHearing.tool(tool, Date.now());
         const drawn = drawnStepsRef.current;
         // The steps of an agent stand on its page: of sixteen agents they would push the chat away in seconds.
         const isOnItsPage = fullscreenRef.current && /^(?:society|elastic):/u.test(tool.name);
@@ -2750,7 +2750,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       onThinking: (thinking) => { liveActivity.handle.thinking(thinking); streamBatcher.thinking(thinking); },
       onStreamHeld: () => liveActivity.handle.touch(),
       onToolWriting: (writing) => tally.writing(writing),
-      onToolOutput: (id, lines) => tally.printing(id, lines),
+      onToolOutput: (id, lines) => { toolHearing.printed(id, lines, Date.now()); tally.printing(id, lines); },
       onStatus: (status) => {
         liveActivity.handle.status(status);
         printRows(tally.status(status));
@@ -2811,7 +2811,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       },
       onApproval: (request) => {
         aroundAQuestion();
-        liveActivity.handle.touch();
+        liveActivity.handle.touch(); toolHearing.excuse(Date.now());
         flushStream();
         speakIfEnabled(`Approval requested. ${request.command}`);
         printRows(tally.approval(request.id, request.askedBy !== undefined || (request.origin !== undefined && request.origin !== "foreground")));
@@ -2819,7 +2819,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       },
       onApprovalResolved: (id) => {
         liveActivity.handle.touch();
-        flushStream();
+        flushStream(); toolHearing.excuse(Date.now());
         dispatch({ type: "approvalResolved", id });
         approvalSubmission.clear(id);
       },
@@ -7219,7 +7219,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   // Keep the rendered prompt busy during the one event-loop turn between Enter and the controller's
   // first status callback. This is a paint-only guard; key ownership still reads the synchronous refs.
-  const composerBusy = state.status.busy || pendingTurnSubmit;
+  const composerBusy = state.status.busy || pendingTurnSubmit; const toolNowOf = (tools: readonly import("./types.js").TuiTool[]) => { /* what a command prints on another machine is not heard here */ if (remoteIdentity !== undefined || state.status.managed !== undefined) return {}; if (oldestToolWait() !== undefined) toolHearing.excuse(Date.now()); const toolNow = toolHearing.heard(tools.filter((tool) => tool.state === "running").map(({ id }) => id), Date.now()); return toolNow === undefined ? {} : { toolNow }; };
   modelActivityRef.current = () => {
     const live = liveStreamStore.getSnapshot();
     const waitingFor = localModelWait(state.status.model) ?? answerCheckWait();
@@ -7932,7 +7932,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         frames={spinnerFrames}
         motion={motionLevel}
         columns={cols}
-        buildActivity={(input) => liveActivity.handle.source({ ...input, verbose, aboutModel: tally.aboutModel(input.room), awaitsFirstWord: tally.awaitsFirstWord(), waitingFor: localModelWait(state.status.model) ?? answerCheckWait(), answerWait: ownWait() ?? unansweredRequest(), toolWait: oldestToolWait() })}
+        buildActivity={(input) => ({ ...toolNowOf(input.tools), ...liveActivity.handle.source({ ...input, verbose, aboutModel: tally.aboutModel(input.room), awaitsFirstWord: tally.awaitsFirstWord(), waitingFor: localModelWait(state.status.model) ?? answerCheckWait(), answerWait: ownWait() ?? unansweredRequest(), toolWait: oldestToolWait() }) })}
       />
       {boundedPendingEchoes.visible.length > 0 && !pageInPlace ? (
         <Box flexDirection="column" flexShrink={0}>
@@ -9435,7 +9435,7 @@ function mayHoldKey({ text, held = "", pastes }: ComposerDraft): boolean {
 
 // Imported last as well: the running rows, the closing rows and the list of steps.
 import { accessProfileIsOn } from "./access-profile.js";
-import { describeLiveActivity } from "./live-activity.js";
+import { describeLiveActivity } from "./live-activity.js"; import { createToolHearing } from "./live-activity-tracker.js";
 import { createRunTally, type RunTally, type RunTallyOptions } from "./run-status.js";
 import { isPendingToolState } from "./tool-result-status.js";
 import { RunStatus } from "./components/RunStatus.js";

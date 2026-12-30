@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/terminal-agent.md": {
-      "packages/cli/src/chat-command.ts:3454-3471": [{ "text": "// An interrupt is detected by OUR controller being aborted (not by parsing the error string):", "sha": "194fc87363dc" }],
+      "packages/cli/src/chat-command.ts:3460-3477": [{ "text": "// An interrupt is detected by OUR controller being aborted (not by parsing the error string):", "sha": "194fc87363dc" }],
       "packages/cli/src/chat-command.ts:687-714": [{ "text": "const promptArgument = chatPromptArgument([...args, ...promptText]);", "sha": "296e71732fd1" }],
       "packages/cli/src/chat/approval-gate.ts:1012-1016": [{ "text": "if (ownFileTool && builtIn === \"edit_file\") {", "sha": "031f6fb460d9" }],
       "packages/cli/src/chat/approval-gate.ts:1032-1136": [{ "text": "// B4 — `terminal_exec` and the shell-like tools (`shell` and its aliases, SHELL_LIKE_TOOL_NAMES)", "sha": "0cea11ddd812" }],
       "packages/cli/src/chat/approval-gate.ts:281-322": [{ "text": "async function approveFileEdit(", "sha": "77fc91bd655f" }],
-      "packages/cli/src/chat/approval-gate.ts:3056-3101": [{ "text": "/** {@link requestChatConfirmation}, keeping why a \"no\" was a \"no\" (the operator's deny vs no answer). */", "sha": "a5ff2e8726da" }],
+      "packages/cli/src/chat/approval-gate.ts:3056-3101": [{ "text": "/** {@link requestChatConfirmation}, keeping why a \"no\" was a \"no\" (the operator's deny vs no answer). */", "sha": "f7d6b2875c63" }],
       "packages/cli/src/chat/approval-gate.ts:306": [{ "text": "...(!isTty ? { grants: [] } : shown === change ? editGrants(offer) : { ...editGrants(offer), grants: [] }),", "sha": "f00fbef89b38" }],
       "packages/cli/src/chat/approval-gate.ts:3109-3118": [{ "text": "function decideConfirmChoice(answer: string | undefined, request: ChatConfirmRequest): boolean | undefined {", "sha": "3431855899eb" }],
       "packages/cli/src/chat/approval-gate.ts:525-532": [{ "text": "if (consent.trusted && (consent.requested || consent.session.approved)) {", "sha": "baf046c086a8" }],
@@ -46,7 +46,7 @@
       "packages/cli/src/chat/tui/components/TodoPanel.tsx:2-7": [{ "text": "/**", "sha": "5f3511305676" }],
       "packages/cli/src/chat/tui/entry.tsx:736-781": [{ "text": "// W3-05 — the directory trust ceremony: FIRST RUN PER DIRECTORY, gate before the first turn. It", "sha": "f8a7a0784479" }],
       "packages/cli/src/chat/tui/keybindings.ts:59-60": [{ "text": "// The App's global handler opens the team board, but only on an empty line while helpers work.", "sha": "ba75c03fcb6d" }],
-      "packages/cli/src/chat/tui/live-controller.ts:6136": [{ "text": "...(request.decisionIdentity !== undefined ? { decisionIdentity: request.decisionIdentity } : {}),", "sha": "3d4c4554ac02" }],
+      "packages/cli/src/chat/tui/live-controller.ts:6139": [{ "text": "...(request.decisionIdentity !== undefined ? { decisionIdentity: request.decisionIdentity } : {}),", "sha": "3d4c4554ac02" }],
       "packages/cli/src/chat/tui/team-draw.ts:1-4": [{ "text": "/**", "sha": "365f2e743288" }],
       "packages/cli/src/chat/turn-checkpoint.ts:473-481": [{ "text": "export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInput): Promise<CompletedTurnCheckpointResult> {", "sha": "8a5fe0f6b6bd" }],
       "packages/cli/src/chat/turn-checkpoint.ts:493-498": [{ "text": "const entry: Parameters<MemoryStore[\"put\"]>[0] = {", "sha": "239f4fef0c52" }],

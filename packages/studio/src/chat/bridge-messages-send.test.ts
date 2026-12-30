@@ -183,6 +183,43 @@ describe("chat send on a LangGraph MessagesState thread", () => {
   });
 });
 
+describe("a run started with text on a LangGraph MessagesState graph", () => {
+  it("becomes the graph's next human message, as a channel message or client.run sends it", async () => {
+    const { client, requests } = await serve();
+    const thread = await client.createThread({ entryId: "graph" });
+    expect((await client.runOnThread(thread.id, { entry: "graph", input: "hello" })).status).toBe("succeeded");
+    expect((await client.runOnThread(thread.id, { entry: "graph", input: "and again" })).status).toBe("succeeded");
+    expect(requests.map(request => request.input)).toEqual([
+      { messages: [{ type: "human", content: "hello" }] }, { messages: [{ type: "human", content: "and again" }] }
+    ]);
+  });
+
+  it("a channel message with a picture and a file becomes one human message with LangChain's content blocks", async () => {
+    const { client, requests } = await serve();
+    const input = [{ type: "text", text: "What is this?" }, { type: "image", data: "QUJD", mimeType: "image/png", filename: "a.png" },
+      { type: "file", data: "REVG", mimeType: "application/pdf", filename: "b.pdf" }];
+    expect((await client.run({ entry: "graph", input })).status).toBe("succeeded");
+    expect(requests[0]!.input).toEqual({ messages: [{ type: "human", content: [
+      { type: "text", text: "What is this?" }, { type: "image_url", image_url: { url: "data:image/png;base64,QUJD" } },
+      { type: "file", base64: "REVG", mime_type: "application/pdf", filename: "b.pdf" }
+    ] }] });
+  });
+
+  it("leaves the graph's own input, any other list and every other entry's text unchanged", async () => {
+    const own = { messages: [{ type: "human", content: "mine" }], note: "kept" };
+    const { client, requests } = await serve();
+    await client.run({ entry: "graph", input: own });
+    await client.run({ entry: "graph", input: ["not", "parts"] });
+    await client.run({ entry: "graph", input: [] });
+    expect(requests.map(request => request.input)).toEqual([own, ["not", "parts"], []]);
+    for (const entry of [{ ...LANGGRAPH, inputSchema: NO_MESSAGES_SCHEMA }, { ...LANGGRAPH, framework: "pydantic-ai" }] as BridgeDescribedEntry[]) {
+      const other = await serve(entry);
+      await other.client.run({ entry: "graph", input: "hello" });
+      expect(other.requests[0]!.input).toBe("hello");
+    }
+  });
+});
+
 /**
  * Runs `during` exactly while the send's `nth` read of `runId` from the run store is awaited (an await window of the
  * async seam), once: the read settles on a later tick, as on a network store.

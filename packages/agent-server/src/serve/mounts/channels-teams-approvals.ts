@@ -17,6 +17,8 @@ interface ApprovalOptions {
   readonly clientFor: (tenant: string, userId: string) => StudioClient;
   readonly adapterFor: (serviceUrl: string) => Pick<ReturnType<typeof createTeamsAdapter>, "sendCard" | "updateCard">;
   readonly deliver: (event: MessageEvent, key: string, output: unknown) => Promise<void>;
+  /** The run once it has ended or waits at an approval, or undefined when it waits for a decision on a tool call: the mount carries it on. */
+  readonly join: (client: StudioClient, runId: string, event: MessageEvent) => Promise<StudioRunView | undefined>;
   readonly enqueue: (key: string, work: () => Promise<void>) => void;
   readonly unavailable: () => boolean;
   readonly draining: () => boolean;
@@ -112,7 +114,8 @@ export function createTeamsApprovals(config: TeamsChannelConfig, options: Approv
         if (!updated.success) throw fault();
       })(),
       (async () => {
-        const joined = await client.join(item.run.id);
+        const joined = await options.join(client, item.run.id, item.context.event);
+        if (joined === undefined) return;
         if (!sameRun(joined, item.run)) throw fault();
         if (joined.status === "failed" || joined.status === "refused" || joined.status === "cancelled") {
           await complete(item.context.event, item.key, decision === "reject"); return;

@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { requestChatConfirmation } from "./approval-gate.js";
 import { lineModeTrustAnswerReader, runLineModeTrustCard } from "./directory-trust-line-card.js";
 import { createChatBufferedLineQueueController, lineSource } from "./input-source.js";
-import { attachPasteInput } from "./pasted-input.js";
+import { attachPasteInput, readTypedAnswer } from "./pasted-input.js";
 import { createChatInputCoordinator } from "./terminal-io.js";
 
 /** Bytes as one read, or a pause in milliseconds. */
@@ -314,5 +314,115 @@ describe("a question that comes up while the chat starts", () => {
     card.open();
     await vi.waitFor(() => expect(card.answer()).toBeUndefined());
     expect(card.output()).not.toContain("Start it?");
+  });
+});
+
+describe("readTypedAnswer, for a question outside the chat", () => {
+  const QUESTION = "Three rows\nof text.\nWrite it? [y/N] ";
+  const IGNORED = "Pasted input was ignored. Type your answer and press Enter.";
+  function ask(early?: string) {
+    let isRaw = false;
+    const tty = Object.assign(new PassThrough(), {
+      isTTY: true,
+      setRawMode: (mode: boolean) => ((isRaw = mode), tty),
+    });
+    Object.defineProperty(tty, "isRaw", { get: () => isRaw });
+    const screen = Object.assign(new PassThrough(), { isTTY: true, columns: 80, rows: 24 });
+    let output = "";
+    screen.on("data", (chunk: Buffer) => (output += chunk.toString()));
+    vi.spyOn(process, "stdin", "get").mockReturnValue(tty as unknown as typeof process.stdin);
+    vi.spyOn(process, "stdout", "get").mockReturnValue(screen as unknown as typeof process.stdout);
+    if (early !== undefined) tty.write(early);
+    let settled: string | undefined;
+    const done = readTypedAnswer(QUESTION).then(
+      (line) => void (settled = `answered ${line}`),
+      (error: Error) => void (settled = `${error.name}: ${error.message}`),
+    );
+    return {
+      done,
+      settled: () => settled,
+      output: () => output,
+      isRaw: () => isRaw,
+      asked: () => vi.waitFor(() => expect(output).toContain("Write it? [y/N] "), 10_000),
+      send: async (...steps: Step[]) => {
+        for (const step of steps) typeof step === "number" ? await pause(step) : tty.write(step);
+      },
+    };
+  }
+
+  it("takes a typed answer, and leaves the terminal in line mode", async () => {
+    const question = ask();
+    await question.asked();
+    expect(question.isRaw()).toBe(true);
+    await question.send("y", 20, "e", 20, "s\r");
+    await question.done;
+    expect(question.settled()).toBe("answered yes");
+    expect(question.output()).not.toContain("ignored");
+    expect(question.isRaw()).toBe(false);
+  });
+
+  it.each<[string, Step[]]>([
+    ["a block in one read", ["y\recho 1\r"]],
+    ["a second line 30 ms after the first", ["y\r", 30, "echo 1\r"]],
+    ["lines 60 ms apart with y as the last", ["a\r", 60, "y\r"]],
+    ["a marked block", [`${START}y\recho 1\r${END}`]],
+    ["one marked line", [`${START}y${END}`]],
+    ["a typed y before a marked line", ["y", 20, `${START}es${END}`]],
+  ])("stays open after %s, and says so", async (_name, steps) => {
+    const question = ask();
+    await question.asked();
+    await question.send(...steps, 300);
+    expect(question.settled()).toBeUndefined();
+    expect(question.output()).toContain(IGNORED);
+    await question.send("n\r");
+    await question.done;
+    expect(question.settled()).toBe("answered n"); // nothing of the paste is left in the line
+  });
+
+  it("does not take a line that was sent before the question", async () => {
+    const question = ask("y\r");
+    await question.asked();
+    await question.send(250);
+    expect(question.settled()).toBeUndefined();
+    await question.send("n\r");
+    await question.done;
+    expect(question.settled()).toBe("answered n");
+  });
+
+  it.each([
+    ["Ctrl+C", "\u0003"],
+    ["Ctrl+D", "\u0004"],
+  ])("ends with %s without an answer", async (name, key) => {
+    const question = ask();
+    await question.asked();
+    await question.send(key);
+    await question.done;
+    expect(question.settled()).toBe(`NoTypedAnswerError: Aborted with ${name}`);
+    expect(question.isRaw()).toBe(false);
+  });
+
+  it("keeps the way out on the screen when the end of a paste is lost, under a question of several rows", async () => {
+    const question = ask();
+    await question.asked();
+    await question.send(`${START}y\recho`);
+    await vi.waitFor(() => expect(question.output()).toContain("press Enter (it is not shown"), 5_000);
+    const said = question.output().slice(question.output().indexOf("The end of the paste"));
+    expect(said).not.toMatch(/\u001b\[\d*A/u); // the question is not written over it
+    const code = /type (\d{4}) and press Enter/u.exec(said)![1]!;
+    await question.send(`${code}\r`, 250, "n\r");
+    await question.done;
+    expect(question.settled()).toBe("answered n");
+  }, 15_000);
+
+  it("draws a key as dots", async () => {
+    const question = ask();
+    await question.asked();
+    const key = `sk-ant-api03-${"Ab3dE5".repeat(8)}`;
+    await question.send(key, 300);
+    expect(question.output()).not.toContain("Ab3dE5Ab3"); // as in the chat: dots once eight signs of it are there
+    await question.send("\r");
+    await question.done;
+    expect(question.settled()).toBe(`answered ${key}`);
+    expect(question.output()).not.toContain("Ab3dE5Ab3");
   });
 });

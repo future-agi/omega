@@ -34,7 +34,7 @@ async function ingest() {
 async function installed(root, { stamp }) {
   const modules = path.join(root, "node_modules");
   const packages = {};
-  for (const name of ["core", "sdk", "agent-server"]) {
+  for (const name of ["memory", "core", "sdk", "agent-server"]) {
     const staged = await stageLibrary(dist, {
       repoRoot: REPO_ROOT,
       workspaceName: `@omega/${name}`,

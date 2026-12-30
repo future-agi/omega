@@ -44,7 +44,7 @@
       "packages/core/src/sandbox.ts:2424-2444": [{ "text": "/**", "sha": "0b78b90d0279" }],
       "packages/core/src/sandbox.ts:2478-2526": [{ "text": "const dockerEnvironment = dockerHostValues(verifierPreparation?.kind === \"ready\"", "sha": "76cd56ac1fa4" }],
       "packages/core/src/sandbox.ts:2655-2667": [{ "text": "if (sourceRun !== undefined && sourceContainers !== undefined && !this.workspaceMountVerified) {", "sha": "70e3c2535028" }],
-      "packages/core/src/sandbox.ts:2759-2830": [{ "text": "private async verifyWorkspaceMount(", "sha": "b1043bfbee12" }],
+      "packages/core/src/sandbox.ts:2759-2830": [{ "text": "private async verifyWorkspaceMount(", "sha": "b868e5a66c10" }],
       "packages/core/src/sandbox.ts:2855-2937": [{ "text": "throw error;", "sha": "19178dead683" }],
       "packages/core/src/sandbox.ts:2859-2882": [{ "text": "/** Reads a UTF-8 file in the host workspace root, confined like `LocalSandbox.readFile`. */", "sha": "1180f8d15b5b" }],
       "packages/core/src/sandbox.ts:3119-3134": [{ "text": "/** The host's file operations. Only a write asks Git what it ignores, and it is refused when Git cannot say. */", "sha": "a153f296be2e" }],

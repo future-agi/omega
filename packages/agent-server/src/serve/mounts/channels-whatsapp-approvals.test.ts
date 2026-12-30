@@ -563,7 +563,7 @@ describe("WhatsApp reply-button approvals", () => {
     const sent: Button[][] = [], delivered: unknown[] = [];
     const approvals = createWhatsAppApprovals({ deploymentId: "d", entryId: "greet", phoneNumberId: "123456789", approvers: [SENDER], appSecret: secret(),
       adapter: { send: async () => ({ success: true }), sendButtons: async (_to, _body, buttons) => { sent.push([...buttons] as Button[]); return { success: true }; } } as never,
-      clientFor: () => client as never, deliver: async (_item, output) => { delivered.push(output); },
+      clientFor: () => client as never, deliver: async (_item, output) => { delivered.push(output); }, join: (studio: StudioClient, runId: string) => studio.join(runId),
       enqueue: (_key, work) => { void work(); }, keyOf: id => id, unavailable: () => false, pollMs: 20 } as never);
     const item = { payload: { source: { chatId: SENDER, userId: SENDER }, text: "Ada", messageId: "m0" } } as never;
     expect(await approvals.post(client as never, run as never, item)).toBe(true);
@@ -637,7 +637,7 @@ describe("WhatsApp reply-button approvals", () => {
     const delivered: unknown[] = [];
     const approvals = createWhatsAppApprovals({ deploymentId: "d", entryId: "greet", phoneNumberId: "123456789", approvers: [], appSecret: "s",
       adapter: { send: async () => ({ success: true }), sendButtons: async () => ({ success: true }) } as never, clientFor: () => client,
-      deliver: async (_item, output) => { await new Promise(resolve => setTimeout(resolve, 30)); delivered.push(output); },
+      deliver: async (_item, output) => { await new Promise(resolve => setTimeout(resolve, 30)); delivered.push(output); }, join: (studio, runId) => studio.join(runId),
       enqueue: (_key, work) => { void work(); }, keyOf: id => id, unavailable: () => false, pollMs: 10 });
     cleanups.push(async () => approvals.clear());
     const item = { payload: { source: { chatId: SENDER } } } as never;

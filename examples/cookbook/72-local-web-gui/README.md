@@ -59,7 +59,7 @@ node packages/cli/dist/index.js web --port 8919 --workspace /tmp/omega-web-demo
 
 `omega web` prints `Omega Chat web GUI running at http://127.0.0.1:8919/?token=<token>`. Open that address: the first request redirects to `/#s=<session>` with no `Set-Cookie` header, the page takes the session out of the address, and every `/api/` request sends `x-omega-web-session`. The token works once, and a new start has a new one. Stop it with Ctrl-C. The test runs the same command with `--port 0` and a temporary workspace.
 
-A directory with no trust decision runs reduced, and `omega web` says so on stderr: `omega web: this directory is running REDUCED (directory trust), so commands and network tools ask before they run, and nobody here can answer, so they are refused.` Reads inside the workspace, such as `file_list`, still run; shell commands and web fetches are refused. To lift it, run `omega permissions trust-directory trusted` in `/tmp/omega-web-demo` at a terminal and answer `y`. From the repository root that is `(cd /tmp/omega-web-demo && node "$OLDPWD/packages/cli/dist/index.js" permissions trust-directory trusted)`. Then restart `omega web`. [Directory trust](../../../docs/public-docs/chat/sandbox-and-safety-trust.md#directory-trust) has the details.
+A directory with no trust decision runs reduced, and `omega web` says so on stderr: `omega web: this directory is running REDUCED (directory trust), so commands and network tools ask on the page before they run, and are refused for a program that uses the API.` Reads inside the workspace, such as `file_list`, still run. To lift it, run `omega permissions trust-directory trusted` in `/tmp/omega-web-demo` at a terminal and answer `y`. From the repository root that is `(cd /tmp/omega-web-demo && node "$OLDPWD/packages/cli/dist/index.js" permissions trust-directory trusted)`. Then restart `omega web`. [Directory trust](../../../docs/public-docs/chat/sandbox-and-safety-trust.md#directory-trust) has the details.
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.
@@ -155,7 +155,7 @@ export function chat(web, message, { sessionId = "demo" } = {}) {
 
 <details><summary>Source</summary>
 
-Backend selection (`packages/cli/src/web-command.ts:172-207`); the port check (`packages/cli/src/web-command.ts:1883-1889`); the on-disk store (`packages/cli/src/web-command.ts:1909-1914`).
+Backend selection (`packages/cli/src/web-command.ts:172-207`); the port check (`packages/cli/src/web-command.ts:1920-1926`); the on-disk store (`packages/cli/src/web-command.ts:1946-1951`).
 
 </details>
 
@@ -192,7 +192,7 @@ A `sessionId` keys an in-memory history. Turn 2 uses the same one, so `omega web
 
 <details><summary>Source</summary>
 
-The routes (`packages/cli/src/web-command.ts:539-652`); the default session (`packages/cli/src/web-command.ts:696`); the trace cap (`packages/cli/src/web-command.ts:253`).
+The routes (`packages/cli/src/web-command.ts:542-655`); the default session (`packages/cli/src/web-command.ts:699`); the trace cap (`packages/cli/src/web-command.ts:253`).
 
 </details>
 
@@ -226,7 +226,7 @@ The endpoint received no request while these ran, and the traces still list two 
 
 <details><summary>Source</summary>
 
-The checks (`packages/cli/src/web-command.ts:352-404`) and where every request passes them (`packages/cli/src/web-command.ts:520-537`).
+The checks (`packages/cli/src/web-command.ts:352-404`) and where every request passes them (`packages/cli/src/web-command.ts:522-539`).
 
 </details>
 
@@ -236,14 +236,14 @@ The checks (`packages/cli/src/web-command.ts:352-404`) and where every request p
 > **Limits.**
 > - By default `omega web` serves its own agent, `omega-web-chat`, with fixed instructions, session memory and automatic learning. `omega web --spec <file>` serves your agent spec instead, on the server's model and web toolkit; its `tools` list can only narrow that toolkit.
 > - It binds 127.0.0.1 unless you pass `--host`. The per-start token and its cookie-free session header stop other programs and users on the same machine that do not have the printed address, and the Origin and Host checks stop other websites and DNS rebinding. Anyone who can read the address `omega web` printed, such as in a shared terminal log, can sign in once. A non-loopback `--host` exits 1 unless `--allow-remote` is also given; then the Host is not checked, and without TLS the server warns on stderr.
-> - The model is offered the governed toolkit, every tool `/api/tools` lists, and those tools act in `--workspace` (by default the directory you start in) with no approval prompt. The sandbox keeps `.git`, `.env`, `.ssh`, `secrets` and `.omega`, and the home credential stores (`~/.ssh`, `~/.aws`, `~/.kube`, `~/.npmrc` and the others the sandbox docs list), off-limits and denies the listed commands; `--confine-shell auto`, the default, has macOS confine the shell to the workspace. Shell commands of low and moderate risk run; high and critical ones are refused.
+> - The model is offered the governed toolkit, every tool `/api/tools` lists, and those tools act in `--workspace` (by default the directory you start in). The page asks before what needs a yes. The sandbox keeps `.git`, `.env`, `.ssh`, `secrets` and `.omega`, and the home credential stores (`~/.ssh`, `~/.aws`, `~/.kube`, `~/.npmrc` and the others the sandbox docs list), off-limits and denies the listed commands; `--confine-shell auto`, the default, has macOS confine the shell to the workspace. Only shell commands of low risk run without a question.
 > - An adversarial verifier on the same model checks an answer only when the message asks for it ("write the build steps and double-check them") or `OMEGA_CHAT_VERIFY_RETRIES` is set: one more model call. Files written or commands run do not bring it.
 > - Sessions and traces live in memory and are gone when the process stops.
 > - The backends are `echo` (the default), `gateway`, and the Omega Connect vendors such as `anthropic`, `openai`, `ollama` and `lmstudio`. A vendor with no credential exits 1 instead of falling back to echo. `vertex` serves Gemini on Vertex AI from the key file named by `OMEGA_VERTEX_SA` or `GOOGLE_APPLICATION_CREDENTIALS`, and exits 1 without one.
 
 <details><summary>Source</summary>
 
-The built-in agent (`packages/cli/src/web-command.ts:139-151`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1885-1891`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:67-94`) and the default workspace (`packages/cli/src/web-command.ts:424`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:127-151`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:830-840`, `packages/cli/src/chat/omega-runtime.ts:863-876`); the vendor list (`packages/cli/src/connect/backend.ts:415`); the vendor refusal (`packages/cli/src/web-command.ts:182-196`).
+The built-in agent (`packages/cli/src/web-command.ts:139-151`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1922-1928`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:67-94`) and the default workspace (`packages/cli/src/web-command.ts:424`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:236-260`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:830-840`, `packages/cli/src/chat/omega-runtime.ts:863-876`); the vendor list (`packages/cli/src/connect/backend.ts:415`); the vendor refusal (`packages/cli/src/web-command.ts:182-196`).
 
 </details>
 

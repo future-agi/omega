@@ -76,7 +76,7 @@ Press Ctrl-C or send `SIGTERM`: running turns get 5 seconds, then callers get an
 
 <details><summary>Source</summary>
 
-The backends: `packages/cli/src/web-command.ts:172-207`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:413`, `packages/cli/src/web-command.ts:424`, `packages/cli/src/web-command.ts:660`. The chat route and its per-session history: `packages/cli/src/web-command.ts:677-749`. The signal handlers: `packages/cli/src/web-command.ts:1959-1975`.
+The backends: `packages/cli/src/web-command.ts:172-207`. The bind address, workspace and port defaults: `packages/cli/src/web-command.ts:413`, `packages/cli/src/web-command.ts:424`, `packages/cli/src/web-command.ts:663`. The chat route and its per-session history: `packages/cli/src/web-command.ts:680-752`. The signal handlers: `packages/cli/src/web-command.ts:1996-2012`.
 
 </details>
 
@@ -114,7 +114,7 @@ The session stops other programs and users on the same machine; whoever can read
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:366-405` and `packages/cli/src/web-command.ts:522-537`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1892-1900`, `packages/cli/src/web-command.ts:1901-1906`. `--spec`: `packages/cli/src/web-command.ts:142-158`, `packages/cli/src/web-command.ts:1862-1876`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
+`packages/cli/src/web-command.ts:366-405` and `packages/cli/src/web-command.ts:524-539`. The refusal without `--allow-remote` and the warning with it: `packages/cli/src/web-command.ts:1929-1937`, `packages/cli/src/web-command.ts:1938-1943`. `--spec`: `packages/cli/src/web-command.ts:142-158`, `packages/cli/src/web-command.ts:1899-1913`. `--backend vertex`: `packages/cli/src/web-agent-spec.ts:37-46`.
 
 </details>
 
@@ -165,26 +165,26 @@ The `--backend=<name>` spelling is refused too: write `--backend <name>`.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:172-207`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1784-1973`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:54-58`.
+`packages/cli/src/web-command.ts:172-207`, `packages/cli/src/web-agent-spec.ts:37-46` and `packages/cli/src/web-command.ts:1821-2010`. A `--backend` name no command knows exits 2: `packages/cli/src/backend-provider.ts:54-58`.
 
 </details>
 
 ### What the agent may do
 
-By default `omega web` serves one built-in agent, `omega-web-chat`, with session memory and automatic learning that promotes a correction at once (`promoteAfter: 1`). `--spec <file>` serves your agent spec instead, on the model `--backend` picked; its `tools` list can only narrow the web toolkit, and its `sandbox` and `handoffs` are dropped. The toolkit offers the model file, shell, search and web tools, and browser tools when this machine has a Playwright Chromium or a supported system Chrome, Chromium or Edge; without one, `GET /api/tools` lists the browser as unavailable in its notes. The page cannot ask for a yes yet, so the server decides each call, and the page names what did not run for want of one:
+By default `omega web` serves one built-in agent, `omega-web-chat`, with session memory and automatic learning that promotes a correction at once (`promoteAfter: 1`). `--spec <file>` serves your agent spec instead, on the model `--backend` picked; its `tools` list can only narrow the web toolkit, and its `sandbox` and `handoffs` are dropped. The toolkit offers the model file, shell, search and web tools, and browser tools when this machine has a Playwright Chromium or a supported system Chrome, Chromium or Edge; without one, `GET /api/tools` lists the browser as unavailable in its notes. The server decides each call. Where it needs a yes, the page shows the whole call with **Allow** and **Deny**, and the turn waits. A call that the page cannot show whole (over 4,000 characters, or with hidden characters) is refused, and the page names it. A request to `/api/chat` or `/api/chat/stream` is never asked about: what needs a yes is refused there at once.
 
 - File writes and edits run, inside the sandbox rooted at `--workspace`. The name `.ssh` in any folder, and `.git`, `.env`, `.omega` and `secrets` at the root, are off-limits, a `.git` further down can be read and not written, and so are the credential stores under your home (`~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.git-credentials`, `~/.config/gh`, `~/.npmrc`, `~/.pypirc`, `~/.cargo/credentials`, `~/.cargo/credentials.toml`, `~/.azure`, `~/.terraform.d`, `~/.config/op` and `~/Library/Keychains`); the commands `rm`, `sudo`, `shutdown`, `reboot`, `mkfs` and `dd` are denied.
-- Shell commands are risk-classified: low and moderate risk run, high and critical risk are refused.
-- In a directory with reduced trust, one you marked reduced in `omega chat` or one with no trust decision, only tools that read inside the workspace run. A tool that reaches the network asks first, and nobody at the page can answer, so it is refused: `fetch_url`, `web_search`, `web_fetch`, the browser tools and any other tool that declares `openWorld` or a network permission. A model could otherwise send a file it read to another host, in a URL or a search query.
+- Shell commands are risk-classified: low risk runs, and any higher risk needs a yes.
+- In a directory with reduced trust, one you marked reduced in `omega chat` or one with no trust decision, only tools that read inside the workspace run without a yes. A tool that reaches the network needs one too: `fetch_url`, `web_search`, `web_fetch`, the browser tools and any other tool that declares `openWorld` or a network permission. A model could otherwise send a file it read to another host, in a URL or a search query.
 - In such a directory the server prints one line at start saying so. Each refusal names the way out: run `omega permissions trust-directory trusted` in that directory, at a terminal, or make the request from `omega chat`, which asks you first.
-- The toolkit holds only Omega's own tools. Any other tool, whatever its name, runs here only when it is defined in code or imported from OpenAPI and declares itself read-only. An MCP, forged, team-written or composite tool, or one with no provenance, is refused even when it declares itself read-only.
+- The toolkit holds only Omega's own tools. Any other tool, whatever its name, runs here only when it is defined in code or imported from OpenAPI and declares itself read-only. An MCP, forged, team-written or composite tool, or one with no provenance, needs a yes even when it declares itself read-only.
 - Commands run without inheriting your environment. With `--confine-shell auto`, the default, the operating system confines the shell where it can: on macOS (Seatbelt), a command writes only inside `--workspace` and the temp directories and cannot read off-limits secret paths; on Linux 5.13+ (Landlock), writes stay confined to `--workspace` and the temp directories while arbitrary reads stay open unless a mount namespace is active. Where kernel confinement is unavailable, and with `--confine-shell off`, the shell is not kernel-confined, so point `--workspace` at a directory you are willing to let the model change. `--confine-shell required` refuses to run a command where confinement is unavailable. Without the flag, `OMEGA_SHELL_CONFINEMENT` sets the mode.
 
 A turn that reads as a task and changes something, such as a file write, also gets a check by an independent verifier call on the same model. On a paid endpoint, such a turn costs more than one call.
 
 <details><summary>Source</summary>
 
-The agent: `packages/cli/src/web-command.ts:139-151`; browser tools only with a usable Chromium-family browser: `packages/cli/src/agent-platform-tools.ts:213-218`; `--spec`: `packages/cli/src/web-agent-spec.ts:16-35`. The sandbox and its restrictions: `packages/cli/src/web-command.ts:67-109`. The approval decisions: `packages/cli/src/web-approval-gate.ts:109-230`. In a reduced directory, a read runs only when it does not reach the network (`packages/cli/src/chat/unattended-trust-gate.ts:55-88`), and every network call goes to the gate whatever the tool's own approval policy (`packages/cli/src/chat/unattended-trust-gate.ts:97-104`, set at `packages/cli/src/web-command.ts:459`). The line at start: `packages/cli/src/web-approval-gate.ts:246-255`, printed at `packages/cli/src/web-command.ts:426`. The verifier call on a writing task: `examples/cookbook/72-local-web-gui/index.test.mjs:116-157`.
+The agent: `packages/cli/src/web-command.ts:139-151`; browser tools only with a usable Chromium-family browser: `packages/cli/src/agent-platform-tools.ts:213-218`; `--spec`: `packages/cli/src/web-agent-spec.ts:16-35`. The sandbox and its restrictions: `packages/cli/src/web-command.ts:67-109`. The approval decisions: `packages/cli/src/web-approval-gate.ts:218-344`. In a reduced directory, a read runs only when it does not reach the network (`packages/cli/src/chat/unattended-trust-gate.ts:55-88`), and every network call goes to the gate whatever the tool's own approval policy (`packages/cli/src/chat/unattended-trust-gate.ts:97-104`, set at `packages/cli/src/web-command.ts:460`). The line at start: `packages/cli/src/web-approval-gate.ts:360-369`, printed at `packages/cli/src/web-command.ts:427`. The verifier call on a writing task: `examples/cookbook/72-local-web-gui/index.test.mjs:116-157`.
 
 </details>
 
@@ -197,6 +197,7 @@ The agent: `packages/cli/src/web-command.ts:139-151`; browser tools only with a 
 | `POST /api/chat/stream` | The same turn as server-sent events: `{ delta }` frames, then `{ done: true, reply, verificationCaveat?, runId, usage?, recalled? }`, or `{ error }`. A caveat also arrives as a last `{ delta }` before `done` |
 | `GET /api/conversation?id=<id>`, `POST /api/conversation`, `POST /api/conversation/stop` | The page's own conversations: follow one, write to it (`{ id, message, image? }`) and stop its answer. For the page only, so they can change. A caller that hangs up on `/api/chat` still stops that turn |
 | `GET /api/traces` | `200 { traces }`: the last 100 turns, newest first. Each entry has `runId`, `sessionId`, `input`, `reply` (cut to 240 characters), `tools` (`[{ name, ok }]`), `at` (milliseconds since the epoch), and, when present, `totalTokens` and `contextRot` |
+| `GET /api/web-asks`, `POST /api/web-yes` | The calls that wait for a yes of this login, and the answer to one (`{ id, approved }`). For the page only, so they can change |
 | `GET /api/tools`, `GET /api/posture` | The tools offered to the model, and the sandbox and approval rules |
 | `GET /api/memory` | `200 { memory, total }`: what the agent remembers, newest first. Each item has `id`, `scope`, `content` (cut to 280 characters), `tags`, `createdAt` and `provenance` (`null`, or `{ source, writerAgentId?, gateStatus? }`). A store failure gets `500 { error }` |
 | `/api/learning`, `/api/overview`, `/api/organs`, `/api/capabilities`, `/api/ship`, `/api/surface-parity`; `POST /api/eval` | The page's other views; `/api/eval` runs eval cases |
@@ -230,7 +231,7 @@ curl -s -H "x-omega-web-session: $session" http://127.0.0.1:8919/api/eval -H 'co
 
 <details><summary>Source</summary>
 
-`packages/cli/src/web-command.ts:113-137`, `packages/cli/src/web-command.ts:521-653`, the run-log entry `packages/cli/src/web-command.ts:215-230`, the traces route `packages/cli/src/web-command.ts:578-582`, the memory handler `packages/cli/src/web-command.ts:860-888`, `packages/cli/src/web-command.ts:253`, and the stream handler at `packages/cli/src/web-command.ts:757-853`.
+`packages/cli/src/web-command.ts:113-137`, `packages/cli/src/web-command.ts:523-656`, the run-log entry `packages/cli/src/web-command.ts:215-230`, the traces route `packages/cli/src/web-command.ts:581-585`, the memory handler `packages/cli/src/web-command.ts:863-891`, `packages/cli/src/web-command.ts:253`, and the stream handler at `packages/cli/src/web-command.ts:760-856`.
 
 </details>
 

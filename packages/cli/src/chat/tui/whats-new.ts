@@ -9,6 +9,11 @@ import { isNewerRelease } from "../../cli-version.js";
  * lines of the next release: no comments inside.
  */
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
+  "1.17.2": [
+    "Commands say what ran and what changed",
+    "Each workspace gets its own service network",
+    "Secrets stay masked across chat and web logs",
+  ],
   "1.17.1": [
     "Speak to a running swarm, or add agents to it",
     "Each writing agent has its own git worktree",
@@ -29,10 +34,7 @@ export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
     "Omega asks before scripts named deploy",
     "/scroll-speed sets how far the chat scrolls",
   ],
-  "1.15.3": [
-    "Long thinking is shown as thinking",
-    "Planning and other steps of Omega have a name",
-  ],
+  "1.15.3": ["Long thinking is shown as thinking", "Planning and other steps of Omega have a name"],
   "1.15.2": [
     "The chat keeps up in long use",
     "You can set how far the chat scrolls",

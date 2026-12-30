@@ -16,7 +16,7 @@
  *     with optional safe auto-remediation!
  */
 
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { extractMemoryGraph, normalizeEntityName } from "../graph/extract.js";
 import { createMemoryEntityResolver } from "../graph/resolve.js";
@@ -25,6 +25,8 @@ import { reconcileMemory } from "../memory-reconciliation.js";
 import { supersededMemoryIds } from "../memory-supersession.js";
 import { createTenantScopedMemoryStore } from "../memory-tenant-scoped-store.js";
 import { FileMemoryStore, InMemoryMemoryStore, type MemoryStore } from "../stores/memory.js";
+import { writeFileAtomically } from "../memory-file-lock.js";
+import { PinnedStoreDirectory } from "../pinned-store-file.js";
 import type { JsonObject, MemoryRecord } from "../types.js";
 import {
   extractActionEpisodeFromRecord,
@@ -754,15 +756,19 @@ export async function exportCompiledPagesToMarkdown(
 ): Promise<ExportCompiledPagesResult> {
   const rootDir = path.resolve(outputDir);
   await mkdir(rootDir, { recursive: true });
+  const root = new PinnedStoreDirectory(rootDir);
 
   const pages = await compileEntityPages(store, tenant, options);
   const files: string[] = [];
 
   for (const page of pages) {
     const typeDir = ensureInsideDir(rootDir, path.join(rootDir, safeFileSegment(page.entityType)));
+    root.refuseMovedSync();
     await mkdir(typeDir, { recursive: true });
+    root.refuseMovedSync();
+    const typePin = new PinnedStoreDirectory(typeDir);
     const filePath = ensureInsideDir(rootDir, path.join(typeDir, `${safeFileSegment(page.slug)}.md`));
-    await writeFile(filePath, renderCompiledPageMarkdown(page), "utf8");
+    await writeFileAtomically(filePath, renderCompiledPageMarkdown(page), typePin.writeOptions());
     files.push(filePath);
   }
 
@@ -779,14 +785,14 @@ export async function exportCompiledPagesToMarkdown(
       `| [[${p.slug}\\|${p.title}]] | \`${p.entityType}\` | ${p.compiledTruth.length} | ${p.timeline.length} | ${p.backlinks.length} | \`${rel}\` |`
     );
   }
-  await writeFile(indexPath, `${indexLines.join("\n")}\n`, "utf8");
+  await writeFileAtomically(indexPath, `${indexLines.join("\n")}\n`, root.writeOptions());
 
   const brief = await renderLivingMemoryBrief(store, tenant, {
     ...(options?.briefMaxTokens !== undefined ? { maxTokens: options.briefMaxTokens } : {}),
     ...(options?.now !== undefined ? { now: options.now } : {})
   });
   const briefPath = ensureInsideDir(rootDir, path.join(rootDir, "OMEGA-MEMORY.md"));
-  await writeFile(briefPath, brief.markdown, "utf8");
+  await writeFileAtomically(briefPath, brief.markdown, root.writeOptions());
 
   return {
     protocol: OMEGA_COMPILED_PAGES_PROTOCOL,

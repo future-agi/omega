@@ -14,7 +14,7 @@ test("an invalid suite is refused before any case runs, with exit 1 and the path
     "unknown-kind": "$.cases[0].judges[0].kind is not a supported eval judge.",
     "bad-mode": '$.cases[0].judges[0].params.mode must be one of exact, prefix, subsequence; got "Exact".',
     "no-cases": "EvalSuite requires at least one case.",
-    "missing-param": "output.exact requires string param: text"
+    "missing-param": "Judge output.exact of case a cannot score: output.exact requires string param: text.\nNothing was run."
   };
   for (const [name, message] of Object.entries(refusals)) {
     const run = main(name);
@@ -23,10 +23,11 @@ test("an invalid suite is refused before any case runs, with exit 1 and the path
   }
 });
 
-test("a suite with no judges passes; the fixed suite has judges on the suite and the case, and passes", () => {
+test("a suite with no judges passes with a warning; the fixed suite has judges on the suite and the case, and passes", () => {
   const empty = main("checks-nothing");
   assert.deepEqual(empty.statuses, [0]);
   assert.ok(empty.transcript.includes("Result: passed (1/1 cases, score 1.000)"));
+  assert.ok(empty.transcript.includes("\nWarning: 1 of 1 cases has no judge (case a): it passes whatever the agent answers."));
   const fixed = main("fix-judges");
   assert.deepEqual(fixed.statuses, [0]);
   assert.ok(fixed.transcript.includes("- keeps-the-error: passed score=1.000 trace=<trace>"));
@@ -35,12 +36,11 @@ test("a suite with no judges passes; the fixed suite has judges on the suite and
   assert.equal(suite.cases[0].judges[0].kind, "output.contains");
 });
 
-test("a failing case exits 1 and names only the judge; --json carries the reply and the judge's reason", () => {
+test("a failing case exits 1 and says why under the case; --json carries the reply and the judge's reason", () => {
   const failed = main("case-fails");
   assert.deepEqual(failed.statuses, [1]);
   assert.ok(failed.transcript.includes("Result: failed (0/1 cases, score 0.000)"));
-  assert.ok(failed.transcript.includes("- keeps-the-error: failed score=0.000 trace=<trace>; failed: output.contains\n  output: Echo: Ticket 4411: CSV export in Reports fails with error 500.\n(exit status 1)"));
-  assert.ok(!failed.transcript.includes("expected text fragment"), "the text output gives no reason");
+  assert.ok(failed.transcript.includes("- keeps-the-error: failed score=0.000 trace=<trace>; failed: output.contains\n  output: Echo: Ticket 4411: CSV export in Reports fails with error 500.\n  reason: output.contains: Output contained 0/1 expected text fragment(s). Missing expected text: \"HTTP 500\".\n(exit status 1)"));
   const reasons = failedReasons();
   assert.deepEqual(reasons.statuses, [1, 0]);
   assert.match(

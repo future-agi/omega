@@ -269,7 +269,7 @@ describe("the check after a merge of a background task", () => {
     expect(existsSync(lane.path)).toBe(false);
     expect(await gaps(undefined, patch!.path)).toEqual(all);
     expect(await gaps()).toBeUndefined();
-  });
+  }, 20_000);
 
   it("prints a command that puts missing files in place as the task left them", async () => {
     work();

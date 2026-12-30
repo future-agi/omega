@@ -68,6 +68,7 @@ export function createAutoCompactionMonitor(
 ): AutoCompactionMonitor {
   let firedForecast = false;
   let firedConsent = false;
+  let restsOnce = false;
   return {
     evaluate(pressure: AutoCompactionPressure, isOptedIn: () => boolean): AutoCompactionAction | undefined {
       const { forecastPct, consentPct } = thresholds();
@@ -76,12 +77,21 @@ export function createAutoCompactionMonitor(
       if (pctExact >= consentPct) {
         // A short or tool-bound history may become foldable without pressure dropping.
         // Only consume the crossing for an actionable plan, before any paid attempt.
-        if (firedConsent || !canFold()) { return undefined; }
-        firedConsent = true;
+        const optedIn = isOptedIn();
+        // A consent prompt is latched until pressure falls. An opted-in fold is tried again while the
+        // pressure stays, or one that failed or freed too little would leave the chat over its limit for
+        // good. It rests for one turn in between: each try is a paid call, and a provider that just
+        // refused one is not asked again on the very next turn.
+        if (firedConsent && !optedIn) { return undefined; }
+        if (optedIn && restsOnce) { restsOnce = false; return undefined; }
+        if (!canFold()) { return undefined; }
+        firedConsent = !optedIn;
+        restsOnce = optedIn;
         firedForecast = true; // 90 supersedes — never follow with the milder forecast
-        return isOptedIn() ? { kind: "auto-run", pct } : { kind: "consent", pct };
+        return optedIn ? { kind: "auto-run", pct } : { kind: "consent", pct };
       }
       firedConsent = false; // fell back below the fold threshold → re-arm
+      restsOnce = false;
       if (pctExact >= forecastPct) {
         if (firedForecast) { return undefined; }
         firedForecast = true;

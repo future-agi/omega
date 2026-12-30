@@ -374,7 +374,7 @@ The CLI worker builds one model provider. A queued run whose `model` it cannot s
 
 <details><summary>Source</summary>
 
-`omega run --durable` is in `runSpec`: `packages/cli/src/cli-main.ts:1925`, `packages/cli/src/cli-main.ts:2151-2227`. `omega worker`: `packages/cli/src/cli-main.ts:7534-7690`. Exit codes: `packages/cli/src/worker-exit-code.ts:13-18`. The provider and tools: `packages/cli/src/cli-main.ts:9732-9834`, `packages/cli/src/cli-model-providers.ts:108-160`, `packages/core/src/project-capabilities.ts:7-23`.
+`omega run --durable` is in `runSpec`: `packages/cli/src/cli-main.ts:1925`, `packages/cli/src/cli-main.ts:2151-2227`. `omega worker`: `packages/cli/src/cli-main.ts:7534-7690`. Exit codes: `packages/cli/src/worker-exit-code.ts:13-18`. The provider and tools: `packages/cli/src/cli-main.ts:9753-9855`, `packages/cli/src/cli-model-providers.ts:108-160`, `packages/core/src/project-capabilities.ts:7-23`.
 
 </details>
 
@@ -545,7 +545,7 @@ Run it after the wait. 15,000 ms is three missed 5,000 ms heartbeats, so live ru
 
 <details><summary>Source</summary>
 
-The lines: `packages/cli/src/worker-exit-code.ts:158-198`, `packages/cli/src/worker-exit-code.ts:89-238`, printed by `packages/cli/src/cli-main.ts:6190`, `packages/cli/src/cli-main.ts:9048` and `packages/cli/src/cli-main.ts:9064`. The test beside the example, `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts` check them.
+The lines: `packages/cli/src/worker-exit-code.ts:158-198`, `packages/cli/src/worker-exit-code.ts:89-238`, printed by `packages/cli/src/cli-main.ts:7659-7678`, `packages/cli/src/cli-main.ts:11155-11159` and `packages/cli/src/cli-main.ts:11178-11179`. The test beside the example, `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts` check them.
 
 </details>
 

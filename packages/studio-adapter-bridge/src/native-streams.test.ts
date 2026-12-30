@@ -379,3 +379,52 @@ it("stores a debug part over the size cap as a truncated marker", async () => {
   const part = h.events.find((event) => (event.kind as string) === "studio.langgraph")!.metadata as JsonObject;
   expect(part).toMatchObject({ mode: "debug", ns: [], data: { truncated: true }, truncated: true });
 });
+
+const MODEL_CALL = "studio.model.called";
+const modelCalls = (events: readonly AgentWorkflowStreamEvent[]) => events.filter((event) => (event.kind as string) === MODEL_CALL)
+  .map((event) => (event.metadata as { modelCall: JsonObject }).modelCall);
+const message = (data: JsonObject, text = ""): [string, JsonObject] => ["native", { mode: "messages", ns: [], text, data: [data, METADATA] }];
+
+it("records each model call of a LangGraph run once, with the tokens its message reported", async () => {
+  const h = harness("langgraph", sse([
+    // A streamed call: the model on its first chunk, the tokens spread over the chunks, thinking counted inside the output.
+    message({ ...CHUNK, response_metadata: { model_name: "gpt-x", model_provider: "openai" } }),
+    message({ ...CHUNK, usage_metadata: { input_tokens: 10, output_tokens: 2, total_tokens: 12 } }, "a"),
+    message({ ...CHUNK, usage_metadata: { input_tokens: 0, output_tokens: 5, total_tokens: 5, output_token_details: { reasoning: 3 } } }, "b"),
+    ["native", { mode: "values", ns: [], data: {} }],
+    // The same message once more, a tool's answer, and an answer a node wrote by hand: none is a new call.
+    message({ type: "ai", id: "run-1", response_metadata: { model_name: "gpt-x" }, usage_metadata: { input_tokens: 10, output_tokens: 7, total_tokens: 17 } }),
+    message({ type: "tool", id: "tool-1", tool_call_id: "c1" }, "42"),
+    message({ type: "ai", id: "by-hand" }, "hello"),
+    // A call that did not stream, and one whose provider reported no tokens.
+    message({ type: "ai", id: "run-2", response_metadata: { model_name: "claude-y", model_provider: "anthropic" }, usage_metadata: { input_tokens: 4, output_tokens: 1, total_tokens: 5 } }, "ok"),
+    message({ type: "ai", id: "run-3", response_metadata: { model_name: "local" } }, "ok"),
+    ["final", { output: {} }]
+  ]));
+  expect((await h.run()).status).toBe("succeeded");
+  const call = { startedAt: null, durationMs: null, costUsd: null, toolCalls: [], content: null };
+  expect(modelCalls(h.events)).toEqual([
+    { ...call, callId: "langgraph:run-1", model: "openai:gpt-x", turn: 0, usage: { inputTokens: 10, outputTokens: 4, reasoningTokens: 3, totalTokens: 17 } },
+    { ...call, callId: "langgraph:run-2", model: "anthropic:claude-y", turn: 1, usage: { inputTokens: 4, outputTokens: 1, totalTokens: 5 } },
+    { ...call, callId: "langgraph:run-3", model: "local", turn: 2, usage: null }
+  ]);
+});
+
+it("records the model calls a LangGraph run made before it failed", async () => {
+  const h = harness("langgraph", sse([
+    message({ type: "ai", id: "run-1", response_metadata: { model_name: "gpt-x" }, usage_metadata: { input_tokens: 4, output_tokens: 1, total_tokens: 5 } }, "ok"),
+    ["error", { code: "agent_failed", message: "boom" }]
+  ]));
+  expect((await h.run()).status).toBe("failed");
+  expect(modelCalls(h.events)).toHaveLength(1);
+});
+
+it("counts no model call with the content lane off, where a message says neither its model nor its tokens", async () => {
+  const h = harness("langgraph", sse([
+    ["native", { mode: "messages", ns: [], text: "", data: [{ type: "AIMessageChunk", id: "run-1", bytes: 2, tool_names: [] }, { langgraph_node: "check", langgraph_step: 1 }] }],
+    ["final", { output: {} }]
+  ]));
+  expect((await h.run(false)).status).toBe("succeeded");
+  expect(h.events.some((event) => (event.kind as string) === "workflow.model.stream")).toBe(true);
+  expect(modelCalls(h.events)).toEqual([]);
+});

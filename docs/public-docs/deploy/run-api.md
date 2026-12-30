@@ -151,8 +151,8 @@ The `Location` header names the run's URL. `studio-receipt-id` names the receipt
 
 <details><summary>Source</summary>
 
-- Wait or not: `packages/studio/src/threads/run-start.ts:57-69` (`Prefer` is matched case-insensitively as one comma-separated token).
-- 200 or 202 with `Location`: `packages/studio/src/threads/run-start.ts:562-573`.
+- Wait or not: `packages/studio/src/threads/run-start.ts:58-70` (`Prefer` is matched case-insensitively as one comma-separated token).
+- 200 or 202 with `Location`: `packages/studio/src/threads/run-start.ts:564-575`.
 - Receipt header: `packages/studio/src/receipts/write-receipts.ts:204` and `packages/studio/src/receipts/write-receipts.ts:274`; header name `packages/studio-protocol/src/receipt.ts:21`.
 - Record fields: `packages/studio-protocol/src/run.ts:127-156` and `packages/studio-protocol/src/thread.ts:308-340`.
 
@@ -204,8 +204,8 @@ If a deployment stop blocks a run start, see the [`503 deployment_stopped` respo
 - `invalid_run` for the body shape, input and unknown keys: `packages/studio-protocol/src/thread.ts:514` and `packages/studio-protocol/src/thread.ts:519-524`; `packages/studio-protocol/src/run.ts:238`.
 - 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:520-524`.
 - 403 origin: `packages/agent-server/src/serve/front-server.ts:501-503`.
-- `entry_not_found` and `entry_unavailable`: `packages/studio/src/runs/entry-execution.ts:8-45`; no default entry: `packages/studio/src/threads/run-start.ts:234`.
-- `project_not_found`: `packages/studio/src/threads/run-start.ts:234`; `webhook_unavailable`: `packages/studio/src/threads/run-start.ts:536-547`.
+- `entry_not_found` and `entry_unavailable`: `packages/studio/src/runs/entry-execution.ts:8-45`; no default entry: `packages/studio/src/threads/run-start.ts:235`.
+- `project_not_found`: `packages/studio/src/threads/run-start.ts:235`; `webhook_unavailable`: `packages/studio/src/threads/run-start.ts:538-549`.
 
 </details>
 

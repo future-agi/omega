@@ -4288,6 +4288,7 @@ export interface SlackChannelRunResult extends SlackChannelRunControlResult {
     readonly status: "succeeded" | "failed" | "refused" | "cancelled" | "waiting" | "interrupted";
     // (undocumented)
     readonly threadId: string;
+    readonly toolDecision?: Promise<void>;
 }
 
 // @public

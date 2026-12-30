@@ -85,7 +85,7 @@ answer: Order A-1042 has shipped.
 events kept locally: 33
 spans exported: 6, failed posts: 0
 collector: 1 POST to /v1/traces
-resource: service.name=order-desk, service.version=1.17.0
+resource: service.name=order-desk, service.version=1.17.1
 spans:
   invoke_agent order-desk
   agent.contract.evaluated
@@ -148,7 +148,7 @@ It also puts the error text of a failed workflow, or of another failed run that 
 
 <details><summary>Source</summary>
 
-Content capture and its bounds (`packages/core/src/otel-egress.ts:117-119`, `packages/core/src/otel-egress.ts:474-477`, `packages/core/src/otel-egress.ts:875-895`, `packages/core/src/otel-egress.ts:925-942`, `packages/core/src/otel-genai-content.ts:12-40`, `packages/core/src/otel-genai-content.ts:80-106`).
+Content capture and its bounds (`packages/core/src/otel-egress.ts:117-119`, `packages/core/src/otel-egress.ts:474-477`, `packages/core/src/otel-egress.ts:875-895`, `packages/core/src/otel-egress.ts:925-942`, `packages/core/src/otel-genai-content.ts:25-60`, `packages/core/src/otel-genai-content.ts:153-206`).
 
 </details>
 
@@ -806,7 +806,7 @@ The exporter sends a measured recall as a GenAI `retrieval` span that keeps coun
 
 <details><summary>Source</summary>
 
-The metadata and reserved content keys (`packages/core/src/otel-attribute-allowlist.ts:15-117`); opt-in and custom-encoder handling (`packages/core/src/otel-egress.ts:117-129`, `packages/core/src/otel-egress.ts:474-477`, `packages/core/src/otel-egress.ts:849-895`); both wire formats and the final attribute filter (`packages/core/src/otel-egress.ts:888-894`, `packages/core/src/otel-egress.ts:925-942`); content redaction, bounds, evaluation explanations and retained event details (`packages/core/src/otel-genai-content.ts:12-40`, `packages/core/src/otel-genai-content.ts:54-106`). The test beside the example checks that a measured recall's retrieval span does not hold the number, and that the unfiltered point span of a legacy recall (no `queryCount`) does, so the allowlist is what removes it there: sent through an allowlist without `session.id`, that legacy point span reaches the collector and no POST body holds the number.
+The metadata and reserved content keys (`packages/core/src/otel-attribute-allowlist.ts:15-117`); opt-in and custom-encoder handling (`packages/core/src/otel-egress.ts:117-129`, `packages/core/src/otel-egress.ts:474-477`, `packages/core/src/otel-egress.ts:849-895`); both wire formats and the final attribute filter (`packages/core/src/otel-egress.ts:888-894`, `packages/core/src/otel-egress.ts:925-942`); content redaction, bounds, evaluation explanations and retained event details (`packages/core/src/otel-genai-content.ts:25-60`, `packages/core/src/otel-genai-content.ts:106-206`). The test beside the example checks that a measured recall's retrieval span does not hold the number, and that the unfiltered point span of a legacy recall (no `queryCount`) does, so the allowlist is what removes it there: sent through an allowlist without `session.id`, that legacy point span reaches the collector and no POST body holds the number.
 
 </details>
 
@@ -992,7 +992,7 @@ export async function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/observability/options/otel-export-options/preview.ts -->
 ```text
 latest: order-desk 2.3.0, gen_ai_latest_experimental
-compat: omega 1.17.0, omega_compat
+compat: omega 1.17.1, omega_compat
 spans: invoke_agent order-desk, memory.recalled
 memory.recalled carries the query: no
 with "all": Where is A-1042?

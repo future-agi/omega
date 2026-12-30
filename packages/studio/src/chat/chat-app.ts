@@ -12,7 +12,8 @@ import type {
   AgentSpec, AgentWorkflowRunInput, AgentWorkflowStreamEvent, AgentWorkflowStreamEventHandler, Message, ModelStreamEvent, OmegaApp,
   OmegaRuntime, OmegaWorkflowLike, OmegaWorkflowResumeOptions, OmegaWorkflowRunOptions, RunInput
 } from "@omega/core";
-import { studioChatTurnOf, type StudioChatStreamPiece } from "@omega/studio-protocol";
+import { studioChatTurnOf, type StudioChatHistoryMessage, type StudioChatStreamPiece } from "@omega/studio-protocol";
+import { ownField } from "../own-fields.js";
 import type { StudioWorkflowApp } from "../runs/executor.js";
 import { studioContentLaneOn } from "../stream/modes/attempt-taps.js";
 
@@ -24,12 +25,53 @@ export interface StudioChatConversation {
   readonly message: string;
 }
 
-/** A chat turn's input as a conversation; any other input is one message with no history. */
-export function conversationOf(input: AgentWorkflowRunInput["input"]): StudioChatConversation {
+/** What the server adds to an attempt's options for a run sent as one message on a thread; never request input, never stored. */
+export interface StudioChatHistoryOption {
+  /** The thread's earlier turns, oldest first. */
+  readonly studioChatHistory?: readonly StudioChatHistoryMessage[];
+}
+
+/**
+ * A chat turn's input as a conversation. One user message sent as `{ messages: [...] }` is that message, after the
+ * earlier turns the server gave the run (StudioChatHistoryOption). Any other input is one message with no history.
+ */
+export function conversationOf(input: AgentWorkflowRunInput["input"], earlier: readonly StudioChatHistoryMessage[] = []): StudioChatConversation {
   const turn = studioChatTurnOf(input);
   if (turn !== undefined) return { history: turn.history.map((item) => ({ role: item.role, content: item.content })), message: turn.message };
+  const message = plainUserMessageOf(input);
+  if (message !== undefined) return { history: earlier.map((item) => ({ role: item.role, content: item.content })), message };
   return { history: [], message: typeof input === "string" ? input : JSON.stringify(input) };
 }
+
+/**
+ * The text of an input that is exactly one user message in the shape LangGraph and OpenAI clients send, with nothing
+ * else in it that the model would lose: `{ messages: [{ role: "user" | type: "human", content }] }`, where `content` is
+ * text or one text part. Undefined for anything more (several messages, an image, a name, a field beside `messages`).
+ */
+export function plainUserMessageOf(input: unknown): string | undefined {
+  if (!isRecord(input) || Object.keys(input).length !== 1 || !Object.hasOwn(input, "messages")) return undefined;
+  const { messages } = input;
+  if (!Array.isArray(messages) || messages.length !== 1) return undefined;
+  const message: unknown = messages[0];
+  if (!isRecord(message) || !Object.hasOwn(message, "content")) return undefined;
+  const from = [ownField(message, "role"), ownField(message, "type")].filter((word) => word !== undefined);
+  if (from.length === 0 || !from.every((word) => word === "user" || word === "human")) return undefined;
+  if (!Object.keys(message).every((key) => MESSAGE_KEYS.has(key) || isEmpty(message[key]))) return undefined;
+  const text = textOfContent(message.content);
+  return text === undefined || text.trim() === "" ? undefined : text;
+}
+
+/** A message's content when it is only text: a string, or one text part. */
+export function textOfContent(content: unknown): string | undefined {
+  const part: unknown = Array.isArray(content) && content.length === 1 ? content[0] : undefined;
+  const text = isRecord(part) && Object.keys(part).length === 2 && ownField(part, "type") === "text" ? ownField(part, "text") : content;
+  return typeof text === "string" ? text : undefined;
+}
+
+const MESSAGE_KEYS: ReadonlySet<string> = new Set(["role", "type", "content", "id"]);
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+/** A field a client library adds with nothing in it (`additional_kwargs: {}`, `name: null`). */
+const isEmpty = (value: unknown): boolean => value === undefined || value === null || value === false || (typeof value === "object" && Object.keys(value).length === 0);
 
 /**
  * What the entry's team needs of the app behind a chat view (team/carried.ts, team/register.ts): its agents, one agent's spec,
@@ -51,13 +93,13 @@ export function studioChatApp(app: OmegaApp, agentId: string): StudioWorkflowApp
     runtime: app.runtime,
     // The step hooks look up the actual tool inside the workflow's scope, including the injected ask tool.
     tools: app.tools,
-    runWorkflow: (workflow: OmegaWorkflowLike, input, options: OmegaWorkflowRunOptions = {}) => {
+    runWorkflow: (workflow: OmegaWorkflowLike, input, options: OmegaWorkflowRunOptions & StudioChatHistoryOption = {}) => {
       const turn = new ChatTurnCapture(studioContentLaneOn() ? options.onEvent : undefined);
-      return app.runWorkflow.call(conversationApp(app, agentId, conversationOf(input), turn), workflow, input, turn.options(options));
+      return app.runWorkflow.call(conversationApp(app, agentId, conversationOf(input, ownField(options, "studioChatHistory")), turn), workflow, input, turn.options(options));
     },
-    resumeWorkflow: (workflow: OmegaWorkflowLike, input, options: OmegaWorkflowResumeOptions) => {
+    resumeWorkflow: (workflow: OmegaWorkflowLike, input, options: OmegaWorkflowResumeOptions & StudioChatHistoryOption) => {
       const turn = new ChatTurnCapture(studioContentLaneOn() ? options.onEvent : undefined);
-      return app.resumeWorkflow.call(conversationApp(app, agentId, conversationOf(input), turn), workflow, input, turn.options(options));
+      return app.resumeWorkflow.call(conversationApp(app, agentId, conversationOf(input, ownField(options, "studioChatHistory")), turn), workflow, input, turn.options(options));
     }
   };
 }

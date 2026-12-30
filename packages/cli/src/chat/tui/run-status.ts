@@ -225,7 +225,7 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
     window: { columns: 80, rows: 24, calm: false, key: true },
     open: false,
   };
-  const block = createRunBlock(s, now, () => options.model?.(), () => options.modelName?.(), () => options.signs?.());
+  const block = createRunBlock(s, now, () => options.model?.(), () => options.modelName?.(), () => options.signs?.(), () => !remote);
 
   let runs = 0;
   let printedRows = 0;

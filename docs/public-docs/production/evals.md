@@ -625,7 +625,7 @@ A regression suite built in `failed` mode from a result where everything passed 
 
 <details><summary>Source</summary>
 
-`packages/core/src/regression.ts:164-213`. `omega eval` catches the empty case and reports the file as skipped: `packages/cli/src/cli-main.ts:8384-8425`.
+`packages/core/src/regression.ts:164-213`. `omega eval` catches the empty case and reports the file as skipped: `packages/cli/src/cli-main.ts:8405-8446`.
 
 </details>
 
@@ -1058,6 +1058,7 @@ Regression suite: regressions.eval.json (1 failed case)
 - names-order: passed score=1.000 trace=<trace id>
 - gives-status: failed score=0.500 trace=<trace id>; failed: output.contains
   output: Echo: Where is order B-200?
+  reason: output.contains: Output contained 0/2 expected text fragment(s). Expected any of: "shipped", "processing".
 (exit 1)
 $ omega eval --spec chat.agent.json --suite omega.eval.json --provider chat-completions --provider-id local-llama --model openai/gpt-oss-120b
 Warning: OMEGA_MODEL_API_KEY is not set; sending requests without a key.
@@ -1100,7 +1101,7 @@ On echo, `gives-status` fails: the echoed question says neither "shipped" nor "p
 
 <details><summary>Source</summary>
 
-`evalSpec` (`packages/cli/src/cli-main.ts:7644-7738`), `--record-run` (`packages/cli/src/eval-registry-store.ts:46-70`), `createProvider` (`packages/cli/src/cli-main.ts:9575-9660`) and the regression file (`packages/cli/src/cli-main.ts:8384-8425`). `simulateSpec` and `optimizeSpec` build their provider and runtime the same way: `packages/cli/src/cli-main.ts:7740-7844`.
+`evalSpec` (`packages/cli/src/cli-main.ts:7644-7738`), `--record-run` (`packages/cli/src/eval-registry-store.ts:46-70`), `createProvider` (`packages/cli/src/cli-main.ts:9596-9681`) and the regression file (`packages/cli/src/cli-main.ts:8405-8446`). `simulateSpec` and `optimizeSpec` build their provider and runtime the same way: `packages/cli/src/cli-main.ts:7740-7844`.
 
 </details>
 
@@ -1294,7 +1295,7 @@ A value that is not a positive integer throws `Eval repeats must be a positive i
 
 <details><summary>Source</summary>
 
-Workflow evals: the option and its check (`packages/core/src/workflow-evals.ts:8354-8366`, `packages/core/src/workflow-evals.ts:290`), the case loop (`packages/core/src/workflow-evals.ts:305`, `packages/core/src/workflow-evals.ts:8368-8381`), the session (`packages/core/src/workflow-evals.ts:348`, `packages/core/src/workflow-evals.ts:8398-8400`), the result fields (`packages/core/src/workflow-evals.ts:8385-8395`) and the summary (`packages/core/src/workflow-evals.ts:511`). The aggregate and its statistics: `packages/core/src/eval-repeats.ts:150-162`, `packages/core/src/eval-repeats.ts:115-130`. `app.evaluateWorkflow`: `packages/core/src/framework.ts:2509`. The optimizers: `packages/core/src/optimization.ts:193`, `packages/core/src/workflow-optimization.ts:439`, their summaries `packages/core/src/optimization.ts:223`, `packages/core/src/optimization.ts:233`, `packages/core/src/workflow-optimization.ts:464`, `packages/core/src/workflow-optimization.ts:479`, and `packages/core/src/eval-repeats.ts:168-195`. Experiments: `packages/core/src/experiment.ts:180`, `packages/core/src/experiment.ts:386-409`, `packages/core/src/experiment.ts:212-217`. The CLI: `packages/cli/src/cli-main.ts:2817`, `packages/cli/src/cli-main.ts:6285`, `packages/cli/src/cli-main.ts:2980`, `packages/cli/src/cli-main.ts:14226-14256`, `packages/cli/src/experiment-command.ts:181-191`. The tests: `packages/core/src/workflow-evals-repeats.test.ts`, `packages/core/src/optimization-repeats.test.ts`, `packages/core/src/experiment-repeats.test.ts`, `packages/cli/src/workflow-eval-repeats.test.ts`, `packages/cli/src/experiment-command.repeats.test.ts`.
+Workflow evals: the option and its check (`packages/core/src/workflow-evals.ts:8354-8366`, `packages/core/src/workflow-evals.ts:290`), the case loop (`packages/core/src/workflow-evals.ts:305`, `packages/core/src/workflow-evals.ts:8368-8381`), the session (`packages/core/src/workflow-evals.ts:348`, `packages/core/src/workflow-evals.ts:8398-8400`), the result fields (`packages/core/src/workflow-evals.ts:8385-8395`) and the summary (`packages/core/src/workflow-evals.ts:511`). The aggregate and its statistics: `packages/core/src/eval-repeats.ts:150-162`, `packages/core/src/eval-repeats.ts:115-130`. `app.evaluateWorkflow`: `packages/core/src/framework.ts:2509`. The optimizers: `packages/core/src/optimization.ts:193`, `packages/core/src/workflow-optimization.ts:439`, their summaries `packages/core/src/optimization.ts:223`, `packages/core/src/optimization.ts:233`, `packages/core/src/workflow-optimization.ts:464`, `packages/core/src/workflow-optimization.ts:479`, and `packages/core/src/eval-repeats.ts:168-195`. Experiments: `packages/core/src/experiment.ts:180`, `packages/core/src/experiment.ts:386-409`, `packages/core/src/experiment.ts:212-217`. The CLI: `packages/cli/src/cli-main.ts:2817`, `packages/cli/src/cli-main.ts:6285`, `packages/cli/src/cli-main.ts:2980`, `packages/cli/src/cli-main.ts:14252-14282`, `packages/cli/src/experiment-command.ts:181-191`. The tests: `packages/core/src/workflow-evals-repeats.test.ts`, `packages/core/src/optimization-repeats.test.ts`, `packages/core/src/experiment-repeats.test.ts`, `packages/cli/src/workflow-eval-repeats.test.ts`, `packages/cli/src/experiment-command.repeats.test.ts`.
 
 </details>
 
@@ -1427,7 +1428,7 @@ model call throws in case b: a passed: Output contained 1/1 expected text fragme
 
 - **An invalid suite is refused before any case runs**, with the path of the first bad field. That covers no cases, an unknown judge kind, and a `tool.sequence` mode that is not exactly `exact`, `prefix` or `subsequence`. `assertEvalSuite` and `validateJudges` run the checks; `parseEvalSuite` runs them on parsed JSON. A suite with no judges at either level and no near-miss keys still scores 1 per case when its agent runs complete.
 - **Judge-key validation checks each suite and case object separately.** For each suite or case object without its own `judges` key, `parseEvalSuite` / `assertEvalSuite` reject `judge` in any letter case, a differently cased `judges`, or a key one case-sensitive edit from `judges` (insertion, deletion, substitution or adjacent transposition). The error names the JSON path and includes `did you mean "judges"?`. Objects with their own `judges` key keep extra keys, and unrelated metadata stays allowed.
-- **A judge missing a required parameter throws** after its case has run, and the suite rejects.
+- **A judge missing a required parameter throws** after its case ran. `omega eval` refuses it before any case runs.
 - **A tool that throws fails a judge, not the run.** The call is recorded with `ok: false`, and `tool.success_rate` sees it.
 - **An agent with `tools: []` is offered no registered tool**, as on `app.run`, in evals and simulations alike. A call it makes to one anyway is refused and recorded with `ok: false`.
 - **A model call that throws fails its case, not the suite.** The case gets `error` with the message and score 0, each of its judges fails with the reason `run failed: <message>`, and the other cases still run. `omega eval` prints the error on the case's line and exits 1. An agent the runtime refuses to run at all, such as one whose model has no registered provider, still rejects the suite with `Agent contract blocked: ...` before any case runs.

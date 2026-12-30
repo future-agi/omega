@@ -263,11 +263,11 @@ function normalizeToolPolicy(raw: unknown): ManagedToolPolicy | undefined {
 
 /** What is said at the start, and in `omega doctor`, of rules in `where` that cannot be read to their end. */
 function unreadToolRules(tools: ManagedToolPolicy | undefined, where: string): readonly string[] {
-  const names = (tools: readonly string[]): string => tools.join(", ");
+  const calls = (tools: readonly string[]): string => tools.length === 0 ? "the calls that match it as it is written, and no others" : `all of ${tools.join(", ")}`;
   return [
-    ...unreadRules(tools?.deny, `${where}.deny`, (of) => `Until it is corrected, it refuses all of ${names(of)}.`),
-    ...unreadRules(tools?.ask, `${where}.ask`, (of) => `Until it is corrected, it asks before all of ${names(of)}.`),
-    ...unreadRules(tools?.allow, `${where}.allow`, () => "It allows nothing."),
+    ...unreadRules(tools?.deny, `${where}.deny`, (of) => `Until it is corrected, it refuses ${calls(of)}.`),
+    ...unreadRules(tools?.ask, `${where}.ask`, (of) => `Until it is corrected, it asks before ${calls(of)}.`),
+    ...unreadRules(tools?.allow, `${where}.allow`, (of) => of.length === 0 ? `Until it is corrected, it allows ${calls(of)}.` : "It allows nothing."),
   ];
 }
 
@@ -2242,7 +2242,7 @@ export function isUnderHost({ host }: CallAddress, rule: string): boolean {
   return host === undefined || host === rule || host.endsWith(`.${rule}`);
 }
 
-/** One sentence for each rule of `list` that cannot be read to its end; `effect` says what such a rule does until it is corrected. */
+/** One sentence for each rule of `list` that cannot be read to its end; `effect` says what such a rule does until it is corrected, also one that names no tool Omega knows. */
 export function unreadRules(
   rules: readonly string[] | undefined,
   list: string,
@@ -2253,7 +2253,7 @@ export function unreadRules(
     if (read.kind !== "unread") return [];
     const instead = read.instead === undefined ? "" : ` Omega reads for example "${read.instead}".`;
     return [
-      `${list} has the rule ${JSON.stringify(rule.slice(0, 120))}, ${RULE_NOT_READ}. ${read.tools.length === 0 ? "It names no tool of Omega and does nothing." : effect(read.tools)}${instead}`,
+      `${list} has the rule ${JSON.stringify(rule.slice(0, 120))}, ${RULE_NOT_READ}. ${read.tools.length === 0 ? "Omega cannot tell which tools it means. " : ""}${effect(read.tools)}${instead}`,
     ];
   });
 }

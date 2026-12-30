@@ -2000,9 +2000,11 @@ async function runChatCommand(
       ...(userId !== undefined ? { userId } : {}), ...(resolveSocietyMemberCopiesFromArgs(cfgArgs) ? { memberCopies: chatSocietyMemberCopyTools({ workspaceRoot, tools }) } : {}), writing: teamWriting({ workspaceRoot, tools, places: swarm.places, worktrees: () => swarmWorktreeNow(workspaceRoot, io.env ?? process.env), level: runtimePermissionMode, history: { undoStack: editUndoStack, redoStack: editRedoStack, reply: () => editReply }, ...(isTty && io.nobodyAnswers !== true ? { confirm: refusedTeamChanges.watch((request) => requestChatConfirmation(promptIo, isTty, request)) } : {}), say: (line) => { process.stderr.write(`\n${line}\n`); } }),
     });
   };
+  let autoStartProvider: ModelProvider | undefined;
   const goOnWith = (nextProvider: ModelProvider, nextModel: string | undefined): void => {
     const nextProv = decorateReasoningProvider(nextProvider);
     registerChatWorkflowRuntimeProvider(app.runtime.providers, nextProv);
+    if (autoStartProvider !== undefined && nextProv !== autoStartProvider) autoStartProvider = undefined;
     activeProvider = nextProv;
     model = nextModel ?? nextProv.id; sayLeftOutLimit();
     activeProviderId = nextProv.id;
@@ -2012,6 +2014,9 @@ async function runChatCommand(
     rulesInUse.admit(next.provider, backendRulesCheck(next, chatEnv, vendorInUse() ?? activeProviderId));
     goOnWith(next.provider, next.model);
   });
+  // Keep the saved sign-in as the first auto-model route. Once a turn or an explicit
+  // rebind moves away from it, normal paid-key ranking resumes.
+  autoStartProvider = autoModelMode ? activeProvider : undefined;
   refreshMemberToolBridge(); const memoryBlockSend = resolveChatMemoryBlockSend(cfgArgs); const readStanding = standingSectionReader({ memory, scope: () => ({ projectId, agentId: CHAT_AGENT_ID }), send: memoryBlockSend, rules: { env: io.env ?? process.env, workspaceRoot, whose: userId }, facts: savedFacts }); const refreshChatMemoryBlockSection = async (opening?: string): Promise<void> => { const standing = await readStanding(opening); if (standing === memoryBlockSection) return; memoryBlockSection = standing; agent = composeChatAgent({ ...agent, spec: memberBaseAgentSpec }); app.registerAgent(agent); refreshMemberToolBridge(); }; // read each turn, so a block made mid-session reaches the next turn
   // Phase 2B control switch: lifelong-learning capture/promotion is ON by default and disabled by
   // `--no-learning` (alias `--learning off`). With it OFF, a correction is NOT captured/promoted, so
@@ -3044,6 +3049,7 @@ async function runChatCommand(
         candidates: signInAllowedCandidates(lineCandidates, env, permitted),
         currentVendor: vendorInUse() ?? activeProviderId,
         currentModel: model, providerInUse: lineCandidates.some(({ vendor }) => vendor === askedBackend) ? askedBackend : activeProvider.route?.providerId,
+        onlyStarted: autoStartProvider !== undefined && activeProvider === autoStartProvider,
         ...(pin !== undefined ? { pinnedVendor: pin } : {}),
       });
       const sayAutoLine = json || oneShot ? writeStderrNotice : (text: string): void => { writeOut(io, `  ${text}\n`); };

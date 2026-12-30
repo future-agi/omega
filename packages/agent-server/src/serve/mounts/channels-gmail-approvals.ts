@@ -36,6 +36,8 @@ interface ApprovalOptions {
   readonly clientFor: (from: string) => StudioClient;
   /** Commit the final text on the original admission, reply in its Gmail thread, then mark it delivered. */
   readonly deliver: (item: ChannelInboxItem, message: GmailInboundMessage, output: unknown) => Promise<void>;
+  /** The run once it has ended or waits at an approval, or undefined when it waits for a decision on a tool call: the mount carries it on. */
+  readonly join: (client: StudioClient, runId: string, message: GmailInboundMessage, item: ChannelInboxItem) => Promise<StudioRunView | undefined>;
   /** Send text into a message's Gmail thread, addressed to that message's sender. */
   readonly reply: (message: GmailInboundMessage, text: string) => Promise<void>;
   /** Send a new message that starts a Gmail thread of its own. */
@@ -331,7 +333,8 @@ export function createGmailApprovals(config: GmailChannelConfig, options: Approv
 
   /** Send the requester the outcome Studio recorded, without assuming which decision resolved the approval. */
   async function recorded(client: StudioClient, approval: Approval) {
-    const joined = await client.join(approval.run.id);
+    const joined = await options.join(client, approval.run.id, approval.message, approval.item);
+    if (joined === undefined) return;
     if (!sameRun(joined, approval.run)) throw fault();
     // A failed or cancelled run takes post()'s terminal path, which reads the resolution Studio recorded.
     if (await post(client, joined, approval.message, approval.item)) return;
@@ -378,7 +381,8 @@ export function createGmailApprovals(config: GmailChannelConfig, options: Approv
     if (client === undefined) throw fault();
     // The approver's thread is told who decided; a failed send never holds back the requester's answer.
     await options.reply(thread.target, channelApprovalDecidedText(decision, thread.approver)).catch(() => undefined);
-    const joined = await client.join(approval.run.id);
+    const joined = await options.join(client, approval.run.id, approval.message, approval.item);
+    if (joined === undefined) return;
     if (!sameRun(joined, approval.run)) throw fault();
     if (joined.status === "failed" || joined.status === "refused" || joined.status === "cancelled") { await complete(approval.item, approval.message, decision === "reject"); return; }
     if (await post(client, joined, approval.message, approval.item)) return;

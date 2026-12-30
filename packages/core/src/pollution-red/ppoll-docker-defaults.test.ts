@@ -364,11 +364,11 @@ function fakeBrowserRuntime(directory: string): { readonly runtime: string; read
     "  const target = args[args.length - 1];",
     "  if (args[1] === \"create\") {",
     "    if (findNetwork(target)) { process.stderr.write(\"network already exists\\n\"); process.exit(1); }",
-    "    const id = target.slice(-64); networks.push({ id, name: target, labels: labels() }); saveNetworks(); process.stdout.write(`${id}\\n`); process.exit(0);",
+    "    const id = target.slice(-64); const options = {}; args.forEach((arg, at) => { if (arg === \"--opt\") { const [key, value] = args[at + 1].split(\"=\"); options[key] = value; } }); networks.push({ id, name: target, labels: labels(), options }); saveNetworks(); process.stdout.write(`${id}\\n`); process.exit(0);",
     "  }",
     "  const network = findNetwork(target);",
     "  if (!network) { process.stderr.write(\"network not found\\n\"); process.exit(1); }",
-    "  if (args[1] === \"inspect\") { process.stdout.write(JSON.stringify({ Id: network.id, Name: network.name, Labels: network.labels })); process.exit(0); }",
+    "  if (args[1] === \"inspect\") { process.stdout.write(JSON.stringify({ Id: network.id, Name: network.name, Labels: network.labels, Options: network.options })); process.exit(0); }",
     "  if (args[1] === \"rm\") {",
     "    if (state.container) { process.stderr.write(\"network has active endpoints\\n\"); process.exit(1); }",
     "    networks.splice(networks.indexOf(network), 1); saveNetworks(); process.exit(0);",
@@ -459,7 +459,8 @@ function serviceIsolation(args: readonly string[] | null): Record<string, string
   if (args === null) return null;
   return {
     readOnly: args.includes("--read-only"), tmpfs: flag(args, "--tmpfs"), capDrop: flag(args, "--cap-drop"), securityOpt: flag(args, "--security-opt"),
-    memory: flag(args, "--memory"), cpus: flag(args, "--cpus"), pidsLimit: flag(args, "--pids-limit"), network: flag(args, "--network"), user: flag(args, "--user"),
+    memory: flag(args, "--memory"), cpus: flag(args, "--cpus"), pidsLimit: flag(args, "--pids-limit"), // The workspace's own network has another ID each time.
+    network: /^[0-9a-f]{64}$/.test(flag(args, "--network") ?? "") ? "its own" : flag(args, "--network"), user: flag(args, "--user"),
     image: args[args.indexOf("sh") - 1]
   };
 }
@@ -480,7 +481,7 @@ describe.skipIf(process.platform === "win32")("the container service manager run
   it(`${CONTROL}: the service's run -d argv carries the provider's hardened flags`, async () => {
     expect(serviceIsolation(await serviceRunWhile(fixture, undefined, {}))).toEqual({
       readOnly: true, tmpfs: "/tmp:rw,size=64m", capDrop: "ALL", securityOpt: "no-new-privileges", memory: "512m", cpus: "1", pidsLimit: "256",
-      network: "bridge", user: DOCUMENTED_DEFAULT_USER, image: "alpine:latest"
+      network: "its own", user: DOCUMENTED_DEFAULT_USER, image: "alpine:latest"
     });
   }, 60_000);
 

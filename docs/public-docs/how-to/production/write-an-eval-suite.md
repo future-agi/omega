@@ -107,7 +107,7 @@ Each case is a fresh run of the spec: its instructions become the system prompt 
 
 ### Read why a case failed
 
-`--json` adds the answer each case got, and each judge's `score` and `reason`:
+Under a failed case, the output shows its answer and a `reason:` line. `--json` has the answer of every case, and each judge's `score` and `reason` in full:
 
 <!-- verified-by: examples/docs/how-to/production/hp2/write-an-eval-suite/check.test.ts -->
 ```bash
@@ -136,7 +136,7 @@ omega eval --spec omega.agent.json --suite omega.eval.json \
 
 <details><summary>Source</summary>
 
-The command, its default spec path and its exit code: `packages/cli/src/cli-main.ts:7644-7738`. The provider flags and the endpoint variables: `packages/cli/src/cli-main.ts:9599-9626`. Suite judges run before the case's: `packages/core/src/evals.ts:362`. A case's score is the weighted mean of its judges, and a failed required judge fails the case: `packages/core/src/evals.ts:451-453`, with `required` defaulting to true at `packages/core/src/evals.ts:103-108`. The suite score is the mean of the cases: `packages/core/src/evals.ts:379`. The JSON fields: `packages/core/src/evals.ts:534-574`.
+The command, its default spec path and its exit code: `packages/cli/src/cli-main.ts:7644-7738`. The provider flags and the endpoint variables: `packages/cli/src/cli-main.ts:9620-9647`. Suite judges run before the case's: `packages/core/src/evals.ts:362`. A case's score is the weighted mean of its judges, and a failed required judge fails the case: `packages/core/src/evals.ts:451-453`, with `required` defaulting to true at `packages/core/src/evals.ts:103-108`. The suite score is the mean of the cases: `packages/core/src/evals.ts:379`. The JSON fields: `packages/core/src/evals.ts:534-574`.
 
 </details>
 
@@ -161,6 +161,7 @@ Result: failed (2/3 cases, score 0.889)
 - return-window: passed score=1.000 trace=<trace id>
 - damaged-item: failed score=0.667 trace=<trace id>; failed: asks-for-photo
   output: Sorry it arrived cracked. You can return it within 30 days of delivery.
+  reason: asks-for-photo: Output contained 0/2 expected text fragment(s). Expected any of: "photo", "picture".
 - refund-method: passed score=1.000 trace=<trace id>
 (exit 1)
 $ omega eval ... --json > result.json
@@ -196,7 +197,7 @@ Add `--regression-out regressions.eval.json` to write the failed cases as a suit
 
 <details><summary>Source</summary>
 
-The `echo` provider is the default: `packages/cli/src/cli-main.ts:7780-7785`, and it answers `Echo: <last user message>`: `packages/core/src/models.ts:612-621`. The Anthropic flags and key: `packages/cli/src/cli-main.ts:9628-9654`. `app.evaluate` takes an `EvalSuite` or the shorthand form: `packages/core/src/framework.ts:1153`, `packages/core/src/framework.ts:2471-2483`.
+The `echo` provider is the default: `packages/cli/src/cli-main.ts:7780-7785`, and it answers `Echo: <last user message>`: `packages/core/src/models.ts:612-621`. The Anthropic flags and key: `packages/cli/src/cli-main.ts:9649-9675`. `app.evaluate` takes an `EvalSuite` or the shorthand form: `packages/core/src/framework.ts:1153`, `packages/core/src/framework.ts:2471-2483`.
 
 </details>
 

@@ -1,5 +1,5 @@
 import { writeFile } from "node:fs/promises";
-import type { EvalRunRecord, EvalSuiteRecord } from "@omega/core";
+import type { EvalRegistry, EvalRunRecord, EvalSuiteRecord } from "@omega/core";
 import { DEFAULT_EVAL_RUN_STORE, withEvalRegistry } from "./eval-registry-store.js";
 import { evalCaseErrored, evalCaseErrorMessage, evalCaseFailureMessage, evalCompareExitCode, evalJunitRefusal, writeEvalRefusal, writeJunitReport, type EvalRefusal, type JunitReport, type JunitTestCase } from "./eval-ci-gate.js";
 import { isOmegaCliUsageError } from "./cli-strict-flags.js";
@@ -17,11 +17,11 @@ export const EVAL_HISTORY_USAGE = [
 function summary(run: EvalRunRecord) {
   return { id: run.id, suiteId: run.suiteId, suiteVersion: ownField(run, "suiteVersion"),
     passedCases: run.passedCases, totalCases: run.passedCases + run.failedCases,
-    score: ownField(run, "score"), createdAt: run.createdAt };
+    score: ownField(run, "score"), createdAt: run.createdAt, label: ownField(run, "label") };
 }
 function runLine(run: EvalRunRecord): string {
   const row = summary(run);
-  return `${row.id}  ${row.suiteId} v${row.suiteVersion ?? "?"}  ${row.passedCases}/${row.totalCases}${row.score === undefined ? "" : `  score ${row.score}`}  ${row.createdAt}`;
+  return `${row.id}  ${row.suiteId} v${row.suiteVersion ?? "?"}  ${row.passedCases}/${row.totalCases}${row.score === undefined ? "" : `  score ${row.score}`}  ${row.createdAt}${row.label === undefined ? "" : `  label ${cutForDisplay(printable(row.label), 80)}`}`;
 }
 function suiteLine(suite: EvalSuiteRecord): string {
   return `${suite.id}  ${suite.suiteId} v${suite.version}  ${ownField(suite, "name") ?? ""}  ${suite.createdAt}`;
@@ -105,7 +105,7 @@ export async function evalHistoryCommand(args: readonly string[], io: { readonly
   const err = (ownField(io, "stderr") as ((text: string) => void) | undefined) ?? ((text: string) => void process.stderr.write(text));
   const [kind, action] = args;
   if (kind === undefined || kind === "help" || args.includes("--help") || args.includes("-h")) {
-    out(`${EVAL_HISTORY_USAGE.join("\n")}\nDefault store: ${DEFAULT_EVAL_RUN_STORE} (.sqlite also supported).\n`);
+    out(`${EVAL_HISTORY_USAGE.join("\n")}\nget and compare take a run's id, or its --label when no other run has it.\nDefault store: ${DEFAULT_EVAL_RUN_STORE} (.sqlite also supported).\n`);
     return 0;
   }
   const flags = new Map<string, string>();
@@ -167,10 +167,10 @@ export async function evalHistoryCommand(args: readonly string[], io: { readonly
         return 0;
       }
       if (action === "compare") {
-        const a = await registry.getRun(ids[0]!);
-        if (!a) { out(`No eval run ${ids[0]} in ${store}.\n`); return notFound; }
-        const b = await registry.getRun(ids[1]!);
-        if (!b) { out(`No eval run ${ids[1]} in ${store}.\n`); return notFound; }
+        const a = await findRun(registry, ids[0]!, store);
+        if (typeof a === "string") { out(a); return notFound; }
+        const b = await findRun(registry, ids[1]!, store);
+        if (typeof b === "string") { out(b); return notFound; }
         const result = compareRuns(a, b);
         out(json ? `${JSON.stringify(result)}\n` : comparisonText(a, b, result));
         const junit = flags.get("--junit");
@@ -185,8 +185,8 @@ export async function evalHistoryCommand(args: readonly string[], io: { readonly
         return evalCompareExitCode(result.counts, flags.has("--fail-on-regression"));
       }
       if (action === "get") {
-        const run = await registry.getRun(ids[0]!);
-        if (!run) { out(`No eval run ${ids[0]} in ${store}.\n`); return 1; }
+        const run = await findRun(registry, ids[0]!, store);
+        if (typeof run === "string") { out(run); return 1; }
         out(json ? `${JSON.stringify({ store, run })}\n` : `${runLine(run)}\n${run.result.caseResults.map((item) => `${item.id}  ${item.passed ? "PASS" : "FAIL"}\n`).join("")}`);
         return 0;
       }
@@ -220,3 +220,14 @@ const JUNIT_WRITE_REFUSAL: EvalRefusal = Object.freeze({
   cause: "--junit could not be written.",
   next: "Check that the --junit path can be created and written, then re-run."
 });
+/** The run `name` names: its id, or the label only one run has. Else why there is none, for the user. */
+async function findRun(registry: EvalRegistry, name: string, store: string): Promise<EvalRunRecord | string> {
+  const byId = await registry.getRun(name);
+  if (byId) return byId;
+  const labelled = (await registry.listRuns()).filter((run) => ownField(run, "label") === name);
+  if (labelled.length > 1) return `${labelled.length} eval runs in ${store} have the label ${name}. Give the id of one: ${labelled.slice(0, 5).map((run) => run.id).join(", ")}${labelled.length > 5 ? ", ..." : ""}.\n`;
+  return labelled[0] ?? `No eval run ${name} in ${store}.\n`;
+}
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, are unchanged.
+import { cutForDisplay } from "./display-cut.js";
+import { printable } from "./runs-cost.js";

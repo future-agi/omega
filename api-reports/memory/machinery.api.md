@@ -2775,6 +2775,28 @@ export function hasJointAnswerSubjectSupport(question: string, selectedMemories:
 export function hasMemorySourceMetadata(record: MemoryRecord): boolean;
 
 // @public
+class HeldStoreDirectory {
+    closeSync(): void;
+    get descriptor(): number | undefined;
+    entry(name: string): string;
+    hasSync(name: string): boolean;
+    holdsSync(name: string, written: StoreEntryIdentity): boolean;
+    // (undocumented)
+    readonly identity: StoreEntryIdentity;
+    identityOfSync(name: string): StoreEntryIdentity | undefined;
+    keepNumber(name?: string): number | undefined;
+    namedByPath(error: unknown): unknown;
+    static openSync(directory: string, pin?: StoreDirectoryPin | null | undefined): HeldStoreDirectory;
+    refuseMovedReadSync(): void;
+    refuseMovedSync(operation?: StoreFileRefusedError["operation"]): void;
+    refuseOpenedElsewhereSync(name: string, opened: StoreEntryIdentity | undefined): void;
+    refuseOtherThan(known: StoreEntryIdentity | undefined): void;
+    refuseUnlandedSync(name: string, before: StoreEntryIdentity | undefined): void;
+    unlinkSync(name: string, known: StoreEntryIdentity): void;
+    verifyOpenedSync(fd: number, name: string): StoreEntryIdentity;
+}
+
+// @public
 export interface HippocampalZoomCluster {
     // (undocumented)
     readonly earliestTimeMs: number;
@@ -6595,6 +6617,31 @@ export interface PdfOcrPageResult extends VisionExtractResult {
 }
 
 // @public
+export class PinnedStoreDirectory {
+    constructor(directory: string);
+    append(file: string, text: string): Promise<void>;
+    readonly directory: string;
+    existsSync(): boolean;
+    hold(operation: "read" | "write"): HeldStoreDirectory;
+    refuseMovedSync(): void;
+    renewSync(): void;
+    writeOptions(): {
+        readonly pinnedRoot?: boolean;
+    };
+}
+
+// @public
+export class PinnedStoreFile {
+    constructor(filePath: string);
+    // (undocumented)
+    readonly directory: PinnedStoreDirectory;
+    // (undocumented)
+    readonly name: string;
+    readonly path: string;
+    readText(): Promise<string>;
+}
+
+// @public
 export function planExpiredPurge(store: MemoryStore, options?: ExpiredPurgeOptions): Promise<ExpiredPurgePlan>;
 
 // @public
@@ -7442,6 +7489,52 @@ export function stampMemoryProvenance<T extends {
 }>(record: T, options?: MemoryProvenanceStampOptions): T;
 
 // @public
+class StoreDirectoryPin {
+    constructor(directory: string, root?: string);
+    // (undocumented)
+    readonly directory: string;
+    entryPathSync(name: string): string;
+    existsSync(): boolean;
+    holdSync(): void;
+    identitySync(): StoreEntryIdentity;
+    isCurrentSync(): boolean;
+    linkedIdentitySync(): StoreEntryIdentity | undefined;
+    openSync(name: string, flags: number, mode?: number): number;
+    release(forgetPassing?: boolean): void;
+    verifyDescriptorSync(fd: number, name: string): {
+        readonly dev: number;
+        readonly ino: number;
+    };
+    verifyEntrySync(name: string, identity: {
+        readonly dev: number;
+        readonly ino: number;
+    }): void;
+}
+
+// @public
+interface StoreEntryIdentity {
+    // (undocumented)
+    readonly dev: number;
+    // (undocumented)
+    readonly exactIno?: bigint;
+    // (undocumented)
+    readonly ino: number;
+}
+
+// @public
+class StoreFileRefusedError extends Error {
+    constructor(reason: "target_is_symlink" | "parent_is_symlink" | "target_is_not_a_file" | "target_is_hardlinked" | "outside_store_root", operation?: "write" | "read" | "replace" | "confirm" | "erase", directory?: string | undefined);
+    // (undocumented)
+    readonly code = "MEM_STORE_FILE_REFUSED";
+    // (undocumented)
+    readonly directory?: string | undefined;
+    // (undocumented)
+    readonly operation: "write" | "read" | "replace" | "confirm" | "erase";
+    // (undocumented)
+    readonly reason: "target_is_symlink" | "parent_is_symlink" | "target_is_not_a_file" | "target_is_hardlinked" | "outside_store_root";
+}
+
+// @public
 type StoreResidualReason = "damaged_sidecar_present" | "document_identity_changed" | "hardlinked_store_file" | "read_log_outside_store" | "store_temp_present";
 
 // @public
@@ -7928,7 +8021,9 @@ export function withMemorySelectionCache(selector: MemorySelector, cache: Memory
 export function withMemorySelectionDeadline<T>(call: (signal: AbortSignal) => Promise<T>, parentSignal?: AbortSignal, timeoutMs?: number): Promise<T>;
 
 // @public
-export function writeFileAtomically(filePath: string, contents: string): Promise<void>;
+export function writeFileAtomically(filePath: string, contents: string, options?: {
+    readonly pinnedRoot?: boolean;
+}): Promise<void>;
 
 // @public
 export function writeFileExclusively(filePath: string, build: () => Promise<string>, options?: {

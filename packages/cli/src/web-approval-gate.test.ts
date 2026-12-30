@@ -236,6 +236,7 @@ describe("webApprovalPosture, what the Safety tab says", () => {
       expect(posture.denied.some((entry) => entry === level), command).toBe(!runs);
     }
     expect(posture.autoApprove).toEqual(["low"]);
+    expect(posture.note).toContain("This page asks you");
   });
 
   it("says that a directory with reduced trust runs no command", async () => {

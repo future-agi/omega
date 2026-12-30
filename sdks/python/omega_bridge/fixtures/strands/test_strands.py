@@ -207,7 +207,7 @@ class StrandsAcceptance(unittest.TestCase):
     def test_guard_installed_bridge_assets(self):
         for relative, expected in (
             ('omega_bridge/bootstrap.py', 'd7bef7c03b45d273e199f1ca36ea209e44072b32ba31a034f9964152e6463df5'),
-            ('omega_bridge/registry.py', '8db19cf3e8304d3740f3378daa0bb5a8a04717ca08ac67288ad7f0deb8aa8a84'),
+            ('omega_bridge/registry.py', 'd3b650890851cb4b679fc3840e2d3629d0b2a418045b888ef0b17467c5bc9575'),
         ):
             asset = DIST / relative
             self.assertTrue(asset.is_file(), 'build the actual bridge assets first')

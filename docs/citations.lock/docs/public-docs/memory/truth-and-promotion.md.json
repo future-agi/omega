@@ -45,7 +45,7 @@
       "packages/memory/src/memory-contradiction-resolve.ts:91-127": [{ "text": "/**", "sha": "12edf1ea2d32" }],
       "packages/memory/src/memory-explain.ts:87-90": [{ "text": "/** The provenance header, when the write was stamped. */", "sha": "e87218cf7faa" }],
       "packages/memory/src/memory-portability.ts:305": [{ "text": "export function verifyPortableMemoryBundle(", "sha": "23afe878ae01" }],
-      "packages/memory/src/memory-promotion-queue-state.ts:164-186": [{ "text": "/** Write a queue's state to a JSON file, atomically and synced. */", "sha": "fc60ee0e8ae7" }],
+      "packages/memory/src/memory-promotion-queue-state.ts:164-187": [{ "text": "/** Write a queue's state to a JSON file, atomically and synced. */", "sha": "389946f1c86f" }],
       "packages/memory/src/memory-promotion-queue.ts:1-29": [{ "text": "/**", "sha": "321617def1f0" }],
       "packages/memory/src/memory-promotion-queue.ts:157-174": [{ "text": "export class MemoryPromotionStateError extends Error {", "sha": "a3c0292a6fdb" }],
       "packages/memory/src/memory-promotion-queue.ts:201": [{ "text": "/** The queue. In-memory; `exportState()` and the `state` option carry it across a restart. */", "sha": "1ef7956d6cc1" }],

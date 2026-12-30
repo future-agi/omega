@@ -272,6 +272,95 @@ describe("describeLiveActivity", () => {
     expect(slow).toMatchObject({ tone: "slow", notice: "still running after 1m 02s" });
   });
 
+  describe("a command that runs", () => {
+    const LONG = "./scripts/release/build-everything-for-all-platforms.sh --with-every-option";
+    const at = (
+      seconds: number,
+      toolNow?: LiveActivityInput["toolNow"],
+      detail = "bash build.sh",
+    ) =>
+      describeLiveActivity(
+        input({
+          tools: [{ id: "1", name: "shell", state: "running", detail }],
+          oldestToolSince: T0 + 5_000,
+          now: T0 + seconds * 1_000,
+          ...(toolNow === undefined ? {} : { toolNow }),
+        }),
+      );
+    const line = (view: ReturnType<typeof at>, columns: number): string =>
+      fitLiveActivity(view, columns)
+        .map(({ text }) => text)
+        .join("");
+
+    it("says which one, for how long, and what it printed last", () => {
+      const heard = { since: T0 + 5_000, line: "compiling src/part4.js" };
+      expect(at(50, heard)).toMatchObject({ tone: "working" });
+      expect(line(at(50, heard), 120)).toBe(
+        "running bash build.sh for 45s · compiling src/part4.js  50s · esc to interrupt",
+      );
+      // One that began with the turn has one time.
+      expect(line(at(50, { ...heard, since: T0 }), 120)).toBe(
+        "running bash build.sh for 50s · compiling src/part4.js · esc to interrupt",
+      );
+      // A long one that prints is not called slow.
+      expect(at(300, heard)).toMatchObject({ tone: "working" });
+      expect(at(300, heard).notice).toBeUndefined();
+      // The first seconds are no news.
+      expect(line(at(6, { since: T0 + 5_000 }), 120)).toBe(
+        "running bash build.sh  6s · esc to interrupt",
+      );
+    });
+
+    it("says in a quiet tone that nothing comes, and that it still runs", () => {
+      const silent = at(65, { since: T0 + 5_000, line: "linking", quiet: "no output for 40s" });
+      expect(silent).toMatchObject({ tone: "quiet", notice: "no output for 40s, still running" });
+      expect(line(silent, 120)).toBe(
+        "running bash build.sh for 1m 00s · linking — no output for 40s, still running  1m 05s · esc to interrupt",
+      );
+      expect(at(65, { quiet: "no answer for 40s" }).notice).toBe(
+        "no answer for 40s, still waiting",
+      );
+    });
+
+    it.each([80, 60, 50])(
+      "keeps the time and the last line of a long command in %i columns",
+      (columns) => {
+        const heard = { since: T0 + 5_000, line: "compiling src/part4.js, the longest one" };
+        const words = line(at(50, heard, LONG), columns);
+        expect(words).toMatch(/^running .*… for 45s · compiling/u);
+        expect([...words].length).toBeLessThanOrEqual(columns - 3);
+      },
+    );
+
+    it.each([80, 60, 50])(
+      "keeps the silence of a long command and the key that stops it in %i columns",
+      (columns) => {
+        const heard = { since: T0 + 5_000, line: "linking all of it", quiet: "no output for 40s" };
+        const words = line(at(65, heard, LONG), columns);
+        expect(words).toMatch(/^running .* — no output for 40s · esc to stop$/u);
+        expect([...words].length).toBeLessThanOrEqual(columns - 3);
+      },
+    );
+
+    it("names what it waits for before its silence, and keeps the old words where nothing is heard", () => {
+      const waits = describeLiveActivity(
+        input({
+          tools: [{ id: "1", name: "shell", state: "running", detail: "npm test" }],
+          oldestToolSince: T0,
+          now: T0 + 65_000,
+          toolWait: { what: "not started yet: saving the files here for /rewind", since: T0 },
+          toolNow: { since: T0, quiet: "no output for 1m 05s" },
+        }),
+      );
+      expect(waits).toMatchObject({
+        tone: "slow",
+        notice: "not started yet: saving the files here for /rewind",
+      });
+      expect(waits.runs).toBeUndefined();
+      expect(at(67)).toMatchObject({ tone: "slow", notice: "still running after 1m 02s" });
+    });
+  });
+
   it("a quiet tool is not a stall", () => {
     const view = describeLiveActivity(
       input({
@@ -419,7 +508,10 @@ describe("describeLiveActivity", () => {
       "compacting context",
     ]) {
       const view = describeLiveActivity(input({ statusLabel, now: T0 + 60_000 }));
-      expect(view, statusLabel).toMatchObject({ tone: "working", phase: statusLabel });
+      expect(view, statusLabel).toMatchObject({
+        tone: "working",
+        phase: statusLabel.replace("shell: ", "running "),
+      });
       expect(view.notice).toBeUndefined();
     }
   });

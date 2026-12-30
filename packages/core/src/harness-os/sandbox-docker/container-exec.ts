@@ -883,12 +883,12 @@ export async function removeWorkspaceContainers(
     throw new Error("Unable to enumerate containers for workspace cleanup.");
   }
   const ids = parseFullContainerIdList(listed.stdout); if (ids.length === 0) return; // the query is empty: that is the proof
-  for (const id of ids) {
+  let hadService = false; for (const id of ids) { // only a service has a network
     const inspection = await inspectWorkspaceContainer(binaryPath, cliEnv, id);
     if (inspection === "absent") continue;
     if (inspection === "unavailable" || !containerBelongsToWorkspace(inspection, ownership)) {
       throw new Error("Workspace-labelled container did not match exact provider ownership.");
-    }
+    } hadService ||= Object.hasOwn(inspection.labels, "omega.sandbox.service");
     if (!await workspaceRootHasExpectedIdentity(ownership)) {
       throw new Error("Workspace root identity changed before container removal.");
     }
@@ -914,7 +914,7 @@ export async function removeWorkspaceContainers(
   if (parseFullContainerIdList(remaining.stdout).length > 0) {
     throw new Error("Workspace containers remain after removal.");
   }
-}
+  if (hadService) await removeServiceNetworks((args) => runContainerCli(binaryPath, args, cliEnv), ownership); }
 
 interface WorkspaceContainerInspection {
   readonly id: string;
@@ -1246,3 +1246,6 @@ export async function imageBuildFolderEnv(
     return undefined;
   }
 }
+
+// Last, so that no line above it moves: the services of a provider that ended without stopping them left their network too.
+import { removeServiceNetworks } from "./service-network.js";

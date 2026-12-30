@@ -368,7 +368,7 @@ describe("ruling 92 — the forge's tools in a REDUCED directory", () => {
     expect(notice.trimEnd().includes("\n")).toBe(false);
     expect(notice).toContain("omega code-worker: this directory is running REDUCED (directory trust), so commands and network tools ask before they run, and nobody here can answer, so the run stops at the first one; the tool forge is off.");
     expect(notice).toContain(`To trust it, run \`${TRUST_DIRECTORY_COMMAND}\` in `);
-    expect(reducedTrustSessionNotice({ surface: "omega web", directory: workspace, outcome: "refuse" })).toContain("so commands and network tools ask before they run, and nobody here can answer, so they are refused. To trust it");
+    expect(reducedTrustSessionNotice({ surface: "omega web", directory: workspace, outcome: "refuse" })).toContain("so commands and network tools ask on the page before they run, and are refused for a program that uses the API. To trust it");
     expect(reducedTrustSessionNotice({ surface: "omega chat", directory: workspace, outcome: "ask" })).toContain("so commands and network tools ask before they run, unless you chose full access. To trust it");
     expect(REDUCED_TRUST_WAY_OUT).toContain(TRUST_DIRECTORY_COMMAND);
   });

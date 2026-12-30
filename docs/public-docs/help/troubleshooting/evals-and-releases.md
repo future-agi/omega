@@ -1,9 +1,9 @@
 # Evals and releases
 <!-- page: type=troubleshooting status=ready applies-to=sdk,cli -->
 
-Errors and surprising results from eval suites, `omega eval`, model grading, `omega release` and the agent contract, keyed by what you see. An invalid suite is refused before any case runs; a case that fails is a result, not an error, and `--json` says why it failed.
+Errors and surprising results from eval suites, `omega eval`, model grading, `omega release` and the agent contract, keyed by what you see. An invalid suite is refused before any case runs; a case that fails is a result, not an error, and the line under it says why it failed.
 
-## `omega eval` prints `Result: failed` and names only the judge
+## `omega eval` prints `Result: failed`
 
 **What you see**
 
@@ -18,12 +18,13 @@ Result: failed (0/1 cases, score 0.000)
 
 - keeps-the-error: failed score=0.000 trace=<trace>; failed: output.contains
   output: Echo: Ticket 4411: CSV export in Reports fails with error 500.
+  reason: output.contains: Output contained 0/1 expected text fragment(s). Missing expected text: "HTTP 500".
 (exit status 1)
 ```
 
-**Why.** A required judge failed the case: here `output.contains` asked for `HTTP 500`, and the reply says `error 500`. The text output names the failed judge, not why, and `omega eval` exits 1 when any case fails.
+**Why.** A required judge failed the case: here `output.contains` asked for `HTTP 500`, and the reply says `error 500`. The `reason:` line under the case names each failed required judge and says why, in up to 400 characters. `omega eval` exits 1 when any case fails.
 
-**Fix.** Read the reply and each failed judge's reason from `--json`, then fix whichever is wrong, the agent or the judge:
+**Fix.** Compare the reply with the reason, then fix whichever is wrong, the agent or the judge. `--json` has the reply and each failed judge's reason in full:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl2/evals/cli.ts read-reasons -->
 ```console
@@ -39,7 +40,7 @@ output.contains: Output contained 0/1 expected text fragment(s). Missing expecte
 
 <details><summary>Source</summary>
 
-Text output (`packages/cli/src/cli-main.ts:10721-10748`, `packages/cli/src/cli-main.ts:10664-10674`), the exit status, 1 when any case failed (`packages/cli/src/eval-ci-gate.ts:45-46`, `packages/core/src/evals.ts:380-382`), the `--json` summary (`packages/core/src/evals.ts:982-1050`) and the reason (`packages/core/src/evals.ts:1096-1106`).
+Text output (`packages/cli/src/cli-main.ts:10745-10772`, `packages/cli/src/cli-main.ts:10685-10695`), the exit status, 1 when any case failed (`packages/cli/src/eval-ci-gate.ts:45-46`, `packages/core/src/evals.ts:380-382`), the `--json` summary (`packages/core/src/evals.ts:982-1050`) and the reason (`packages/core/src/evals.ts:1096-1106`).
 
 </details>
 
@@ -112,18 +113,19 @@ EvalSuite requires at least one case.
 
 </details>
 
-## `output.exact requires string param: text`
+## `Judge output.exact of case a cannot score: output.exact requires string param: text.`
 
 **What you see**
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl2/evals/cli.ts missing-param -->
 ```console
 $ omega eval --spec summarizer.agent.json --suite missing-param.eval.json
-output.exact requires string param: text
+Judge output.exact of case a cannot score: output.exact requires string param: text.
+Nothing was run.
 (exit status 1)
 ```
 
-**Why.** A judge lacks a parameter its kind needs. This check runs when the case is scored, after the model answered, and the whole suite stops.
+**Why.** A judge lacks a parameter its kind needs. `omega eval` checks the settings of every judge before the first model call, so no case ran. `app.evaluate` has no such check: there the error comes when the case is scored, after the model answered, and the whole suite stops.
 
 **Fix.** Give the judge its parameters, here `"params": { "text": "…" }`. [Eval judges](../../reference/eval-judges.md) lists what each kind takes.
 
@@ -131,7 +133,7 @@ output.exact requires string param: text
 
 <details><summary>Source</summary>
 
-`requiredStringParam` (`packages/core/src/evals.ts:1414-1420`).
+The check before the first model call (`packages/cli/src/eval-judge-preflight.ts:35-73`, `packages/cli/src/eval-judge-preflight.ts:94-110`) and `requiredStringParam` (`packages/core/src/evals.ts:1414-1420`).
 
 </details>
 
@@ -149,9 +151,10 @@ Suite: no-judges.eval.json
 Result: passed (1/1 cases, score 1.000)
 
 - a: passed score=1.000 trace=<trace>
+Warning: 1 of 1 cases has no judge (case a): it passes whatever the agent answers.
 ```
 
-**Why.** A case with no judges runs and passes. The `expectContains` field is not a judge and is ignored, so nothing could fail.
+**Why.** A case with no judges runs and passes, and the `Warning:` line names it. The `expectContains` field is not a judge and is ignored, so nothing could fail.
 
 **Fix.** Declare judges on the suite, on each case, or both:
 

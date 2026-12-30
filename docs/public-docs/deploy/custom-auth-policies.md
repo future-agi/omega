@@ -15,7 +15,7 @@ For whom a signed-in caller's run may be is a check of the server, whatever a ha
 
 <details><summary>Source</summary>
 
-Run operations, policy inputs and filters: `packages/agent-server/src/serve/auth/actions.ts:116-161`; `packages/agent-server/src/serve/auth/actions.ts:300-324`; `packages/agent-server/src/serve/auth/actions.ts:465-484`; `packages/agent-server/src/serve/auth/actions.ts:408-418`. A2A scope gate: `packages/agent-server/src/serve/mounts/a2a.ts:1617-1635`. Integration test source: `packages/agent-server/src/serve/custom-auth.test.ts:269-294`.
+Run operations, policy inputs and filters: `packages/agent-server/src/serve/auth/actions.ts:116-161`; `packages/agent-server/src/serve/auth/actions.ts:300-324`; `packages/agent-server/src/serve/auth/actions.ts:465-484`; `packages/agent-server/src/serve/auth/actions.ts:408-418`. A2A scope gate: `packages/agent-server/src/serve/mounts/a2a.ts:1618-1636`. Integration test source: `packages/agent-server/src/serve/custom-auth.test.ts:269-294`.
 
 </details>
 

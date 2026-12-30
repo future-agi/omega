@@ -10,9 +10,9 @@
  *
  * The same hardened isolation the exec path applies (memory/cpu/pids caps, cap-drop all,
  * no-new-privileges, read-only root fs + tmpfs, the workspace bind mount, the env
- * allowlist) is applied here. The one deliberate difference: a service container uses the
- * `bridge` network, never `none` - publishing a port REQUIRES a network, and `bridge`
- * plus a `127.0.0.1::` publish keeps the binding loopback-only. Containers carry the
+ * allowlist) is applied here. The one deliberate difference: a service container joins a bridge
+ * that only its workspace has (service-network.ts), never `none` - publishing a port REQUIRES a
+ * network - and never the shared default bridge. A `127.0.0.1::` publish keeps the binding loopback-only. Containers carry the
  * workspace, provider, and ownership-nonce labels so `destroyWorkspace` can prove any leaked container.
  */
 import { spawn } from "../../own-programs.js";
@@ -69,7 +69,7 @@ interface ContainerServiceEntry {
   /** Logs captured just before removal, so `serviceLogs` still answers after the container is gone. */
   captured?: ServiceLogs;
   /** The declared ports and readiness probe, kept so a paused container can be proven ready again. */
-  readonly readiness: ContainerServiceReadiness;
+  readonly readiness: ContainerServiceReadiness; /** Its place on the workspace's own network, given up when the container is gone. */ readonly place: ServiceNetworkPlace;
   /** True while `pauseAll` has stopped this container and KEPT it for `resumeAll` to start again. */
   kept?: boolean;
 }
@@ -84,7 +84,7 @@ interface ContainerServiceReadiness {
 /** Manages persistent `run -d` service containers for the container provider, keyed by workspace id. */
 export class ContainerServiceManager {
   private readonly byWorkspace = new Map<string, Map<string, ContainerServiceEntry>>();
-  private readonly binaryPath: string; private readonly policy: ResolvedContainerPolicy; private readonly providerKind: string;
+  private readonly binaryPath: string; private readonly policy: ResolvedContainerPolicy; private readonly providerKind: string; private readonly networks: ServiceNetworks;
   /**
    * Used by `ContainerSandboxProvider`; `binaryPath` is the container CLI and `policy` the resolved isolation policy. Each
    * is a field the instance defines before it is set, so no accessor `Object.prototype` holds answers it (PPOLL-DOCKER-DEFAULTS).
@@ -92,7 +92,7 @@ export class ContainerServiceManager {
   constructor(binaryPath: string, policy: ResolvedContainerPolicy, providerKind: string) {
     this.binaryPath = binaryPath;
     this.policy = policy;
-    this.providerKind = providerKind;
+    this.providerKind = providerKind; this.networks = new ServiceNetworks((args) => runContainer({ binaryPath, args, cliEnv: buildCliEnv([]), containerName: "omega-service-network", timeoutMs: SERVICE_CLI_TIMEOUT_MS, maxOutputBytes: 64 * 1024 }));
   }
 
   /**
@@ -135,8 +135,8 @@ export class ContainerServiceManager {
     const workdir = containerWorkdir(rootDir, input.cwd ?? ".");
     const { args: envArgs, cliEnvKeys } = projectEnvArgs(serviceEnvironment(input)); // `env` and `envPassthrough` by rule R
     const cliEnv = buildCliEnv(cliEnvKeys), imageEnv = await imageBuildFolderEnv(this.binaryPath, policy);
-    const runArgs = buildServiceRunArgs(policy, {
-      containerName,
+    const egress = policy.network === "none" ? "none" : "outbound", place = await this.networks.join({ workspaceId: registry.id, providerId: registry.runtimeProviderId, ownershipNonce: registry.ownershipNonce }, egress, policy.runtime ?? containerRuntimeFromExecutable(policy.binaryPath));
+    const runArgs = await orLeave(place, () => buildServiceRunArgs(policy, { serviceNetwork: place.networkId, withoutNames: egress === "none", containerName,
       workspaceId: registry.id,
       providerId: registry.runtimeProviderId,
       ownershipNonce: registry.ownershipNonce,
@@ -148,7 +148,7 @@ export class ContainerServiceManager {
       envArgs: [...(imageEnv === undefined ? [] : buildFolderEnvArgs(imageEnv, envArgs, cliEnv)), ...envArgs],
       command,
       commandArgs: [...(input.argv ?? [])]
-    });
+    }));
     const ownership: WorkspaceContainerOwnership = {
       workspaceId: registry.id,
       workspaceRoot: registry.rootDir,
@@ -167,17 +167,17 @@ export class ContainerServiceManager {
       timeoutMs: readinessTimeoutMs,
       remainingMs: readinessTimeoutMs
     });
-    const run = await runContainer({
+    const run = await orLeave(place, () => runContainer({
       binaryPath: this.binaryPath,
       args: runArgs,
       cliEnv,
       containerName,
       timeoutMs: SERVICE_RUN_TIMEOUT_MS,
       maxOutputBytes: 64 * 1024
-    });
+    }));
     const startFailure = mapRuntimeFailure(run);
     if (startFailure !== undefined || run.exitCode !== 0) {
-      await this.removeFailedStart(containerName, detachedContainerId(run.stdout), ownership, launchNonce, cliEnv);
+      await this.removeFailedStart(containerName, detachedContainerId(run.stdout), ownership, launchNonce, cliEnv); await place.leave();
       const detail = truncateTail(run.spawnErrorMessage ?? run.stderr);
       throw new ContainerSandboxError(
         "service_start_failed",
@@ -187,7 +187,7 @@ export class ContainerServiceManager {
     }
     const containerId = detachedContainerId(run.stdout);
     if (containerId === undefined) {
-      await this.removeFailedStart(containerName, undefined, ownership, launchNonce, cliEnv);
+      await this.removeFailedStart(containerName, undefined, ownership, launchNonce, cliEnv); await place.leave();
       throw new ContainerSandboxError(
         "service_start_failed",
         `Service '${id}' runtime did not return a full immutable container ID.`
@@ -201,7 +201,7 @@ export class ContainerServiceManager {
     });
     const owned = await inspectOwnedWorkspaceContainer(this.binaryPath, cliEnv, containerId, ownership);
     if (owned !== "owned") {
-      await this.removeFailedStart(containerName, containerId, ownership, launchNonce, cliEnv);
+      await this.removeFailedStart(containerName, containerId, ownership, launchNonce, cliEnv); await place.leave();
       throw new ContainerSandboxError(
         "service_start_failed",
         `Service '${id}' container ownership could not be proven after launch (${owned}).`
@@ -222,7 +222,7 @@ export class ContainerServiceManager {
       ...(input.healthPath !== undefined ? { healthPath: input.healthPath } : {}),
       timeoutMs: readinessTimeoutMs
     };
-    const entry: ContainerServiceEntry = { record, containerName, containerId, ownership, readiness };
+    const entry: ContainerServiceEntry = { record, containerName, containerId, ownership, readiness, place };
     services.set(id, entry);
 
     const bindings: ServicePortBinding[] = [];
@@ -365,9 +365,9 @@ export class ContainerServiceManager {
       return;
     }
     const cliEnv = buildCliEnv([]);
-    for (const entry of services.values()) {
-      await this.terminate(entry, cliEnv);
-    }
+    for (const entry of services.values()) await this.terminate(entry, cliEnv);
+    await this.networks.close(workspace.id); // it throws while the network still stands, and the workspace stays for another try
+
     this.byWorkspace.delete(workspace.id);
   }
 
@@ -390,7 +390,7 @@ export class ContainerServiceManager {
       const ownership = await inspectOwnedWorkspaceContainer(this.binaryPath, cliEnv, entry.containerId, entry.ownership);
       if (ownership === "absent") {
         // Its container is already gone: nothing to stop or keep; its owner restarts it on resume.
-        entry.record = { ...entry.record, status: "exited", stoppedAt: new Date().toISOString(), detail: "Container was gone at pause." };
+        entry.record = { ...entry.record, status: "exited", stoppedAt: new Date().toISOString(), detail: "Container was gone at pause." }; await entry.place.leave();
         continue;
       }
       if (ownership !== "owned") {
@@ -435,7 +435,7 @@ export class ContainerServiceManager {
         entry.kept = false;
       } else {
         // Stays `kept` until the removal is confirmed, so a retry or a destroy still removes it.
-        await this.forceRemove(entry.containerId, entry.ownership, cliEnv);
+        await this.forceRemove(entry.containerId, entry.ownership, cliEnv); await entry.place.leave();
         entry.kept = false;
         entry.record = {
           ...entry.record,
@@ -496,7 +496,7 @@ export class ContainerServiceManager {
   private async terminate(entry: ContainerServiceEntry, cliEnv: NodeJS.ProcessEnv): Promise<void> {
     if (entry.kept === true) {
       // A paused service's container was stopped and kept: removing it is the rest of the teardown.
-      await this.forceRemove(entry.containerId, entry.ownership, cliEnv);
+      await this.forceRemove(entry.containerId, entry.ownership, cliEnv); await entry.place.leave();
       entry.kept = false;
       return;
     }
@@ -518,7 +518,7 @@ export class ContainerServiceManager {
         `Service '${entry.record.id}' immutable container ownership could not be proven (${ownership}).`
       );
     }
-    entry.record = {
+    await entry.place.leave(); entry.record = {
       ...entry.record,
       status: "killed",
       stoppedAt: entry.record.stoppedAt ?? new Date().toISOString()
@@ -531,7 +531,7 @@ export class ContainerServiceManager {
     entry: ContainerServiceEntry,
     cliEnv: NodeJS.ProcessEnv
   ): Promise<void> {
-    await this.forceRemove(entry.containerId, entry.ownership, cliEnv);
+    await this.forceRemove(entry.containerId, entry.ownership, cliEnv); await entry.place.leave();
     services.delete(id);
   }
 
@@ -721,3 +721,15 @@ import { restrictingEnvironmentRequest, type OwnEnvironmentRequest } from "../..
 
 import { buildFolderEnvArgs } from "./build-folder.js";
 import { imageBuildFolderEnv } from "./container-exec.js";
+import { containerRuntimeFromExecutable } from "../../container-runtime.js";
+import { ServiceNetworks, type ServiceNetworkPlace } from "./service-network.js";
+
+/** What `start` returns; when it throws, the service gives up its place on the network. */
+async function orLeave<T>(place: ServiceNetworkPlace, start: () => T | Promise<T>): Promise<T> {
+  try {
+    return await start();
+  } catch (error) {
+    await place.leave();
+    throw error;
+  }
+}

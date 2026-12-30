@@ -9,15 +9,22 @@ import {
   scrubTrajectPiiDeep,
   TRAJECTDB_EVAL_CASE_VERSION,
   TRAJECTDB_SCHEMA_VERSION,
-  type TraceEvent
+  type TraceEvent,
 } from "./trajectdb.js";
 
 describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
   it("keeps a UUID whose digits can look like a card number, and masks a card beside it", () => {
     const id = "trace_3b340882-6418-487f-9c0b-c1405779cab2";
-    expect(scrubTrajectPiiDeep({ note: `after ${id} failed` })).toEqual({ scrubbed: { note: `after ${id} failed` }, redactionCount: 0 });
-    expect(scrubTrajectPiiDeep(`${id} paid with 4111 1111 1111 1111`)).toEqual({ scrubbed: `${id} paid with [REDACTED_CARD]`, redactionCount: 1 });
+    expect(scrubTrajectPiiDeep({ note: `after ${id} failed` })).toEqual({
+      scrubbed: { note: `after ${id} failed` },
+      redactionCount: 0,
+    });
+    expect(scrubTrajectPiiDeep(`${id} paid with 4111 1111 1111 1111`)).toEqual({
+      scrubbed: `${id} paid with [REDACTED_CARD]`,
+      redactionCount: 1,
+    });
   });
+
   it("masks a card number joined to a UUID by a dash, and keeps an id, a counter or a time joined that way", () => {
     const id = "3b340882-6418-487f-9c0b-c1405779cab2";
     for (const card of ["4111111111111111", "4111-1111-1111-1111", "5555 5555 5555 4444", "378282246310005"]) {
@@ -40,7 +47,7 @@ describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
       orgId: "org_acme",
       tenantId: "tenant_acme",
       surface: "browser",
-      promptPrefix: "Navigate to checkout and apply promo code"
+      promptPrefix: "Navigate to checkout and apply promo code",
     });
 
     expect(trj.schemaVersion).toBe(TRAJECTDB_SCHEMA_VERSION);
@@ -53,7 +60,7 @@ describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
         domOrScreenMaterial: `<html><body>step ${i}</body></html>`,
         memoryIdsRead: [`mem_${i % 4}`],
         pcaeReceiptId: i === steps - 1 ? "pcae_cert_final_1" : undefined,
-        outcome: { ok: true, reward: 1, latencyMs: 12 }
+        outcome: { ok: true, reward: 1, latencyMs: 12 },
       });
       totalMs += checkpointLatencyMs;
       expect(checkpoint.stepIndex).toBe(i);
@@ -74,7 +81,7 @@ describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
       trajectoryId: "trj_cf_01",
       runId: "run_cf_01",
       agentId: "agent-billing",
-      surface: "harness"
+      surface: "harness",
     });
 
     for (let i = 0; i < 12; i += 1) {
@@ -82,7 +89,7 @@ describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
         action: {
           kind: "tool",
           name: i === 9 ? "charge_invoice" : `prepare_${i}`,
-          args: i === 9 ? { amountCents: -500 } : { idx: i }
+          args: i === 9 ? { amountCents: -500 } : { idx: i },
         },
         cowStateSnapshot: { phase: `p${i}`, balance: "10000" },
         vcrCalls:
@@ -94,14 +101,14 @@ describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
                   request: i === 9 ? { amountCents: 500 } : { idx: i },
                   response: { status: "settled", amountCents: 500 },
                   status: "ok",
-                  latencyMs: 5
-                }
+                  latencyMs: 5,
+                },
               ]
             : [],
         outcome:
           i === 9
             ? { ok: false, reward: 0, latencyMs: 18, error: "Invalid negative amount -500" }
-            : { ok: true, reward: 1, latencyMs: 5 }
+            : { ok: true, reward: 1, latencyMs: 5 },
       });
     }
     db.finishTrajectory("trj_cf_01", "failed");
@@ -114,7 +121,7 @@ describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
       {
         label: "Fix sign bug on charge_invoice",
         kind: "tool_args_override",
-        argsOverride: { amountCents: 500 }
+        argsOverride: { amountCents: 500 },
       },
       (ctx) => {
         visited.push(ctx.stepIndex);
@@ -125,11 +132,11 @@ describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
             ok: hit.hit,
             reward: hit.hit ? 1 : 0,
             output: hit.hit ? hit.call.response : null,
-            pcaeReceiptId: "pcae_cf_verified_9"
+            pcaeReceiptId: "pcae_cf_verified_9",
           };
         }
         return { ok: true, reward: 1 };
-      }
+      },
     );
 
     expect(fork.replayedPrefixSteps).toBe(0);
@@ -149,7 +156,7 @@ describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
       trajectoryId: "trj_pii_01",
       runId: "run_pii_01",
       agentId: "agent-support",
-      surface: "browser"
+      surface: "browser",
     });
     const fakeKey = ["sk", "live", "secret9876543210"].join("-");
     db.recordStep("trj_pii_01", {
@@ -158,7 +165,7 @@ describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
         customerEmail: "alice@example.com",
         ssn: "123-45-6789",
         apiKey: fakeKey,
-        note: "Call 415-555-0199 about ACME_INTERNAL_TOKEN"
+        note: "Call 415-555-0199 about ACME_INTERNAL_TOKEN",
       },
       vcrCalls: [
         {
@@ -167,21 +174,21 @@ describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
           request: { customer: "alice@example.com" },
           response: { ok: true },
           status: "ok",
-          latencyMs: 4
-        }
+          latencyMs: 4,
+        },
       ],
       outcome: {
         ok: false,
         reward: 0,
         latencyMs: 25,
-        error: `Refund failed for alice@example.com with key ${fakeKey}`
-      }
+        error: `Refund failed for alice@example.com with key ${fakeKey}`,
+      },
     });
     db.finishTrajectory("trj_pii_01", "failed");
 
     const evalCase = db.compileEvalCase("trj_pii_01", {
       customSensitiveStrings: ["ACME_INTERNAL_TOKEN"],
-      requiredStateKeys: ["refund_done"]
+      requiredStateKeys: ["refund_done"],
     });
 
     expect(evalCase.schemaVersion).toBe(TRAJECTDB_EVAL_CASE_VERSION);
@@ -214,21 +221,36 @@ describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
       const db = createTrajectDB({ maxTrajectories: 3, persistPath: jsonlPath });
       const sink = createTrajectDBTraceSink(db, { agentId: "cli-agent", surface: "cli" });
 
-      const baseEvent = (runId: string, kind: TraceEvent["kind"], data: Record<string, unknown>): TraceEvent => ({
+      const baseEvent = (
+        runId: string,
+        kind: TraceEvent["kind"],
+        data: Record<string, unknown>,
+      ): TraceEvent => ({
         id: `ev_${Math.random().toString(36).slice(2)}`,
         traceId: `trace_${runId}`,
         runId,
         kind,
         timestamp: new Date().toISOString(),
-        data: data as TraceEvent["data"]
+        data: data as TraceEvent["data"],
       });
 
       for (let r = 0; r < 5; r += 1) {
         const runId = `run_${r}`;
         sink.record(baseEvent(runId, "run.started", { agent: "cli-agent", input: `task ${r}` }));
-        sink.record(baseEvent(runId, "memory.recalled" as TraceEvent["kind"], { memoryIds: [`mem_${r}`] }));
-        sink.record(baseEvent(runId, "pcae.verified" as TraceEvent["kind"], { certificateId: `pcae_${r}` }));
-        sink.record(baseEvent(runId, "tool.completed", { tool: "browser_navigate", url: `https://example.test/${r}`, durationMs: 9, output: "loaded" }));
+        sink.record(
+          baseEvent(runId, "memory.recalled" as TraceEvent["kind"], { memoryIds: [`mem_${r}`] }),
+        );
+        sink.record(
+          baseEvent(runId, "pcae.verified" as TraceEvent["kind"], { certificateId: `pcae_${r}` }),
+        );
+        sink.record(
+          baseEvent(runId, "tool.completed", {
+            tool: "browser_navigate",
+            url: `https://example.test/${r}`,
+            durationMs: 9,
+            output: "loaded",
+          }),
+        );
         sink.record(baseEvent(runId, "run.completed", {}));
       }
 
@@ -247,12 +269,59 @@ describe("TrajectDB core substrate (omega.trajectdb.v1)", () => {
       expect(db.persistenceErrorCount).toBe(0);
 
       // Fail-open persistence against invalid directory path never throws.
-      const failOpenDb = createTrajectDB({ persistPath: join(dir, "missing-dir", "sub", "out.jsonl") });
+      const failOpenDb = createTrajectDB({
+        persistPath: join(dir, "missing-dir", "sub", "out.jsonl"),
+      });
       failOpenDb.beginTrajectory({ runId: "r_fail", agentId: "a" });
       await failOpenDb.flushPersistence();
       expect(failOpenDb.persistenceErrorCount).toBeGreaterThan(0);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe("scrubTrajectPiiDeep: the shared credential names", () => {
+  it("withholds every string below a credential name and the value of a pair that names one", () => {
+    const value = "fake-unprefixed-value";
+    const { scrubbed } = scrubTrajectPiiDeep({
+      apiKeys: [value, value],
+      passphrase: "correct horse battery staple",
+      auth: { token: { value } },
+      env: [
+        { name: "DB_PASSWORD", value },
+        { key: "region", value: "us" },
+      ],
+    });
+    expect(JSON.stringify(scrubbed)).not.toContain(value);
+    expect(JSON.stringify(scrubbed)).not.toContain("correct horse");
+    expect((scrubbed as { env: unknown }).env).toEqual([
+      { name: "DB_PASSWORD", value: "[REDACTED_SECRET]" },
+      { key: "region", value: "us" },
+    ]);
+  });
+
+  it("withholds header lists, tuples, flag arguments, numbers and JSON or YAML held in a string", () => {
+    const value = "fake-unprefixed-value";
+    const phrase = "correct horse battery";
+    const { scrubbed, redactionCount } = scrubTrajectPiiDeep({
+      rawHeaders: ["Authorization", value],
+      headers: [["X-Api-Key", value, "x"]],
+      args: ["mysql", "-p", value],
+      token: 778899,
+      error: `upstream 400 for ${JSON.stringify({ apiKeys: [value], passphrase: phrase })} (request 12)`,
+      config: `apiKeys:\n  - ${value}\nregion: us`,
+      usage: { inputTokens: 12 },
+      key: null,
+    });
+    const text = JSON.stringify(scrubbed);
+    for (const secret of [value, phrase, "778899"]) expect(text).not.toContain(secret);
+    expect(scrubbed).toMatchObject({ usage: { inputTokens: 12 }, key: null });
+    expect(redactionCount).toBe(7);
+  });
+
+  it("keeps what a text on its own counts: an ordinary name in a payload is not a redaction", () => {
+    const payload = JSON.stringify({ key: "region", auth: "none" });
+    expect(scrubTrajectPiiDeep(payload)).toEqual({ scrubbed: payload, redactionCount: 0 });
   });
 });

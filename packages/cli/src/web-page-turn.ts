@@ -1,6 +1,6 @@
 /**
  * What the `omega web` page shows of one turn besides its question: the text of the answer so far, each answer that a
- * check refused, and one line for what needed a yes. The page cannot ask yet, so such a call is refused at once
+ * check refused, and one line for what needed a yes and could not be asked about, such as a call that is too long to show whole
  * (web-approval-gate.ts); the model hears why, and the person has to hear it too.
  */
 import { AsyncLocalStorage } from "node:async_hooks";

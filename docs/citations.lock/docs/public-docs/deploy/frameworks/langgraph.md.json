@@ -41,7 +41,7 @@
       "packages/studio/src/fork/thread-state.ts:88-90": [{ "text": "function noState(threadId: string): StudioProtocolError {", "sha": "5aee9999b875" }],
       "packages/studio/src/fork/thread-state.ts:95-102": [{ "text": "const runIds = await state.devStore.records.threads.runsOf(threadId);", "sha": "bb4dd47d8ddf" }],
       "packages/studio/src/fork/thread-state.ts:96": [{ "text": "if (!allowEmpty && runIds.length === 0) throw noState(threadId);", "sha": "02a4076796b9" }],
-      "packages/studio/src/threads/run-start.ts:71-75": [{ "text": "/** The thread a route names, or 404. */", "sha": "c0d3597f97cc" }],
+      "packages/studio/src/threads/run-start.ts:72-76": [{ "text": "/** The thread a route names, or 404. */", "sha": "c0d3597f97cc" }],
       "packages/studio/src/threads/thread-stamp.ts:19-27": [{ "text": "export function assertThreadWriteInScope(context: Pick<StudioRouteContext, \"req\" | \"state\">, threadId: string, recordedMetadata?: JsonObject): void {", "sha": "74def7c78a3c" }],
       "packages/studio/src/threads/thread-views.ts:90-91": [{ "text": "(query.metadata === undefined || Object.entries(query.metadata).every(([key, value]) =>", "sha": "799cc1562906" }],
       "sdks/python/omega_bridge/adapters/langgraph.py:173": [{ "text": "SCHEMA_BYTES_MAX = 1048576  # Per schema, as compact UTF-8 JSON (1 MiB); Studio refuses a larger one (BRIDGE_SCHEMA_BYTES_MAX).", "sha": "25506ff17885" }],

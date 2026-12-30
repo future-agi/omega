@@ -42,7 +42,7 @@ import { formatVerificationCaveat, looksWhenAsked } from "./chat/interactive-ver
 import { chatCompletionFileCheck } from "./chat/completion-contract-surface.js";
 import { attestWebChatSurface } from "./web-surface-attestation.js";
 import { directoryTrustAutoApprovalGate, letYesCoverWhatCameLater } from "./chat/directory-trust.js"; import { omegaToolCallEnv } from "./chat/tool-call-ancestry.js";
-import { createWebApprovalHandler, webApprovalPosture, webReducedTrustApprovalRequirement, webReducedTrustNotice } from "./web-approval-gate.js";
+import { createWebApprovalHandler, createWebApprovalQueue, webApprovalPosture, webReducedTrustApprovalRequirement, webReducedTrustNotice } from "./web-approval-gate.js";
 import { inspectBeforeApproval } from "./chat/approval-gate.js"; import { companysChecksLine, companysRules } from "./chat/company-rules.js";
 import { loadWebAgentSpec, resolveWebVertexProvider, selectWebToolNames, webAgentFromSpec } from "./web-agent-spec.js";
 import { unrecognisedOptionRefusal } from "./unrecognised-option.js";
@@ -422,6 +422,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   // The web runtime carries the governed tool set + a sandbox rooted at the selected workspace.
   // The default chat agent declares no tools, so this remains inert for plain chat.
   const workspaceRoot = options.workspace ?? process.cwd(); letYesCoverWhatCameLater("asks as answered"); // the page has no question about hooks, and runs none
+  const approvalQueue = createWebApprovalQueue();
   const webFetchAllowCidrs = options.webFetchAllowCidrs ?? loadChatConfig(workspaceRoot, options.env ?? process.env).webFetch?.allowCidrs;
   process.stderr.write(askedFirstNotice("omega web", { workspaceRoot, env: options.env ?? process.env }) ?? webReducedTrustNotice(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), workspaceRoot)); // ruling 92
   // A TOOLKIT IS NOT A TERMINAL FEATURE EITHER. Discovery used to attach `web_search` only when a Brave key was present,
@@ -478,7 +479,8 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
       env: options.env ?? process.env,
       // The same sandbox the tool call will run in answers first: refusals are final, and what its
       // shell-line guard cannot check in advance is denied (this surface cannot ask).
-      inspect: (request) => inspectBeforeApproval(webSandbox(workspaceRoot, webShellConfinement(options)), request)
+      inspect: (request) => inspectBeforeApproval(webSandbox(workspaceRoot, webShellConfinement(options)), request),
+      approvalQueue
     })),
     approvalRiskThreshold: "high", middleware: [companysRules({ surface: "omega web", root: workspaceRoot, env: options.env ?? process.env, sandbox: webSandbox(workspaceRoot, webShellConfinement(options)), toolOf: (name) => tools.find((tool) => tool.name === name), ask: "is a no", onAsk: pageNeedsAYes })]
   });
@@ -514,9 +516,9 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   const secure = options.tlsCert !== undefined && options.tlsKey !== undefined;
   const scheme = secure ? "https" : "http";
   let server!: Server | HttpsServer;
-  const turns = createWebTurns(); const conversations = createWebConversations({ work: turns.detached, failure: webFailureText, isSignedIn: (req) => gate.holds(req), loginOf: (req) => views.of(gate.ownerOf(req)), run: (request) => webPageTurn(app, agent, request.login.runs, workspaceRoot, request) });
+  const turns = createWebTurns(); const conversations = createWebConversations({ work: turns.detached, failure: webFailureText, isSignedIn: (req) => gate.holds(req), loginOf: (req) => views.of(gate.ownerOf(req)), run: (request) => approvalQueue.within({ owner: request.login, signal: request.signal }, () => webPageTurn(app, agent, request.login.runs, workspaceRoot, request)) });
 
-  const gate = webSessionGate(() => (server.address() as AddressInfo).port, () => conversations.recheck());
+  const gate = webSessionGate(() => (server.address() as AddressInfo).port, (endedOwner) => { const ended = views.known(endedOwner); if (ended !== undefined) approvalQueue.closeOwner(ended); conversations.recheck(); });
   const requestHandler = (req: import("node:http").IncomingMessage, res: import("node:http").ServerResponse): void => {
     const url = URL.parse(req.url ?? "/", "http://127.0.0.1"); if (url === null) return refuseAddress(req, res);
     const origin = req.headers.origin;
@@ -535,7 +537,8 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
       res.end(JSON.stringify({ error: "forbidden", reason: forbidden }));
       return;
     }
-    if (gate.answer(req, url, res) || conversations.answer(req, url, res)) return; const view = views.of(gate.ownerOf(req));
+    if (gate.answer(req, url, res) || conversations.answer(req, url, res) || approvalQueue.answer(req, url, res, () => views.of(gate.ownerOf(req)))) return;
+    const view = views.of(gate.ownerOf(req));
     if (req.method === "GET" && url.pathname === "/") {
       const nonce = randomBytes(18).toString("base64"); res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "content-security-policy": `default-src 'none'; script-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data:; style-src 'self' 'nonce-${nonce}'; manifest-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'` });
       res.end(renderWebChatPage(model, nonce, speechProvider !== undefined));
@@ -659,7 +662,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
     server.on("error", reject);
     server.listen(options.port ?? 0, host, () => resolve());
   });
-  const address = server.address() as AddressInfo; server.once("close", () => sessionLimits.end());
+  const address = server.address() as AddressInfo; server.once("close", () => { approvalQueue.close(); sessionLimits.end(); });
   const port = address.port, origin = `${scheme}://${isIPv6(host) ? `[${host}]` : host}:${port}`;
   return {
     server,
@@ -1264,6 +1267,8 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
   .copy { align-self: flex-start; background: transparent; color: var(--muted); border: 1px solid var(--line); padding: 4px 8px; font-size: 11px; margin-top: 6px; }
   .copy:hover:not(:disabled) { color: var(--fg); border-color: var(--line-2); }
   @keyframes pulse { 50% { opacity: .45; } } @media (max-width: 900px) { header { height: auto; min-height: 56px; padding: 8px 12px; flex-wrap: wrap; row-gap: 6px; } .brand { flex: none; white-space: nowrap; } header small { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .tabs { flex: 1 0 100%; margin-left: 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } .tab { flex: none; white-space: nowrap; } }
+  .web-approval { width: 100%; max-width: var(--max); margin: 0 auto 8px; padding: 12px 16px; border: 1px solid #6b5a1f; border-radius: var(--radius); background: #1f1a0b; color: #f3dc8a; }
+  .web-approval[hidden] { display: none; } .web-approval span { white-space: pre-wrap; overflow-wrap: anywhere; } .web-approval button { margin-left: 8px; }
   .echo-banner { flex: none; width: 100%; max-width: var(--max); margin: 14px auto 0; padding: 11px 15px; border-radius: var(--radius); border: 1px solid #6b5a1f; background: #1f1a0b; color: #f3dc8a; font-size: 13.5px; line-height: 1.55; } .echo-banner strong { color: #ffe9a3; } .echo-banner code { background: rgba(255,255,255,.07); padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }${WEB_PAGE_CONVERSATION.style}</style>
 </head>
 <body>
@@ -1283,7 +1288,7 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
     </span>
   </header>${model === "echo" ? webEchoBannerHtml() : ""}${WEB_PAGE_CONVERSATION.locked}
   <div id="home"></div>
-  <div id="log"></div>${WEB_PAGE_CONVERSATION.bar}
+  <div id="log"></div><div id="web-approval" class="web-approval" role="status" hidden></div>${WEB_PAGE_CONVERSATION.bar}
   <div id="tools"></div>
   <div id="memory"></div>
   <div id="learning"></div>
@@ -1301,7 +1306,39 @@ function renderWebChatPage(model: string, nonce: string, speechAvailable = false
     </div>
   </form>
 <script nonce="${escapeHtml(nonce)}">
-${WEB_PAGE_CONVERSATION.keyScript}  const log = document.getElementById("log");
+${WEB_PAGE_CONVERSATION.keyScript}
+  const approvalBox = document.getElementById("web-approval");
+  let shownAsk = "";
+  function showAsk(ask) {
+    const id = ask ? ask.id : "";
+    if (id === shownAsk) return; // drawn once: a button must not go away under a click
+    shownAsk = id;
+    approvalBox.replaceChildren();
+    approvalBox.hidden = !ask;
+    if (!ask) return;
+    const text = document.createElement("span");
+    text.textContent = "Omega asks before it uses " + ask.toolName + ": " + ask.call;
+    text.append("\\n" + ask.reason);
+    const button = (label, approved) => {
+      const one = document.createElement("button"); one.type = "button"; one.textContent = label;
+      one.addEventListener("click", () => {
+        for (const each of approvalBox.querySelectorAll("button")) each.disabled = true;
+        postJson("/api/web-yes", { id, approved }).catch(() => {}).finally(() => { shownAsk = ""; refreshAsk(); });
+      });
+      return one;
+    };
+    approvalBox.append(text, button("Allow", true), button("Deny", false));
+  }
+  async function refreshAsk() {
+    if (!isRunning()) return showAsk(undefined);
+    try {
+      const response = await apiFetch("/api/web-asks");
+      if (response.ok) showAsk((await response.json()).asks[0]);
+    } catch { /* the next look tries again */ }
+  }
+  async function followAsks() { await refreshAsk(); setTimeout(followAsks, 500); }
+  setTimeout(followAsks, 500);
+  const log = document.getElementById("log");
   const form = document.getElementById("f");
   const input = document.getElementById("m");
   const send = document.getElementById("send");
@@ -1567,7 +1604,7 @@ ${WEB_PAGE_CONVERSATION.script}
         safety.appendChild(row);
       }
       card("Sandbox", ["root-confined: " + p.sandbox.rootConfined, "inherits host env: " + p.sandbox.inheritEnv, "anti-leak paths: " + p.sandbox.forbiddenPaths.join(", "), "denied commands: " + p.sandbox.deniedCommands.join(", ")]);
-      card("Approval (fail-closed)", ["auto-approve: " + (p.approval.autoApprove.join(", ") || "none"), "denied: " + p.approval.denied.join(", "), p.approval.note]);
+      card("Approval (fail-closed)", ["auto-approve: " + (p.approval.autoApprove.join(", ") || "none"), "only after your yes: " + p.approval.denied.join(", "), p.approval.note]);
       card("Memory", ["scope: " + p.memory.scope, "governed: " + p.memory.governed]);
     } catch (err) { safety.replaceChildren(textElement("div", "meta", "error: " + err)); }
   }
@@ -2061,7 +2098,7 @@ const WEB_SESSION_BEFORE_HEADER = "x-omega-web-before";
 /** Custom header the web chat page sets from its fragment session token. */
 const WEB_SESSION_HEADER = "x-omega-web-session";
 
-function webSessionGate(portOf: () => number, onNewLogin: () => void) {
+function webSessionGate(portOf: () => number, onNewLogin: (endedOwner?: object) => void) {
   const name = () => `omega_web_session_${String(portOf())}`;
   const handleSession = randomBytes(32).toString("base64url");
   // One browser at a time: opening a new address ends the login before it. `owner` stands for the person behind a login.
@@ -2124,10 +2161,11 @@ function webSessionGate(portOf: () => number, onNewLogin: () => void) {
         if (launch.used || Date.now() - launch.issuedAt > LAUNCH_ADDRESS_TTL_MS) return dead(req, res, spent);
         launch.used = true;
         const minted = randomBytes(32).toString("base64url");
+        const endedOwner = login?.owner;
         if (login !== undefined) ended.push(login);
         if (ended.length > ENDED_MAX) ended.shift();
         login = { value: minted, expiresAt: Date.now() + BROWSER_SESSION_TTL_MS, owner: login === undefined ? handleOwner : {} };
-        onNewLogin();
+        onNewLogin(endedOwner);
         // Deliver the minted session only via URL fragment (never Set-Cookie): fragments are origin/page-scoped
         // and never transmitted to sibling 127.0.0.1 ports or over HTTP requests.
         res.writeHead(303, {

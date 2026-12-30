@@ -7,6 +7,7 @@
 import { StudioProtocolError, type RunRecordControl, type StudioMultitaskStrategy } from "@omega/studio-protocol";
 import { runRow } from "./run-row.js";
 import type { StudioServerState } from "../routes/route.js";
+import { readToolWaitingRunIds } from "../calls/tool-waits.js";
 import { cancelStudioRunWith } from "./cancel.js"; import { STUDIO_SYSTEM_STOPPER } from "./run-stopper.js";
 import { rollbackOwed } from "./owed-rollback.js";
 import { existingStudioScheduler } from "./schedule.js";
@@ -53,8 +54,12 @@ export interface StudioMultitaskOutcome {
   readonly cancelled: readonly string[];
 }
 
+/**
+ * `besideToolWaits`: an enqueued run does not wait for runs that only wait for a person's decision on a tool call, as it does
+ * not wait for one stopped at an approval step. For a chat channel's runs: the chat would hear nothing until the decision.
+ */
 export async function applyMultitaskStrategy(
-  state: StudioServerState, threadId: string, strategy: StudioMultitaskStrategy | undefined, assertRunning?: () => void
+  state: StudioServerState, threadId: string, strategy: StudioMultitaskStrategy | undefined, assertRunning?: () => void, besideToolWaits = false
 ): Promise<StudioMultitaskOutcome> {
   const busy = await busyRunsOf(state, threadId);
   if (busy.length === 0 || strategy === undefined) return { afterThread: false, cancelled: [] };
@@ -62,7 +67,10 @@ export async function applyMultitaskStrategy(
     throw new StudioProtocolError("thread_busy", `Thread ${threadId} has a run executing or waiting to start (${busy.join(", ")})`, 409,
       { threadId, runIds: busy, multitaskStrategy: strategy });
   }
-  if (strategy === "enqueue") return { afterThread: true, cancelled: [] };
+  if (strategy === "enqueue") {
+    const waiting = besideToolWaits ? await readToolWaitingRunIds(state.controls.interrupts) : undefined;
+    return { afterThread: waiting === undefined || !busy.every((runId) => waiting.has(runId)), cancelled: [] };
+  }
   const action = strategy === "rollback" ? "rollback" : "interrupt";
   const cancelled: string[] = [];
   const scheduler = existingStudioScheduler(state);

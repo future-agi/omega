@@ -18,6 +18,7 @@ import {
   type ContainerSandboxProvider,
   type ResolvedContainerPolicy,
 } from "./index.js";
+import { fakeNetworkLine } from "./service-network.fixture.js";
 
 const POLICY: ResolvedContainerPolicy = {
   binaryPath: "docker",
@@ -98,6 +99,7 @@ describe.skipIf(process.platform === "win32")("Go's build folder variables", () 
       [
         "#!/bin/sh",
         `cd ${JSON.stringify(dir)}`,
+        fakeNetworkLine(dir),
         'case "$1" in',
         "  image) echo asked >> asked; if [ -e silent ]; then exec sleep 60; fi; cat image-env;;",
         '  run) printf "%s\\n" "$@" > run; exit 125;;',

@@ -443,14 +443,17 @@ describe.skipIf(process.platform === "win32")("a home folder sandboxed commands 
     const workspace = await provider.createWorkspace();
     const ports = [{ containerPort: 8080 }];
     await provider.startService(workspace, { id: "web", command: "true", ports }).catch(() => {});
-    expect(calls().some((call) => call.args.startsWith("run "))).toBe(true);
+    // The first thing that is asked for a service is its network.
+    expect(calls().some((call) => /^(?:network|run) /.test(call.args))).toBe(true);
     symlinkSync(
       folder("project", "containers"),
       path.join(folder("home", ".config"), "containers"),
     );
     // Its containers cannot be looked for now, so nothing says that none is left.
     await expect(provider.destroyWorkspace(workspace)).rejects.toMatchObject({
-      errors: [expect.objectContaining({ message: expect.stringContaining(REFUSAL) })],
+      errors: expect.arrayContaining([
+        expect.objectContaining({ message: expect.stringContaining(REFUSAL) }),
+      ]),
     });
     expect(existsSync(workspace.rootDir)).toBe(true);
   });

@@ -22,6 +22,7 @@ test("check that it works: one case fails and says why; the fix makes the script
     "- return-window: passed score=1.000 trace=<trace id>",
     "- damaged-item: failed score=0.667 trace=<trace id>; failed: asks-for-photo",
     "  output: Sorry it arrived cracked. You can return it within 30 days of delivery.",
+    '  reason: asks-for-photo: Output contained 0/2 expected text fragment(s). Expected any of: "photo", "picture".',
     "- refund-method: passed score=1.000 trace=<trace id>",
     "(exit 1)",
     "$ omega eval ... --json > result.json",

@@ -88,7 +88,7 @@ The model received this when the session above asked "What is left before the re
 
 <details><summary>Source</summary>
 
-`applyOperatorControlFrame`, `packages/cli/src/chat/operator-state.ts:337-365`, applied to each turn in line mode at `packages/cli/src/chat-command.ts:2825` and in the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:9568`. The limits are `packages/cli/src/chat/operator-controls-surface.ts:356` and `:254`.
+`applyOperatorControlFrame`, `packages/cli/src/chat/operator-state.ts:337-365`, applied to each turn in line mode at `packages/cli/src/chat-command.ts:2830` and in the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:9572`. The limits are `packages/cli/src/chat/operator-controls-surface.ts:356` and `:254`.
 
 </details>
 

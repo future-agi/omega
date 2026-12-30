@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { createContainerSandboxProvider, type ContainerSandboxProviderConfig } from "./provider.js";
+import { fakeNetworkLine } from "./service-network.fixture.js";
 
 // Known issue "A container sandbox cannot read its workspace on remapped or rootless Docker": on Linux the provider
 // starts containers with `--user <uid:gid>` by default. On a rootless daemon that id is a subordinate host user and
@@ -26,6 +27,7 @@ async function fakeRuntime(securityOptions: string, config: Partial<ContainerSan
     "#!/bin/sh",
     `printf '%s\\n' "$*" >> '${log}'`,
     `printf '%s|%s\\n' "$1" "$(env | grep '^DOCKER_' | sort | tr '\\n' ' ')" >> '${path.join(dir, "env.log")}'`,
+    fakeNetworkLine(dir),
     'case "$1 $2 $3" in',
     `  "info --format {{json .SecurityOptions}}") cat '${path.join(dir, "mode")}' ;;`,
     "  *) echo 'fake runtime: no containers here' >&2; exit 1 ;;",

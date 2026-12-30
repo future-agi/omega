@@ -541,6 +541,10 @@ const permittedTerminalReaders = [
   // It runs before the chat loop creates its lineSource or Ink reader (asserted below), never alongside.
   `${chat}line-answer.ts | lineModeTrustAnswerReader | createInterface | createInterface({ input: process.stdin, output: process.stdout, terminal: true, })`,
   `${chat}line-answer.ts | lineModeTrustAnswerReader | question | rl.question(question, (answer) => settle(answer))`,
+  // One question outside the chat that only typing answers: a paste is refused, what was sent before it is dropped, Ctrl-C and
+  // the end of input decide nothing, and the interface closes on settle. Only for a terminal; no command calls it yet.
+  `${chat}pasted-input.ts | readTypedAnswer | createInterface | createInterface({ input: process.stdin, output: process.stdout, terminal: true, historySize: 0 })`,
+  `${chat}pasted-input.ts | readTypedAnswer | question | rl.question(question, (answer) => end(() => resolve(answer)))`,
   // The pre-mount OSC probe consumes terminal colour replies, not decisions.
   `${chat}tui/terminal-background.ts | subscribe | stdin.data | stdin.on("data", onData)`,
   // No new reader: the chat's own key reader is taken off while a program of a `!` line has the terminal, and put back after it.

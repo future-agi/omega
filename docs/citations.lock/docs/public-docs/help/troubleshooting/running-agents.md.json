@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/help/troubleshooting/running-agents.md": {
       "packages/cli/src/cli-main.ts:1012-1014": [{ "text": "// shared layer answers for it with that command's slice of the complete reference.", "sha": "71e4fe918f02" }],
-      "packages/cli/src/cli-main.ts:10948": [{ "text": "readonly sandboxMode: string;", "sha": "8f1e21109cc1" }],
-      "packages/cli/src/cli-main.ts:10967": [{ "text": "...(input.validation", "sha": "8b726517f30c" }],
-      "packages/cli/src/cli-main.ts:12468-12469": [{ "text": "crons that delete each new thread on completion cannot run now (cron_run_unavailable).", "sha": "d9e3712fa368" }],
+      "packages/cli/src/cli-main.ts:10974": [{ "text": "readonly sandboxMode: string;", "sha": "8f1e21109cc1" }],
+      "packages/cli/src/cli-main.ts:10993": [{ "text": "...(input.validation", "sha": "8b726517f30c" }],
+      "packages/cli/src/cli-main.ts:12494-12495": [{ "text": "crons that delete each new thread on completion cannot run now (cron_run_unavailable).", "sha": "d9e3712fa368" }],
       "packages/cli/src/cli-main.ts:1786-1821": [{ "text": "const { sandboxCommand } = await import(\"./sandbox-command.js\");", "sha": "5e5cff43ed8c" }],
       "packages/cli/src/cli-main.ts:2231-2247": [{ "text": "// signal aborts the real operation so its ordinary cleanup runs before the terminal record, and sets", "sha": "5aa846f697de" }],
       "packages/cli/src/cli-main.ts:6190": [{ "text": "async function delegatedWorkMailboxMaybeStreamHostedWorkerControlAnswer(input: {", "sha": "10a3f80f560c" }],

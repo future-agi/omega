@@ -25,6 +25,23 @@ async function fixture() {
 }
 
 describe("omega evaluators offline registry", () => {
+  it("stores a judge that compares with a dataset's expected answers, and keeps it out of a suite file", async () => {
+    const { dir, file, run } = await fixture();
+    const add = async (value: unknown) => { await writeFile(file, JSON.stringify(value)); return run("add", file, "--name", "matches", "--force"); };
+    expect(await add({ kind: "output.contains", usesReference: true })).toEqual({ code: 0, text: "Added matches.\n" });
+    expect(JSON.parse((await run("show", "matches")).text)).toEqual({ kind: "output.contains", usesReference: true });
+    const suite = path.join(dir, "suite.json"), out = path.join(dir, "out.json");
+    await writeFile(suite, JSON.stringify({ id: "s", cases: [{ id: "a", input: "Hi" }] }));
+    expect(await run("apply", suite, "--evaluator", "matches", "--out", out)).toEqual({
+      code: 2, text: "error: matches has usesReference: it compares with the expected answers of a dataset, and a suite has none. Push it and use it with omega experiment start --evaluator, or give the case its own text.\n"
+    });
+    expect(await readdir(dir)).not.toContain("out.json");
+    for (const [value, message] of [
+      [{ kind: "output.exact", usesReference: "yes" }, "Invalid evaluator usesReference: true or false."],
+      [{ kind: "output.regex", usesReference: true }, "Only output.exact and output.contains take usesReference."],
+      [{ kind: "output.exact", usesReference: true, params: { text: "Hi" } }, "usesReference compares with each row's expected answer. Leave text out of params."]
+    ] as const) expect(await add(value)).toEqual({ code: 2, text: `error: ${message}\n` });
+  });
   it("adds, lists, shows and removes a private evaluator", async () => {
     const { store, file, run } = await fixture();
     expect((await run("list", "--json")).text).toBe("[]\n");

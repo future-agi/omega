@@ -34,6 +34,8 @@ interface ApprovalOptions<Item extends TelegramApprovalContext> {
   /** One Bot API call over the mount's own transport; resolves the parsed `result`, rejects with a fixed error. */
   readonly call: (method: string, body: Record<string, unknown>) => Promise<{ readonly message_id?: number } | undefined>;
   readonly deliver: (item: Item, output: unknown) => Promise<void>;
+  /** The run once it has ended or waits at an approval, or undefined when it waits for a decision on a tool call: the mount carries it on. */
+  readonly join: (client: StudioClient, runId: string, item: Item) => Promise<StudioRunView | undefined>;
   /** The sender of the admission that started this run (its requester), or undefined when no admission of this mount did. */
   readonly requester: (item: Item, run: StudioRunView) => string | undefined;
   /** Retry the admitted item's recovery with backoff until its reply is delivered: a decision has landed in Studio. */
@@ -118,7 +120,8 @@ export function createTelegramApprovals<Item extends TelegramApprovalContext>(
 
   /** Join the run after its approval was decided and send what it ended with; `decision` is unknown when Studio decided first. */
   async function proceed(client: StudioClient, p: Pending<Item>, decision?: "approve" | "reject") {
-    const joined = await client.join(p.run.id);
+    const joined = await options.join(client, p.run.id, p.item);
+    if (joined === undefined) return;
     if (!sameRun(joined, p.run)) throw fault();
     if ((joined.status === "failed" || joined.status === "refused" || joined.status === "cancelled") && decision !== undefined) { await complete(p.item, decision === "reject"); return; }
     if (await post(client, joined, p.item, p.key)) return;

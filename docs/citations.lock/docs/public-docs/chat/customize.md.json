@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/customize.md": {
-      "packages/cli/src/chat-command.ts:2825": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/cli/src/chat-command.ts:2830": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/cli/src/chat/config.ts:1165-1205": [{ "text": "export function augmentArgsWithConfig(args: readonly string[], config: ChatConfig): string[] {", "sha": "fcfdf589d875" }],
       "packages/cli/src/chat/config.ts:1273-1301": [{ "text": "export function readChatConfigFileForWrite(file: string, keepCopy = true): Record<string, unknown> {", "sha": "e0039b4ca4fa" }],
       "packages/cli/src/chat/config.ts:133-232": [{ "text": "export interface ChatTerminalPreferencesConfig {", "sha": "a77385d01eda" }],
@@ -44,7 +44,7 @@
       "packages/cli/src/chat/tui/keymap.ts:1-99": [{ "text": "import { existsSync, mkdirSync, writeFileSync } from \"node:fs\";", "sha": "0675265dc9f8" }],
       "packages/cli/src/chat/tui/keymap.ts:187-189": [{ "text": "/** The keymap file lives with the other per-user TUI stores (`$OMEGA_HOME` / profile-aware). */", "sha": "962368c115a9" }],
       "packages/cli/src/chat/tui/keymap.ts:188-222": [{ "text": "export function tuiKeymapFilePath(env: NodeJS.ProcessEnv = process.env): string {", "sha": "8e95fb032ac5" }],
-      "packages/cli/src/chat/tui/live-controller.ts:9568": [{ "text": "h.onThinking?.({ text: \"\", streaming: false });", "sha": "be8ae9368bab" }],
+      "packages/cli/src/chat/tui/live-controller.ts:9572": [{ "text": "h.onThinking?.({ text: \"\", streaming: false });", "sha": "be8ae9368bab" }],
       "packages/cli/src/chat/tui/live-region-cap.ts:89-106": [{ "text": "const cappedLayout = (): void => {", "sha": "bf449fbfdc99" }],
       "packages/cli/src/chat/tui/motion.ts:24": [{ "text": "export const MOTION_LEVELS = [\"full\", \"reduced\", \"off\"] as const;", "sha": "8cbe02b7e4c7" }],
       "packages/cli/src/chat/tui/notify-policy.ts:132-134": [{ "text": "if (event.status === \"cancelled\") {", "sha": "d11ed9e64e97" }],

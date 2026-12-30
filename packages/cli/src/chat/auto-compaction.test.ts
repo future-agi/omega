@@ -80,6 +80,16 @@ describe("auto-compaction monitor (one-shot, re-arming 70/90 crossings)", () => 
     expect(auto.evaluate(pressure(92), optedIn)).toEqual({ kind: "auto-run", pct: 92 });
   });
 
+  it("tries an opted-in fold again while the pressure stays, but not on the very next turn", () => {
+    const auto = createAutoCompactionMonitor(() => true);
+    expect(auto.evaluate(pressure(92), optedIn)).toEqual({ kind: "auto-run", pct: 92 });
+    expect(auto.evaluate(pressure(93), optedIn)).toBeUndefined();
+    expect(auto.evaluate(pressure(94), optedIn)).toEqual({ kind: "auto-run", pct: 94 });
+    // Pressure that fell and came back is a new crossing.
+    expect(auto.evaluate(pressure(40), optedIn)).toBeUndefined();
+    expect(auto.evaluate(pressure(95), optedIn)).toEqual({ kind: "auto-run", pct: 95 });
+  });
+
   it("consults the opt-in lazily — never below a 90% crossing", () => {
     const monitor = createAutoCompactionMonitor(() => true);
     let reads = 0;

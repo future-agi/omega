@@ -36,7 +36,7 @@ import type {
   AgentWorkflow, AgentWorkflowCheckpoint, AgentWorkflowRunInput, AgentWorkflowRunOutput, AgentWorkflowStepResult, AgentWorkflowStreamEvent,
   JsonObject, JsonValue, OmegaWorkflowResumeOptions, OmegaWorkflowRunOptions
 } from "@omega/core";
-import { checkStudioBridgeConfigurable, checkStudioBridgeRecursionLimit, checkStudioBridgeRunOptions, STUDIO_RECURSION_LIMIT_METADATA_KEY, STUDIO_CUSTOM_EVENT_KIND, STUDIO_LANGGRAPH_EVENT_KIND, StudioProtocolError } from "@omega/studio-protocol";
+import { checkStudioBridgeConfigurable, checkStudioBridgeRecursionLimit, checkStudioBridgeRunOptions, STUDIO_RECURSION_LIMIT_METADATA_KEY, STUDIO_CUSTOM_EVENT_KIND, STUDIO_LANGGRAPH_EVENT_KIND, STUDIO_MODEL_CALL_EVENT_KIND, StudioProtocolError } from "@omega/studio-protocol";
 import { ambientBridgeConfigurable } from "./ambient-configurable.js";
 import type { BridgeClient, BridgeRollbackOutcome, BridgeThreadCopyResult } from "./client.js";
 import { BridgeProtocolError, boundedLine, isCheckpointNamespace, isReplayNamespace, type BridgeDescribedEntry, type BridgeFrame, type BridgePause, type BridgePendingInterruptsResult, type BridgeRunRequest, type BridgeSeedResult, type BridgeSeedSuperstep, type BridgeTurn, type BridgeStoreOpRequest, type BridgeStoreOpResult,
@@ -484,6 +484,8 @@ export async function executeBridgeRun(
   // so each stays open until a root `values` part (every call of that superstep has ended) or the run's end
   // completes them all: the text a redactor holds back is released only with the rest of its own message.
   const pieces = new Map<string, JsonObject>();
+  // The model calls of this run, by chunk id: what each reported so far, and the ones already recorded.
+  const calls = new Map<string, LangGraphCall>(), recordedCalls = new Set<string>();
   // Whether the run's last root values part was stored truncated: its final state is then stored once more, whole.
   let lastValuesTruncated = false;
   const completePieces = async (): Promise<void> => {
@@ -491,6 +493,14 @@ export async function executeBridgeRun(
       pieces.delete(id);
       await emit("workflow.model.stream", { nodeId: "agent", nodeKind: "agent", runtimeRunId: id, modelStream: { kind: "model.stream.completed" },
         metadata: { langgraph } });
+      const call = calls.get(id);
+      calls.delete(id);
+      if (call === undefined || recordedCalls.has(id)) continue;
+      recordedCalls.add(id);
+      await emit(STUDIO_MODEL_CALL_EVENT_KIND, { nodeId: "agent", nodeKind: "agent", metadata: { modelCall: {
+        callId: id, model: call.model ?? "unknown", turn: recordedCalls.size - 1, startedAt: null, durationMs: null,
+        usage: call.usage, costUsd: null, toolCalls: [], content: null
+      } } });
     }
   };
   const begin = async (): Promise<void> => {
@@ -603,6 +613,10 @@ export async function executeBridgeRun(
             langgraph.message.content_truncated = true;
           }
           pieces.set(id, langgraph);
+          if (id !== "langgraph") {
+            const call = langGraphCall(calls.get(id), frame.data[0]);
+            if (call !== undefined) calls.set(id, call);
+          }
           await emit("workflow.model.stream", {
             nodeId: "agent", nodeKind: "agent", runtimeRunId: id,
             modelStream: { kind: "model.stream.delta", ...(request.contentLane ? { text } : {}) }, metadata: { langgraph }
@@ -892,6 +906,29 @@ function storedLogprobs(value: JsonValue | undefined): JsonObject | undefined {
     return { ...(typeof token === "string" ? { token } : {}), ...(typeof logprob === "number" ? { logprob } : {}) }; };
   return { content: value.content.filter(isObject).slice(0, MAX_LOGPROBS).map((item) => ({ ...entry(item),
     top_logprobs: (Array.isArray(item.top_logprobs) ? item.top_logprobs : []).filter(isObject).slice(0, MAX_TOP_LOGPROBS).map(entry) })) };
+}
+
+/** What one LangGraph model call reported: its model, and its tokens (null when it reported none). */
+interface LangGraphCall { readonly model: string | undefined; readonly usage: { readonly inputTokens: number; readonly outputTokens: number; readonly reasoningTokens?: number; readonly totalTokens: number } | null }
+
+/**
+ * `before` with one more message of the same id. LangChain's chunks carry the usage since the chunk before (it adds them up
+ * itself when it joins chunks), and a whole message carries all of it. Undefined for a message that no model call made: a tool's,
+ * a person's, or an AI message a node wrote by hand, which names no model and no usage.
+ */
+function langGraphCall(before: LangGraphCall | undefined, chunk: JsonObject): LangGraphCall | undefined {
+  if (chunk.type !== "AIMessageChunk" && chunk.type !== "ai") return before;
+  const reported = ownField(chunk, "response_metadata"), usage = ownField(chunk, "usage_metadata");
+  const name = isObject(reported) ? ownField(reported, "model_name") : undefined, provider = isObject(reported) ? ownField(reported, "model_provider") : undefined;
+  const model = typeof name !== "string" || name === "" ? before?.model : typeof provider === "string" && provider !== "" && !name.includes(":") ? `${provider}:${name}` : name;
+  if (!isObject(usage)) return model === undefined ? before : { model, usage: before?.usage ?? null };
+  const tokens = (value: JsonValue | undefined): number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : 0;
+  const details = ownField(usage, "output_token_details"), earlier = chunk.type === "ai" ? null : before?.usage ?? null;
+  const reasoning = tokens(isObject(details) ? ownField(details, "reasoning") : undefined);
+  const inputTokens = (earlier?.inputTokens ?? 0) + tokens(ownField(usage, "input_tokens")), reasoningTokens = (earlier?.reasoningTokens ?? 0) + reasoning;
+  // LangChain counts thinking inside the output tokens; Studio keeps it apart.
+  const outputTokens = (earlier?.outputTokens ?? 0) + Math.max(0, tokens(ownField(usage, "output_tokens")) - reasoning);
+  return { model, usage: { inputTokens, outputTokens, ...(reasoningTokens === 0 ? {} : { reasoningTokens }), totalTokens: inputTokens + outputTokens + reasoningTokens } };
 }
 
 /** A model piece's LangGraph chunk and metadata as they are stored: the tiered fields of fi-security's ruling, within the size cap. */

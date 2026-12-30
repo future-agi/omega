@@ -2454,7 +2454,7 @@ The two fields (`packages/core/src/harness-os/sandbox-docker/types.ts:150-163`);
 
 ### Services: StartServiceInput
 
-`provider.startService(workspace, input)` starts a long-running process, such as a dev server, and returns its record once every port answers. Both providers take the same input. The local provider runs the process on the host, where the port is the host port. The container provider runs it in a container on the `bridge` network and publishes each port on an ephemeral loopback port, so read the address from the record's `ports`.
+`provider.startService(workspace, input)` starts a long-running process, such as a dev server, and returns its record once every port answers. Both providers take the same input. The local provider runs the process on the host, where the port is the host port. The container provider runs it in a container on a bridge network that belongs to this workspace alone, and publishes each port on an ephemeral loopback port, so read the address from the record's `ports`. The services of one workspace do not reach each other, nor those of another workspace. With `network: "none"` nothing leads out of that network either. One way stays open in both cases: a program on the host that listens on every address (`0.0.0.0`) answers at the bridge's own address.
 
 <!-- fields: StartServiceInput -->
 

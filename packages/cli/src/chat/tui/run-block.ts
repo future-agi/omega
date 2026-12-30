@@ -44,6 +44,8 @@ import { LONGEST_PAUSE_MS, type ModelSigns } from "../held-request.js";
 import { ownStepWords, PLANNING } from "./own-step-words.js";
 import { stepName, stepPhrase } from "./step-names.js";
 import { hasOwnTime } from "./elapsed-words.js";
+import { lastLineOf, silentWords } from "./live-activity-tracker.js";
+import { oldestToolWait } from "../tool-wait.js";
 import { namingWords, ONE_FOR_EACH } from "./parts-named.js";
 import {
   capital,
@@ -129,8 +131,10 @@ const SEARCH_WAITS_MS = 3_000;
 /** The newest thought stays this long, and one that took this long leaves a row. */
 const THOUGHT_MS = 4_000;
 const LONG_THOUGHT_MS = 5_000;
-/** A command that prints nothing for this long says so. */
-const SILENT_COMMAND_MS = 20_000;
+/** Omega's own work before or behind a command is named after this time. */
+const OWN_WORK_MS = 2_000;
+/** The last line of a command stands in the live row only with this much room. */
+const LEAST_LAST_LINE = 12;
 /** The columns of `  12m 05s` in the line of `/verbose`. */
 const TIME_BESIDE = 9;
 const CHECKING = "Checking the answer";
@@ -220,6 +224,8 @@ export function createRunBlock(
   model: () => ModelActivity | undefined,
   modelName: () => string | undefined = () => undefined,
   signs: () => ModelSigns | undefined = () => undefined,
+  /** False when the commands run on another machine: what they print is not heard here, so nobody can say that they are silent. */
+  hearsCommands: () => boolean = () => true,
 ): RunBlock {
   let live:
     | {
@@ -234,6 +240,8 @@ export function createRunBlock(
   let thought: { readonly since: number; seenAt: number; text: string; shownAt: number } | undefined;
   /** The most rows that the steps of this run took so far. */
   let tallest = 0;
+  /** Until then Omega worked itself around a command: that was no silence of the command. */
+  let ownWorkUntil = 0;
 
   /** Sentences are not as wide as the page. */
   const width = (): number => pageColumns(rowWidth(s.window));
@@ -555,7 +563,7 @@ export function createRunBlock(
     const rest = running.length - NAMED_COMMANDS;
     return cardOf(stepAs("now", { kind: "Running", thing: plural(running.length, "command"), ...timeOf(one) }), [
       ...running.slice(0, NAMED_COMMANDS).map((step) =>
-        stepAs("step", { kind: "Running", thing: nameNow(step), result: runningResult(run, step), ...timeOf(step) }),
+        stepAs("step", { kind: "Running", thing: nameNow(step), result: resultBeside(run, step) }),
       ),
       ...(rest > 0 ? [plain("output", `and ${count(rest)} more`)] : []),
     ]);
@@ -564,13 +572,37 @@ export function createRunBlock(
     const ms = now() - step.row.at;
     return ms < 1_000 ? {} : { time: longTime(ms) };
   };
-  /** `26 of 60 tests` in the command's own numbers, else which try it is, or that it is quiet. */
+  /** One of several commands: its own time and its own last line tell them apart. The time comes first, so a long line cannot push it out. */
+  const resultBeside = (run: Run, step: RunningStep): Wording => {
+    const { time } = timeOf(step);
+    const known = runningResult(run, step);
+    const said = known === "" ? fit(lastLineOf(step.printed) ?? "", Math.floor(width() / 2) - TIME_BESIDE) : known;
+    const parts = typeof said === "string" ? (said === "" ? [] : [said]) : said;
+    return time === undefined ? parts : [time, ...(parts.length === 0 ? [] : [" · ", ...parts])];
+  };
+  /** What Omega does itself while the command has not begun, or after it has ended: `not started yet: saving the files here for /rewind`. */
+  const ownWorkNow = (): string | undefined => {
+    const wait = s.running.size > 0 ? oldestToolWait() : undefined;
+    if (wait !== undefined) ownWorkUntil = now();
+    return wait !== undefined && now() - wait.since >= OWN_WORK_MS ? wait.what : undefined;
+  };
+  /** `no output for 40s`, `no answer for 40s`. The time of a question to the person is no silence, nor is Omega's own work. */
+  const silenceOf = (step: RunningStep): string | undefined => {
+    ownWorkNow();
+    if (step.kind === "run" && !hearsCommands()) return undefined;
+    const about = { kind: step.kind, tool: step.row.tool ?? "", about: step.row.what };
+    return silentWords(about, now() - Math.max(step.printedAt ?? step.row.at, s.repliedAt, ownWorkUntil));
+  };
+  /** `26 of 60 tests` in the command's own numbers, else which try it is, and that it is quiet. */
   const runningResult = (run: Run, step: RunningStep): Wording => {
     const { amount } = step;
+    const silence = silenceOf(step);
     if (amount !== undefined)
-      return [{ text: count(amount.done), tone: "bright", bold: true }, ` of ${count(amount.of)}${amount.what === "" ? "" : ` ${amount.what}`}`];
-    const quietMs = now() - (step.printedAt ?? step.row.at);
-    if (quietMs >= SILENT_COMMAND_MS) return `no output for ${longTime(quietMs)}`;
+      return [
+        { text: count(amount.done), tone: "bright", bold: true },
+        ` of ${count(amount.of)}${amount.what === "" ? "" : ` ${amount.what}`}${silence === undefined ? "" : `, ${silence}`}`,
+      ];
+    if (silence !== undefined) return silence;
     const before = triesBefore(run, step.first.call);
     return before === 0 ? "" : tryWords(before + 1, before + 1);
   };
@@ -687,12 +719,23 @@ export function createRunBlock(
     }
     if (ownStepNow() === PLANNING) return "Omega splits it into parts first";
     if (s.call?.parts !== undefined && s.running.size === 0) return ONE_FOR_EACH;
-    if (s.running.size > 0 || s.written.chars > 0 || activeCall() !== undefined) return "";
+    if (s.running.size > 0) return runningBelow();
+    if (s.written.chars > 0 || activeCall() !== undefined) return "";
     const waitedMs = silenceElapsedMs(run);
     if (model()?.thinks === true && (thought?.text ?? "") !== "" && waitedMs < LONG_THOUGHT_ADVICE_MS) {
       return thought!.text;
     }
     return waitedMs >= LONG_THOUGHT_ADVICE_MS ? longThoughtAdvice() : "";
+  };
+
+  /** Why a command has not begun, or that a page or a search does not answer. That a command is silent stands in its card. */
+  const runningBelow = (): string => {
+    const own = ownWorkNow();
+    if (own !== undefined) return capital(own);
+    const running = [...s.running.values()].filter((step) => !step.own);
+    const silent = running.map((step) => (step.kind === "run" ? undefined : silenceOf(step)));
+    if (silent.length === 0 || silent.includes(undefined) || searchWaitWords(running, "") !== undefined) return "";
+    return `${capital(silent.at(-1)!)}, still waiting`;
   };
 
   /** Nobody answers, or the answer has stopped: what is safe, and which key helps. A key that has another job now is not named. */
@@ -787,6 +830,18 @@ export function createRunBlock(
     return WHY_SEARCH_WAITS.find((form) => cells(form) <= room) ?? WHY_SEARCH_WAITS.at(-1)!;
   };
 
+  /** In a low window no card stands above: the live row says itself what the command printed last, or that nothing comes. */
+  const withLastLine = (running: readonly RunningStep[], room: number): string => {
+    const [step] = running;
+    const words = runningWords(running, room);
+    if (hasSteps() || s.window.calm || running.length !== 1 || step!.kind !== "run" || now() - step!.row.at < CARD_AFTER_MS) return words;
+    const last = silenceOf(step!) ?? lastLineOf(step!.printed);
+    if (last === undefined) return words;
+    // A long command gives way, down to half of the row.
+    const name = runningWords(running, Math.max(Math.floor(room / 2), room - cells(last) - 3));
+    const left = room - cells(name) - 3;
+    return left < Math.min(LEAST_LAST_LINE, cells(last)) ? words : `${name} · ${fit(last, left)}`;
+  };
   /** What happens now, in the words of the step that runs. A step takes the place of a wait at once; a wait lets it stand for a second. */
   const liveWords = (run: Run, end: string, stop: string): string => {
     const running = [...s.running.values()].filter((step) => !step.own);
@@ -800,7 +855,7 @@ export function createRunBlock(
           ? {
               key: `now ${step.row.seq}`,
               seq: step.row.seq,
-              draw: () => searchWaitWords(running, end) ?? runningWords(running, width() - cells(end)),
+              draw: () => searchWaitWords(running, end) ?? withLastLine(running, width() - cells(end)),
             }
           : call !== undefined
             ? { key: `call ${call.id}`, draw: () => callWords(call, end) }
@@ -911,6 +966,7 @@ export function createRunBlock(
       live = undefined;
       thought = undefined;
       tallest = 0;
+      ownWorkUntil = 0;
     },
   };
 }

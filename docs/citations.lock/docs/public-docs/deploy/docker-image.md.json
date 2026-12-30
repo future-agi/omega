@@ -16,8 +16,8 @@
       "packages/cli/src/update/update-command.ts:377-378": [{ "text": "const NO_RELEASE_SERVER_MESSAGE =", "sha": "80881dfc67da" }],
       "packages/cli/src/update/update-command.ts:470-476": [{ "text": "if (source.baseUrl.length === 0) {", "sha": "1557afd14b09" }],
       "packages/cli/src/update/update-command.ts:88-114": [{ "text": "}", "sha": "4ca3f92c0064" }],
-      "packages/cli/src/web-command.ts:1917-1942": [{ "text": "process.stderr.write(\"\\n  --token-file requires a path.\\n\");", "sha": "100dccbb126c" }],
-      "packages/cli/src/web-command.ts:658-660": [{ "text": "await new Promise<void>((resolve, reject) => {", "sha": "750f50fd4109" }]
+      "packages/cli/src/web-command.ts:1954-1979": [{ "text": "process.stderr.write(\"\\n  --token-file requires a path.\\n\");", "sha": "100dccbb126c" }],
+      "packages/cli/src/web-command.ts:661-663": [{ "text": "await new Promise<void>((resolve, reject) => {", "sha": "750f50fd4109" }]
     }
   }
 }

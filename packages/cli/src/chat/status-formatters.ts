@@ -2409,7 +2409,7 @@ export function permissionModeHeadline(mode: ChatPermissionMode): string {
 }
 
 /** the shell gate where this host gives chat's shell no Linux mount namespace (default and auto-edit modes). */
-export const UNCONFINED_SHELL_GATE = "every command asks: this host gives the shell no filesystem isolation (omega doctor sandbox)";
+export const UNCONFINED_SHELL_GATE = "every command asks: this host cannot confine shell file access (omega doctor sandbox)";
 
 function permissionGatesForMode(mode: ChatPermissionMode): {
   readonly shell: string;

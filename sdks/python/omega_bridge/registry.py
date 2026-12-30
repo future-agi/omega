@@ -296,7 +296,11 @@ def load_adapters():
     return [adapters[key] for key in sorted(adapters)]
 
 
-def candidates(root, roots):
+# The functions of other packages that make a LangGraph graph, for a file that never names LangGraph itself.
+_GRAPH_MAKERS = {("langchain.agents", "create_agent"), ("deepagents", "create_deep_agent")}
+
+
+def candidates(root, roots, graph_makers=False):
     paths = []
     excluded = {"venv", "env", "node_modules", "__pycache__", "build", "dist", "tests"}
     for directory, dirs, files in os.walk(root, followlinks=False):
@@ -324,6 +328,8 @@ def candidates(root, roots):
                 imports.update(alias.name.split(".")[0] for alias in node.names)
             elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
                 imports.add(node.module.split(".")[0])
+                if graph_makers and any((node.module, alias.name) in _GRAPH_MAKERS for alias in node.names):
+                    imports.add("langgraph")
         if imports & roots:
             yield ".".join(parts), imports, file
 
@@ -1041,7 +1047,11 @@ def discover(root, adapters):
     catalog = {}
     seen = set()
     roots = {root for adapter in adapters for root in adapter.IMPORT_ROOTS}
-    for name, imports, file in candidates(root, roots):
+    files = list(candidates(root, roots))
+    if not files and "langgraph" in roots:
+        # Only when no file names a framework: a folder that already serves agents never gets more of them, nor runs more of its files.
+        files = list(candidates(root, roots, graph_makers=True))
+    for name, imports, file in files:
         require(name not in seen)
         seen.add(name)
         try:

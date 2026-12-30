@@ -22,13 +22,17 @@ import { createHash, randomUUID } from "node:crypto";
 import { canonicalJson } from "./canonical-json.js";
 import { appendJsonl } from "./harness-os/runtime/jsonl-append-async.js";
 import { ownField } from "./own-fields.js";
-import type { PcaeProofCertificate } from "./pcae-kernel.js"; import { ANY_KEY } from "./secret-key-starts.js";
+import { redactSecretsInJsonText } from "./json-text-redaction.js";
+import { redactSecretListsInText, redactSecretsInJsonValue } from "./secret-redaction.js";
+import type { JsonValue } from "./types.js";
+import type { PcaeProofCertificate } from "./pcae-kernel.js";
+import { ANY_KEY } from "./secret-key-starts.js";
 import {
   TrajectClient,
   deriveTrajectSpanId,
   deriveTrajectTraceId,
   type TrajectScorePayload,
-  type TrajectSpanPayload
+  type TrajectSpanPayload,
 } from "./trajectdb-client.js";
 
 const REMOTE_BATCH_SIZE = 100;
@@ -52,22 +56,10 @@ export const TRAJECTDB_EVAL_CASE_VERSION = "omega.trajectdb.eval-case.v1" as con
 export const TRAJECTDB_PCAE_CHAIN_GENESIS = "0".repeat(64);
 
 export type TrajectSurface =
-  | "cli"
-  | "tui"
-  | "browser"
-  | "computer_use"
-  | "society"
-  | "managed"
-  | "harness";
+  "cli" | "tui" | "browser" | "computer_use" | "society" | "managed" | "harness";
 
 export type TrajectActionKind =
-  | "tool"
-  | "model"
-  | "browser"
-  | "computer_use"
-  | "memory"
-  | "society"
-  | "custom";
+  "tool" | "model" | "browser" | "computer_use" | "memory" | "society" | "custom";
 
 export type TrajectStatus = "running" | "succeeded" | "failed" | "forked";
 
@@ -299,7 +291,7 @@ export interface TrajectStepDriverResult {
 }
 
 export type TrajectStepDriver = (
-  ctx: TrajectReplayContext
+  ctx: TrajectReplayContext,
 ) => Promise<TrajectStepDriverResult> | TrajectStepDriverResult;
 
 export interface TrajectStepDiff {
@@ -462,7 +454,7 @@ function safeCanonicalJson(value: unknown): string {
 /** Deterministic SHA-256 digest of a tool/action invocation `(name, args)`. */
 export function computeTrajectActionDigest(
   name: string,
-  args: Readonly<Record<string, unknown>> = {}
+  args: Readonly<Record<string, unknown>> = {},
 ): string {
   return sha256Hex(`${name}\n${safeCanonicalJson(args)}`);
 }
@@ -477,7 +469,7 @@ function computeNextPcaeChainHash(
   stepIndex: number,
   stateDigest: string,
   pcaeReceiptId?: string,
-  cert?: PcaeProofCertificate
+  cert?: PcaeProofCertificate,
 ): string {
   const certMaterial =
     cert !== undefined
@@ -503,12 +495,15 @@ const JWT_SCRUB_RE =
 const BEARER_SECRET_RE = /\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi;
 const INLINE_ASSIGN_SECRET_RE =
   /((?<![A-Za-z0-9_.-])(?:[A-Za-z0-9_.-]{0,64}(?:secret|passw(?:or)?d|passwd|pwd|api[_-]?key|apikey|access[_-]?key|private[_-]?key|auth[_-]?key|client[_-]?secret|credential)|(?:[A-Za-z0-9_.-]{0,64}[_-])?token)(?![A-Za-z0-9_.-])["']?\s*[:=]\s*["']?)([^\s"'&,;}\]]{4,})/gi;
-const EMAIL_SCRUB_RE = /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9-])/g;
+const EMAIL_SCRUB_RE =
+  /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}(?![A-Za-z0-9-])/g;
 const SSN_SCRUB_RE = /(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)/g;
 const PHONE_E164_SCRUB_RE = /(?<!\d)\+[1-9]\d{7,14}(?!\d)/g;
 const PHONE_US_SCRUB_RE = /(?<!\d)(?:\+1[-.\s]?)?(?:\(\d{3}\)|\d{3})[-.\s]\d{3}[-.\s]\d{4}(?!\d)/g;
-const CARD_SCRUB_RE = /(?:(?<![\d-])|(?<=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}-)(?=(?:3[47](?:[ -]?\d){13}|(?:4\d|5[1-5]|2[2-7]|35|6[0245])(?:[ -]?\d){14})(?![\dA-Za-z-])))(?<!(?=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}(?![0-9a-fA-F]))[0-9a-fA-F-]{0,35})(?:\d[ -]?){12,18}\d(?![\d-])/g; // not inside a UUID; right after `<uuid>-` only a 15 or 16 digit card number, never a counter or a timestamp
-const SECRET_VALUE_PLACEHOLDER_RE = /^(?:\[REDACTED|true$|false$|null$|undefined$|none$|redacted$|placeholder$)/i;
+const CARD_SCRUB_RE =
+  /(?:(?<![\d-])|(?<=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}-)(?=(?:3[47](?:[ -]?\d){13}|(?:4\d|5[1-5]|2[2-7]|35|6[0245])(?:[ -]?\d){14})(?![\dA-Za-z-])))(?<!(?=[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}(?![0-9a-fA-F]))[0-9a-fA-F-]{0,35})(?:\d[ -]?){12,18}\d(?![\d-])/g; // not inside a UUID; right after `<uuid>-` only a 15 or 16 digit card number, never a counter or a timestamp
+const SECRET_VALUE_PLACEHOLDER_RE =
+  /^(?:\[REDACTED|true$|false$|null$|undefined$|none$|redacted$|placeholder$)/i;
 const SENSITIVE_OBJECT_KEY_RE =
   /^(?:[A-Za-z0-9_.-]*(?:secret|passw(?:or)?d|passwd|pwd|api[_-]?key|apikey|access[_-]?key|private[_-]?key|auth[_-]?key|client[_-]?secret|credential|authorization)|(?:[A-Za-z0-9_.-]*[_-])?token)$/i;
 
@@ -532,7 +527,7 @@ function luhnCheck(digits: string): boolean {
 function scrubPiiText(
   text: string,
   extraRedactions: readonly string[],
-  counter: { count: number }
+  counter: { count: number },
 ): string {
   let out = text;
   const replaceWithCount = (re: RegExp, token: string): void => {
@@ -583,20 +578,29 @@ function scrubPiiText(
   return out;
 }
 
-/** Recursively scrub PII and credential literals from BOTH keys and values of any JSON-compatible value. */
+/**
+ * Recursively scrub PII and credential literals from BOTH keys and values of any JSON-compatible value. What the shared
+ * credential rules mask in a record (redactSecretsInJsonValue: names, pairs, header lists, flag arguments and everything
+ * below them) is withheld and counted too, as is a string in it that holds JSON or a YAML list with a credential name. A string given on
+ * its own is scrubbed as text: the gates that count its redactions judge payloads whose ordinary names (`key`) are not secrets.
+ */
 export function scrubTrajectPiiDeep<T>(
   value: T,
-  extraRedactions: readonly string[] = []
+  extraRedactions: readonly string[] = [],
 ): { readonly scrubbed: T; readonly redactionCount: number } {
   const counter = { count: 0 };
   const seen = new WeakSet<object>();
-  const walk = (v: unknown): unknown => {
-    if (typeof v === "string") return scrubPiiText(v, extraRedactions, counter);
+  const walk = (v: unknown, inRecord: boolean): unknown => {
+    if (typeof v === "string") {
+      const text = inRecord ? redactSecretsInJsonText(redactSecretListsInText(v)) : v;
+      if (text !== v) counter.count += 1;
+      return scrubPiiText(text, extraRedactions, counter);
+    }
     if (v === null || typeof v !== "object") return v;
     if (seen.has(v)) return "[Circular]";
     seen.add(v);
     try {
-      if (Array.isArray(v)) return v.map((item) => walk(item));
+      if (Array.isArray(v)) return v.map((item) => walk(item, true));
       const rec = v as Record<string, unknown>;
       const next: Record<string, unknown> = {};
       for (const k of Object.keys(rec).sort()) {
@@ -611,7 +615,7 @@ export function scrubTrajectPiiDeep<T>(
           counter.count += 1;
           next[scrubbedKey] = "[REDACTED_SECRET]";
         } else {
-          next[scrubbedKey] = walk(rawVal);
+          next[scrubbedKey] = walk(rawVal, true);
         }
       }
       return next;
@@ -619,7 +623,53 @@ export function scrubTrajectPiiDeep<T>(
       seen.delete(v);
     }
   };
-  return { scrubbed: walk(value) as T, redactionCount: counter.count };
+  const scrubbed = walk(value, false);
+  return {
+    scrubbed: (scrubbed !== null && typeof scrubbed === "object"
+      ? withholdMasked(
+          scrubbed,
+          redactSecretsInJsonValue(scrubbed as JsonValue),
+          counter,
+        )
+      : scrubbed) as T,
+    redactionCount: counter.count,
+  };
+}
+
+/** One text a record keeps, scrubbed as a string inside a record is. */
+function scrubRecordText(
+  text: string,
+  extraRedactions: readonly string[] = [],
+): { readonly scrubbed: string; readonly redactionCount: number } {
+  const { scrubbed, redactionCount } = scrubTrajectPiiDeep([text], extraRedactions);
+  return { scrubbed: scrubbed[0]!, redactionCount };
+}
+
+/** `value` with each leaf that `masked`, its copy by the shared credential rules, masks replaced by this module's marker and counted. */
+function withholdMasked(value: unknown, masked: unknown, counter: { count: number }): unknown {
+  if (Array.isArray(value) && Array.isArray(masked))
+    return value.map((item, index) => withholdMasked(item, masked[index], counter));
+  if (
+    value !== null &&
+    typeof value === "object" &&
+    masked !== null &&
+    typeof masked === "object"
+  ) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        withholdMasked(item, ownField(masked, key), counter),
+      ]),
+    );
+  }
+  if (value === null || value === undefined || value === masked) return value;
+  if (
+    typeof value === "string" &&
+    (value.trim().length === 0 || SECRET_VALUE_PLACEHOLDER_RE.test(value.trim()))
+  )
+    return value;
+  counter.count += 1;
+  return "[REDACTED_SECRET]";
 }
 
 /** Zero-network deterministic VCR replay tape for recorded external tool calls. */
@@ -643,7 +693,7 @@ export class TrajectVcrTape {
 
   lookup(
     toolName: string,
-    request: Readonly<Record<string, unknown>>
+    request: Readonly<Record<string, unknown>>,
   ): { readonly hit: true; readonly call: TrajectVcrCall } | { readonly hit: false } {
     const digest = computeTrajectActionDigest(toolName, request);
     const list = this.byDigest.get(digest);
@@ -670,7 +720,9 @@ export class TrajectVcrTape {
 const MAX_PREVIEW_STRING_CHARS = 180;
 const MAX_PREVIEW_KEYS = 8;
 
-function compactArgsPreview(args?: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> | undefined {
+function compactArgsPreview(
+  args?: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> | undefined {
   if (args === undefined) return undefined;
   const keys = Object.keys(args);
   if (keys.length === 0) return undefined;
@@ -723,7 +775,9 @@ function defaultStepDriver(ctx: TrajectReplayContext): TrajectStepDriverResult {
   const { originalStep, intervention, cowState, vcr } = ctx;
   const actionName = intervention.toolNameOverride ?? originalStep.action.name;
   const baseArgs = originalStep.action.argsPreview ?? {};
-  const mergedArgs = intervention.argsOverride ? { ...baseArgs, ...intervention.argsOverride } : baseArgs;
+  const mergedArgs = intervention.argsOverride
+    ? { ...baseArgs, ...intervention.argsOverride }
+    : baseArgs;
 
   const vcrOutputs: unknown[] = [];
   for (const rec of originalStep.vcrCalls) {
@@ -741,9 +795,15 @@ function defaultStepDriver(ctx: TrajectReplayContext): TrajectStepDriverResult {
   }
 
   cowState[`__traject_step_${ctx.stepIndex}_action`] = actionName;
-  cowState[`__traject_step_${ctx.stepIndex}_args_digest`] = computeTrajectActionDigest(actionName, mergedArgs);
+  cowState[`__traject_step_${ctx.stepIndex}_args_digest`] = computeTrajectActionDigest(
+    actionName,
+    mergedArgs,
+  );
   if (intervention.promptPatch !== undefined) {
-    cowState[`__traject_step_${ctx.stepIndex}_prompt_patch`] = intervention.promptPatch.slice(0, 128);
+    cowState[`__traject_step_${ctx.stepIndex}_prompt_patch`] = intervention.promptPatch.slice(
+      0,
+      128,
+    );
   }
   if (intervention.skillPatchId !== undefined) {
     cowState[`__traject_step_${ctx.stepIndex}_skill_patch`] = intervention.skillPatchId;
@@ -753,12 +813,21 @@ function defaultStepDriver(ctx: TrajectReplayContext): TrajectStepDriverResult {
     ok: originalStep.outcome.ok,
     reward: originalStep.outcome.reward,
     latencyMs: originalStep.outcome.latencyMs,
-    ...(originalStep.outcome.costUsd !== undefined ? { costUsd: originalStep.outcome.costUsd } : {}),
+    ...(originalStep.outcome.costUsd !== undefined
+      ? { costUsd: originalStep.outcome.costUsd }
+      : {}),
     ...(originalStep.outcome.error !== undefined ? { error: originalStep.outcome.error } : {}),
-    output: vcrOutputs.length > 0 ? { replayed: vcrOutputs, actionName } : originalStep.outcome.outputPreview,
+    output:
+      vcrOutputs.length > 0
+        ? { replayed: vcrOutputs, actionName }
+        : originalStep.outcome.outputPreview,
     toolName: actionName,
-    ...(originalStep.pcaeReceiptId !== undefined ? { pcaeReceiptId: originalStep.pcaeReceiptId } : {}),
-    ...(originalStep.pcaeCertificate !== undefined ? { pcaeCertificate: originalStep.pcaeCertificate } : {})
+    ...(originalStep.pcaeReceiptId !== undefined
+      ? { pcaeReceiptId: originalStep.pcaeReceiptId }
+      : {}),
+    ...(originalStep.pcaeCertificate !== undefined
+      ? { pcaeCertificate: originalStep.pcaeCertificate }
+      : {}),
   };
 }
 
@@ -783,8 +852,14 @@ export class TrajectDB {
   private remoteErrors = 0;
   private remoteDropped = 0;
   private remoteDropWarned = false;
-  private readonly pendingSpans: Array<{ readonly payload: TrajectSpanPayload; readonly bytes: number }> = [];
-  private readonly pendingScores: Array<{ readonly payload: TrajectScorePayload; readonly bytes: number }> = [];
+  private readonly pendingSpans: Array<{
+    readonly payload: TrajectSpanPayload;
+    readonly bytes: number;
+  }> = [];
+  private readonly pendingScores: Array<{
+    readonly payload: TrajectScorePayload;
+    readonly bytes: number;
+  }> = [];
   private pendingRemoteBytes = 0;
   private remoteInFlight = 0;
   private remoteFlushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -802,7 +877,7 @@ export class TrajectDB {
       (options.remoteUrl !== undefined && options.remoteUrl.trim().length > 0
         ? new TrajectClient({
             baseUrl: options.remoteUrl.trim(),
-            ...(options.remoteApiKey !== undefined ? { apiKey: options.remoteApiKey } : {})
+            ...(options.remoteApiKey !== undefined ? { apiKey: options.remoteApiKey } : {}),
           })
         : undefined);
     this.now = options.now ?? (() => new Date().toISOString());
@@ -830,7 +905,9 @@ export class TrajectDB {
   private warnRemoteDropOnce(reason: string): void {
     if (this.remoteDropWarned) return;
     this.remoteDropWarned = true;
-    console.warn(`[TrajectDB] Remote export dropped entries (${reason}); total dropped=${this.remoteDropped}.`);
+    console.warn(
+      `[TrajectDB] Remote export dropped entries (${reason}); total dropped=${this.remoteDropped}.`,
+    );
   }
 
   private estimatePayloadBytes(payload: unknown): number {
@@ -943,7 +1020,8 @@ export class TrajectDB {
         this.pendingSpans.length >= REMOTE_BATCH_SIZE || (force && this.pendingSpans.length > 0);
       const sendScores =
         !sendSpans &&
-        (this.pendingScores.length >= REMOTE_BATCH_SIZE || (force && this.pendingScores.length > 0));
+        (this.pendingScores.length >= REMOTE_BATCH_SIZE ||
+          (force && this.pendingScores.length > 0));
 
       if (!sendSpans && !sendScores) {
         if (this.pendingSpans.length > 0 || this.pendingScores.length > 0) {
@@ -980,8 +1058,14 @@ export class TrajectDB {
             this.circuitHalfOpenProbeInFlight = false;
             this.warnRemoteDropOnce("remote_error");
             if (this.consecutiveRemoteFailures >= REMOTE_CIRCUIT_BREAKER_THRESHOLD) {
-              const exp = Math.min(4, this.consecutiveRemoteFailures - REMOTE_CIRCUIT_BREAKER_THRESHOLD);
-              const backoff = Math.min(REMOTE_CIRCUIT_MAX_BACKOFF_MS, REMOTE_CIRCUIT_BASE_BACKOFF_MS * 2 ** exp);
+              const exp = Math.min(
+                4,
+                this.consecutiveRemoteFailures - REMOTE_CIRCUIT_BREAKER_THRESHOLD,
+              );
+              const backoff = Math.min(
+                REMOTE_CIRCUIT_MAX_BACKOFF_MS,
+                REMOTE_CIRCUIT_BASE_BACKOFF_MS * 2 ** exp,
+              );
               this.circuitOpenUntilMs = Date.now() + backoff;
               this.dropPendingOnCircuitOpen();
             }
@@ -1016,8 +1100,14 @@ export class TrajectDB {
             this.circuitHalfOpenProbeInFlight = false;
             this.warnRemoteDropOnce("remote_error");
             if (this.consecutiveRemoteFailures >= REMOTE_CIRCUIT_BREAKER_THRESHOLD) {
-              const exp = Math.min(4, this.consecutiveRemoteFailures - REMOTE_CIRCUIT_BREAKER_THRESHOLD);
-              const backoff = Math.min(REMOTE_CIRCUIT_MAX_BACKOFF_MS, REMOTE_CIRCUIT_BASE_BACKOFF_MS * 2 ** exp);
+              const exp = Math.min(
+                4,
+                this.consecutiveRemoteFailures - REMOTE_CIRCUIT_BREAKER_THRESHOLD,
+              );
+              const backoff = Math.min(
+                REMOTE_CIRCUIT_MAX_BACKOFF_MS,
+                REMOTE_CIRCUIT_BASE_BACKOFF_MS * 2 ** exp,
+              );
               this.circuitOpenUntilMs = Date.now() + backoff;
               this.dropPendingOnCircuitOpen();
             }
@@ -1101,7 +1191,10 @@ export class TrajectDB {
   }
 
   private pinTrajectory(trajectoryId: string): void {
-    this.pinnedTrajectoryIds.set(trajectoryId, (this.pinnedTrajectoryIds.get(trajectoryId) ?? 0) + 1);
+    this.pinnedTrajectoryIds.set(
+      trajectoryId,
+      (this.pinnedTrajectoryIds.get(trajectoryId) ?? 0) + 1,
+    );
   }
 
   private unpinTrajectory(trajectoryId: string): void {
@@ -1155,10 +1248,14 @@ export class TrajectDB {
       causalLift: 0,
       pcaeReceiptIds: [],
       pcaeChainHeadHash: TRAJECTDB_PCAE_CHAIN_GENESIS,
-      ...(input.parentTrajectoryId !== undefined ? { parentTrajectoryId: input.parentTrajectoryId } : {}),
+      ...(input.parentTrajectoryId !== undefined
+        ? { parentTrajectoryId: input.parentTrajectoryId }
+        : {}),
       ...(input.forkedFromStep !== undefined ? { forkedFromStep: input.forkedFromStep } : {}),
-      ...(input.interventionLabel !== undefined ? { interventionLabel: input.interventionLabel } : {}),
-      ...(input.metadata !== undefined ? { metadata: Object.freeze({ ...input.metadata }) } : {})
+      ...(input.interventionLabel !== undefined
+        ? { interventionLabel: input.interventionLabel }
+        : {}),
+      ...(input.metadata !== undefined ? { metadata: Object.freeze({ ...input.metadata }) } : {}),
     };
     if (!this.byId.has(trajectoryId)) {
       this.order.push(trajectoryId);
@@ -1173,7 +1270,7 @@ export class TrajectDB {
       agentId: record.agentId,
       tenantId: record.tenantId,
       surface: record.surface,
-      createdAt: nowIso
+      createdAt: nowIso,
     }).scrubbed;
     this.schedulePersist(scrubbedBegin);
     return this.snapshotOf(record);
@@ -1186,8 +1283,12 @@ export class TrajectDB {
    */
   recordStep(
     trajectoryId: string,
-    input: TrajectStepCheckpointInput
-  ): { readonly checkpoint: TrajectStepCheckpoint; readonly checkpointLatencyMs: number; readonly truncated?: boolean } {
+    input: TrajectStepCheckpointInput,
+  ): {
+    readonly checkpoint: TrajectStepCheckpoint;
+    readonly checkpointLatencyMs: number;
+    readonly truncated?: boolean;
+  } {
     const startHr = process.hrtime.bigint();
     const trj = this.byId.get(trajectoryId);
     if (trj === undefined) {
@@ -1198,7 +1299,7 @@ export class TrajectDB {
     const stepIndex = input.stepIndex ?? expectedStepIndex;
     if (stepIndex !== expectedStepIndex) {
       throw new Error(
-        `TrajectDB.recordStep: expected sequential stepIndex ${expectedStepIndex}, got ${stepIndex}.`
+        `TrajectDB.recordStep: expected sequential stepIndex ${expectedStepIndex}, got ${stepIndex}.`,
       );
     }
 
@@ -1216,7 +1317,9 @@ export class TrajectDB {
     const argsPreview = compactArgsPreview(input.action.args);
     const domOrScreenHash =
       input.domOrScreenHash ??
-      (input.domOrScreenMaterial !== undefined ? computeDomOrScreenHash(input.domOrScreenMaterial) : undefined);
+      (input.domOrScreenMaterial !== undefined
+        ? computeDomOrScreenHash(input.domOrScreenMaterial)
+        : undefined);
 
     const pcaeReceiptId = input.pcaeCertificate?.certificateId ?? input.pcaeReceiptId;
     const isTruncated = trj.steps.length >= this.maxStepsPerTrajectory;
@@ -1227,14 +1330,14 @@ export class TrajectDB {
           stepIndex,
           stateDigest,
           pcaeReceiptId,
-          input.pcaeCertificate
+          input.pcaeCertificate,
         );
 
     const vcrCalls: TrajectVcrCall[] = (input.vcrCalls ?? []).map((call) =>
       Object.freeze({
         ...call,
-        requestDigest: computeTrajectActionDigest(call.toolName, call.request)
-      })
+        requestDigest: computeTrajectActionDigest(call.toolName, call.request),
+      }),
     );
 
     const reward = input.outcome.reward ?? (input.outcome.ok ? 1 : 0);
@@ -1245,11 +1348,12 @@ export class TrajectDB {
         ? sha256Hex(
             typeof input.outcome.output === "string"
               ? input.outcome.output
-              : safeCanonicalJson(input.outcome.output)
+              : safeCanonicalJson(input.outcome.output),
           )
         : undefined;
     const outputPreview =
-      typeof input.outcome.output === "string" && input.outcome.output.length > MAX_PREVIEW_STRING_CHARS
+      typeof input.outcome.output === "string" &&
+      input.outcome.output.length > MAX_PREVIEW_STRING_CHARS
         ? `${input.outcome.output.slice(0, MAX_PREVIEW_STRING_CHARS)}…`
         : input.outcome.output;
 
@@ -1265,7 +1369,9 @@ export class TrajectDB {
         argsDigest,
         ...(argsPreview !== undefined ? { argsPreview } : {}),
         ...(input.action.modelId !== undefined ? { modelId: input.action.modelId } : {}),
-        ...(input.action.promptPatch !== undefined ? { promptPatch: input.action.promptPatch } : {})
+        ...(input.action.promptPatch !== undefined
+          ? { promptPatch: input.action.promptPatch }
+          : {}),
       }),
       stateDigest,
       cowStateSnapshot,
@@ -1282,8 +1388,8 @@ export class TrajectDB {
         ...(input.outcome.costUsd !== undefined ? { costUsd } : {}),
         ...(input.outcome.error !== undefined ? { error: input.outcome.error } : {}),
         ...(outputDigest !== undefined ? { outputDigest } : {}),
-        ...(outputPreview !== undefined ? { outputPreview } : {})
-      })
+        ...(outputPreview !== undefined ? { outputPreview } : {}),
+      }),
     });
 
     if (isTruncated) {
@@ -1320,7 +1426,7 @@ export class TrajectDB {
         reward,
         latencyMs,
         ...(checkpoint.outcome.error !== undefined ? { error: checkpoint.outcome.error } : {}),
-        timestamp
+        timestamp,
       }).scrubbed;
       this.schedulePersist(scrubbedPersist);
     }
@@ -1328,17 +1434,24 @@ export class TrajectDB {
     if (this.remote !== undefined) {
       const traceId = deriveTrajectTraceId(trj.trajectoryId);
       const spanId = deriveTrajectSpanId(trj.trajectoryId, stepIndex);
-      const parentSpanId = stepIndex > 0 ? deriveTrajectSpanId(trj.trajectoryId, stepIndex - 1) : undefined;
+      const parentSpanId =
+        stepIndex > 0 ? deriveTrajectSpanId(trj.trajectoryId, stepIndex - 1) : undefined;
       const endNs = Date.now() * 1_000_000;
       const startNs = Math.max(0, endNs - Math.round(latencyMs * 1_000_000));
       const scrubbedActionName = scrubTrajectPiiDeep(checkpoint.action.name).scrubbed;
       const scrubbedAgentName = scrubTrajectPiiDeep(trj.agentId).scrubbed;
-      const scrubbedDomHash = domOrScreenHash !== undefined ? scrubTrajectPiiDeep(domOrScreenHash).scrubbed : undefined;
-      const scrubbedReceiptId = pcaeReceiptId !== undefined ? scrubTrajectPiiDeep(pcaeReceiptId).scrubbed : undefined;
+      const scrubbedDomHash =
+        domOrScreenHash !== undefined ? scrubTrajectPiiDeep(domOrScreenHash).scrubbed : undefined;
+      const scrubbedReceiptId =
+        pcaeReceiptId !== undefined ? scrubTrajectPiiDeep(pcaeReceiptId).scrubbed : undefined;
       const scrubbedError =
-        checkpoint.outcome.error !== undefined ? scrubTrajectPiiDeep(checkpoint.outcome.error).scrubbed : undefined;
+        checkpoint.outcome.error !== undefined
+          ? scrubRecordText(checkpoint.outcome.error).scrubbed
+          : undefined;
       const scrubbedModelId =
-        checkpoint.action.modelId !== undefined ? scrubTrajectPiiDeep(checkpoint.action.modelId).scrubbed : undefined;
+        checkpoint.action.modelId !== undefined
+          ? scrubTrajectPiiDeep(checkpoint.action.modelId).scrubbed
+          : undefined;
       this.enqueueRemoteSpan({
         trace_id: traceId,
         span_id: spanId,
@@ -1362,17 +1475,19 @@ export class TrajectDB {
           "omega.pcae_chain_hash": pcaeChainHash,
           "omega.reward": reward,
           ...(scrubbedDomHash !== undefined ? { "omega.dom_or_screen_hash": scrubbedDomHash } : {}),
-          ...(scrubbedReceiptId !== undefined ? { "omega.pcae_receipt_id": scrubbedReceiptId } : {}),
+          ...(scrubbedReceiptId !== undefined
+            ? { "omega.pcae_receipt_id": scrubbedReceiptId }
+            : {}),
           ...(memoryIdsRead.length > 0 ? { "omega.memory_ids_read": memoryIdsRead.join(",") } : {}),
-          ...(scrubbedError !== undefined ? { "omega.error": scrubbedError } : {})
-        }
+          ...(scrubbedError !== undefined ? { "omega.error": scrubbedError } : {}),
+        },
       });
       this.enqueueRemoteScore({
         trace_id: traceId,
         span_id: spanId,
         name: "omega.step_reward",
         value: reward,
-        annotator: "omega-trajectdb"
+        annotator: "omega-trajectdb",
       });
     }
 
@@ -1394,7 +1509,7 @@ export class TrajectDB {
       trajectoryId,
       status,
       totalReward: trj.totalReward,
-      updatedAt: trj.updatedAt
+      updatedAt: trj.updatedAt,
     });
     if (this.remote !== undefined) {
       const traceId = deriveTrajectTraceId(trj.trajectoryId);
@@ -1428,8 +1543,8 @@ export class TrajectDB {
           "omega.status": status,
           "omega.step_count": stepCount,
           "omega.total_reward": totalReward,
-          "omega.pcae_chain_hash": pcaeChainHeadHash
-        }
+          "omega.pcae_chain_hash": pcaeChainHeadHash,
+        },
       });
     }
     const snapshot = this.snapshotOf(trj);
@@ -1462,7 +1577,10 @@ export class TrajectDB {
   }
 
   /** Verify full hash-chain & CoW state digest integrity of a stored trajectory. */
-  verifyTrajectoryIntegrity(trajectoryId: string): { readonly valid: boolean; readonly reason?: string } {
+  verifyTrajectoryIntegrity(trajectoryId: string): {
+    readonly valid: boolean;
+    readonly reason?: string;
+  } {
     const trj = this.byId.get(trajectoryId);
     if (trj === undefined) {
       return { valid: false, reason: `Unknown trajectory '${trajectoryId}'` };
@@ -1482,7 +1600,7 @@ export class TrajectDB {
         step.stepIndex,
         step.stateDigest,
         step.pcaeReceiptId,
-        step.pcaeCertificate
+        step.pcaeCertificate,
       );
       if (recomputedChain !== step.pcaeChainHash) {
         return { valid: false, reason: `PCAE chain hash mismatch at step ${i}` };
@@ -1508,7 +1626,7 @@ export class TrajectDB {
     trajectoryId: string,
     stepIndex: number,
     intervention: TrajectCounterfactualIntervention,
-    driver: TrajectStepDriver = defaultStepDriver
+    driver: TrajectStepDriver = defaultStepDriver,
   ): Promise<TrajectForkResult> {
     const startHr = process.hrtime.bigint();
     const base = this.getTrajectory(trajectoryId);
@@ -1517,7 +1635,7 @@ export class TrajectDB {
     }
     if (!Number.isInteger(stepIndex) || stepIndex < 0 || stepIndex >= base.steps.length) {
       throw new Error(
-        `TrajectDB.forkAtStep: stepIndex ${String(stepIndex)} out of bounds [0, ${base.steps.length - 1}].`
+        `TrajectDB.forkAtStep: stepIndex ${String(stepIndex)} out of bounds [0, ${base.steps.length - 1}].`,
       );
     }
 
@@ -1562,8 +1680,10 @@ export class TrajectDB {
       interventionLabel: intervention.label,
       metadata: Object.freeze({
         interventionKind: intervention.kind,
-        ...(intervention.interventionId !== undefined ? { interventionId: intervention.interventionId } : {})
-      })
+        ...(intervention.interventionId !== undefined
+          ? { interventionId: intervention.interventionId }
+          : {}),
+      }),
     };
 
     // Carry prefix step checkpoints directly by reference (0 prefix replays!).
@@ -1601,7 +1721,7 @@ export class TrajectDB {
         executedSuffixSteps.push(origStep.stepIndex);
         const activeMemoryIds = [
           ...origStep.memoryIdsRead.filter((id) => !ablatedSet.has(id)),
-          ...injectedMem.filter((id) => !ablatedSet.has(id))
+          ...injectedMem.filter((id) => !ablatedSet.has(id)),
         ];
         const uniqueActiveMemoryIds = [...new Set(activeMemoryIds)];
         const preCowSnapshot = { ...cowState };
@@ -1613,16 +1733,16 @@ export class TrajectDB {
           intervention,
           cowState,
           activeMemoryIds: uniqueActiveMemoryIds,
-          vcr
+          vcr,
         });
 
         const actionName = res.toolName ?? intervention.toolNameOverride ?? origStep.action.name;
         const mergedArgs =
-          res.argsOverride ?? intervention.argsOverride
+          (res.argsOverride ?? intervention.argsOverride)
             ? {
                 ...(origStep.action.argsPreview ?? {}),
                 ...(intervention.argsOverride ?? {}),
-                ...(res.argsOverride ?? {})
+                ...(res.argsOverride ?? {}),
               }
             : origStep.action.argsPreview;
 
@@ -1637,7 +1757,9 @@ export class TrajectDB {
               : origStep.action.modelId !== undefined
                 ? { modelId: origStep.action.modelId }
                 : {}),
-            ...(intervention.promptPatch !== undefined ? { promptPatch: intervention.promptPatch } : {})
+            ...(intervention.promptPatch !== undefined
+              ? { promptPatch: intervention.promptPatch }
+              : {}),
           },
           cowStateSnapshot: preCowSnapshot,
           ...(res.domOrScreenHash !== undefined
@@ -1655,8 +1777,8 @@ export class TrajectDB {
             latencyMs: res.latencyMs ?? origStep.outcome.latencyMs,
             ...(res.costUsd !== undefined ? { costUsd: res.costUsd } : {}),
             ...(res.error !== undefined ? { error: res.error } : {}),
-            ...(res.output !== undefined ? { output: res.output } : {})
-          }
+            ...(res.output !== undefined ? { output: res.output } : {}),
+          },
         });
 
         lastCounterfactualOk = checkpoint.outcome.ok;
@@ -1673,9 +1795,11 @@ export class TrajectDB {
             rewardDelta: checkpoint.outcome.reward - origStep.outcome.reward,
             baselineAction: origStep.action.name,
             counterfactualAction: checkpoint.action.name,
-            stateChanged: checkpoint.stateDigest !== origStep.stateDigest || computeTrajectStateDigest(cowState) !== origStep.stateDigest,
-            memoryIdsChanged
-          })
+            stateChanged:
+              checkpoint.stateDigest !== origStep.stateDigest ||
+              computeTrajectStateDigest(cowState) !== origStep.stateDigest,
+            memoryIdsChanged,
+          }),
         );
 
         if (!res.ok || res.stopAfterStep === true) {
@@ -1701,7 +1825,7 @@ export class TrajectDB {
     if (this.remote !== undefined) {
       const parentTraceId = deriveTrajectTraceId(base.trajectoryId);
       const forkedTraceId = deriveTrajectTraceId(forkedId);
-      const scrubbedLabel = scrubTrajectPiiDeep(intervention.label).scrubbed;
+      const scrubbedLabel = scrubRecordText(intervention.label).scrubbed;
       this.scheduleRemoteSync(async (client) => {
         await client.putScores([
           {
@@ -1709,21 +1833,21 @@ export class TrajectDB {
             name: "omega.counterfactual_causal_lift",
             value: causalLift,
             comment: `Fork ${forkedId} at step ${stepIndex} (${scrubbedLabel})`,
-            annotator: "omega-trajectdb-fork"
+            annotator: "omega-trajectdb-fork",
           },
           {
             trace_id: forkedTraceId,
             name: "omega.counterfactual_total_reward",
             value: forkedMutable.totalReward,
-            annotator: "omega-trajectdb-fork"
-          }
+            annotator: "omega-trajectdb-fork",
+          },
         ]);
         await client.putRlSignal({
           trace_id: forkedTraceId,
           span_id: deriveTrajectSpanId(forkedId, stepIndex),
           reward: forkedMutable.totalReward,
           advantage: causalLift,
-          outcome: lastCounterfactualOk ? "pass" : "fail"
+          outcome: lastCounterfactualOk ? "pass" : "fail",
         });
       });
     }
@@ -1749,7 +1873,7 @@ export class TrajectDB {
       vcrHits: vcrStats.hits,
       vcrMisses: vcrStats.misses,
       diff: Object.freeze(diff),
-      forkedTrajectory: this.snapshotOf(forkedMutable)
+      forkedTrajectory: this.snapshotOf(forkedMutable),
     });
   }
 
@@ -1774,7 +1898,9 @@ export class TrajectDB {
           ? firstFailed
           : trj.steps.length - 1;
     if (!Number.isInteger(pivotIdx) || pivotIdx < 0 || pivotIdx >= trj.steps.length) {
-      throw new Error(`TrajectDB.compileEvalCase: pivotStepIndex ${String(pivotIdx)} out of bounds.`);
+      throw new Error(
+        `TrajectDB.compileEvalCase: pivotStepIndex ${String(pivotIdx)} out of bounds.`,
+      );
     }
 
     const pivotStep = trj.steps[pivotIdx]!;
@@ -1791,13 +1917,16 @@ export class TrajectDB {
       options.expectedFixSummary ??
       `Complete step ${pivotIdx} (${pivotStep.action.name}) cleanly without error and positive reward.`;
 
-    const scrubbedRoot = scrubTrajectPiiDeep(rootCauseRaw, extra);
-    const scrubbedFix = scrubTrajectPiiDeep(expectedFixRaw, extra);
+    const scrubbedRoot = scrubRecordText(rootCauseRaw, extra);
+    const scrubbedFix = scrubRecordText(expectedFixRaw, extra);
     const scrubbedVcr = scrubTrajectPiiDeep(suffixVcr, extra);
-    const scrubbedOptionForbidden = scrubTrajectPiiDeep(options.forbiddenErrorSubstrings ?? [], extra);
+    const scrubbedOptionForbidden = scrubTrajectPiiDeep(
+      options.forbiddenErrorSubstrings ?? [],
+      extra,
+    );
     const scrubbedStepError =
       pivotStep.outcome.error !== undefined
-        ? scrubTrajectPiiDeep(pivotStep.outcome.error, extra)
+        ? scrubRecordText(pivotStep.outcome.error, extra)
         : undefined;
     const scrubbedRequiredKeys = scrubTrajectPiiDeep(options.requiredStateKeys ?? [], extra);
     const scrubbedExpectedAction =
@@ -1810,13 +1939,13 @@ export class TrajectDB {
     const vcrFixtureTape: TrajectVcrCall[] = scrubbedVcr.scrubbed.map((call) =>
       Object.freeze({
         ...call,
-        requestDigest: computeTrajectActionDigest(call.toolName, call.request)
-      })
+        requestDigest: computeTrajectActionDigest(call.toolName, call.request),
+      }),
     );
 
     const forbiddenErrors = [
       ...scrubbedOptionForbidden.scrubbed,
-      ...(scrubbedStepError !== undefined ? [scrubbedStepError.scrubbed] : [])
+      ...(scrubbedStepError !== undefined ? [scrubbedStepError.scrubbed] : []),
     ];
 
     const piiRedactionCount =
@@ -1853,17 +1982,19 @@ export class TrajectDB {
         minReward: options.minReward ?? 0.5,
         forbiddenErrorSubstrings: Object.freeze([...new Set(forbiddenErrors)]),
         requiredStateKeys: Object.freeze([...scrubbedRequiredKeys.scrubbed].sort()),
-        ...(scrubbedExpectedAction !== undefined ? { expectedActionName: scrubbedExpectedAction.scrubbed } : {}),
-        requirePcaeReceiptForIrreversible: options.requirePcaeReceiptForIrreversible ?? true
+        ...(scrubbedExpectedAction !== undefined
+          ? { expectedActionName: scrubbedExpectedAction.scrubbed }
+          : {}),
+        requirePcaeReceiptForIrreversible: options.requirePcaeReceiptForIrreversible ?? true,
       }),
       pcaeReceiptIds: Object.freeze([...scrubbedPcaeReceipts.scrubbed]),
-      compiledAt
+      compiledAt,
     };
 
     const fixtureDigest = sha256Hex(safeCanonicalJson(body));
     return Object.freeze({
       ...body,
-      fixtureDigest
+      fixtureDigest,
     });
   }
 
@@ -1889,10 +2020,12 @@ export class TrajectDB {
       causalLift: trj.causalLift,
       pcaeReceiptIds: Object.freeze([...trj.pcaeReceiptIds]),
       pcaeChainHeadHash: trj.pcaeChainHeadHash,
-      ...(trj.parentTrajectoryId !== undefined ? { parentTrajectoryId: trj.parentTrajectoryId } : {}),
+      ...(trj.parentTrajectoryId !== undefined
+        ? { parentTrajectoryId: trj.parentTrajectoryId }
+        : {}),
       ...(trj.forkedFromStep !== undefined ? { forkedFromStep: trj.forkedFromStep } : {}),
       ...(trj.interventionLabel !== undefined ? { interventionLabel: trj.interventionLabel } : {}),
-      ...(trj.metadata !== undefined ? { metadata: trj.metadata } : {})
+      ...(trj.metadata !== undefined ? { metadata: trj.metadata } : {}),
     });
   }
 
@@ -1915,11 +2048,13 @@ export class TrajectDB {
       causalLift: trj.causalLift,
       pcaeReceiptCount: trj.pcaeReceiptIds.length,
       pcaeReceiptIds: Object.freeze([...trj.pcaeReceiptIds]),
-      ...(trj.parentTrajectoryId !== undefined ? { parentTrajectoryId: trj.parentTrajectoryId } : {}),
+      ...(trj.parentTrajectoryId !== undefined
+        ? { parentTrajectoryId: trj.parentTrajectoryId }
+        : {}),
       ...(trj.forkedFromStep !== undefined ? { forkedFromStep: trj.forkedFromStep } : {}),
       ...(trj.interventionLabel !== undefined ? { interventionLabel: trj.interventionLabel } : {}),
       createdAt: trj.createdAt,
-      updatedAt: trj.updatedAt
+      updatedAt: trj.updatedAt,
     });
   }
 }
@@ -1931,24 +2066,23 @@ export function createTrajectDB(options: TrajectDBOptions = {}): TrajectDB {
 /** Deterministically evaluate a candidate fix offline against a compiled `TrajectEvalCase`. */
 export async function runTrajectEvalCase(
   evalCase: TrajectEvalCase,
-  candidateFn: (ctx: {
-    readonly cowState: Record<string, string>;
-    readonly vcr: TrajectVcrTape;
-  }) => Promise<{
-    readonly ok: boolean;
-    readonly reward?: number;
-    readonly actionName?: string;
-    readonly error?: string;
-    readonly effectClass?: string;
-    readonly pcaeReceiptId?: string;
-  }> | {
-    readonly ok: boolean;
-    readonly reward?: number;
-    readonly actionName?: string;
-    readonly error?: string;
-    readonly effectClass?: string;
-    readonly pcaeReceiptId?: string;
-  }
+  candidateFn: (ctx: { readonly cowState: Record<string, string>; readonly vcr: TrajectVcrTape }) =>
+    | Promise<{
+        readonly ok: boolean;
+        readonly reward?: number;
+        readonly actionName?: string;
+        readonly error?: string;
+        readonly effectClass?: string;
+        readonly pcaeReceiptId?: string;
+      }>
+    | {
+        readonly ok: boolean;
+        readonly reward?: number;
+        readonly actionName?: string;
+        readonly error?: string;
+        readonly effectClass?: string;
+        readonly pcaeReceiptId?: string;
+      },
 ): Promise<TrajectEvalRunResult> {
   const startHr = process.hrtime.bigint();
   const cowState: Record<string, string> = { ...evalCase.initialCowState };
@@ -1963,9 +2097,12 @@ export async function runTrajectEvalCase(
   if (reward < evalCase.assertions.minReward) {
     failures.push(`Candidate reward ${reward} below minimum ${evalCase.assertions.minReward}`);
   }
-  if (evalCase.assertions.expectedActionName !== undefined && res.actionName !== evalCase.assertions.expectedActionName) {
+  if (
+    evalCase.assertions.expectedActionName !== undefined &&
+    res.actionName !== evalCase.assertions.expectedActionName
+  ) {
     failures.push(
-      `Expected action '${evalCase.assertions.expectedActionName}', got '${String(res.actionName)}'`
+      `Expected action '${evalCase.assertions.expectedActionName}', got '${String(res.actionName)}'`,
     );
   }
   if (res.error !== undefined) {
@@ -1976,7 +2113,7 @@ export async function runTrajectEvalCase(
     }
   }
   for (const key of evalCase.assertions.requiredStateKeys) {
-    if (!Object.prototype.hasOwnProperty.call(cowState, key)) {
+    if (!Object.hasOwn(cowState, key)) {
       failures.push(`Missing required post-condition state key '${key}'`);
     }
   }
@@ -1997,7 +2134,7 @@ export async function runTrajectEvalCase(
     failures: Object.freeze(failures),
     vcrHits: vcrStats.hits,
     vcrMisses: vcrStats.misses,
-    latencyMs
+    latencyMs,
   });
 }
 
@@ -2059,7 +2196,7 @@ export class TrajectDBTraceSink implements TraceSink {
       ...(this.defaults.orgId !== undefined ? { orgId: this.defaults.orgId } : {}),
       ...(this.defaults.tenantId !== undefined ? { tenantId: this.defaults.tenantId } : {}),
       surface: this.defaults.surface ?? "harness",
-      promptPrefix: typeof data["input"] === "string" ? data["input"] : ""
+      promptPrefix: typeof data["input"] === "string" ? data["input"] : "",
     });
     const entry: PendingRunCapture = {
       trajectoryId: trajectory.trajectoryId,
@@ -2068,7 +2205,7 @@ export class TrajectDBTraceSink implements TraceSink {
       toolStartMs: new Map<string, number>(),
       toolArgs: new Map<string, Record<string, unknown>>(),
       modelId: typeof data["model"] === "string" ? data["model"] : undefined,
-      lastPcaeReceiptId: undefined
+      lastPcaeReceiptId: undefined,
     };
     this.runs.set(event.runId, entry);
     return entry;
@@ -2107,8 +2244,16 @@ export class TrajectDBTraceSink implements TraceSink {
       }
 
       if (kind === "tool.called" || kind === "tool.started") {
-        const toolName = typeof data["tool"] === "string" ? data["tool"] : typeof data["name"] === "string" ? data["name"] : "tool";
-        const callId = typeof data["callId"] === "string" && data["callId"].length > 0 ? data["callId"] : undefined;
+        const toolName =
+          typeof data["tool"] === "string"
+            ? data["tool"]
+            : typeof data["name"] === "string"
+              ? data["name"]
+              : "tool";
+        const callId =
+          typeof data["callId"] === "string" && data["callId"].length > 0
+            ? data["callId"]
+            : undefined;
         const nowMs = Date.now();
         cap.toolStartMs.set(toolName, nowMs);
         if (callId !== undefined) cap.toolStartMs.set(callId, nowMs);
@@ -2117,7 +2262,9 @@ export class TrajectDBTraceSink implements TraceSink {
         const rawArgs =
           eventArgs !== null && typeof eventArgs === "object" && !Array.isArray(eventArgs)
             ? (eventArgs as Record<string, unknown>)
-            : eventArguments !== null && typeof eventArguments === "object" && !Array.isArray(eventArguments)
+            : eventArguments !== null &&
+                typeof eventArguments === "object" &&
+                !Array.isArray(eventArguments)
               ? (eventArguments as Record<string, unknown>)
               : undefined;
         if (rawArgs !== undefined) {
@@ -2140,8 +2287,19 @@ export class TrajectDBTraceSink implements TraceSink {
             : typeof data["name"] === "string"
               ? data["name"]
               : "tool";
-        const callId = typeof data["callId"] === "string" && data["callId"].length > 0 ? data["callId"] : undefined; if (kind === "tool.repeat_suppressed" && callId !== undefined && cap.toolStartMs.has(callId)) return; // the call ran: its tool.finished follows and is its one span
-        const started = (callId !== undefined ? cap.toolStartMs.get(callId) : undefined) ?? cap.toolStartMs.get(toolName);
+        const callId =
+          typeof data["callId"] === "string" && data["callId"].length > 0
+            ? data["callId"]
+            : undefined;
+        if (
+          kind === "tool.repeat_suppressed" &&
+          callId !== undefined &&
+          cap.toolStartMs.has(callId)
+        )
+          return; // the call ran: its tool.finished follows and is its one span
+        const started =
+          (callId !== undefined ? cap.toolStartMs.get(callId) : undefined) ??
+          cap.toolStartMs.get(toolName);
         if (callId !== undefined) cap.toolStartMs.delete(callId);
         const latencyMs =
           typeof data["durationMs"] === "number"
@@ -2155,7 +2313,9 @@ export class TrajectDBTraceSink implements TraceSink {
         const errorText =
           typeof rawError === "string" && rawError.length > 0
             ? rawError
-            : rawError !== null && typeof rawError === "object" && typeof ownField(rawError, "message") === "string"
+            : rawError !== null &&
+                typeof rawError === "object" &&
+                typeof ownField(rawError, "message") === "string"
               ? String(ownField(rawError, "message"))
               : typeof data["errorMessage"] === "string" && data["errorMessage"].length > 0
                 ? data["errorMessage"]
@@ -2189,14 +2349,18 @@ export class TrajectDBTraceSink implements TraceSink {
                 ? data["screenHash"]
                 : undefined;
 
-        const savedArgs = (callId !== undefined ? cap.toolArgs.get(callId) : undefined) ?? cap.toolArgs.get(toolName);
+        const savedArgs =
+          (callId !== undefined ? cap.toolArgs.get(callId) : undefined) ??
+          cap.toolArgs.get(toolName);
         if (callId !== undefined) cap.toolArgs.delete(callId);
         const finishedArgs = ownField(data, "args");
         const finishedArguments = ownField(data, "arguments");
         const args =
           finishedArgs !== null && typeof finishedArgs === "object" && !Array.isArray(finishedArgs)
             ? (finishedArgs as Record<string, unknown>)
-            : finishedArguments !== null && typeof finishedArguments === "object" && !Array.isArray(finishedArguments)
+            : finishedArguments !== null &&
+                typeof finishedArguments === "object" &&
+                !Array.isArray(finishedArguments)
               ? (finishedArguments as Record<string, unknown>)
               : savedArgs;
 
@@ -2206,9 +2370,7 @@ export class TrajectDBTraceSink implements TraceSink {
         }
 
         const pcaeReceiptId =
-          typeof data["pcaeReceiptId"] === "string"
-            ? data["pcaeReceiptId"]
-            : cap.lastPcaeReceiptId;
+          typeof data["pcaeReceiptId"] === "string" ? data["pcaeReceiptId"] : cap.lastPcaeReceiptId;
 
         this.db.recordStep(cap.trajectoryId, {
           timestamp: event.timestamp,
@@ -2216,7 +2378,7 @@ export class TrajectDBTraceSink implements TraceSink {
             kind: actionKind,
             name: toolName,
             ...(args !== undefined ? { args } : {}),
-            ...(cap.modelId !== undefined ? { modelId: cap.modelId } : {})
+            ...(cap.modelId !== undefined ? { modelId: cap.modelId } : {}),
           },
           cowStateSnapshot: cap.cowState,
           ...(domMaterial !== undefined ? { domOrScreenMaterial: domMaterial } : {}),
@@ -2229,17 +2391,19 @@ export class TrajectDBTraceSink implements TraceSink {
               request: args ?? {},
               response: data["output"] ?? data["result"] ?? null,
               status: ok ? "ok" : "error",
-              latencyMs
-            }
+              latencyMs,
+            },
           ],
           outcome: {
             ok,
             reward: typeof data["reward"] === "number" ? data["reward"] : ok ? 1 : 0,
             latencyMs,
-            ...(typeof data["costUsd"] === "number" && Number.isFinite(data["costUsd"]) ? { costUsd: data["costUsd"] } : {}),
+            ...(typeof data["costUsd"] === "number" && Number.isFinite(data["costUsd"])
+              ? { costUsd: data["costUsd"] }
+              : {}),
             ...(errorText !== undefined ? { error: errorText } : {}),
-            ...(data["output"] !== undefined ? { output: data["output"] } : {})
-          }
+            ...(data["output"] !== undefined ? { output: data["output"] } : {}),
+          },
         });
         cap.lastPcaeReceiptId = undefined;
         return;
@@ -2273,7 +2437,9 @@ export class TrajectDBTraceSink implements TraceSink {
       if (!this.dropWarned) {
         this.dropWarned = true;
         const msg = err instanceof Error ? err.message : String(err);
-        console.warn(`[TrajectDBTraceSink] Dropped trace event (${msg}); total dropped=${this.droppedEvents}.`);
+        console.warn(
+          `[TrajectDBTraceSink] Dropped trace event (${msg}); total dropped=${this.droppedEvents}.`,
+        );
       }
     }
   }
@@ -2281,7 +2447,7 @@ export class TrajectDBTraceSink implements TraceSink {
 
 export function createTrajectDBTraceSink(
   db: TrajectDB,
-  options: TrajectDBTraceSinkOptions = {}
+  options: TrajectDBTraceSinkOptions = {},
 ): TrajectDBTraceSink {
   return new TrajectDBTraceSink(db, options);
 }

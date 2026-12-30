@@ -46,7 +46,7 @@ export const MEMORY_PUT_USAGE: CliCommandUsage = {
     { flag: "--agent-id", value: "<id>", summary: "Agent this record belongs to. Required when --scope is agent." },
     { flag: "--session-id", value: "<id>", summary: "Session this record belongs to. Required when --scope is session." },
     { flag: "--org-id", value: "<id>", summary: "Organization this record belongs to. Required when --scope is org." },
-    { flag: "--owner-id", value: "<id>", aliases: ["--user-id"], summary: "Owning user. Required when --scope is user." },
+    { flag: "--owner-id", value: "<id>", aliases: ["--user", "--user-id"], summary: "Owning user. Required when --scope is user." },
     { flag: "--tag", value: "<tag>", aliases: ["--tags"], summary: "Repeatable tag." },
     { flag: "--metadata", value: "<json>", summary: "JSON object stored alongside the record." },
     {

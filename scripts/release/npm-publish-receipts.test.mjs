@@ -29,7 +29,7 @@ test("release/npm-publish-receipts.json records verified provenance for every pu
   assert.equal(summary.publishedPackages, 32);
   assert.equal(summary.unpublishedPackages, 0);
   assert.equal(summary.publishedPackages + summary.unpublishedPackages, expectedPackages.length);
-  assert.equal(summary.latestRelease, "1.17.0");
+  assert.equal(summary.latestRelease, "1.17.1");
 
   // Top-level receipts remain 1-per-published-package for docs generators & publicationSummary
   assert.equal(raw.version, 1);
@@ -37,7 +37,7 @@ test("release/npm-publish-receipts.json records verified provenance for every pu
   assert.equal(receipts.length, 32);
 
   // Every published release on registry.npmjs.org is receipted: 8 releases x 25 packages, then 1.7.0,
-  // where the 7 packages added to the release set first published, 1.8.0, 1.8.1, 1.8.2, 1.8.3, 1.9.0, 1.9.1, 1.9.2, 1.9.3, 1.10.0, 1.10.1, 1.12.0, 1.12.1, 1.12.2, 1.12.3, 1.13.0, 1.13.1, 1.13.2, 1.14.0, 1.14.1, 1.14.2, 1.14.3, 1.14.4, 1.14.5, 1.14.6, 1.15.0, 1.15.1, 1.15.2, 1.15.3, 1.16.0 and 1.17.0, x 32 (200 + 1024 = 1224)
+  // where the 7 packages added to the release set first published, 1.8.0, 1.8.1, 1.8.2, 1.8.3, 1.9.0, 1.9.1, 1.9.2, 1.9.3, 1.10.0, 1.10.1, 1.12.0, 1.12.1, 1.12.2, 1.12.3, 1.13.0, 1.13.1, 1.13.2, 1.14.0, 1.14.1, 1.14.2, 1.14.3, 1.14.4, 1.14.5, 1.14.6, 1.15.0, 1.15.1, 1.15.2, 1.15.3, 1.16.0 1.17.0 and 1.17.1, x 32 (200 + 1056 = 1256)
   const recordedPublishedVersions = raw.releases.map((r) => r.version);
   assert.deepEqual(recordedPublishedVersions, [
     "1.0.0",
@@ -79,10 +79,48 @@ test("release/npm-publish-receipts.json records verified provenance for every pu
     "1.15.3",
     "1.16.0",
     "1.17.0",
+    "1.17.1",
   ]);
-  assert.equal(summary.totalReceipts, 25 * 8 + 32 * 31);
+  assert.equal(summary.totalReceipts, 25 * 8 + 32 * 32);
   for (const rel of raw.releases) {
-    assert.equal(rel.receipts.length, rel.version === "1.7.0" || rel.version === "1.8.0" || rel.version === "1.8.1" || rel.version === "1.8.2" || rel.version === "1.8.3" || rel.version === "1.9.0" || rel.version === "1.9.1" || rel.version === "1.9.2" || rel.version === "1.9.3" || rel.version === "1.10.0" || rel.version === "1.10.1" || rel.version === "1.12.0" || rel.version === "1.12.1" || rel.version === "1.12.2" || rel.version === "1.12.3" || rel.version === "1.13.0" || rel.version === "1.13.1" || rel.version === "1.13.2" || rel.version === "1.14.0" || rel.version === "1.14.1" || rel.version === "1.14.2" || rel.version === "1.14.3" || rel.version === "1.14.4" || rel.version === "1.14.5" || rel.version === "1.14.6" || rel.version === "1.15.0" || rel.version === "1.15.1" || rel.version === "1.15.2" || rel.version === "1.15.3" || rel.version === "1.16.0" || rel.version === "1.17.0" ? 32 : 25, rel.version);
+    assert.equal(
+      rel.receipts.length,
+      rel.version === "1.7.0" ||
+        rel.version === "1.8.0" ||
+        rel.version === "1.8.1" ||
+        rel.version === "1.8.2" ||
+        rel.version === "1.8.3" ||
+        rel.version === "1.9.0" ||
+        rel.version === "1.9.1" ||
+        rel.version === "1.9.2" ||
+        rel.version === "1.9.3" ||
+        rel.version === "1.10.0" ||
+        rel.version === "1.10.1" ||
+        rel.version === "1.12.0" ||
+        rel.version === "1.12.1" ||
+        rel.version === "1.12.2" ||
+        rel.version === "1.12.3" ||
+        rel.version === "1.13.0" ||
+        rel.version === "1.13.1" ||
+        rel.version === "1.13.2" ||
+        rel.version === "1.14.0" ||
+        rel.version === "1.14.1" ||
+        rel.version === "1.14.2" ||
+        rel.version === "1.14.3" ||
+        rel.version === "1.14.4" ||
+        rel.version === "1.14.5" ||
+        rel.version === "1.14.6" ||
+        rel.version === "1.15.0" ||
+        rel.version === "1.15.1" ||
+        rel.version === "1.15.2" ||
+        rel.version === "1.15.3" ||
+        rel.version === "1.16.0" ||
+        rel.version === "1.17.0" ||
+        rel.version === "1.17.1"
+        ? 32
+        : 25,
+      rel.version,
+    );
   }
 
   // 1.1.0 and 1.11.0 were never published to npm, and 1.6.0 published GHCR and PyPI but not npm. All three are explicitly distinguished
@@ -127,9 +165,13 @@ test("validateNpmPublishReceipts fails closed when the latest release omits a pu
   // A package that joined the release set after the first release: dropped from every release, the
   // later-release rule has nothing to compare, so only the latest-release rule can catch it.
   const first = new Set(raw.releases[0].receipts.map((r) => r.package));
-  const joined = raw.releases.at(-1).receipts.map((r) => r.package).find((pkg) => !first.has(pkg));
+  const joined = raw.releases
+    .at(-1)
+    .receipts.map((r) => r.package)
+    .find((pkg) => !first.has(pkg));
   assert.ok(joined, "a package joined the release set after the first release");
-  for (const rel of mutated.releases) rel.receipts = rel.receipts.filter((r) => r.package !== joined);
+  for (const rel of mutated.releases)
+    rel.receipts = rel.receipts.filter((r) => r.package !== joined);
   assert.throws(
     () => validateNpmPublishReceipts(mutated, { distribution, versionPolicy }),
     /top-level receipts must match|expected 32 package receipts, got 31/,

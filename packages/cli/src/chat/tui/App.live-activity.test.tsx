@@ -204,6 +204,37 @@ describe("the live activity line in the App", () => {
     expect(viewport(app.terminal)).not.toContain("esc to interrupt");
   });
 
+  it("says of a running command for how long it runs, what it printed last, and that nothing comes any more", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    cleanups.push(() => void vi.useRealTimers());
+    const app = await mount({ columns: 120 });
+    const command = { id: "t1", name: "shell", detail: "bash build.sh" } as const;
+    app.h().onStatus({ busy: true, statusLabel: "thinking" });
+    app.h().onTool({ ...command, state: "running" });
+    app.h().onToolOutput?.("t1", ["reading 212 files", "compiling src/part4.js"]);
+    vi.setSystemTime(Date.now() + 12_000);
+    await vi.waitFor(() =>
+      expect(viewport(app.terminal)).toMatch(
+        /running bash build\.sh for 1\ds · compiling src\/part4\.js(?: +1\ds)? · esc to interrupt/u,
+      ),
+    );
+    expect(viewport(app.terminal)).not.toContain("no output");
+    vi.setSystemTime(Date.now() + 28_000);
+    await vi.waitFor(() =>
+      expect(viewport(app.terminal)).toMatch(
+        /running bash build\.sh for 4\ds · compiling src\/part4\.js — no output for 4\ds/u,
+      ),
+    );
+    // The time of a question to the person is no silence of the command.
+    app.h().onApproval({ id: "q", command: "rm -r out", risk: "asks" } as never);
+    vi.setSystemTime(Date.now() + 60_000);
+    app.h().onApprovalResolved?.("q");
+    await vi.waitFor(() => expect(viewport(app.terminal)).toMatch(/build\.sh for 1m 4\ds/u));
+    expect(viewport(app.terminal)).not.toContain("no output");
+    app.h().onTool({ ...command, state: "ok" });
+    await vi.waitFor(() => expect(viewport(app.terminal)).not.toContain("build.sh for"));
+  });
+
   it("names silence: a calm note, then a warning with the way out (OMEGA_TUI_STALL_NOTICE_MS)", async () => {
     const app = await mount({ env: { OMEGA_TUI_STALL_NOTICE_MS: "2000" } });
     app.h().onStatus({ busy: true, statusLabel: "thinking" });

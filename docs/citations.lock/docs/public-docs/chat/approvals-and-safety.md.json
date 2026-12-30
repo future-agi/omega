@@ -21,7 +21,7 @@
       "packages/cli/src/chat/approval-gate.ts:652-655": [{ "text": "export function planModeRefuses(request: Pick<ToolApprovalRequest, \"toolName\" | \"annotations\">): boolean {", "sha": "8b325ca9803d" }],
       "packages/cli/src/chat/approval-gate.ts:652-663": [{ "text": "export function planModeRefuses(request: Pick<ToolApprovalRequest, \"toolName\" | \"annotations\">): boolean {", "sha": "2c8ba8737d93" }],
       "packages/cli/src/chat/approval-gate.ts:678-685": [{ "text": "export function planModeApprovalRequirement(", "sha": "92ac6f8b2f7e" }],
-      "packages/cli/src/chat/approval-gate.ts:714-1171": [{ "text": "function makeChatApproveToolBase(", "sha": "81b1e9d54bc2" }],
+      "packages/cli/src/chat/approval-gate.ts:714-1171": [{ "text": "function makeChatApproveToolBase(", "sha": "dd7b55218d99" }],
       "packages/cli/src/chat/approval-gate.ts:750-755": [{ "text": "/**", "sha": "b22860804e17" }],
       "packages/cli/src/chat/approval-rules.ts:20-25": [{ "text": "*", "sha": "26afa0436e24" }],
       "packages/cli/src/chat/approval-tool-source.ts:1-19": [{ "text": "/**", "sha": "2ffdffcd08f7" }],

@@ -12,7 +12,7 @@ import {
   type ToolCall,
   type ToolDefinition,
 } from "@omega/core";
-import { ownField, ownJsonCopy } from "../own-fields.js";
+import { ownField, ownJsonCopy, regExpTest } from "../own-fields.js";
 import { printableText } from "./directory-trust-inventory.js";
 import { parseLifecycleHooksConfig } from "./lifecycle-hooks.js";
 import { loadManagedSettings, type ManagedToolPolicy } from "./managed-settings.js";
@@ -60,7 +60,13 @@ function wordOf(
   root: string,
   commands: Parameters<typeof ruleForCall>[2],
 ): CallRule | undefined {
-  return ruleForCall({ toolName, arguments: args, root }, { company: rules }, commands);
+  const read = (some: typeof commands): CallRule | undefined =>
+    ruleForCall({ toolName, arguments: args, root }, { company: rules }, some);
+  const word = read(commands);
+  if (word?.decision === "deny") return word;
+  const more = withStartedCommands(commands, args);
+  const started = more === commands ? undefined : read(more);
+  return started?.decision === "deny" ? started : (word ?? started);
 }
 
 const strictest = (words: readonly (CallRule | undefined)[]): CompanysWord | undefined => {
@@ -99,8 +105,12 @@ async function readWord(call: CompanysCall, place: Place): Promise<CompanysWord 
   );
 }
 
-const denied = ({ reason }: CompanysWord): string =>
-  `Blocked by managed settings: ${reason} It is a rule of the company: do not try to do the same in another way.`;
+/** The words for a call that Omega could not read: no rule names it, and the reason says all of it. */
+const notRead = new WeakSet<CompanysWord>();
+const denied = (word: CompanysWord): string =>
+  notRead.has(word)
+    ? word.reason
+    : `Blocked by managed settings: ${word.reason} It is a rule of the company: do not try to do the same in another way.`;
 const wantsQuestion = ({ reason }: CompanysWord): string =>
   `Managed settings require approval: ${reason}`;
 
@@ -221,7 +231,209 @@ export const companysWord: typeof readWord = async (...given) => {
   try {
     return await readWord(...given);
   } catch (error) {
-    return { decision: "deny", reason: whyNotRead(error) };
+    const word: CompanysWord = { decision: "deny", reason: whyNotRead(error) };
+    notRead.add(word);
+    return word;
   }
 };
-import { whyNotRead } from "./tool-rule-commands.js"; // last, so the lines above keep their numbers
+import { commandsWrittenIn, type CommandsForRules, type JsonObject } from "@omega/core"; // last, so the lines above keep their numbers
+import { readingRules, type RuleOnCall, whyNotRead } from "./tool-rule-commands.js";
+import { commandLineFromArgs } from "./utils.js";
+
+/** How a program is given the command that it starts. */
+interface Starter {
+  /** Its first word, where only that one starts something: `uv run …`. */
+  readonly first?: RegExp;
+  /** Words of its own in front of the command that are no options: the file of `flock FILE …`. */
+  readonly own?: number;
+}
+const all = (names: string, starter: Starter = {}): readonly (readonly [string, Starter])[] =>
+  names.split(" ").map((name) => [name, starter] as const);
+/**
+ * Programs that start the command behind their own words on this computer. A rule about a command is about that one too: `npm publish`
+ * is what `cmd /c npm publish` does. The ones that every shell line knows (`env`, `sudo`, `timeout`, `xargs`) are read before this. What
+ * starts it on another computer or in a container (`ssh`, `docker run`) is not here: that is another place, with rules of its own.
+ */
+const STARTERS: ReadonlyMap<string, Starter> = new Map([
+  ...all("cmd start call winpty wsl powershell pwsh"),
+  ...all("watch parallel unbuffer chronic strace ltrace systemd-run arch valgrind gdb hyperfine"),
+  ...all("xvfb-run fakeroot unshare nsenter firejail tini dumb-init catchsegv gnice env"),
+  ...all("bwrap", { own: 6 }), // `--bind FROM TO`
+  ...all("entr nodemon concurrently setpriv prlimit numactl dbus-run-session pkexec runuser"),
+  ...all("cross-env cross-env-shell dotenv dotenvx"),
+  ...all("flock gosu su-exec gtimeout chrt", { own: 1 }),
+  ...all("uv poetry pipenv hatch pdm rye conda mamba micromamba doppler op", { first: /^run$/u }),
+  ...all("asdf rbenv pyenv nodenv bundle", { first: /^exec$/u }),
+  ...all("mise rtx", { first: /^(?:exec|x)$/u }),
+  ...all("direnv aws-vault", { first: /^exec$/u, own: 1 }),
+  ...all("perf", { first: /^(?:stat|record|trace)$/u }),
+  ...all("tmux", { first: /^(?:new|new-session|neww|new-window|splitw|split-window)$/u }),
+  ...all("screen"),
+]);
+/** Programs that take their commands from the text that is handed to them. */
+const TAKES_TEXT = /^(?:at|batch|parallel)$/u;
+/** Windows starts `npm` by any of these names. */
+const ENDING = /\.(?:cmd|exe|bat|com|ps1)$/iu;
+const GIVES_A_VARIABLE = /^[A-Za-z_]\w*=/u;
+/** `powershell -enc …`: the command stands there in a form that no rule can read. */
+const IS_CODED = /^-(?:ec?|en\w*)$/iu;
+/** So many commands behind others are read in one line. With more of them the line counts as one that was not read to its end. */
+const MOST_STARTED = 64;
+const LONGEST_READ = 20_000;
+
+/** The name of the program that a command begins with, and its other words. */
+function programOf(command: string): {
+  readonly program: string;
+  readonly words: readonly string[];
+} {
+  const [first = "", ...words] = command.trim().split(/\s+/u);
+  const name = first.slice(first.search(/[^\\/]*$/u)).replace(ENDING, "");
+  return { program: name.toLowerCase(), words };
+}
+
+/**
+ * The commands that `command` may start, each as it is written there. An option can have a value, so the word behind one is read both ways,
+ * as in `tool-rule-commands.ts`.
+ */
+function startedBehind(command: string): readonly string[] {
+  const { program, words: given } = programOf(command);
+  const starter = STARTERS.get(program);
+  if (
+    starter === undefined ||
+    (starter.first !== undefined && !regExpTest(starter.first, given[0] ?? ""))
+  )
+    return [];
+  const words = starter.first === undefined ? given : given.slice(1);
+  const isWindows = program === "cmd" || program === "start";
+  const found: string[] = [];
+  let mayPass = starter.own ?? 0;
+  for (
+    let at = 0, passed = 0;
+    at < words.length && passed <= mayPass && found.length <= MOST_STARTED;
+    at += 1
+  ) {
+    const word = words[at]!;
+    if (word === "--" || /^:{3,4}\+?$/u.test(word)) continue;
+    // `cmd /cnpm publish` and, in Git Bash, `cmd //c npm publish`.
+    const [, joined] = (program === "cmd" && /^\/{1,2}[ckr](.*)$/iu.exec(word)) || [];
+    if (joined !== undefined && joined !== "") {
+      found.push([joined, ...words.slice(at + 1)].join(" "));
+      break;
+    }
+    if ((isWindows && word.startsWith("/")) || regExpTest(GIVES_A_VARIABLE, word)) continue;
+    if (word.startsWith("-")) {
+      if (!word.includes("=")) mayPass += 1;
+      continue;
+    }
+    // `parallel npm publish ::: a b`
+    found.push(
+      words
+        .slice(at)
+        .join(" ")
+        .replace(/\s:{3,4}\+?\s.*$/su, ""),
+    );
+    passed += 1;
+  }
+  return found;
+}
+
+/** The programs of a line that are named by a path with a blank in it. The commands that core reads out of a line have no quotes any more. */
+function namesWithABlank(line: string, args: JsonObject): readonly string[] {
+  const own = args["args"] === undefined ? undefined : stringField(args, "command");
+  const written = [
+    ...(own === undefined ? [] : [own]),
+    // Each kind of quote for itself: one can stand inside the other.
+    ...Array.from(line.matchAll(/"([^"\n]{1,1000})"/gu), ([, name = ""]) => name),
+    ...Array.from(line.matchAll(/'([^'\n]{1,1000})'/gu), ([, name = ""]) => name),
+    ...Array.from(line.matchAll(/(?:[^\s"'\\]|\\.){1,1000}/gu), ([word]) =>
+      word.includes("\\ ") ? word.replace(/\\(.)/gu, "$1") : "",
+    ),
+  ];
+  return written.filter((one) => /\s/u.test(one.trim()) && /[\\/]/u.test(one));
+}
+
+/**
+ * The commands of a call, and those that a program of the line starts for it: `npm publish` for `cmd /c npm publish`, for
+ * `"C:\\Program Files\\nodejs\\npm.cmd" publish` and for `echo 'npm publish' | at now`. The same object when there are none.
+ */
+export function withStartedCommands(
+  commands: CommandsForRules | undefined,
+  args: JsonObject,
+): CommandsForRules | undefined {
+  if (commands === undefined) return undefined;
+  return readingRules(() => {
+    const line = commandLineFromArgs(args);
+    const quoted = line.length > LONGEST_READ ? [] : [...new Set(namesWithABlank(line, args))];
+    const known = new Set(commands.commands);
+    const toRead = [...known];
+    const before = known.size;
+    let { unread } = commands;
+    const looked = new Set<string>();
+    const add = (found: string): void => {
+      // Past the limit the line counts as one that was not read to its end, so nothing more is read.
+      if (known.size - before > MOST_STARTED || looked.has(found)) return;
+      looked.add(found);
+      for (const one of [found.trim(), ...commandsWrittenIn(found).commands])
+        if (one !== "" && !known.has(one)) {
+          known.add(one);
+          toRead.push(one);
+        }
+    };
+    const handedOver = (): readonly string[] => [
+      ...toRead.flatMap((one) => /^(?:echo|printf)\s+(?:-\w+\s+)*(.+)$/su.exec(one)?.[1] ?? []),
+      ...Array.from(
+        line.matchAll(/<<<\s*(?:"([^"]*)"|'([^']*)'|(\S+))/gu),
+        ([, a, b, c]) => a ?? b ?? c ?? "",
+      ),
+    ];
+    for (let at = 0; at < toRead.length; at += 1) {
+      if (known.size - before > MOST_STARTED) return { commands: [...known], unread: true };
+      const command = toRead[at]!;
+      for (const name of quoted)
+        if (command === name || command.startsWith(`${name} `))
+          add(
+            `${name.slice(name.search(/[^\\/]*$/u)).replace(ENDING, "")}${command.slice(name.length)}`,
+          );
+      const { program, words } =
+        command.length > LONGEST_READ ? { program: "", words: [] } : programOf(command);
+      if (program !== "" && ENDING.test(command.split(/\s/u, 1)[0]!))
+        add([program, ...words].join(" "));
+      if (
+        /^(?:powershell|pwsh)$/u.test(program) &&
+        words.some((word) => regExpTest(IS_CODED, word))
+      )
+        unread = true;
+      // `start "a title" npm publish`
+      if (program === "start")
+        for (const [, title = ""] of line.matchAll(/\bstart(?:\.exe)?\s+"([^"\n]{1,200})"\s/giu))
+          if (words.join(" ").startsWith(`${title.trim()} `))
+            add(`start ${words.join(" ").slice(title.trim().length)}`);
+      if (regExpTest(TAKES_TEXT, program)) for (const text of handedOver()) add(text);
+      const started = command.length > LONGEST_READ ? [] : startedBehind(command);
+      if (started.length > MOST_STARTED) unread = true;
+      for (const one of started) add(one);
+    }
+    return known.size === before && unread === commands.unread
+      ? commands
+      : { commands: [...known], unread };
+  });
+}
+
+/**
+ * What a rule says of a call, first by its own commands and then also by those that a program of the line starts. What only the second look
+ * finds is new: where nobody can answer, a rule that wants a question stops no job that ran before.
+ */
+export function ruleWithStarted(
+  read: (commands: CommandsForRules | undefined) => RuleOnCall,
+  commands: CommandsForRules | undefined,
+  args: JsonObject,
+): RuleOnCall {
+  const rule = read(commands);
+  if (rule.decision === "deny") return rule;
+  const more = withStartedCommands(commands, args);
+  if (more === commands) return rule;
+  const found = read(more);
+  if (found.decision === "deny")
+    return { ...found, isNew: true, ...(rule.decision === "ask" ? { held: rule } : {}) };
+  return found.decision === "ask" && rule.decision !== "ask" ? { ...found, isNew: true } : rule;
+}

@@ -2,13 +2,14 @@
 // AgentWorkflow graph. With an `app` export (createOmega) in the same module, runs go through
 // app.runWorkflow and app.resumeWorkflow, so the workflow's own tools and guardrails apply; a bare graph
 // without one runs on the bare runner with the module's `agents`, `runtime` and `runnerOptions` exports. `app` may
-// also be a function of Studio's runtime hooks (`(studio) => createOmega({ ..., ...studio })`): Studio calls it
-// once and its tool calls that need approval then ask the person using Studio (tool-approvals/attempt-scope.ts).
+// also be a function of Studio's runtime hooks (`(studio) => createOmega({ ..., ...studio })`), which Studio calls
+// once. Either way, tool calls that need approval ask the person using Studio (tool-approvals/attempt-scope.ts),
+// unless the app has an `approveTool` of its own.
 
 import type { AgentSpec, AgentWorkflowRunnerOptions, OmegaRuntime, OmegaWorkflow, ToolDefinition } from "@omega/core";
 import type { StudioWorkflowApp } from "../../runs/executor.js";
 import type { StudioWorkflowFixture } from "../../server.js";
-import { studioRuntimeHooks } from "../../tool-approvals/attempt-scope.js";
+import { askThroughStudio, studioRuntimeHooks } from "../../tool-approvals/attempt-scope.js";
 import { parseStudioWorkflow } from "../../workflow.js";
 import { toolDeclaration, type StudioEntryBody } from "../types.js"; import { reasonOf } from "../module-errors.js"; import { StudioProtocolError } from "@omega/studio-protocol";
 import { isOmegaWorkflow, isRecord, isWorkflowGraph, StudioEntryLoadFailure, type StudioEntryKind, type StudioEntryKindContext } from "./kind.js";
@@ -29,6 +30,7 @@ export function loadWorkflowEntry(value: unknown, context: StudioEntryKindContex
     return app === undefined ? { workflow, agents, tools } : { workflow, agents, tools, fixture: { workflow, app, definition } };
   }
   const workflow = parseDeclaredGraph(value, context.where, context.baseDir);
+  askPerson(context.module.runtime, context.where);
   const moduleAgents = Array.isArray(context.module.agents) ? context.module.agents as AgentSpec[] : undefined;
   const runnerOptions: Omit<AgentWorkflowRunnerOptions, "onEvent"> = {
     ...(isRecord(context.module.runnerOptions) ? context.module.runnerOptions as Omit<AgentWorkflowRunnerOptions, "onEvent"> : {}),
@@ -62,7 +64,19 @@ export function selectApp(value: unknown, where: string, baseDir?: string): Stud
       `Workflow module export \`app\` must be an OmegaApp (createOmega), or a function of Studio's hooks that returns one, with ` +
       `runWorkflow and resumeWorkflow (${where}).`);
   }
+  askPerson((candidate as { readonly runtime?: unknown }).runtime, where);
   return candidate as StudioWorkflowApp;
+}
+
+/** Lets the tool calls of the entry's runtime ask a person; a runtime that cannot be changed is the entry's load error. */
+function askPerson(runtime: unknown, where: string): void {
+  if (!isRecord(runtime)) return;
+  try { askThroughStudio(runtime as Partial<OmegaRuntime>); }
+  catch {
+    throw new StudioEntryLoadFailure("invalid_entry",
+      `The app's runtime cannot be changed (it is frozen), so nobody could be asked to approve its tool calls (${where}). ` +
+      "Do not freeze it, or export a function: `export const app = (studio) => createOmega({ ...studio, ... })`.");
+  }
 }
 
 /** Builds the app from Studio's runtime hooks; a factory that throws is the entry's load error. */

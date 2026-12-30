@@ -68,7 +68,7 @@ This recipe has no live run, and `OMEGA_LIVE_MODEL` has no effect. `omega workfl
 
 <details><summary>Source</summary>
 
-Provider selection and id defaults (`packages/cli/src/cli-main.ts:9587-9654`, `packages/cli/src/cli-model-providers.ts:151-160`, `packages/cli/src/cli-model-providers.ts:123`, `packages/cli/src/cli-model-providers.ts:148`); `workflow eval` registers only the selected provider (`packages/cli/src/cli-main.ts:2836-2840`), and the registry refuses any other id (`packages/core/src/models.ts:326-331`); the 25 ms duration tolerance (`packages/core/src/eval-registry.ts:1366-1374`).
+Provider selection and id defaults (`packages/cli/src/cli-main.ts:9608-9675`, `packages/cli/src/cli-model-providers.ts:151-160`, `packages/cli/src/cli-model-providers.ts:123`, `packages/cli/src/cli-model-providers.ts:148`); `workflow eval` registers only the selected provider (`packages/cli/src/cli-main.ts:2836-2840`), and the registry refuses any other id (`packages/core/src/models.ts:326-331`); the 25 ms duration tolerance (`packages/core/src/eval-registry.ts:1366-1374`).
 
 </details>
 
@@ -133,7 +133,7 @@ A run record keeps the suite and workflow fingerprints, the pass status, score a
 
 <details><summary>Source</summary>
 
-Run record fields (`packages/core/src/eval-registry.ts:216-248`); `workflow eval --record-run` saves pass or fail (`packages/cli/src/cli-main.ts:2861-2889`); `.json` or `.sqlite` eval store (`packages/cli/src/cli-main.ts:12595`).
+Run record fields (`packages/core/src/eval-registry.ts:216-248`); `workflow eval --record-run` saves pass or fail (`packages/cli/src/cli-main.ts:2861-2889`); `.json` or `.sqlite` eval store (`packages/cli/src/cli-main.ts:12621`).
 
 </details>
 
@@ -227,7 +227,7 @@ The baseline, the selection and `accepted` (`packages/core/src/workflow-optimiza
 
 <details><summary>Source</summary>
 
-The CLI passes no tolerance to the comparison (`packages/cli/src/cli-main.ts:2355-2360`); the status rule (`packages/core/src/eval-registry.ts:1404-1413`); the sequence-mode check (`packages/core/src/workflow-evals.ts:5789-5791`, `packages/core/src/workflow-evals.ts:8283-8290`).
+The CLI passes no tolerance to the comparison (`packages/cli/src/cli-main.ts:2941-2951`); the status rule (`packages/core/src/eval-registry.ts:1404-1413`); the sequence-mode check (`packages/core/src/workflow-evals.ts:5789-5791`, `packages/core/src/workflow-evals.ts:8283-8290`).
 
 </details>
 

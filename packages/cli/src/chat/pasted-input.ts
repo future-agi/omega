@@ -1,8 +1,8 @@
-import { goOnAfterStop } from "../after-stop.js";
+import { askAgainAfterStop, goOnAfterStop } from "../after-stop.js";
 import { QUESTION_NEW_MS } from "./tui/consent-gesture.js";
 import { randomInt } from "node:crypto";
 import { writeSync } from "node:fs";
-import type { Interface, Key } from "node:readline";
+import { createInterface, type Interface, type Key } from "node:readline";
 import { isatty } from "node:tty";
 
 /**
@@ -39,6 +39,8 @@ export interface PasteHandlers {
   readonly openQuestion: () => object | undefined;
   /** A pasted block a question did not take. The answer line is already empty; the caller reports it. */
   readonly onRefused: (text: string) => void;
+  /** Only typing answers a question: one pasted line is refused like a block. */
+  readonly typedAnswersOnly?: boolean;
 }
 
 export interface PasteInput {
@@ -203,7 +205,12 @@ export function attachPasteInput(rl: Interface, handlers: PasteHandlers): PasteI
     const text = plainText(block.raw);
     if (current !== undefined) {
       // One pasted value may be an answer, once the operator presses Enter on it.
-      const oneValue = block.marked && !lost && block.question === current && !text.includes("\n");
+      const oneValue =
+        handlers.typedAnswersOnly !== true &&
+        block.marked &&
+        !lost &&
+        block.question === current &&
+        !text.includes("\n");
       if (!oneValue) refuse(block.raw);
       else if (text.length > 0) handlers.onPaste({ text, entered: false });
       if (lost) showRelease(current);
@@ -227,6 +234,7 @@ export function attachPasteInput(rl: Interface, handlers: PasteHandlers): PasteI
     process.stdout.write(
       `\n  The end of the paste has not arrived, so input is not used as an answer yet.\n  To answer now, type ${code} and press Enter (it is not shown as you type).\n`,
     );
+    Object.assign(editor, { prevRows: 0 }); // else a question of several rows is written over these lines
     rl.prompt(true);
   };
   const checkRelease = (): void => {
@@ -445,4 +453,59 @@ function holdPasteMode(): { pause(): void; refresh(): void; release(): void } {
       for (const signal of FATAL_SIGNALS) process.removeListener(signal, onFatalSignal);
     },
   };
+}
+
+/** Why {@link readTypedAnswer} has no answer: the key that ended the question. */
+export class NoTypedAnswerError extends Error {
+  constructor(readonly key: "Ctrl+C" | "Ctrl+D") {
+    super(`Aborted with ${key}`);
+    this.name = "NoTypedAnswerError";
+  }
+}
+
+/**
+ * Asks one question at the terminal, outside the chat, and returns the line typed after it was shown. A paste, also of
+ * one line, is reported and leaves the question open; what was sent before the question is dropped. Ctrl-C and the end
+ * of input reject with {@link NoTypedAnswerError}. Only for a terminal: piped input keeps its own plain reader.
+ */
+export async function readTypedAnswer(question: string): Promise<string> {
+  // Loaded here: line-answer.ts itself imports this file.
+  const [{ typedNothingToStop }, { hideKeysOnLine }, { endWithClosedTerminal }] = await Promise.all([
+    import("./line-answer.js"),
+    import("./hidden-on-line.js"),
+    import("../broken-pipe.js"),
+  ]);
+  if (!(await typedNothingToStop(process.stdin, undefined, true))) throw new NoTypedAnswerError("Ctrl+C");
+  return await new Promise<string>((resolve, reject) => {
+    const rl = goOnAfterStop(createInterface({ input: process.stdin, output: process.stdout, terminal: true, historySize: 0 }));
+    endWithClosedTerminal(rl);
+    hideKeysOnLine(rl);
+    let isOpen = true;
+    const end = (settle: () => void): void => {
+      if (!isOpen) return;
+      isOpen = false;
+      rl.close();
+      settle();
+    };
+    const stop = (key: "Ctrl+C" | "Ctrl+D"): void =>
+      end(() => {
+        process.stdout.write("\n"); // what follows starts on its own line
+        reject(new NoTypedAnswerError(key));
+      });
+    rl.once("SIGINT", () => stop("Ctrl+C"));
+    rl.once("close", () => stop("Ctrl+D"));
+    askAgainAfterStop(rl, () => (isOpen ? () => undefined : undefined)); // the prompt holds the whole question
+    const open = {};
+    const ignored = (): void => {
+      process.stdout.write("  Pasted input was ignored. Type your answer and press Enter.\n");
+      rl.prompt(true);
+    };
+    attachPasteInput(rl, {
+      openQuestion: () => open,
+      onPaste: ignored,
+      onRefused: ignored,
+      typedAnswersOnly: true,
+    });
+    rl.question(question, (answer) => end(() => resolve(answer)));
+  });
 }

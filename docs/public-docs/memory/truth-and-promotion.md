@@ -1369,7 +1369,7 @@ The queue keeps its candidates and receipts in memory. `queue.exportState()` rea
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-promotion-queue.ts:1-29`, `packages/memory/src/memory-promotion-queue.ts:222-347`, `packages/memory/src/memory-promotion-queue.ts:404-498`, `packages/memory/src/memory-review-authority.ts:102-132`. Saving and restoring: `packages/memory/src/memory-promotion-queue.ts:340-345`, `packages/memory/src/memory-promotion-queue-state.ts:164-186`.
+`packages/memory/src/memory-promotion-queue.ts:1-29`, `packages/memory/src/memory-promotion-queue.ts:222-347`, `packages/memory/src/memory-promotion-queue.ts:404-498`, `packages/memory/src/memory-review-authority.ts:102-132`. Saving and restoring: `packages/memory/src/memory-promotion-queue.ts:340-345`, `packages/memory/src/memory-promotion-queue-state.ts:164-187`.
 
 </details>
 

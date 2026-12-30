@@ -21,6 +21,10 @@ export const OTHER_KEY_RUN_REFUSAL = "This run was executed by servers with anot
 /** The refusal a server with the key gives for a run stored before its servers shared a mask set, executed by another server. */
 export const UNSCOPED_RUN_REFUSAL = "This run was executed before this deployment's servers shared a mask set, so only the server that executed it can show it.";
 
+/** Whether `error` is one of these refusals: this server may not show the run. A mask set that could not be loaded is not. */
+export const isRunMaskRefusal = (error: unknown): error is StudioProtocolError =>
+  error instanceof StudioProtocolError && [KEYLESS_RUN_REFUSAL, OTHER_KEY_RUN_REFUSAL, UNSCOPED_RUN_REFUSAL].includes(error.message);
+
 /** The run index operations this uses (the Postgres run index has them; postgres-run-index.ts). */
 interface MaskScopedIndex {
   setMaskScope?(scope: string, executed?: (id: string) => void): void;

@@ -84,9 +84,9 @@ function startProgram(command: readonly string[], { work, env }: ReturnType<type
       from = written.indexOf(words, from) + words.length;
       await wait(400);
     },
-    async type(keys: string): Promise<void> {
+    async type(keys: string, ms = 200): Promise<void> {
       child.stdin.write(keys);
-      await wait(200);
+      await wait(ms);
     },
   };
 }
@@ -296,6 +296,19 @@ describe("a key that is pasted at a question which shows its answer", () => {
     await setup.type(known.slice(0, 20));
     await setup.type(known.slice(20));
     expectUnseen(setup.written(), known);
+  }, 120_000);
+
+  it("the first line of a paste does not accept the terms, however short it is and however slowly the rest comes", async () => {
+    const login = start(["login", "openai", "--oauth"]);
+    await login.until("Type 'yes' to acknowledge");
+    for (const [first, ...rest] of [["y\r", "echo 1\r"], ["y\r", "e"], ["a\r", "y\r"]] as const) {
+      await login.type(first, 30);
+      for (const more of rest) await login.type(more, 30);
+      await login.until("Type 'yes' to acknowledge");
+    }
+    expect(login.written()).not.toContain("Open this URL");
+    await login.type("no\r");
+    await login.until("Not acknowledged; nothing changed.");
   }, 120_000);
 
   it("a key in two pieces that begins like no other is not shown either, and the question stands there again", async () => {

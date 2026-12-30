@@ -54,7 +54,7 @@ class PrivateFrameScreen {
       }
       const header = regExpExec(/-----BEGIN ([A-Z ]*PRIVATE KEY|PGP PRIVATE KEY BLOCK)-----/, text);
       if (!header) return out + text;
-      out += text.slice(0, header.index) + "[redacted private key]";
+      out += `${text.slice(0, header.index)}[redacted private key]`;
       this.end = `-----END ${header[1]}-----`;
       if (header[1] === "PGP PRIVATE KEY BLOCK") this.pgpColumn = -1;
       text = text.slice(header.index + header[0].length);
@@ -117,7 +117,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
   let reply: string[] = [];
 
   function emit(type: string, fields: JsonObject = {}, at = new Date().toISOString(), writer = write) {
-    if (!finished) writer(JSON.stringify({ protocol: "omega-events/v1", type, at, ...maskKnownSecretValuesInJson(fields, "mask") }) + "\n");
+    if (!finished) writer(`${JSON.stringify({ protocol: "omega-events/v1", type, at, ...maskKnownSecretValuesInJson(fields, "mask") })}\n`);
   }
   function delta(text: string) {
     if (!text) return;
@@ -389,11 +389,17 @@ function approvalRefusalReason(data: JsonObject, refusalReason: RefusalReason | 
   const refused = data.ok === false && approval !== null && typeof approval === "object" && !Array.isArray(approval) && approval.approved === false;
   if (!refused || typeof name !== "string") return undefined;
   const perm = approvalPermissionFields(data);
+  const args = Object.hasOwn(data, "arguments") && data.arguments !== null && typeof data.arguments === "object" && !Array.isArray(data.arguments)
+    ? data.arguments as JsonObject
+    : undefined;
+  const target = args === undefined ? undefined : ["path", "from", "to"].map((key) => args[key]).find((value): value is string => typeof value === "string");
+  const suffix = target === undefined ? "" : ` (${target})`;
   if (perm.requestId !== undefined) {
     const status = Object.hasOwn(perm, "status") ? perm.status : undefined;
-    return status === "rejected" || status === "expired" ? "MCP_APPROVAL_REJECTED" : "MCP_APPROVAL_REQUESTED";
+    return `${status === "rejected" || status === "expired" ? "MCP_APPROVAL_REJECTED" : "MCP_APPROVAL_REQUESTED"}${suffix}`;
   }
-  return refusalReason?.(name);
+  const reason = typeof approval.reason === "string" ? approval.reason : refusalReason?.(name);
+  return reason === undefined ? undefined : `${reason}${suffix}`;
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.
@@ -403,6 +409,6 @@ import { withoutScriptLines } from "./chat/approval-decline-copy.js";
 /** The content of a refused call without the lines its reason has for a script: `omega chat` prints those on stderr. */
 function withoutScriptReason(result: JsonValue): JsonValue {
   if (result === null || typeof result !== "object" || Array.isArray(result)) return result;
-  const reason = Object.hasOwn(result, "reason") ? (result as JsonObject)["reason"] : undefined;
+  const reason = Object.hasOwn(result, "reason") ? (result as JsonObject).reason : undefined;
   return typeof reason === "string" ? { ...result, reason: withoutScriptLines(reason).refusal } : result;
 }

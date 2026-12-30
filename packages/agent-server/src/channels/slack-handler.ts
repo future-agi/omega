@@ -5,6 +5,7 @@ import { chunkMessage, createSlackAdapter, formatChunks, decodeSlackEvent, sendW
 import { ChannelInbox, replyProgressKey, slackReplyPlanKey, withoutAttachmentClaims, withoutRefusedAttachment, type ChannelInboxItem } from "../serve/mounts/channel-inbox.js";
 import { createChannelStopHold } from "../serve/mounts/channel-stop-hold.js"; import { channelCancelledText, createChannelRunControl, type ChannelRunControl } from "../serve/mounts/channel-run-control.js";
 import { createChannelRedrive } from "../serve/mounts/channel-redrive.js";
+import { tellToolWait } from "../serve/mounts/channel-tool-wait.js";
 import { channelApprovalDecidedText, channelApprovalPrompt, channelDecisionReason, channelPromptRecord } from "../serve/mounts/channel-approval-text.js";
 import { slackAgentPlanKey } from "../serve/mounts/channel-inbox.js";
 import { CHANNEL_APPROVED_FAILED, CHANNEL_DENIED, CHANNEL_REJECTED, type ChannelRunFailure, channelRunEnding, channelRunText, deliverIncomplete, dropReplyPreview, FINAL_EDIT_MAX_WAIT_MS, incompleteLine, readReplyPreview, recordOwedPreviewDelete, recordReplyPreview, sendReplyChunks, type IncompleteReason, type RecordedPreview } from "../serve/mounts/channel-send.js";
@@ -123,6 +124,11 @@ export interface SlackChannelRunResult extends SlackChannelRunControlResult {
   readonly output?: unknown;
   /** Why the run failed, read from the run's structured fields (see `channelRunFailure`), not from an error text. Its `kind` is `step_limit`, `tool`, `subtask` or `step`: use `step`, or omit `failure`, when the cause is not known. */
   readonly failure?: ChannelRunFailure;
+  /**
+   * Set with status `waiting` when the run waits for a decision on a tool call, which Slack does not take; it resolves once the
+   * call is decided. The handler says so in the thread, lets the next message through and waits for the run again afterwards.
+   */
+  readonly toolDecision?: Promise<void>;
 }
 
 /** One approval request a run is waiting on, or one that was resolved. */
@@ -1027,6 +1033,7 @@ export function createSlackChannelHandler(options: SlackChannelHandlerOptions): 
         if (joined.status === "failed" || joined.status === "refused" || joined.status === "cancelled") {
           await complete(item.event, item.key, decision === "reject"); return;
         }
+        if (await toolWaits(item.event, joined)) return;
         if (await postApprovals(actor, joined, item.event, item.key)) return;
         if (joined.status !== "succeeded") throw fault();
         await deliver(item.event, item.key, joined.output);
@@ -1180,6 +1187,20 @@ export function createSlackChannelHandler(options: SlackChannelHandlerOptions): 
     const clearWorking = showWorking(event, item.runAttempted === true || item.runId !== undefined);
     try { return await runOnThread(item, actor); } finally { clearWorking(); }
   };
+  /** True when the run waits for a decision on a tool call: the thread is told, and the admission is taken up again after the decision. */
+  const toolWaits = async (event: MessageEvent, run: SlackChannelRunResult): Promise<boolean> => {
+    const item = deliveries.get(event);
+    if (run.toolDecision === undefined || item === undefined) return false;
+    const again = () => {
+      active.delete(item.eventId);
+      const current = inbox.get(item);
+      if (current) schedule(current);
+    };
+    void run.toolDecision.then(again, again);
+    const { chatId, threadId } = event.source;
+    await tellToolWait("Slack", text => sendWithRetry(() => adapter.send(chatId, slackText(text), undefined, threadId === undefined ? undefined : { threadId }), CHUNK_RETRY));
+    return true;
+  };
   const runOnThread = async (item: ChannelInboxItem<MessageEvent>, actor: SlackChannelActor) => {
     const event = item.payload, key = item.threadKey, eventId = item.eventId;
     // Files are read only when a run is about to be POSTed: an admission whose run was already attempted is adopted (or dead-lettered)
@@ -1218,7 +1239,7 @@ export function createSlackChannelHandler(options: SlackChannelHandlerOptions): 
     finally { await preview?.settle(); await working?.settle(); }
     // An approval ends the live reply: its stream stops, and the reply after the decision posts below the buttons.
     if (joined.status === "waiting" || joined.status === "interrupted") { await preview?.close(); previews.delete(event); await dropWorking(event, item); dropReplyPreview(inbox, item); }
-    if (await postApprovals(actor, joined, event, key)) return true;
+    if (await toolWaits(event, joined) || await postApprovals(actor, joined, event, key)) return true;
     // A run that waits for a decision with no buttons to post stays admitted, as before. Any other run that did not succeed ends
     // after any text the reply showed (or alone) with the reply for a failed or cancelled run, which names the cause class from
     // the run's `failure` and the files it held back (channelRunText), and with the incomplete line otherwise; Studio's error

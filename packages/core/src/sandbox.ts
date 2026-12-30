@@ -2668,11 +2668,11 @@ export class DockerSandbox implements Sandbox {
 
     let result: SandboxCommandResult;
     try {
-      result = await runAttachedDockerCommand(ownCopy<AttachedDockerCommandOptions>({
+      await sourceRun?.beforeStart(lifecycleOperation); result = await runAttachedDockerCommand(ownCopy<AttachedDockerCommandOptions>({
         docker: local,
         container: expectedContainer,
         containerId,
-        lifecycleOperation,
+        lifecycleOperation, ...(sourceRun !== undefined ? { onRunning: () => sourceRun.isRunning() } : {}),
         runtimeTimeoutMs: timeoutMs,
         maxOutputBytes: effectiveSandboxMaxOutputBytes(command.maxOutputBytes, ownField(this.policy, "maxOutputBytes")),
         ...(command.stdin !== undefined ? { stdin: command.stdin } : {}),
@@ -2771,7 +2771,7 @@ export class DockerSandbox implements Sandbox {
       outcome = await probeDockerWorkspaceMount({
         hostRoot: path.resolve(ownField(this.policy, "root")!),
         containerRoot: containerWorkspaceRoot,
-        beginFileOperation: () => sourceContainers.beginFileOperation(),
+        beginFileOperation: () => sourceContainers.beginFileOperation(), // beside the commands: its file has a new name, and it follows no link
         copyFromContainer: (containerPath) => docker.run({
           command: docker.executable,
           args: ["cp", `${containerId}:${containerPath}`, "-"],
@@ -3107,7 +3107,7 @@ export class DockerSandbox implements Sandbox {
       if (this.execution.verifierResources !== undefined) return operation();
       const sourceContainers = await sharedDockerSandboxSourceState(ownField(this.policy, "root")!);
       await sourceContainers.reapUnsafeRuns(this.dockerCliSandbox());
-      const sourceLease = await sourceContainers.beginFileOperation();
+      const sourceLease = await sourceContainers.beginFileOperation(this.dockerCliSandbox());
       try {
         return await operation();
       } finally {
@@ -3659,7 +3659,7 @@ async function copyDockerContextTransport(
 }
 
 interface DockerSandboxSourceRun {
-  readonly container: DockerContainerIdentity;
+  readonly container: DockerContainerIdentity; /** Waits for the file operations of the host. */ beforeStart(operation: BoundedDockerOperation): Promise<void>; isRunning(): void;
   beginAmbiguousCleanup(cleanup: DockerContainerCleanupTarget): Promise<void>;
   retainCleanupContainerId(containerId: string): void;
   completeAmbiguousCleanup(): void;
@@ -3702,7 +3702,7 @@ interface AttachedDockerCommandOptions {
   readonly container: DockerContainerIdentity;
   readonly containerId: string;
   readonly lifecycleOperation: BoundedDockerOperation;
-  readonly runtimeTimeoutMs: number;
+  readonly runtimeTimeoutMs: number; /** The container runs now. */ readonly onRunning?: () => void;
   /** The command's output cap, applied to the attached `docker start` the way a local command's is. */
   readonly maxOutputBytes: number;
   readonly stdin?: string;
@@ -3833,7 +3833,7 @@ async function runAttachedDockerCommand(
       throw first.error;
     }
 
-    runtime.startRuntimeDeadline(options.runtimeTimeoutMs);
+    options.onRunning?.(); runtime.startRuntimeDeadline(options.runtimeTimeoutMs);
     const completed = await startOutcome;
     if (completed.kind === "error") throw completed.error;
     return runtime.normalize(completed.result, options.runtimeTimeoutMs);
@@ -4173,7 +4173,7 @@ class DockerSandboxSourceContainerState {
   private pendingSnapshots = 0;
   private pendingSourceOperations = 0;
   private admissionTurn: "snapshot" | "source" = "snapshot";
-  private activeFileOperations = 0;
+  private activeFileOperations = 0; private readonly filePause = new DockerFilePause(this, this.sourceRuns, (signal, deadline) => this.waitForGateChange(signal, deadline), () => this.notifyGateChange());
   private unsafeReaper: Promise<void> | undefined;
 
   constructor(canonicalRoot: string) {
@@ -4277,12 +4277,12 @@ class DockerSandboxSourceContainerState {
           [DOCKER_SOURCE_RUN_LABEL]: runId
         }
       };
-      const state: DockerSandboxSourceRunState = { container, phase: "active", rootOwnership };
+      const state: DockerSandboxSourceRunState = { container, phase: "active", stage: "created", rootOwnership };
       this.sourceRuns.set(container.name, state);
       ownershipTransferred = true;
       let released = false;
       const run: DockerSandboxSourceRun = {
-        container,
+        container, beforeStart: (operation) => this.filePause.beforeStart(state, operation), isRunning: () => { state.stage = "running"; this.notifyGateChange(); },
         beginAmbiguousCleanup: async (cleanup) => {
           state.phase = "settling";
           state.cleanup = cleanup;
@@ -4326,7 +4326,7 @@ class DockerSandboxSourceContainerState {
     }
   }
 
-  async beginFileOperation(): Promise<DockerSandboxFileOperationLease> {
+  async beginFileOperation(docker?: DockerCli): Promise<DockerSandboxFileOperationLease> {
     const rootOwnership = await this.rootLease.acquire();
     const deadline = Date.now() + DOCKER_SOURCE_COORDINATOR_WAIT_TIMEOUT_MS;
     let admissionPending = true;
@@ -4348,14 +4348,14 @@ class DockerSandboxSourceContainerState {
       }
       finishAdmission();
       this.activeFileOperations += 1;
-      let released = false;
+      let released = false; const end = async (): Promise<void> => { this.activeFileOperations -= 1; this.notifyGateChange(); await rootOwnership.release(); };
+      const pause = docker === undefined ? undefined : await this.filePause.enter(docker, deadline).catch(async (error: unknown) => { released = true; await end(); throw error; });
       return {
         release: async () => {
           if (released) return;
           released = true;
-          this.activeFileOperations -= 1;
-          this.notifyGateChange();
-          await rootOwnership.release();
+          // The containers go on whatever the operation did, and only then may a snapshot begin.
+          try { await pause?.(); } finally { await end(); }
         }
       };
     } catch (error) {
@@ -4526,14 +4526,14 @@ function sourceGateTimedOutResult(timeoutMs: number): SandboxCommandResult {
 interface DockerSandboxSourceRunState {
   readonly container: DockerContainerIdentity;
   readonly rootOwnership: CrossProcessSourceRootLeaseToken;
-  phase: "active" | "settling" | "settled" | "unsafe";
+  phase: "active" | "settling" | "settled" | "unsafe"; /** How far its container is, for {@link DockerFilePause}. */ stage: "created" | "starting" | "running";
   cleanup?: DockerContainerCleanupTarget;
   cleanupFailure?: unknown;
 }
 
 async function pauseSourceDockerContainers(
   docker: DockerCli,
-  state: DockerSandboxSourceContainerState,
+  state: Pick<DockerSandboxSourceContainerState, "activeContainers" | "isContainerSettling">,
   restorationCandidates: SourceDockerContainerRestoration[],
   operation: BoundedDockerOperation
 ): Promise<void> {
@@ -4666,7 +4666,7 @@ type SourceDockerContainerState =
 
 async function waitForSourceDockerContainerState(
   docker: DockerCli,
-  sourceState: DockerSandboxSourceContainerState,
+  sourceState: Pick<DockerSandboxSourceContainerState, "activeContainers">,
   container: DockerContainerIdentity,
   operation: BoundedDockerOperation
 ): Promise<SourceDockerContainerState> {
@@ -7621,10 +7621,10 @@ async function fingerprintAntiLeakProtectedPath(
           ?? await fingerprintAntiLeakProtectedPath(childResolved, metadataOnlyPaths, exemptPaths, signal, followsLinks, walk);
       });
       for (const [index, entry] of entries.entries()) {
-        hash.update(entry.name);
-        hash.update(":");
+        hash.update(entry.name); // a name holds any sign but a NUL, and so does what stands for the child
+        hash.update("\0");
         hash.update(children[index]!);
-        hash.update("|");
+        hash.update("\0");
       }
     } else if (info.isFile()) {
       await walk.run(info.size, async () => { hash.update(await readFile(resolved, signal === undefined ? undefined : { signal })); });
@@ -9434,4 +9434,107 @@ function sharesHostTmpDir(mode: SandboxTempDirectoryMode, policy: LocalSandboxPo
     const resolved = resolveReal(entry);
     return resolved === "/tmp" || resolved === tmpRoot;
   });
+}
+
+// Pausing the containers of one Docker source root for a file operation of the host. At the end so that no line above it moves (the docs cite this file by line number).
+/** A pause that new file operations still join: a longer one ends first, so that the containers get their turn. */
+const DOCKER_FILE_PAUSE_JOIN_MS = 1_000;
+
+/**
+ * Stops the containers of one source root while the host works with files in the same folder. A program in a container can put a link
+ * where the host has just looked, so nothing in a container runs from the first look to the end of the operation. The running
+ * containers are paused, as for an executed-verifier snapshot, and go on afterwards whatever the operation did: a server that a
+ * command left running keeps its state. A container that is about to start waits. File operations at the same time share one pause.
+ */
+class DockerFilePause {
+  private operations = 0;
+  /** Set while the containers stand still or are about to: until it is unset, none starts. */
+  private stopped: { readonly since: number; readonly ready: Promise<void>; readonly docker: DockerCli; readonly restorations: SourceDockerContainerRestoration[] } | undefined;
+  private isEnding = false;
+  private waitingStarts = 0;
+
+  constructor(
+    private readonly state: DockerSandboxSourceContainerState,
+    private readonly runs: ReadonlyMap<string, DockerSandboxSourceRunState>,
+    private readonly changed: (signal: AbortSignal | undefined, deadline: number) => Promise<DockerSandboxGateWaitResult>,
+    private readonly notify: () => void
+  ) {}
+
+  /** Returns once nothing runs in a container; the returned function lets the containers go on. */
+  async enter(docker: DockerCli, deadline: number): Promise<() => Promise<void>> {
+    // A container that waits to start goes first, and so does the end of a pause that has lasted long enough.
+    while (this.isEnding || this.waitingStarts > 0 || (this.stopped !== undefined && performance.now() - this.stopped.since > DOCKER_FILE_PAUSE_JOIN_MS)) {
+      if (await this.changed(undefined, deadline) === "timed-out") throw new Error("Timed out waiting for the containers of this Docker sandbox before a file operation.");
+    }
+    this.operations += 1;
+    if (this.stopped === undefined) {
+      const restorations: SourceDockerContainerRestoration[] = [];
+      this.stopped = { since: performance.now(), ready: this.stop(docker, restorations, deadline), docker, restorations };
+    }
+    try {
+      await this.stopped.ready;
+    } catch (error) {
+      await this.leave().catch((failure: unknown) => { throw new AggregateError([error, failure], errorMessage(error)); });
+      throw error;
+    }
+    return () => this.leave();
+  }
+
+  /** Before `docker start`: from here on a file operation waits until the container runs, and then pauses it. */
+  async beforeStart(run: DockerSandboxSourceRunState, operation: BoundedDockerOperation): Promise<void> {
+    this.waitingStarts += 1;
+    try {
+      while (this.stopped !== undefined) {
+        const result = await this.changed(operation.signal, operation.deadlineAt);
+        // The start reports a cancelled command, or one whose time is over, as it always does.
+        if (result !== "changed") break;
+      }
+      throwIfBoundedDockerOperationStopped(operation);
+      run.stage = "starting";
+    } finally {
+      this.waitingStarts -= 1;
+      this.notify();
+    }
+  }
+
+  private async stop(docker: DockerCli, restorations: SourceDockerContainerRestoration[], deadline: number): Promise<void> {
+    for (;;) {
+      const runs = [...this.runs.values()];
+      const unsafe = runs.find((run) => run.phase === "unsafe");
+      if (unsafe !== undefined) {
+        throw new AggregateError([unsafe.cleanupFailure], `Unable to use the files of the sandbox while a Docker container may still run in it: ${unsafe.container.name}`);
+      }
+      // Docker does not say that a container is starting, and one that is being removed cannot be paused: both are over soon.
+      if (!runs.some((run) => run.phase === "settling" || (run.phase === "active" && run.stage === "starting"))) break;
+      if (await this.changed(undefined, deadline) === "timed-out") {
+        throw new Error("Timed out waiting for a container of this Docker sandbox to start or to be removed before a file operation.");
+      }
+    }
+    const running = (): DockerContainerIdentity[] =>
+      [...this.runs.values()].filter((run) => run.phase === "active" && run.stage === "running").map((run) => run.container);
+    if (running().length === 0) return;
+    await pauseSourceDockerContainers(
+      docker,
+      { activeContainers: running, isContainerSettling: (container) => this.state.isContainerSettling(container) },
+      restorations,
+      { deadlineAt: deadline, timeoutMessage: "Timed out pausing the containers of this Docker sandbox before a file operation." }
+    );
+  }
+
+  private async leave(): Promise<void> {
+    this.operations -= 1;
+    const stopped = this.stopped;
+    if (this.operations > 0 || stopped === undefined) return;
+    this.isEnding = true;
+    try {
+      await unpauseSourceDockerContainers(stopped.docker, this.state, stopped.restorations, {
+        deadlineAt: Date.now() + DOCKER_SOURCE_RESTORATION_TIMEOUT_MS,
+        timeoutMessage: "Timed out letting the containers of this Docker sandbox go on after a file operation."
+      });
+    } finally {
+      this.stopped = undefined;
+      this.isEnding = false;
+      this.notify();
+    }
+  }
 }

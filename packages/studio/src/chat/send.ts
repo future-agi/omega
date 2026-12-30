@@ -30,7 +30,7 @@ import { runtimeKey, type RuntimeIdentity } from "../store/revision-ownership.js
 import { startStudioV1RunFromRequest, threadFromState } from "../threads/run-start.js";
 import { threadFromRecords } from "../threads/thread-lookup.js";
 import type { StudioThreadRow } from "../threads/thread-store.js";
-import type { StudioProjectEntry } from "../project/types.js";
+import { graphMessageInput, isMessagesGraphEntry } from "../project/messages-graph.js";
 import { readChatAttempts } from "./attempts.js";
 import { serverChatTurn } from "./server-turns.js";
 import { StudioChatTree } from "./transcript.js";
@@ -184,26 +184,6 @@ export function chatEntryOf(state: StudioServerState, thread: StudioThreadRow): 
 }
 
 /**
- * A LangGraph bridge entry whose described input schema has a `messages` property (a MessagesState graph). Own
- * fields only: the schema is the bridge process's JSON, never trusted to have a clean prototype chain.
- */
-export function isMessagesGraphEntry(entry: StudioProjectEntry): boolean {
-  if (entry.kind !== "bridge" || !Object.hasOwn(entry, "framework") || entry.framework !== "langgraph") return false;
-  const schema = Object.hasOwn(entry, "inputSchema") ? entry.inputSchema : undefined;
-  const properties = schema !== undefined && Object.hasOwn(schema, "properties") ? schema.properties : undefined;
-  if (!isJsonObject(properties) || !Object.hasOwn(properties, "messages")) return false;
-  const messages = properties.messages;
-  return isJsonObject(messages) && (!Object.hasOwn(messages, "type") || messages.type === "array");
-}
-
-/** A graph turn's input: the message appended to `messages` as one human message, in LangChain's serialized form. */
-export function graphMessageInput(message: string, images?: readonly StudioChatImage[]): JsonValue {
-  if (images === undefined || images.length === 0) return { messages: [{ type: "human", content: message }] };
-  const blocks = images.map((image) => ({ type: "image_url", image_url: { url: `data:${image.mediaType};base64,${image.data}` } }));
-  return { messages: [{ type: "human", content: [{ type: "text", text: message }, ...blocks] }] };
-}
-
-/**
  * A MessagesState thread is the graph's native state: only a new message after its newest run, never a branch, and
  * never while that run is paused waiting for an answer.
  */
@@ -238,10 +218,6 @@ function newestRunOf(state: StudioServerState, threadId: string): string | null 
 /** newestRunOf on a run store URL, where the thread's links are in the run store. */
 async function newestRunOnRunStore(state: StudioServerState, threadId: string): Promise<string | null> {
   return (await state.devStore.records.threads.runsOf(threadId)).at(-1) ?? null;
-}
-
-function isJsonObject(value: unknown): value is Record<string, JsonValue> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function turnInput(tree: StudioChatTree, write: StudioChatWrite): StudioChatTurnInput {

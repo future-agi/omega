@@ -12,6 +12,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { commandsWrittenIn } from "@omega/core";
 import type {
   AgentSpec,
   JsonObject,
@@ -32,6 +33,7 @@ import {
   companysRules,
   companysRulesOfRun,
   companysWord,
+  withStartedCommands,
 } from "./company-rules.js";
 import { recordDirectoryTrustDecision } from "./directory-trust.js";
 import { setManagedSettingsSystemPathForTests } from "./managed-settings.js";
@@ -273,6 +275,41 @@ describe("what a company denies", () => {
     const run = await worker(["--minimal"], ["terminal.exec", { cmd: "echo hello" }]);
     expect(run.did).toEqual([]);
   }, 60_000);
+
+  it("a call that Omega cannot read has a sentence of its own, and no rule of the company in it", async () => {
+    const unread = "cat <<END-OF\nx\nEND-OF";
+    for (const kind of ["deny", "ask"]) {
+      company({ tools: { [kind]: ["shell:touch *"] } });
+      const [told, named] = await web(
+        ["shell", { command: unread }],
+        ["shell", { command: "touch made.txt" }],
+      );
+      expect(told).toContain("Omega could not read this command, so it did not run it.");
+      expect(told).not.toMatch(/managed settings|rule of the company/iu);
+      expect(named).toMatch(/managed settings/iu);
+      for (const [, flags] of PATHS) {
+        const run = await worker(flags, ["terminal.exec", { cmd: unread }]);
+        expect(run.did).toEqual([]);
+        expect(run.told[0]).toContain("Omega could not read this command");
+        expect(run.told[0]).not.toMatch(/managed settings|rule of the company/iu);
+      }
+    }
+  }, 60_000);
+
+  it("by one name of a tool, also where a rule for its other name only asks", async () => {
+    const call = { toolName: "terminal.exec", arguments: { cmd: "touch made.txt" } };
+    for (const [deny, ask] of [
+      ["terminal.exec", "shell"],
+      ["shell", "terminal.exec"],
+      ["terminal.exec:touch *", "shell:touch *"],
+      ["shell:touch *", "terminal.exec:touch *"],
+    ]) {
+      company({ tools: { deny: [deny], ask: [ask] } });
+      expect(await companysWord(call, { root: workspaceRoot, env }), deny).toMatchObject({
+        decision: "deny",
+      });
+    }
+  });
 
   it("everything, while its settings cannot be read", async () => {
     company("{");
@@ -547,3 +584,23 @@ it("without a company's settings nothing is refused and nothing is said", async 
     expect((await worker(flags, ["terminal.exec", { cmd: "touch a" }])).did).toEqual(["touch a"]);
   expect(lines("compan")).toEqual([]);
 }, 60_000);
+
+describe("a very long line of a program that starts another one", () => {
+  it.each([
+    ["with many options", `watch ${"-a x ".repeat(2_000)}npm publish`],
+    ["with many names that hold a blank", `${"a\\ b/c ".repeat(2_500)}`],
+  ])(
+    "is not read again and again, %s",
+    (_, command) => {
+      const first = commandsWrittenIn(command);
+      const more = withStartedCommands(first, { command });
+      expect(more?.commands.length).toBeLessThan(200);
+    },
+    20_000,
+  );
+
+  it("counts as not read to its end past the limit, so a rule that forbids still holds", () => {
+    const command = `watch ${"-a x ".repeat(100)}npm publish`;
+    expect(withStartedCommands(commandsWrittenIn(command), { command })?.unread).toBe(true);
+  });
+});

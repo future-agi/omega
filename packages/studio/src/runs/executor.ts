@@ -15,7 +15,7 @@ import {
   type AgentWorkflowStreamEventHandler, type OmegaRuntime, type OmegaWorkflowLike, type OmegaWorkflowResumeOptions,
   type OmegaWorkflowRunOptions, type WorkflowBreakpointsSource, type WorkflowChildCheckpointStore, type WorkflowStepHooks
 } from "@omega/core";
-import { studioStepLimitOf } from "@omega/studio-protocol";
+import { studioStepLimitOf, type StudioChatHistoryMessage } from "@omega/studio-protocol";
 import { langGraphResumeValue } from "../interrupts/langgraph-pause.js";
 import { entryToolLookup, forgetStudioRunAsks, studioCallStepHooks } from "../calls/step-hooks.js";
 import { studioGatewayStepEvents } from "../calls/gateway-step-events.js";
@@ -55,6 +55,8 @@ export interface StudioAttemptCallsOption {
   readonly studioContentLane?: boolean;
   /** Expected harness revision derived by Studio from its complete admission ledger, not request input. */
   readonly studioSessionRevision?: number;
+  /** The thread's earlier turns, read by the server for a run sent as one message (chat/thread-history.ts); not request input. */
+  readonly studioChatHistory?: readonly StudioChatHistoryMessage[];
   /** The live serve request's verified user; only a LangGraph bridge app sends it on (as serverAuthUser), never stored. */
   readonly studioServerAuthUser?: ServeAuthUser;
   /** The server's handle authority, carried as data through worker IPC. Null denies handle access. */
@@ -89,6 +91,8 @@ export interface StudioAttemptOptions {
   readonly reviewerNotes?: StudioReviewerNotes;
   /** Trusted expected Omega Agents session position, carried unchanged through a worker. */
   readonly sessionRevision?: number;
+  /** The thread's earlier turns for a run sent as one message (chat/thread-history.ts), carried unchanged through a worker. */
+  readonly chatHistory?: readonly StudioChatHistoryMessage[];
   /** How the attempt asks a person about a tool call; without it, a call that needs approval is refused. */
   readonly calls?: StudioAttemptCalls;
   /** Where the attempt's descendants write their checkpoints, by child run id. */
@@ -255,6 +259,7 @@ function runWithApp(
     subgraphs: false,
     studioContentLane: options.contentLane ?? true,
     ...(options.sessionRevision === undefined ? {} : { studioSessionRevision: options.sessionRevision }),
+    ...(options.chatHistory === undefined ? {} : { studioChatHistory: options.chatHistory }),
     stepHooks,
     ...(options.calls === undefined ? {} : { studioCalls: options.calls }),
     ...(options.askedRuns === undefined ? {} : {

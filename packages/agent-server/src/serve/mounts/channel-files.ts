@@ -126,15 +126,32 @@ export function stopLine(output: unknown): string | undefined {
 }
 export const STOP_LINE = "The agent made no progress and was stopped before it had an answer. Please ask again in other words.";
 
+/**
+ * The last reply in the state a LangGraph messages graph ends with (`{ messages: [...] }`, the newest message last), as text
+ * parts. The result of a tool made with `return_direct` ends the state in place of the model's words, and is the reply then.
+ * Undefined when the newest message is neither, so any other state keeps its JSON text.
+ */
+function graphReply(output: unknown): readonly unknown[] | undefined {
+  const messages = ownDataField(output, "messages"), last: unknown = Array.isArray(messages) ? messages.at(-1) : undefined;
+  const type = ownDataField(last, "type"), content = ownDataField(last, "content");
+  if (type !== "ai" && type !== "AIMessageChunk" && type !== "tool") return undefined;
+  if (typeof content === "string") return [{ type: "text", text: content }];
+  if (!Array.isArray(content)) return undefined;
+  // A model may answer in blocks: the text ones are the reply; reasoning and tool-call blocks are not shown.
+  const text = content.map((block: unknown) => typeof block === "string" ? block : ownDataField(block, "type") === "text" ? ownDataField(block, "text") : "");
+  return [{ type: "text", text: text.filter(part => typeof part === "string").join("") }];
+}
+
 /** How a generated team ends the agent id of each member: the team run's id and the member's place. */
 const TEAM_RUN_SUFFIX = /:team_[0-9a-f-]{36}:[0-9]+$/;
 /**
  * The answer to send, as content parts, when the output is an agent step's record, or the `{ inputs: [...] }` a join of parallel
  * steps gives and every input is such a record. Joined answers keep the order of the inputs, each under its agent's id in bold (a
- * generated team's without the team run's id); an agent with no answer is not named. Any other output is undefined here.
+ * generated team's without the team run's id); an agent with no answer is not named. A LangGraph messages graph's
+ * state gives its last reply (see graphReply). Any other output is undefined here.
  */
 export function agentAnswer(output: unknown): readonly unknown[] | undefined {
-  const own = agentStepContent(output);
+  const own = agentStepContent(output) ?? graphReply(output);
   if (own !== undefined) return own;
   const inputs = ownDataField(output, "inputs");
   if (!Array.isArray(inputs) || inputs.length === 0 || Object.keys(output as object).length !== 1) return undefined;

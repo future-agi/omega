@@ -4,17 +4,28 @@
  * used it for as long as a login lasts, and the one used longest ago ends when there are too many. One that is answering
  * stays. The next message to a session that ended begins a new conversation.
  */
+import { getHeapStatistics } from "node:v8";
 
 /** As long as a login of `omega web` lasts. */
 export const WEB_SESSION_IDLE_MS = 8 * 60 * 60_000;
 /** As many as the page keeps conversations (WEB_CONVERSATIONS_MAX). */
 export const WEB_SESSIONS_MAX = 200;
+/** The part of the heap this process may use (not of what it has so far) at which cold web sessions are reclaimed. */
+export const WEB_HEAP_PRESSURE_PCT = 0.9;
 
 export interface WebSessionLimits<Session extends { readonly history: readonly unknown[] }> {
   /** The session `id` of `sessions`, made when there is none. It stays at least until `release` is called, once per use. */
   use(sessions: Map<string, Session>, id: string): { readonly session: Session; release(): void };
+  /** Check heap pressure and reclaim cold sessions. */
+  checkHeap(): void;
   /** The server stops: every session ends. */
   end(): void;
+}
+
+/** The fields of `v8.getHeapStatistics()` that are read. */
+export interface WebHeapUsage {
+  readonly used_heap_size: number;
+  readonly heap_size_limit: number;
 }
 
 interface Kept<Session> {
@@ -28,7 +39,17 @@ interface Kept<Session> {
 
 export function createWebSessionLimits<Session extends { readonly history: readonly unknown[] }>(
   make: () => Session,
-  { idleMs = WEB_SESSION_IDLE_MS, max = WEB_SESSIONS_MAX } = {},
+  {
+    idleMs = WEB_SESSION_IDLE_MS,
+    max = WEB_SESSIONS_MAX,
+    heapPressurePct = WEB_HEAP_PRESSURE_PCT,
+    heapUsage = getHeapStatistics,
+  }: {
+    readonly idleMs?: number;
+    readonly max?: number;
+    readonly heapPressurePct?: number;
+    readonly heapUsage?: () => WebHeapUsage;
+  } = {},
 ): WebSessionLimits<Session> {
   /** Of every login, the one used longest ago first. */
   const all = new Map<Session, Kept<Session>>();
@@ -40,10 +61,23 @@ export function createWebSessionLimits<Session extends { readonly history: reado
     if (sessions.get(id) === session) sessions.delete(id);
   };
 
+  const checkHeap = (): void => {
+    if (heapPressurePct <= 0 || heapPressurePct > 1) return;
+    const { used_heap_size: used, heap_size_limit: limit } = heapUsage();
+    if (limit <= 0 || used / limit < heapPressurePct) return;
+    // Reclaim cold sessions in LRU order. Active requests are always retained.
+    for (const [session, kept] of all) {
+      if (kept.uses > 0) continue;
+      drop(session, kept);
+      if (all.size <= Math.max(1, Math.floor(max * 0.75))) break;
+    }
+  };
+
   /** Ends what is over the limits, and looks again when the next one can be. */
   const tidy = (): void => {
     clearTimeout(timer);
     timer = undefined;
+    checkHeap();
     const now = Date.now();
     for (const [session, kept] of all) {
       if (kept.uses > 0) continue;
@@ -79,6 +113,7 @@ export function createWebSessionLimits<Session extends { readonly history: reado
         },
       };
     },
+    checkHeap,
     end() {
       isEnding = true;
       tidy();

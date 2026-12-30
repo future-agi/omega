@@ -8,6 +8,7 @@ import { decideServeRequest, serveActionOf, serveThreadScopeOf, serveThreadStamp
 import type { ServeUpstream } from "../proxy.js";
 import type { ServeMount } from "./types.js";
 import { ChannelInbox, type ChannelInboxItem } from "./channel-inbox.js";
+import { joinChannelRun, tellToolWait } from "./channel-tool-wait.js";
 import { createGmailApprovals } from "./channels-gmail-approvals.js";
 import { recoverChannelRun } from "./channel-run-recovery.js";
 import { createChannelStopHold } from "./channel-stop-hold.js";
@@ -214,8 +215,19 @@ function gmailMount(config: GmailChannelConfig, credentials: { clientId: string;
     inbox.deliver(item); active.delete(item.eventId);
   };
   const deploymentStopped = () => options.stopped?.() === true;
-  const approvals = createGmailApprovals(config, { clientFor, deliver, enqueue, draining: options.draining, stopped: deploymentStopped,
+  const approvals = createGmailApprovals(config, { clientFor, deliver, join: async (client, runId, message, item) => {
+      const joined = await joinRun(client, runId, item as ChannelInboxItem<Payload>);
+      if (joined === undefined) await toolWaits(message);
+      return joined;
+    }, enqueue, draining: options.draining, stopped: deploymentStopped,
     unavailable: () => closing.signal.aborted, reply: (message, text) => adapter.reply(message, text, plain), send: message => adapter.send(message) });
+  /** The run, or undefined when it waits for a decision on a tool call: its message is taken up again after the decision. */
+  const joinRun = (client: StudioClient, runId: string, item: ChannelInboxItem<Payload>) => joinChannelRun(client, runId, closing.signal, () => {
+    active.delete(item.eventId);
+    const current = inbox.get(item);
+    if (current) schedule(current);
+  });
+  const toolWaits = (message: GmailInboundMessage) => tellToolWait("Gmail", text => adapter.reply(message, gmailRunNotice(text, config.displayName), plain));
   /**
    * True when the message's run waits at an approval: its admission stays pending until the continuation replies.
    * "held" when the deployment is stopped and the message has not started its run: it stays admitted for the resume.
@@ -234,7 +246,8 @@ function gmailMount(config: GmailChannelConfig, credentials: { clientId: string;
     const run = await recoverChannelRun(client, inbox, item, { threadId: thread.id, entryId: config.entryId, input: approvals.redact(message.text),
       idempotencyKey: hash([key, message.id]) });
     if (!run.id || run.entryId !== config.entryId || run.threadId !== thread.id) throw fault();
-    const joined = await client.join(run.id);
+    const joined = await joinRun(client, run.id, item);
+    if (joined === undefined) { await toolWaits(message); return true; }
     if (joined.id !== run.id || joined.entryId !== config.entryId || joined.threadId !== thread.id) throw fault();
     if (await approvals.post(client, joined, message, item)) return true;
     // A failed or cancelled run that no approval handled gets one fixed reply and completes; Studio's error and output stay out of it.

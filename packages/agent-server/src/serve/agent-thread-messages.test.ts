@@ -46,7 +46,7 @@ describe("thread state of an agent entry across runs", () => {
   });
 
   /** A turn as `type:text`, with the echo model's wrapper around the user's text left out of the answer. */
-  const brief = (messages: Message[]): string[] => messages.map((message) => (message.type === "human" ? `human:${message.content}` : `ai:${/"content":"([^"]*)"/.exec(message.content)?.[1] ?? message.content}`));
+  const brief = (messages: Message[]): string[] => messages.map((message) => (message.type === "human" ? `human:${message.content}` : `ai:${message.content.replace(/^Echo: /, "")}`));
 
   it("after two runs the state holds both user turns and both answers in order, with distinct ids", async () => {
     const { thread_id: thread } = await call("POST", "/threads", {});

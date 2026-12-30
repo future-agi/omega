@@ -13,7 +13,18 @@
  */
 import type { TuiTool } from "./types.js";
 import { LeftOpen, leftOpenInShort } from "./run-left-open.js";
-import { isOwnStep, isTeamStep, runsAgents, stepAbout, stepEnd, stepKind } from "./step-words.js";
+import {
+  isOwnStep,
+  isTeamStep,
+  isWebSearch,
+  longTime,
+  oneLine,
+  runsAgents,
+  stepAbout,
+  stepEnd,
+  stepKind,
+  type StepKind,
+} from "./step-words.js";
 import { reasoningStatusPhrase } from "./reasoning-status.js";
 import { isPendingToolState } from "./tool-result-status.js";
 import {
@@ -24,10 +35,100 @@ import {
   parseFailoverNotice,
   turnFailureReason,
   type FailoverNotice,
+  type ToolNow,
   type TurnSettle,
 } from "./live-activity.js";
 import type { DoneStep } from "./run-state.js";
 import { QUICK_SHELL_NOT_RUN, type QuickShellNoResult } from "./quick-shell-cancel.js";
+
+/** A step from which nothing comes for this long says so. */
+export const SILENT_STEP_MS = 20_000;
+
+/**
+ * `no output for 40s` of a command, `no answer for 40s` of a page or a search on the web. Undefined while that is no news, and for every
+ * other step, and for the steps of helpers: nobody hears how far they are, so nobody can say that they are silent.
+ */
+export function silentWords(
+  { kind, tool, about }: { readonly kind: StepKind; readonly tool: string; readonly about: string },
+  ms: number,
+): string | undefined {
+  if (ms < SILENT_STEP_MS || isTeamStep(tool)) return undefined;
+  if (kind === "run") return `no output for ${longTime(ms)}`;
+  return kind === "open" || isWebSearch(about) ? `no answer for ${longTime(ms)}` : undefined;
+}
+
+/** The last line with words in it, without the spaces around it. */
+export function lastLineOf(lines: readonly string[] | undefined): string | undefined {
+  for (const line of [...(lines ?? [])].reverse()) {
+    const words = oneLine(line);
+    if (words !== "") return words;
+  }
+  return undefined;
+}
+
+/** What the running tools let hear, for the live activity line: recorded where events arrive, as the tracker's times are. */
+export interface ToolHearing {
+  tool(tool: Pick<TuiTool, "id" | "name" | "state" | "detail">, now: number): void;
+  /** The newest lines that the command of a running tool has printed. */
+  printed(id: string, lines: readonly string[], now: number): void;
+  /** Until now something else was waited for (an answer of the person, work of Omega around the command): that was no silence. */
+  excuse(now: number): void;
+  /** What is known of these running tools together. A line and a time only of a single command: of several, nobody could tell whose it is. */
+  heard(ids: readonly string[], now: number): ToolNow | undefined;
+}
+
+export function createToolHearing(): ToolHearing {
+  const running = new Map<
+    string,
+    {
+      readonly kind: StepKind;
+      readonly tool: string;
+      readonly about: string;
+      readonly since: number;
+      line?: string;
+      heardAt: number;
+    }
+  >();
+  let excusedUntil = 0;
+  return {
+    tool(tool, now) {
+      if (tool.state !== "running") running.delete(tool.id);
+      else if (!running.has(tool.id))
+        running.set(tool.id, {
+          kind: stepKind(tool),
+          tool: tool.name,
+          about: stepAbout(tool),
+          since: now,
+          heardAt: now,
+        });
+    },
+    printed(id, lines, now) {
+      const tool = running.get(id);
+      if (tool === undefined || lines.length === 0) return;
+      tool.heardAt = now;
+      const line = lastLineOf(lines);
+      if (line !== undefined) tool.line = line;
+    },
+    excuse(now) {
+      excusedUntil = now;
+    },
+    heard(ids, now) {
+      const tools = ids.flatMap((id) => running.get(id) ?? []);
+      if (tools.length === 0 || tools.length < ids.length) return undefined;
+      const silent = tools.map((tool) =>
+        silentWords(tool, now - Math.max(tool.heardAt, excusedUntil)),
+      );
+      const newest = tools.reduce((best, { heardAt }, at) => (heardAt > tools[best]!.heardAt ? at : best), 0);
+      const quiet = silent.includes(undefined) ? undefined : silent[newest];
+      const only = tools.length === 1 && tools[0]!.kind === "run" ? tools[0] : undefined;
+      return {
+        ...(only === undefined ? {} : { since: only.since }),
+        ...(only?.line === undefined ? {} : { line: only.line }),
+        ...(quiet === undefined ? {} : { quiet }),
+      };
+    },
+  };
+}
 
 /** A period shorter than this with no tool and no output settles silently (a quick `/status`). */
 export const SETTLE_REPORT_MIN_MS = 2_000;

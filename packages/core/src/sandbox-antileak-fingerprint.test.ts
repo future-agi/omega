@@ -179,9 +179,9 @@ async function serialFingerprint(
         const child = path.join(resolved, entry.name);
         if (exempted(child)) continue;
         hash.update(entry.name);
-        hash.update(":");
+        hash.update("\0");
         hash.update(await serialFingerprint(child, metadataOnly, exempt, metadata));
-        hash.update("|");
+        hash.update("\0");
       }
     } else if (info.isFile()) {
       hash.update(await readFile(resolved));
@@ -465,6 +465,32 @@ describe.runIf(POSIX)("a command under chat's protection of .git", () => {
     expect(failure).toBeInstanceOf(SandboxProtectedPathMutationError);
     expect(existsSync(path.join(root, ".git", "refs", "tags", "x"))).toBe(true);
   });
+
+  it.skipIf(process.platform === "win32")(
+    "is refused after it puts one file in place of two whose names and contents spell the same listing",
+    async () => {
+      const root = await repository();
+      const folder = path.join(root, ".git", "hooks");
+      const digestOf = async (name: string): Promise<string> => {
+        const target = path.join(folder, name);
+        const hash = createHash("sha256");
+        hash.update(`file:${(await stat(target)).mode}:`);
+        hash.update(await readFile(target));
+        return hash.digest("hex");
+      };
+      await put(root, ".git/hooks/q", "one\n");
+      await put(root, ".git/hooks/r", "two\n");
+      const joined = `q:${await digestOf("q")}|r`;
+      await put(root, "join.sh", `cd .git/hooks && mv r '${joined}' && rm q\n`);
+      const before = await fingerprintOf(chatLike(root));
+      await expect(chatLike(root).run({ command: "sh", args: ["join.sh"] })).rejects.toThrow(
+        SandboxProtectedPathMutationError,
+      );
+      expect((await readdir(folder)).sort()).toEqual(["pre-commit", joined].sort());
+      expect(await fingerprintOf(chatLike(root))).not.toBe(before);
+      expect(await fingerprintOf(chatLike(root))).toBe(await serialGitFingerprint(root));
+    },
+  );
 
   it("is refused after it changes the file a link in .git points to", async () => {
     const root = await repository();

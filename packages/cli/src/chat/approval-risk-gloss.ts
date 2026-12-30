@@ -92,7 +92,7 @@ export function describeApprovalFactor(factor: string): string | undefined {
     case "web_fetch_high_entropy_egress":
       return "fetches a public URL carrying a sensitive or high-entropy query/path payload";
     case "trifecta_egress":
-      return "this turn combined untrusted content with sensitive data before a shell or network action";
+      return "this turn combined untrusted content with sensitive data before an external action";
     case "tool_risk_high":
       return "the tool is annotated as high risk";
     case "tool_risk_critical":
@@ -100,7 +100,7 @@ export function describeApprovalFactor(factor: string): string | undefined {
     case "unknown_tool_risk":
       return "the tool approval lacks enough safety metadata, so it is gated conservatively";
     case "unconfined_shell":
-      return "this host gives the shell no filesystem isolation, so no command runs unasked (see omega doctor sandbox)";
+      return "this host cannot confine shell file access, so commands need approval (see omega doctor sandbox)";
     case "refused_team_changes":
       return "you refused the team's changes, so every command asks until your next message";
     case "line_not_fully_checked":

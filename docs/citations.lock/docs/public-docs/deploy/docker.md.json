@@ -28,10 +28,10 @@
       "packages/cli/src/update/update-command.ts:436-443": [{ "text": "async function runBundleUpdate(input: {", "sha": "991a4d9a0ab6" }],
       "packages/cli/src/update/update-command.ts:662-664": [{ "text": "", "sha": "bf897b89b0aa" }],
       "packages/cli/src/web-command.ts:161-176": [{ "text": "/**", "sha": "754dabe76440" }],
-      "packages/cli/src/web-command.ts:1891-1906": [{ "text": "const host = hostIndex >= 0 ? args[hostIndex + 1] : undefined;", "sha": "7a3d47811222" }],
-      "packages/cli/src/web-command.ts:1956-1975": [{ "text": "// Keep the process alive until interrupted. SIGTERM (`docker stop`, a process manager, `kill`) closes the", "sha": "e41c0275b77e" }],
+      "packages/cli/src/web-command.ts:1928-1943": [{ "text": "const host = hostIndex >= 0 ? args[hostIndex + 1] : undefined;", "sha": "7a3d47811222" }],
+      "packages/cli/src/web-command.ts:1993-2012": [{ "text": "// Keep the process alive until interrupted. SIGTERM (`docker stop`, a process manager, `kill`) closes the", "sha": "e41c0275b77e" }],
       "packages/cli/src/web-command.ts:413": [{ "text": "const host = webBindHost(options.host ?? \"127.0.0.1\");", "sha": "ed8964756095" }],
-      "packages/cli/src/web-command.ts:673": [{ "text": "close: (graceMs, now) => turns.stop(server, graceMs, now, conversations.end)", "sha": "390ff71479c0" }],
+      "packages/cli/src/web-command.ts:676": [{ "text": "close: (graceMs, now) => turns.stop(server, graceMs, now, conversations.end)", "sha": "390ff71479c0" }],
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }]
     }
   }

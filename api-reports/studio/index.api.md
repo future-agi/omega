@@ -50,6 +50,7 @@ import type { StudioAnnotationQueueCounts } from '@omega/studio-protocol';
 import type { StudioAnnotationQueueItem } from '@omega/studio-protocol';
 import type { StudioAnnotationQueueSkipReason } from '@omega/studio-protocol';
 import type { StudioAskedBy } from '@omega/studio-protocol';
+import { StudioChatHistoryMessage } from '@omega/studio-protocol';
 import { StudioContentLane } from '@omega/studio-protocol';
 import { studioCronCreatedBy } from '@omega/studio-protocol';
 import { StudioCronDeleted } from '@omega/studio-protocol';
@@ -2395,6 +2396,7 @@ interface StudioAttemptCallsOption {
     readonly studioAskedRuns?: StudioAskedRunRecorder;
     readonly studioAskHandles?: StudioAskHandleBinding | null;
     readonly studioCalls?: StudioAttemptCalls;
+    readonly studioChatHistory?: readonly StudioChatHistoryMessage[];
     readonly studioContentLane?: boolean;
     readonly studioOutputTruncationBytes?: number;
     readonly studioServerAuthUser?: ServeAuthUser;
@@ -4248,6 +4250,10 @@ export interface StudioServerOptions {
     readonly onAuthenticatedOrigin?: (origin: string) => void;
     readonly onReplicaLeaseLost?: () => void;
     readonly onRetentionFailure?: (error: unknown) => void;
+    readonly onRunFailed?: (run: {
+        readonly runId: string;
+        readonly entryId: string;
+    }) => void;
     readonly originPolicy?: StudioOriginPolicy;
     readonly orphanSweepIntervalMs?: number;
     readonly outputTruncationBytes?: number | false;

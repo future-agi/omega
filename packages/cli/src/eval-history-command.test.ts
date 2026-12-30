@@ -56,10 +56,29 @@ function jsonl(text: string): EvalRunRecord[] {
 }
 function summary(run: EvalRunRecord) {
   return { id: run.id, suiteId: run.suiteId, suiteVersion: Object.hasOwn(run, "suiteVersion") ? run.suiteVersion : undefined,
-    passedCases: run.passedCases, totalCases: run.passedCases + run.failedCases, score: run.score, createdAt: run.createdAt };
+    passedCases: run.passedCases, totalCases: run.passedCases + run.failedCases, score: run.score, createdAt: run.createdAt, label: Object.hasOwn(run, "label") ? run.label : undefined };
 }
 
 describe("omega eval history", () => {
+  it("shows a run's label, and takes it in place of the id when one run has it", async () => {
+    const { file, ordered } = await fixture();
+    const by = (label: string) => ordered.find((run) => run.label === label)!;
+    const list = capture();
+    await evalHistoryCommand(["runs", "list", "--eval-store", file], list.io);
+    expect(list.text()).toContain(`  ${by("a").createdAt}  label a\n`);
+    expect(list.text().split("\n").filter((line) => line.includes("other-suite") && line.includes("label"))).toEqual([]);
+    const run = async (...args: string[]) => { const out = capture(); return { code: await evalHistoryCommand(["runs", ...args, "--eval-store", file], out.io), text: out.text() }; };
+    expect(await run("compare", "a", "b", "--json")).toEqual(await run("compare", by("a").id, by("b").id, "--json"));
+    expect((await run("compare", "a", "b")).code).toBe(0);
+    expect(await run("get", "old")).toEqual(await run("get", by("old").id));
+    // Two runs with the label: neither is picked.
+    await new FileEvalRegistry(file).recordRun({ suite, agent: { ...agent, id: "third" }, result, label: "a" });
+    const both = await run("compare", "a", "b", "--fail-on-regression");
+    expect(both.code).toBe(2);
+    expect(both.text).toMatch(/^2 eval runs in .* have the label a\. Give the id of one: evalrun_\w+, evalrun_\w+\.\n$/);
+    expect(await run("get", "none")).toEqual({ code: 1, text: `No eval run none in ${file}.\n` });
+  });
+
   it("lists newest first with ascending id ties and stable JSON pages", async () => {
     const { file, ordered } = await fixture();
     const page = capture();

@@ -33,13 +33,13 @@ function finiteJson(value: unknown): boolean {
 }
 function judgeSpec(value: unknown): EvalJudgeSpec {
   requireValue(object(value), "Evaluator must be a JSON object.");
-  requireValue(Object.keys(value).every((key) => ["kind", "id", "weight", "threshold", "required", "params"].includes(key)), "Unknown evaluator field.");
+  requireValue(Object.keys(value).every((key) => ["kind", "id", "weight", "threshold", "required", "params", "usesReference"].includes(key)), "Unknown evaluator field.");
   requireValue(KINDS.includes(ownField(value, "kind") as EvalJudgeKind), "Invalid evaluator kind.");
   for (const [key, type] of [["id", "string"], ["weight", "number"], ["threshold", "number"], ["required", "boolean"]] as const) {
     requireValue(!Object.hasOwn(value, key) || typeof ownField(value, key) === type, `Invalid evaluator ${key}.`);
   }
   requireValue(!Object.hasOwn(value, "params") || object(ownField(value, "params")), "Evaluator params must be an object.");
-  requireValue(finiteJson(value), "Evaluator numbers must be finite.");
+  requireValue(finiteJson(value), "Evaluator numbers must be finite."); checkUsesReference(value);
   return value as unknown as EvalJudgeSpec;
 }
 function parse(text: string): unknown { try { return JSON.parse(text) as unknown; } catch { throw new UsageError("Invalid JSON."); } }
@@ -164,13 +164,13 @@ export async function evaluatorsCommand(args: readonly string[], io: EvaluatorsC
       const id = ownField(suite, "id"), cases = ownField(suite, "cases"), existing = ownField(suite, "judges");
       requireValue(typeof id === "string" && id.length > 0 && Array.isArray(cases) && cases.length > 0, "Suite needs id and nonempty cases.");
       requireValue(!Object.hasOwn(suite, "judges") || Array.isArray(existing), "Suite judges must be an array.");
-      const judges = (Array.isArray(existing) ? existing : []).map(judgeSpec);
+      const judges = (Array.isArray(existing) ? existing : []).map((judge) => suiteJudge(judgeSpec(judge), "A judge of the suite"));
       // A judge's identity without its id: an id-less evaluator matches an already-applied copy even when an earlier
       // apply stamped it with another registry name.
       const withoutId = (value: unknown) => canonical(Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([key]) => key !== "id")));
       const seen = new Set(judges.map(withoutId));
       for (const name of names) {
-        const judge = await lookup(name), explicit = ownField(judge, "id"), candidate = { ...judge, id: explicit ?? name };
+        const judge = suiteJudge(await lookup(name), name), explicit = ownField(judge, "id"), candidate = { ...judge, id: explicit ?? name };
         const duplicate = explicit === undefined ? seen.has(withoutId(judge))
           : judges.some((current) => ownField(current, "id") === explicit || canonical(current) === canonical(candidate));
         if (!duplicate && !judges.some((current) => ownField(current, "id") === candidate.id)) { judges.push(candidate); seen.add(withoutId(candidate)); }
@@ -195,4 +195,18 @@ function printable(text: string): string {
   let out = "";
   for (const ch of text) { const code = ch.codePointAt(0) ?? 0; out += code < 0x20 || (code >= 0x7f && code < 0xa0) ? " " : ch; }
   return out;
+}
+
+/** A dataset judge: the row's expected answer is its text, so the file gives none (the server's own rule). */
+function checkUsesReference(value: Record<string, unknown>): void {
+  const uses = field(value, "usesReference"), expected = ["text", "all", "any"].find((key) => field(field(value, "params"), key) !== undefined);
+  requireValue(uses === undefined || typeof uses === "boolean", "Invalid evaluator usesReference: true or false.");
+  requireValue(uses !== true || ["output.exact", "output.contains"].includes(String(ownField(value, "kind"))), "Only output.exact and output.contains take usesReference.");
+  requireValue(uses !== true || expected === undefined, `usesReference compares with each row's expected answer. Leave ${expected} out of params.`);
+}
+
+/** A judge for a suite file, which has no dataset rows for `usesReference` to read. */
+function suiteJudge(judge: EvalJudgeSpec, name: string): EvalJudgeSpec {
+  requireValue(!Object.hasOwn(judge, "usesReference"), `${name} has usesReference: it compares with the expected answers of a dataset, and a suite has none. Push it and use it with omega experiment start --evaluator, or give the case its own text.`);
+  return judge;
 }

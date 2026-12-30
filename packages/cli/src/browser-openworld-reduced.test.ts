@@ -149,7 +149,7 @@ describe("omega web in a REDUCED directory: a browser page carrying what was rea
     expect(browser.opened).toEqual([]);
     const notice = noticeLines("omega web");
     expect(notice).toHaveLength(1);
-    expect(notice[0]).toContain("so commands and network tools ask before they run, and nobody here can answer, so they are refused.");
+    expect(notice[0]).toContain("so commands and network tools ask on the page before they run, and are refused for a program that uses the API.");
     expect(notice[0]).toContain(`To trust it, run \`${TRUST_COMMAND}\` in `);
   }, 60_000);
 

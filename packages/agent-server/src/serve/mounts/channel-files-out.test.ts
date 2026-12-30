@@ -153,6 +153,19 @@ describe("channel reply files", () => {
     outputs.forEach((output, index) => { expect(inbox.recordOutput(admitted(inbox, "telegram", `event-${index}`), output)).toBe(JSON.stringify(output)); });
   });
 
+  it("a LangGraph messages graph replies with its last answer, not the JSON of its state", () => {
+    const inbox = new ChannelInbox(), human = { type: "human", content: "Weather in Lisbon?" };
+    const reply = (id: string, output: unknown) => inbox.recordOutput(admitted(inbox, "telegram", id), output);
+    expect(reply("event-text", { messages: [human, { type: "ai", content: "", tool_calls: [{ name: "weather" }] }, { type: "tool", content: "sunny" }, { type: "ai", content: "It is sunny." }], steps: 2 })).toBe("It is sunny.");
+    expect(reply("event-blocks", { messages: [human, { type: "ai", content: [{ type: "reasoning", reasoning: "hidden" }, { type: "text", text: "It is " }, { type: "text", text: "sunny." }] }] })).toBe("It is sunny.");
+    // A tool made with return_direct: its result is the answer.
+    expect(reply("event-direct", { messages: [human, { type: "ai", content: "", tool_calls: [{ name: "weather" }] }, { type: "tool", content: "sunny, 25 degrees" }] })).toBe("sunny, 25 degrees");
+    // The newest message is a person's: the state is not a reply and keeps its JSON text.
+    for (const [index, output] of [{ messages: [{ type: "ai", content: "Hi" }, human] }, { messages: [] }, { messages: "none" }].entries()) {
+      expect(reply(`event-other-${index}`, output)).toBe(JSON.stringify(output));
+    }
+  });
+
   it("joined agent answers go out in the order of the inputs, each under its agent, with their files", () => {
     const inbox = new ChannelInbox(), item = admitted(inbox);
     const text = inbox.recordOutput(item, { inputs: [agentStepRecord("Plan A is cheaper.", "pricing"), agentStepRecord([{ type: "text", text: "Your chart" }, { type: "image", data: PNG.toString("base64"), mimeType: "image/png", filename: "chart.png" }], "charts"), agentStepRecord("", "quiet")] });

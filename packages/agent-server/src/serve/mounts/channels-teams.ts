@@ -13,6 +13,7 @@ import { channelRunEnding, channelRunFailure, channelRunText, deliverIncomplete,
 import { openReplyPreview, type ReplyPreview, type ReplyPreviewResult } from "./channel-stream.js";
 import { ChannelInbox, replyProgressKey, type ChannelInboxItem } from "./channel-inbox.js";
 import { bucketFor, startCue, type CueTicker, type TokenBucketSpec } from "./channel-cue.js";
+import { joinChannelRun, tellToolWait } from "./channel-tool-wait.js";
 import { createTeamsApprovals } from "./channels-teams-approvals.js";
 import { recoverChannelRun } from "./channel-run-recovery.js";
 import { createChannelStopHold } from "./channel-stop-hold.js";
@@ -257,7 +258,13 @@ function teamsMount(config: TeamsChannelConfig, password: string, held: Set<stri
       }
     });
   const stopped = () => options.stopped?.() === true;
-  const approvals = createTeamsApprovals(config, { clientFor, adapterFor, deliver, enqueue, draining: options.draining,
+  const approvals = createTeamsApprovals(config, { clientFor, adapterFor, deliver, join: async (client, runId, event) => {
+      const item = deliveries.get(event);
+      if (item === undefined) throw fault();
+      const joined = await joinRun(client, runId, item);
+      if (joined === undefined) await toolWaits(item);
+      return joined;
+    }, enqueue, draining: options.draining,
     unavailable: () => closing.signal.aborted, stopped });
   const WORKING = "Working…", WAITING = "Waiting for your approval.";
   // Replies being worked on: a close sends each of them one more cue, so the screen keeps changing through a restart.
@@ -375,6 +382,16 @@ function teamsMount(config: TeamsChannelConfig, password: string, held: Set<stri
         return result;
       } });
   };
+  /** The run, or undefined when it waits for a decision on a tool call: its admission is taken up again after the decision. */
+  const joinRun = (client: StudioClient, runId: string, item: ChannelInboxItem<Payload>) => joinChannelRun(client, runId, closing.signal, () => {
+    active.delete(item.eventId);
+    const current = inbox.get(item);
+    if (current) schedule(current);
+  });
+  const toolWaits = (item: ChannelInboxItem<Payload>) => tellToolWait("Teams", async text => {
+    await pace(item.payload.event.source.chatId);
+    return adapterFor(item.payload.serviceUrl).send(item.payload.event.source.chatId, text, item.payload.event.replyToMessageId);
+  });
   const run = async (item: ChannelInboxItem<Payload>) => {
     const { event, tenant, serviceUrl } = item.payload, key = item.threadKey, eventId = item.eventId, chatId = event.source.chatId;
     if (!config.allowedTenants.includes(tenant) || !config.allowedUsers.includes(event.source.userId) || !isTeamsServiceUrlAllowed(serviceUrl, config.allowedServiceHosts)) throw fault();
@@ -435,17 +452,19 @@ function teamsMount(config: TeamsChannelConfig, password: string, held: Set<stri
     runControl.running(key, started.id);
     const preview = showPreview(client, item, started.id, work);
     let joined;
-    try { joined = await client.join(started.id); } finally { await preview.finish(); }
-    if (joined.id !== started.id || joined.entryId !== config.entryId || joined.threadId !== thread.id) throw fault();
+    try { joined = await joinRun(client, started.id, item); } finally { await preview.finish(); }
+    if (joined !== undefined && (joined.id !== started.id || joined.entryId !== config.entryId || joined.threadId !== thread.id)) throw fault();
     work.cue.stop();
     const adapter = adapterFor(item.payload.serviceUrl);
-    if (joined.status === "waiting" || joined.status === "interrupted") {
+    if (joined === undefined || joined.status === "waiting" || joined.status === "interrupted") {
       // Close the stream with what it shows before the approval card; the reply after the decision posts fresh below it.
       const shown = preview.shownId(), live = liveStreams.get(chatId);
       if (shown !== undefined && preview.shown() !== "") { try { await closeLiveStream(adapter, event, shown, preview.shown()); } catch { /* best effort */ } }
+      else if (live !== undefined && joined === undefined) { dropReplyPreview(inbox, item); await tellToolWait("Teams", text => closeLiveStream(adapter, event, live.id, text, "stream")); return true; }
       else if (live !== undefined) { try { await closeLiveStream(adapter, event, live.id, WAITING, "stream"); } catch { /* best effort */ } }
       dropReplyPreview(inbox, item);
     }
+    if (joined === undefined) { await toolWaits(item); return true; }
     if (await approvals.post(client, joined, item.payload, key)) return true;
     // A run that waits for a decision with no card to post stays admitted, as before. Any other run that did not succeed ends the
     // shown text with the reply for a failed or cancelled run, which names its cause class and held files (channelRunText), or sends

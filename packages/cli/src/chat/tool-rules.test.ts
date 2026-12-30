@@ -213,6 +213,21 @@ describe("a rule for the tools of a connected server", () => {
     const { errors } = parseManagedSettingsObject({ tools: { deny: ["mcp__*"] } });
     expect(errors).toEqual([expect.stringContaining('Omega reads for example "shop_*"')]);
   });
+  it.each([
+    ["deny", "deny", "refuses"],
+    ["ask", "ask", "asks before"],
+    ["allow", "allow", "allows"],
+  ] as const)(
+    "one for every server in tools.%s holds for what matches it as written, and the start says so",
+    (list, decision, does) => {
+      const tools = { [list]: ["mcp__*"] };
+      expect(ruleOnCall(tools, of("mcp__shop__send")).decision).toBe(decision);
+      expect(ruleOnCall(tools, of("shop_send")).decision).toBe("defer");
+      expect(parseManagedSettingsObject({ tools }).errors).toEqual([
+        `tools.${list} has the rule "mcp__*", which Omega cannot read to its end. Omega cannot tell which tools it means. Until it is corrected, it ${does} the calls that match it as it is written, and no others. Omega reads for example "shop_*".`,
+      ]);
+    },
+  );
 });
 
 describe("a rule that cannot be read to its end", () => {
@@ -272,7 +287,9 @@ describe("a rule that cannot be read to its end", () => {
       /^tools\.deny has the rule "WebFetch\(url:x\)", which Omega cannot read to its end\. Until it is corrected, it refuses all of web_fetch, web_fetch_many, video_transcript, fetch_url\. Omega reads for example "web_fetch:\*example\.com\*"\.$/u,
     );
     expect(errors[1]).toContain("refuses all of file_read");
-    expect(errors[2]).toContain("names no tool of Omega and does nothing");
+    expect(errors[2]).toMatch(
+      /Omega cannot tell which tools it means\. Until it is corrected, it refuses the calls that match it as it is written, and no others\.$/u,
+    );
     expect(errors[3]).toMatch(/^tools\.ask .* it asks before all of web_fetch/u);
     expect(errors[4]).toMatch(/^tools\.allow .* It allows nothing\./u);
   });

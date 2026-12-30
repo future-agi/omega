@@ -99,7 +99,7 @@ async function forkRun(context: StudioRouteContext): Promise<void> {
       from: { ...planned.core, ...(planned.allowUnfingerprintedCheckpoint === true ? { allowUnfingerprintedCheckpoint: true } : {}) },
       ...(planned.breakpoints === undefined ? {} : { breakpoints: planned.breakpoints })
     }, {
-      threadId: planned.threadId,
+      threadId: planned.threadId, startedAs: { repeats: runId },
       onRunId: (id) => {
         newRunId = id;
         const createdAt = new Date().toISOString();

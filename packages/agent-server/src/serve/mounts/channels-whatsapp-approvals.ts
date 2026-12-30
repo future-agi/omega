@@ -38,6 +38,8 @@ interface Options {
   readonly adapter: Pick<WhatsAppAdapter, "send" | "sendButtons">;
   readonly clientFor: (event: MessageEvent) => StudioClient;
   readonly deliver: (item: ChannelInboxItem<MessageEvent>, output: unknown) => Promise<void>;
+  /** The run once it has ended or waits at an approval, or undefined when it waits for a decision on a tool call: the mount carries it on. */
+  readonly join: (client: StudioClient, runId: string, item: ChannelInboxItem<MessageEvent>) => Promise<StudioRunView | undefined>;
   readonly enqueue: (key: string, work: () => Promise<void>) => void;
   readonly keyOf: (waId: string) => string;
   readonly unavailable: () => boolean;
@@ -91,7 +93,8 @@ export function createWhatsAppApprovals(options: Options) {
    * run that waits on a further approval is prompted for it; without one (a conversation with no buttons) a waiting run is left waiting.
    */
   async function proceed(client: StudioClient, run: StudioRunView, item: ChannelInboxItem<MessageEvent>, decision?: "approve" | "reject"): Promise<"delivered" | "waiting"> {
-    const joined = await client.join(run.id);
+    const joined = await options.join(client, run.id, item);
+    if (joined === undefined) return "delivered"; // The mount delivers it after the decision.
     if (!sameRun(joined, run)) throw fault();
     if (joined.status === "failed" || joined.status === "refused" || joined.status === "cancelled") {
       // After a reject the reply to "Rejected." is complete: record an empty output so the inbox item finishes without a second text.

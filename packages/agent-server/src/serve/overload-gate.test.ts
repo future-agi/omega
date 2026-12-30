@@ -247,6 +247,33 @@ describe("C1272 / C1192: front-server HTTP overload protection under concurrent 
     expect(getUpstreamRunCount()).toBe(5);
   });
 
+  it("passes a person's decision on while every place is taken, and refuses it while the server drains", async () => {
+    let draining = false;
+    const { front, baseUrl, heldResponses, waitForHeldCount } = await startControlledFront({ maxConcurrentRuns: 1, draining: () => draining });
+    const post = async (route: string, body: unknown) => {
+      const response = await fetch(`${baseUrl}/studio/v1${route}`, {
+        method: "POST",
+        headers: { ...authHeader, "content-type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      return [response.status, ((await response.json()) as { error?: { code?: string } }).error?.code];
+    };
+    const decisions: readonly (readonly [string, unknown])[] = [
+      ["/approvals/a1/decide", { decision: "approve" }],
+      ["/interrupts/a1/resolve", { decision: "approve" }],
+      ["/interrupts/resolve", { resolutions: [{ interruptId: "a1", decision: "approve" }] }]
+    ];
+    const held = post("/runs", { entry: "echo", input: "one" });
+    await waitForHeldCount(1);
+    expect(await post("/runs", { entry: "echo", input: "two" })).toEqual([429, "server_overloaded"]);
+    for (const [route, body] of decisions) expect(await post(route, body)).toEqual([200, undefined]);
+    expect(front.overloadSnapshot?.()).toMatchObject({ inFlight: 1, rejectedCount: 1 });
+    draining = true;
+    for (const [route, body] of decisions) expect(await post(route, body)).toEqual([503, "server_closing"]);
+    for (const release of heldResponses.splice(0)) release();
+    expect(await held).toEqual([200, undefined]);
+  });
+
   it("supports env configuration via OMEGA_SERVE_MAX_CONCURRENT_RUNS and OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS", async () => {
     const { baseUrl, heldResponses, waitForHeldCount } = await startControlledFront({
       env: {

@@ -61,6 +61,7 @@ export * from "./memory-expired-purge.js";
 export * from "./memory-explain.js";
 export * from "./memory-explain-arithmetic.js";
 export * from "./memory-file-lock.js";
+export { PinnedStoreFile, PinnedStoreDirectory } from "./pinned-store-file.js";
 export * from "./memory-optional-dependency.js";
 export * from "./memory-portability-seal-key.js";
 export * from "./memory-promotion-queue-state.js";

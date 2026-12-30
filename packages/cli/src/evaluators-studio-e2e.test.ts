@@ -47,6 +47,14 @@ describe("omega evaluators push and pull against the Studio evaluator registry",
     expect(await s.run("pull", "greeting@1", "--force")).toEqual({ code: 0, text: "Pulled greeting version 1\n" });
     expect(await s.saved()).toEqual(greeting);
   });
+  it("pushes and pulls a judge that compares with each row's expected answer", async () => {
+    const s = await studio(), reference = { kind: "output.contains", usesReference: true };
+    await s.save(reference);
+    expect(await s.run("push", "greeting")).toEqual({ code: 0, text: "Pushed greeting as version 1\n" });
+    await rm(s.local, { recursive: true, force: true });
+    expect(await s.run("pull", "greeting")).toEqual({ code: 0, text: "Pulled greeting version 1\n" });
+    expect(await s.saved()).toEqual(reference);
+  });
   it("push --json prints the registry's version record", async () => {
     const s = await studio();
     await s.save(greeting);

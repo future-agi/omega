@@ -40,7 +40,7 @@ import { matchLangGraphRoute } from "./mounts/langgraph/translate.js";
 import { ensureLangGraphRequestId } from "./mounts/langgraph/request-id.js";
 import { parseA2aExtensions, type A2aExtension } from "./mounts/a2a-card.js";
 import {
-  createServeOverloadGate,
+  createServeOverloadGate, DECISION_OPERATIONS,
   resolveServeMaxConcurrentRuns,
   resolveServeOverloadRetryAfterSeconds,
   type ServeOverloadGate,
@@ -642,8 +642,8 @@ async function handle(
   try {
     // Bounded in-flight concurrency admission control (C1272 / C1192): shed excess run-starting
     // requests promptly before body reads, locks, or upstream work when the replica is at capacity.
-    // `/health` (public) and read/cancel endpoints are never shed; draining still returns `server_closing`.
-    const runStartingRequest = startsRun(method, pathname);
+    // `/health` (public), read/cancel endpoints and a person's decision are never shed; draining still returns `server_closing`.
+    const decides = DECISION_OPERATIONS.has(findOperation(method.toLowerCase(), withoutTrailingSlashes(pathname))?.operationId ?? ""), runStartingRequest = !decides && startsRun(method, pathname);
     if (runStartingRequest && !options.draining()) {
       releaseOverload = overloadGate.tryAcquire();
       if (releaseOverload === undefined) {
@@ -663,7 +663,7 @@ async function handle(
       if (Object.hasOwn(options, "onActivity")) {
         try { options.onActivity?.(); } catch { /* activity hooks never fail requests */ }
       }
-    } else if (mount.name === "memories" && Object.hasOwn(options, "onActivity")) {
+    } else if ((decides || mount.name === "memories") && Object.hasOwn(options, "onActivity")) {
       try { options.onActivity?.(); } catch { /* activity hooks never fail requests */ }
     }
     // A caller-id create takes the id's lock whenever existence is known, policy or not: a creating run of the id takes it too.

@@ -1,8 +1,89 @@
 import { describe, expect, it } from "vitest";
-import { createLiveActivityTracker, SETTLE_REPORT_MIN_MS } from "./live-activity-tracker.js";
+import {
+  createLiveActivityTracker,
+  createToolHearing,
+  SETTLE_REPORT_MIN_MS,
+} from "./live-activity-tracker.js";
 import { formatTurnSettle } from "./live-activity.js";
 
 const T0 = 1_700_000_000_000;
+
+describe("what running tools let hear", () => {
+  const S = 1_000;
+  const shell = (id: string, state: "running" | "ok" = "running") =>
+    ({ id, name: "shell", state, detail: `sh ${id}.sh` }) as const;
+
+  it("knows since when a command runs, its last line with words, and when it falls silent", () => {
+    const h = createToolHearing();
+    h.tool(shell("a"), T0);
+    expect(h.heard(["a"], T0 + 19 * S)).toEqual({ since: T0 });
+    expect(h.heard(["a"], T0 + 20 * S)).toEqual({ since: T0, quiet: "no output for 20s" });
+    h.printed("a", ["one", "\u001b[32m  two  \u001b[0m", "   "], T0 + 25 * S);
+    h.tool(shell("a"), T0 + 26 * S); // told again: it began when it began
+    expect(h.heard(["a"], T0 + 30 * S)).toEqual({ since: T0, line: "two" });
+    expect(h.heard(["a"], T0 + 65 * S)).toEqual({
+      since: T0,
+      line: "two",
+      quiet: "no output for 40s",
+    });
+    h.tool(shell("a", "ok"), T0 + 66 * S);
+    expect(h.heard(["a"], T0 + 67 * S)).toBeUndefined();
+  });
+
+  it("does not count the time in which something else was waited for", () => {
+    const h = createToolHearing();
+    h.tool(shell("a"), T0);
+    h.excuse(T0 + 30 * S);
+    expect(h.heard(["a"], T0 + 49 * S)?.quiet).toBeUndefined();
+    expect(h.heard(["a"], T0 + 52 * S)?.quiet).toBe("no output for 22s");
+  });
+
+  it("calls several silent only when all of them are, and says no line of one as if it were of all", () => {
+    const h = createToolHearing();
+    h.tool(shell("a"), T0);
+    h.tool(shell("b"), T0);
+    h.printed("b", ["ready"], T0 + 10 * S);
+    expect(h.heard(["a", "b"], T0 + 25 * S)).toEqual({});
+    expect(h.heard(["a", "b"], T0 + 40 * S)).toEqual({ quiet: "no output for 30s" });
+  });
+
+  it("says of a page and a search that no answer comes, and nothing of a tool that nobody hears", () => {
+    const h = createToolHearing();
+    const page = { name: "web_fetch", state: "running", detail: "https://shop.example" } as const;
+    h.tool({ id: "p", ...page }, T0);
+    h.tool({ id: "s", name: "web_search", state: "running", detail: "rent" }, T0);
+    h.tool({ id: "x", name: "shop_get_order", state: "running" }, T0);
+    expect(h.heard(["p"], T0 + 45 * S)).toEqual({ quiet: "no answer for 45s" });
+    expect(h.heard(["s"], T0 + 45 * S)).toEqual({ quiet: "no answer for 45s" });
+    expect(h.heard(["x"], T0 + 45 * S)).toEqual({});
+    expect(h.heard(["p", "x"], T0 + 45 * S)).toEqual({});
+  });
+});
+
+describe("a tool of which nobody hears how far it is", () => {
+  it.each([
+    "shell_output",
+    "shell_kill",
+    "wait_for_team",
+    "python_session",
+    "run_orchestration_script",
+    "run_task_tree",
+    "browser_wait",
+    "computer_wait",
+    "load_skill",
+    "wide_research",
+    "view_image",
+    "extract_pdf",
+    "recall",
+    "shop_get_order",
+    "society:web_fetch",
+    "society:shell",
+])("%s is not called silent", (name) => {
+    const h = createToolHearing();
+    h.tool({ id: "x", name, state: "running", detail: "42" }, T0);
+    expect(h.heard(["x"], T0 + 45_000)?.quiet).toBeUndefined();
+  });
+});
 
 describe("live activity tracker", () => {
   it("starts a period on the rising busy edge and measures silence from the last real event", () => {

@@ -17,8 +17,10 @@ import { STUDIO_SUBAGENT_EVENT_KIND, StudioProtocolError, type StudioErrorCode }
 import type { StudioAttemptCallsOption } from "../runs/executor.js";
 import type { StudioLateEventsOption } from "../runs/late-attempt.js";
 import type { StudioAttemptCalls } from "../tool-approvals/attempt-scope.js";
+import type { StudioChatHistoryOption } from "../chat/chat-app.js";
 import { sharingParts } from "../runs/checkpoint-difference.js";
 import { checkpointsInRow, checkpointTexts } from "../runs/checkpoint-rows.js";
+import { withWholeCheckpoint } from "./checkpoint-delta.js";
 import { applyStudioChildStoreCall } from "./child-store-channel.js";
 import { StudioIpcRemoteError, type StudioIpc } from "./ipc.js";
 import type {
@@ -31,7 +33,7 @@ export type StudioParentIpc = StudioIpc<StudioParentCalls, StudioWorkerCalls, St
 export interface StudioRemoteAttempt {
   readonly entryId: string;
   readonly input: AgentWorkflowRunInput["input"];
-  readonly options: (OmegaWorkflowRunOptions | OmegaWorkflowResumeOptions) & StudioAttemptCallsOption & StudioLateEventsOption;
+  readonly options: (OmegaWorkflowRunOptions | OmegaWorkflowResumeOptions) & StudioAttemptCallsOption & StudioLateEventsOption & StudioChatHistoryOption;
   readonly from?: StudioWorkerResumePoint;
 }
 
@@ -101,7 +103,7 @@ export class StudioRemoteAttempts {
 
   /** Answers the worker's event calls on this channel. */
   bind(ipc: StudioParentIpc): void {
-    ipc.handle("event", async ({ attempt, event }) => {
+    ipc.handle("event", async ({ attempt, event, checkpointDelta }) => {
       const inflight = this.inflight.get(attempt);
       if (inflight === undefined) {
         const late = this.settled.get(attempt);
@@ -113,7 +115,7 @@ export class StudioRemoteAttempts {
         }
         throw new Error(`Studio has no attempt ${attempt} in flight`);
       }
-      const runnerEvent = event as unknown as AgentWorkflowStreamEvent;
+      const runnerEvent = withWholeCheckpoint(event as unknown as AgentWorkflowStreamEvent, checkpointDelta, inflight.newest);
       if (inflight.runId === undefined && runnerEvent.kind === "workflow.started" && typeof runnerEvent.workflowRunId === "string") inflight.runId = runnerEvent.workflowRunId;
       if (runnerEvent.checkpoint !== undefined && (runnerEvent.path?.length ?? 0) === 0) {
         inflight.newest = sharingParts(inflight.newest, runnerEvent.checkpoint);
@@ -218,6 +220,8 @@ export class StudioRemoteAttempts {
         ...(attempt.from === undefined ? {} : { from: sentResumePoint(attempt.from) }),
         ...(attempt.options.studioSessionRevision === undefined ? {} : { sessionRevision: attempt.options.studioSessionRevision }),
         // Read only when the options hold it themselves, like traceParent: never an inherited value.
+        ...(Object.hasOwn(attempt.options, "studioChatHistory") && attempt.options.studioChatHistory !== undefined
+          ? { chatHistory: attempt.options.studioChatHistory } : {}),
         ...(Object.hasOwn(attempt.options, "studioServerAuthUser") && attempt.options.studioServerAuthUser !== undefined
           ? { serverAuthUser: attempt.options.studioServerAuthUser } : {}),
         ...(Object.hasOwn(attempt.options, "studioAskHandles") && attempt.options.studioAskHandles !== undefined
@@ -231,7 +235,8 @@ export class StudioRemoteAttempts {
         ...(childCheckpointsLocation === undefined ? {} : { childCheckpointsLocation }),
         ...(childCheckpointsUnreachable ? { childCheckpointsUnreachable: true as const } : {}),
         ...(childCheckpointsRunId === undefined ? {} : { childCheckpointsRunId }),
-        ...(bridgeConfigurable === undefined ? {} : { bridgeConfigurable })
+        ...(bridgeConfigurable === undefined ? {} : { bridgeConfigurable }),
+        checkpointDeltas: true
       });
       if (signal?.aborted === true) abort();
       return withCheckpoints(await running, checkpoints);

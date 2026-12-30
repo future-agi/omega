@@ -15,8 +15,8 @@ Source:
 
 - `packages/agent-server/src/serve/front-server.ts:281-283`
 - `packages/agent-server/src/serve/mounts/a2a-card.ts:285-319`
-- `packages/agent-server/src/serve/mounts/a2a.ts:914-915`
-- `packages/agent-server/src/serve/mounts/a2a.ts:997-1007`
+- `packages/agent-server/src/serve/mounts/a2a.ts:915-916`
+- `packages/agent-server/src/serve/mounts/a2a.ts:998-1008`
 - `packages/agent-server/src/serve/mounts/a2a-rest.ts:93-93`
 - `packages/agent-server/src/serve/origin-policy.ts:24-25`
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:15-47`
 - `packages/cli/src/serve-token-command.ts:127-156`
-- `packages/cli/src/cli-main.ts:1510`
+- `packages/cli/src/cli-main.ts:1773-1776`
 
 </details>
 

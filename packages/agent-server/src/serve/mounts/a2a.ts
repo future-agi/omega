@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { canonicalJson, compareWorkflowRunKeys, findProviderFileReference, PROVIDER_FILE_ID_NOT_ALLOWED_MESSAGE, type BinaryPart, type ContentPart, type WorkflowRunKey, withModelDispatcher } from "@omega/core";
 import { carriesMcpServers, STUDIO_MCP_SERVERS_REFUSAL, isJsonValue, parseStudioChangeFrame, STUDIO_AUTH_CHALLENGE, parseStudioEntryRunRequest, type StudioChangeRun, type StudioResumeRequest, type StudioRunListItem as StudioRunListEntry, type StudioRunView } from "@omega/studio-protocol";
 import { StudioClient, StudioClientError } from "@omega/studio-protocol/client";
+import { joinWithinRequest } from "./channel-tool-wait.js";
 import type { ServeMount, ServeMountContext } from "./types.js";
 import { forwardTraceContext, receiptActor } from "./studio.js";
 import { ASK_PRINCIPAL_HEADER, serveAskPrincipals } from "../ask-principal.js";
@@ -1376,7 +1377,7 @@ async function handleA2a(c: ServeMountContext): Promise<void> {
         capturePush(run); // Including a fast terminal snapshot, before joining or opening subscriber SSE.
       }
       // A read denial or association mismatch must stop us before the separately authorized join.
-      if (blocking && !streaming) run = await own(await client.join(run.id), run.id);
+      if (blocking && !streaming) run = await own((await joinWithinRequest(client, run.id)).run, run.id);
     } else {
       // History reconstructs only the successful agent output; the run view has no user input.
       const getting = request.method === "GetTask" || request.method === "tasks/get";

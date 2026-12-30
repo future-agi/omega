@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/concepts/multi-agent-patterns.md": {
-      "packages/agent-server/src/serve/mounts/a2a.ts:314-317": [{ "text": "export const a2aMount: ServeMount = {", "sha": "190503225453" }],
+      "packages/agent-server/src/serve/mounts/a2a.ts:315-318": [{ "text": "export const a2aMount: ServeMount = {", "sha": "190503225453" }],
       "packages/cli/src/chat/task-tree-tool.ts:428": [{ "text": "const maxNodes = Math.max(2, Math.min(input.maxNodes ?? DEFAULT_MAX_NODES, DEFAULT_MAX_NODES));", "sha": "9fd7c6de5914" }],
       "packages/cli/src/chat/task-tree-tool.ts:91": [{ "text": "export const DEFAULT_MAX_NODES = 8;", "sha": "d98120fdb367" }],
       "packages/core/src/a2a-client.ts:982": [{ "text": "export class A2AHttpClient {", "sha": "65200223fb6e" }],

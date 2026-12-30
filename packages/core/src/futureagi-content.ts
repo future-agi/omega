@@ -9,8 +9,12 @@
  * Internal: not exported from the package index. Pure: no I/O.
  */
 
-import { redactSecretsInJsonText } from "./json-text-redaction.js";
-import { isSensitiveSecretFieldName, redactSecretsInJsonValue, redactSecretsInText } from "./secret-redaction.js";
+import { JSON_TEXT_REDACTION_MAX_CHARS, redactSecretsInJsonText } from "./json-text-redaction.js";
+import {
+  isSensitiveSecretFieldName,
+  redactSecretsInJsonValue,
+  redactSecretsInText,
+} from "./secret-redaction.js";
 import type { FutureAgiSpanOptions } from "./futureagi-spans.js";
 import type { ContentPart, JsonObject, JsonValue, Message, ToolCall } from "./types.js";
 
@@ -23,7 +27,7 @@ const DEFAULT_MAX_VALUE_CHARS = 16_000;
  */
 const REDACTION_MARGIN_CHARS = 8_192;
 /** A private key block whose end the cut removed. */
-const UNTERMINATED_PRIVATE_KEY = /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY-----[\s\S]*$/;
+const UNTERMINATED_PRIVATE_KEY = /-----BEGIN (?:[A-Z ]+ )?PRIVATE KEY(?: BLOCK)?-----[\s\S]*$/;
 /** How many characters of message history one model span carries, as a multiple of `maxValueChars`. */
 const HISTORY_BUDGET_VALUES = 4;
 
@@ -44,11 +48,15 @@ export class ContentEncoder {
   private readonly margin: number;
   private readonly encoded = new Map<string, string>();
 
-  constructor(options: Pick<FutureAgiSpanOptions, "captureContent" | "secretValues" | "maxValueChars">) {
+  constructor(
+    options: Pick<FutureAgiSpanOptions, "captureContent" | "secretValues" | "maxValueChars">,
+  ) {
     this.capture = options.captureContent ?? false;
     this.secretValues = options.secretValues ?? [];
     this.maxChars = Math.max(1, options.maxValueChars ?? DEFAULT_MAX_VALUE_CHARS);
-    this.margin = REDACTION_MARGIN_CHARS + this.secretValues.reduce((longest, value) => Math.max(longest, value.length), 0);
+    this.margin =
+      REDACTION_MARGIN_CHARS +
+      this.secretValues.reduce((longest, value) => Math.max(longest, value.length), 0);
   }
 
   /** The value redacted, and cut to `maxValueChars` with `…[truncated N chars]` when longer. */
@@ -66,14 +74,27 @@ export class ContentEncoder {
   }
 
   private encodeText(value: string): string {
-    // Only what can be sent, plus the margin, is scanned; the rest is counted, never read.
-    const scanned = value.length > this.maxChars + this.margin ? value.slice(0, this.maxChars + this.margin) : value;
+    // JSON is read whole, before any cut, so its keys are seen (a cut document no longer parses); JSON over the parse cap
+    // is withheld. Of other text only what can be sent, plus the margin, is scanned; the rest is counted, never read.
+    const json =
+      /^\s*(?:\{\s*(?:["}]|$)|\[\s*(?:["{[\]]|(?:-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null)\s*[,\]]|$))/.test(
+        value,
+      );
+    if (json && value.length > JSON_TEXT_REDACTION_MAX_CHARS) return "[redacted oversized JSON]";
+    const scanned =
+      !json && value.length > this.maxChars + this.margin
+        ? value.slice(0, this.maxChars + this.margin)
+        : value;
     // JSON sent as text (a tool result) is then masked by key, LAST, on the free-text redactor's output, so that step
     // can only add masking; any other text is unchanged by it.
-    const redacted = redactSecretsInJsonText(redactSecretsInText(scanned, { values: this.secretValues }));
+    const redacted = redactSecretsInJsonText(
+      redactSecretsInText(scanned, { values: this.secretValues }),
+    );
     const length = redacted.length + (value.length - scanned.length);
     if (length <= this.maxChars) return redacted;
-    const kept = redacted.slice(0, this.maxChars).replace(UNTERMINATED_PRIVATE_KEY, "[redacted private key]");
+    const kept = redacted
+      .slice(0, this.maxChars)
+      .replace(UNTERMINATED_PRIVATE_KEY, "[redacted private key]");
     return `${kept}…[truncated ${String(length - this.maxChars)} chars]`;
   }
 
@@ -87,7 +108,8 @@ export class ContentEncoder {
     const budget = this.maxChars * HISTORY_BUDGET_VALUES;
     let lead = 0;
     let used = 0;
-    while (lead < messages.length && messages[lead]!.role === "system") used += this.sizeOf(messages[lead++]!);
+    while (lead < messages.length && messages[lead]!.role === "system")
+      used += this.sizeOf(messages[lead++]!);
     let start = messages.length;
     while (start > lead) {
       const size = this.sizeOf(messages[start - 1]!);
@@ -95,32 +117,52 @@ export class ContentEncoder {
       used += size;
       start -= 1;
     }
-    return start === lead ? { messages, omitted: 0 } : { messages: [...messages.slice(0, lead), ...messages.slice(start)], omitted: start - lead };
+    return start === lead
+      ? { messages, omitted: 0 }
+      : { messages: [...messages.slice(0, lead), ...messages.slice(start)], omitted: start - lead };
   }
 
   /** The characters a message adds to a span: its content and tool-call arguments, each as sent. */
   private sizeOf(message: Message): number {
-    const calls = (message.toolCalls ?? []).reduce((sum, call) => sum + Math.min(this.maxChars, JSON.stringify(call.arguments).length), 0);
+    const calls = (message.toolCalls ?? []).reduce(
+      (sum, call) => sum + Math.min(this.maxChars, JSON.stringify(call.arguments).length),
+      0,
+    );
     return Math.min(this.maxChars, contentText(message.content).length) + calls;
   }
 
+  /** A structured value: masked by key, each string leaf that holds JSON masked by its keys too, then sent as text. */
   json(value: JsonValue): string {
-    return this.text(JSON.stringify(redactSecretsInJsonValue(value)) ?? "null");
+    return this.text(
+      JSON.stringify(redactSecretsInJsonValue(value), (_key, item: unknown) =>
+        typeof item === "string" ? redactSecretsInJsonText(item) : item,
+      ) ?? "null",
+    );
   }
 
   /** `input.value` / `output.value` with the matching mime type, only when content is captured. */
-  io(direction: "input" | "output", value: string | JsonValue | undefined, mime: "text" | "json"): JsonObject {
+  io(
+    direction: "input" | "output",
+    value: string | JsonValue | undefined,
+    mime: "text" | "json",
+  ): JsonObject {
     if (!this.capture || value === undefined) return {};
-    const encoded = mime === "text" && typeof value === "string" ? this.text(value) : this.json(value);
+    const encoded =
+      mime === "text" && typeof value === "string" ? this.text(value) : this.json(value);
     return {
       [`${direction}.value`]: encoded,
-      [`${direction}.mime_type`]: mime === "text" && typeof value === "string" ? "text/plain" : "application/json"
+      [`${direction}.mime_type`]:
+        mime === "text" && typeof value === "string" ? "text/plain" : "application/json",
     };
   }
 }
 
 /** Flattens messages into `<prefix>.N.message.*`, the traceAI shape, with content redacted. */
-export function flattenMessages(prefix: string, messages: readonly Message[], content: ContentEncoder): JsonObject {
+export function flattenMessages(
+  prefix: string,
+  messages: readonly Message[],
+  content: ContentEncoder,
+): JsonObject {
   const out: Record<string, JsonValue> = {};
   messages.forEach((message, index) => {
     const at = `${prefix}.${String(index)}.message`;
@@ -145,7 +187,11 @@ export function messageJson(message: Message): JsonObject {
     content: contentText(message.content),
     name: message.name,
     tool_call_id: message.toolCallId,
-    tool_calls: message.toolCalls?.map((call: ToolCall) => ({ id: call.id, name: call.name, arguments: call.arguments }))
+    tool_calls: message.toolCalls?.map((call: ToolCall) => ({
+      id: call.id,
+      name: call.name,
+      arguments: call.arguments,
+    })),
   });
 }
 
@@ -153,7 +199,13 @@ export function messageJson(message: Message): JsonObject {
 export function contentText(value: string | readonly ContentPart[]): string {
   if (typeof value === "string") return value;
   return value
-    .map((part) => (part.type === "text" ? part.text : part.type === "event" ? `${part.name}: ${JSON.stringify(part.payload)}` : `[${part.type}]`))
+    .map((part) =>
+      part.type === "text"
+        ? part.text
+        : part.type === "event"
+          ? `${part.name}: ${JSON.stringify(part.payload)}`
+          : `[${part.type}]`,
+    )
     .join("\n");
 }
 
@@ -163,13 +215,21 @@ export function contentText(value: string | readonly ContentPart[]): string {
  * variable's value, often a few ordinary words, is not collected as an exact value, because masking it everywhere
  * could cut a credential's own name out of unrelated text and hide that credential from the name-based rules.
  */
-export function environmentSecretValues(env: Readonly<Record<string, string | undefined>>): string[] {
+export function environmentSecretValues(
+  env: Readonly<Record<string, string | undefined>>,
+): string[] {
   return Object.entries(env).flatMap(([name, value]) =>
-    value !== undefined && value.length >= 8 && isSensitiveSecretFieldName(name, [], { passphrase: false }) ? [value] : []
+    value !== undefined &&
+    value.length >= 8 &&
+    isSensitiveSecretFieldName(name, [], { passphrase: false })
+      ? [value]
+      : [],
   );
 }
 
 /** The entries whose value is defined. */
 export function compact(values: Record<string, JsonValue | undefined>): JsonObject {
-  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) as JsonObject;
+  return Object.fromEntries(
+    Object.entries(values).filter(([, value]) => value !== undefined),
+  ) as JsonObject;
 }

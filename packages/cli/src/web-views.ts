@@ -21,6 +21,8 @@ export interface WebView<Run, Session> {
 export interface WebViews<Run, Session> {
   /** The view of a login. Undefined, a request without one: an empty view that nobody else gets. */
   of(owner: object | undefined): WebView<Run, Session>;
+  /** The view that a login has already. Unlike {@link of} it makes none, so a login that asked for nothing stays without one. */
+  known(owner: object | undefined): WebView<Run, Session> | undefined;
   /** The memory as this view may show it. */
   memoryFor(view: WebView<Run, Session>): Pick<MemoryStore, "list">;
 }
@@ -54,6 +56,7 @@ export function createWebViews<Run, Session>(memory: MemoryStore): WebViews<Run,
       views.set(owner, made);
       return made;
     },
+    known: (owner) => (owner === undefined ? undefined : views.get(owner)),
     memoryFor: (view) => ({
       list: async (...which) => (await memory.list(...which)).filter((one) => view.shows(one)),
     }),

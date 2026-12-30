@@ -158,6 +158,9 @@ export type OssTelemetrySurface = "studio" | "studio-ui" | "agent-server" | "sdk
 export function readOssTelemetryStatus(options?: OssTelemetryConfigOptions): OssTelemetryStatus;
 
 // @public
+export function redactTelemetrySecrets(text: string, find?: SecretFinder): string;
+
+// @public
 export function resolveOmegaTelemetryDir(options?: OssTelemetryConfigOptions): string;
 
 // @public
@@ -210,6 +213,9 @@ export function scrubStackTrace(stack: string | undefined, options?: OssTelemetr
 
 // @public
 export function scrubTelemetryString(input: string, options?: OssTelemetryScrubOptions): string;
+
+// @public
+type SecretFinder = (text: string) => ReadonlyArray<readonly [start: number, end: number]>;
 
 // @public
 export function setOssTelemetryEnabled(enabled: boolean, options?: OssTelemetryConfigOptions): OssTelemetryStatus;

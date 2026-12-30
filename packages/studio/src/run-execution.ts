@@ -21,6 +21,7 @@ import { createStudioAttemptRecorder, type StudioAttemptRecorder } from "./runs/
 import { claimStudioContinuation, indexResumeApprovals, type OpenedRun, openResumedRun, putBackResumedRun, releaseStudioContinuation, type StudioContinueAnswer, sameStudioContinuationWorkflow, saveStudioContinuation } from "./runs/continue.js";
 import { savesCheckpointsAsTheyHappen } from "./runs/durability.js";
 import { NOBODY, runStudioAttempt, type StudioResumePoint } from "./runs/executor.js";
+import type { ThreadHistoryTarget } from "./chat/thread-history.js";
 import { importLegacyRun, type LegacyStudioRuns } from "./runs/legacy-runs.js";
 import type { StudioRunOwner } from "./runs/run-index.js";
 import type { StudioRunEventStore, StudioRunIndexStore } from "./runs/run-store.js";
@@ -35,7 +36,7 @@ import { StudioReviewerNotes, type ReviewerNotesTarget } from "./content-lane/re
 import { withRunNoticeRedaction } from "./runs/run-notice-body.js";
 import type { StudioPriceLookup } from "./prices/price-book.js";
 import { pricedCallEvent } from "./prices/priced-event.js";
-import { STUDIO_SUBGRAPH_EVENT_KIND, isJsonObject, refuseProviderFileId, type StudioContentLane } from "@omega/studio-protocol";
+import { STUDIO_SUBGRAPH_EVENT_KIND, isJsonObject, refuseProviderFileId, type StudioChatHistoryMessage, type StudioContentLane } from "@omega/studio-protocol";
 import { isStudioWorkerExit } from "./worker/dev-control.js";
 import { redactStudioValue, type StudioSecretSet } from "./http/redaction.js";
 import { createLaneRedaction } from "./stream/modes/lane-redaction.js";
@@ -103,6 +104,10 @@ export interface StudioExecutionContext {
   readonly contentLane?: StudioContentLane;
   /** Fresh display provenance at dispatch, separate from raw input and checkpoints. */
   readonly readReviewerNotes?: (target: ReviewerNotesTarget) => Promise<StudioReviewerNotes | undefined>;
+  /** Told the id of a run that ended failed, once it is stored; a cancelled run is not one. */
+  readonly onRunFailed?: (runId: string) => void;
+  /** The thread's earlier turns for a run sent as one message (chat/thread-history.ts), read as each attempt starts. */
+  readonly readThreadHistory?: (target: ThreadHistoryTarget, input: AgentWorkflowRunInput) => Promise<readonly StudioChatHistoryMessage[] | undefined>;
   /** Each run's local trace file (calls/local-trace.ts). */
   readonly localTrace?: StudioLocalTrace;
   /** The price table each model call is priced with as it is recorded (prices/priced-event.ts). */
@@ -131,6 +136,8 @@ export interface StudioExecutionHooks {
   readonly onRunId?: (runId: string) => void | Promise<void>;
   /** Admission's thread for a new run, before its first event creates the link. */
   readonly threadId?: string | null;
+  /** What a new run repeats or whether a schedule started it, before its policy row says so. */
+  readonly startedAs?: Pick<ThreadHistoryTarget, "repeats" | "seeded" | "scheduled">;
   /** A new run's id and creation time when Studio gave it them while it was queued (runs/schedule.ts). */
   readonly queued?: {
     readonly runId: string; readonly createdAt: string;
@@ -207,6 +214,9 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
     const core = hasSqliteRunCore(ctx.index, ctx.events) ? sqliteRunCore(ctx.index, ctx.events) : undefined;
     const queued = hooks.queued, readPolicy = queued?.policy;
     const queuedPolicy = queued === undefined || readPolicy === undefined ? undefined : (id: string) => id === queued.runId ? readPolicy() : undefined;
+    const ownRunId = continuingRunId ?? queued?.runId;
+    const chatHistory = await ctx.readThreadHistory?.(ownRunId !== undefined ? { runId: ownRunId }
+      : { threadId: hooks.threadId ?? null, ...hooks.startedAs }, plan.input);
     let reviewerNotes: StudioReviewerNotes | undefined;
     if (ctx.contentLane === "off") {
       const runId = continuingRunId ?? queued?.runId;
@@ -318,6 +328,7 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
         input: { ...plan.input, signal: controller.signal }, onEvent, lateEvents: late, ...(askedRuns === undefined ? {} : { askedRuns }), ...(breakpoints === undefined ? {} : { breakpoints }),
         ...(ctx.contentLane === undefined ? {} : { contentLane: ctx.contentLane !== "off" }),
         ...(sessionRevision === undefined ? {} : { sessionRevision }),
+        ...(chatHistory === undefined ? {} : { chatHistory }),
         ...(reviewerNotes === undefined ? {} : { reviewerNotes }),
         ...(calls === undefined ? {} : { calls }),
         ...(attemptRecorder.runId === undefined ? {} : { runId: attemptRecorder.runId }), server: ctx.server,
@@ -363,6 +374,9 @@ export function startStudioExecution(ctx: StudioExecutionContext, what: StudioEx
         try { await ctx.index.settleWork(active.snapshot.id, runtime, cancelDecided === true ? "cancelled" : "terminal"); } catch { /* recovered later */ }
       }
       active.finish(); // Save has resolved: a completion subscriber may now GET the record.
+      if (record.status === "failed" && cancelDecided !== true) {
+        try { ctx.onRunFailed?.(active.snapshot.id); } catch { /* the run is stored: a log that fails must not change how it ended */ }
+      }
       return record;
     } catch (error) {
       rejectStarted(error);

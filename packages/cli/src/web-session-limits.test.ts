@@ -85,6 +85,22 @@ describe("the limits of the chat sessions", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("evicts cold sessions under heap pressure and keeps active work", () => {
+    let high = false;
+    const kept = createWebSessionLimits<Session>(() => ({ history: [] }), {
+      max: 4,
+      heapUsage: () => ({ used_heap_size: high ? 95 : 10, heap_size_limit: 100 }),
+    });
+    const sessions = new Map<string, Session>();
+    say(kept, sessions, "cold");
+    const active = kept.use(sessions, "active");
+    high = true;
+    kept.checkHeap();
+    expect(sessions.has("cold")).toBe(false);
+    expect(sessions.has("active")).toBe(true);
+    active.release();
+  });
+
   it("ends every session when the server stops, also one that is still answering then", () => {
     const kept = limits();
     const sessions = new Map<string, Session>();

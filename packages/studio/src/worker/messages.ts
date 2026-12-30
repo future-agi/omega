@@ -7,7 +7,7 @@ import type {
   AgentSpec, AgentWorkflow, AgentWorkflowCheckpoint, AgentWorkflowRunInput, AgentWorkflowRunOutput, AgentWorkflowStepResult,
   ConfiguredModel, JsonObject, RunSteerOutcome, WorkflowBreakpoints, WorkflowRunCreate, WorkflowRunRecord, AgentWorkflowRunStatus, MemoryScopeIdentity
 } from "@omega/core";
-import type { StudioEntryLoadError, StudioRunMemory, StudioSkippedConfig, StudioTypeScriptLoader } from "@omega/studio-protocol";
+import type { StudioChatHistoryMessage, StudioEntryLoadError, StudioRunMemory, StudioSkippedConfig, StudioTypeScriptLoader } from "@omega/studio-protocol";
 import type { StudioEntryDisplayMetadata, StudioGraphSchemas, StudioPresetDeclarations, StudioToolDeclaration } from "../project/types.js";
 import type { StudioSocietyControlCall, StudioSocietyControlOutcome } from "../society/watch.js";
 import type { StudioToolAnswer, StudioToolAsk } from "../tool-approvals/attempt-scope.js";
@@ -15,6 +15,7 @@ import type { StudioTryModelReply, StudioTryModelRequest } from "../call-try/try
 import type { BridgeHistoryResult, BridgePendingInterruptsResult, BridgeSubgraphStateResult, BridgeSubgraphCheckpointsResult, BridgeSeedResult, BridgeSeedSuperstep, BridgeStoreOpRequest, BridgeStoreOpResult, BridgeThreadCopyResult, BridgeThreadStatesOptions, BridgeThreadStatesResult } from "@omega/studio-adapter-bridge";
 import type { StudioBridgeStoreRead, StudioBridgeStoreReply } from "../memory/bridge-store.js";
 import type { MemoryMutation, MemoryMutationResult } from "../runs/memory-write.js";
+import type { StudioWorkerCheckpointDelta } from "./checkpoint-delta.js";
 import type { StudioWorkerChildStoreCall } from "./child-store-channel.js";
 import type { ServeAuthUser } from "../receipts/auth-user.js";
 import type { StudioAskHandleBinding } from "../runs/ask-handle-scope.js";
@@ -110,6 +111,8 @@ export interface StudioWorkerRunRequest {
   readonly reviewerNoteForms?: readonly string[];
   /** Server-validated ledger position; the adapter compares it with its public harness snapshot. */
   readonly sessionRevision?: number;
+  /** The thread's earlier turns for a run sent as one message, read by the server (chat/chat-app.ts). */
+  readonly chatHistory?: readonly StudioChatHistoryMessage[];
   /** The live serve request's verified user, for a LangGraph bridge run only; never stored by the worker. */
   readonly serverAuthUser?: ServeAuthUser;
   /** Handle authority from server admission, separate from the caller's run context. */
@@ -129,12 +132,16 @@ export interface StudioWorkerRunRequest {
   readonly childCheckpointsRunId?: string;
   /** Request headers copied by langgraph.json `http.configurable_headers`: a LangGraph bridge run's configurable; never part of `context.metadata`. */
   readonly bridgeConfigurable?: JsonObject;
+  /** The parent puts together checkpoints that are sent as differences (checkpoint-delta.ts); absent, each is sent whole. */
+  readonly checkpointDeltas?: true;
 }
 
 export interface StudioWorkerEventMessage {
   readonly attempt: string;
   /** The runner event as core's JSON (`agentWorkflowStreamEventToJson`). */
   readonly event: JsonObject;
+  /** What makes the event's checkpoint, which then holds only its id, of the run's checkpoint sent before it. */
+  readonly checkpointDelta?: StudioWorkerCheckpointDelta;
 }
 
 /** The parent has recorded the event; a live breakpoint source sends its current breakpoints. */

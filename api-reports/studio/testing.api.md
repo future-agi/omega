@@ -36,6 +36,7 @@ import type { StudioAnnotationQueueSkipReason } from '@omega/studio-protocol';
 import type { StudioAskedBy } from '@omega/studio-protocol';
 import { StudioChangeDelta } from '@omega/studio-protocol';
 import { StudioChangeSnapshot } from '@omega/studio-protocol';
+import { StudioChatHistoryMessage } from '@omega/studio-protocol';
 import { StudioContentLane } from '@omega/studio-protocol';
 import { StudioContinueRequest } from '@omega/studio-protocol';
 import { StudioCronSchedule } from '@omega/studio-protocol';
@@ -1829,6 +1830,7 @@ interface StudioAttemptCallsOption {
     readonly studioAskedRuns?: StudioAskedRunRecorder;
     readonly studioAskHandles?: StudioAskHandleBinding | null;
     readonly studioCalls?: StudioAttemptCalls;
+    readonly studioChatHistory?: readonly StudioChatHistoryMessage[];
     readonly studioContentLane?: boolean;
     readonly studioOutputTruncationBytes?: number;
     readonly studioServerAuthUser?: ServeAuthUser;
@@ -2404,9 +2406,11 @@ export interface StudioExecutionContext {
     // (undocumented)
     readonly legacy?: LegacyStudioRuns;
     readonly localTrace?: StudioLocalTrace;
+    readonly onRunFailed?: (runId: string) => void;
     readonly outputTruncationBytes?: number;
     readonly prices?: StudioPriceLookup;
     readonly readReviewerNotes?: (target: ReviewerNotesTarget) => Promise<StudioReviewerNotes | undefined>;
+    readonly readThreadHistory?: (target: ThreadHistoryTarget, input: AgentWorkflowRunInput) => Promise<readonly StudioChatHistoryMessage[] | undefined>;
     // (undocumented)
     readonly registry: StudioRunRegistry;
     // (undocumented)
@@ -2430,6 +2434,7 @@ interface StudioExecutionHooks {
         readonly createdAt: string;
         readonly policy?: () => string | undefined;
     };
+    readonly startedAs?: Pick<ThreadHistoryTarget, "repeats" | "seeded" | "scheduled">;
     readonly threadId?: string | null;
 }
 
@@ -4517,6 +4522,15 @@ interface ThreadDeleteFacts {
         readonly workflow: unknown;
         readonly input: unknown;
     }>;
+}
+
+// @public
+interface ThreadHistoryTarget {
+    readonly repeats?: string;
+    readonly runId?: string;
+    readonly scheduled?: boolean;
+    readonly seeded?: boolean;
+    readonly threadId?: string | null;
 }
 
 // @public (undocumented)

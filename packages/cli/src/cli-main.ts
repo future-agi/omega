@@ -7851,7 +7851,8 @@ async function evalSpec(args: string[]): Promise<number> {
     create: () => createProvider(args),
     infer: (model) => tryCreateProviderFromSpecModel(model, process.env),
   });
-  const keyToMask = evalKeyToMask(args); // the key it sends, for masking only (fi-sec r9 P3 a)
+  assertSuiteJudgesRun(suite, provider);
+  const keyToMask = await evalKeysToMask(args); // the keys it sends, for masking only (fi-sec r9 P3 a)
   let modelCallFix: EvalModelCallFixContext | undefined; // for the Fix line after a 401 or 403 (UX walk E5/E6)
   if (valueAfter(args, "--provider") === "chat-completions") {
     // said before the first case: without a key every case ends in the same refusal
@@ -7894,6 +7895,16 @@ async function evalSpec(args: string[]): Promise<number> {
     result,
     metadata: { specPath, suitePath, provider: provider.id },
   });
+  const notes = [
+    ...unjudgedNotes(suite, suite.cases, "case"),
+    ...standInToolNotes(result.caseResults, capabilities.tools),
+    ...modelJudgeNotes(
+      suite,
+      result.caseResults,
+      valueAfter(args, "--model") ?? process.env.OMEGA_MODEL ?? provider.id,
+      keyToMask,
+    ),
+  ];
 
   printEvalResult({
     providerId: provider.id,
@@ -7907,8 +7918,10 @@ async function evalSpec(args: string[]): Promise<number> {
     ...(traceOut !== undefined ? { traceOut } : {}),
     ...(regression !== undefined ? { regression } : {}),
     ...(modelCallFix !== undefined ? { modelCallFix } : {}),
-    ...(keyToMask !== undefined ? { keyToMask } : {}),
+    keyToMask,
+    notes,
   });
+  if (!hasFlag(args, "--json")) writeEvalNotes(notes);
   if (result.caseResults.some((caseResult) => caseResult.output.stopReason === "turn_limit"))
     process.stderr.write(
       turnLimitHint(optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS),
@@ -7933,6 +7946,7 @@ async function simulateSpec(args: string[]): Promise<number> {
 
   const agent = parseAgentSpec(await readJsonFile(specPath, "omega simulate"));
   const scenario = parseSimulationScenario(await readJsonFile(scenarioPath, "omega simulate"));
+  assertScenarioJudgesRun(scenario);
   const provider = await agentModelProviders({
     args,
     files: [agent],
@@ -7949,6 +7963,10 @@ async function simulateSpec(args: string[]): Promise<number> {
     maxTurns: optionalInt(args, "--max-turns") ?? DEFAULT_CLI_RUN_MAX_TURNS,
   });
   const result = await new SimulationRunner({ runtime, agent }).runScenario(scenario);
+  const notes = [
+    ...unjudgedNotes(scenario, scenario.turns, "turn"),
+    ...standInToolNotes(result.turnResults, capabilities.tools),
+  ];
   const traceOut = valueAfter(args, "--trace-out");
   if (traceOut) {
     await mkdir(path.dirname(traceOut), { recursive: true });
@@ -7961,8 +7979,11 @@ async function simulateSpec(args: string[]): Promise<number> {
     scenarioPath,
     result,
     json: hasFlag(args, "--json"),
+    notes,
+    keyToMask: await evalKeysToMask(args),
     ...(traceOut !== undefined ? { traceOut } : {}),
   });
+  if (!hasFlag(args, "--json")) writeEvalNotes(notes);
 
   return result.passed ? 0 : 1;
 }
@@ -10695,6 +10716,8 @@ function printSimulationResult(input: {
   readonly result: SimulationResult;
   readonly traceOut?: string;
   readonly json: boolean;
+  readonly notes: readonly string[];
+  readonly keyToMask: readonly string[];
 }): void {
   const summary = summarizeSimulationResult(input.result);
   if (input.json) {
@@ -10704,7 +10727,8 @@ function printSimulationResult(input: {
         spec: input.specPath,
         scenario: input.scenarioPath,
         ...(input.traceOut !== undefined ? { traceOut: input.traceOut } : {}),
-        ...summary,
+        ...(input.notes.length > 0 ? { warnings: [...input.notes] } : {}),
+        ...(redactJsonStrings(summary as unknown as JsonValue, input.keyToMask) as JsonObject),
       }),
     );
     return;
@@ -10735,7 +10759,7 @@ function printSimulationResult(input: {
  */
 export function evalErrorSummaryLines(
   result: EvalSuiteResult,
-  keyToMask?: string,
+  keyToMask?: string | readonly string[],
   plain = true,
 ): string[] {
   // plain: a provider's failure as its cause and next step
@@ -10853,7 +10877,7 @@ export function evalCaseLine(caseResult: EvalCaseOutcome): string {
 }
 
 /** A JSON value with every string masked as {@link redactWithKnownValues} masks text, after the key eval sent (r10); keys and other values as they are. */
-function redactJsonStrings(value: JsonValue, keyToMask?: string): JsonValue {
+function redactJsonStrings(value: JsonValue, keyToMask?: readonly string[]): JsonValue {
   if (typeof value === "string") return redactWithKnownValues(withEvalKeyMasked(value, keyToMask));
   if (Array.isArray(value))
     return value.map((entry: JsonValue) => redactJsonStrings(entry, keyToMask));
@@ -10879,8 +10903,9 @@ function printEvalResult(input: {
   readonly regression?: RegressionOutputSummary;
   readonly recorded?: RecordedEvalRun;
   readonly json: boolean;
+  readonly notes: readonly string[];
   readonly modelCallFix?: EvalModelCallFixContext;
-  readonly keyToMask?: string; // the key eval sent: masked wherever it is echoed, never printed
+  readonly keyToMask?: readonly string[]; // the keys eval sent: masked wherever they are echoed, never printed
 }): void {
   const summary = summarizeEvalSuiteResult(input.result);
   const verdict = evalSuiteVerdict(input.result);
@@ -10899,6 +10924,7 @@ function printEvalResult(input: {
         suite: input.suitePath,
         status: verdict,
         ...(fix !== undefined ? { fix } : {}),
+        ...(input.notes.length > 0 ? { warnings: redactJsonStrings([...input.notes], input.keyToMask) } : {}),
         ...failureField(
           input.result.caseResults.map((caseResult) =>
             redactWithKnownValues(withEvalKeyMasked(caseResult.error ?? "", input.keyToMask)),
@@ -14622,9 +14648,21 @@ let { fleetCommand } = {} as typeof import("./fleet-command.js");
  * masked by). The value of `--api-key-env`, or of OMEGA_MODEL_API_KEY, when set and at least 8 characters; otherwise
  * undefined. It is passed only to the eval output's masking: never stored elsewhere and never printed.
  */
-function evalKeyToMask(args: string[]): string | undefined {
-  const held = process.env[valueAfter(args, "--api-key-env") ?? "OMEGA_MODEL_API_KEY"];
-  return held !== undefined && held.length >= 8 ? held : undefined;
+async function evalKeysToMask(args: string[]): Promise<readonly string[]> {
+  const backend = valueAfter(args, "--backend")?.trim().toLowerCase();
+  const sent = [process.env[valueAfter(args, "--api-key-env") ?? "OMEGA_MODEL_API_KEY"] ?? ""];
+  if (backend !== undefined) {
+    const { customProviderSecrets, loadCustomProviders } = await import("./chat/custom-providers.js");
+    const connection = loadCustomProviders(process.env).find(
+      (provider) => provider.id.toLowerCase() === backend,
+    );
+    sent.push(
+      ...(connection !== undefined
+        ? await customProviderSecrets(connection, process.env)
+        : await (await import("./connect/known-secret-values.js")).knownSecretValues(process.env)),
+    );
+  }
+  return sent.filter((value) => value.trim().length >= 8);
 }
 
 /**
@@ -14632,24 +14670,25 @@ function evalKeyToMask(args: string[]): string | undefined {
  * trim) replaced by `[redacted]`, by core's exact-value masker: the key as an extra known value, before the output's own
  * masking runs. Unchanged when there is no key.
  */
-function withEvalKeyMasked(text: string, keyToMask: string | undefined): string {
-  return keyToMask === undefined
+function withEvalKeyMasked(text: string, keyToMask: string | readonly string[] = []): string {
+  const keys = [keyToMask].flat();
+  return keys.length === 0
     ? text
-    : maskKnownSecretSpellings(text, secretValueSpellings([keyToMask, keyToMask.trim()]));
+    : maskKnownSecretSpellings(text, secretValueSpellings(keys.flatMap((key) => [key, key.trim()])));
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskKnownSecretSpellings, secretValueSpellings } from "@omega/core";
 
 /** Walk 2 E5/E6: the case lines of `omega eval`'s text output: one line when every case errored the same way, else r9's line per case. */
-function evalCaseLines(result: EvalSuiteResult, keyToMask?: string): string[] {
+function evalCaseLines(result: EvalSuiteResult, keyToMask?: readonly string[]): string[] {
   const collapsed = evalAllErroredCasesLine(result);
   if (collapsed !== undefined) return [collapsed];
   return result.caseResults.flatMap((caseResult) => {
     const lines = [evalCaseLine(caseResult)];
     const outputLine = evalFailedCaseOutputLine(caseResult, keyToMask);
     if (outputLine !== undefined) lines.push(outputLine);
-    return lines;
+    return [...lines, ...evalFailedCaseReasonLines(caseResult, keyToMask)];
   });
 }
 
@@ -14769,6 +14808,7 @@ function evalSkippedJudgeJson(judge: JsonValue): JsonValue {
 // Imported last (imports are hoisted) so the line numbers above stay put: the eval CI gate (--fail-on-regression, --junit).
 import {
   evalCaseErrored as evalGateCaseErrored,
+  evalCaseFailureMessage,
   evalCaseJudgedFailure,
   evalErroredTurnLabel,
   evalSuiteStatus,
@@ -15127,7 +15167,7 @@ async function readEvalInputFile(filePath: string, kind: "spec" | "suite"): Prom
 
 function evalFailedCaseOutputLine(
   caseResult: EvalCaseOutcome,
-  keyToMask?: string,
+  keyToMask?: readonly string[],
 ): string | undefined {
   if (caseResult.passed || evalCaseErrored(caseResult)) return undefined;
   const raw = typeof caseResult.output?.content === "string" ? caseResult.output.content : "";
@@ -15231,5 +15271,26 @@ function holdToolsToCompanyRules(): void {
     (await rules()).refusesSearch?.(toolName, input, root);
   host.keepsFrom = (root) => filesKeptByCompany(root, process.env); // a sandbox is made without waiting
 }
+/** Why a judged case failed, in the words of the JUnit report: each failed required judge with its reason. */
+function evalFailedCaseReasonLines(
+  caseResult: EvalCaseOutcome,
+  keyToMask?: readonly string[],
+): string[] {
+  if (caseResult.passed || evalCaseErrored(caseResult)) return [];
+  const reason = redactWithKnownValues(
+    withEvalKeyMasked(evalCaseFailureMessage(caseResult), keyToMask),
+  )
+    .replace(/\s+/g, " ")
+    .trim();
+  return [`  reason: ${displayText(reason, { max: 400 })}`];
+}
+import { displayText } from "./display-cut.js";
+import {
+  modelJudgeNotes,
+  standInToolNotes,
+  unjudgedNotes,
+  writeEvalNotes,
+} from "./eval-notes.js";
+import { assertScenarioJudgesRun, assertSuiteJudgesRun } from "./eval-judge-preflight.js";
 import type { HostToolRules } from "./chat/tool-rules-in-force.js";
 import { filesKeptByCompany } from "./chat/managed-settings.js";

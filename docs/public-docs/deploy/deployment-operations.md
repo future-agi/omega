@@ -69,7 +69,7 @@ In Studio, the header's **Stop or resume** button opens a sheet that reads wheth
 
 <details><summary>Source</summary>
 
-`packages/studio-ui/src/app/DeployPanels.tsx:1-3`, `packages/studio-ui/src/app/DeployAction.tsx:47-48`, `packages/cli/src/deploy-command.ts:1636-1644`, `packages/agent-server/src/deploy/local-docker.ts:96-97`, `packages/cli/src/cli-main.ts:12407`, `packages/cli/src/cli-main.ts:12431`.
+`packages/studio-ui/src/app/DeployPanels.tsx:1-3`, `packages/studio-ui/src/app/DeployAction.tsx:47-48`, `packages/cli/src/deploy-command.ts:1636-1644`, `packages/agent-server/src/deploy/local-docker.ts:96-97`, `packages/cli/src/cli-main.ts:12433`, `packages/cli/src/cli-main.ts:12457`.
 
 </details>
 
@@ -264,7 +264,7 @@ The labels are joined with ` · `, for example `Slack retry 2 · ran once · 1 d
 
 <details><summary>Source</summary>
 
-Note: `packages/studio-ui/src/story/HeldNote.tsx:16-28` (`HeldNote`), `packages/studio-ui/src/story/HeldNote.tsx:11-14` (`heldReleasedAt`). Metadata written: `packages/agent-server/src/serve/mounts/channels-slack.ts:114-126` (`startRun`). Held on the first attempt only: `packages/agent-server/src/channels/slack-handler.ts:1134-1157` (`startRun`). Other starts drop it: `packages/studio/src/threads/run-start.ts:132-135`. Delivery words: `packages/studio-ui/src/story/channel-role.ts` (`deliveryWords`, `channelRoleWords`), turn line `packages/studio-ui/src/story/HeldNote.tsx`. Delivery recorded: `packages/agent-server/src/channels/slack-handler.ts` (`events`, `startRun`) and `packages/agent-server/src/serve/mounts/channel-inbox.ts` (`recordDuplicate`).
+Note: `packages/studio-ui/src/story/HeldNote.tsx:16-28` (`HeldNote`), `packages/studio-ui/src/story/HeldNote.tsx:11-14` (`heldReleasedAt`). Metadata written: `packages/agent-server/src/serve/mounts/channels-slack.ts:115-127` (`startRun`). Held on the first attempt only: `packages/agent-server/src/channels/slack-handler.ts:1141-1164` (`startRun`). Other starts drop it: `packages/studio/src/threads/run-start.ts:133-136`. Delivery words: `packages/studio-ui/src/story/channel-role.ts` (`deliveryWords`, `channelRoleWords`), turn line `packages/studio-ui/src/story/HeldNote.tsx`. Delivery recorded: `packages/agent-server/src/channels/slack-handler.ts` (`events`, `startRun`) and `packages/agent-server/src/serve/mounts/channel-inbox.ts` (`recordDuplicate`).
 
 </details>
 

@@ -116,7 +116,7 @@ resource lifecycles with documented SDK IO methods patched.
 <summary>Source</summary>
 
 - Cooperative task cancellation and responses: `sdks/python/omega_bridge/bootstrap.py:176-181`, `sdks/python/omega_bridge/bootstrap.py:994-1034`.
-- Thread forget and scoped cleanup: `sdks/python/omega_bridge/bootstrap.py:548-551`, `sdks/python/omega_bridge/bootstrap.py:1583-1604`, `sdks/python/omega_bridge/registry.py:1521-1544`.
+- Thread forget and scoped cleanup: `sdks/python/omega_bridge/bootstrap.py:548-551`, `sdks/python/omega_bridge/bootstrap.py:1583-1604`, `sdks/python/omega_bridge/registry.py:1531-1554`.
 
 </details>
 

@@ -26,7 +26,8 @@ async function serve(auth: ServeAuthHandlers = {}) {
   let runThread: string | null = null;
   const thread = (id: string) => ({ id, entryId: threads[id], name: "", metadata: {}, status: "idle", runs: [], runCount: 0,
     lastRunId: null, lastRunStatus: null, createdAt: "2026-11-16T00:00:00Z", updatedAt: "2026-11-16T00:00:00Z" });
-  const run = () => ({ id: "r1", entryId: "greet", threadId: runThread, status: "running", output: null, error: null });
+  const state = { status: "running" };
+  const run = () => ({ id: "r1", entryId: "greet", threadId: runThread, status: state.status, output: null, error: null });
   const upstream = createServer((req, res) => {
     void (async () => {
       let text = "";
@@ -50,6 +51,7 @@ async function serve(auth: ServeAuthHandlers = {}) {
       if (threadRead && method === "GET" && threadRead[1]! in threads) return reply(200, thread(threadRead[1]!));
       if (threadRun && method === "POST" && threadRun[1]! in threads) { runThread = threadRun[1]!; return reply(202, run()); }
       if (path === "/studio/v1/runs" && method === "POST") { runThread = null; return reply(202, run()); }
+      if (path === "/studio/v1/runs/r1/join") return; // The run does not end.
       if (path === "/studio/v1/runs/r1") return reply(200, run());
       reply(404, { error: { code: "not_found", message: PRIVATE } });
     })().catch(() => { res.writeHead(500); res.end(); });
@@ -73,7 +75,7 @@ async function serve(auth: ServeAuthHandlers = {}) {
     method: "POST", headers: { ...headers, ...extra }, body: JSON.stringify({ jsonrpc: "2.0", id: 3, method, params })
   });
   const posts = () => seen.filter((request) => request.method === "POST").map((request) => request.path);
-  return { seen, rpc, posts };
+  return { seen, rpc, posts, state };
 }
 
 async function refusal(response: Response, status: number, code: number) {
@@ -87,6 +89,17 @@ const taskOf = (method: string, value: Record<string, unknown>) => (method === "
   { id: string; contextId: string };
 
 describe("deployment A2A multi-turn context (row 28)", () => {
+  it("answers a blocking send with the task as it is when a tool call in its run waits for a decision", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    cleanups.push(async () => { vi.useRealTimers(); });
+    const f = await serve();
+    f.state.status = "waiting";
+    const answer = f.rpc("message/send", { ...legacy(), configuration: { blocking: true } });
+    while (!f.seen.some(({ path }) => path.endsWith("/join"))) await new Promise((resolve) => setImmediate(resolve));
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect((await (await answer).json()).result).toMatchObject({ id: "r1", status: { state: "input-required" } });
+  });
+
   it.each([["SendMessage", v1], ["message/send", legacy]] as const)(
     "A2A v1.0.1 §3.4.1 %s without contextId runs on a new entry-bound thread and returns its id", async (method, params) => {
       const f = await serve();

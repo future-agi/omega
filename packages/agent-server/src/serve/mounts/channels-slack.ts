@@ -14,6 +14,7 @@ import {
   type SlackChannelHandlerOptions, type SlackChannelRunResult, type SlackChannelUpstream
 } from "../../channels/slack-handler.js";
 import { isReservedCredentialEnvName } from "./channel-credential-env.js";
+import { joinChannelRun } from "./channel-tool-wait.js";
 import { markChannelRunBody } from "./channel-run-body.js";
 import { channelRunControl, openRunSteps, type ChannelRunControlSource } from "./channel-run-control.js";
 
@@ -134,9 +135,12 @@ function studioSlackUpstream(config: SlackChannelConfig, options: SlackChannelOp
         onPreview: async ({ text }) => { try { onProgress(text); } catch { /* a preview never fails the run */ } return { success: true, messageId: "preview" }; } });
       // The step names of a working message come from the run's tasks frames, read beside the join.
       const steps = onStep === undefined ? undefined : openRunSteps(client, runId, signal, onStep);
-      let joined;
-      try { joined = await client.join(runId); } finally { await preview?.finish(); await steps?.finish(); }
+      let ended, decided!: () => void;
+      const toolDecision = new Promise<void>(resolve => { decided = resolve; });
+      try { ended = await joinChannelRun(client, runId, signal, decided); } finally { await preview?.finish(); await steps?.finish(); }
+      const joined = ended ?? await client.getRun(runId);
       if (joined.id !== runId || joined.entryId !== entryId || !joined.threadId) throw fault();
+      if (ended === undefined) return { runId, threadId: joined.threadId, entryId, status: "waiting", toolDecision };
       // A cancelled run's view names who stopped it (control); the handler then says so in place of the standard cancelled reply.
       const control = channelRunControl(joined);
       return { runId: joined.id, threadId: joined.threadId, entryId: joined.entryId, status: joined.status as SlackChannelRunResult["status"], output: runReply(joined), failure: channelRunFailure(joined),

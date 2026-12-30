@@ -182,7 +182,7 @@ The eval store can also be SQLite: pass `--eval-store .omega/evals.sqlite` to bo
 
 <details><summary>Source</summary>
 
-`selectWorkflowCandidate` picks the winner, and the first candidate is the baseline: `packages/core/src/workflow-optimization.ts:1503-1513`. `omega workflow optimize` writes the selected workflow and exits 0 when it passed: `packages/cli/src/cli-main.ts:3272-3290`. The provider flags: `packages/cli/src/cli-main.ts:9738-9808`.
+`selectWorkflowCandidate` picks the winner, and the first candidate is the baseline: `packages/core/src/workflow-optimization.ts:1503-1513`. `omega workflow optimize` writes the selected workflow and exits 0 when it passed: `packages/cli/src/cli-main.ts:3272-3290`. The provider flags: `packages/cli/src/cli-main.ts:9759-9829`.
 
 </details>
 

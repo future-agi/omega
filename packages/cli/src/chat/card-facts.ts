@@ -623,12 +623,12 @@ export class CardFacts {
   copy(): CardFacts {
     const copy = new CardFacts();
     copyOf(this.#named, copy.#named);
+    copyOf(this.#notedReadDigests, copy.#notedReadDigests);
     copyOf(this.#namedHosts, copy.#namedHosts);
     copyOf(this.#typedHere, copy.#typedHere);
     copyOf(this.#links, copy.#links);
     copyOf(this.#phrases, copy.#phrases);
     copyOf(this.#numbers, copy.#numbers);
-    copyOf(this.#notedReadDigests, copy.#notedReadDigests);
     copyOf(this.#gone, copy.#gone);
     copyOf(this.#typed, copy.#typed);
     copyOf(this.#typedPhrases, copy.#typedPhrases);

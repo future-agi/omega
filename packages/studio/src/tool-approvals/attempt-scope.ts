@@ -1,5 +1,6 @@
 // The tool approval bridge's runtime side: one concern. A project hands Studio's `approveTool` to its app (an entry
-// module's `app` export may be a function of Studio's runtime hooks; see project/kinds/workflow.ts). The runtime
+// module's `app` export may be a function of Studio's runtime hooks; see project/kinds/workflow.ts), or Studio hands it
+// to an app that has no handler of its own (askThroughStudio). The runtime
 // calls it for each tool call that needs approval (a destructive tool, or one whose approval policy asks). It
 // finds the Studio attempt the call belongs to (the attempt runs inside `runInStudioAttempt`, and the scope
 // follows the run's async work), names the step the model called it from, and asks a person through the
@@ -9,8 +10,8 @@
 // and why in its own record (`approval` on its `studio.tool.started`, calls/step-hooks.ts), a test's run included.
 
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createId, type JsonObject, type ToolApprovalDecision, type ToolApprovalHandler } from "@omega/core";
-import { studioToolTag, type StudioToolCallApproval, type StudioToolTag } from "@omega/studio-protocol";
+import { createId, type JsonObject, type OmegaRuntime, type ToolApprovalDecision, type ToolApprovalHandler } from "@omega/core";
+import { STUDIO_TESTS_REVIEWER_ID, studioToolTag, type StudioToolCallApproval, type StudioToolTag } from "@omega/studio-protocol";
 
 /** One tool call that waits for a person, as it crosses to whoever answers it. Only JSON. */
 export interface StudioToolAsk {
@@ -123,6 +124,27 @@ export const studioApproveTool: ToolApprovalHandler = async (request) => {
   };
   return decision;
 };
+
+/**
+ * The same for an app that did not take Studio's hooks: a person is asked the same way. A test's run approves every call
+ * that asks (registry.ts TEST_APPROVAL); this project never agreed to that, so there the call stays refused as in an app
+ * with no handler.
+ */
+const askingApproveTool: ToolApprovalHandler = async (request, context) => {
+  const decision = await studioApproveTool(request, context);
+  if (!decision.approved || decision.reviewerId !== STUDIO_TESTS_REVIEWER_ID) return decision;
+  takeToolCallApproval(request.callId);
+  return { approved: false, reason: "Tool approval is required, but no approval handler is configured." };
+};
+
+/**
+ * Gives a runtime with no `approveTool` Studio's, so the project's calls that need approval ask the person using Studio.
+ * One with its own handler keeps it. Throws when the runtime cannot be changed (it is frozen).
+ */
+export function askThroughStudio(runtime: Partial<OmegaRuntime>): void {
+  if (runtime.approveTool !== undefined) return;
+  (runtime as { approveTool?: ToolApprovalHandler }).approveTool = askingApproveTool;
+}
 
 /** Studio's runtime hooks, for an app factory: `app: (studio) => createOmega({ ..., ...studio })`. */
 export function studioRuntimeHooks(): StudioRuntimeHooks {

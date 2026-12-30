@@ -7,7 +7,7 @@ import {
   type MemoryConnectorParse,
 } from "@omega/memory/ingest";
 import { defineTool, ToolRegistry } from "./tools.js";
-import { DocumentParseError, visionOcrParser } from "./document-parsers.js";
+import type * as DocumentParsers from "./document-parsers.js"; // Loaded with the first document that needs OCR: no start waits for it.
 import { unifiedDiff } from "./unified-diff.js"; import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { createPermissionGuardedTools, type PermissionController, type ToolPermissionEnforcementOptions } from "./permissions.js";
@@ -802,9 +802,9 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         };
         let parsed: MemoryConnectorParse;
         let ocrModel: ModelProvider | undefined;
-        let ocrUsage: JsonValue | undefined;
+        let ocrUsage: JsonValue | undefined; let parsers: typeof DocumentParsers | undefined;
         const ocr = async (model: ModelProvider): Promise<{ readonly parsed: MemoryConnectorParse; readonly usage: JsonValue | undefined }> => {
-          const docs = await visionOcrParser({ model }).parse({
+          parsers = await import("./document-parsers.js"); const docs = await parsers.visionOcrParser({ model }).parse({
             bytes,
             mimeType: "application/pdf",
             filename: path.basename(filePath),
@@ -838,7 +838,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
                 ocrUsage = read.usage;
               } catch (error) {
                 if (context.signal?.aborted === true) throw error;
-                unavailable = error instanceof DocumentParseError && error.code === "model_unsupported"
+                unavailable = parsers !== undefined && error instanceof parsers.DocumentParseError && error.code === "model_unsupported"
                   ? "the active model cannot accept PDF files for OCR"
                   : `OCR failed: ${error instanceof Error ? error.message : String(error)}`;
               }
@@ -856,7 +856,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             if (pdfVisionModel === undefined) return scannedPdfOcrUnavailable(filePath);
             ({ parsed, usage: ocrUsage } = await ocr(pdfVisionModel));
             ocrModel = pdfVisionModel;
-          } else if (error instanceof DocumentParseError && error.code === "model_unsupported") {
+          } else if (parsers !== undefined && error instanceof parsers.DocumentParseError && error.code === "model_unsupported") {
             return scannedPdfOcrUnavailable(filePath, "The active model cannot accept PDF files for OCR.");
           } else {
             throw error;

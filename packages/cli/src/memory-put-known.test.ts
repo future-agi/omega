@@ -59,6 +59,10 @@ it("has one more key in --json", async () => {
   expect(JSON.parse(await put("Bob likes tea", "--json", "--owner-id", "bob"))).not.toHaveProperty(
     "knownInChats",
   );
+  const userAlias = JSON.parse(
+    await put("Ada likes tea", "--json", "--scope", "user", "--user", "ada"),
+  ) as { record: { ownerId?: string } };
+  expect(userAlias.record.ownerId).toBe("ada");
 });
 
 it("says nothing of chats when a flag names a file, a project or a person", async () => {

@@ -17,6 +17,12 @@ export const SERVE_MAX_CONCURRENT_RUNS_ENV = "OMEGA_SERVE_MAX_CONCURRENT_RUNS";
 /** Environment variable overriding the `Retry-After` seconds header on overload `429` responses (`1..3600`). */
 export const SERVE_OVERLOAD_RETRY_AFTER_ENV = "OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS";
 
+/**
+ * A person's decision takes no place in the cap and is not shed: a run that waits for one keeps its place, so a full server
+ * that refused the decision would stay full.
+ */
+export const DECISION_OPERATIONS: ReadonlySet<string> = new Set(["decideApproval", "resolveInterrupt", "resolveInterrupts"]);
+
 const MAX_CONFIGURABLE_CONCURRENCY = 100_000;
 const MAX_RETRY_AFTER_SECONDS = 3_600;
 

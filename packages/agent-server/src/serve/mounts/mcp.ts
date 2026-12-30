@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { setPresetDecision } from "../preset-decision.js";
 import { canonicalJson, findProviderFileReference, PROVIDER_FILE_ID_NOT_ALLOWED_MESSAGE } from "@omega/core";
 import { carriesMcpServers, STUDIO_MCP_SERVERS_REFUSAL, parseStudioEntryRunRequest, type JsonObject, type StudioInterrupt, type StudioRunView } from "@omega/studio-protocol";
+import { joinWithinRequest } from "./channel-tool-wait.js";
 import { MCP_TOOL_SETTLE_MS, pendingInterrupts, settle, toolDecision, type SettleHooks } from "./mcp-tool-review.js";
 import { roundId, roundQuestions, type McpRoundQuestion } from "./mcp-rounds.js";
 import { isRelayQuestion, RelayFault } from "./mcp-relay.js";
@@ -290,7 +291,10 @@ async function handleMcp(c: ServeMountContext): Promise<void> {
         if (approval) {
           const { run, interrupts } = await approval.settle(started.id);
           result = await approval.present(run, interrupts);
-        } else result = legacyToolResult(await client.join(started.id));
+        } else {
+          const { run, held } = await joinWithinRequest(client, started.id);
+          result = held ? waitsInStudio(run) : legacyToolResult(run);
+        }
         break;
       }
       default: throw new McpFault(200, -32601, "Method not found");
@@ -330,6 +334,13 @@ function legacyToolResult(run: StudioRunView) {
   // A bare waiting/paused status does not identify human input or a thread failure.
   if (currentApproval(run)) result.content.unshift({ type: "text",
     text: "This tool paused to ask for human input, and this client can't answer it." });
+  return result;
+}
+/** The run is still held by a call that needs approval, and the request cannot wait longer for the decision. */
+function waitsInStudio(run: StudioRunView) {
+  const result = toolResult({ status: run.status }, true);
+  result.content.unshift({ type: "text",
+    text: "This needs an approval first. It is waiting in Studio, where someone can still decide. Calling the tool again starts a second run." });
   return result;
 }
 function currentApproval(run: StudioRunView) {

@@ -347,9 +347,9 @@ export async function writeFileExclusively(
  * file wholesale without needing to read it first; the unique suffix is what the old
  * `${filePath}.${process.pid}.tmp` lacked, and its absence is what produced the `ENOENT` storm.
  */
-export async function writeFileAtomically(filePath: string, contents: string): Promise<void> {
-  const target = await resolveStoreTarget(filePath);
-  await inHeldDirectory(target, undefined, async (held) => { checkBeforeWrite(); // the directory is held by now
+export async function writeFileAtomically(filePath: string, contents: string, options: { readonly pinnedRoot?: boolean } = {}): Promise<void> {
+  const target = await resolveStoreTarget(filePath, options.pinnedRoot === true);
+  await inHeldDirectory(target, options.pinnedRoot === true ? writePinOf(options) ?? storeRootPin(path.dirname(target)) : undefined, async (held) => { checkBeforeWrite(); // the directory is held by now
     const name = path.basename(target), tmpPath = uniqueTempPath(held.entry(name));
     try {
       await writeSyncedInHeldDirectory(held, tmpPath, contents);

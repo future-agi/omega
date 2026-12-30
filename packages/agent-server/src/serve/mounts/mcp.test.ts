@@ -475,7 +475,7 @@ describe("MCP legacy human-input pause explanation (A1-HITL-157)", () => {
 
   // A current approval identifies human input; a waiting/paused status alone does not.
   async function pauseFixture() {
-    const state = { run: humanPause() as Record<string, unknown>, failJoin: false };
+    const state = { run: humanPause() as Record<string, unknown>, failJoin: false, holdJoin: false };
     const seen: Array<{ method: string; path: string; body: unknown }> = [];
     const upstream = createServer((req, res) => {
       void (async () => {
@@ -491,6 +491,7 @@ describe("MCP legacy human-input pause explanation (A1-HITL-157)", () => {
         if (path === "/studio/v1/runs/r1/join" && state.failJoin) {
           return reply(500, { error: { code: "internal", message: sensitive.exception, data: state.run } });
         }
+        if (path === "/studio/v1/runs/r1/join" && state.holdJoin) return;
         if (path === "/studio/v1/runs/r1" || path === "/studio/v1/runs/r1/join") return reply(200, state.run);
         if (path === "/studio/v1/runs/r1/cancel" && method === "POST") {
           state.run = { id: "r1", status: "cancelled" };
@@ -586,6 +587,19 @@ describe("MCP legacy human-input pause explanation (A1-HITL-157)", () => {
     expect(await response.json()).toEqual({ jsonrpc: "2.0", id: 1, result: {
       content: [{ type: "text", text: JSON.stringify(output) }], isError: false,
     } });
+  });
+
+  it("says that a tool call inside the run waits in Studio before the request would end with an error", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    cleanups.push(async () => { vi.useRealTimers(); });
+    const f = await pauseFixture(); f.state.holdJoin = true; f.state.run = { id: "r1", status: "waiting" };
+    const answer = f.post();
+    while (!f.seen.some(({ path }) => path.endsWith("/join"))) await new Promise((resolve) => setImmediate(resolve));
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(await (await answer).json()).toEqual({ jsonrpc: "2.0", id: 1, result: { content: [
+      { type: "text", text: "This needs an approval first. It is waiting in Studio, where someone can still decide. Calling the tool again starts a second run." },
+      { type: "text", text: JSON.stringify({ status: "waiting" }) },
+    ], isError: true } });
   });
 
   it("keeps an upstream join failure sanitized instead of presenting it as a human-input pause", async () => {

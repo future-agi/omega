@@ -29,6 +29,7 @@ import { createContainerSandboxProvider } from "../harness-os/sandbox-docker/pro
 import { LocalSandboxProvider } from "../harness-os/sandbox/local-provider.js";
 import { DockerSandbox, LocalSandbox, createSandbox } from "../sandbox.js";
 import { registerRemoteSandboxProvider } from "../sandbox-remote.js";
+import { fakeNetworkLine } from "../harness-os/sandbox-docker/service-network.fixture.js";
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The optional fields, from the declarations
@@ -261,6 +262,7 @@ function fakeRuntimeScript(log: string, imageEnv?: string): string {
     "const args = process.argv.slice(2);",
     `fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ args, env: Object.keys(process.env).sort() }) + "\\n");`,
     ...(imageEnv === undefined ? [] : [`if (args[0] === "image" && args[1] === "inspect") { process.stdout.write(${JSON.stringify(imageEnv)}); process.exit(0); }`]),
+    "if (args[0] === \"network\") require(require(\"node:path\").join(__dirname, \"fake-network.cjs\"));",
     "if (args[0] === \"run\") {",
     "  const at = args.indexOf(\"--cidfile\");",
     "  if (at >= 0) fs.writeFileSync(args[at + 1], \"f\".repeat(64));",
@@ -311,6 +313,7 @@ export async function createSandboxFixture(): Promise<SandboxFixture> {
   const containerBase = path.join(top, "container-base");
   const runtimeLog = path.join(top, "runtime-calls.jsonl");
   const runtime = path.join(top, "fake-runtime.cjs");
+  fakeNetworkLine(top);
   await writeFile(runtime, fakeRuntimeScript(runtimeLog), "utf8");
   await chmod(runtime, 0o755);
   const fakeDockerBin = path.join(top, "fake-docker-bin");

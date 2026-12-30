@@ -127,7 +127,9 @@ describe("Studio synchronous before-listen boundary", () => {
     // opened before the first retention pass. The previous pin was 4cb0ac72.
     // Plus the wishes other servers on the store wrote about the runs this one executes (runs/carry-out-wishes.ts): two imports, the
     // call that begins to look for them, and its join on shutdown. The previous pin was 311acb3d.
-    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("67d6b9d291b3136a76a1b5da0839e3fb7e427fa83421eca1dd7a77c9b53948b4");
+    // Plus the reader of a thread's earlier turns (chat/thread-history.ts) in each entry's execution context, its log line for a
+    // thread with a run this server may not show, and the optional `onRunFailed` option. The previous pin was 67d6b9d2.
+    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("c04b6cbcba4942d520e188ce688388170d19f4a6182618280878fd2f3dfdcfed");
   });
 
   it("server-before-listen-absent-preserves-listen-and-handle", async () => {

