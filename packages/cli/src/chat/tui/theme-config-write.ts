@@ -3,6 +3,7 @@ import { chmodSync, existsSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { renameSyncWithRetry } from "@omega/core";
 import { readChatConfigFileForWrite } from "../config.js";
+import { CONFIG_VERSION_KEY, CURRENT_CONFIG_VERSION } from "../config-migrations.js";
 import { replaceFileOnDiskSync } from "../../replace-file.js";
 import { ensurePrivateOmegaDir } from "../omega-dir.js";
 import { readConfigRecord, resolveOmegaConfigPath } from "./themes.js";
@@ -21,8 +22,10 @@ export function savePersistedThemeToConfig(
   try {
     const dir = path.dirname(cfgPath);
     ensurePrivateOmegaDir(dir);
+    const isNew = !existsSync(cfgPath);
     const existing = readChatConfigFileForWrite(cfgPath, false);
     const next = {
+      ...(isNew ? { [CONFIG_VERSION_KEY]: CURRENT_CONFIG_VERSION } : {}),
       ...existing,
       theme: normalized,
     };
