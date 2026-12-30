@@ -3,7 +3,7 @@
  *
  * The L4 (Smriti Memory OS) event spine. Omega already has many memory STORES - the pluggable
  * backend connectors, the brain-inspired activation store, the layered/scoped cascade, the
- * lifecycle/reconsolidation surface, provenance, and verifiable deletion. What it lacks is one
+ * lifecycle/reconsolidation surface, provenance, and record deletion. What it lacks is one
  * append-only, tamper-evident OS-level record ABOVE those stores that answers, in order and with
  * receipts: what did this agent learn, from whom, at what scope, and which of those facts have
  * earned durable truth. This module is that record - and the deterministic, versioned projection
@@ -48,9 +48,9 @@
  *
  * Honest boundary: because the log is append-only and hash-chained, `redact`/`delete` suppress
  * content and existence at the VIEW layer and record the removal in {@link MemoryEventLog.listTombstones};
- * physical byte-level scrubbing of already-written lines requires a separate compaction pass that
- * re-anchors the hash chain, which is a documented follow-on (see ARCHITECTURE.md rollback section)
- * and is NOT claimed here.
+ * the text of already-written lines stays in the log. Only {@link MemoryEventLog.erase} takes it out of a
+ * JSONL or in-memory log: it rewrites the log from the target on and re-chains it. A log on a database
+ * `eventStore` has no such call here.
  *
  * House style: default-off (constructing writes nothing unless a file path is given and events are
  * appended), deterministic, fail-closed with typed {@link MemoryEventLogError} codes,
