@@ -59,6 +59,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("connect/store.ts")]: { writes: ["connect.json", "connect.lock", "profiles"], other: ["profiles.json"] },
   [cli("account/session-store.ts")]: { writes: ["account.json"] },
   [cli("chat/home-entries.ts")]: { writes: [], other: HOME_ENTRIES },
+  // Reads it to say that an erased fact is still there.
+  [cli("chat/omega-home-residuals.ts")]: { writes: [], other: ["gateway-replies.json"] },
   [cli("chat/omega-dir.ts")]: { writes: ["drive-noted"] },
   [cli("doctor/home-drive.ts")]: { writes: [] },
   // Keeps these places closed for a tool that a team wrote, and writes nothing there.
