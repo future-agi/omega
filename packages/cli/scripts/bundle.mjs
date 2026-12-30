@@ -492,7 +492,7 @@ async function main() {
     setup(build) {
       build.onLoad({ filter: /[\\/]packages[\\/](?:core)[\\/](?:dist[\\/])(?:runtime|workflow-evals|learning|workflow)\\.js$/ }, async (args) => {
         const source = await readFile(args.path, "utf8");
-        const transformed = await esbuild.transform(source, { loader: "js", target: "node22", minifySyntax: true, legalComments: "none" });
+        const transformed = await esbuild.transform(source, { loader: "js", target: "node22", minify: true, legalComments: "none" });
         return { contents: transformed.code, loader: "js" };
       });
     },
