@@ -3,10 +3,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import type { JsonObject, Message, ToolCall } from "@omega/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { recordDirectoryTrustDecision } from "./directory-trust.js";
 import {
   REMINDER,
   answerWithFirstSummary,
   chatHeadlessVerifyGateOption,
+  chatVerificationInFolder,
 } from "./headless-verify-gate.js";
 
 const PASSED = " Test Files  1 passed (1)\n      Tests  3 passed (3)\n";
@@ -89,8 +91,74 @@ describe("the checks of a repository that count for the verify gate", () => {
   ])("does not take %s", (command) => {
     expect(counts(command, PASSED)).toBe(false);
   });
-  it("refuses headless verification in an untrusted directory when required", () => {
-    expect(() => chatHeadlessVerifyGateOption({ oneShot: true, setting: "on", workspaceRoot: root, requireTrustedDirectory: true, env: { OMEGA_HOME: path.join(root, "omega-home") } })).toThrow(/verification is refused/u);
+});
+
+describe("verification in a folder that is not trusted", () => {
+  let root: string;
+  beforeAll(() => {
+    root = mkdtempSync(path.join(tmpdir(), "omega-gate-trust-"));
+  });
+  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  const look = (
+    args: readonly string[],
+    extraEnv: Record<string, string> = {},
+    config: { readonly verifyGate?: "on" | "off" } = {},
+    home = "home",
+  ) =>
+    chatVerificationInFolder({
+      args,
+      config,
+      env: { OMEGA_HOME: path.join(root, home), ...extraEnv },
+      workspaceRoot: root,
+    });
+
+  it("is left out of a message that asks for none, and the message is not refused", () => {
+    expect(look([])).toEqual({ setting: "off", isWithheld: true });
+    expect(look([], {}, { verifyGate: "on" })).toEqual({ setting: "off", isWithheld: true });
+    expect(
+      chatHeadlessVerifyGateOption({ oneShot: true, ...look([]), workspaceRoot: root }),
+    ).toEqual({});
+  });
+
+  it.each<[readonly string[], Record<string, string>]>([
+    [["--verify-gate", "on"], {}],
+    [["--verify-gate=on"], { OMEGA_CONTRACT_VERIFIER: "off" }],
+    [["--contract-verifier", "on"], {}],
+    [["--verify-tree", "deep"], {}],
+    [[], { OMEGA_CONTRACT_VERIFIER: "on" }],
+    [[], { OMEGA_VERIFY_TREE_MODE: "deep" }],
+    [[], { OMEGA_DEEP_VERIFY: "1" }],
+  ])("is refused when the run asks for it: %j %j", (args, env) => {
+    const found = look(args, env);
+    expect(found.setting).toBe("off");
+    expect(() =>
+      chatHeadlessVerifyGateOption({ oneShot: true, ...found, workspaceRoot: root }),
+    ).toThrow(/verification is refused until this workspace is trusted/u);
+  });
+
+  it("is not refused when the run turns it off", () => {
+    expect(look(["--verify-gate", "off"], { OMEGA_CONTRACT_VERIFIER: "on" })).toEqual({
+      setting: "off",
+    });
+    expect(look(["--contract-verifier", "off"], { OMEGA_DEEP_VERIFY: "1" })).toEqual({
+      setting: "off",
+      isWithheld: true,
+    });
+  });
+
+  it("starts once the folder is trusted, and not after a no", () => {
+    const decide = (decision: "trusted" | "reduced") =>
+      recordDirectoryTrustDecision({
+        workspaceRoot: root,
+        decision,
+        sessionId: "gate",
+        env: { OMEGA_HOME: path.join(root, "decided") },
+      });
+    decide("trusted");
+    expect(look([], {}, {}, "decided")).toEqual({ setting: "on" });
+    expect(look(["--verify-gate", "on"], {}, {}, "decided")).toEqual({ setting: "on" });
+    decide("reduced");
+    expect(look([], {}, {}, "decided")).toEqual({ setting: "off", isWithheld: true });
   });
 });
 

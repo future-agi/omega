@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chatCommand } from "../chat-command.js";
-import { recordDirectoryTrustDecision } from "./directory-trust.js";
 
 describe("omega chat --backend gateway --json prefix caching stability", () => {
   let server: Server;
@@ -117,14 +116,6 @@ describe("omega chat --backend gateway --json prefix caching stability", () => {
     const workspace = path.join(home, "workspace");
     mkdirSync(workspace, { recursive: true });
     const stdout: string[] = [];
-    const env = {
-      ...process.env,
-      HOME: home,
-      OMEGA_HOME: path.join(home, ".omega"),
-      OMEGA_MODEL_BASE_URL: baseUrl,
-      OMEGA_MODEL_API_KEY: "test-key",
-    };
-    recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "gateway-prefix", env });
 
     const code = await chatCommand(
       [
@@ -150,7 +141,13 @@ describe("omega chat --backend gateway --json prefix caching stability", () => {
             return true;
           },
         },
-        env,
+        env: {
+          ...process.env,
+          HOME: home,
+          OMEGA_HOME: path.join(home, ".omega"),
+          OMEGA_MODEL_BASE_URL: baseUrl,
+          OMEGA_MODEL_API_KEY: "test-key",
+        },
       },
     );
 

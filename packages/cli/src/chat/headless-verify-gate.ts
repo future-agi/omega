@@ -14,6 +14,8 @@
  *
  * `--verify-gate on|off`, else the chat config's `"verifyGate": "on" | "off"`, else on. An interactive session (TUI or
  * line mode) passes no gate whatever the setting.
+ *
+ * The reminder makes the model run code of the project, so it needs a trusted folder: {@link chatVerificationInFolder}.
  */
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -25,7 +27,9 @@ import { execFile } from "../own-programs.js";
 import { ownField } from "../own-fields.js";
 import { NO_GIT_FETCH, NO_GIT_PROGRAMS } from "./git-programs.js";
 import { directoryTrustAutoApprovalGate } from "./directory-trust.js";
+import { isChatContractVerifierExplicitlyOff, resolveChatContractVerifierSetting } from "./headless-contract-verifier.js";
 import { contentToText } from "./utils.js";
+import { resolveVerifyTreeMode } from "./verify-tree.js";
 
 /** The launch flag that turns the headless gate on or off. */
 export const CHAT_VERIFY_GATE_FLAG = "--verify-gate";
@@ -67,21 +71,57 @@ export function chatVerifyGateSetting(args: readonly string[], config: { readonl
   return config.verifyGate ?? "on";
 }
 
+/** What a one-shot run verifies in this folder. */
+export interface ChatVerification {
+  readonly setting: ChatVerifyGateSetting;
+  /** This run was asked for a check by name, and the folder is not trusted. */
+  readonly refusal?: string;
+  /** Only the default or a saved setting wants checks, and the folder is not trusted: the message is answered without them. */
+  readonly isWithheld?: true;
+}
+
+/** What stderr says when files changed and {@link ChatVerification.isWithheld} holds. */
+export const VERIFICATION_WITHHELD =
+  "omega chat: Omega did not ask for a check of the changed files, because this directory is not trusted. To trust it, run `omega permissions trust-directory trusted` in it.\n";
+
+/**
+ * Verification starts code of the project (its tests after the reminder, the shell probes of the contract verifier), so none
+ * starts in a folder that is not trusted, in full access neither. A check that this run asks for by name (`--verify-gate on`,
+ * `--contract-verifier on`, `--verify-tree deep`, or a variable of the last two) is refused. Without one a message is only a
+ * message: it is answered, and the setting is off here.
+ */
+export function chatVerificationInFolder(input: {
+  readonly args: readonly string[];
+  readonly config: { readonly verifyGate?: ChatVerifyGateSetting };
+  readonly env: NodeJS.ProcessEnv;
+  readonly workspaceRoot: string;
+}): ChatVerification {
+  const { args, env, workspaceRoot } = input;
+  const setting = chatVerifyGateSetting(args, input.config);
+  if (setting === "off" || directoryTrustAutoApprovalGate({ workspaceRoot, env })()) return { setting };
+  const flag = flagValue(args);
+  const isAskedFor =
+    (flag.given && flag.value === "on") ||
+    (!isChatContractVerifierExplicitlyOff(args, env) &&
+      (resolveChatContractVerifierSetting(args, env) === "on" || resolveVerifyTreeMode({ args, env }) === "deep"));
+  return isAskedFor
+    ? { setting: "off", refusal: "omega chat: verification is refused until this workspace is trusted (use --trust-directory trusted)" }
+    : { setting: "off", isWithheld: true };
+}
+
 /**
  * The run option for one chat turn: a fresh gate on `workspaceRoot` for a one-shot run with the setting on, else nothing,
- * so an interactive turn and a run with the gate off pass the same options as before the gate existed.
+ * so an interactive turn and a run with the gate off pass the same options as before the gate existed. It throws the
+ * `refusal`, before any request to the model.
  */
 export function chatHeadlessVerifyGateOption(input: {
   readonly oneShot: boolean;
   readonly setting: ChatVerifyGateSetting;
   readonly workspaceRoot: string;
-  readonly env?: NodeJS.ProcessEnv;
-  readonly requireTrustedDirectory?: boolean;
+  readonly refusal?: string | undefined;
 }): { readonly verifyGate?: VerifyGatePolicy } {
+  if (input.oneShot && input.refusal !== undefined) throw new Error(input.refusal);
   if (!input.oneShot || input.setting === "off") return {};
-  if (input.requireTrustedDirectory === true && !directoryTrustAutoApprovalGate({ workspaceRoot: input.workspaceRoot, env: input.env ?? process.env })()) {
-    throw new Error("omega chat: verification is refused until this workspace is trusted (use --trust-directory trusted)");
-  }
   return {
     verifyGate: Object.assign(
       withPackageScripts(input.workspaceRoot, createVerifyGate(input.workspaceRoot, {
