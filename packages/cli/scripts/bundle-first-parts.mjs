@@ -28,6 +28,7 @@ export const MOMENTS = [
     "user-data-migration-probe",
     "chat/tui/react-production-load",
     "chat/tui/fast-boot-start",
+    "chat-command/env-key-settled",
     "chat/tui/background-question",
   ],
   ["chat/tui/themes", "chat-command/update-notice"],

@@ -30,7 +30,7 @@ export const CHAT_START = [
     // loops of a command line, also one for Windows, before it runs; 0.02 is in the background jobs, 0.02 in the sign-in to AWS.
     // The late support modules of the runtime count here too; the 2.2 MB per-file guard below keeps them out of one startup file.
     limits: {
-      core: 13.2,
+      core: 13.1,
       cli: 14.7, // 0.01 of it reads the rules of a company for commands that another command starts
       memory: 3.3,
       "agent-harness": 0.6,
