@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:8907-8944`, `packages/cli/src/cli-main.ts:8520-8576`, `packages/cli/src/cli-main.ts:12519-12524`, `packages/cli/src/cli-main.ts:13041-13043`.
+`packages/cli/src/cli-main.ts:8907-8944`, `packages/cli/src/cli-main.ts:8520-8576`, `packages/cli/src/cli-main.ts:12519-12524`, `packages/cli/src/cli-main.ts:13042-13044`.
 
 </details>
 
@@ -1975,7 +1975,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:712-760`.
+`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:711-759`.
 
 </details>
 

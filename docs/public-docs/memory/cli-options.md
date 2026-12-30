@@ -454,7 +454,7 @@ Unlike a record, a workspace block can be created without `--workspace-id`; it t
 | `--label "<text>"` | string | none | A name for the link. |
 | `--metadata <json>` | JSON object | none | Stored on the link. A `resolvedAt` time in it marks the conflict resolved. |
 
-The transcript is on [The omega memory CLI](cli.md#links-and-conflicts). `link create` refuses an id that does not exist in the store; if a linked record is deleted later, `conflict policy` fails its missing-endpoint gate.
+The transcript is on [The omega memory CLI](cli.md#links-and-conflicts). `link create` refuses an id that does not exist in the store; if a linked record is deleted later, its links go with it. With `omega memory delete <id> --no-cascade` they stay, and `conflict policy` fails its missing-endpoint gate.
 
 ## `conflicts` and `conflict`
 
@@ -493,8 +493,10 @@ memory conflict policy: passed (high); 0 pending gates, 0 failed gates, 1 cluste
 $ omega memory conflict policy --strict
 memory conflict policy: blocked (critical); 0 pending gates, 2 failed gates, 1 clusters
 
-$ omega memory delete mem_3
+$ omega memory delete mem_3 --no-cascade
 memory mem_3 deleted
+memory mem_3 erased · sha256=<12 hex>… · links cascaded=0 · DANGLING=1 · audit redacted=2 · AUDIT RESIDUAL ⚠ · VERIFY FAILED ✗
+(exit status 3)
 
 $ omega memory conflict policy --max-open-contradictions 5
 memory conflict policy: blocked (critical); 1 pending gates, 1 failed gates, 1 clusters

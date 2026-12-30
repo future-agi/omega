@@ -16,7 +16,7 @@
       "packages/core/src/mcp-registry.ts:249-250": [{ "text": "const requestedId = typeof serverOrId === \"string\" ? serverOrId : serverOrId.id;", "sha": "1ab1cb40d112" }],
       "packages/core/src/mcp-registry.ts:260-268": [{ "text": "const client = options.client ?? createClientForServer(server, options);", "sha": "7cf43409c9a3" }, { "text": "const client = options.client ?? createClientForServer(server, options);", "sha": "7cf43409c9a3" }],
       "packages/core/src/mcp-registry.ts:298-324": [{ "text": "function createClientForServer(server: McpCatalogServer, options: ConnectAndRegisterOptions): McpClient {", "sha": "170a8bfe4d9f" }, { "text": "function createClientForServer(server: McpCatalogServer, options: ConnectAndRegisterOptions): McpClient {", "sha": "170a8bfe4d9f" }],
-      "packages/core/src/mcp-registry.ts:327-332": [{ "text": "function normalizeNamespace(namespace: string): string {", "sha": "2d33591f14ea" }],
+      "packages/core/src/mcp-registry.ts:327-343": [{ "text": "function normalizeNamespace(namespace: string): string {", "sha": "098668b0df54" }],
       "packages/core/src/mcp-registry.ts:40-76": [{ "text": "export interface McpCatalogServer {", "sha": "08254394d7a5" }],
       "packages/core/src/mcp.ts:1053-1107": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "e629410dc8d7" }],
       "packages/core/src/mcp.ts:1088-1107": [{ "text": "function buildMcpStdioEnvironment(explicit: Readonly<Record<string, string>> | undefined): McpStdioEnvironment {", "sha": "9cec99d64018" }],

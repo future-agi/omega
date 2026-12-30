@@ -202,7 +202,7 @@ Every option of the default-deny check is in [DefaultDenyPreActionAuthorizerOpti
 
 <details><summary>Source</summary>
 
-Names are matched exactly against `trustedTools` (`packages/core/src/pre-action-authorization.ts:83-88`). The MCP default prefix is the server id and a dot (`packages/core/src/mcp-registry.ts:252`, `packages/core/src/mcp-registry.ts:327-332`), and the OpenAPI prefix defaults to none (`packages/core/src/openapi.ts:314`, `packages/core/src/openapi.ts:379`). The runtime awaits the authorizer with no guard, and the port's contract is to return a denial rather than throw (`packages/core/src/runtime.ts:7940-7949`, `packages/core/src/pre-action-authorization.ts:49-52`).
+Names are matched exactly against `trustedTools` (`packages/core/src/pre-action-authorization.ts:83-88`). The MCP default prefix is the server id and a dot (`packages/core/src/mcp-registry.ts:252`, `packages/core/src/mcp-registry.ts:327-343`), and the OpenAPI prefix defaults to none (`packages/core/src/openapi.ts:314`, `packages/core/src/openapi.ts:379`). The runtime awaits the authorizer with no guard, and the port's contract is to return a denial rather than throw (`packages/core/src/runtime.ts:7940-7949`, `packages/core/src/pre-action-authorization.ts:49-52`).
 
 </details>
 

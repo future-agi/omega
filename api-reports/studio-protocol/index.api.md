@@ -9,7 +9,7 @@ import type { AgentWorkflowCheckpoint } from '@omega/core/workflow';
 import type { AgentWorkflowRunInput } from '@omega/core';
 import type { AgentWorkflowRunOutput } from '@omega/core';
 import type { AgentWorkflowRunStatus } from '@omega/core';
-import { AgentWorkflowStreamEvent } from '@omega/core';
+import { AgentWorkflowStreamEvent } from '@omega/core/workflow';
 import type { Charter } from '@omega/core';
 import type { ContentPart } from '@omega/core';
 import type { JsonObject as JsonObject_2 } from '@omega/core';
@@ -5609,9 +5609,6 @@ export interface StudioEvaluatorVersion extends StudioEvaluatorCreateRequest {
 
 // @public (undocumented)
 export type StudioEvent = ReturnType<typeof studioEventFromCore>;
-
-// @public
-export function studioEventForPersistence(event: AgentWorkflowStreamEvent): JsonObject;
 
 // @public (undocumented)
 export function studioEventFromCore(event: AgentWorkflowStreamEvent): JsonObject;

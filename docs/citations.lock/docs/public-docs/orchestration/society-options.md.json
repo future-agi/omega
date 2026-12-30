@@ -15,7 +15,7 @@
       "packages/core/src/delegate-society-tool.ts:1172": [{ "text": "...(includeReplayEvents ? { events } : {}),", "sha": "092ba770366e" }],
       "packages/core/src/delegate-society-tool.ts:1177": [{ "text": "terminationReason: rootResult.terminationReason,", "sha": "a0c766af04d2" }],
       "packages/core/src/delegate-society-tool.ts:1216-1228": [{ "text": "const message = err instanceof Error ? err.message : String(err);", "sha": "5195f3bee7ba" }],
-      "packages/core/src/delegate-society-tool.ts:1453-1667": [{ "text": "function prepareFanOutAdmission(", "sha": "34914c4a5d1c" }],
+      "packages/core/src/delegate-society-tool.ts:1453-1667": [{ "text": "function prepareFanOutAdmission(", "sha": "9c88a94d5799" }],
       "packages/core/src/delegate-society-tool.ts:190-195": [{ "text": "const DEFAULT_ROLES: readonly string[] = [", "sha": "12a5ce75bcb1" }],
       "packages/core/src/delegate-society-tool.ts:2002-2005": [{ "text": "function fanOutChildMayMutate(child: NormalizedFanOutChild): boolean {", "sha": "97254657bcc3" }],
       "packages/core/src/delegate-society-tool.ts:2250-2263": [{ "text": "function societyInvocationIdentity(callId: unknown): {", "sha": "c3cb12db7adc" }],

@@ -17,7 +17,7 @@
       "packages/core/src/workflow.ts:2650-2658": [{ "text": "// An explicit `tools: []` means \"no tools\" here too, as it does on the app.run paths. Without the", "sha": "9c715cf214fa" }],
       "packages/core/src/workflow.ts:3990-4053": [{ "text": "function executeApprovalNode(", "sha": "79a7326fbe7b" }],
       "packages/core/src/workflow.ts:4021-4050": [{ "text": "};", "sha": "d52bec4ac0dc" }],
-      "packages/core/src/workflow.ts:5437-5465": [{ "text": "const refusal = coreRefusalMetadata(error)?.refusal;", "sha": "05de96d7de61" }]
+      "packages/core/src/workflow.ts:5437-5465": [{ "text": "const refusal = coreRefusalMetadata(error)?.refusal;", "sha": "fc2b674ae6b5" }]
     }
   }
 }

@@ -394,7 +394,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6846,
+      "valueCount": 6847,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -2588,6 +2588,7 @@
         "TrajectClient",
         "TrajectDB",
         "TrajectDBTraceSink",
+        "TrajectDbMemoryStore",
         "TrajectHttpError",
         "TrajectVcrTape",
         "TranscriptLoaderError",

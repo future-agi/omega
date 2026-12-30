@@ -325,13 +325,13 @@ The names are `TUI_THEME_NAMES` and `SPINNER_STYLE_NAMES` (`packages/cli/src/cha
 
 ## Open files in your editor
 
-One click on what is blue in an answer opens it. A file with a line number behind its name opens in your editor at that line. Scripts such as `cart.js`, `main.py` and `run.sh` open in the same way: the editor shows their text, and nothing runs them. A page, a table, a picture or a document opens with your computer's own program, a folder in the Finder or your file manager, and a web address in your browser. A name that is not there, or that lies outside your folders, is not blue. To mark text, drag or click twice.
+One click on what is blue in an answer opens it. A file with a line number behind its name opens in your editor at that line. Scripts such as `cart.js`, `main.py` and `run.sh` open the same way, as text: nothing runs them. A page, a table, a picture or a document opens with your computer's own program, a folder in your file manager, and a web address in your browser. A name that does not exist or lies outside your folders is not blue. To mark text, drag or click twice.
 
-The first click on code asks once where your code should open, and then opens the file. "Read it here" stands first: it shows the file on a page of Omega, at its line, and Esc comes back. Behind it stand only editors that are on this computer: VS Code, Cursor, Windsurf, Zed, VS Code Insiders, VSCodium, and in this window nano, Neovim, vim or Helix, each with the keys that come back to Omega. `/editor` asks again, and `/editor cursor` or `/editor here` answers at once. Omega asks nothing when one of these names your editor, the first one first: `OMEGA_EDITOR`, the terminal of the editor itself, `VISUAL`, `EDITOR`. A project cannot choose your editor.
+The first click on code asks once where your code should open, and then opens the file. "Read it here" comes first: it shows the file in Omega, at its line, and Esc comes back. Then come the editors on this computer: VS Code, Cursor, Windsurf, Zed, VS Code Insiders, VSCodium, and in this window nano, Neovim, vim or Helix, each with its keys back to Omega. `/editor` asks again, and `/editor cursor` or `/editor here` answers at once. Omega does not ask when one of these names your editor, in this order: `OMEGA_EDITOR`, the terminal of the editor itself, `VISUAL`, `EDITOR`. A project cannot choose your editor.
 
 `/links` lists the files and addresses of the last answer, and `/links open 3` hands the third one to your editor, whatever kind of file it is. Without a choice of yours it takes `OMEGA_EDITOR`, `VISUAL` or `EDITOR`, else VS Code, and it asks only when it finds no editor.
 
-The message box says what was opened, or why not: `Opened src/cart.js, line 12, in VS Code. /editor changes it`. When nothing can open here, for example over SSH, the path is copied. vim and its like need this window, so they open while Omega does not work. On Windows a click opens web addresses only, and `/links open` opens files. With "None of these" a file opens with your computer's own program, and a script shows only its folder, because some computers run such a file when it is opened.
+The message box says what was opened, or why not: `Opened src/cart.js, line 12, in VS Code. /editor changes it`. When nothing can open here, as over SSH, the path is copied. vim and its like need this window, so they open while Omega is idle. On Windows a click opens web addresses only, and `/links open` opens files. With "None of these" a file opens with your computer's own program, and a script shows only its folder, because some computers would run it.
 
 ### When your terminal opens the links
 
@@ -348,7 +348,7 @@ This is for `/message-box off`, `OMEGA_TUI_FULLSCREEN_MOUSE=0`, and Cmd or Ctrl 
 
 VS Code asks before it opens a link from a terminal: "An external application wants to open …". Choose *Yes*, and tick *Allow opening local paths without asking* if it shall not ask again.
 
-Down, then *Files of this chat*, has "Open in Cursor, line 12" as well, also where a click does nothing. The editor has to be on this computer. Omega hands it the path of the file and never its text; any program on your computer can register itself for such addresses, `vscode://` and the like, in the place of the editor.
+Down, then *Files of this chat*, has "Open in Cursor, line 12" too, even where a click does nothing. The editor must be on this computer. Omega hands it the path of the file and never its text; any program on your computer can register for such addresses (`vscode://` and the like) in its place.
 
 ## While a turn runs
 
