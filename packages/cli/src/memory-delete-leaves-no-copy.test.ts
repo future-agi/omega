@@ -324,7 +324,7 @@ it("a delete across tenants takes the past turns, and says that the operation lo
     `memory ${id} deleted across tenants\nalso erased: 1 record of a past turn with it\n`,
   );
   expect(process.stderr.write).toHaveBeenCalledWith(
-    expect.stringContaining("The operation log keeps its text"),
+    `The operation log keeps its text, beside who deleted it. omega memory delete ${id} --erase takes the text out.\n`,
   );
   expect(await copiesOf("heron-four")).toEqual([path.relative(root, file)]);
   expect((await run("delete", id, "--erase", "--store", file)).code).toBe(0);

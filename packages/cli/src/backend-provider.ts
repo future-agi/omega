@@ -36,7 +36,7 @@ export async function resolveBackendProvider(
   const missing = missingBackendValue(args) ?? badMaxRetries(args);
   if (missing !== undefined) return { ok: false, message: missing, exitCode: UNKNOWN_PROVIDER_EXIT_CODE }; // 2: no name after --backend
   const backend = valueAfter(args, "--backend");
-  const localOnly = localOnlyRemoteRefusal({ env, ...(backend !== undefined ? { provider: backend } : {}), ...(valueAfter(args, "--base-url") !== undefined ? { baseUrl: valueAfter(args, "--base-url") } : {}) });
+  const localOnly = localOnlyRemoteRefusal({ env, ...(backend !== undefined ? { provider: backend } : {}) }); // not --base-url: it never moves a --backend vendor's address
   if (localOnly !== undefined) return { ok: false, message: localOnly };
   const cap = parseMaxOutputTokens(valueAfter(args, "--max-output-tokens"));
   if (!cap.ok) return { ok: false, message: cap.message };

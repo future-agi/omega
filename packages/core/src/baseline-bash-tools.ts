@@ -1031,7 +1031,7 @@ const WANTED_YES = /Host key verification failed/iu;
 /** The end of an output that is a question. */
 const QUESTION = /(?:(?:password|passphrase|username)[^\n]{0,200}:|\(yes\/no[^\n]{0,40}\)\?|[[(]y\/n[\])][^\n]{0,20})\s*$/iu;
 /** Programs that go to another machine, where somebody may have to sign in first. */
-const SIGNS_IN = /(?:^|[\n;&|(])\s*(?:\w+=\S*\s+)*(?:git\s(?:[^\n;&|]*\s)?(?:push|pull|fetch|clone|ls-remote)|ssh|scp|sftp)(?:\s|$)/u;
+const SIGNS_IN = /(?:^|[\n;&|(])[^\S\n]*(?:\w+=\S*\s+)*(?:git\s(?:[^\n;&|]*\s)?(?:push|pull|fetch|clone|ls-remote)|ssh|scp|sftp)(?:\s|$)/u;
 
 /** One line for a command that wanted an answer from a person, with the way out; undefined for every other command. */
 function unansweredQuestion(line: string, result: Pick<SandboxCommandResult, "stdout" | "stderr" | "timedOut">): string | undefined {

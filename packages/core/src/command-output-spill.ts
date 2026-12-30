@@ -93,7 +93,7 @@ export interface SpilledCommandOutput {
 
 /** The folder a sandbox's over-budget command output goes to: its `toolOutputDir`, else {@link COMMAND_OUTPUT_SPILL_DIR}. */
 export function commandOutputDirOf(sandbox: Sandbox): string {
-  const dir = withForwardSlashes(sandbox.toolOutputDir ?? "").replace(/\/+$/u, "");
+  const dir = withoutTrailingSlashes(withForwardSlashes(sandbox.toolOutputDir ?? ""));
   return dir.length > 0 ? dir : COMMAND_OUTPUT_SPILL_DIR;
 }
 
@@ -364,3 +364,4 @@ async function fileToolsReach(sandbox: Sandbox, path: string): Promise<boolean> 
 function withForwardSlashes(dir: string): string {
   return process.platform === "win32" ? dir.replace(/\\/gu, "/") : dir;
 }
+import { withoutTrailingSlashes } from "./path-segment.js";

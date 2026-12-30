@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { localOnlyRemoteRefusal } from "./local-only-guard.js";
+import { resolveBackendProvider } from "./backend-provider.js";
+import { OMEGA_LOCAL_ONLY_REFUSAL, localOnlyRemoteRefusal } from "./local-only-guard.js";
 
 describe("local-only remote guard", () => {
   it("blocks remote providers and allows local providers or loopback endpoints", () => {
@@ -25,5 +26,23 @@ describe("local-only remote guard", () => {
       }),
     ).toBeUndefined();
     expect(localOnlyRemoteRefusal({ env: {}, provider: "openai" })).toBeUndefined();
+  });
+
+  // `omega workflow run` takes --base-url for --provider, and hands every argument to the --backend resolver, which sends
+  // to the vendor's own address whatever --base-url says.
+  it("refuses a remote --backend even when a loopback --base-url stands beside it", async () => {
+    const env = { OMEGA_LOCAL_ONLY: "1", OPENAI_API_KEY: "sk-test" };
+    const args = [
+      "--backend",
+      "openai",
+      "--model",
+      "gpt-5.5",
+      "--base-url",
+      "http://127.0.0.1:9/v1",
+    ];
+    expect(await resolveBackendProvider(args, env)).toEqual({
+      ok: false,
+      message: OMEGA_LOCAL_ONLY_REFUSAL,
+    });
   });
 });

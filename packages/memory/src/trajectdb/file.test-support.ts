@@ -30,7 +30,7 @@ export async function filesWith(folder: string, text: string, key = TEST_KEY): P
       }).finally(() => closeSync(fd));
     } else if (file.length > START_BYTES + 28) {
       const iv = file.subarray(START_BYTES, START_BYTES + 12);
-      const decipher = createDecipheriv("aes-256-gcm", key, iv);
+      const decipher = createDecipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
       decipher.setAAD(start);
       decipher.setAuthTag(file.subarray(START_BYTES + 12, START_BYTES + 28));
       const plain = Buffer.concat([

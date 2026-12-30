@@ -125,7 +125,7 @@
       "packages/core/src/baseline-bash-tools.ts:107-112": [{ "text": "/** Host checks exact command grants/approval and target suitability, not just edit approval.", "sha": "7c90f3c7eb63" }],
       "packages/core/src/baseline-bash-tools.ts:215-225": [{ "text": "", "sha": "4fe2a8b99def" }],
       "packages/core/src/command-output-spill.ts:168-186": [{ "text": "readonly rawKept: string;", "sha": "dc2c3dab196d" }],
-      "packages/core/src/command-output-spill.ts:95-125": [{ "text": "export function commandOutputDirOf(sandbox: Sandbox): string {", "sha": "cef77be22605" }],
+      "packages/core/src/command-output-spill.ts:95-125": [{ "text": "export function commandOutputDirOf(sandbox: Sandbox): string {", "sha": "32557d833cc8" }],
       "packages/core/src/command-output-view.ts:12-22": [{ "text": "/**", "sha": "f603e9c0cd96" }],
       "packages/core/src/command-output-view.ts:47-51": [{ "text": "export function viewCommandOutput(text: string, budget: number): CommandOutputView | undefined {", "sha": "2512b6f1dd6e" }],
       "packages/core/src/context-rot.ts:100-136": [{ "text": "* (`interactive ? \"pause\" : \"halt_needs_review\"`).", "sha": "fd7e64d730d9" }],

@@ -3511,7 +3511,7 @@ async function memoryDeleteAcrossTenants(
   const backups = tellBackupCopies(deleted, id, text, io), beside = await eraseBesideMemory(args, going, deleted ? facts : [], media);
   const found = deleted || (await store.list()).some((record) => record.id === id);
   const outcome = deleted ? "deleted across tenants" : found ? "not deleted: it is not the named tenant's in any organization" : "not found";
-  output(io, args, { store: storePathFromArgs(args), id, deleted, allTenants: true, ...goneWith(playbooks, cleaned, forTeams, notes).body, ...beside.body, ...backups, ...(deleted ? { operationLogKeepsText: true } : {}) }, [`memory ${id} ${outcome}`, ...goneWith(playbooks, cleaned, forTeams, notes).lines, ...beside.lines]); if (deleted) (io.stderr ?? process.stderr).write(`The operation log keeps its text, beside who deleted it. omega memory delete ${id} --erase takes the text out.\n`); return deleted && (!beside.isClean || !cleaned.verified || cleaned.failed.length > 0 || forTeams.length > 0 || Object.keys(backups).length > 0) ? 3 : 0;
+  output(io, args, { store: storePathFromArgs(args), id, deleted, allTenants: true, ...goneWith(playbooks, cleaned, forTeams, notes).body, ...beside.body, ...backups, ...(deleted ? { operationLogKeepsText: true } : {}) }, [`memory ${id} ${outcome}`, ...goneWith(playbooks, cleaned, forTeams, notes).lines, ...beside.lines]); if (deleted) (io.stderr ?? process.stderr).write(`The operation log keeps its text, beside who deleted it. omega memory delete ${wordToCopy(id, "ID")} --erase takes the text out.\n`); return deleted && (!beside.isClean || !cleaned.verified || cleaned.failed.length > 0 || forTeams.length > 0 || Object.keys(backups).length > 0) ? 3 : 0;
 }
 
 /**
@@ -4020,7 +4020,7 @@ async function validateMemoryLinkCreateInput(
 }
 
 // Imported last (hoisted) so the lines above keep their numbers.
-import { readJsonInput } from "./run-spec-file.js"; import { accessSync, constants } from "node:fs"; import type { ErasedMediaFile } from "./memory-erase-media.js";
+import { readJsonInput } from "./run-spec-file.js"; import { wordToCopy } from "./copy-line.js"; import { accessSync, constants } from "node:fs"; import type { ErasedMediaFile } from "./memory-erase-media.js";
 import { alsoDeletedLine, playbooksOfUsers } from "./playbooks-of-users.js"; import { isUserFactRecord, notesOfFacts, turnsOfFacts } from "./chat/memory-operator.js"; import { onlyRecalled } from "./chat/recalled-facts.js"; import { forgetForTeams, takeOutOfMessages, type CleanedMessages } from "./chat/erase-records.js"; import { openSocietyBrain } from "./society/brain-store.js";
 /**
  * What goes with the record `id`: the playbooks without a user that were made of it (playbooks-of-users.ts), and its copies in what memory
