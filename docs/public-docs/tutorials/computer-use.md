@@ -1,9 +1,9 @@
 # Operate a desktop app with an agent
 <!-- page: type=tutorial status=ready evidence=ci applies-to=sdk -->
 
-> **Experimental package surface:** `@omega/computer-use-provider`. These entry points may change in a minor release without a deprecation period; pin the version and review the changelog.
+> **Experimental package surface:** `@future-agi/omega-computer-use-provider`. These entry points may change in a minor release without a deprecation period; pin the version and review the changelog.
 
-> The computer-use provider package is not published in this release. This tutorial runs it from a built checkout of this repository.
+> Install the published computer-use provider with `npm install @future-agi/omega-computer-use-provider @future-agi/omega-core`.
 
 Build a computer-use agent: it operates a Linux desktop by looking at screenshots and using the mouse and the keyboard, the way a person does. The desktop runs in a Docker container with no network, so the agent does not touch your own screen. It opens an editor, types a note and saves it, and you check the note on the desktop's disk. Then you limit which apps it may open and approve each click and keystroke yourself.
 
@@ -54,7 +54,7 @@ The project, as it sits in the repository:
 
 ## Before you start
 
-- A built checkout: `pnpm install && pnpm build` at the repository root.
+- Install published packages: `npm install @future-agi/omega-computer-use-provider @future-agi/omega-core`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/computer-use/`.
 - Docker, or another runtime with a Docker-compatible CLI such as Colima or Podman, and the desktop image, built once:
 
 <!-- verified-by: examples/docs/tutorials/computer-use/checkpoints.test.ts -->
@@ -82,7 +82,7 @@ Without `OMEGA_COMPUTER_USE_DOCKER_LIVE=1` the test file runs only the checks th
 
 <!-- include: examples/docs/tutorials/computer-use/01-start-the-desktop.ts#L3-L28 -->
 ```ts
-import { DockerDesktop, pngSize, type DockerDesktopOptions } from "@omega/computer-use-provider";
+import { DockerDesktop, pngSize, type DockerDesktopOptions } from "@future-agi/omega-computer-use-provider";
 
 export async function main(options: DockerDesktopOptions = {}) {
   const desktop = new DockerDesktop(options); // (1)
@@ -147,8 +147,8 @@ The `docker run` flags: no pull, network `none`, every capability dropped, no ne
 
 <!-- include: examples/docs/tutorials/computer-use/02-operate-an-app.ts#L3-L30 -->
 ```ts
-import type { ModelProvider } from "@omega/core";
-import { createComputerUseAgent, formatComputerUseEvent } from "@omega/computer-use-provider";
+import type { ModelProvider } from "@future-agi/omega-core";
+import { createComputerUseAgent, formatComputerUseEvent } from "@future-agi/omega-computer-use-provider";
 import { providerFromCommandLine } from "./model.ts";
 
 export const NOTE = "/home/omega/note.txt";
@@ -331,7 +331,7 @@ The project comes from the key file, or from `OMEGA_VERTEX_PROJECT` when you set
 
 Another vision model runs the same way: pass its `vendor:model` id after the file name, such as `anthropic:claude-sonnet-4-6`, with its key set. The id wins over `OMEGA_LIVE_VERTEX=1`. Only Gemini on Vertex AI is tested with this tutorial. The model must read images in tool results; the agent refuses one whose provider drops them, before the desktop starts.
 
-The loader resolves `@omega/computer-use-provider`, which the repository root does not link. A live model picks its own coordinates and words: it may click a different spot in the text area, or skip the first screenshot. The policy decides every call the same way, whatever the model asks for.
+The loader resolves `@future-agi/omega-computer-use-provider`, which the repository root does not link. A live model picks its own coordinates and words: it may click a different spot in the text area, or skip the first screenshot. The policy decides every call the same way, whatever the model asks for.
 
 Two runs of step 2 on `vertex:gemini-3.5-flash`, on 2026-10-08, against the real desktop (`checkpoints.live.test.ts`). Both saved the note, each with five tool calls:
 
@@ -366,7 +366,7 @@ What to look at:
 
 > [!WARNING]
 > **Limits.**
-> - The computer-use provider package is not published in this release. This tutorial uses a built checkout and still needs the image from `docker/computer-use`.
+> - The computer-use provider is published as `@future-agi/omega-computer-use-provider`; this tutorial still needs the image from `docker/computer-use`.
 > - The desktop is Linux with X11 and four small apps. There is no Windows or macOS desktop.
 > - A model does not succeed every time. The live test reports a success rate over several runs, and passes when at least one run succeeds.
 > - Step 3's person answers in memory, and the run waits for the answer. A waiting run does not survive a restart.

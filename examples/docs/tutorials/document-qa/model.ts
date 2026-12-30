@@ -15,9 +15,9 @@ import {
   requireVertexCredentialsPath,
   type ModelProvider,
   type ServiceAccount
-} from "@omega/core";
-import { createLiveModel, liveModelSpec } from "@omega/core/testing";
-import type { MemoryEmbedder } from "@omega/memory";
+} from "@future-agi/omega-core";
+import { createLiveModel, liveModelSpec } from "@future-agi/omega-core/testing";
+import type { MemoryEmbedder } from "@future-agi/omega-memory";
 
 /**
  * The `vendor:model` id on the command line, else the one OMEGA_LIVE_MODEL names, else Gemini on Vertex AI

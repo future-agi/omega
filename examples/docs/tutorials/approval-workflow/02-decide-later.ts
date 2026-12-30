@@ -11,7 +11,7 @@ import {
   workflowRunCheckpoint,
   workflowRunCheckpointsThrough,
   type JsonObject
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { MODEL, RELEASE, readEffects, releaseTools, releaseWorkflow } from "./01-draft-and-wait.ts";
 import type { Release } from "./01-draft-and-wait.ts";
 

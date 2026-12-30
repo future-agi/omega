@@ -6,7 +6,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { RecordedRequest } from "@omega/core/testing";
+import type { RecordedRequest } from "@future-agi/omega-core/testing";
 import { main as step1 } from "./01-ingest.ts";
 import { main as step2 } from "./02-ask.ts";
 import { main as step3 } from "./03-explain.ts";

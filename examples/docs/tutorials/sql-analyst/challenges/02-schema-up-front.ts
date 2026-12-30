@@ -1,7 +1,7 @@
 // Challenge 2: put the schema in the instructions, so the model can write SQL on its first turn
 // and needs no describe_database call.
 import { DatabaseSync } from "node:sqlite";
-import { runAgent } from "@omega/core";
+import { runAgent } from "@future-agi/omega-core";
 import { printRun } from "../01-describe-the-database.ts";
 import { runQuery } from "../03-guard-the-query-tool.ts";
 import { createShop } from "../shop.ts";

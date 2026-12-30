@@ -3,7 +3,7 @@
 import { EventEmitter } from "node:events";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
-import { OmegaSpendBudgetExceededError } from "@omega/core";
+import { OmegaSpendBudgetExceededError } from "@future-agi/omega-core";
 import { deskBudget } from "./budget.ts";
 import { createDesk } from "./desk.ts";
 import { createTraceExporter } from "./tracing.ts";

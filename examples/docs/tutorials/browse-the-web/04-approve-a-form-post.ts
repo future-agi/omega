@@ -1,13 +1,13 @@
 // Tutorial "Browse the web inside an allow-list", step 4: a person approves each click and each
 // keystroke before it runs, after the host gate has allowed it. The agent is step 1's.
 import { createInterface } from "node:readline/promises";
-import type { GovernedBrowserAgent } from "@omega/browser-tools-provider";
+import type { GovernedBrowserAgent } from "@future-agi/omega-browser-tools-provider";
 import {
   createProviderFromModel,
   runAgent,
   type ModelProvider,
   type ToolApprovalHandler
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { createShopBrowser, outcome } from "./01-allow-one-site.ts";
 
 /** Asks a person whether one browser action may run. The run waits for the answer. */

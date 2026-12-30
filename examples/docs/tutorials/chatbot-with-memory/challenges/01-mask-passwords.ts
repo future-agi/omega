@@ -11,7 +11,7 @@ import {
   type GuardDetector,
   type MemoryStore,
   type ModelProvider
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { send } from "../01-remember-the-conversation.ts";
 import { assistant } from "../02-remember-the-user.ts";
 import { screenWrites } from "../03-keep-secrets-out.ts";

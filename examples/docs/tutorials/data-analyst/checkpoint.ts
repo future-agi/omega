@@ -5,9 +5,9 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createProviderFromModel } from "@omega/core";
+import { createProviderFromModel } from "@future-agi/omega-core";
 import { MODELS } from "../../_shared/models.ts";
-import { withReplay, type RecordedRequest } from "@omega/core/testing";
+import { withReplay, type RecordedRequest } from "@future-agi/omega-core/testing";
 import { loadSales, main as step1, SALES_CSV } from "./01-load-the-csv.ts";
 import { main as step2 } from "./02-ask-questions.ts";
 import { main as step3 } from "./03-draw-a-chart.ts";

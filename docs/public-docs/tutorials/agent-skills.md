@@ -49,7 +49,7 @@ The project, as it sits in the repository:
 
 ## Before you start
 
-- A built checkout: `pnpm install && pnpm build` at the repository root.
+- Install published packages: `npm install @future-agi/omega-core @future-agi/omega-sdk`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/agent-skills/`.
 - Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later, which ships `node:sqlite`, so there is no database server to install.
 - No API key. Every Checkpoint below runs the real OpenAI provider code against model replies written for this tutorial, and refuses any request that would leave your machine. [Run it on a real model](#run-it-on-a-real-model) switches to your own key.
 - Read [Build a SQL analyst](sql-analyst.md) first if you want the read-only query tool explained from the start. This tutorial uses one.
@@ -621,7 +621,7 @@ The signer and verifier are HMAC-SHA256 over the artifact's fingerprint (`packag
 
 ## Run it on a real model
 
-Step 3 is the one to run on your own model: it measures the three skills against it. The code does not change: a `vendor:model` argument names the model, else `OMEGA_LIVE_MODEL`, else Gemini on Vertex AI when `OMEGA_LIVE_VERTEX=1`, else OpenAI. The `--experimental-loader` flag resolves workspace packages the repository root does not link, such as `@omega/sdk`; Node prints a warning about it.
+Step 3 is the one to run on your own model: it measures the three skills against it. The code does not change: a `vendor:model` argument names the model, else `OMEGA_LIVE_MODEL`, else Gemini on Vertex AI when `OMEGA_LIVE_VERTEX=1`, else OpenAI. The `--experimental-loader` flag resolves workspace packages the repository root does not link, such as `@future-agi/omega-sdk`; Node prints a warning about it.
 
 > [!CAUTION]
 > These commands call the vendor's API with your key, and the vendor bills your account. Step 3 makes about 24 model calls.

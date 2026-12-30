@@ -1,6 +1,6 @@
 // Challenge 1 of the research-assistant tutorial: research a third part of the question,
 // alternatives to SQLite, in the same superstep as the other two.
-import { createOmega, createProviderFromModel } from "@omega/core";
+import { createOmega, createProviderFromModel } from "@future-agi/omega-core";
 import { QUESTION, liveWeb, researchTools } from "../01-researcher.ts";
 import { PARTS, researcher, researchWorkflow } from "../02-fan-out.ts";
 

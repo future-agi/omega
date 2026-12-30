@@ -2,7 +2,7 @@
 // runs that step's file against scripted OpenAI replies (no key, no network) and prints what the
 // step prints. From the repository root:
 //   node --import tsx --import ./examples/docs/_shared/preload.ts <this file> 1
-import { type RecordedRequest, withRoutedReplay } from "@omega/core/testing";
+import { type RecordedRequest, withRoutedReplay } from "@future-agi/omega-core/testing";
 import { MODELS } from "../../_shared/models.ts";
 import { main as step1 } from "./01-fixed-plan.ts";
 import { main as step2 } from "./02-check-each-answer.ts";

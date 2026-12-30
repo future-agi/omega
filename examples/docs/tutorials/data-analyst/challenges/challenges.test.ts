@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { withReplay } from "@omega/core/testing";
+import { withReplay } from "@future-agi/omega-core/testing";
 import { loadSales } from "../01-load-the-csv.ts";
 import { chartRows, type ChartSpec } from "../03-draw-a-chart.ts";
 import { chartFindings } from "../04-check-the-figures.ts";

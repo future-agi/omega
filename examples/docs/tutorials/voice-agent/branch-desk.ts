@@ -1,6 +1,6 @@
 // Voice agent tutorial, step 1: the agent, in text. A voice turn only wraps it, so its tool and its
 // instructions are settled here, before any audio is involved.
-import { runAgent, tool, type OmegaAppRunOptions } from "@omega/core";
+import { runAgent, tool, type OmegaAppRunOptions } from "@future-agi/omega-core";
 import { providerFromModel } from "./model.ts";
 
 const HOURS = {

@@ -10,7 +10,7 @@ import {
   type AdversarialVerifyResult,
   type ModelProvider,
   type NodeSolver
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { writerAgent } from "./01-fixed-plan.ts";
 import { WRITER_ID } from "./02-check-each-answer.ts";
 

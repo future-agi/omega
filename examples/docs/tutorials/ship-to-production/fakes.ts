@@ -23,7 +23,7 @@ import {
   type ReplyOptions,
   vendorReply,
   markTestFetch
-} from "@omega/core/testing";
+} from "@future-agi/omega-core/testing";
 
 type Call = { name: string; arguments: Record<string, unknown>; resultIncludes: string };
 

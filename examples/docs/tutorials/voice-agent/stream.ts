@@ -1,6 +1,6 @@
 // Voice agent tutorial, step 5: stream the turn. The caller's screen shows the answer while the
 // model writes it, and each sentence is spoken as soon as it is written, not after the whole answer.
-import { streamOmegaVoiceTurn } from "@omega/core";
+import { streamOmegaVoiceTurn } from "@future-agi/omega-core";
 import { answer } from "./branch-desk.ts";
 import { HEAR, SPEAK, createSpeech } from "./voice-turn.ts";
 

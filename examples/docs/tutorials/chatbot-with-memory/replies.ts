@@ -3,7 +3,7 @@
 // user's message, tool results), and checkpoints.test.ts checks the memory block in each system
 // prompt. A step that recalls the wrong records fails its test.
 import { MODELS } from "../../_shared/models.ts";
-import { type ReplayExchange, type ReplayExpectation, replyExchange, type ToolCallReply } from "@omega/core/testing";
+import { type ReplayExchange, type ReplayExpectation, replyExchange, type ToolCallReply } from "@future-agi/omega-core/testing";
 
 const turn = (id: string, reply: { text?: string; calls?: ToolCallReply[] }, expect: ReplayExpectation) =>
   replyExchange(MODELS.openai, { id, ...(reply.text !== undefined ? { text: reply.text } : {}), ...(reply.calls ? { toolCalls: reply.calls } : {}) }, expect);

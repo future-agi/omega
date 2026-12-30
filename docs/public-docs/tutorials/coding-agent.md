@@ -39,7 +39,7 @@ Level: intermediate. Uses: [Sandbox](../components/sandbox.md), [Built-in toolki
 
 ## Before you start
 
-- A built checkout: `pnpm install && pnpm build` at the repository root ([Installation](../get-started/installation.md)), and `bash` on your `PATH`: the `shell` tool runs each command line with it.
+- Install published packages: `npm install @future-agi/omega-core`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/coding-agent/`.
 - The [Quickstart](../get-started/quickstart.md), which introduces `runAgent` and tools.
 - No API key for steps 1 to 5. The model's replies are recorded and served to the real OpenAI provider code. Everything else runs for real: the toolkit, the sandbox, `node test.mjs` in a shell, the approval gate, the governed runtime and the memory store.
 
@@ -90,7 +90,7 @@ import {
   createProviderFromModel,
   type ToolApprovalHandler,
   type ToolResult
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { createProject } from "./project.ts";
 ```
 
@@ -211,7 +211,7 @@ An approval handler receives each call that asks, with its arguments, before the
 <!-- include: examples/docs/tutorials/coding-agent/02-approval.ts#L4-L7 -->
 ```ts
 import { posix } from "node:path";
-import type { ToolApprovalDecision, ToolApprovalHandler } from "@omega/core";
+import type { ToolApprovalDecision, ToolApprovalHandler } from "@future-agi/omega-core";
 import { codingApp, describeCall, TASK } from "./01-sandbox.ts";
 import { createProject } from "./project.ts";
 ```
@@ -313,7 +313,7 @@ So far "done" is whatever the model says, and the agent edits the project in pla
 ```ts
 import { cpSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { defineHarness, type HarnessHandle } from "@omega/core";
+import { defineHarness, type HarnessHandle } from "@future-agi/omega-core";
 import { codingApp, TASK } from "./01-sandbox.ts";
 import { projectPolicy, type Decision } from "./02-approval.ts";
 import { createProject, tempDir } from "./project.ts";
@@ -475,7 +475,7 @@ The log is an audit trail, ordered and per process; this tutorial reads it back 
 <!-- include: examples/docs/tutorials/coding-agent/05-lessons.ts#L4-L9 -->
 ```ts
 import { join } from "node:path";
-import { FileMemoryStore, createMemoryRecord, type MemoryStore } from "@omega/core";
+import { FileMemoryStore, createMemoryRecord, type MemoryStore } from "@future-agi/omega-core";
 import { TASK } from "./01-sandbox.ts";
 import type { Decision } from "./02-approval.ts";
 import { defineCoder, startHarness } from "./03-governed.ts";

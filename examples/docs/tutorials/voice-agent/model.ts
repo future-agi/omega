@@ -6,7 +6,7 @@ import {
   createProviderFromModel,
   createVertexGeminiProvider,
   requireVertexCredentialsPath
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export function providerFromModel(model: string, env: NodeJS.ProcessEnv = process.env) {
   if (!model.startsWith("vertex:")) return createProviderFromModel(model); // (1)

@@ -1,6 +1,6 @@
 // Tutorial "Summarize a week of feedback", step 2: fan out over the folder. A map step runs the
 // step 1 workflow once per item, three at a time, and returns the summaries in input order.
-import { defineWorkflow, inputStep, mapStep, outputStep } from "@omega/core";
+import { defineWorkflow, inputStep, mapStep, outputStep } from "@future-agi/omega-core";
 import {
   expectStatus,
   feedbackApp,

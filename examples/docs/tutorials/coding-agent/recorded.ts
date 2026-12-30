@@ -7,7 +7,7 @@
  */
 
 import { MODELS } from "../../_shared/models.ts";
-import { type ReplayExchange, replyExchange, type ToolCallReply } from "@omega/core/testing";
+import { type ReplayExchange, replyExchange, type ToolCallReply } from "@future-agi/omega-core/testing";
 
 export const MODEL = MODELS.openai;
 

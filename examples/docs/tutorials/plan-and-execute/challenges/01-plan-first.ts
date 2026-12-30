@@ -5,7 +5,7 @@ import {
   runVerifiedTaskTree,
   type ModelProvider,
   type TreeEvent
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { GOAL } from "../01-fixed-plan.ts";
 import { logRelease } from "../02-check-each-answer.ts";
 import { printTree, releaseTree } from "../04-split-the-work.ts";

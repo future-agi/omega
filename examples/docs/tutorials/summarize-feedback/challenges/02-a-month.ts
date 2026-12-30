@@ -1,6 +1,6 @@
 // Challenge 2 of "Summarize a week of feedback": summarize several weeks in one run. A map step
 // runs the whole weekly digest workflow, its own map step included, once per week.
-import { defineWorkflow, inputStep, mapStep, outputStep } from "@omega/core";
+import { defineWorkflow, inputStep, mapStep, outputStep } from "@future-agi/omega-core";
 import { expectStatus, feedbackApp, readFeedback, type Feedback } from "../01-summarize-one.ts";
 import { tally, weeklyDigest, type Digest } from "../03-reduce.ts";
 

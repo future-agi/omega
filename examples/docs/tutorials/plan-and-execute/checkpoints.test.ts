@@ -15,9 +15,9 @@ import {
   type RunOutput,
   type TaskNode,
   type TreeResult
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { MODELS } from "../../_shared/models.ts";
-import { lastUserText, type RecordedRequest, withRoutedReplay } from "@omega/core/testing";
+import { lastUserText, type RecordedRequest, withRoutedReplay } from "@future-agi/omega-core/testing";
 import {
   CHANGES,
   checkNotes,

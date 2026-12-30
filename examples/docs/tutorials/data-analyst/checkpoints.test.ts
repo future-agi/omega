@@ -10,9 +10,9 @@ import {
   createProviderFromModel,
   isDeliverableError,
   type RunOutput
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { MODELS } from "../../_shared/models.ts";
-import { type ReplayExchange, replyExchange, withReplay } from "@omega/core/testing";
+import { type ReplayExchange, replyExchange, withReplay } from "@future-agi/omega-core/testing";
 import { importCsv, loadSales, parseCsv, SALES_CSV } from "./01-load-the-csv.ts";
 import { analystInstructions, MAX_ROWS, query } from "./02-ask-questions.ts";
 import { chartBrief, drawChart, type ChartSpec, type ChartStore } from "./03-draw-a-chart.ts";

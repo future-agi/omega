@@ -2,7 +2,7 @@
 // fails file after file. Stop the sweep after three failures instead of paying for every file.
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { runWideResearch } from "@omega/core";
+import { runWideResearch } from "@future-agi/omega-core";
 import { extractWithRepair, type Extractor } from "../02-repair.ts";
 import { textFiles } from "../03-extract-a-folder.ts";
 

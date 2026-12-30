@@ -8,7 +8,7 @@ import {
   createVertexGeminiProvider,
   requireVertexCredentialsPath,
   type ModelProvider
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export function providerFromCommandLine(
   argv: readonly string[] = process.argv,

@@ -2,9 +2,9 @@
 // loopback port, with recorded OpenAI replies, and each test checks the change the challenge asks for.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createProviderFromModel } from "@omega/core";
+import { createProviderFromModel } from "@future-agi/omega-core";
 import { MODELS } from "../../../_shared/models.ts";
-import { replyExchange, withReplay } from "@omega/core/testing";
+import { replyExchange, withReplay } from "@future-agi/omega-core/testing";
 import { cancelled, createApprovals } from "../04-ask-before-acting.ts";
 import { createChatServer } from "../06-ship-it.ts";
 import { chat, customer, serving, withDatabase } from "../checkpoint.ts";

@@ -1,7 +1,7 @@
 // Tutorial "Build a supervisor with specialist agents", step 6: the supervisor shape of LangGraph's
 // createSupervisor. The lead visits each specialist, each route brings the specialist's answer back,
 // and the lead answers from what they found.
-import { agent, createOmega, createProviderFromModel, type ModelProvider } from "@omega/core";
+import { agent, createOmega, createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
 import { leadTime, unitPrice } from "./01-route-to-a-specialist.ts";
 
 export function supervisorTeam(model: string) {

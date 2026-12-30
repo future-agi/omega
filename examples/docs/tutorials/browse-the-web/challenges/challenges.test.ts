@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MODELS } from "../../../_shared/models.ts";
-import { replyExchange } from "@omega/core/testing";
+import { replyExchange } from "@future-agi/omega-core/testing";
 import { scriptedPerson, withBrowserReplay as withReplay } from "../checkpoint.ts";
 import { BROWSER_TOOLS, LINKS, step4 } from "../replies.ts";
 import { startPracticeSites } from "../sites.ts";

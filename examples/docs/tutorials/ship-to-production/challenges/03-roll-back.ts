@@ -4,7 +4,7 @@ import {
   createPromotedAgentReleaseRecord,
   createRolledBackAgentReleaseRecord,
   type AgentReleaseRecord
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export function main(ready: AgentReleaseRecord) {
   const promoted = createPromotedAgentReleaseRecord(ready, { environment: "production" });

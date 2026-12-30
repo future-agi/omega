@@ -6,8 +6,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { WORKFLOW_RUN_LINEAGE_METADATA_KEY } from "@omega/core";
-import { withReplay } from "@omega/core/testing";
+import { WORKFLOW_RUN_LINEAGE_METADATA_KEY } from "@future-agi/omega-core";
+import { withReplay } from "@future-agi/omega-core/testing";
 import { main as step1, readEffects, releaseWorkflow } from "./01-draft-and-wait.ts";
 import { decide as decideOnce, pendingSignOffs, runStore, startRelease } from "./02-decide-later.ts";
 import { decide, main as releaseDesk, recover, saveProgress } from "./03-survive-a-crash.ts";

@@ -3,8 +3,8 @@
 //   node 05-analyst.ts "<question>" anthropic:claude-sonnet-4-6
 //   OMEGA_LIVE_VERTEX=1 OMEGA_VERTEX_CREDS=/path/to/key.json node 05-analyst.ts "<question>"
 // The keyless tests never call this: they pass their own provider to each step's main().
-import type { ModelProvider } from "@omega/core";
-import { createLiveModel, liveModelSpec } from "@omega/core/testing";
+import type { ModelProvider } from "@future-agi/omega-core";
+import { createLiveModel, liveModelSpec } from "@future-agi/omega-core/testing";
 
 /** A `vendor:model` id, such as `anthropic:claude-sonnet-4-6`: lowercase vendor, colon, no spaces. */
 export const isModelId = (arg: string) => /^[a-z]+:\S+$/.test(arg);

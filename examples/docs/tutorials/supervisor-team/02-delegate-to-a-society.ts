@@ -11,7 +11,7 @@ import {
   type SocietyTreeStreamEvent,
   type ToolApprovalHandler,
   type ToolDefinition
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export const GOAL =
   "Pick a supplier for 500 widgets needed within 14 days. " +

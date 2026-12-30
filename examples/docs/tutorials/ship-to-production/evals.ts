@@ -1,7 +1,7 @@
 // Ship to production, step 2: an eval suite that judges how the desk reaches each answer: which
 // tools ran, in what order, in how many model calls, and whether a refund went out.
 import { readFileSync } from "node:fs";
-import { InMemoryTraceSink, parseEvalSuite, type EvalSuiteResult } from "@omega/core";
+import { InMemoryTraceSink, parseEvalSuite, type EvalSuiteResult } from "@future-agi/omega-core";
 import { createDesk } from "./desk.ts";
 
 export function loadSuite(file = new URL("./desk.eval.json", import.meta.url)) {

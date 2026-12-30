@@ -1,7 +1,7 @@
 // Tutorial "Share your agent, team or skill", step 2: run the team with no API key. A scripted
 // model plays the translators, so anyone who clones your repository can run the team and watch the
 // check work. The tree, the fan-out and the check are the real runtime. Nothing leaves the machine.
-import type { ModelProvider, ModelRequest, ModelResponse } from "@omega/core";
+import type { ModelProvider, ModelRequest, ModelResponse } from "@future-agi/omega-core";
 import { summary, translate } from "./01-team.ts";
 
 /** The replies the scripted model plays: one translation per language. */

@@ -1,8 +1,8 @@
 // Challenge 2 of "Give an agent skills, and keep only the ones that help": fix the refused
 // paid-orders-only draft so it stops breaking the order count, and measure it again.
 import { fileURLToPath } from "node:url";
-import { createProviderFromModel, type ModelProvider } from "@omega/core";
-import { defineHarness } from "@omega/sdk";
+import { createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
+import { defineHarness } from "@future-agi/omega-sdk";
 import { readSkill } from "../01-read-the-skill.ts";
 import { measure, printAdmission } from "../03-keep-what-helps.ts";
 import { createShop } from "../shop.ts";

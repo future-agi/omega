@@ -3,7 +3,7 @@
 // reload and a server restart. GET /threads/:id gives the page the stored turns to show.
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { createProviderFromModel, runAgent, type Message, type ModelProvider } from "@omega/core";
+import { createProviderFromModel, runAgent, type Message, type ModelProvider } from "@future-agi/omega-core";
 import { chatRoute, forward, shopAssistant, type Turn } from "./01-stream-a-turn.ts";
 import { pageRoutes } from "./02-show-the-page.ts";
 import { createAppServer, json, listen, type Handler, type Send } from "./server.ts";

@@ -14,7 +14,7 @@ import {
   type MemoryEventLog,
   type ToolDefinition,
   type WebFetchPort
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { QUESTION, liveWeb, researchTools, type Web } from "./01-researcher.ts";
 import { PARTS, researcher, researchWorkflow } from "./02-fan-out.ts";
 

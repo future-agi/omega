@@ -32,7 +32,7 @@ $ git status --short
   M src/greet.mjs
 ```
 
-One agent answers by default. The team in step 6 runs because you ask for it, and the chat builds it from the same `@omega/core` parts you import, so this tutorial is also a tour of how Omega's agents work together.
+One agent answers by default. The team in step 6 runs because you ask for it, and the chat builds it from the same `@future-agi/omega-core` parts you import, so this tutorial is also a tour of how Omega's agents work together.
 
 Level: intermediate. Uses: [The terminal agent](../chat/index.md), [Set up and log in](../chat/setup-and-login.md), [Sessions and context](../chat/sessions-and-context.md), [Approvals and safety](../chat/approvals-and-safety.md), [Background tasks and task trees](../chat/background-tasks.md).
 
@@ -52,7 +52,7 @@ Level: intermediate. Uses: [The terminal agent](../chat/index.md), [Set up and l
 
 ## Before you start
 
-- A built checkout (`pnpm install && pnpm build` at the repository root), and `omega` defined as the shell function in [Installation](../get-started/installation.md), which runs the checkout's `packages/cli/dist/index.js`.
+- The published CLI: `npm install -g @future-agi/omega`, with `omega` on your `PATH`. The repository fixture runs the same commands from a built checkout.
 - `git` and Node.js on your `PATH`, and a git name and email (`git config --global user.name` and `user.email`): the project is a git repository, its first commit fails without them, and its test runs with `node`.
 - [The terminal agent](../chat/index.md), for what `omega chat` is and how it routes a turn.
 - No API key. Step 1 uses the offline `echo` backend. From step 2 a scripted model plays the LLM: a small OpenAI-compatible server on 127.0.0.1 that answers each line you type with fixed replies and tool calls. The chat's tools, approval gate, sandbox, memory, background lanes, worktrees, task tree and session store are the real ones. [Run it on a real model](#run-it-on-a-real-model) swaps the script for a provider.
@@ -385,7 +385,7 @@ Words like these are your consent: in the full-screen interface, in a directory 
 
 Line mode takes no consent from your words, so every `run_task_tree` call the model makes asks there, and a piped session, with nobody to answer, declines it. A `/task-tree` command you type is your own request. It starts the tree without that prompt, as in the Checkpoint, and the lanes' edits and commands still pass the gate.
 
-In the full-screen interface, the plan appears as a checklist under the prompt, and its marks come from the task tree's receipts, not from what the model says. When a node runs a team, one row says how many helpers work, and [`/team`](../chat/background-tasks.md#see-who-does-what-team) shows who does what. The parts are the library's: the plan becomes a `createAgentOrchestrationPlan` from `@omega/core`, and team nodes run through `runElasticSociety`. [Background tasks and task trees](../chat/background-tasks.md) covers every flag and bound.
+In the full-screen interface, the plan appears as a checklist under the prompt, and its marks come from the task tree's receipts, not from what the model says. When a node runs a team, one row says how many helpers work, and [`/team`](../chat/background-tasks.md#see-who-does-what-team) shows who does what. The parts are the library's: the plan becomes a `createAgentOrchestrationPlan` from `@future-agi/omega-core`, and team nodes run through `runElasticSociety`. [Background tasks and task trees](../chat/background-tasks.md) covers every flag and bound.
 
 <details><summary>Source</summary>
 

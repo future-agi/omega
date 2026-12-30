@@ -4,7 +4,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { createProviderFromModel, type ModelProvider } from "@omega/core";
+import { createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
 import { createExtractor, DOCUMENTS, INSTRUCTIONS, type Invoice } from "./01-one-invoice.ts";
 import { extractFolder } from "./03-extract-a-folder.ts";
 import { textAndScans } from "./04-scanned-invoices.ts";

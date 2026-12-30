@@ -8,7 +8,7 @@ import {
   vizGenerator,
   type ModelProvider,
   type RunOutput
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { loadSales, type ImportedTable } from "./01-load-the-csv.ts";
 import {
   analystInstructions,

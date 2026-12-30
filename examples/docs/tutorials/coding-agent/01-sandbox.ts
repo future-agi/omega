@@ -8,7 +8,7 @@ import {
   createProviderFromModel,
   type ToolApprovalHandler,
   type ToolResult
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { createProject } from "./project.ts";
 
 export const TASK = "test.mjs fails. Find the bug in src/, fix it, and run the test again.";

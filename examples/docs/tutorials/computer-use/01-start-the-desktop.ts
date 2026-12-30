@@ -1,6 +1,6 @@
 // Step 1 of "Operate a desktop app with an agent": start the sandboxed desktop and look at it.
 // Needs Docker and the desktop image: docker build -t omega-computer-use:local docker/computer-use
-import { DockerDesktop, pngSize, type DockerDesktopOptions } from "@omega/computer-use-provider";
+import { DockerDesktop, pngSize, type DockerDesktopOptions } from "@future-agi/omega-computer-use-provider";
 
 export async function main(options: DockerDesktopOptions = {}) {
   const desktop = new DockerDesktop(options); // (1)

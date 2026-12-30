@@ -9,14 +9,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { after, test } from "node:test";
-import { type RunOutput } from "@omega/core";
+import { type RunOutput } from "@future-agi/omega-core";
 import {
   ingestMemoryDocument,
   type FileMemoryStore,
   type MemoryRecallExplanation,
   type MemoryRecord,
   type MemorySearchResult
-} from "@omega/memory";
+} from "@future-agi/omega-memory";
 import { MODELS } from "../../_shared/models.ts";
 import { readMemoryStoreText } from "../../../../packages/cli/src/memory-store-reader.test-helper.ts";
 import { ingestDocuments, openStore } from "./01-ingest.ts";
@@ -120,7 +120,7 @@ test("step 3: another company's question is explained with Acme's chunks held ba
   await ingestDocuments(store);
   const explanation = await explainAnswer(store, "Do I need approval for a $700 expense?");
   assert.equal(explanation.surfaced.length, 3);
-  const other = await (await import("@omega/memory")).explainMemoryRecall(store, { text: "expense approval", scopes: ["org"], orgId: "globex" });
+  const other = await (await import("@future-agi/omega-memory")).explainMemoryRecall(store, { text: "expense approval", scopes: ["org"], orgId: "globex" });
   assert.equal(other.surfaced.length, 0);
   assert.equal(other.storeRecordCount, 0, "Acme's chunks are not even counted for Globex");
 });

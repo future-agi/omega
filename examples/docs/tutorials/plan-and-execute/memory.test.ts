@@ -9,8 +9,8 @@ import {
   runVerifiedTaskTree,
   type NodeCertifier,
   type TreeEvent
-} from "@omega/core";
-import { functionModel, scriptedModel } from "@omega/core/testing";
+} from "@future-agi/omega-core";
+import { functionModel, scriptedModel } from "@future-agi/omega-core/testing";
 import { GOAL } from "./01-fixed-plan.ts";
 import { certify } from "./02-check-each-answer.ts";
 import { solveWithFeedback } from "./03-reflect.ts";

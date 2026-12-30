@@ -6,9 +6,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import type { ToolApprovalHandler, ToolApprovalRequest } from "@omega/core";
+import type { ToolApprovalHandler, ToolApprovalRequest } from "@future-agi/omega-core";
 import { MODELS } from "../../../_shared/models.ts";
-import { replyExchange, withReplay } from "@omega/core/testing";
+import { replyExchange, withReplay } from "@future-agi/omega-core/testing";
 import { createShop } from "../shop.ts";
 import { main, protectCustomers } from "./01-protect-customers.ts";
 

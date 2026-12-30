@@ -8,7 +8,7 @@
 import { appendFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { withReplay, type RecordedRequest, type ReplayExchange } from "@omega/core/testing";
+import { withReplay, type RecordedRequest, type ReplayExchange } from "@future-agi/omega-core/testing";
 import { main as step1, SALES_ANALYTICS } from "./01-read-the-skill.ts";
 import { main as step2 } from "./02-give-it-to-an-agent.ts";
 import { main as step3 } from "./03-keep-what-helps.ts";

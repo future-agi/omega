@@ -7,7 +7,7 @@ import {
   defineTeam,
   tool,
   type ModelProvider
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 /** The changes merged for release v2.4. */
 export const CHANGES = [

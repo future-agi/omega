@@ -2,7 +2,7 @@
 // exchange also says what its request must show the model (tools, messages, tool results), so a step
 // that sends the wrong thing fails its test. The viz engine's turns are recorded here too.
 import { MODELS } from "../../_shared/models.ts";
-import { type ReplayExchange, type ReplayExpectation, replyExchange, type ReplyOptions } from "@omega/core/testing";
+import { type ReplayExchange, type ReplayExpectation, replyExchange, type ReplyOptions } from "@future-agi/omega-core/testing";
 
 const OPENAI = MODELS.openai;
 const turn = (reply: ReplyOptions, expect?: ReplayExpectation) => replyExchange(OPENAI, reply, expect);

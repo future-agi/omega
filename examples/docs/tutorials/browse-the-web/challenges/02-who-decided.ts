@@ -5,7 +5,7 @@ import {
   InMemoryTraceSink,
   runAgent,
   type ModelProvider
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { createShopBrowser } from "../01-allow-one-site.ts";
 import { approveWithAPerson, askOnTheTerminal, type AskPerson } from "../04-approve-a-form-post.ts";
 

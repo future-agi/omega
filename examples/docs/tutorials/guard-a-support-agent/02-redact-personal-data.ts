@@ -7,7 +7,7 @@ import {
   runAgent,
   type DefineAgentGuardrail,
   type ModelProvider
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { refundAgent, refundPolicy } from "./01-refund-agent.ts";
 
 export const redactPersonalData: DefineAgentGuardrail = {

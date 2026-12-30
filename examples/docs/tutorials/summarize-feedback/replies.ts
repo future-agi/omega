@@ -15,7 +15,7 @@ import {
   vendorEndpoint,
   vendorReply,
   markTestFetch
-} from "@omega/core/testing";
+} from "@future-agi/omega-core/testing";
 
 type Summary = { sentiment: string; topics: string[]; summary: string; urgent: boolean };
 

@@ -3,10 +3,10 @@
 // server runs the finished step-6 code on a loopback port, against recorded OpenAI replies.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createProviderFromModel } from "@omega/core";
-import { chromiumExecutableAvailable, createOmegaPlaywrightBrowserToolsProvider } from "@omega/browser-tools-provider";
+import { createProviderFromModel } from "@future-agi/omega-core";
+import { chromiumExecutableAvailable, createOmegaPlaywrightBrowserToolsProvider } from "@future-agi/omega-browser-tools-provider";
 import { MODELS } from "../../_shared/models.ts";
-import { withReplay } from "@omega/core/testing";
+import { withReplay } from "@future-agi/omega-core/testing";
 import { openThreads } from "./03-keep-threads.ts";
 import { cancelled } from "./04-ask-before-acting.ts";
 import { createChatServer } from "./06-ship-it.ts";
@@ -15,7 +15,7 @@ import { CANCEL, CANCELLED, STEP4 } from "./replies.ts";
 
 const NO_CHROMIUM =
   "Chromium is not installed, so the page is not tested in a browser here. Install it with: " +
-  "pnpm --filter @omega/browser-tools-provider exec playwright install chromium";
+  "pnpm --filter @future-agi/omega-browser-tools-provider exec playwright install chromium";
 
 test("the page: send, edit the argument, Approve, read the reply; the thread is back after a reload", async (t) => {
   if (!chromiumExecutableAvailable()) return t.skip(NO_CHROMIUM);

@@ -7,7 +7,7 @@
 // From the repository root:
 //   node --import tsx --import ./examples/docs/_shared/preload.ts <this file> 1
 import { MODELS } from "../../_shared/models.ts";
-import { lastUserText, type RecordedRequest, withRoutedReplay } from "@omega/core/testing";
+import { lastUserText, type RecordedRequest, withRoutedReplay } from "@future-agi/omega-core/testing";
 import { main as step1 } from "./01-team.ts";
 import { main as step2, replyTo } from "./02-no-key.ts";
 import { main as step3 } from "./03-skill.ts";

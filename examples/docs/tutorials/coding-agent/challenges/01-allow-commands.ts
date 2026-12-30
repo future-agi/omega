@@ -1,7 +1,7 @@
 // Challenge 1 of the coding-agent tutorial: let the agent run a short list of commands, not
 // just the test, and keep refusing everything else.
 import { posix } from "node:path";
-import type { ToolApprovalDecision, ToolApprovalHandler } from "@omega/core";
+import type { ToolApprovalDecision, ToolApprovalHandler } from "@future-agi/omega-core";
 import type { Decision } from "../02-approval.ts";
 
 export const ALLOWED_COMMANDS = ["node test.mjs", "node --check src/math.mjs", "git diff"];

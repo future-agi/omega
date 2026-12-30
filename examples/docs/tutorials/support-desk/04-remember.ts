@@ -4,7 +4,7 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createProviderFromModel, type Message, type ModelProvider } from "@omega/core";
+import { createProviderFromModel, type Message, type ModelProvider } from "@future-agi/omega-core";
 import { createDesk } from "./03-triage.ts";
 
 /** What the desk keeps per conversation: who has it now, and every message so far. */

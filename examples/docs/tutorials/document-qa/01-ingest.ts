@@ -11,7 +11,7 @@ import {
   ingestMemorySource,
   type MemorySourceIngestReceipt,
   type MemoryStore
-} from "@omega/memory";
+} from "@future-agi/omega-memory";
 
 export const ACME = { scope: "org", orgId: "acme" } as const;
 const DOCS = new URL("./docs/", import.meta.url);

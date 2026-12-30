@@ -42,7 +42,7 @@ Level: intermediate. Time: every checkpoint together runs in about 7 seconds wit
 
 ## Before you start
 
-- A built checkout: `pnpm install && pnpm build` at the repository root.
+- Install published packages: `npm install @future-agi/omega-core`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/summarize-feedback/`.
 - No API key. Each model call runs the real OpenAI provider code against a recorded reply, and any request that would leave your machine is refused. [Run it on a real model](#run-it-on-a-real-model) switches to your own key.
 - [Workflows](../orchestration/workflows.md) explains steps, edges and checkpoints; [Build an approval workflow](approval-workflow.md) covers approval steps on their own.
 

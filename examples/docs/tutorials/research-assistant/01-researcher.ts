@@ -7,7 +7,7 @@ import {
   runAgent,
   type ToolResult,
   type WebFetchPort
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export const QUESTION =
   "Can our job queue run on SQLite with four worker processes writing at the same time?";

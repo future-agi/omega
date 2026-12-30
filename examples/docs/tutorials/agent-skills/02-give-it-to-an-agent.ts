@@ -9,7 +9,7 @@ import {
   type ModelProvider,
   type OmegaAgentTool,
   type RunOutput
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { readSkill, SALES_ANALYTICS } from "./01-read-the-skill.ts";
 import { createShop, readRows } from "./shop.ts";
 

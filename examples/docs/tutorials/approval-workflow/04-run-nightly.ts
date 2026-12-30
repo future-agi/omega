@@ -3,7 +3,7 @@
 //   node --import tsx 04-run-nightly.ts tick | recover | pending | approve <runId> <why> | …
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runDueOmegaDurableTaskSchedules, type OmegaDurableTaskSchedule } from "@omega/core";
+import { runDueOmegaDurableTaskSchedules, type OmegaDurableTaskSchedule } from "@future-agi/omega-core";
 import { runStore, startRelease } from "./02-decide-later.ts";
 import { main as releaseDesk } from "./03-survive-a-crash.ts";
 

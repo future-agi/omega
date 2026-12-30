@@ -7,7 +7,7 @@ import {
   mapStep,
   outputStep,
   type OmegaWorkflowLike
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import {
   MODEL,
   expectStatus,

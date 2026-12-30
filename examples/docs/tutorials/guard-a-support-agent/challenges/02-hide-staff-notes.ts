@@ -7,7 +7,7 @@ import {
   type JsonObject,
   type ModelProvider,
   type RuntimeMiddleware
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { refundAgent } from "../01-refund-agent.ts";
 import { PAYOUT_QUESTION } from "../03-block-leaks.ts";
 import { GUARDRAILS } from "../04-own-policy.ts";

@@ -2,9 +2,9 @@
 // key, no network. Each exchange also says what its request must show the model (tools, the exact
 // system prompt with or without a skill, the question, the tool results), so a step that sends the
 // wrong thing fails.
-import { readCapabilityPackFromDirectory } from "@omega/core";
+import { readCapabilityPackFromDirectory } from "@future-agi/omega-core";
 import { MODELS } from "../../_shared/models.ts";
-import { type ReplayExchange, type ReplayExpectation, replyExchange, type ToolCallReply } from "@omega/core/testing";
+import { type ReplayExchange, type ReplayExpectation, replyExchange, type ToolCallReply } from "@future-agi/omega-core/testing";
 import { SKILLS_DIR } from "./01-read-the-skill.ts";
 import { analyst } from "./02-give-it-to-an-agent.ts";
 

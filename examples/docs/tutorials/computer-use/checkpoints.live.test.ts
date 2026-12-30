@@ -12,10 +12,10 @@ import { networkGuardInstalled } from "../../_shared/no-network.ts";
 // @ts-expect-error: plain JavaScript on purpose (see its header), with no declaration file.
 import { resolveSync } from "../../_shared/workspace-resolve.mjs";
 
-// Run outside the snippet runner (it blocks the network), so resolve @omega/computer-use-provider
+// Run outside the snippet runner (it blocks the network), so resolve @future-agi/omega-computer-use-provider
 // the way the runner does before the step files load.
 if (!networkGuardInstalled()) nodeModule.registerHooks({ resolve: resolveSync });
-const { computerUseImageExists } = await import("@omega/computer-use-provider");
+const { computerUseImageExists } = await import("@future-agi/omega-computer-use-provider");
 const { main: step2 } = await import("./02-operate-an-app.ts");
 const { containerName } = await import("./checkpoint.ts");
 const { providerFromCommandLine } = await import("./model.ts");

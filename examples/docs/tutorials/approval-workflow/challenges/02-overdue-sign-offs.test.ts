@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { withReplay } from "@omega/core/testing";
+import { withReplay } from "@future-agi/omega-core/testing";
 import { startRelease } from "../02-decide-later.ts";
 import { RELEASE_2_4, draftExchange } from "../checkpoint.ts";
 import { DAY_MS, main, overdueSignOffs } from "./02-overdue-sign-offs.ts";

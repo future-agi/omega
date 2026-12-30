@@ -6,7 +6,7 @@ import {
   createProviderFromModel,
   runSociety,
   type SocietyRunResult
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { QUESTION, liveWeb } from "./01-researcher.ts";
 import { research } from "./03-verified-claims.ts";
 

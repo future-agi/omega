@@ -14,7 +14,7 @@ import { withReplay } from "../_shared/replay-fetch.ts";
 import { replyExchange, vendorEndpoint } from "../_shared/wire-builders.ts";
 import { main as noKey, RECORDED } from "./hello-no-key.ts";
 import { main as hello } from "./hello.ts";
-import { FileTraceSink, type JsonObject, type TraceEvent, type TraceEventKind } from "@omega/core";
+import { FileTraceSink, type JsonObject, type TraceEvent, type TraceEventKind } from "@future-agi/omega-core";
 import { main as showTrace } from "./show-trace.ts";
 import { main as mcpStream } from "../integrations/models/im1/openai-mcp-stream-approve-tool.ts";
 import { replies as mcpStreamReplies } from "../integrations/models/im1/openai-mcp-stream-replies.ts";
@@ -204,7 +204,7 @@ const NO_KEY_SCRIPTS = [
 function guardProbe(script: string): string {
   return [
     `await import(${JSON.stringify(pathToFileURL(fileURLToPath(new URL(script, import.meta.url))).href)});`,
-    'const { networkGuardInstalled } = await import("@omega/core/testing");',
+    'const { networkGuardInstalled } = await import("@future-agi/omega-core/testing");',
     'const net = await import("node:net");',
     'const refused = async (attempt) => { try { await attempt(); return "sent"; } catch (error) { return error.name; } };',
     "const guarded = networkGuardInstalled();",

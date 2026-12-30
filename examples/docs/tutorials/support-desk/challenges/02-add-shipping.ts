@@ -1,6 +1,6 @@
 // Challenge 2 of "Build a support desk": a shipping specialist with its own read-only tool, and a
 // triage agent that can hand off to it.
-import { agent, createOmega, createProviderFromModel, tool, type ModelProvider } from "@omega/core";
+import { agent, createOmega, createProviderFromModel, tool, type ModelProvider } from "@future-agi/omega-core";
 import { ORDERS } from "../01-look-up-orders.ts";
 import { billingAgent, refundPolicy } from "../02-gate-refunds.ts";
 import { securityAgent } from "../03-triage.ts";

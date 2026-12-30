@@ -2,7 +2,7 @@
 // also says what its request must show the model (tools, messages, tool results), so a step that
 // sends the wrong thing fails its test.
 import { MODELS } from "../../_shared/models.ts";
-import { type ReplayExchange, type ReplayExpectation, replyExchange, type ToolCallReply } from "@omega/core/testing";
+import { type ReplayExchange, type ReplayExpectation, replyExchange, type ToolCallReply } from "@future-agi/omega-core/testing";
 
 const turn = (id: string, reply: { text?: string; calls?: ToolCallReply[] }, expect: ReplayExpectation) =>
   replyExchange(MODELS.openai, {

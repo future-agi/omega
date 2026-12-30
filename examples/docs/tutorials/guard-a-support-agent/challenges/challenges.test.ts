@@ -2,8 +2,8 @@
 // replies, and each test checks the change the challenge asks for.
 import assert from "node:assert/strict";
 import { beforeEach, test } from "node:test";
-import { createProviderFromModel, runAgent, type GuardrailCheckContext } from "@omega/core";
-import { withReplay } from "@omega/core/testing";
+import { createProviderFromModel, runAgent, type GuardrailCheckContext } from "@future-agi/omega-core";
+import { withReplay } from "@future-agi/omega-core/testing";
 import { MODELS } from "../../../_shared/models.ts";
 import { refundAgent, refundsPaid } from "../01-refund-agent.ts";
 import { HOLDING_REPLY, reply, reviewQueue } from "../04-own-policy.ts";

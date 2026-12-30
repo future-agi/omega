@@ -56,7 +56,7 @@ The project, as it sits in the repository:
 
 ## Before you start
 
-- A built checkout ([Installation](../get-started/installation.md)) on Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later. It ships `node:sqlite`, so there is no database server to install.
+- Install published packages: `npm install @future-agi/omega-browser-tools-provider @future-agi/omega-core`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/web-chat-app/`.
 - No API key. Every Checkpoint below starts the step's server on a free port on 127.0.0.1, plays the page against it, and answers the model's requests with recorded OpenAI replies. Nothing leaves your machine. [Run it on a real model](#run-it-on-a-real-model) switches to your own key and a real browser.
 - [Stream events to a browser](../how-to/deploy/stream-events-to-a-browser.md) and [Approve tool calls from a web UI](../how-to/deploy/approve-tool-calls-from-a-web-ui.md) show the two techniques this app combines, one at a time.
 

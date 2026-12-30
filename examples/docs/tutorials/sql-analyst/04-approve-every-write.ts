@@ -2,7 +2,7 @@
 // approval on every call; the approval handler shows the statement in the terminal and waits.
 import { createInterface } from "node:readline/promises";
 import { DatabaseSync } from "node:sqlite";
-import { runAgent, tool, type ToolApprovalHandler } from "@omega/core";
+import { runAgent, tool, type ToolApprovalHandler } from "@future-agi/omega-core";
 import { describeDatabase, printRun } from "./01-describe-the-database.ts";
 import { runQuery } from "./03-guard-the-query-tool.ts";
 import { createShop } from "./shop.ts";

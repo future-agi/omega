@@ -52,7 +52,7 @@ The project, as it sits in the repository:
 
 ## Before you start
 
-- A built checkout: `pnpm install && pnpm build` at the repository root.
+- Install published packages: `npm install @future-agi/omega-core`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/inbox-assistant/`.
 - The `omega` command from your checkout, as [Installation](../get-started/installation.md#check-your-setup) defines it.
 - No API key. Every Checkpoint runs the real OpenAI provider code against recorded replies, and refuses any request that would leave your machine. [Run it on a real model](#run-it-on-a-real-model) switches to your own key.
 - No mailbox. `mailbox.ts` stands in for your mail provider: one JSON file with the inbox, the drafts, the sent mail and each email's triage decision. Every call reads the file again, so separate processes see the same mailbox. It starts with three emails: a newsletter, a maintenance notice, and Ana asking to move a call. Step 6 connects a real mailbox.

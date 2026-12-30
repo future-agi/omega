@@ -3,7 +3,7 @@
 // prints. From the repository root:
 //   node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/tutorials/voice-agent/checkpoint.ts 1
 import { MODELS } from "../../_shared/models.ts";
-import { withReplay, type ReplayExchange } from "@omega/core/testing";
+import { withReplay, type ReplayExchange } from "@future-agi/omega-core/testing";
 import { main as step3 } from "./latency.ts";
 import { main as step4 } from "./barge-in.ts";
 import { main as step1 } from "./branch-desk.ts";

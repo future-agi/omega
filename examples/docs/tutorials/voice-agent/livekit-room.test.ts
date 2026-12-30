@@ -11,9 +11,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as rtc from "@livekit/rtc-node";
-import type { OmegaSpeechProvider } from "@omega/core";
-import { withReplay } from "@omega/core/testing";
-import type { LiveKitAudioSdk } from "@omega/realtime-room-provider";
+import type { OmegaSpeechProvider } from "@future-agi/omega-core";
+import { withReplay } from "@future-agi/omega-core/testing";
+import type { LiveKitAudioSdk } from "@future-agi/omega-realtime-room-provider";
 import { MODELS } from "../../_shared/models.ts";
 import { accessToken, connectRoom } from "../../integrations/realtime/livekit/livekit-agent.ts";
 import { askAloud } from "../../integrations/realtime/livekit/livekit-voice-caller.ts";

@@ -1,6 +1,6 @@
 // Step 1 of "Build an inbox assistant that asks before it sends": tools that read the inbox and
 // save a draft, and an assistant that drafts a reply. Nothing leaves the mailbox yet.
-import { createProviderFromModel, runAgent, tool, type ModelProvider } from "@omega/core";
+import { createProviderFromModel, runAgent, tool, type ModelProvider } from "@future-agi/omega-core";
 import { openMailbox, type Mailbox } from "./mailbox.ts";
 
 export function readTools(mailbox: Mailbox) {

@@ -8,9 +8,9 @@ import {
   createSpendBudgetLedger,
   createSpendBudgetedModelProvider,
   type RunOutput
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { MODELS } from "../../_shared/models.ts";
-import { type RecordedRequest, withReplay, withRoutedReplay } from "@omega/core/testing";
+import { type RecordedRequest, withReplay, withRoutedReplay } from "@future-agi/omega-core/testing";
 import { leadAgent as routingLead, pricingAgent, QUOTES, shippingAgent } from "./01-route-to-a-specialist.ts";
 import { approveDelegation, delegateTool, GOAL, leadAgent, main as delegate } from "./02-delegate-to-a-society.ts";
 import { admittedTool } from "./03-admit-the-lanes.ts";

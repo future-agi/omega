@@ -8,7 +8,7 @@ import {
   type ModelProvider,
   type RuntimeMiddleware,
   type ToolApprovalHandler
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { ORDERS, refundAgent, refundPolicy, refundsPaid } from "./01-refund-agent.ts";
 import { GUARDRAILS } from "./04-own-policy.ts";
 

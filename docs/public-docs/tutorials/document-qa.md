@@ -46,7 +46,7 @@ The project, as it sits in the repository. The three files in `docs/` are the co
 
 ## Before you start
 
-- A built checkout: `pnpm install && pnpm build` at the repository root.
+- Install published packages: `npm install @future-agi/omega-core @future-agi/omega-memory`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/document-qa/`.
 - No API key. The steps that ask a model run the real OpenAI provider code against recorded replies, and refuse any request that would leave your machine. Step 6's embedder runs the real `createOpenAIEmbedder` code against a stand-in server on 127.0.0.1, whose vectors are hand-made, not a model's. [Run it on a real model](#run-it-on-a-real-model) switches to your own key.
 - For step 6, a Node release with the built-in `node:sqlite` module: 22.13 and later have it. Node may warn that SQLite is experimental; the step runs the same.
 - Read [Memory in agents](../memory/in-agents.md) if you have not used an agent's memory policy.
@@ -77,7 +77,7 @@ import {
   ingestMemorySource,
   type MemorySourceIngestReceipt,
   type MemoryStore
-} from "@omega/memory";
+} from "@future-agi/omega-memory";
 
 export const ACME = { scope: "org", orgId: "acme" } as const;
 const DOCS = new URL("./docs/", import.meta.url);
@@ -152,8 +152,8 @@ import {
   runAgent,
   type ModelProvider,
   type RunOutput
-} from "@omega/core";
-import type { MemoryRecord, MemoryStore } from "@omega/memory";
+} from "@future-agi/omega-core";
+import type { MemoryRecord, MemoryStore } from "@future-agi/omega-memory";
 import { ingestDocuments, openStore } from "./01-ingest.ts";
 
 export function qaAgent(model: string) {
@@ -233,8 +233,8 @@ A wrong answer often starts with a wrong recall. An explanation re-runs a search
 
 <!-- include: examples/docs/tutorials/document-qa/03-explain.ts#L6-L22 -->
 ```ts
-import { createProviderFromModel, RUNTIME_DEFAULT_RECALL, type ModelProvider } from "@omega/core";
-import { explainMemoryRecall, type MemoryQuery, type MemoryRecallExplanation, type MemoryStore } from "@omega/memory";
+import { createProviderFromModel, RUNTIME_DEFAULT_RECALL, type ModelProvider } from "@future-agi/omega-core";
+import { explainMemoryRecall, type MemoryQuery, type MemoryRecallExplanation, type MemoryStore } from "@future-agi/omega-memory";
 import { ingestDocuments, openStore } from "./01-ingest.ts";
 import { ask, QUESTION, sourceOf } from "./02-ask.ts";
 
@@ -319,8 +319,8 @@ The recall search runs once, before the answer call, with the question's own wor
 
 <!-- include: examples/docs/tutorials/document-qa/04-search-tool.ts#L7-L45 -->
 ```ts
-import { agent, createProviderFromModel, runAgent, tool, type ModelProvider } from "@omega/core";
-import type { MemoryStore } from "@omega/memory";
+import { agent, createProviderFromModel, runAgent, tool, type ModelProvider } from "@future-agi/omega-core";
+import type { MemoryStore } from "@future-agi/omega-memory";
 import { ingestDocuments, openStore } from "./01-ingest.ts";
 import { sourceOf } from "./02-ask.ts";
 
@@ -398,8 +398,8 @@ The IT page lists a person's private phone number, published by mistake. Removin
 
 <!-- include: examples/docs/tutorials/document-qa/05-take-down.ts#L7-L28 -->
 ```ts
-import { createProviderFromModel, type ModelProvider } from "@omega/core";
-import { ingestDocumentIdOf, verifiablyDeleteMemory, type MemoryStore } from "@omega/memory";
+import { createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
+import { ingestDocumentIdOf, verifiablyDeleteMemory, type MemoryStore } from "@future-agi/omega-memory";
 import { ingestDocuments, openStore } from "./01-ingest.ts";
 import { ask, withSources } from "./02-ask.ts";
 

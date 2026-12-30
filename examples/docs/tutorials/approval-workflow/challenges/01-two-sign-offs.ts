@@ -12,7 +12,7 @@ import {
   workflowEdge,
   workflowRunCheckpoint,
   type JsonObject
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { MODEL, releaseTools, writer, type Release } from "../01-draft-and-wait.ts";
 import { runStore, type Decision } from "../02-decide-later.ts";
 import { continueRun } from "../03-survive-a-crash.ts";

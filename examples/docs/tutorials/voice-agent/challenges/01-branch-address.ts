@@ -1,6 +1,6 @@
 // Challenge 1 of the voice agent tutorial: give the agent a second tool, so callers can also ask
 // where a branch is. The voice turn does not change: only the agent does.
-import { runAgent, tool } from "@omega/core";
+import { runAgent, tool } from "@future-agi/omega-core";
 import { branchHours, branchLine } from "../branch-desk.ts";
 
 const ADDRESSES = { mission: "2 Mission Street", soma: "90 Folsom Street" } as const;

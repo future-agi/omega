@@ -1,7 +1,7 @@
 // Step 3 of "Operate a desktop app with an agent": only the editor may open, and a person approves
 // every click, keystroke and app the agent asks for. A refusal is recorded and the agent is told why.
 import { createInterface } from "node:readline/promises";
-import type { ModelProvider } from "@omega/core";
+import type { ModelProvider } from "@future-agi/omega-core";
 import {
   createComputerUseAgent,
   DEFAULT_COMPUTER_USE_APPS,
@@ -9,7 +9,7 @@ import {
   formatComputerUseEvent,
   type ComputerActionApprovalRequest,
   type ComputerActionApprover
-} from "@omega/computer-use-provider";
+} from "@future-agi/omega-computer-use-provider";
 import { providerFromCommandLine } from "./model.ts";
 import { NOTE, TASK } from "./02-operate-an-app.ts";
 

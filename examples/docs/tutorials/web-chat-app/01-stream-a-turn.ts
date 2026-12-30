@@ -9,7 +9,7 @@ import {
   type ModelProvider,
   type ModelStreamEvent,
   type ToolDefinition
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { createAppServer, json, listen, openEventStream, readJson, type Handler, type Send } from "./server.ts";
 
 /** The shop's orders. Replace them with your order database. */

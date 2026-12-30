@@ -10,7 +10,7 @@ import {
   readCapabilityPackFromDirectory,
   registerCapabilityPackSkills,
   type ModelProvider
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { summary, translate } from "./01-team.ts";
 
 export const SKILLS_DIR = fileURLToPath(new URL("./skills", import.meta.url));

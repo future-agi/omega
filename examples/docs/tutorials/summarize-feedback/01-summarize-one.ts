@@ -15,7 +15,7 @@ import {
   type AgentWorkflowRunOutput,
   type AgentWorkflowRunStatus,
   type ToolDefinition
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { z } from "zod/v4";
 
 /** The model every step uses: a `vendor:model` string, from the environment. */

@@ -54,7 +54,7 @@ The project, as it sits in the repository:
 
 ## Before you start
 
-- A built checkout: `pnpm install && pnpm build` at the repository root. This tutorial runs the repository's examples; the Omega package names are in [Installation](../get-started/installation.md).
+- Install published packages: `npm install @future-agi/omega-core`. Snippets use these names; run a saved block with `npx tsx main.ts`. Fixture: `examples/docs/tutorials/plan-and-execute/`.
 - No API key. Every Checkpoint below runs the real OpenAI provider code against scripted replies in OpenAI's wire format, and refuses any request that would leave your machine. The runtime, the tools and the checks are real. [Run it on a real model](#run-it-on-a-real-model) switches to your own key.
 - Read [Quickstart](../get-started/quickstart.md) first if you have not run an agent.
 

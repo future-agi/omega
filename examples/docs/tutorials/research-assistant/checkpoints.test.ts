@@ -2,7 +2,7 @@
 // step's file against the recorded web and model, and checks what that step adds.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createHttpWebFetchPort, createMemoryEventLog } from "@omega/core";
+import { createHttpWebFetchPort, createMemoryEventLog } from "@future-agi/omega-core";
 import { main as step1 } from "./01-researcher.ts";
 import { main as step2, PARTS } from "./02-fan-out.ts";
 import { claimTool, main as step3, SCOPE, verifiedClaims, verifyClaims } from "./03-verified-claims.ts";

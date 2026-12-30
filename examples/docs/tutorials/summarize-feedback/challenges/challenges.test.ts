@@ -2,7 +2,7 @@
 // OpenAI replies, and each test checks the change the challenge asks for.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { defineWorkflow, inputStep, mapStep, outputStep, type AgentWorkflowRunOutput } from "@omega/core";
+import { defineWorkflow, inputStep, mapStep, outputStep, type AgentWorkflowRunOutput } from "@future-agi/omega-core";
 import { feedbackApp, readFeedback } from "../01-summarize-one.ts";
 import { weeklyDigest, type Digest } from "../03-reduce.ts";
 import { isDigestRequest, itemOf, mostInFlight, withModel } from "../replies.ts";

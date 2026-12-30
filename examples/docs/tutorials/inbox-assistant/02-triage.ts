@@ -1,6 +1,6 @@
 // Step 2: triage. The assistant reads every email, records one of three decisions with a tool whose
 // input schema allows only those three values, and drafts a reply only where one is expected.
-import { createProviderFromModel, runAgent, tool, type ModelProvider } from "@omega/core";
+import { createProviderFromModel, runAgent, tool, type ModelProvider } from "@future-agi/omega-core";
 import { draftTool, readTools } from "./01-read-and-draft.ts";
 import { openMailbox, type Decision, type Mailbox } from "./mailbox.ts";
 

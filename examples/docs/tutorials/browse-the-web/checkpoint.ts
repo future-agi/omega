@@ -3,8 +3,8 @@
 // Chromium against recorded OpenAI replies (no key; the model is the only thing recorded), prints
 // what the step prints, then what the sites received. Port numbers are masked. From the repo root:
 //   node --import tsx --import ./examples/docs/_shared/preload.ts <this file> 1
-import type { RunOutput } from "@omega/core";
-import { installReplayFetch, type RecordedRequest, type ReplayExchange, type ReplayFixture } from "@omega/core/testing";
+import type { RunOutput } from "@future-agi/omega-core";
+import { installReplayFetch, type RecordedRequest, type ReplayExchange, type ReplayFixture } from "@future-agi/omega-core/testing";
 import { main as step1 } from "./01-allow-one-site.ts";
 import { main as step2 } from "./02-browse-and-extract.ts";
 import { main as step3 } from "./03-refuse-a-redirect.ts";

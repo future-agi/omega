@@ -19,11 +19,11 @@ export function hub(args: readonly string[], project: string, extra: Record<stri
 export async function main() {
   const project = mkdtempSync(join(tmpdir(), "omega-hub-howto-"));
   try {
-    const added = hub(["add", ENTRY], project);
-    const run = hub(["run", ENTRY], project);
-    console.log(`$ omega hub add ${ENTRY}`);
+    const added = hub(["add", ENTRY, "--local"], project);
+    const run = hub(["run", ENTRY, "--local"], project);
+    console.log(`$ omega hub add ${ENTRY} --local`);
     console.log(added.stdout.trimEnd());
-    console.log(`$ omega hub run ${ENTRY}`);
+    console.log(`$ omega hub run ${ENTRY} --local`);
     console.log(run.stdout.trimEnd());
     return { added, run };
   } finally {

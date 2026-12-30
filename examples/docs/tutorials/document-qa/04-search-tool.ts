@@ -4,8 +4,8 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agent, createProviderFromModel, runAgent, tool, type ModelProvider } from "@omega/core";
-import type { MemoryStore } from "@omega/memory";
+import { agent, createProviderFromModel, runAgent, tool, type ModelProvider } from "@future-agi/omega-core";
+import type { MemoryStore } from "@future-agi/omega-memory";
 import { ingestDocuments, openStore } from "./01-ingest.ts";
 import { sourceOf } from "./02-ask.ts";
 

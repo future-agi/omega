@@ -4,8 +4,8 @@
 import assert from "node:assert/strict";
 import { dirname } from "node:path";
 import { test } from "node:test";
-import type { RunOutput } from "@omega/core";
-import type { MemoryRecallExplanation, MemoryStore } from "@omega/memory";
+import type { RunOutput } from "@future-agi/omega-core";
+import type { MemoryRecallExplanation, MemoryStore } from "@future-agi/omega-memory";
 import { localEmbedder } from "../06-by-meaning.ts";
 import { withTempFile } from "../checkpoint.ts";
 import { withEmbeddingsStandIn } from "../embeddings-stand-in.ts";

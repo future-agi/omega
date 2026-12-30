@@ -1,6 +1,6 @@
 // Tutorial "Build a support desk", step 3: a triage agent in front of the specialists. It hands
 // billing questions to billing. The security route needs a person, so the desk holds it.
-import { agent, createOmega, createProviderFromModel, type ModelProvider } from "@omega/core";
+import { agent, createOmega, createProviderFromModel, type ModelProvider } from "@future-agi/omega-core";
 import { billingAgent, refundPolicy } from "./02-gate-refunds.ts";
 
 export function securityAgent(model: string) {

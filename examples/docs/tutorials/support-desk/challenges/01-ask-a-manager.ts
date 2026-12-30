@@ -6,7 +6,7 @@ import {
   type ModelProvider,
   type ToolApprovalHandler,
   type ToolApprovalRequest
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { billingAgent, refundPolicy, refundsPaid } from "../02-gate-refunds.ts";
 
 /** Your manager's answer: a chat button, a ticket, a queue. The run waits for it. */

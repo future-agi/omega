@@ -2,7 +2,7 @@
 // browser and both sites are real; only the model's replies are recorded. Each exchange also says
 // what its request must show the model, so a step that sends the wrong thing fails its test.
 import { MODELS } from "../../_shared/models.ts";
-import { type ReplayExchange, type ReplayExpectation, replyExchange, type ToolCallReply } from "@omega/core/testing";
+import { type ReplayExchange, type ReplayExpectation, replyExchange, type ToolCallReply } from "@future-agi/omega-core/testing";
 import { INSTRUCTIONS } from "./01-allow-one-site.ts";
 import type { PracticeSites } from "./sites.ts";
 

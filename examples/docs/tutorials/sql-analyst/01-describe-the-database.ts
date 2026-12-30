@@ -1,7 +1,7 @@
 // Step 1: an analyst agent that can see what the database holds. One read-only tool lists every
 // table with its CREATE TABLE statement and its row count.
 import { DatabaseSync } from "node:sqlite";
-import { runAgent, tool, type RunOutput } from "@omega/core";
+import { runAgent, tool, type RunOutput } from "@future-agi/omega-core";
 import { createShop } from "./shop.ts";
 
 export function describeDatabase(path: string) {

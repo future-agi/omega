@@ -2,7 +2,7 @@
 // no key, no network.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryEventLog } from "@omega/core";
+import { createMemoryEventLog } from "@future-agi/omega-core";
 import { PARTS } from "../02-fan-out.ts";
 import { claimTool, verifiedClaims } from "../03-verified-claims.ts";
 import { CLAIMS, FINDING_ALTERNATIVES, FINDING_LOCKING, FINDING_WRITERS, MODEL, SKIP_LOCKED, recordedPages, recordedWeb, withRecordedWeb, withSource } from "../recorded.ts";

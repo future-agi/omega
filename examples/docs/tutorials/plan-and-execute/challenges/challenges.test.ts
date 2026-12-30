@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MODELS } from "../../../_shared/models.ts";
-import { lastUserText, withRoutedReplay } from "@omega/core/testing";
+import { lastUserText, withRoutedReplay } from "@future-agi/omega-core/testing";
 import { GOAL } from "../01-fixed-plan.ts";
 import { PLAN } from "../04-split-the-work.ts";
 import { FEATURES, FIXES_DRAFT, MISSING_420, replies, SECTIONS } from "../replies.ts";

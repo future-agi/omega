@@ -1,6 +1,6 @@
 // Challenge 1: refuse any write that touches the customers table, without asking anyone, and send
 // every other write to the terminal as before.
-import type { ToolApprovalHandler } from "@omega/core";
+import type { ToolApprovalHandler } from "@future-agi/omega-core";
 import { terminalApproval } from "../04-approve-every-write.ts";
 import { main as analyst, type AnalystOptions } from "../05-analyst.ts";
 

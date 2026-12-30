@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { cpSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { HarnessHandle, ToolApprovalHandler } from "@omega/core";
+import type { HarnessHandle, ToolApprovalHandler } from "@future-agi/omega-core";
 import { codingApp, TASK } from "../01-sandbox.ts";
 import { startHarness } from "../03-governed.ts";
 import { createProject, tempDir } from "../project.ts";

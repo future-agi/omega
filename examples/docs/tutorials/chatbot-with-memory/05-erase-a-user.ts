@@ -11,7 +11,7 @@ import {
   verifiablyDeleteMemory,
   type MemoryStore,
   type ModelProvider
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { send, type Turn } from "./01-remember-the-conversation.ts";
 import { assistant, BOOK, TURNS } from "./02-remember-the-user.ts";
 import { screenWrites } from "./03-keep-secrets-out.ts";

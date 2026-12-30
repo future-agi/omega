@@ -1,7 +1,7 @@
 // Challenge 1 of "Build an inbox assistant that asks before it sends": send mail to your own domain
 // without asking, and keep asking for everyone else.
 import { join } from "node:path";
-import { createProviderFromModel, type ModelProvider, type ToolApprovalHandler } from "@omega/core";
+import { createProviderFromModel, type ModelProvider, type ToolApprovalHandler } from "@future-agi/omega-core";
 import { permissionController, queueTheSend, reply } from "../03-ask-before-sending.ts";
 import { openMailbox } from "../mailbox.ts";
 

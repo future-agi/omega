@@ -16,7 +16,7 @@ import {
   type ToolApprovalHandler,
   type ToolApprovalRequest,
   type ToolDefinition
-} from "@omega/core";
+} from "@future-agi/omega-core";
 import { issueRefund, lookUpOrder, refundAgent, refundsPaid } from "./01-refund-agent.ts";
 import { GUARDRAILS } from "./04-own-policy.ts";
 import { deskPolicy, RUN_GUARD } from "./05-run-middleware.ts";

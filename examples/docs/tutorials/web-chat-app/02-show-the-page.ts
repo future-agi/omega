@@ -1,6 +1,6 @@
 // Tutorial "Build a web chat app", step 2: the server also serves the page, public/index.html: plain
 // HTML and JavaScript that read the stream from POST /chat and show the reply as it arrives.
-import { createProviderFromModel } from "@omega/core";
+import { createProviderFromModel } from "@future-agi/omega-core";
 import { answer, chatRoute } from "./01-stream-a-turn.ts";
 import { createAppServer, file, listen, type Routes } from "./server.ts";
 
