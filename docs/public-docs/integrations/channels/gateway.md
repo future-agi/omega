@@ -37,7 +37,7 @@ The gateway decides whether the sender may talk to the agent, maps the chat to a
 
 <details><summary>Source</summary>
 
-The workspace manifest sets `"private": true` and has no dependencies (`packages/gateway/package.json`); the published library is `@future-agi/omega-gateway`. Its exports are `packages/gateway/src/index.ts:5-149`. `OMEGA_HOME` is read by `gatewayHomeDir` (`packages/gateway/src/fs-stores.ts:25-28`).
+The workspace manifest sets `"private": true` and has no dependencies (`packages/gateway/package.json`); the published library is `@future-agi/omega-gateway`. Its exports are `packages/gateway/src/index.ts:5-149`. `OMEGA_HOME` is read by `gatewayHomeDir` (`packages/gateway/src/fs-stores.ts:26-29`).
 
 </details>
 
@@ -317,7 +317,7 @@ Without `--account`, the account is `owner`. An unknown code exits 1 with `unkno
 
 <details><summary>Source</summary>
 
-`createPairingGate` is `packages/gateway/src/gate.ts:75-108`, and `defaultChallengeMessage` is `packages/gateway/src/gate.ts:43-49`. The file stores read through on every call (`packages/gateway/src/fs-stores.ts:56-65`) and share the persisted salt (`packages/gateway/src/fs-stores.ts:296-309`, `packages/gateway/src/fs-stores.ts:325-327`). `approve` is `packages/cli/src/gateway/gateway-manage.ts:157-177`, and the default account is `packages/cli/src/gateway/gateway-manage.ts:34`.
+`createPairingGate` is `packages/gateway/src/gate.ts:75-108`, and `defaultChallengeMessage` is `packages/gateway/src/gate.ts:43-49`. The file stores read through on every call (`packages/gateway/src/fs-stores.ts:57-66`) and share the persisted salt (`packages/gateway/src/fs-stores.ts:339-352`, `packages/gateway/src/fs-stores.ts:368-370`). `approve` is `packages/cli/src/gateway/gateway-manage.ts:157-177`, and the default account is `packages/cli/src/gateway/gateway-manage.ts:34`.
 
 </details>
 
@@ -330,12 +330,13 @@ Without `--account`, the account is `owner`. An unknown code exits 1 with `unkno
 | `gateway-salt` | The per-install salt | `gatewayPairingSalt`, the first time a file pairing store needs it |
 | `gateway.json` | Per-platform bot token, webhook secret, verify token and phone number id | `omega gateway connect`, or `saveGatewayPlatform` |
 | `gateway-dedupe.json` | The ids of the last 4096 messages that were answered or are being answered, each with its bot's id, and which process is answering | `omega gateway`, through `createFsGatewayDedupeStore` |
+| `gateway-replies.json` | Each reply on its way out, in its parts, with what the platform accepted; gone once the reply is delivered, or after seven days | The same store |
 
 Each file is written to a temporary name and renamed, with mode 0600, in a directory made with mode 0700.
 
 <details><summary>Source</summary>
 
-The files are `packages/gateway/src/fs-stores.ts:69`, `packages/gateway/src/fs-stores.ts:111`, `packages/gateway/src/fs-stores.ts:297` and `packages/gateway/src/fs-stores.ts:355`; the temporary-file-and-rename writes are `packages/gateway/src/fs-stores.ts:47-53` and, for the salt, `packages/gateway/src/fs-stores.ts:303-307`, each with its modes at `packages/gateway/src/fs-stores.ts:21-22` and `packages/gateway/src/fs-stores.ts:30-33`.
+The files are `packages/gateway/src/fs-stores.ts:70`, `packages/gateway/src/fs-stores.ts:112`, `packages/gateway/src/fs-stores.ts:340` and `packages/gateway/src/fs-stores.ts:398`; the temporary-file-and-rename writes are `packages/gateway/src/fs-stores.ts:48-54` and, for the salt, `packages/gateway/src/fs-stores.ts:346-350`, each with its modes at `packages/gateway/src/fs-stores.ts:22-23` and `packages/gateway/src/fs-stores.ts:31-34`.
 
 </details>
 
@@ -857,7 +858,7 @@ export function main(home: string) {
 
 <details><summary>Source</summary>
 
-`createFsPairingStore` spreads `overrides` after the home's persistence and salt (`packages/gateway/src/fs-stores.ts:325-327`), and `omega gateway approve` calls it with the environment alone (`packages/cli/src/gateway/gateway-manage.ts:161`). `omega gateway status` reads the pending pairings with `listPendingGatewayPairings`, which needs no salt (`packages/cli/src/gateway/gateway-manage.ts:183`, `packages/gateway/src/fs-stores.ts:316-318`).
+`createFsPairingStore` spreads `overrides` after the home's persistence and salt (`packages/gateway/src/fs-stores.ts:368-370`), and `omega gateway approve` calls it with the environment alone (`packages/cli/src/gateway/gateway-manage.ts:161`). `omega gateway status` reads the pending pairings with `listPendingGatewayPairings`, which needs no salt (`packages/cli/src/gateway/gateway-manage.ts:183`, `packages/gateway/src/fs-stores.ts:359-361`).
 
 </details>
 
@@ -972,7 +973,7 @@ export async function main(home = mkdtempSync(join(tmpdir(), "omega-gateway-")))
 
 <details><summary>Source</summary>
 
-`packages/gateway/src/fs-stores.ts:337-400`, and the long-poll label in `packages/cli/src/gateway/gateway-manage.ts:192`.
+`packages/gateway/src/fs-stores.ts:380-443`, and the long-poll label in `packages/cli/src/gateway/gateway-manage.ts:192`.
 
 </details>
 
@@ -988,13 +989,16 @@ export async function main(home = mkdtempSync(join(tmpdir(), "omega-gateway-")))
 | `runner` | `GatewayRunner` | Yes | — | The runner that handles the message. |
 | `event` | [`MessageEvent`](#messageevent-and-messagesource) | Yes | — | The inbound message. |
 | `progress` | `{ start: number; onSent: (count: number) => void }` | No | — | Resume and report the chunks of the final reply. Chunks before `start` are skipped (recorded as accepted by a caller that stored `onSent`'s count), and `onSent(count)` runs after each chunk the platform accepted, `count` being how many are now accepted; a throwing `onSent` never stops the reply (the caller reports it). The send stops at the first refused chunk. Chunks accepted after the last recorded count (a crash, or failed records) can go again when resumed. |
-| `retry` | `SendRetryOptions` | No | — | How a final send that fails with `retryable: true` is tried again (see `sendWithRetry`). Default: three attempts in all. Only the failed chunk is sent again, so a chunk the platform took before the failure (a lost answer) can arrive twice. |
+| `retry` | `SendRetryOptions` | No | — | How a final send that fails with `retryable: true` is tried again (see `sendWithRetry`). Default: three attempts in all. Only the failed chunk is sent again, and only when the platform answered: after a lost answer (`unanswered`) it may have arrived, so it is not. |
+| `resume` | `GatewayReplyRecord` | No | — | Goes on with a reply that was not delivered whole (`DeliveryResult.left`): no turn runs, and no part that was accepted or may have arrived is sent again. |
 
 <!-- /fields -->
 
 - `adapter` is the platform's outbound side, a `PlatformAdapter`: `platform`, `maxMessageLength` and `send`, plus optional `edit`, `typing` and `formatMessage`.
 - `runner` is the gateway runner. `deliverStreaming` calls `runner.handle` itself, to pass the brain an `onProgress` callback when the adapter can edit. To stream through delivery of your own, call `runner.handle(event, { onProgress })` yourself: the brain receives your callback as its `onProgress`.
 - `event` is the decoded message.
+- `resume` sends the rest of a reply that was not delivered whole. Pass the `left` of the earlier `DeliveryResult`. By default it is absent, and the message runs through the runner. With it no turn runs and `runner` is not called. When the platform refuses a part again, the new result has a `left` of its own.
+- A part whose send got no answer (`unanswered` in its `SendResult`) may have arrived, so it is not sent again, with or without `retry`. The later parts follow, and one line tells the sender which part may be missing.
 
 Once the runner admits the sender (its `onAdmitted` hook), it asks the adapter to show typing, so a denied sender, a challenged stranger and a redelivery the runner remembers do not see it. When the adapter can edit, the brain's first `onProgress` call sends a message, later calls edit it, and only the newest text is applied.
 

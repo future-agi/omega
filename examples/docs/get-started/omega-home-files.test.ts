@@ -338,7 +338,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("gateway/gateway-turn-policy.ts")]: { writes: ["gateway"], other: ["chat-sessions.json", "chat-memory.json"] },
   // Read only: it names the user's git credential stores (`~/.config/git/credentials` and others) so a confined review or merge git cannot read them, and writes nothing.
   [cli("delegated-work-git-confinement.ts")]: { writes: [] },
-  "packages/gateway/src/fs-stores.ts": { writes: ["gateway.json", "gateway-pairing.json", "gateway-identity.json", "gateway-salt", "gateway-dedupe.json"] },
+  "packages/gateway/src/fs-stores.ts": { writes: ["gateway.json", "gateway-pairing.json", "gateway-identity.json", "gateway-salt", "gateway-dedupe.json", "gateway-replies.json"] },
   "packages/core/src/mcp-config.ts": { writes: [], other: ["config.json"] },
   // Only read: which files in a folder are Omega's own when it asks whether to trust the folder.
   [cli("chat/trust-answer-kept.ts")]: {

@@ -162,6 +162,14 @@ The rows of the agents are `packages/cli/src/chat/tui/agent-rows.ts`, `packages/
 
 </details>
 
+## When the provider goes away
+
+With `--retry-window <seconds>` a run waits while its provider is away: its servers fail, are overloaded or cannot be reached. The run is parked at its last finished step. It asks again after half a second, then after longer and longer waits of up to five minutes, and goes on by itself with its tools. What it has done it does not do again. When the time is up it ends and says how long it waited. A refused key or an account without credit is not waited for. Esc or Ctrl-C ends the waiting.
+
+## When Omega ended in the middle of a command
+
+Omega writes down each command, edit and other change before it runs. When Omega is killed while one runs, the next start of that chat says `Outcome unknown, not run again` and names it, because nobody knows whether it took effect. Omega asks you before it runs the same again. A script or a bot, where nobody can answer, does not run it again.
+
 ## When a plan is used up
 
 `omega chat` says until when. It asks again by itself only when the limit resets within a minute, or for as long as `--retry-window <seconds>` says.

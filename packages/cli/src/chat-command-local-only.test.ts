@@ -193,6 +193,7 @@ describe("the line chat in local-only mode", () => {
         "/exit",
       ]);
       expect([...new Set(elsewhere)]).toEqual(sentTo);
+      if (setting === "1") expect(said).toContain("The chat stays on echo."); // refused at the switch
       if (setting === "1")
         expect(said.replace(/\s+/gu, " ")).toContain(
           "Remote chat is disabled by local-only mode (OMEGA_LOCAL_ONLY=1). Choose Ollama/LM Studio or unset OMEGA_LOCAL_ONLY.",

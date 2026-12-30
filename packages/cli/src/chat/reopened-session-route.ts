@@ -8,7 +8,7 @@ import { resolveChatUserId, resolveProjectId } from "./agent-runtime.js";
 import { loadChatConfig } from "./config.js";
 import { detectAllProviderOptions } from "./custom-providers.js";
 import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
-import { remoteChatRouteBlockReason } from "./durable-turn.js";
+import { optionAddress, remoteChatRouteBlockReason } from "./durable-turn.js";
 import { checkHardBudgetRoutePricing, parseMaxBudgetUsdFlag } from "./hard-budget.js";
 import { startedWithArgs } from "./kept-backend.js";
 import { evaluateChatManagedLaunchPolicy } from "./managed-launch-policy.js";
@@ -284,7 +284,7 @@ async function refusalOf(
   if (payer !== undefined) return payer;
   const vendor = started.chatVendor ?? route.provider;
   const option = detectAllProviderOptions(env).find((entry) => entry.vendor === vendor);
-  const remote = remoteChatRouteBlockReason({ env, ...(option !== undefined ? { option } : {}) });
+  const remote = remoteChatRouteBlockReason({ env, ...(option !== undefined ? { option, address: optionAddress(option, env) } : {}) });
   if (remote !== undefined) return "OMEGA_LOCAL_ONLY is set, and it does not run on this computer";
   const policy = evaluateChatManagedLaunchPolicy({
     args,

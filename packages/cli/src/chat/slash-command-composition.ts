@@ -683,7 +683,7 @@ export function createChatSlashComposition(
       }), io.env ?? process.env, input.chatVendor ?? "bedrock", target);
       if (!switched.ok) {
         return { ok: false, reason: switched.reason };
-      }
+      } const leavesHere = localOnlyProviderRefusal(switched.provider, vendor ?? "bedrock", io.env ?? process.env); if (leavesHere !== undefined) return { ok: false, reason: `${leavesHere} The chat stays on ${before}.` };
       // The id that was sent, not `openrouter/openai/gpt-4o` as typed at the start: a way back is looked for by the id.
       if (left !== undefined) usedRoutes.push({ vendor: left, model: input.autoModel?.get() === true ? "" : input.getProvider?.().route?.modelId ?? input.getModel() }); // `/model auto` may be on another provider's model
       if (other !== undefined && other.vendor !== left) input.activeVendor?.set(other.vendor);
@@ -3207,3 +3207,4 @@ function buildPlainAccountSummary(
 import { swarmWorktreeNow } from "./config.js";
 import type { ChatReloadResult } from "./capability-surface.js";
 import type { ChatSandboxPolicyOptions } from "./sandbox-policy.js";
+import { localOnlyProviderRefusal } from "./durable-turn.js";
