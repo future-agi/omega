@@ -9,8 +9,8 @@
  *      scrubs credentials from error messages, and supports explicit operator replay.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { deliverStreaming, type DeliveryResult } from "./delivery.js";
-import type { GatewayRunner } from "./runner.js";
+import { deliverStreaming, replyLeftBy, type DeliveryResult } from "./delivery.js";
+import type { GatewayReplyRecord, GatewayRunner } from "./runner.js";
 import type { SendRetryOptions } from "./send-retry.js";
 import type { MessageEvent, PlatformAdapter } from "./types.js";
 
@@ -111,6 +111,8 @@ export interface WebhookDeadLetterRecord {
   readonly lastFailedAt: string;
   readonly replayed: boolean;
   readonly replayedAt?: string | undefined;
+  /** Where the reply stands when a part of it went out: a replay sends the rest of it, and runs no second turn. */
+  readonly left?: GatewayReplyRecord | undefined;
 }
 
 export interface WebhookDeadLetterQueue {
@@ -119,6 +121,8 @@ export interface WebhookDeadLetterQueue {
     readonly event: MessageEvent;
     readonly attempts: number;
     readonly error: unknown;
+    /** What the delivery left of the reply ({@link DeliveryResult.left}). */
+    readonly left?: GatewayReplyRecord | undefined;
   }): WebhookDeadLetterRecord;
   list(filter?: { readonly platform?: string | undefined; readonly includeReplayed?: boolean | undefined }): readonly WebhookDeadLetterRecord[];
   get(id: string): WebhookDeadLetterRecord | undefined;
@@ -162,7 +166,8 @@ export function createMemoryWebhookDlq(options: {
         lastError: scrubDlqError(input.error),
         firstFailedAt: ts,
         lastFailedAt: ts,
-        replayed: false
+        replayed: false,
+        ...(input.left !== undefined ? { left: input.left } : {})
       });
       records.set(id, record);
       return record;
@@ -213,7 +218,8 @@ const replays = new WeakMap<WebhookDeadLetterRecord, ReturnType<typeof replayWeb
 
 /**
  * Replay one dead-lettered delivery through `deliverStreaming` (with optional retry) and mark
- * the DLQ entry `replayed: true` on success. The message runs again although it ran before; `ok` is true, and the
+ * the DLQ entry `replayed: true` on success. The message runs again although it ran before, unless a part of its reply went
+ * out: then the rest of that reply is sent, and nothing twice. `ok` is true, and the
  * entry marked, only when the platform accepted the reply (or the turn had nothing to say). An entry already marked is
  * not run again.
  */
@@ -234,15 +240,20 @@ export async function replayWebhookDeadLetter(options: {
   return replay;
 }
 
+/** Where a replay that failed too left the reply: the queue's record is frozen, and the next replay goes on from here. */
+const leftByReplay = new WeakMap<WebhookDeadLetterRecord, GatewayReplyRecord>();
+
 async function replayRecord(options: Parameters<typeof replayWebhookDeadLetter>[0], existing: WebhookDeadLetterRecord): ReturnType<typeof replayWebhookDeadLetter> {
+  const resume = leftByReplay.get(existing) ?? existing.left;
   try {
     const result = await deliverStreaming({
       adapter: options.adapter,
       runner: { handle: (event, opts) => options.runner.handle(event, { ...opts, again: true }) },
       event: existing.event,
-      ...(options.retry !== undefined ? { retry: options.retry } : {})
+      ...(options.retry !== undefined ? { retry: options.retry } : {}), ...(resume !== undefined ? { resume } : {})
     });
     if (result.delivered === false) {
+      if (result.left !== undefined) leftByReplay.set(existing, result.left);
       return { ok: false, record: existing, result, error: scrubDlqError(result.deliveryError ?? "send_failed") };
     }
     if (result.delivered !== true && result.status !== "ok") {
@@ -251,6 +262,8 @@ async function replayRecord(options: Parameters<typeof replayWebhookDeadLetter>[
     const updated = options.dlq.markReplayed(options.id);
     return { ok: true, record: updated, result };
   } catch (error) {
+    const left = replyLeftBy(error);
+    if (left !== undefined) leftByReplay.set(existing, left);
     return { ok: false, record: existing, error: scrubDlqError(error) };
   }
 }

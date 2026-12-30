@@ -796,3 +796,304 @@ import { providerCredential } from "../connect/provider-credential.js";
 import { anthropicBaseUrlFromEnv, VENDOR_PROFILES, vendorForBackend } from "../connect/vendor-metadata.js";
 import { loadCustomProviders } from "./custom-providers/with-overlay.js";
 import { RulesRefusedError } from "./rules-in-use.js";
+
+/**
+ * One call that may change something (a command, an edit, a message sent), written down before it runs. A process that ends
+ * in the middle of it leaves the row open: nobody knows then whether the call took effect.
+ */
+export interface ToolClaim {
+  readonly id: string;
+  readonly session: string;
+  readonly turn: number;
+  /** The provider's id of the call. Some providers count from `call_0` again at every answer, so `id` tells two calls apart. */
+  readonly callId: string;
+  readonly tool: string;
+  /** What it does, masked and cut, for the person. */
+  readonly what: string;
+  /** The tool and its arguments as one value that cannot be read back, to know the same call again. */
+  readonly digest: string;
+  readonly at: string;
+}
+
+export interface ToolClaimsOptions {
+  /** The chat's own folder, which goes with the chat when it is deleted; undefined for a chat that keeps no files. */
+  readonly folder: () => string | undefined;
+  readonly session: () => string;
+  /** Whether the tool may change something. */
+  readonly changes: (tool: string) => boolean;
+  /** What a call does, masked. */
+  readonly describe: (call: ToolCall) => string;
+  /** Said once when the claims cannot be written: a crash would then leave no trace of the call that ran. */
+  readonly sayNotKept?: () => void;
+  readonly isGone?: (owner: { readonly pid: number; readonly startedAt: string }) => boolean;
+}
+
+const CLAIMS_FILE = /^claims-[0-9a-f-]{36}\.jsonl$/u;
+const LONGEST_WHAT = 160;
+/** A disk that is busy does not hold up a tool for longer than this: the row is written by then, only not yet flushed. */
+const FLUSH_MS = 250;
+/** The answer of nobody to a call of a turn that ended a week ago is not waited for any longer. */
+const CLAIM_KEPT_MS = 7 * 24 * 60 * 60_000;
+const OWNER = { pid: process.pid, startedAt: new Date(Date.now() - Math.round(process.uptime() * 1_000)).toISOString() };
+
+export const CLAIMS_NOT_KEPT =
+  "The next steps cannot be written down beside the chat: the disk is full, or its folder is not writable. Omega works on. If it is cut off now, it cannot tell afterwards which command was running.";
+
+/** The calls of a chat that may change something: what runs, what ran in this turn, and what a process that ended left open. */
+export class ToolClaims {
+  private file: string | undefined;
+  private isBroken = false;
+  private running: ToolClaim[] = [];
+  /** What this turn has done, by digest. */
+  private readonly done = new Set<string>();
+  /** Set when a turn goes on after an outage: what it did before. A call that is new ends it, for from then on a repeat can be meant. */
+  private before = new Set<string>();
+  /** Left open by processes that ended, with the file of each, until the person says to run it again; and the ones that nobody was told of yet. */
+  private left: { readonly claim: ToolClaim; readonly file: string; wasRead: boolean }[] = [];
+  private untold = new Set<string>();
+
+  constructor(private readonly options: ToolClaimsOptions) {}
+
+  /** Writes down a call that is about to run. Resolves once it stands on the disk, or cannot. */
+  async begin(call: ToolCall, turn: number): Promise<void> {
+    if (!this.options.changes(call.name)) return;
+    const digest = callDigest(call.name, call.arguments);
+    if (!this.before.has(digest)) this.before = new Set();
+    const claim: ToolClaim = {
+      id: randomUUID(), session: this.options.session(), turn, callId: call.id ?? call.name, tool: call.name,
+      what: cutWhat(this.options.describe(call)), digest, at: new Date().toISOString(),
+    };
+    this.running.push(claim);
+    const written = this.write({ begin: claim, by: OWNER });
+    if (written === undefined) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      new Promise<void>((done) => fdatasync(written, () => done())),
+      new Promise<void>((done) => { timer = setTimeout(done, FLUSH_MS); }),
+    ]);
+    clearTimeout(timer);
+    close(written, () => undefined);
+  }
+
+  /** The call has ended, well or not: its outcome is known. */
+  settle(call: ToolCall): void {
+    const callId = call.id ?? call.name, digest = callDigest(call.name, call.arguments);
+    const same = (claim: ToolClaim): boolean => claim.callId === callId && claim.digest === digest;
+    const claim = this.running.filter(same).at(-1);
+    if (claim === undefined) return;
+    this.running = this.running.filter((one) => one !== claim);
+    this.done.add(claim.digest);
+    const written = this.write({ end: claim.id });
+    if (written !== undefined) close(written, () => undefined);
+  }
+
+  /** The calls that run now. */
+  open(): readonly ToolClaim[] {
+    return this.running;
+  }
+
+  /** Whether what a turn did can be told after a crash and after an outage. */
+  isKept(): boolean {
+    return !this.isBroken;
+  }
+
+  /** A turn begins: what the one before it did says nothing about a repeat any more. */
+  beginTurn(): void {
+    this.done.clear();
+    this.before = new Set();
+  }
+
+  /**
+   * The turn is over. With `processEnds` what still runs stays open for the next process; else the person stopped it here and
+   * sees that. `personRead`: a person has read what earlier processes left open, so the next start does not tell it again. It still asks.
+   */
+  endTurn(turn: number, { processEnds, personRead }: { readonly processEnds: boolean; readonly personRead: boolean }): void {
+    if (!processEnds) this.running = this.running.filter((claim) => claim.turn !== turn);
+    if (this.running.length === 0) { // each has its end in the file, so the file says nothing
+      this.remove(this.file);
+      this.file = undefined;
+    }
+    if (!personRead) return;
+    for (const one of this.left) {
+      if (one.wasRead || this.untold.has(one.claim.id)) continue;
+      one.wasRead = true;
+      this.append(one.file, { read: one.claim.id });
+    }
+  }
+
+  /** What processes that ended left open in this chat and nobody was told yet. */
+  look(): readonly ToolClaim[] {
+    const folder = this.options.folder();
+    if (folder === undefined) return [];
+    let names: readonly string[];
+    try {
+      names = readdirSync(folder).filter((name) => CLAIMS_FILE.test(name));
+    } catch {
+      return []; // the chat has no folder yet
+    }
+    const isGone = this.options.isGone ?? processIsGone, found: ToolClaim[] = [];
+    for (const name of names) {
+      const file = path.join(folder, name);
+      if (file === this.file || this.left.some((one) => one.file === file)) continue;
+      const { owner, open, read } = readClaims(file);
+      if (owner !== undefined && !isGone(owner)) continue; // another window is at it
+      if (open.length === 0) this.remove(file);
+      for (const claim of open) {
+        this.left.push({ claim, file, wasRead: read.has(claim.id) });
+        if (read.has(claim.id)) continue;
+        this.untold.add(claim.id);
+        found.push(claim);
+      }
+    }
+    return found;
+  }
+
+  /** What the model is told with the next message, once. */
+  noteForModel(): string | undefined {
+    const told = this.left.filter(({ claim }) => this.untold.has(claim.id));
+    if (told.length === 0) return undefined;
+    this.untold = new Set();
+    return [
+      "Omega ended while the following was running. The outcome is unknown: each may have taken effect, wholly or in part. None was run again.",
+      ...told.map(({ claim }) => `- ${claim.tool}: ${claim.what}`),
+      "Do not run any of them again, also not in other words, before you have looked whether it took effect. Say to the user what you found.",
+    ].join("\n");
+  }
+
+  /** The call that a process left open and that this one would run a second time. */
+  unknownFor(tool: string, args: unknown): ToolClaim | undefined {
+    const digest = callDigest(tool, args);
+    return this.left.find(({ claim }) => claim.digest === digest)?.claim;
+  }
+
+  /** The person said to run it again. */
+  runAgain(claim: ToolClaim): void {
+    const file = this.left.find((one) => one.claim.id === claim.id)?.file;
+    this.left = this.left.filter((one) => one.claim.id !== claim.id);
+    if (file === undefined) return;
+    if (this.left.some((one) => one.file === file)) this.append(file, { end: claim.id }); else this.remove(file);
+  }
+
+  /** The turn goes on after an outage: what it has done is not done a second time by a model that begins anew. */
+  resume(): void {
+    this.before = new Set(this.done);
+  }
+
+  /** Whether this turn did exactly this before the outage, and nothing new since. */
+  didBefore(tool: string, args: unknown): boolean {
+    return this.before.has(callDigest(tool, args));
+  }
+
+  private write(row: object): number | undefined {
+    if (this.isBroken) return undefined;
+    try {
+      if (this.file === undefined) {
+        const folder = this.options.folder();
+        if (folder === undefined) return undefined;
+        mkdirSync(folder, { recursive: true, mode: 0o700 });
+        this.file = path.join(folder, `claims-${randomUUID()}.jsonl`);
+      }
+      const fd = openSync(this.file, "a", 0o600);
+      writeSync(fd, `${JSON.stringify(row)}\n`);
+      return fd;
+    } catch {
+      this.isBroken = true;
+      this.options.sayNotKept?.();
+      return undefined;
+    }
+  }
+
+  /** Adds a row to the file of a process that ended. When it cannot be written, the next start says it once more. */
+  private append(file: string, row: object): void {
+    try {
+      appendFileSync(file, `${JSON.stringify(row)}\n`);
+    } catch { /* see above */ }
+  }
+
+  private remove(file: string | undefined): void {
+    try {
+      if (file !== undefined) rmSync(file, { force: true });
+    } catch { /* it is looked at again at the next start */ }
+  }
+}
+
+/** The rows of a claims file: whose it is, which calls have no end, and which of them a person has read of. A line that a crash cut off is passed over. */
+function readClaims(file: string): { readonly owner?: { readonly pid: number; readonly startedAt: string }; readonly open: readonly ToolClaim[]; readonly read: ReadonlySet<string> } {
+  const open = new Map<string, ToolClaim>(), seen = new Set<string>();
+  let owner: { readonly pid: number; readonly startedAt: string } | undefined;
+  let text = "";
+  try { text = readFileSync(file, "utf8"); } catch { /* another window has read it and taken it away */ }
+  for (const line of text.split("\n")) {
+    let row: unknown;
+    try { row = JSON.parse(line); } catch { continue; }
+    if (typeof row !== "object" || row === null) continue;
+    const { begin, by, end, read } = row as { readonly begin?: Partial<ToolClaim>; readonly by?: { readonly pid?: unknown; readonly startedAt?: unknown }; readonly end?: unknown; readonly read?: unknown };
+    if (typeof end === "string") open.delete(end);
+    if (typeof read === "string") seen.add(read);
+    if (typeof by?.pid === "number" && typeof by.startedAt === "string") owner = { pid: by.pid, startedAt: by.startedAt };
+    if (typeof begin?.id !== "string" || typeof begin.tool !== "string" || typeof begin.what !== "string" || typeof begin.digest !== "string") continue;
+    if (!(Date.now() - Date.parse(String(begin.at)) <= CLAIM_KEPT_MS)) continue;
+    open.set(begin.id, begin as ToolClaim);
+  }
+  return { ...(owner !== undefined ? { owner } : {}), open: [...open.values()], read: seen };
+}
+
+/** The same call gives the same digest, in whatever order its arguments stand. The id that core adds is not one of them. */
+function callDigest(tool: string, args: unknown): string {
+  const { callId: _id, ...given } = typeof args === "object" && args !== null ? args as Record<string, unknown> : { value: args };
+  return createHash("sha256").update(`${tool}\n${canonicalJson(given)}`).digest("hex");
+}
+
+/** What a call does, for a line about it: its command, its file, or its arguments; masked like every text that is shown. */
+export function describeCall(call: ToolCall): string {
+  const args = call.arguments as Record<string, unknown>;
+  const [named] = ["command", "path", "file_path", "url"].flatMap((name) => { const value = ownField(args, name); return typeof value === "string" && value.trim() !== "" ? [value] : []; });
+  const { callId: _id, ...given } = args;
+  return redactSensitiveText(named ?? JSON.stringify(given));
+}
+
+const cutWhat = (what: string): string => {
+  const line = what.replace(/\s+/gu, " ").trim();
+  return line.length > LONGEST_WHAT ? `${line.slice(0, LONGEST_WHAT - 1)}…` : line;
+};
+
+/** What the person reads about a call that a process left open. */
+export function outcomeUnknownLine(claim: ToolClaim, canAsk: boolean): string {
+  return `Outcome unknown, not run again: ${claim.tool} (${claim.what}) was running when Omega ended. Look whether it took effect. ${
+    canAsk ? "Omega asks you before it runs the same again." : "Nobody can be asked here, so Omega does not run the same again."}`;
+}
+
+/** The approval gate of a chat with the claims in front: a call whose outcome is unknown is asked about first, whatever was allowed before. */
+export function askBeforeRepeat<Request extends { readonly toolName: string; readonly arguments: unknown }, Rest extends readonly unknown[]>(
+  claims: ToolClaims,
+  approve: (request: Request, ...rest: Rest) => Promise<ToolApprovalDecision>,
+  ask: (question: { readonly command: string; readonly detail: string }) => Promise<boolean>,
+): (request: Request, ...rest: Rest) => Promise<ToolApprovalDecision> {
+  return async (request, ...rest) => {
+    if (claims.didBefore(request.toolName, request.arguments))
+      return { approved: false, reason: "This turn did exactly this before the provider went away, and its result is among the completed results. It was not run again. Go on with what is still missing." };
+    const claim = claims.unknownFor(request.toolName, request.arguments);
+    if (claim === undefined) return await approve(request, ...rest);
+    const detail = `Omega ended while this was running, on ${claim.at.slice(0, 16).replace("T", " ")} UTC. It may have taken effect already, wholly or in part. Run it again?`;
+    if (!(await ask({ command: `${claim.tool}: ${claim.what}`, detail })))
+      return { approved: false, reason: `Outcome unknown, not run again: Omega ended while ${claim.tool} (${claim.what}) was running, and the user has not said to run it a second time. Look whether it took effect.` };
+    claims.runAgain(claim);
+    return await approve(request, ...rest);
+  };
+}
+
+/** Sends such a call to that gate also where nothing else asks about it. */
+export function repeatNeedsApproval<Tool>(
+  claims: ToolClaims,
+  required: (tool: Tool, call: ToolCall) => string | undefined,
+): (tool: Tool, call: ToolCall) => string | undefined {
+  return (tool, call) => claims.didBefore(call.name, call.arguments) || claims.unknownFor(call.name, call.arguments) !== undefined
+    ? "it may have run already" : required(tool, call);
+}
+import { createHash, randomUUID } from "node:crypto";
+import { appendFileSync, close, fdatasync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, writeSync } from "node:fs";
+import path from "node:path";
+import type { ToolApprovalDecision, ToolCall } from "@omega/core";
+import { canonicalJson } from "./forged-tools.js";
+import { processIsGone } from "./live-sessions.js";
+import { redactSensitiveText } from "./local-diagnostics.js";

@@ -51,6 +51,12 @@ export interface SendResult {
   readonly retryable?: boolean;
   /** How long the platform asked the sender to wait before retrying (Retry-After, Telegram `parameters.retry_after`), in milliseconds. */
   readonly retryAfterMs?: number;
+  /**
+   * No answer came to a request that may have reached the platform (a timeout, a connection that broke), so the message may
+   * have arrived. `deliverStreaming` does not send such a part of a reply again. Absent when the platform answered, and when
+   * the request cannot have left (no connection was made).
+   */
+  readonly unanswered?: true;
   /** Why a file was refused for good: the platform's file type or size rule, a missing permission, or an upload it could not take. */
   readonly refusal?: "type" | "size" | "permission" | "upload";
 }

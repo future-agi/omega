@@ -30,6 +30,22 @@ const DEFAULT_DEDUPE_CAP = 4096;
  */
 export type GatewayDedupeState = "started" | "running" | "answered" | "given-up";
 
+/** One reply on its way out, as the store keeps it: what is sent, and what the platform has said about each part. */
+export interface GatewayReplyRecord {
+  /** The whole answer, as the brain gave it. */
+  readonly reply: string;
+  /** The messages it goes out as, in order. */
+  readonly parts: readonly string[];
+  /** The id of the message that showed the answer while it was written; the first part takes its place. */
+  readonly draft?: string;
+  /** The parts the platform accepted (counted from 0), with the message id it gave each. */
+  readonly accepted: readonly { readonly part: number; readonly messageId?: string }[];
+  /** The parts whose send began and was not answered: they may have arrived, so they are not sent again. */
+  readonly open: readonly number[];
+  /** The sender was told about the open parts. */
+  readonly told?: true;
+}
+
 /** A record of the messages whose turn started, kept across restarts and shared by overlapping processes. */
 export interface GatewayDedupeStore {
   /**
@@ -48,7 +64,25 @@ export interface GatewayDedupeStore {
   begin?(key: string): GatewayDedupeState;
   /** Records a message as answered, or, with `gaveUp`, as one whose reply could not be delivered. Neither runs again. */
   finish?(key: string, gaveUp?: boolean): void;
+  /**
+   * The reply an earlier process was sending for a message that `begin` returned. The runner then runs no turn for it, and
+   * the delivery goes on behind the last part that was sent. `finish` forgets it.
+   */
+  reply?(key: string): GatewayReplyRecord | undefined;
+  /** Keeps the reply of a begun message, before its first part is sent and at each step of a part. */
+  keepReply?(key: string, reply: GatewayReplyRecord): void;
 }
+
+/** The reply of one message in its store, for the delivery. */
+interface ReplyLedger {
+  /** What an earlier process left. */
+  readonly left: GatewayReplyRecord | undefined;
+  /** Writes down where the reply stands. A store that cannot be written is reported once; the reply goes out all the same. */
+  keep(record: GatewayReplyRecord): void;
+}
+const ledgers = new WeakMap<MessageEvent, ReplyLedger>();
+/** Where the reply to `event` is written down; undefined without a store that keeps replies. Not part of the package's interface. */
+export const replyLedgerOf = (event: MessageEvent): ReplyLedger | undefined => ledgers.get(event);
 
 /**
  * Options for `createGatewayRunner`. Only `brain` is required; without `authorize` or `gate`, every
@@ -184,6 +218,8 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
     const onProgress = opts?.onProgress, confirms = opts?.confirms === true;
     let reply = "";
     let state: GatewayDedupeState | undefined;
+    /** What an earlier process was sending: it goes on, and no second turn writes another answer. */
+    let left: GatewayReplyRecord | undefined;
     // Claimed as the turn starts, not on arrival: a message still waiting when the process stops is not
     // recorded, so its redelivery runs.
     const onStart = (): boolean => {
@@ -192,11 +228,12 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
       try {
         state = confirms && dedupeStore.begin !== undefined ? dedupeStore.begin(dedupeId) : dedupeStore.claim(dedupeId) ? "started" : "answered";
         if (state === "started" || state === "given-up") claimed.set(event, dedupeId);
-        if (state === "given-up") emit({ kind: "error", source: event.source, error: `gave up on message ${dedupeId}: the bot ended each time it worked on it` });
+        if (confirms && dedupeStore.keepReply !== undefined && (state === "started" || state === "given-up")) left = openLedger(event, dedupeStore, dedupeId);
+        if (state === "given-up" && left === undefined) emit({ kind: "error", source: event.source, error: `gave up on message ${dedupeId}: the bot ended each time it worked on it` });
       } catch (error) {
         emit({ kind: "error", source: event.source, error: `dedupe store: ${error instanceof Error ? error.message : String(error)}` });
       }
-      return state === "started";
+      return state === "started" && left === undefined;
     };
     try {
       if (queuesTurns || onStart()) reply = await options.brain.runTurn({
@@ -220,12 +257,30 @@ export function createGatewayRunner(options: GatewayRunnerOptions): GatewayRunne
       emit({ kind: "duplicate", source: event.source });
       return { status: "duplicate", sessionKey };
     }
-    if (state === "given-up") reply = GIVEN_UP_REPLY;
+    if (left !== undefined) reply = left.reply;
+    else if (state === "given-up") reply = GIVEN_UP_REPLY;
     // Answered without a turn, such as a "you have several requests waiting" reply: `finish` records that too.
     if (state === undefined && confirms && dedupeId !== undefined) claimed.set(event, dedupeId);
     if (confirms) undelivered.set(event, reply.length);
     else emit({ kind: "replied", source: event.source, chars: reply.length });
     return { status: "ok", sessionKey, reply };
+  };
+
+  /** Lets the delivery of `event` write down its reply, and returns the one that an earlier process left. */
+  const openLedger = (event: MessageEvent, store: GatewayDedupeStore, id: string): GatewayReplyRecord | undefined => {
+    let isBroken = false;
+    const guarded = <T>(action: () => T): T | undefined => {
+      try {
+        return action();
+      } catch (error) {
+        if (!isBroken) emit({ kind: "error", source: event.source, error: `dedupe store: ${error instanceof Error ? error.message : String(error)}` });
+        isBroken = true;
+        return undefined;
+      }
+    };
+    const left = guarded(() => store.reply?.(id));
+    ledgers.set(event, { left, keep: (record) => { if (!isBroken) guarded(() => store.keepReply!(id, record)); } });
+    return left;
   };
 
   /** Ends this runner's claim on a message, if it has one. */

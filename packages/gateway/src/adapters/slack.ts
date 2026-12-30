@@ -10,7 +10,7 @@
  */
 import { retryAfterMs, transientStatus } from "./send-failure.js";
 import { hmacSha256Hex, verifySecretToken } from "../signature.js";
-import { toSlackMrkdwn } from "../format/markdown.js";
+import { toSlackMrkdwn } from "../format/markdown.js"; import { noAnswer } from "../send-retry.js";
 import type { GatewayWebhookResult, HeaderAccessor } from "../webhook-registry.js";
 import type { InboundAttachment, MessageEvent, PlatformAdapter, SendResult } from "../types.js";
 
@@ -222,7 +222,7 @@ export function createSlackAdapter(options: SlackAdapterOptions): PlatformAdapte
     platform: SLACK_PLATFORM,
     maxMessageLength: SLACK_MAX_MESSAGE_LENGTH,
     ...(options.format !== "plain" ? { formatMessage: toSlackMrkdwn } : {}),
-    async send(chatId, content, _replyTo, sendOptions): Promise<SendResult> {
+    async send(chatId, content, _replyTo, sendOptions): Promise<SendResult> { let answered = false;
       try {
         const threadTs = sendOptions?.threadId;
         const res = await doFetch("https://slack.com/api/chat.postMessage", {
@@ -230,13 +230,13 @@ export function createSlackAdapter(options: SlackAdapterOptions): PlatformAdapte
           headers: { "content-type": "application/json; charset=utf-8", authorization: `Bearer ${options.botToken}` },
           body: JSON.stringify({ channel: chatId, text: content, ...(threadTs !== undefined ? { thread_ts: threadTs } : {}) })
         });
-        const json = (await res.json()) as { ok?: boolean; ts?: string; error?: string };
+        const json = (await res.json()) as { ok?: boolean; ts?: string; error?: string }; answered = true;
         if (json.ok === true) {
           return { success: true, ...(json.ts !== undefined ? { messageId: json.ts } : {}) };
         }
         return { success: false, ...(json.error !== undefined ? { error: json.error } : {}), ...failure(res, json.error) };
       } catch (error) {
-        return { success: false, error: error instanceof Error ? error.message : String(error), retryable: true };
+        return { success: false, error: error instanceof Error ? error.message : String(error), ...(answered ? { retryable: true } : noAnswer(error)) };
       }
     },
     /**
@@ -276,20 +276,20 @@ export function createSlackAdapter(options: SlackAdapterOptions): PlatformAdapte
         return { success: false, error: error instanceof Error ? error.message : String(error), retryable: true };
       }
     },
-    async edit(chatId, messageId, content): Promise<SendResult> {
+    async edit(chatId, messageId, content): Promise<SendResult> { let answered = false;
       try {
         const res = await doFetch("https://slack.com/api/chat.update", {
           method: "POST",
           headers: { "content-type": "application/json; charset=utf-8", authorization: `Bearer ${options.botToken}` },
           body: JSON.stringify({ channel: chatId, ts: messageId, text: content })
         });
-        const json = (await res.json()) as { ok?: boolean; ts?: string; error?: string };
+        const json = (await res.json()) as { ok?: boolean; ts?: string; error?: string }; answered = true;
         if (json.ok === true) {
           return { success: true, messageId: json.ts ?? messageId };
         }
         return { success: false, ...(json.error !== undefined ? { error: json.error } : {}), ...failure(res, json.error) };
       } catch (error) {
-        return { success: false, error: error instanceof Error ? error.message : String(error), retryable: true };
+        return { success: false, error: error instanceof Error ? error.message : String(error), ...(answered ? { retryable: true } : noAnswer(error)) };
       }
     }
   };

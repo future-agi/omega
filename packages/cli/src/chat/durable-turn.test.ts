@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { appendFileSync, chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { InMemoryOmegaDurableTaskJournalStore } from "@omega/core";
 import {
   brownoutReason,
@@ -28,6 +31,10 @@ import {
   localOnlyProviderRefusal,
   localOnlyRefusesOption,
   optionAddress,
+  askBeforeRepeat,
+  outcomeUnknownLine,
+  repeatNeedsApproval,
+  ToolClaims,
   type TurnRecoveryInput
 } from "./durable-turn.js";
 import type { TuiModelOption } from "./tui/types.js";
@@ -567,5 +574,157 @@ describe("local-only mode judges a route by its address", () => {
     expect(localOnlyProviderRefusal(provider, "a-name-nobody-knows", on)).toContain("Remote chat is disabled");
     expect(localOnlyProviderRefusal(provider, "openai", {})).toBeUndefined();
     expect(localOnlyProviderRefusal({ id: "echo" } as typeof provider, "echo", on)).toBeUndefined();
+  });
+});
+
+describe("ToolClaims", () => {
+  let folder: string;
+  beforeEach(() => { folder = mkdtempSync(path.join(tmpdir(), "omega-claims-")); });
+  afterEach(() => { chmodSync(folder, 0o700); rmSync(folder, { recursive: true, force: true }); });
+
+  const call = (command: string, id = "call_0") => ({ id, name: "shell", arguments: { command } });
+  /** Each one is a process of its own when `isGone` says that the one before it has ended. */
+  const open = (more: Partial<ConstructorParameters<typeof ToolClaims>[0]> = {}) =>
+    new ToolClaims({ folder: () => folder, session: () => "s", changes: (tool) => tool !== "read_file", describe: ({ arguments: args }) => String((args as { command?: string }).command), isGone: () => true, ...more });
+  const files = () => readdirSync(folder);
+
+  it("writes a call down before it runs, for its owner only, and forgets the file when the turn has ended", async () => {
+    const claims = open();
+    await claims.begin(call("npm publish"), 1);
+    const [file] = files();
+    const row = JSON.parse(readFileSync(path.join(folder, file!), "utf8")) as { begin: Record<string, unknown> };
+    expect(row.begin).toMatchObject({ session: "s", turn: 1, callId: "call_0", tool: "shell", what: "npm publish" });
+    claims.settle(call("npm publish"));
+    claims.endTurn(1, { processEnds: false, personRead: true });
+    expect(files()).toEqual([]);
+  });
+
+  it("leaves out what only reads", async () => {
+    const claims = open();
+    await claims.begin({ id: "c", name: "read_file", arguments: { path: "a" } }, 1);
+    expect([claims.open(), files()]).toEqual([[], []]);
+  });
+
+  it("tells two calls apart that a provider gave the same id, one after the other", async () => {
+    const claims = open();
+    await claims.begin(call("one"), 1);
+    claims.settle(call("one"));
+    await claims.begin(call("two"), 1); // call_0 again
+    expect(claims.open().map(({ what }) => what)).toEqual(["two"]);
+    expect(open().look().map(({ what }) => what)).toEqual(["two"]);
+  });
+
+  it("finds what a process left open, once, also behind a line that the crash cut off", async () => {
+    const claims = open();
+    await claims.begin(call("npm publish"), 3);
+    appendFileSync(path.join(folder, files()[0]!), '{"end":"');
+    const next = open();
+    const [left] = next.look();
+    expect(left).toMatchObject({ tool: "shell", what: "npm publish", turn: 3 });
+    expect(next.look()).toEqual([]);
+    expect(outcomeUnknownLine(left!, true)).toContain("Outcome unknown, not run again: shell (npm publish)");
+    expect(next.noteForModel()).toContain("- shell: npm publish");
+    expect(next.noteForModel()).toBeUndefined();
+  });
+
+  it("does not take the call of a window that is still at it", async () => {
+    await open().begin(call("npm publish"), 1);
+    expect(open({ isGone: () => false }).look()).toEqual([]);
+  });
+
+  it("keeps on saying it until a person has read it, and asks until they have answered", async () => {
+    await open().begin(call("npm publish"), 1);
+    await open().begin(call("git push"), 1);
+    const unattended = open();
+    unattended.look();
+    unattended.noteForModel();
+    unattended.endTurn(1, { processEnds: false, personRead: false });
+    const person = open();
+    expect(person.look()).toHaveLength(2);
+    person.noteForModel();
+    person.endTurn(1, { processEnds: false, personRead: true });
+    const later = open();
+    expect([later.look(), later.noteForModel()]).toEqual([[], undefined]); // it was read
+    const claim = later.unknownFor("shell", { command: "npm publish" });
+    expect(claim).toBeDefined(); // nobody has said yet that it may run again
+    later.runAgain(claim!);
+    const last = open();
+    last.look();
+    expect(last.unknownFor("shell", { command: "npm publish" })).toBeUndefined();
+    expect(last.unknownFor("shell", { command: "git push" })).toBeDefined();
+  });
+
+  it("asks about each of two calls that one process left open", async () => {
+    const claims = open();
+    await claims.begin(call("one", "a"), 1);
+    await claims.begin(call("two", "b"), 1);
+    const next = open();
+    next.look();
+    next.runAgain(next.unknownFor("shell", { command: "one" })!);
+    const later = open();
+    expect(later.look().map(({ what }) => what)).toEqual(["two"]);
+  });
+
+  it("leaves open what runs while the process ends, not what a person stopped", async () => {
+    const claims = open();
+    await claims.begin(call("one"), 1);
+    claims.endTurn(1, { processEnds: true, personRead: true });
+    expect(open().look()).toHaveLength(1);
+    claims.endTurn(1, { processEnds: false, personRead: true });
+    expect(files()).toEqual([]);
+  });
+
+  it("is not closed by the late end of a turn before it", async () => {
+    const claims = open();
+    await claims.begin(call("two"), 2);
+    claims.endTurn(1, { processEnds: false, personRead: true });
+    expect(claims.open()).toHaveLength(1);
+    expect(files()).toHaveLength(1);
+  });
+
+  it("says once that it cannot be written, and lets the tool run", async () => {
+    let said = 0;
+    const claims = open({ folder: () => path.join(folder, "\0"), sayNotKept: () => { said += 1; } });
+    await claims.begin(call("one"), 1);
+    await claims.begin(call("two"), 1);
+    expect(said).toBe(1);
+    expect(claims.isKept()).toBe(false);
+  });
+
+  it("asks before the same call, whatever its arguments' order, and before no other", async () => {
+    const both = { id: "c", name: "shell", arguments: { command: "npm publish", cwd: "a" } };
+    await open().begin(both, 1);
+    const claims = open();
+    claims.look();
+    const asked: string[] = [];
+    let answer = false;
+    const gate = askBeforeRepeat(claims, async () => ({ approved: true }), async ({ command }) => { asked.push(command); return answer; });
+    const again = { toolName: "shell", arguments: { cwd: "a", command: "npm publish", callId: "other" } };
+    const needs = repeatNeedsApproval<undefined>(claims, () => undefined);
+    expect(needs(undefined, { ...both, arguments: again.arguments })).toBeDefined();
+    expect(needs(undefined, call("ls"))).toBeUndefined();
+    expect(await gate({ toolName: "shell", arguments: { command: "ls" } })).toEqual({ approved: true });
+    expect(asked).toEqual([]);
+    expect(await gate(again)).toMatchObject({ approved: false, reason: expect.stringContaining("Outcome unknown, not run again") });
+    answer = true;
+    expect(await gate(again)).toEqual({ approved: true });
+    expect(await gate(again)).toEqual({ approved: true }); // the yes was for this call; from now on it is one like any other
+    expect(asked).toHaveLength(2);
+    expect(files()).toEqual([]);
+  });
+
+  it("does not do again after an outage what the turn did before it, until something new has run", async () => {
+    const claims = open();
+    claims.beginTurn();
+    for (const command of ["npm test", "git push"]) { await claims.begin(call(command), 1); claims.settle(call(command)); }
+    const gate = askBeforeRepeat(claims, async () => ({ approved: true }), async () => true);
+    const run = async (command: string) => (await gate({ toolName: "shell", arguments: { command } })).approved;
+    expect(await run("npm test")).toBe(true); // no outage: a repeat is the model's own choice
+    claims.resume();
+    expect([await run("npm test"), await run("git push")]).toEqual([false, false]);
+    await claims.begin(call("sed -i s/a/b/ x"), 1);
+    expect(await run("npm test")).toBe(true); // something changed, so testing again makes sense
+    claims.beginTurn();
+    expect(await run("git push")).toBe(true);
   });
 });
