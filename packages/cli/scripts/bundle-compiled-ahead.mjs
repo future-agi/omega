@@ -13,7 +13,8 @@ import ts from "typescript";
 
 /**
  * The functions of each file; those around a named one go with it. The way to a function are the names of the functions around it and
- * its own, `outer/inner`. A function without a name is called after what it is given to: `calls.run()`.
+ * its own, `outer/inner`. A function without a name is called after what it is given to: `calls.run()`, or `calls.run().start` for one among
+ * the options of a call.
  */
 export const COMPILED_AHEAD = {
   "cli/dist/chat-command.js": ["runChatCommand"],
@@ -74,8 +75,12 @@ const OWN_SELF = new Set([
 /** What a function without a name of its own is called after. */
 function calledAfter(node, source) {
   const parent = node.parent.kind === K.ParenthesizedExpression ? node.parent.parent : node.parent;
-  if (parent.kind === K.VariableDeclaration || parent.kind === K.PropertyAssignment)
-    return parent.name.getText(source);
+  const name = parent.name?.getText(source);
+  if (parent.kind === K.VariableDeclaration) return name;
+  if (parent.kind === K.PropertyAssignment) {
+    const taker = parent.parent.parent;
+    return taker.kind === K.CallExpression ? `${taker.expression.getText(source)}().${name}` : name;
+  }
   if (parent.kind === K.BinaryExpression) return parent.left.getText(source);
   if (parent.kind === K.CallExpression) return `${parent.expression.getText(source)}()`;
   return "";
