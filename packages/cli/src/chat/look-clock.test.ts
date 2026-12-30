@@ -12,6 +12,7 @@ import {
 import { formatVerificationCaveat } from "./interactive-verification.js";
 import { LOOK_MS } from "./look-clock.js";
 import { createChatModelSkepticVerifier, createChatOmegaRuntime } from "./omega-runtime.js";
+import { loopTurn } from "../loop-turn.js";
 
 const SKEPTIC_ID = "chat-model-skeptic-verifier";
 type Verdict = { readonly accept: boolean; readonly verificationUnavailable?: string };
@@ -19,7 +20,8 @@ type Verdict = { readonly accept: boolean; readonly verificationUnavailable?: st
 const silent = (): Promise<never> => new Promise(() => undefined);
 const wait = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
-function look(provider: Partial<ModelProvider>, turn?: AbortSignal, endsInTime = true) {
+/** Begins a look, and comes back when its model has been asked and its clock runs. */
+async function look(provider: Partial<ModelProvider>, turn?: AbortSignal, endsInTime = true) {
   const asked: ModelRequest[] = [];
   const said: string[] = [];
   const heard =
@@ -50,6 +52,7 @@ function look(provider: Partial<ModelProvider>, turn?: AbortSignal, endsInTime =
     claimedSolution: "Made it.",
     toolCalls: [{ name: "file_write", readOnly: false, ok: true }],
   });
+  await loopTurn(); // the look lets the real event loop turn before it begins, and the set clock does not move that
   return { verdict, asked, said };
 }
 
@@ -59,7 +62,7 @@ afterEach(() => void vi.useRealTimers());
 describe("a look that says nothing", () => {
   it("is dropped after 20 seconds: its request is ended, and nothing is asked again", async () => {
     const stream = vi.fn(async function* (): AsyncIterable<ModelStreamEvent> {});
-    const { verdict, asked, said } = look({ stream });
+    const { verdict, asked, said } = await look({ stream });
     await vi.advanceTimersByTimeAsync(LOOK_MS - 1);
     expect(asked[0]?.signal?.aborted).toBe(false);
     expect(said).toEqual(["begins"]);
@@ -84,7 +87,7 @@ describe("a look that says nothing", () => {
     const stream = async function* (): AsyncIterable<ModelStreamEvent> {
       await silent();
     };
-    const { verdict, asked } = look({
+    const { verdict, asked } = await look({
       generate: () => wait(5_000).then(() => Promise.reject(new Error("not in this form"))),
       stream,
     });
@@ -100,7 +103,7 @@ describe("a look that says nothing", () => {
       new Promise((_resolve, reject) => {
         signal?.addEventListener("abort", () => reject(new Error("stopped")), { once: true });
       });
-    const { verdict, asked, said } = look({ generate }, turn.signal);
+    const { verdict, asked, said } = await look({ generate }, turn.signal);
     await vi.advanceTimersByTimeAsync(3_000);
     turn.abort();
     await vi.advanceTimersByTimeAsync(0);
@@ -111,7 +114,7 @@ describe("a look that says nothing", () => {
   });
 
   it("waits as before where no time is set, as in a benchmark", async () => {
-    const { verdict, asked } = look(
+    const { verdict, asked } = await look(
       { generate: () => wait(300_000).then(() => ({ content: "VERDICT: CORRECT" })) },
       undefined,
       false,
@@ -127,7 +130,9 @@ describe("a look that ends in time", () => {
     ["VERDICT: CORRECT", { accept: true, verdict: "likely_correct" }],
     ["VERDICT: WRONG\nFLAW: no b.js", { accept: false, refutation: "no b.js" }],
   ])("counts as before: %s", async (content, expected) => {
-    const { verdict, asked } = look({ generate: () => wait(19_000).then(() => ({ content })) });
+    const { verdict, asked } = await look({
+      generate: () => wait(19_000).then(() => ({ content })),
+    });
     await vi.advanceTimersByTimeAsync(19_000);
     expect(await verdict).toMatchObject(expected);
     expect(asked).toHaveLength(1);
@@ -142,7 +147,7 @@ describe("a look that ends in time", () => {
         yield { kind: "model.stream.delta", content };
       }
     };
-    const { verdict } = look({ generate: () => Promise.reject(new Error("no")), stream });
+    const { verdict } = await look({ generate: () => Promise.reject(new Error("no")), stream });
     await vi.advanceTimersByTimeAsync(45_000);
     expect(await verdict).toMatchObject({ accept: false, refutation: "no b.js" });
   });

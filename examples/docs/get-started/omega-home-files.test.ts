@@ -190,6 +190,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   // Reads saved credentials and default provider config; writes nothing in the home.
   [cli("chat/account-usage-limits.ts")]: { writes: [] },
   [cli("chat-command/env-key-question.ts")]: { writes: [] },
+  // Reads the saved backend and the answers about the keys to tell that nothing has to be asked, and writes nothing.
+  [cli("chat-command/env-key-settled.ts")]: { writes: [], other: ["config.json"] },
   // Reads whether the person added a provider under the name of a closed one, and writes nothing.
   [cli("gone-provider-names.ts")]: { writes: [], other: ["models.json"] },
   [cli("chat/tui/keymap.ts")]: { writes: ["tui-keymap.json"] },

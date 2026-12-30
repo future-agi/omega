@@ -12,6 +12,11 @@ import { createMockTuiController } from "./mock-controller.js";
 import { allSlashCommandEntries, unlistedSlashTokens } from "./slash.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
 
+// Ink draws nothing until it ends when it believes it runs in CI, which it reads once, at its import.
+vi.hoisted(() => {
+  process.env.CI = "false";
+});
+
 vi.mock("../reusable-login.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../reusable-login.js")>()),
   detectReusableLogins: () => [],
