@@ -43,6 +43,10 @@ export const LIMITS = {
     most: 50,
     says: "ms at the longest in which a chat reads no key, from its launch to its first answer",
   }, // a time, so of five starts the middle one counts, for less on a slower machine, and the better one of two runs
+  stallWithKey: {
+    most: 50,
+    says: "ms, the same in a shell that has a provider's key in it",
+  }, // a key in the environment once made a start load most of the program before its first screen
   waited: { most: 1, says: "programs that a start waited for with the event loop held" }, // `stty`: the terminal has to stop writing what is typed at once
   json: { most: 1000, says: "KB of the largest JSON text that a start read or wrote in one piece" },
 };

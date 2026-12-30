@@ -90,7 +90,7 @@ READY = re.compile(r"asks first|asks before|shift\+tab")
 
 
 class Chat:
-    def __init__(self, home, gaps=None):
+    def __init__(self, home, gaps=None, key=None):
         self.seen, self.answered = b"", 0
         env = {"HOME": home, "PATH": f"{os.path.dirname(NODE)}:/usr/local/bin:/usr/bin:/bin", "LANG": "C.UTF-8", "TERM": "xterm-256color", "COLORTERM": "truecolor", "OMEGA_TELEMETRY": "0",
                "DO_NOT_TRACK": "1", "OMEGA_NO_AUTO_UPDATE": "1", "OMEGA_MODEL_BASE_URL": f"http://127.0.0.1:{server.server_address[1]}/v1", "OMEGA_MODEL_API_KEY": "fake-key-000"}
@@ -100,7 +100,9 @@ class Chat:
             os.chdir(home + "/shop")
             if gaps is not None:
                 env.update(OMEGA_MEASURE_GAPS=gaps, OMEGA_MEASURE_PROGRAM=PROGRAM)
-            os.execve(NODE, [NODE, *([PROGRAM, "chat", "--no-fullscreen"] if gaps is None else [os.path.join(HERE, "measure-gaps.cjs"), "chat"])], env)
+            if key is not None:
+                env[key] = "fake-key-000"
+            os.execve(NODE, [NODE, *([PROGRAM, "chat", "--no-fullscreen"] if gaps is None else [os.path.join(HERE, "measure-gaps.cjs"), "chat", *([] if key is None else ["--backend", "gateway"])])], env)
 
     def pump(self, seconds, until=None):
         """Reads what the chat writes, for so long or until `until` is true. A terminal answers when it is asked, so this does too."""
@@ -215,6 +217,15 @@ try:
         waited.append(held["waitedFor"])
         texts.append(held["json"])
         chat.end()
+    keyStalls = []
+    for n in range(STARTS):
+        gaps = f"{home}/gaps-key-{n}.json"
+        chat = Chat(home, gaps, "OPENAI_API_KEY")
+        chat.ready()
+        chat.say("say hello", "Hello there.")
+        with open(gaps) as f:
+            keyStalls.append(max(length for _, length in json.load(f)["gaps"]))
+        chat.end()
     chat = kept
     asked = [chat.say(f"say hello {n}", "Hello there.") for n in range(6)]
     chat.pump(2)
@@ -232,6 +243,6 @@ try:
     _, _, size = chat.say("a long answer please", "word479")
     chat.end()
     print(json.dumps({"start": round(middle(starts) / work, 2), "enter": round(middle([a for a, _, _ in asked[1:]]) / work, 3), "memory": round(middle(memory)), "key": round(key), "answer": round(size / 40),
-                      "wakeups": round(wakeups, 2), "requests": max(n for _, n, _ in asked), "stall": round(middle(stalls) / max(1, work / FAST_WORK_S)), "waited": max(len(names) for names in waited), "waitedFor": max(waited, key=len), "json": round(max(texts) / 1000), "stalls": stalls, "fixedWorkMs": round(work * 1000), "startMs": round(middle(starts) * 1000)}))
+                      "wakeups": round(wakeups, 2), "requests": max(n for _, n, _ in asked), "stall": round(middle(stalls) / max(1, work / FAST_WORK_S)), "stallWithKey": round(middle(keyStalls) / max(1, work / FAST_WORK_S)), "waited": max(len(names) for names in waited), "waitedFor": max(waited, key=len), "json": round(max(texts) / 1000), "stalls": stalls, "fixedWorkMs": round(work * 1000), "startMs": round(middle(starts) * 1000)}))
 finally:
     shutil.rmtree(home, ignore_errors=True)

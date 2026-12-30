@@ -93,6 +93,74 @@ describe.skipIf(process.platform !== "linux")("asked ahead", () => {
     });
   });
 
+  it("a mount that this host refuses twice is not tried again, and the reason is the one that is told otherwise", async () => {
+    const programs: string[] = [];
+    execFile.mockImplementation((...given: unknown[]) =>
+      setImmediate(() => {
+        programs.push(String(given[0]));
+        const done = given.at(-1) as Done;
+        if (given[0] === "/bin/cat") done(null, "1\n", "");
+        else done(Object.assign(new Error("Command failed"), { code: 1 }), "", "unshare: no\n");
+      }),
+    );
+    await askLinuxMountConfinement();
+    const ahead = probeLinuxMountConfinement();
+    expect(spawnSync).not.toHaveBeenCalled();
+    expect(programs).toEqual([expect.stringContaining("unshare"), programs[0], "/bin/cat"]);
+    setLinuxMountProbeForTests(undefined);
+    spawnSync.mockImplementation((command: unknown) =>
+      command === "/bin/cat"
+        ? { status: 0, stdout: "1\n", stderr: "" }
+        : { status: 1, stdout: "", stderr: "unshare: no\n" },
+    );
+    expect(ahead).toEqual(probeLinuxMountConfinement());
+    expect(ahead).toMatchObject({
+      ok: false,
+      reason: expect.stringContaining("apparmor_restrict_unprivileged_userns=1"),
+    });
+  });
+
+  it("a mount that is made at the second try is a yes", async () => {
+    let tries = 0;
+    execFile.mockImplementation((...given: unknown[]) =>
+      setImmediate(() => {
+        tries += 1;
+        const error = tries === 1 ? Object.assign(new Error("busy"), { code: 1 }) : null;
+        (given.at(-1) as Done)(error, "", "");
+      }),
+    );
+    await askLinuxMountConfinement();
+    expect(probeLinuxMountConfinement()).toMatchObject({ ok: true });
+    expect(tries).toBe(2);
+    expect(spawnSync).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["was stopped after its time", { killed: true, signal: "SIGTERM", code: null }],
+    ["could not be started", { code: "EAGAIN" }],
+  ])("a mount program that %s says nothing about this host", async (_what, how) => {
+    answers(Object.assign(new Error("no"), how));
+    await askLinuxMountConfinement();
+    spawnSync.mockReturnValue({ status: 0, stdout: "", stderr: "" });
+    expect(probeLinuxMountConfinement()).toMatchObject({ ok: true });
+    expect(spawnSync).toHaveBeenCalledTimes(1);
+  });
+
+  it("a mount program that cannot be started is no yes, also with a status on Object.prototype", async () => {
+    execFile.mockImplementation(() => {
+      throw new Error("EAGAIN");
+    });
+    Object.defineProperty(Object.prototype, "status", { value: 0, configurable: true });
+    try {
+      await askLinuxMountConfinement();
+    } finally {
+      Reflect.deleteProperty(Object.prototype, "status");
+    }
+    spawnSync.mockReturnValue({ status: 1, stdout: "", stderr: "not here" });
+    expect(probeLinuxMountConfinement()).toMatchObject({ ok: false });
+    expect(spawnSync).toHaveBeenCalled();
+  });
+
   it("groups: the same programs with the same options and the same answer, and then no other one", async () => {
     answers(null, "0\n");
     await askLinuxGroupIsolation();

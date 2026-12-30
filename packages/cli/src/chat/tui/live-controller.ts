@@ -278,7 +278,7 @@ import { formatReviewDiffFailure } from "../git-diff-failure.js";
 import { spawn } from "../../own-programs.js";
 import { randomUUID } from "node:crypto";
 import { createSleepInhibitor } from "./sleep-inhibitor.js";
-import { getReadyForFirstMessage } from "./first-message-ready.js";
+import { getReadyForFirstMessage, readyForWaitingMessage } from "./first-message-ready.js";
 import { writeTuiAgentParityEvidenceResult } from "./agent-parity-evidence.js";
 import {
   createAlphaParityReleaseAttempt,
@@ -9104,7 +9104,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         };
 
         startupReady = true;
-        clearStartupTimeout();
+        clearStartupTimeout(); if (options.headless !== true && turnQueue.waiting().length > 0) await readyForWaitingMessage(() => stopped);
         // A local server can answer model discovery while still hiding a VRAM/KV-cache failure until
         // the first request. Do the best-effort memory preflight before the ready frame so queued input
         // cannot become that first request before the warning is visible.

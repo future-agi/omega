@@ -45,8 +45,9 @@ test("the names behind a count are those of the last run", () => {
 test("a start that holds the event loop stops a change: for 51 ms, for a second program, or for a text of 1 MB", () => {
   const fine = Object.fromEntries(Object.entries(LIMITS).map(([name, { most }]) => [name, most]));
   assert.deepEqual(judge(fine).over, []);
-  assert.deepEqual(judge({ ...fine, stall: 51, waited: 2, json: 1001 }).over, [
+  assert.deepEqual(judge({ ...fine, stall: 51, stallWithKey: 51, waited: 2, json: 1001 }).over, [
     "stall",
+    "stallWithKey",
     "waited",
     "json",
   ]);

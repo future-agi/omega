@@ -1695,13 +1695,13 @@ export function probeLinuxMountConfinement(): LinuxMountProbe {
   const result = spawnSync(wrapped.command, [...wrapped.args], MOUNT_PROBE_OPTIONS);
   if (result.status === 0) return (cached = { ok: true, ...tools });
   const said = `${result.stderr ?? ""}`.trim() || (result.error?.message ?? `exit ${String(result.status)}`);
-  const restriction = readSysctl("/proc/sys/kernel/apparmor_restrict_unprivileged_userns");
-  return (cached = {
-    ok: false,
-    reason: `a user and mount namespace could not be made (${said})` +
-      (restriction === "1" ? "; this host sets kernel.apparmor_restrict_unprivileged_userns=1, which restricts unprivileged user namespaces" : "")
-  });
+  return (cached = notMade(said, readSysctl(USERNS_RESTRICTION)));
 }
+const USERNS_RESTRICTION = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
+const notMade = (said: string, restriction: string | undefined): LinuxMountProbe => ({
+    ok: false,
+    reason: `a user and mount namespace could not be made (${said})` + (restriction === "1" ? "; this host sets kernel.apparmor_restrict_unprivileged_userns=1, which restricts unprivileged user namespaces" : "")
+});
 
 const MOUNT_PROBE_OPTIONS = { encoding: "utf8", timeout: 5_000, env: { PATH: "/usr/bin:/bin" } } as const;
 
@@ -1713,7 +1713,7 @@ function mountProbeCommand(tools: Required<LinuxMountTools>): ReturnType<typeof 
 
 /**
  * Makes the namespace of {@link probeLinuxMountConfinement} without holding the event loop, which has the answer at once afterwards.
- * Only a yes is kept: after anything else that function tries for itself, as if nobody had tried before. Never rejects.
+ * A no is kept when a second try, the one that function would make, ends with a no too. After anything else it tries for itself. Never rejects.
  */
 export async function askLinuxMountConfinement(): Promise<void> {
   if (cached !== undefined || process.platform !== "linux") return;
@@ -1723,15 +1723,15 @@ export async function askLinuxMountConfinement(): Promise<void> {
   };
   if (Object.values(found).includes(undefined)) return;
   const tools = { ...found } as Required<LinuxMountTools>;
-  const isMade = await new Promise<boolean>((resolve) => {
-    try {
-      const wrapped = mountProbeCommand(tools);
-      execFile(wrapped.command, [...wrapped.args], MOUNT_PROBE_OPTIONS, (error) => resolve(error === null));
-    } catch {
-      resolve(false);
-    }
+  const ask = (words: () => { readonly command: string; readonly args: readonly string[] }, options: { readonly encoding: "utf8"; readonly timeout: number }) => new Promise<readonly [ended: unknown, out: string, said: string]>((resolve) => {
+    try { const { command, args } = words(); execFile(command, [...args], options, (error, out, said) => resolve([error === null ? 0 : error.code, out.trim(), said.trim()])); } catch { resolve([undefined, "", ""]); }
   });
-  if (isMade) cached ??= { ok: true, ...tools };
+  const make = () => ask(() => mountProbeCommand(tools), MOUNT_PROBE_OPTIONS);
+  let [ended, , said] = await make(); if (typeof ended === "number" && ended !== 0) [ended, , said] = await make();
+  if (ended === 0) cached ??= { ok: true, ...tools };
+  if (ended === 0 || typeof ended !== "number") return; // one that was stopped, or could not be started, says nothing about this host
+  const [read, restriction] = await ask(() => ({ command: "/bin/cat", args: [USERNS_RESTRICTION] }), { encoding: "utf8", timeout: 2_000 });
+  cached ??= notMade(said || `exit ${ended}`, read === 0 ? restriction : undefined);
 }
 
 function readSysctl(file: string): string | undefined {

@@ -17,10 +17,12 @@ const FIRST_SCREEN = [
 const APP = ["cli/dist/chat-command.js", "cli/dist/chat/tui/App.js", "cli/dist/chat/tui/entry.js"];
 const QUESTION = ["cli/dist/chat/tui/folder-question-first.js"];
 const FOLDER = ["cli/dist/chat/tui/use-directory-trust-inventory.js"];
+const KEY_QUESTION = ["cli/dist/chat-command/env-key-question.js"];
+const FULL_START = ["cli/dist/cli-main.js", "cli/dist/chat-command.js"];
 /**
  * The words that stand in place of the portions, the files each one stands for, and those that are loaded by then: the first screen
- * itself (cli-fast-dispatch.ts), the question about a new folder (fast-boot.tsx), and behind that what reads the folder and then the
- * rest (load-app.ts).
+ * itself (cli-fast-dispatch.ts), the question about a key in the environment that can come before it and the start that asks it
+ * (fast-boot-start.ts), the question about a new folder (fast-boot.tsx), and behind that what reads the folder and then the rest (load-app.ts).
  */
 const PLACES = [
   {
@@ -28,6 +30,16 @@ const PLACES = [
     entries: FIRST_SCREEN.slice(2),
     ahead: FIRST_SCREEN.slice(0, 2),
     portion: 250_000,
+  },
+  {
+    place: '["omega-packed-key-question"]',
+    entries: KEY_QUESTION,
+    ahead: FIRST_SCREEN.slice(0, 2),
+  },
+  {
+    place: '["omega-packed-full-start"]',
+    entries: FULL_START,
+    ahead: [...FIRST_SCREEN.slice(0, 2), ...KEY_QUESTION],
   },
   { place: '["omega-packed-question"]', entries: QUESTION, ahead: FIRST_SCREEN },
   { place: '["omega-packed-folder"]', entries: FOLDER, ahead: FIRST_SCREEN },

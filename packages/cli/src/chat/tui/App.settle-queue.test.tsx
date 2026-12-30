@@ -121,6 +121,38 @@ describe("settle lane — startup ready frame drains what was typed while starti
     expect(turnQueue.size()).toBe(0);
   });
 
+  it("in a terminal it goes out one turn of the event loop behind the first picture of the session, and before what is sent in between", async () => {
+    const turnQueue = createTuiTurnQueue();
+    const { controller, submitted, emit } = createSettleController(turnQueue, "starting");
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} fromTerminal />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/starting/i));
+    turnQueue.add("hello before ready");
+    stdin.write("and one more");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("and one more"));
+
+    emit({ busy: false, statusLabel: "ready", sessionReady: true });
+    await vi.waitFor(() => expect(submitted).toEqual(["hello before ready"]));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(turnQueue.size()).toBe(1));
+    expect(submitted).toEqual(["hello before ready"]);
+
+    emit({ busy: false, statusLabel: "ready", settledTurn: true });
+    await vi.waitFor(() => expect(submitted).toEqual(["hello before ready", "and one more"]));
+  });
+
+  it("nothing goes out when the chat is closed in that turn: the message is still in the queue", async () => {
+    const turnQueue = createTuiTurnQueue();
+    const { controller, submitted, emit } = createSettleController(turnQueue, "starting");
+    const { lastFrame, unmount } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} fromTerminal />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/starting/i));
+    turnQueue.add("hello before ready");
+    emit({ busy: false, statusLabel: "ready", sessionReady: true });
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(submitted).toEqual([]);
+    expect(turnQueue.size()).toBe(1);
+  });
+
   it("a bare busy:false edge (no settle, no sessionReady) still never drains", async () => {
     const turnQueue = createTuiTurnQueue();
     const { controller, submitted, emit } = createSettleController(turnQueue, "starting");

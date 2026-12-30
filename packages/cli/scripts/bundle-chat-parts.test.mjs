@@ -30,6 +30,8 @@ const MODULES = {
   "screen.mjs": "packages/cli/dist/chat/tui/fast-boot.js",
   "folder.mjs": "packages/cli/dist/chat/tui/use-directory-trust-inventory.js",
   "question.mjs": "packages/cli/dist/chat/tui/folder-question-first.js",
+  "key.mjs": "packages/cli/dist/chat-command/env-key-question.js",
+  "main.mjs": "packages/cli/dist/cli-main.js",
   "command.mjs": "packages/cli/dist/chat-command.js",
   "app.mjs": "packages/cli/dist/chat/tui/App.js",
   "entry.mjs": "packages/cli/dist/chat/tui/entry.js",
@@ -41,6 +43,8 @@ const FILES = {
   "ink.mjs": [5],
   "folder.mjs": [1, ["base.mjs"]],
   "question.mjs": [1, ["base.mjs"]],
+  "key.mjs": [1, ["base.mjs"]],
+  "main.mjs": [1, ["base.mjs"], ["command.mjs"]],
   "command.mjs": [2, ["big.mjs", "small.mjs"]],
   "app.mjs": [2, ["ink.mjs", "small.mjs"]],
   "entry.mjs": [2, ["app.mjs", "late-user.mjs"], ["later.mjs"]],
@@ -108,19 +112,19 @@ describe("writing them", () => {
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-  it("replaces the words by imports of files beside each: the first screen, the question, what reads the folder, the rest", async () => {
+  it("replaces the words by imports of files beside each: the first screen, the two questions, what reads the folder, the rest", async () => {
     const [dispatch, screen] = ["dispatch.mjs", "screen.mjs"].map((name) =>
       path.join(root, "out", name),
     );
     writeFileSync(dispatch, 'var S = ["omega-packed-screen"];\n');
     writeFileSync(
       screen,
-      'var Q = ["omega-packed-question"], A = ["omega-packed-folder"], B = ["omega-packed-app"];\n',
+      'var K = ["omega-packed-key-question"], F = ["omega-packed-full-start"], Q = ["omega-packed-question"], A = ["omega-packed-folder"], B = ["omega-packed-app"];\n',
     );
-    expect(await writeChatParts(metafile, root)).toBe(4);
+    expect(await writeChatParts(metafile, root)).toBe(6);
     expect(readFileSync(dispatch, "utf8")).toBe('var S = [() => import("./screen.mjs")];\n');
     expect(readFileSync(screen, "utf8")).toBe(
-      'var Q = [() => import("./question.mjs")], A = [() => import("./folder.mjs")], B = [() => Promise.all([import("./command.mjs"), import("./entry.mjs")])];\n',
+      'var K = [() => import("./key.mjs")], F = [() => Promise.all([import("./main.mjs"), import("./command.mjs")])], Q = [() => import("./question.mjs")], A = [() => import("./folder.mjs")], B = [() => Promise.all([import("./command.mjs"), import("./entry.mjs")])];\n',
     );
   });
 
@@ -129,7 +133,7 @@ describe("writing them", () => {
     writeFileSync(path.join(root, "out", "dispatch.mjs"), 'var S = ["omega-packed-screen"];\n');
     writeFileSync(
       path.join(root, "out", "screen.mjs"),
-      'var Q = ["omega-packed-question"], B = ["omega-packed-app"];\n',
+      'var K = ["omega-packed-key-question"], F = ["omega-packed-full-start"], Q = ["omega-packed-question"], B = ["omega-packed-app"];\n',
     );
     await expect(writeChatParts(metafile, root)).rejects.toThrow("omega-packed-folder");
   });

@@ -2935,16 +2935,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
     };
     if (launchTrustGate === undefined) {
-      const begin = (): void => {
+      const sendFirst = (): void => { if (unmounted || beginNowRef.current !== sendFirst) return; beginNowRef.current = undefined; returnKeptWords(); dispatchInitialSubmits(); };
+      const begin = (atOnce = true): void => {
         if (unmounted || beginNowRef.current !== begin) return;
-        beginNowRef.current = undefined;
         startController();
-        returnKeptWords();
-        dispatchInitialSubmits();
+        beginNowRef.current = sendFirst; // what waits goes before anything that is sent in between
+        if (atOnce) sendFirst(); else void loopTurn().then(sendFirst);
       };
       beginNowRef.current = begin;
-      // The first picture and the start of the session are 50 to 100 ms of work each. In a terminal, letters are read between them.
-      if (fromTerminal) void inputTurn().then(begin); else begin();
+      // The first picture, the start of the session and what waits for it are up to 50 ms of work each. In a terminal, letters are read between them.
+      if (fromTerminal) void inputTurn().then(() => begin(false)); else begin();
     } else {
       void launchTrustGate.answered.then(() => {
         if (!unmounted) {
@@ -2977,7 +2977,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     questions?.onChange(showSlashQuestion);
     showSlashQuestion(questions?.pending());
     return () => {
-      unmounted = true; beginNowRef.current = undefined;
+      unmounted = true; beginNowRef.current = undefined; drainsNextRef.current = false;
       elic?.onElicitation(undefined);
       questions?.onChange(undefined);
       streamBatcher.dispose();
@@ -3172,7 +3172,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // corrupted shared turn state. A failed turn still emits its settle frame, so later items stay
   // isolated from an earlier error. The echo keeps the item's SHORT display line (W1-13) — a queued
   // 300-line paste drains without flooding the scrollback; the model gets the full payload.
-  const drainedSettleRef = useRef(0); const startupWorkRef = useRef(true); const trustAfterStartRef = useRef(false); const startupWorkRunning = (): boolean => startupWorkRef.current && (turnQueue.waiting().length > 0 || controller.permissionModePending?.() === true || state.status.busy || controllerBusyRef.current);
+  const drainedSettleRef = useRef(0); const drainsNextRef = useRef(false); const startupWorkRef = useRef(true); const trustAfterStartRef = useRef(false); const startupWorkRunning = (): boolean => startupWorkRef.current && (turnQueue.waiting().length > 0 || controller.permissionModePending?.() === true || state.status.busy || controllerBusyRef.current);
   useEffect(() => {
     if (state.turnsSettled === drainedSettleRef.current) { return; } // mount / no new completion
     drainedSettleRef.current = state.turnsSettled;
@@ -3181,7 +3181,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       dispatch({ type: "updateLocalEcho", echoId: one.echoId, delivery: "delivered" });
     }
     if (state.status.busy || controllerBusyRef.current) { return; } // a newer turn already claimed this settle (e.g. slash→turn chain), painted or not
-    runNextTuiQueueItem(turnQueue, {
+    const drain = (): void => runNextTuiQueueItem(turnQueue, {
       isBusy: () => controllerBusyRef.current,
       onDrain: (next) => {
         const echoId = next.echoId;
@@ -3197,7 +3197,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       submit: (text) => { controller.submit(text); },
       slash: (line) => { controller.dispatchSlash?.(line); },
       shell: (command) => { controller.runShell?.(command); }
-    });
+    }); if (!fromTerminal || state.turnsSettled > 1 || turnQueue.waiting().length === 0) { drain(); return; } drainsNextRef.current = true; void loopTurn().then(() => { if (!drainsNextRef.current) return; drainsNextRef.current = false; if (stoppedRef.current !== controller && !controllerBusyRef.current) drain(); }); // the first picture of the session and its first message are a piece of work each
   }, [state.turnsSettled, state.status.busy, controller, turnQueue, dispatch, printRows, tally]); useEffect(() => { if (!startupWorkRunning() && startupWorkRef.current) { startupWorkRef.current = false; if (trustAfterStartRef.current) runTrustCommand(false); } }, [state.turnsSettled, state.status.busy]); // the first idle moment of the session: a `/trust` sent before it opens now
 
   // W2-04 — todo archive: when a turn GENUINELY settles (same settledTurn frames the drain keys on;
@@ -5499,7 +5499,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     /** The swarm that holds the answer hears it now, and Omega reads it with what the swarm found. */ const sayToSwarm = (echo: string, payload: string, isForAgents: boolean): void => { const echoId = nextEchoId(), intoTurn = isForAgents && steerController?.steer(payload, echo, echoId).registered === true; if (intoTurn) pendingSteerEchoIdsRef.current.push({ echoId, text: payload.trim() }); dispatch({ type: "localEcho", text: echo, ...(intoTurn ? { echoId, delivery: "steering" as const, steered: true as const } : {}) }); swarmLive?.hears(payload, intoTurn ? echoId : undefined); }; const sendAsMessage = (echo: string, payload: string): void => {
       // The ref knows about a busy period before it is painted: the start of the session, or a turn that
       // began just now.
-      if (state.status.busy || controllerBusyRef.current) { const goesTo = resolveEnterDisposition({ busy: true, whom: swarmLive?.whom(payload) }); if (goesTo === "agents" || goesTo === "swarm") sayToSwarm(echo, payload, goesTo === "agents"); else queueMessage(echo, payload); return; }
+      if (state.status.busy || controllerBusyRef.current || drainsNextRef.current) { const goesTo = resolveEnterDisposition({ busy: true, whom: swarmLive?.whom(payload) }); if (goesTo === "agents" || goesTo === "swarm") sayToSwarm(echo, payload, goesTo === "agents"); else queueMessage(echo, payload); return; }
       if (inPlaceOf === undefined || controller.takeLastOut === undefined) { sendNow(echo, payload); return; }
       pendingTurnSubmitRef.current = true; // until the old one is out no second message goes
       setPendingTurnSubmit(true);
@@ -9576,7 +9576,7 @@ import { KeyQuestion } from "./components/KeyQuestion.js";
 import { useKeyQuestion } from "./use-key-question.js";
 // Where a page without a field puts a paste, last for the same reason.
 import { KeepsPaste } from "./picker-input.js"; import { ownLevelStays } from "../folder-level.js";
-import { inputTurn } from "./load-app.js"; import { clickedSteps, createStepsInChat, newestSteps, runAt, toggled, type OpenSteps } from "./open-steps.js";
+import { inputTurn } from "./load-app.js"; import { loopTurn } from "../../loop-turn.js"; import { clickedSteps, createStepsInChat, newestSteps, runAt, toggled, type OpenSteps } from "./open-steps.js";
 import { API_KEY_OVERLAY_VENDORS } from "./components/ApiKeyOverlay.js";
 import { modelsOfOwnServer } from "../own-server-model.js";
 import { asksOwnServer } from "../config.js";

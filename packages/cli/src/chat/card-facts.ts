@@ -1531,6 +1531,10 @@ export function cardFactsMiddleware(
   return {
     name: "chat-card-facts",
     editsArguments: false,
+    async beforeAgent({ agentId }) {
+      if (!isInternal(agentId)) await loopTurn(); // the run has begun; what its first request needs is work of its own
+      return undefined;
+    },
     async beforeModel(request, { agent, runId }) {
       if (isInternal(agent.id)) return undefined;
       await loopTurn(); // what puts the request together ran before this, and what sends it runs behind it

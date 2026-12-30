@@ -9,6 +9,7 @@
  * first message started before.
  */
 import { screenMemoryRecordFactWrite } from "@omega/memory";
+import { loopTurn } from "../../loop-turn.js";
 import { societyFanOutPlan } from "../../society/engagement-gate.js";
 import { answerChecksFor } from "../answer-checks.js";
 import { answerContractTaskShape } from "../answer-contract-audit.js";
@@ -63,6 +64,22 @@ const ABOUT_WORDS: readonly ((text: string) => unknown)[] = [
  */
 export const wordPieces = (): Piece[] =>
   [1, 2].flatMap(() => ABOUT_WORDS.flatMap((about) => EVERYDAY.map((text) => () => about(text))));
+
+/**
+ * The same for a message that was sent while the session was still starting: it goes out with the first moment of the session, so there is
+ * no quiet moment before it. What it needs is made just ahead of it, each function in a turn of the event loop of its own.
+ */
+export async function readyForWaitingMessage(isOver: () => boolean): Promise<void> {
+  for (const piece of ABOUT_WORDS.flatMap((about) => EVERYDAY.map((text) => () => about(text)))) {
+    if (isOver()) return;
+    try {
+      piece();
+    } catch {
+      // The message itself does it again, and says what is wrong.
+    }
+    await loopTurn();
+  }
+}
 
 export interface ReadyForFirstMessage {
   /** A message is on its way, or the chat is gone: what is left would only be in the way. */
