@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioClient, StudioExperiment } from "@omega/studio-protocol/client";
 import { ActionHost, type ControlProps } from "../presets/actions.test-helpers.js";
+import { markupText } from "../testing/markup-text.js";
 import { ExperimentForm } from "./ExperimentForm.js";
 import { passMarkWords } from "./pass-mark.js";
 
@@ -97,7 +98,7 @@ describe("Experiment form controls", () => {
         .props.onChange!({ target: { value: "", checked } });
       host.render();
     };
-    const choices = () => elements(find(host, "experiment-pass-mark")).filter((item) => item.type === "option").map((item) => renderToStaticMarkup(item).replace(/<[^>]+>/g, ""));
+    const choices = () => elements(find(host, "experiment-pass-mark")).filter((item) => item.type === "option").map((item) => markupText(renderToStaticMarkup(item)));
     expect(find(host, "experiment-pass-mark")).toBeUndefined();
     check("no-failed-steps", true);
     expect(choices()).toEqual(["both checks pass", "at least 1 of the 2 pass"]);

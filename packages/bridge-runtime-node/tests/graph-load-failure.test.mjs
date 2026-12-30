@@ -346,6 +346,88 @@ test("a run that failed says the kind of its error and its place, and nothing of
   assert.equal(placed(runFailure(undefined), root), "Agent execution failed");
 });
 
+test("the place of an error is read from every form of a line of a stack", async (t) => {
+  const root = realpathSync(await workspace(t));
+  await put(root, "src/a (old).js", "");
+  await put(root, "src/look at me.js", "");
+  await put(root, "src/node.js", "");
+  const said = (line) => {
+    const error = new Error("no");
+    error.stack = `Error: no\n${line}\n    at node:internal/main:1:2`;
+    return placed(runFailure(error), root).replace("Agent execution failed: Error", "");
+  };
+  const file = `${root}/src/node.js`;
+  for (const line of [
+    `    at fail (${file}:5:9)`,
+    `    at ${file}:5:9`,
+    `    at async ${file}:5:9`,
+    `    at async Promise.all (${file}:5:9)`,
+    `    at new Claim (file://${file}:5:9)`,
+    `    at fail (${file}:5:9)\r`,
+    `    at Object.<anonymous> (${root}/node_modules/x/index.js:1:1)\n    at ${file}:5:9`,
+  ])
+    assert.equal(said(line), " (src/node.js:5)", line);
+  assert.equal(said(`    at ${root}/src/look at me.js:7:1`), " (src/look at me.js:7)");
+  for (const line of [
+    `    at fail (${file})`,
+    `    at fail (${file}:5)`,
+    `    at fail (${file}:five:9)`,
+    `    at fail (${file}:5:9) and more`,
+    "    at fail (node:fs:5:9)",
+    "    at file:5:9",
+    ":5:9",
+    "",
+  ])
+    assert.equal(said(line), "", line);
+});
+
+test("an error with a very long text is read in one pass", async (t) => {
+  const root = realpathSync(await workspace(t));
+  await put(root, "src/node.js", "");
+  const quick = (what, read) => {
+    const start = performance.now();
+    const result = read();
+    // One pass takes a few milliseconds. Looking for the end again from every start took far more than the limit.
+    const took = performance.now() - start;
+    assert.ok(took < 2_000, `${what} took ${Math.round(took)} ms`);
+    return result;
+  };
+  const long = new Error("no");
+  for (const [what, text] of [
+    ["a bracket and many places", `(/${"at /".repeat(200_000)}`],
+    ["many places that end like a frame", `${"at /".repeat(200_000)}:1:2)x`],
+    ["many digits", `at /${":1".repeat(200_000)}x`],
+  ]) {
+    long.stack = `Error: ${text}\n    at fail (${root}/src/node.js:5:9)`;
+    assert.equal(
+      quick(what, () => placed(runFailure(long), root)),
+      "Agent execution failed: Error (src/node.js:5)",
+    );
+  }
+  const missing = (message, more) =>
+    Object.assign(new Error(message), { code: "ERR_MODULE_NOT_FOUND" }, more);
+  const words = " imported from ";
+  const endless = missing(`Cannot find package 'x'${`${words}a`.repeat(200_000)}\n`);
+  assert.equal(
+    quick("many importers", () => graphFailure(endless, root, "./src/node.js", "graph")),
+    undefined,
+  );
+  // The importer is the rest of its line, and the require stack stands in for one that is not named.
+  const found = [
+    "module_failed",
+    "Error: Cannot find the package 'x' (src/node.js)",
+    "Install x in the project, for example with npm install, then save src/node.js.",
+  ];
+  for (const error of [
+    missing(`Cannot find package 'x'${words}${root}/src/node.js`),
+    missing(`Cannot find package 'x'${words}${root}/src/node.js\nDid you mean y?`),
+    missing("Cannot find module 'x'", { requireStack: [`${root}/src/node.js`] }),
+  ]) {
+    const { code, message, hint } = graphFailure(error, root, "./src/node.js", "graph");
+    assert.deepEqual([code, message, hint], found);
+  }
+});
+
 const sdkProject = process.env.ROW13_SDK_PROJECT;
 test("the installed SDK: a graph of a CommonJS project answers, and interrupt() is said in words", {
   skip: sdkProject === undefined && "NOT_RUN: ROW13_SDK_PROJECT names no installed project",

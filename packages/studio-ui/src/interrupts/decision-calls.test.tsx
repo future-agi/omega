@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioInterrupt } from "@omega/studio-protocol/client";
 import { ActionHost, controls } from "../presets/actions.test-helpers.js";
+import { markupText } from "../testing/markup-text.js";
 import { questionsAsWait } from "./approval-calls.js";
 import { ApprovalForm, ToolDecisionForm } from "./DecisionForms.js";
 import { approvable } from "./useDecideAll.js";
@@ -47,7 +48,7 @@ describe("the calls beside their boxes", () => {
   const lines = (...calls: { toolName: string; arguments: unknown }[]) => {
     const requests = calls.map((call, at) => ({ callId: `c-${at}`, reason: "write", ...call }));
     host = new ActionHost(() => createElement(ApprovalForm, { interrupt: { ...interrupt, input: { sessionId: "s", requests } as unknown as StudioInterrupt["input"] }, busy: false, problems: new Map(), decide: () => undefined }));
-    return controls(host.tree, "omega-agent-call-line").map((line) => renderToStaticMarkup(line).replace(/<[^>]+>/g, "").replace(/&quot;/g, '"'));
+    return controls(host.tree, "omega-agent-call-line").map((line) => markupText(renderToStaticMarkup(line)).replace(/&quot;/g, '"'));
   };
 
   it("have the number and the words of the request above, with the file or the first argument", () => {

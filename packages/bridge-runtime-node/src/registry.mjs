@@ -209,9 +209,9 @@ function inProject(file, root) {
 }
 /** The first line of the project's own on the stack, the nearest one to the error. */
 function placeOf(error, root) {
-  for (const [, file, at] of String(error?.stack ?? '').matchAll(/(?:\(|at (?:async )?)((?:file:|\/|[A-Za-z]:\\)[^()\n]*?):(\d+):\d+\)?$/gm)) {
-    const named = inProject(file, root);
-    if (named !== undefined) return { file: named, at };
+  for (const line of String(error?.stack ?? '').split(LINE_END)) {
+    const frame = frameOf(line), named = frame === undefined ? undefined : inProject(frame.file, root);
+    if (named !== undefined) return { file: named, at: frame.at };
   }
   return undefined;
 }
@@ -252,7 +252,7 @@ function ofFile(error, file) {
 }
 /** What an import names that is not there: a package by its name, or a file of the project. */
 function notThere(error, root) {
-  const missing = /Cannot find (?:package|module) '([^']+)'/.exec(error.message)?.[1], from = / imported from (.+)$/m.exec(error.message)?.[1] ?? error.requireStack?.[0];
+  const missing = /Cannot find (?:package|module) '([^']+)'/.exec(error.message)?.[1], from = importedFrom(String(error.message)) ?? error.requireStack?.[0];
   const file = from === undefined ? undefined : inProject(from, root);
   if (missing === undefined || file === undefined) return undefined;
   const correct = `Correct the import in ${file} and save the file.`;
@@ -404,4 +404,30 @@ export async function forgetThread({ entry, adapter, agent }, threadId, root) {
   }
   check();
   rmSync(directory, { recursive: true, force: true });
+}
+// How a stack and an error of Node name a file. A project's error can carry a text of any length and form, so both are read in one pass:
+// an expression that looks for its end again from every possible start takes minutes for a long one.
+const LINE_END = /[\n\r\u2028\u2029]/u;
+/** The file and the line number of one line of a stack, `at name (file:line:column)` or `at file:line:column`, or undefined. */
+function frameOf(line) {
+  const end = line.endsWith(')') ? line.length - 1 : line.length, column = line.lastIndexOf(':', end - 1), row = line.lastIndexOf(':', column - 1);
+  if (row < 1 || !/^\d+$/.test(line.slice(row + 1, column)) || !/^\d+$/.test(line.slice(column + 1, end))) return undefined;
+  const open = Math.max(line.lastIndexOf('(', end - 1), line.lastIndexOf(')', end - 1)), start = /(?:file:|\/|[A-Za-z]:\\)/y;
+  const fileAt = from => { start.lastIndex = from; return start.test(line) && start.lastIndex <= row ? { file: line.slice(from, row), at: line.slice(row + 1, column) } : undefined; };
+  const named = line[open] === '(' ? fileAt(open + 1) : undefined;
+  if (named !== undefined) return named;
+  for (let at = line.indexOf('at ', open + 1); at >= 0; at = line.indexOf('at ', at + 1)) {
+    const found = fileAt(line.startsWith('async ', at + 3) ? at + 9 : at + 3);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+/** The file behind ` imported from ` in the message of Node, to the end of its line. */
+function importedFrom(message) {
+  const words = ' imported from ';
+  for (const line of message.split(LINE_END)) {
+    const at = line.indexOf(words), file = at < 0 ? '' : line.slice(at + words.length);
+    if (file !== '') return file;
+  }
+  return undefined;
 }

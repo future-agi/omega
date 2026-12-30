@@ -270,6 +270,21 @@ describe("write guard unit", () => {
     expect(await verdicts(cases)).toEqual(cases);
   });
 
+  it("a parameter's name and an empty value are compared as text, a backslash and other pattern characters included", async () => {
+    const cases: readonly Told[] = [
+      // `\d`, `.` and `[x]` in a name are those characters, not a digit, any character or a choice.
+      ["dir\\d: 5.", ["dir\\d"], { "dir\\d": 5 }, "ran"], ["dir\\d: 5.", ["dir\\d"], { "dir\\d": 6 }, "refused"],
+      ["dir7: 5, dir\\d: 6.", ["dir\\d"], { "dir\\d": 6 }, "ran"], ["dir7: 5, dir\\d: 6.", ["dir\\d"], { "dir\\d": 5 }, "refused"],
+      ["a.b\\: 5.", ["a.b\\"], { "a.b\\": 5 }, "ran"], ["list[x]: 5.", ["list[x]"], { "list[x]": 5 }, "ran"],
+      // A value with a backslash runs only as told.
+      ["path: C:\\new\\a1.", ["path"], { path: "C:\\new\\a1" }, "ran"], ["path: C:\\new\\a1.", ["path"], { path: "C:\\new\\b1" }, "refused"],
+      // Values without text of their own, told in prose behind the name.
+      ["tags is [] today", ["tags"], { tags: [] }, "ran"], ["tags is {} today", ["tags"], { tags: {} }, "ran"], ['tags is "" today', ["tags"], { tags: "" }, "ran"],
+      ["tags is \\[] today", ["tags"], { tags: [] }, "refused"], ["tags is \\{} today", ["tags"], { tags: {} }, "refused"], ["tags is [} today", ["tags"], { tags: [] }, "refused"]
+    ];
+    expect(await verdicts(cases)).toEqual(cases);
+  });
+
   it("a call exactly as told runs however the message asks for the yes", async () => {
     const asks = [
       ", do you confirm?", ", confirm?", ", is that ok?", ", would you like me to proceed?", ", are you sure?", ", please confirm.", ", please confirm",

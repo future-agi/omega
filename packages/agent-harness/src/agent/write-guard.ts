@@ -236,9 +236,14 @@ function argValues(value: unknown): string[] {
   return out;
 }
 
+/** `text` as a pattern that matches exactly it: every character with a meaning in a pattern is escaped, the backslash too. */
+function patternText(text: string): string {
+  return text.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&");
+}
+
 // What may stand between a parameter's name and a value without text of its own: `force is true`, `| force | true |`.
 const NAMED_LITERAL = new Map(["true", "false", "null", '""', "[]", "{}"].map((literal) =>
-  [literal, new RegExp(`^[\\s"'\`*:=|]{0,8}(?:(?:is|to)\\s["'\`*]{0,2})?${literal.replace(/[[\]{}]/gu, "\\$&")}(?![\\p{L}\\p{N}\\p{M}_])`, "u")] as const));
+  [literal, new RegExp(`^[\\s"'\`*:=|]{0,8}(?:(?:is|to)\\s["'\`*]{0,2})?${patternText(literal)}(?![\\p{L}\\p{N}\\p{M}_])`, "u")] as const));
 const LITERAL_REACH = 24;
 
 /** Whether `text` names the parameter `name` (underscores may be spaces) followed by `literal`, one of `NAMED_LITERAL`. */
@@ -375,7 +380,7 @@ function statedArguments(text: string, args: ReadonlyMap<string, unknown>, param
   const stated = new Set<string>();
   if (byName.size === 0) return stated;
   const names = [...byName.values()].sort((a, b) => b.length - a.length)
-    .map((name) => name.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&").replaceAll("_", "[_ ]")).join("|");
+    .map((name) => patternText(name).replaceAll("_", "[_ ]")).join("|");
   const statement = `(${names})${NAME_MARKS}\\s*(?::(?!//)|=(?!>))`;
   const next = new RegExp(`(?:(?<=(?:^|\\s)--?)|(?<![\\p{L}\\p{N}\\p{M}_./-]))${statement}\\s*`, "giu");
   // What may follow a value: the end of the line or sentence, a remark in brackets or behind a dash, the next statement.

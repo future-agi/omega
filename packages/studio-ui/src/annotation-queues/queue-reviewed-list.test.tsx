@@ -5,6 +5,7 @@ import { Fragment, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudioClient, type StudioAnnotationQueue } from "@omega/studio-protocol/client";
 import { ActionHost, change, click, controls, deferred } from "../presets/actions.test-helpers.js";
+import { markupText } from "../testing/markup-text.js";
 import { QueueReviewer } from "./QueueReviewer.js";
 
 const h = vi.hoisted(() => ({ openDrawer: vi.fn(), onBack: vi.fn() }));
@@ -104,7 +105,7 @@ describe("Queue reviewed list", () => {
     feedbackByRun = { run_x: [feedbackOf("run_x", "thumbs", false, null)] };
     await mount();
     await settle();
-    const by = controls(host!.tree, "reviewer-reviewed-by").map((line) => renderToStaticMarkup(line).replace(/<[^>]+>/g, ""));
+    const by = controls(host!.tree, "reviewer-reviewed-by").map((line) => markupText(renderToStaticMarkup(line)));
     expect(by).toHaveLength(1);
     expect(by[0]).toMatch(/^By alex · /);
     expect(listText()).not.toMatch(/Thumbs: Thumbs/);

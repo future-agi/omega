@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { type GraphRoute, parseRoute, routeHash } from "../router/routes.js";
 import { runFromView } from "../run/run-model.js";
+import { markupText } from "../testing/markup-text.js";
 import { GraphBreadcrumbs } from "./GraphBreadcrumbs.js";
 import { gnode, graphDoc, runView, step } from "./map-test-runs.js";
 import { readSubgraph } from "./subgraph-status.js";
@@ -116,7 +117,7 @@ describe("an item of a repeated step", () => {
         places={places}
       />,
     );
-    expect(html.replace(/<[^>]+>/gu, "")).toBe("Whole graph→ Each parcel, item 2 of 3→ Label");
+    expect(markupText(html)).toBe("Whole graph→ Each parcel, item 2 of 3→ Label");
     const links = [...html.matchAll(/href="([^"]+)"/gu)].map((link) =>
       parseRoute(link[1]!.replaceAll("&amp;", "&")),
     );

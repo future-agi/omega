@@ -1,13 +1,12 @@
 // A call that needed a yes and could not ask: which refusals are that, and what Chat says with the line to change.
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { markupText } from "../testing/markup-text.js";
 import { ASKING_APP_SNIPPET, CouldNotAsk, couldNotAsk, unaskedTools } from "./CouldNotAsk.js";
 
 const REASON = "Tool approval is required, but no approval handler is configured.";
 const text = (html: string) =>
-  html
-    .replace(/<!-- -->/g, "")
-    .replace(/<[^>]+>/g, "")
+  markupText(html)
     .replace(/&#x27;/g, "'")
     .replace(/&gt;/g, ">")
     .replace(/&lt;/g, "<")
