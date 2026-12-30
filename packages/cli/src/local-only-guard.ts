@@ -1,59 +1,38 @@
 import { chatProviderBackendId } from "./chat/provider-catalog-data.js";
-import { OLLAMA_LOCAL_BASE_URL, ollamaHostBaseUrl } from "./connect/ollama-host.js";
+import { isLocalModelAddress, LOCAL_ONLY_REFUSAL, localOnlyModeOn } from "./local-only.js";
 
-/** Shared fail-closed guard for commands that can select a remote model route. */
-export const OMEGA_LOCAL_ONLY_REFUSAL =
-  "Remote model routes are disabled by local-only mode (OMEGA_LOCAL_ONLY=1). Choose Ollama/LM Studio or unset OMEGA_LOCAL_ONLY.";
+/** Shared fail-closed guard refusal for commands that can select a remote model route. */
+export const OMEGA_LOCAL_ONLY_REFUSAL = LOCAL_ONLY_REFUSAL;
 
-const LOCAL_PROVIDERS = new Set(["echo", "ollama", "lmstudio"]);
-
+/** Whether local-only mode is enabled in `env`. */
 export function localOnlyEnabled(env: NodeJS.ProcessEnv): boolean {
-  const value = env.OMEGA_LOCAL_ONLY?.trim().toLowerCase();
-  return value === "1" || value === "true" || value === "yes" || value === "on";
+  return localOnlyModeOn(env);
 }
 
-function loopback(baseUrl: string | undefined): boolean {
-  if (baseUrl === undefined || baseUrl.trim() === "") return false;
-  try {
-    const address = /^[a-z][a-z0-9+.-]*:/iu.test(baseUrl) ? baseUrl : `http://${baseUrl}`;
-    const host = new URL(address).hostname.toLowerCase();
-    return (
-      host === "localhost" ||
-      host === "127.0.0.1" ||
-      host === "::1" ||
-      host === "[::1]" ||
-      host.endsWith(".localhost")
-    );
-  } catch {
-    return false;
-  }
-}
+/** Where a local server listens when nobody names an address. */
+const OWN_ADDRESS: Readonly<Record<string, string>> = {
+  ollama: "http://localhost:11434",
+  lmstudio: "http://localhost:1234",
+};
 
-/** Returns a refusal for a remote route, or undefined when local-only permits it. */
+/**
+ * Why local-only mode refuses the route that a command was given, or undefined when it may be used. It is asked before a key is
+ * read, and judges by the one policy of `local-only.ts`. A route whose address nobody knows is refused.
+ */
 export function localOnlyRemoteRefusal(input: {
   readonly env: NodeJS.ProcessEnv;
   readonly provider?: string | undefined;
   readonly baseUrl?: string | undefined;
 }): string | undefined {
-  if (!localOnlyEnabled(input.env)) return undefined;
-  const rawProvider = input.provider?.trim().toLowerCase();
-  const provider =
-    rawProvider === undefined || rawProvider.length === 0
-      ? undefined
-      : chatProviderBackendId(rawProvider, rawProvider);
+  if (!localOnlyModeOn(input.env)) return undefined;
+  const rawProvider = input.provider?.trim().toLowerCase() ?? "";
+  const provider = rawProvider.length === 0 ? "" : chatProviderBackendId(rawProvider, rawProvider);
   if (provider === "echo") return undefined;
-  const defaultLocalAddress =
-    provider === "ollama"
-      ? (ollamaHostBaseUrl(input.env) ?? OLLAMA_LOCAL_BASE_URL)
-      : provider === "lmstudio"
-        ? "http://localhost:1234"
-        : undefined;
-  if (
-    provider !== undefined &&
-    LOCAL_PROVIDERS.has(provider) &&
-    loopback(input.baseUrl ?? defaultLocalAddress)
-  )
-    return undefined;
-  if (loopback(input.baseUrl)) return undefined;
-  return OMEGA_LOCAL_ONLY_REFUSAL;
+  const own = Object.hasOwn(OWN_ADDRESS, provider) ? OWN_ADDRESS[provider] : undefined;
+  const address = input.baseUrl ?? (provider === "ollama" ? (input.env.OLLAMA_HOST ?? own) : own);
+  if (address === undefined || address.trim() === "") return LOCAL_ONLY_REFUSAL;
+  const url = /^[a-z][a-z0-9+.-]*:\/\//iu.test(address.trim())
+    ? address
+    : `http://${address.trim()}`;
+  return isLocalModelAddress(url) ? undefined : LOCAL_ONLY_REFUSAL;
 }

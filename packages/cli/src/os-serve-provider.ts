@@ -184,7 +184,7 @@ export async function resolveOsServeProvider(
   if (!resolved.ok) {
     return resolved;
   }
-  const refusal = namedBackendRefusal(env, resolved, { backend, model: resolved.model });
+  const refusal = namedBackendRefusal(env, resolved, { backend, model: resolved.model }) ?? (await import("./local-only-backend.js")).localOnlyResolvedRefusal(resolved.provider, vendor, env);
   if (refusal !== undefined) return { ok: false, reason: refusal };
   if (backend === "codex" && resolved.authMode !== "oauth") {
     return {

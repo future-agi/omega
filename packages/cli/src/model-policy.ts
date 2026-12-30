@@ -13,6 +13,7 @@ import {
   withoutOrgFlag,
 } from "./chat/managed-settings.js";
 import { OmegaCliUsageError } from "./cli-strict-flags.js";
+import { localOnlyCommandRefusal } from "./local-only.js";
 import {
   addedProviderSignInRefusal,
   commandSignInRefusal,
@@ -70,7 +71,7 @@ function vendorNamedIn(model: string): string | undefined {
 
 /**
  * {@link modelRuleRefusal} for a command that builds its provider from a vendor and a key in the environment, and why the
- * managed sign-in rules refuse that vendor or key.
+ * managed sign-in rules refuse that vendor or key, or the person's own `OMEGA_LOCAL_ONLY` a model on another computer.
  */
 export function modelRefusal(
   env: PolicyEnv,
@@ -82,6 +83,10 @@ export function modelRefusal(
   if ((named ?? model).trim().toLowerCase() === "echo") return undefined;
   return (
     modelRuleRefusal(env, model, named, undefined, signIn?.address) ??
+    localOnlyCommandRefusal(env, model, provider, {
+      address: signIn?.address,
+      isSignIn: signIn?.method?.startsWith("oauth") === true,
+    }) ??
     commandSignInRefusal(env, named, signIn)
   );
 }

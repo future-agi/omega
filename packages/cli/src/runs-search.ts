@@ -215,7 +215,7 @@ async function aiSearch(options: ReturnType<typeof parse>, out: (value: string) 
       out("No model backend is configured yet. Ways to connect:\nRun `omega setup` to configure a model.\n");
       return 2;
     }
-    const refusal = resolvedModelRefusal(env, backend, config) ?? signInRuleRefusal(env, backend, choice?.vendor ?? config.backend);
+    const refusal = resolvedModelRefusal(env, backend, config) ?? signInRuleRefusal(env, backend, choice?.vendor ?? config.backend) ?? (await import("./local-only-backend.js")).localOnlyResolvedRefusal(backend.provider, choice?.vendor ?? config.backend, env);
     if (refusal !== undefined) { out(`${refusal}\n`); return 2; }
     (await import("./chat/saved-payer.js")).saySignInElsewhere(backend.provider, env);
     const result = await withDurableRunStore(options.storePath, async (store) => {

@@ -1,5 +1,5 @@
 import { namedModelRetries, type ModelProvider } from "@omega/core";
-import { localOnlyRemoteRefusal } from "./local-only-guard.js"; import { sayProviderPause, tellChatOfWaits } from "./chat/inner-waits.js";
+import { sayProviderPause, tellChatOfWaits } from "./chat/inner-waits.js";
 import { resolveChatBackend } from "./chat/backend-resolution.js"; import { wrapEachDefault } from "./chat/previous-default-model.js";
 import { chatProviderVendor } from "./chat/provider-catalog.js";
 import { coreRouteProvider } from "./run-spec-file.js";
@@ -35,13 +35,15 @@ export async function resolveBackendProvider(
 ): Promise<BackendProviderResolution> {
   const missing = missingBackendValue(args) ?? badMaxRetries(args);
   if (missing !== undefined) return { ok: false, message: missing, exitCode: UNKNOWN_PROVIDER_EXIT_CODE }; // 2: no name after --backend
-  const backend = valueAfter(args, "--backend");
-  const localOnly = localOnlyRemoteRefusal({ env, ...(backend !== undefined ? { provider: backend } : {}) }); // not --base-url: it never moves a --backend vendor's address
-  if (localOnly !== undefined) return { ok: false, message: localOnly };
   const cap = parseMaxOutputTokens(valueAfter(args, "--max-output-tokens"));
   if (!cap.ok) return { ok: false, message: cap.message };
+  const backend = valueAfter(args, "--backend"), localOnly = localOnlyModeOn(env) ? await import("./local-only-backend.js") : undefined;
+  const early = localOnly?.localOnlyBackendRefusal(backend, env); // before a sign-in is renewed or a server asked
+  if (early !== undefined) return { ok: false, message: early, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
   const resolution = await resolveUncapped(args, env, options);
   if (!resolution.ok) return resolution;
+  const leavesHere = localOnly?.localOnlyResolvedRefusal(resolution.provider, backend, env);
+  if (leavesHere !== undefined) return { ok: false, message: leavesHere, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
   const refusal = namedBackendRefusal(env, resolution, { backend: valueAfter(args, "--backend"), model: valueAfter(args, "--model") });
   if (refusal !== undefined) return { ok: false, message: refusal, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
   saySignInElsewhere(resolution.provider, env);
@@ -113,7 +115,6 @@ function builtInVendorStandsIn(backend: string | undefined, refusal: string, env
 import { isOmegaCliUsageError } from "./cli-strict-flags.js";
 import { namedBackendRefusal } from "./model-policy.js";
 import { goneProviderMessage } from "./gone-provider.js";
-import { withProviderCredential } from "./connect/provider-credential.js";
 import { namedLoginMethods, oneKeyAnswersFor } from "./sign-in-policy.js";
 
 /**
@@ -126,3 +127,6 @@ function withCoreVendorKey(provider: ModelProvider, backend: string | undefined,
   const own = !oneKeyAnswersFor(env, vendor);
   return withProviderCredential(provider, { ...(own ? { vendor, authMode: "apiKey" } : { vendor: "gateway" }), source: "env", place: "env", held: async () => true });
 }
+
+import { withProviderCredential } from "./connect/provider-credential.js";
+import { localOnlyModeOn } from "./local-only.js";

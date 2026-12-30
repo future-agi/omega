@@ -99,7 +99,8 @@ export async function codeWorkerProviderFromArgs(
   }
   const env = {
     ...(io.env ?? process.env),
-    ...(await loadEnvFile(valueAfter(args, "--env-file")))
+    ...(await loadEnvFile(valueAfter(args, "--env-file"))),
+    ...localOnlyKept(io.env ?? process.env)
   };
   const requestedReleasePolicy = resolveTerminalBenchReleasePolicy(env);
   if (requestedReleasePolicy.releaseGate && !hostReleasePolicy.releaseGate) {
@@ -570,3 +571,9 @@ import { sharedRenewal } from "./connect/shared-renewal.js";
 import { withoutTrailingSlashes } from "./edge-runs.js";
 import { keptAtPlace, rememberAtPlace } from "./chat/default-model-notice.js"; // last, so no line above moves
 import { placeAt, someOf } from "./chat/own-server-model.js";
+import { localOnlyModeOn, OMEGA_LOCAL_ONLY_ENV } from "./local-only.js";
+
+/** Local-only mode of the shell stays on: a file named with `--env-file` can turn it on, and never off. */
+function localOnlyKept(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return localOnlyModeOn(env) ? { [OMEGA_LOCAL_ONLY_ENV]: "1" } : {};
+}

@@ -8,13 +8,14 @@ import { resolveChatBackend } from "./chat/backend-resolution.js";
 import { remoteChatRouteBlockReason } from "./chat/durable-turn.js";
 import { rebindLineProvider } from "./chat/line-model-target.js";
 import { saveGatewayAuth } from "./gateway-auth-store.js";
+import { LOCAL_ONLY_REFUSAL } from "./local-only.js";
 import { OMEGA_LOCAL_ONLY_REFUSAL, localOnlyRemoteRefusal } from "./local-only-guard.js";
 
 describe("local-only remote guard", () => {
   it("blocks remote providers and allows local providers or loopback endpoints", () => {
-    expect(
-      localOnlyRemoteRefusal({ env: { OMEGA_LOCAL_ONLY: "1" }, provider: "openai" }),
-    ).toContain("OMEGA_LOCAL_ONLY=1");
+    expect(localOnlyRemoteRefusal({ env: { OMEGA_LOCAL_ONLY: "1" }, provider: "openai" })).toBe(
+      LOCAL_ONLY_REFUSAL,
+    );
     expect(
       localOnlyRemoteRefusal({ env: { OMEGA_LOCAL_ONLY: "1" }, provider: "echo" }),
     ).toBeUndefined();
@@ -26,7 +27,7 @@ describe("local-only remote guard", () => {
         env: { OMEGA_LOCAL_ONLY: "1", OLLAMA_HOST: "https://remote.example" },
         provider: "ollama",
       }),
-    ).toContain("OMEGA_LOCAL_ONLY=1");
+    ).toBe(LOCAL_ONLY_REFUSAL);
     expect(
       localOnlyRemoteRefusal({
         env: { OMEGA_LOCAL_ONLY: "1" },
@@ -34,24 +35,40 @@ describe("local-only remote guard", () => {
       }),
     ).toBeUndefined();
     expect(localOnlyRemoteRefusal({ env: {}, provider: "openai" })).toBeUndefined();
+    // One policy for every command: any value but 0, false, no and off turns it on, and a server of the private network is the person's own.
+    expect(
+      localOnlyRemoteRefusal({ env: { OMEGA_LOCAL_ONLY: "enabled" }, provider: "openai" }),
+    ).toBe(LOCAL_ONLY_REFUSAL);
+    expect(
+      localOnlyRemoteRefusal({
+        env: { OMEGA_LOCAL_ONLY: "1" },
+        baseUrl: "http://192.168.1.20:8080/v1",
+      }),
+    ).toBeUndefined();
+    expect(
+      localOnlyRemoteRefusal({
+        env: { OMEGA_LOCAL_ONLY: "1", OLLAMA_HOST: "localhost:11434" },
+        provider: "ollama",
+      }),
+    ).toBeUndefined();
+    expect(
+      localOnlyRemoteRefusal({
+        env: { OMEGA_LOCAL_ONLY: "1", OLLAMA_HOST: "" },
+        provider: "ollama",
+      }),
+    ).toBe(LOCAL_ONLY_REFUSAL);
+    expect(
+      localOnlyRemoteRefusal({ env: { OMEGA_LOCAL_ONLY: "1" }, provider: "constructor" }),
+    ).toBe(LOCAL_ONLY_REFUSAL);
   });
 
-  // `omega workflow run` takes --base-url for --provider, and hands every argument to the --backend resolver, which sends
-  // to the vendor's own address whatever --base-url says.
-  it("refuses a remote --backend even when a loopback --base-url stands beside it", async () => {
-    const env = { OMEGA_LOCAL_ONLY: "1", OPENAI_API_KEY: "sk-test" };
-    const args = [
-      "--backend",
-      "openai",
-      "--model",
-      "gpt-5.5",
-      "--base-url",
-      "http://127.0.0.1:9/v1",
-    ];
-    expect(await resolveBackendProvider(args, env)).toEqual({
-      ok: false,
-      message: OMEGA_LOCAL_ONLY_REFUSAL,
-    });
+  it("refuses a remote --backend beside a loopback --base-url, which no command here would send to", async () => {
+    const env = { OMEGA_LOCAL_ONLY: "1", OPENAI_API_KEY: "sk-made-up-0000" };
+    const named = ["--backend", "openai", "--model", "gpt-6-luna"];
+    for (const args of [named, [...named, "--base-url", "http://127.0.0.1:9/v1"]]) {
+      const resolved = await resolveBackendProvider(args, env);
+      expect(resolved.ok ? "a remote provider" : resolved.message).toBe(LOCAL_ONLY_REFUSAL);
+    }
   });
 });
 
