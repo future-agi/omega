@@ -186,7 +186,7 @@ test("the committed scan-scope.json is valid today, has one exclusion, and names
   const config = JSON.parse(readFileSync(join(REPO_ROOT, "scripts/ci/security/scan-scope.json"), "utf8"));
   assert.equal(config.exclusions.length, 1, "one pattern, not file by file");
   assert.equal(loadScope("osv-scanner", config.exclusions[0].accepted).length, 1);
-  assert.throws(() => loadScope("osv-scanner", "2027-01-01"), /expired/);
+  assert.throws(() => loadScope("osv-scanner", "2027-01-30"), /expired/);
 });
 
 test("an excluded lockfile is not scanned, is listed in the result, and OSV-Scanner's discovery reading it is not a miss", () => {
