@@ -36,7 +36,7 @@ import { assertLauncherEnvFileHandling, asyncStorageCode, compileCacheCode, node
 import { START_PACK, startParts, writeStartPack } from './start-pack.mjs';
 import { checkLoadSites } from '../../../scripts/release/load-sites.mjs';
 import { thirdPartyNotices, requireThirdPartyNotices } from '../../../scripts/release/third-party-notices.mjs';
-import { HELD_NAME_WARNING } from '../../../scripts/release/held-text-lint.mjs';
+import { HELD_NAME_WARNING, lintText } from '../../../scripts/release/held-text-lint.mjs';
 import { GUARD_IMPORT, GUARD_NAME, assertHeldNameGuard, assertPackageScope, prewarmNoopPlugin } from './bundle-held-names.mjs'; import { directImportsPlugin } from './bundle-direct-imports.mjs'; import { layoutBytesPlugin } from './bundle-layout-bytes.mjs'; import { assertChatStart } from './bundle-start-graph.mjs'; import { writeChatParts } from './bundle-chat-parts.mjs'; import { joinFirstParts } from './bundle-first-parts.mjs'; import { productionReactPlugin } from './bundle-production-react.mjs';
 import { missingFiles, readPackage } from '../../../scripts/release/shipped-imports.mjs';
 import { loadTypeScript } from '../../../scripts/release/rewrite-specifiers.mjs';
@@ -678,14 +678,51 @@ async function main() {
   const browserToolsPlaywright = browserToolsPkg.dependencies?.playwright ?? '1.65.1';
   const playwrightReferenced = importedExternally('playwright');
 
-  // Ship a CHANGELOG in the tarball when the package maintains one.
+  // Ship a CHANGELOG in the tarball built from the repository root CHANGELOG.md (and current
+  // WHATS_NEW highlights when releaseVersion is not yet recorded in CHANGELOG.md), falling back
+  // to packages/cli/CHANGELOG.md if needed.
   let hasChangelog = false;
   try {
-    const changelog = await readFile(path.join(cliDir, 'CHANGELOG.md'), 'utf8');
-    await writeFile(path.join(outDir, 'CHANGELOG.md'), changelog);
+    const rootChangelog = await readFile(path.join(repoRoot, 'CHANGELOG.md'), 'utf8');
+    const whatsNewSrc = await readFile(path.join(cliDir, 'src', 'chat', 'tui', 'whats-new.ts'), 'utf8');
+    const whatsNewMatch = /^export const WHATS_NEW\b[^=]*= (\{[\s\S]*?\});$/mu.exec(whatsNewSrc);
+    const whatsNewMap = whatsNewMatch ? JSON.parse(whatsNewMatch[1].replace(/,(\s*[\]}])/g, '$1')) : {};
+    const unreleasedAnchor = rootChangelog.indexOf('\n## Unreleased\n');
+    const releaseBody = unreleasedAnchor >= 0 ? rootChangelog.slice(unreleasedAnchor) : rootChangelog;
+    const stripped = releaseBody.replace(/<!--[\s\S]*?-->/gu, '');
+    const rawSections = stripped.split(/\n(?=## v\d+\.\d+\.\d+ )/u).slice(1);
+    const cleanSections = [];
+    const seenVersions = new Set();
+    for (const rawSection of rawSections) {
+      const headingMatch = /^## v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\s+\((\d{4}-\d{2}-\d{2})\)/u.exec(rawSection);
+      if (!headingMatch) continue;
+      const [, ver, date] = headingMatch;
+      if (seenVersions.has(ver)) continue;
+      const normalized = rawSection.replace(/^## v\S+\s+\((\d{4}-\d{2}-\d{2})\)/u, `## [${ver}] - ${date}`).trim();
+      if (lintText('CHANGELOG.md', normalized, { ts: null }).length > 0) continue;
+      seenVersions.add(ver);
+      cleanSections.push(normalized);
+    }
+    if (!seenVersions.has(releaseVersion) && Array.isArray(whatsNewMap[releaseVersion]) && whatsNewMap[releaseVersion].length > 0) {
+      const lines = whatsNewMap[releaseVersion].map((line) => `- ${line}`).join('\n');
+      const currentBlock = `## [${releaseVersion}]\n\n### Highlights\n${lines}`;
+      if (lintText('CHANGELOG.md', currentBlock, { ts: null }).length === 0) {
+        cleanSections.unshift(currentBlock);
+      }
+    }
+    const bundledChangelog = cleanSections.length > 0
+      ? `# Changelog\n\n${cleanSections.join('\n\n')}\n`
+      : await readFile(path.join(cliDir, 'CHANGELOG.md'), 'utf8');
+    await writeFile(path.join(outDir, 'CHANGELOG.md'), bundledChangelog);
     hasChangelog = true;
   } catch {
-    // no CHANGELOG.md — fine
+    try {
+      const changelog = await readFile(path.join(cliDir, 'CHANGELOG.md'), 'utf8');
+      await writeFile(path.join(outDir, 'CHANGELOG.md'), changelog);
+      hasChangelog = true;
+    } catch {
+      // no CHANGELOG.md — fine
+    }
   }
 
   // Ship the atomic-swap helper so `omega update --yes` on a bundle install can self-replace without a

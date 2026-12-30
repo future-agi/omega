@@ -148,6 +148,8 @@ describe("usageLimitsCommand", () => {
       }),
     ).toBe(0);
     expect(out).toContain("anthropic");
+    expect(out.endsWith("\n")).toBe(true);
+    expect(out.endsWith(" ")).toBe(false);
     let err = "";
     expect(
       await usageLimitsCommand(["--bad"], {

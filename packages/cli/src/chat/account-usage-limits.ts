@@ -1,10 +1,13 @@
 import { randomBytes, scryptSync } from "node:crypto";
 import { profileConnectStore } from "./profiles.js";
-import { readCodexCredential } from "../connect/foreign-readers.js";
 import { otherServerFor } from "../connect/other-server.js";
 import { discoverLocalToolProxies } from "../connect/proxy-discover.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
-import type { ConnectCredential } from "../connect/store.js";
+import type { ConnectCredential, ConnectVendor } from "../connect/store.js";
+import { OmegaProviderStore } from "../providers/provider-store.js";
+import { readChatModelMemory } from "./chat-model-memory.js";
+import { loadChatConfig } from "./config.js";
+import { chatProviderVendor } from "./provider-catalog.js";
 const CACHE_KEY_SALT = randomBytes(16);
 export interface UsageWindow {
   readonly name: string;
@@ -216,15 +219,72 @@ function localToolProxyHost(provider: string, env: NodeJS.ProcessEnv): string | 
     return undefined;
   }
 }
+function hasCapturedRateLimits(rateLimits: UsageRateLimits): boolean {
+  return rateLimits.buckets.length > 0 || rateLimits.cooldownUntil !== undefined;
+}
+
+function withCapturedLimitsNote(reason: string, rateLimits: UsageRateLimits): string {
+  const clean = reason.replace(/\.+$/u, "");
+  return hasCapturedRateLimits(rateLimits)
+    ? `${clean}; showing captured response-header limits instead.`
+    : `${clean}.`;
+}
+
+function normalizeRequestedProvider(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed) return undefined;
+  const mapped = chatProviderVendor(trimmed);
+  const value = (mapped ?? trimmed).toLowerCase();
+  return value === "codex" ? "openai" : value;
+}
+
+function resolveConfiguredDefaultProvider(
+  env: NodeJS.ProcessEnv,
+  hasExplicitEnv: boolean,
+): string | undefined {
+  if (
+    hasExplicitEnv &&
+    env.HOME === undefined &&
+    env.USERPROFILE === undefined &&
+    env.OMEGA_HOME === undefined
+  ) {
+    return undefined;
+  }
+  try {
+    const configBackend = loadChatConfig(process.cwd(), env).backend?.trim();
+    if (configBackend && configBackend.toLowerCase() !== "echo") {
+      return normalizeRequestedProvider(configBackend);
+    }
+  } catch {
+    /* ignore unreadable config */
+  }
+  try {
+    const lastVendor = readChatModelMemory(env).lastVendor?.trim();
+    if (lastVendor && lastVendor.toLowerCase() !== "echo") {
+      return normalizeRequestedProvider(lastVendor);
+    }
+  } catch {
+    /* ignore unreadable chat model memory */
+  }
+  return undefined;
+}
+
 function oauthAuthFailureReason(
   provider: "openai" | "anthropic",
   status: number,
   proxyHost: string | undefined,
+  rateLimits: UsageRateLimits,
 ): string {
   const label = provider === "anthropic" ? "Anthropic" : "OpenAI";
   if (proxyHost !== undefined)
-    return `Proxy route (${proxyHost}) does not expose vendor OAuth quota windows (HTTP ${status}); showing captured response-header limits instead.`;
-  return `Vendor OAuth quota windows unavailable (HTTP ${status} — requires a direct ${label} OAuth sign-in, not an API or proxy key); showing captured response-header limits instead.`;
+    return withCapturedLimitsNote(
+      `Proxy route (${proxyHost}) does not expose vendor OAuth quota windows (HTTP ${status})`,
+      rateLimits,
+    );
+  return withCapturedLimitsNote(
+    `Vendor OAuth quota windows unavailable (HTTP ${status} — requires a direct ${label} OAuth sign-in, not an API or proxy key)`,
+    rateLimits,
+  );
 }
 
 async function jsonRequest(
@@ -638,6 +698,7 @@ function preferRateLimits(live: UsageRateLimits, fallback: UsageRateLimits): Usa
 
 function cacheKey(
   options: FetchAccountUsageLimitsOptions,
+  effectiveProvider: string | undefined,
   credential: ConnectCredential | undefined,
   env: NodeJS.ProcessEnv,
   token: string | undefined,
@@ -646,10 +707,10 @@ function cacheKey(
     options.accountId ?? credential?.meta?.chatgptAccountId ?? credential?.meta?.accountId ?? "";
   const proxyTag =
     options.baseUrl === undefined
-      ? (envProxyHost(providerName(options.provider, credential), env) ?? "")
+      ? (envProxyHost(providerName(effectiveProvider, credential), env) ?? "")
       : "";
   const authTag = credential?.authMode ?? "";
-  return `${providerName(options.provider, credential)}|${options.baseUrl ?? ""}|${proxyTag}|${authTag}|${options.model ?? ""}|${accountId}|credential:${credentialFingerprint(token)}|${localOnly(env) ? "local" : "remote"}`;
+  return `${providerName(effectiveProvider, credential)}|${options.baseUrl ?? ""}|${proxyTag}|${authTag}|${options.model ?? ""}|${accountId}|credential:${credentialFingerprint(token)}|${localOnly(env) ? "local" : "remote"}`;
 }
 
 /** Fetch account quota only when explicitly called. Results are cached for 30 seconds unless refresh is set. */
@@ -659,43 +720,87 @@ export async function fetchAccountUsageLimits(
   const env = options.env ?? process.env;
   const now = options.now ?? Date.now;
   const fetchImpl = options.fetch ?? globalThis.fetch;
+  const explicitProvider = normalizeRequestedProvider(options.provider);
+  const configuredProvider =
+    explicitProvider ?? resolveConfiguredDefaultProvider(env, options.env !== undefined);
   let credential = options.credential;
+  let pooledProviderFallback: string | undefined;
   if (credential === undefined) {
     try {
       const store = await profileConnectStore(env).load();
-      const requested = options.provider === "codex" ? "openai" : options.provider;
       credential =
-        requested === undefined
-          ? (store.credentials["openai-chatgpt"] ??
-            store.credentials.openai ??
-            store.credentials.anthropic ??
-            store.credentials.openrouter)
-          : requested === "openai" || requested === "openai-chatgpt"
+        configuredProvider === undefined
+          ? Object.values(store.credentials).find((entry) => entry !== undefined)
+          : configuredProvider === "openai" || configuredProvider === "openai-chatgpt"
             ? (store.credentials["openai-chatgpt"] ?? store.credentials.openai)
-            : store.credentials[requested as keyof typeof store.credentials];
+            : store.credentials[configuredProvider as keyof typeof store.credentials];
     } catch {
       credential = undefined;
     }
   }
-  if (
-    credential === undefined &&
-    (options.provider === undefined ||
-      options.provider === "openai" ||
-      options.provider === "openai-chatgpt" ||
-      options.provider === "codex")
-  ) {
-    const foreign = await readCodexCredential(env.HOME === undefined ? {} : { home: env.HOME });
-    if (foreign.ok) credential = foreign.credential;
+  if (credential === undefined) {
+    try {
+      const providerStore = new OmegaProviderStore({ env });
+      const view = await providerStore.list();
+      const targetAccount =
+        configuredProvider !== undefined
+          ? (await providerStore.accountsFor(configuredProvider)).find(
+              (account) => account.status === "active" || account.status === "unverified",
+            )
+          : view.accounts.find(
+              (account) =>
+                (account.status === "active" || account.status === "unverified") &&
+                view.defaults[account.providerId] === account.id,
+            ) ??
+            view.accounts.find(
+              (account) => account.status === "active" || account.status === "unverified",
+            );
+      if (targetAccount !== undefined) {
+        pooledProviderFallback = normalizeRequestedProvider(targetAccount.providerId);
+        if (targetAccount.authMethod === "oauth" || targetAccount.providerId === "openrouter") {
+          const material = await providerStore.resolveSecret(targetAccount.id);
+          const secret =
+            material?.kind === "oauth"
+              ? material.access
+              : material?.kind === "api-key"
+                ? material.secret
+                : undefined;
+          if (secret !== undefined) {
+            credential = {
+              vendor: targetAccount.providerId as ConnectVendor,
+              authMode: targetAccount.authMethod === "oauth" ? "oauth" : "apiKey",
+              secret,
+              source: "manual",
+              ...(targetAccount.meta !== undefined
+                ? { meta: { ...targetAccount.meta } }
+                : {}),
+            };
+          }
+        } else if (targetAccount.authMethod === "api-key") {
+          credential = {
+            vendor: targetAccount.providerId as ConnectVendor,
+            authMode: "apiKey",
+            secret: new RedactedSecret("configured", "provider-store"),
+            source: "manual",
+            ...(targetAccount.meta !== undefined ? { meta: { ...targetAccount.meta } } : {}),
+          };
+        }
+      }
+    } catch {
+      /* ignore unreadable provider store */
+    }
   }
   const envOpenRouterKey =
     credential === undefined &&
     options.token === undefined &&
-    (options.provider === undefined || options.provider.toLowerCase().includes("openrouter"))
+    (configuredProvider === undefined || configuredProvider.includes("openrouter"))
       ? nonEmpty(env.OPENROUTER_API_KEY)
       : undefined;
   const rawProvider =
     options.provider ??
     credential?.vendor ??
+    configuredProvider ??
+    pooledProviderFallback ??
     (envOpenRouterKey !== undefined ? "openrouter" : "unknown");
   const provider = rawProvider.toLowerCase().includes("anthropic")
     ? "anthropic"
@@ -711,7 +816,7 @@ export async function fetchAccountUsageLimits(
         ? undefined
         : new RedactedSecret(envOpenRouterKey, "env:OPENROUTER_API_KEY")),
   );
-  const key = cacheKey(options, credential, env, token);
+  const key = cacheKey(options, configuredProvider ?? options.provider, credential, env, token);
   const cached = cache.get(key);
   if (!options.refresh && cached !== undefined && now() - cached.at < CACHE_TTL_MS)
     return cached.value;
@@ -773,12 +878,20 @@ export async function fetchAccountUsageLimits(
   const activeEnvProxyHost =
     options.baseUrl === undefined ? envProxyHost(provider, env) : undefined;
   const discoveredProxyHost =
-    options.baseUrl === undefined ? localToolProxyHost(provider, env) : undefined;
+    options.baseUrl === undefined && credential?.source === "reuse"
+      ? localToolProxyHost(provider, env)
+      : undefined;
   const nonOAuthStoredCredential =
     (Object.hasOwn(options, "token") ? options.token : undefined) === undefined &&
     options.baseUrl === undefined &&
     credential !== undefined &&
     credential.authMode !== "oauth";
+  const envApiKeyPresent =
+    (Object.hasOwn(options, "token") ? options.token : undefined) === undefined &&
+    (Object.hasOwn(options, "baseUrl") ? options.baseUrl : undefined) === undefined &&
+    credential === undefined &&
+    ((provider === "anthropic" && nonEmpty(env.ANTHROPIC_API_KEY) !== undefined) ||
+      (provider === "openai" && nonEmpty(env.OPENAI_API_KEY) !== undefined));
   let value: AccountUsageLimitsSnapshot;
   if ((provider === "openai" || provider === "anthropic") && activeEnvProxyHost !== undefined) {
     value = {
@@ -786,7 +899,10 @@ export async function fetchAccountUsageLimits(
         provider,
         source: `proxy via ${activeEnvProxyHost}`,
         windows: [],
-        unavailableReason: `Proxy route (${activeEnvProxyHost}) does not expose vendor OAuth quota windows; showing captured response-header limits instead.`,
+        unavailableReason: withCapturedLimitsNote(
+          `Proxy route (${activeEnvProxyHost}) does not expose vendor OAuth quota windows`,
+          emptyRate,
+        ),
       },
       rateLimits: emptyRate,
       fetchedAt,
@@ -800,10 +916,12 @@ export async function fetchAccountUsageLimits(
             ? `proxy via ${discoveredProxyHost}`
             : `${provider}-api-key`,
         windows: [],
-        unavailableReason:
+        unavailableReason: withCapturedLimitsNote(
           discoveredProxyHost !== undefined
-            ? `Proxy route (${discoveredProxyHost}) does not expose vendor OAuth quota windows; showing captured response-header limits instead.`
-            : "API key authentication does not expose vendor OAuth quota windows; showing captured response-header limits instead.",
+            ? `Proxy route (${discoveredProxyHost}) does not expose vendor OAuth quota windows`
+            : "API key authentication does not expose vendor OAuth quota windows",
+          emptyRate,
+        ),
       },
       rateLimits: emptyRate,
       fetchedAt,
@@ -819,12 +937,21 @@ export async function fetchAccountUsageLimits(
     value = {
       account: {
         provider,
-        source: discoveredProxyHost !== undefined ? `proxy via ${discoveredProxyHost}` : "local",
-        windows: [],
-        unavailableReason:
+        source:
           discoveredProxyHost !== undefined
-            ? `Proxy route (${discoveredProxyHost}) does not expose vendor OAuth quota windows; showing captured response-header limits instead.`
-            : `No credentials configured for ${provider}; showing captured response-header limits instead.`,
+            ? `proxy via ${discoveredProxyHost}`
+            : envApiKeyPresent
+              ? `${provider}-api-key`
+              : "local",
+        windows: [],
+        unavailableReason: withCapturedLimitsNote(
+          discoveredProxyHost !== undefined
+            ? `Proxy route (${discoveredProxyHost}) does not expose vendor OAuth quota windows`
+            : envApiKeyPresent
+              ? "API key authentication does not expose vendor OAuth quota windows"
+              : `No credentials configured for ${provider}. Run omega login ${provider}`,
+          emptyRate,
+        ),
       },
       rateLimits: emptyRate,
       fetchedAt,
@@ -867,7 +994,7 @@ export async function fetchAccountUsageLimits(
               windows: [],
               unavailableReason:
                 authStatus !== undefined
-                  ? oauthAuthFailureReason("openai", authStatus, discoveredProxyHost)
+                  ? oauthAuthFailureReason("openai", authStatus, discoveredProxyHost, rate)
                   : (result.error ?? "OpenAI account usage unavailable."),
             },
             rateLimits: rate,
@@ -910,8 +1037,8 @@ export async function fetchAccountUsageLimits(
               windows: [],
               unavailableReason:
                 authStatus !== undefined
-                  ? oauthAuthFailureReason("anthropic", authStatus, discoveredProxyHost)
-                  : `${result.error ?? "Anthropic account usage unavailable."}; showing captured response-header limits instead.`,
+                  ? oauthAuthFailureReason("anthropic", authStatus, discoveredProxyHost, rate)
+                  : withCapturedLimitsNote(result.error ?? "Anthropic account usage unavailable", rate),
             },
             rateLimits: rate,
             fetchedAt,
@@ -975,10 +1102,20 @@ export async function fetchAccountUsageLimits(
     value = {
       account: {
         provider,
-        source: base ? `proxy via ${hostOf(base)}` : "proxy",
+        source: base ? `proxy via ${hostOf(base)}` : "local",
         windows: [],
         unavailableReason:
-          "Proxy account usage endpoint is unavailable; showing captured response-header limits instead.",
+          base !== undefined
+            ? withCapturedLimitsNote(
+                `Proxy route (${hostOf(base)}) does not expose account usage limits`,
+                emptyRate,
+              )
+            : provider === "unknown"
+              ? withCapturedLimitsNote("No account connected. Run omega login", emptyRate)
+              : withCapturedLimitsNote(
+                  `Account usage limits are not reported for ${provider}`,
+                  emptyRate,
+                ),
       },
       rateLimits: emptyRate,
       fetchedAt,
