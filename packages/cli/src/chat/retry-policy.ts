@@ -206,3 +206,33 @@ export const RATE_LIMIT_BACKOFF = {
 /** Whether the plan of the key does not have the model that was asked ({@link isNotInPlan}). */
 export const lacksModelInPlan = (error: unknown): boolean =>
   errorCauseChain(error).some((entry) => entry instanceof Error && isNotInPlan(entry.message));
+
+/** The first wait of a run that is parked because its provider is away, and the longest one. */
+const PARK_BASE_MS = 500;
+export const PARK_LONGEST_WAIT_MS = 5 * 60_000;
+/** The wait before probe `probe` (from 1) of a parked run: half a second, 1 s, 2 s, 4 s, up to five minutes. So a short time given with `--retry-window` is used, and a long one does not ask thousands of times. */
+export function parkDelayMs(probe: number): number {
+  return Math.min(PARK_LONGEST_WAIT_MS, PARK_BASE_MS * 2 ** Math.min(16, Math.max(0, probe - 1)));
+}
+
+/**
+ * Whether the provider is away: its server fails, is overloaded or limits the rate, or it cannot be reached. Waiting helps
+ * then. It does not after a stop, for a key that is refused, an account without credit, a model it does not have, or a
+ * request it does not take. In contrast to {@link isTransientChatErrorForRetryWindow} this also says yes when the answer
+ * had begun: the caller goes on from what is settled, and does not send the same request again.
+ */
+export function isProviderOutage(error: unknown): boolean {
+  const chain = errorCauseChain(error);
+  if (chain.some(isAbortShape) || chain.some(isSpentAccount) || lacksModelInPlan(error)
+    || chain.some((entry) => entry instanceof Error && (entry.name === "TurnRetryWindowExpiredError" || isModelUnavailableError(entry.message)))) return false;
+  const status = modelErrorHttpStatus(error);
+  if (status !== undefined) return status === 408 || status === 429 || (status >= 500 && status !== 501 && status !== 505);
+  return modelStreamStalledEnvelopeOf(error) !== undefined || chain.some((entry) => isTransientModelError(entry));
+}
+
+/** Whether the request that failed may have been sent and paid for: it is then not sent a second time as it is. */
+export function mayHaveBeenDispatched(error: unknown): boolean {
+  const state = modelRequestDispatchState(error);
+  return state === true || state === "unknown";
+}
+import { modelStreamStalledEnvelopeOf } from "@omega/core";

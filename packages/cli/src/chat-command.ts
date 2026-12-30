@@ -18,7 +18,7 @@ import {
 import { contextWindowForModel } from "./chat/tui/context-ledger.js"; import { overlaySessionVendor } from "./connect/model-registry-overlay.js"; import { askWhereItRuns } from "./chat/free-call.js";
 import { addedEndpointOf } from "./connect/added-endpoint.js";
 import { withKnownCredentialMemoryWrites } from "./chat/known-credential-memory.js";
-import { askBeforeRepeat, CLAIMS_NOT_KEPT, durableTurnRunId, outcomeUnknownLine, repeatNeedsApproval, ToolClaims, localOnlyProviderRefusal, localOnlyRefusesOption, remoteChatRouteBlockReason, sendsNothingWhenRefused } from "./chat/durable-turn.js"; import { runWorkspaceLifecycleHooks } from "./chat/lifecycle-hooks.js"; import { createFolderWarner, leftOutNotice } from "./chat/folder-review.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
+import { sleepOrStop, TurnPlace, askBeforeRepeat, CLAIMS_NOT_KEPT, durableTurnRunId, outcomeUnknownLine, repeatNeedsApproval, ToolClaims, localOnlyProviderRefusal, localOnlyRefusesOption, remoteChatRouteBlockReason, sendsNothingWhenRefused } from "./chat/durable-turn.js"; import { runWorkspaceLifecycleHooks } from "./chat/lifecycle-hooks.js"; import { createFolderWarner, leftOutNotice } from "./chat/folder-review.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
 import { drainDueScheduledTaskStore, ScheduledRuns, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine, waitingWorkflowNotice, waitsForItsWorkflow, type ScheduledTask } from "./chat/scheduler.js";
 import { resolvesToSavedWorkflow } from "./chat/saved-workflow-lane.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
@@ -3291,10 +3291,11 @@ async function runChatCommand(
           const keepFirst = (first: RunOutput, later: readonly RunOutput[]): RunOutput => { hooks.keepFirst(); held?.settle(); return withEarlierAttemptUsage(first, later); };
           const namedRetries = resolveExplicitMaxRetries(cfgArgs, io.env ?? process.env); let retriesLeft: number | undefined; // a number the person gave counts the second try too
           for (;;) {
-            lineRunInput = currentRunInput; const rejected = earlierAttempts[0], beforeCheck = createAnswerBeforeCheck(); let output: RunOutput; try { output = await withResendLimit(retriesLeft, () => turnCalls.run(() => turnActivityTrace.run((event) => {
+            const rejected = earlierAttempts[0], beforeCheck = createAnswerBeforeCheck(), place = new TurnPlace(), isRead = !json && eventsOutput === undefined && held === undefined; let output: RunOutput;
+            const askFrom = (askedInput: RunInput, goesOn: boolean): Promise<RunOutput> => { lineRunInput = askedInput; return withResendLimit(retriesLeft, () => turnCalls.run(() => turnActivityTrace.run((event) => {
               atifRecorder?.observeTrace(event);
               hooks.onTraceEvent(event); beforeCheck.trace(event);
-            }, () => app.runtime.run(turnAgentSpec, currentRunInput, {
+            }, () => app.runtime.run(turnAgentSpec, askedInput, {
           // One stable run id per turn: when the turn is re-run after a transient model failure, the
           // journal replays every tool that already succeeded instead of firing it a second time.
           journal: { store: turnToolJournal, runId: durableTurnRunId({ sessionId: liveSessionId, turn }) },
@@ -3307,16 +3308,16 @@ async function runChatCommand(
             : {}),
           ...chatHeadlessVerifyGateOption({ oneShot, setting: verifyGateSetting, workspaceRoot, refusal: verification?.refusal }),
           ...(workspaceTransactions !== undefined ? { workspaceTransactions } : {}), ...(oneShot ? { ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...headlessContractVerifier } : ownOutputLimit === undefined ? {} : { modelSettings: { maxOutputTokens: ownOutputLimit } }), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
-          signal: hooks.signal, ...(slashTurnInput === undefined && io.messageOnly !== true && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
+          signal: hooks.signal, ...(!goesOn && slashTurnInput === undefined && io.messageOnly !== true && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
           runContext: json || io.oneShot === true || !isInteractiveChatIo(io) ? {} : { explorationBudget: createChatExplorationBudget(turnInquiryText) }, // a script reads as often as it asks to, as in 1.9.0
           // A multi-call run's total usage is spend, not the size of one context window.
           onModelResponse: (response) => {
             lastCallContextTokens = contextTokensAfter(response); beforeCheck.heard(response);
           },
-          onModelStreamEvent: hooks.onModelStreamEvent, ...(refusedAnswers !== undefined && !json && eventsOutput === undefined ? { ...SHOWN_BEFORE_CHECK, ...refusedAnswers.goOnAfterCut } : {}),
-          onToolExecutionStarted: async (call) => { await toolClaims.begin(call, turn); if (!agent.tools.some((tool) => tool.name === call.name && countsAsReadOnlyTool(tool))) { await turnDiffBaseline.before(); if (workOfTurn !== undefined) await unfinishedTurn?.begins(workOfTurn); } }, // it stands on the disk before it runs
-          onToolExecutionSettled: (result, { call }) => { toolClaims.settle(call); return instructionFileEvents.record(liveSessionId, result, call); },
-          onTurnCommitted: ({ messages }) => { turnWorkTrace.update(messages, turnWorkResults); beforeCheck.committed(messages); },
+          onModelStreamEvent: (event, context) => { if (event.kind === "model.stream.delta" && context?.provisional !== true) place.heard(contentToText(event.content)); else if (event.kind === "model.stream.retracted") place.takenBack(); hooks.onModelStreamEvent(event, context); }, ...(refusedAnswers !== undefined && !json && eventsOutput === undefined ? { ...SHOWN_BEFORE_CHECK, ...refusedAnswers.goOnAfterCut } : {}),
+          onToolExecutionStarted: async (call) => { place.toolBegan(); await toolClaims.begin(call, turn); if (!agent.tools.some((tool) => tool.name === call.name && countsAsReadOnlyTool(tool))) { await turnDiffBaseline.before(); if (workOfTurn !== undefined) await unfinishedTurn?.begins(workOfTurn); } }, // it stands on the disk before it runs
+          onToolExecutionSettled: (result, { call }) => { place.toolEnded(); toolClaims.settle(call); return instructionFileEvents.record(liveSessionId, result, call); },
+          onTurnCommitted: ({ messages }) => { place.stepDone(messages); turnWorkTrace.update(messages, turnWorkResults); beforeCheck.committed(messages); },
           onToolResult: (result, { call }) => {
             hooks.onToolResult(result); turnWorkResults.push(result); beforeCheck.saw(result); if (result.name === "forget" && result.ok !== false) dropTurnWork(history);
             const noCommand = result.ok === false ? noCommandRunsNoticeOnce(io, result.error) : undefined;
@@ -3332,7 +3333,15 @@ async function runChatCommand(
               runId: `${result.name}:${result.id}`,
             });
           },
-            })))); } catch (error) {
+            })))); };
+            // --retry-window: when the provider goes away in the middle of the turn, the run waits where it stands and goes on from there. Before anything has come, run-turn.ts asks again.
+            try { output = await runParkedThroughOutage({
+              windowMs: maxRetries > 0 ? retryWindowMs : 0, signal: hooks.signal, sleep: (ms, stopSignal) => sleepOrStop(sleep, ms, stopSignal),
+              mayPark: (error) => place.isTraced() && place.mayPark(error, toolClaims), hasMoved: () => place.hasMoved(),
+              onPark: (wait) => { const parked = parkedLine(wait); activity.stop(); if (personReads && isRead) writeOut(io, `\n  ↻ ${parked}\n  `); else (io.stderr ?? process.stderr).write(`omega chat: ${parked}\n`); activity.set({ phase: "retrying", attempt: wait.probe, detail: parked }); },
+              onProbe: () => { toolClaims.resume(); if (eventsOutput !== undefined && rejected === undefined) hooks.askAgain(); activity.set({ phase: "waiting", attempt: 1 }); }, // the event stream takes back what was cut off, and follows the run that goes on
+              attempt: (probe) => { if (probe === 0) return askFrom(currentRunInput, false); return askFrom(place.goOn(currentRunInput, isRead), true); }
+            }); output = place.whole(output); } catch (error) {
               if (rejected === undefined) {
                 // The answer was finished, and only the extra check after it could not run: the turn has its answer.
                 const isStop = controller.signal.aborted || reducedRunStop.stopped !== undefined || error instanceof HostRejectedAnswerError || findChatHardBudgetExceededError(error) !== undefined;
@@ -4625,3 +4634,4 @@ import { insideBackgroundLane } from "./chat/reduced-run-stop.js";
 import { printableName } from "./consent-text.js";
 import { resolveClthFusionConfigFromEnv } from "@omega/core"; import { detectAllProviderOptions } from "./chat/custom-providers/options.js";
 import { describeCall } from "./chat/durable-turn.js";
+import { parkedLine, runParkedThroughOutage } from "./chat/tui/turn-retry.js";

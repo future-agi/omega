@@ -123,7 +123,7 @@ export async function runTurnWithRetry<T>(options: RunTurnWithRetryOptions<T>): 
   const retryWindowMs = Number.isFinite(requestedRetryWindowMs) ? Math.max(0, requestedRetryWindowMs) : 0;
   let attemptSlotsUsed = 0;
   let retryWindowStartedAt: number | undefined;
-  let retryWindowAllowed = false;
+  let retryWindowAllowed = false, windowProbes = 0;
   while (true) {
     try {
       return await options.run();
@@ -166,7 +166,7 @@ export async function runTurnWithRetry<T>(options: RunTurnWithRetryOptions<T>): 
         const wait: TurnRetryWait = {
           retry,
           maxRetries,
-          delayMs: Math.min(Math.max(0, delayFor(retry)), remainingMs),
+          delayMs: Math.min(Math.max(0, options.delayFor?.(retry) ?? parkDelayMs(windowProbes += 1)), remainingMs), // a long outage is not asked every eight seconds
           windowRemainingMs: remainingMs,
           reason: turnRetryReason(error),
           error
@@ -358,3 +358,71 @@ export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
     signal.addEventListener("abort", onAbort, { once: true });
   });
 }
+
+/** A run is parked: the provider is away, and the run goes on by itself once it answers. */
+export interface ParkedWait {
+  /** The probe that comes after this wait, from 1. */
+  readonly probe: number;
+  readonly delayMs: number;
+  /** What is left of the time the person gave (`--retry-window`). */
+  readonly remainingMs: number;
+  readonly reason: string;
+  readonly error: unknown;
+}
+
+export interface ParkedRunOptions<T> {
+  /** One attempt. The first one is the run itself; each later one goes on from the last safe point. */
+  readonly attempt: (probe: number) => Promise<T>;
+  /** Asked after each failure: the run stands at a safe point, and its provider is away. Any other failure ends the run as ever. */
+  readonly mayPark: (error: unknown) => boolean;
+  /** Something of the run has settled since it was asked last: the provider was back in between, so the time begins anew. */
+  readonly hasMoved?: () => boolean;
+  /** How long to wait in all. 0 never parks. */
+  readonly windowMs: number;
+  readonly signal: AbortSignal;
+  readonly onPark?: (wait: ParkedWait) => void;
+  readonly onProbe?: (wait: ParkedWait) => void;
+  readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  readonly now?: () => number;
+}
+
+/**
+ * Runs `attempt`, and when its provider goes away for longer than the usual retries, parks the run: it waits, longer each
+ * time, asks again, and goes on. The last probe comes when the time is up; when that one fails too, the run ends with a
+ * {@link TurnRetryWindowExpiredError} that says how long it waited.
+ */
+export async function runParkedThroughOutage<T>(options: ParkedRunOptions<T>): Promise<T> {
+  const now = options.now ?? Date.now, sleep = options.sleep ?? abortableSleep;
+  let probe = 0;
+  let since: number | undefined;
+  while (true) {
+    try {
+      return await options.attempt(probe);
+    } catch (error) {
+      if (!(options.windowMs > 0) || options.signal.aborted || !options.mayPark(error)) throw error;
+      if (options.hasMoved?.() === true) { probe = 0; since = undefined; }
+      since ??= now();
+      const waited = Math.max(0, now() - since), remainingMs = options.windowMs - waited;
+      if (remainingMs <= 0) throw new TurnRetryWindowExpiredError(waited, error);
+      probe += 1;
+      const wait: ParkedWait = { probe, delayMs: Math.min(parkDelayMs(probe), remainingMs), remainingMs, reason: turnRetryReason(error), error };
+      options.onPark?.(wait);
+      await sleep(wait.delayMs, options.signal);
+      if (options.signal.aborted) throw error;
+      options.onProbe?.(wait);
+    }
+  }
+}
+
+/** `rate limited; the run is parked at its last finished step and goes on by itself: next try in 20s, 58m left` */
+export function parkedLine(wait: ParkedWait): string {
+  return `${wait.reason}; the run is parked at its last finished step and goes on by itself: next try in ${inWords(wait.delayMs)}, ${inWords(wait.remainingMs)} left`;
+}
+
+function inWords(ms: number): string {
+  const seconds = Math.max(1, Math.round(ms / 1_000));
+  if (seconds < 120) return `${seconds}s`;
+  const minutes = Math.round(seconds / 60);
+  return minutes < 120 ? `${minutes}m` : `${Math.round(minutes / 60)}h`;
+}
+import { parkDelayMs } from "../retry-policy.js";

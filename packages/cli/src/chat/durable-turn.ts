@@ -1097,3 +1097,121 @@ import type { ToolApprovalDecision, ToolCall } from "@omega/core";
 import { canonicalJson } from "./forged-tools.js";
 import { processIsGone } from "./live-sessions.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
+
+/** What a run was doing when its provider went away. */
+export interface ParkingPlace {
+  readonly error: unknown;
+  /** Tools of the turn that began, and those that ended. */
+  readonly toolsStarted: number;
+  readonly toolsSettled: number;
+  /** Something of the answer is on the screen or in the output. */
+  readonly hasText: boolean;
+  readonly claims: Pick<ToolClaims, "open" | "isKept">;
+}
+
+/**
+ * Whether a run may be parked and go on by itself where it stands. It may once every tool that began has ended: a call whose
+ * outcome nobody knows is not passed over and not run again without a person. Nor may it when its calls cannot be written
+ * down, or when nothing has come yet and the one request may have been sent: that one would be paid twice.
+ */
+export function mayParkAt(place: ParkingPlace): boolean {
+  if (!isProviderOutage(place.error) || !place.claims.isKept() || place.claims.open().length > 0) return false;
+  if (place.toolsStarted !== place.toolsSettled) return false;
+  return place.toolsStarted > 0 || place.hasText || !mayHaveBeenDispatched(place.error);
+}
+
+const LONGEST_SHOWN = 4_000;
+const alreadyRead = (text: string): string =>
+  `The user has already read this much of your reply. Go on behind it, and do not repeat it:\n${text.length > LONGEST_SHOWN ? `… ${text.slice(-LONGEST_SHOWN)}` : text}`;
+
+/** How far a turn has come: what its run goes on from when the provider was away in the middle of it. */
+export class TurnPlace {
+  private started = 0;
+  private settled = 0;
+  /** So many of them stand in the transcript with their results. */
+  private written = 0;
+  private steps = 0;
+  private stepsSeen = 0;
+  private transcript: readonly Message[] | undefined;
+  /** Text came, also when it was taken back since. */
+  private hasText = false;
+  /** What came of the reply that is being written, behind the last finished step. */
+  private cut = "";
+  /** What a person has read of replies that were cut off since that step. It stands, however often the provider is asked again. */
+  private read = "";
+
+  toolBegan(): void { this.started += 1; }
+  toolEnded(): void { this.settled += 1; }
+
+  /** A step is finished: its calls have their results, and `messages` is the whole transcript with them. */
+  stepDone(messages: readonly Message[]): void {
+    this.steps += 1;
+    this.written = this.settled;
+    this.transcript = messages; // a reply that was cut off is quoted in it
+    this.cut = this.read = "";
+  }
+
+  heard(text: string): void {
+    if (text === "") return;
+    this.hasText = true;
+    this.cut += text;
+  }
+
+  /** The runtime takes back the reply that is being written, not one that was cut off before. */
+  takenBack(): void { this.cut = ""; }
+
+  /** Whether anything came or ran. Until then the usual retries ask again, and nothing has to go on. */
+  isTraced(): boolean { return this.hasText || this.started > 0; }
+
+  /** {@link mayParkAt}, and what has run stands in the transcript: a run that began at the front again would do it twice. */
+  mayPark(error: unknown, claims: ParkingPlace["claims"]): boolean {
+    return this.written === this.settled && mayParkAt({ error, toolsStarted: this.started, toolsSettled: this.settled, hasText: this.hasText, claims });
+  }
+
+  /** Whether a step was finished since this was asked last. */
+  hasMoved(): boolean {
+    const moved = this.steps > this.stepsSeen;
+    this.stepsSeen = this.steps;
+    return moved;
+  }
+
+  /**
+   * A new run begins where the last one stood. This is what it is given: the transcript up to the last finished step.
+   * `isRead` says that a person has read the text that was cut off; else the model writes the whole answer. Before the first
+   * finished step it is the message itself.
+   */
+  goOn(input: RunInput, isRead: boolean): RunInput {
+    if (isRead) this.read += this.cut;
+    this.cut = "";
+    const read = this.read.trim() !== "" ? alreadyRead(this.read.trim()) : undefined;
+    if (this.transcript === undefined) return read === undefined ? input : { ...input, input: withText(input.input, `(The model provider was away, so your reply was cut off. ${read})`) };
+    return {
+      ...input,
+      input: [
+        "The model provider was away for a while, so this turn was cut off. It goes on now, by itself.",
+        "Every step above is finished, with its result. Do not run a finished command, edit, submission or other side effect again. Go on with what is still missing, with your tools, and then give your answer.",
+        ...(read === undefined ? [] : [read]),
+      ].join("\n"),
+      history: this.transcript.filter(({ role }) => role !== "system"),
+    };
+  }
+
+  /** The answer of the run that went on, behind the part of it that a person has read already: the same text as on the screen. */
+  whole(output: RunOutput): RunOutput {
+    return this.read.trim() === "" || typeof output.content !== "string" ? output : { ...output, content: this.read + output.content };
+  }
+}
+
+const withText = (input: RunInput["input"], text: string): RunInput["input"] =>
+  typeof input === "string" ? `${input}\n\n${text}` : [...input, { type: "text", text }];
+
+/** Waits for `ms`, or until the person stops the turn. */
+export async function sleepOrStop(sleep: (ms: number) => Promise<void>, ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return;
+  let stop = (): void => undefined;
+  const stopped = new Promise<void>((done) => { stop = done; signal.addEventListener("abort", stop, { once: true }); });
+  await Promise.race([sleep(ms), stopped]);
+  signal.removeEventListener("abort", stop);
+}
+import type { Message, RunInput, RunOutput } from "@omega/core";
+import { isProviderOutage, mayHaveBeenDispatched } from "./retry-policy.js";

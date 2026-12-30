@@ -613,7 +613,7 @@ import {
 import { resolveLearningEnabled } from "../learning-workflow.js";
 import { DEFAULT_CHAT_MAX_RETRIES, RATE_LIMIT_BACKOFF, isTransientChatError, resolveExplicitMaxRetries, resolveExplicitRetryWindowMs, resolveMaxRetries, resolveRetryWindowMs } from "../retry-policy.js";
 import {
-  canContinueFromSettledToolCheckpoint,
+  canContinueFromSettledToolCheckpoint, parkedLine, runParkedThroughOutage,
   canRecoverModelProviderOperationDeadline,
   formatTurnRetryStatus,
   isModelProviderOperationDeadlineError,
@@ -639,7 +639,7 @@ import {
   pickFailoverProvider,
   usableUnasked,
   remoteFailoverAllowed,
-  remoteChatRouteBlockReason, vendorTroubleOf, localOnlyChatEnabled, localOnlyProviderRefusal, localOnlyRefusesOption, optionAddress, sendsNothingWhenRefused, askBeforeRepeat, CLAIMS_NOT_KEPT, describeCall, outcomeUnknownLine, repeatNeedsApproval, ToolClaims,
+  remoteChatRouteBlockReason, vendorTroubleOf, localOnlyChatEnabled, localOnlyProviderRefusal, localOnlyRefusesOption, optionAddress, sendsNothingWhenRefused, askBeforeRepeat, CLAIMS_NOT_KEPT, describeCall, outcomeUnknownLine, repeatNeedsApproval, sleepOrStop, ToolClaims, TurnPlace,
 } from "../durable-turn.js";
 import {
   shouldRunVerifiedRetry,
@@ -2349,6 +2349,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     sayNotKept: () => handlers?.onMessage({ id: `steps-not-kept-${createIdentifierSuffix()}`, role: "system", text: CLAIMS_NOT_KEPT }),
   });
   let unknownOutcomesNote: string | undefined; // sent with each request of the turn that follows
+  /** How far the running turn has come, and whether it is parked: then each probe is one try, without a waiting time of its own. */
+  let turnPlace = new TurnPlace(), isParked = false;
   const sayUnknownOutcomes = (): void => {
     for (const claim of toolClaims.look()) handlers?.onMessage({ id: `sys-chat-saves-${claim.id}` /* a row that is always shown (run-rows.ts) */, role: "system", text: outcomeUnknownLine(claim, options.headless !== true) });
   };
@@ -8568,9 +8570,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     turnAcc.length,
                     !candidateResolutionStreamBoundaryActive,
                   );
-                  appendCandidateResolutionAwareDelta(delta, h);
+                  appendCandidateResolutionAwareDelta(delta, h); if (streamContext?.provisional !== true) turnPlace.heard(delta);
                 }
-              } else if (event.kind === "model.stream.retracted") { endedAnswer = undefined;
+              } else if (event.kind === "model.stream.retracted") { endedAnswer = undefined; turnPlace.takenBack();
                 const retractionReason = streamRetractionReason(event.metadata);
                 if (retractionReason === SCHEMA_FAILURE_REASON) {
                   // Claude's reply missed the format it was asked for. Its text leaves the live region and none of its
@@ -8677,7 +8679,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             },
             onToolExecutionStarted: async (call) => {
               const left = stopsOver((one) => one.signal?.aborted === true); if (left !== undefined) await left; /* a stopped command cannot put an old file back over new work */ if (signal.aborted) return;
-              const id = call.id ?? call.name; swarmsInLine.over(id, true); await toolClaims.begin(call, receiptTurn ?? turn);
+              const id = call.id ?? call.name; swarmsInLine.over(id, true); turnPlace.toolBegan(); await toolClaims.begin(call, receiptTurn ?? turn);
               const preview = previewToolArgs(call.name, call.arguments);
               registerOutstandingForegroundToolCall(call, id, preview);
               const outstanding = outstandingForegroundToolCalls.get(id), canChange = !liveTools.some((tool) => tool.name === call.name && countsAsReadOnlyTool(tool));
@@ -8704,7 +8706,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (canChange) { await turnDiffBaseline.before(); await unfinishedTurn.begins(stepsOfTurn); } // it stands on the disk before it runs
             },
             onToolExecutionSettled: (result, { call }) => {
-              const recorded = instructionFileEvents.record(instructionSessionId, result, call); toolClaims.settle(call);
+              const recorded = instructionFileEvents.record(instructionSessionId, result, call); toolClaims.settle(call); turnPlace.toolEnded();
               if (signal.aborted) return recorded;
               const id = result.id ?? result.name;
               const settledAt = Date.now();
@@ -9069,7 +9071,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (guardResponse !== undefined && !Array.isArray(guardResponse)) turnToolLoopStopped = true;
               return guardResponse;
             },
-            onTurnCommitted: ({ messages }) => {
+            onTurnCommitted: ({ messages }) => { if (ownerId === turnEpoch) turnPlace.stepDone(messages);
               if (signal.aborted) return;
               turnCommittedToolTrace.update(messages, turnToolTraceResults); turnWorkTrace.update(messages, turnToolTraceResults);
             },
@@ -9825,7 +9827,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               });
             }
           }
-          sayUnknownOutcomes(); toolClaims.beginTurn(); unknownOutcomesNote = toolClaims.noteForModel();
+          sayUnknownOutcomes(); toolClaims.beginTurn(); unknownOutcomesNote = toolClaims.noteForModel(); turnPlace = new TurnPlace(); isParked = false;
           await lookForDeletion(turnRow); if (isLeftOpen) await takeInFromOtherWindow(turnRow); if (memoryStore !== undefined) memoryWorkBegins(memoryStore); if (!history.includes(turnRow)) { turnRow = { ...turnRow }; appendHistory(turnRow); } const instructionFilesChanged = await instructionFileEvents.beginTurn(currentSessionId());
           lookAtTrust(); if (instructionFilesChanged || liveInstructionTrustChanged()) {
             reloadLiveProjectInstructions?.();
@@ -10999,7 +11001,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   initialReasoningEffort,
                 ).catch((error: unknown) => { lastAsked = askedModel(liveInnerProvider, { model, provider: activeProvider }, options.io.env ?? process.env); throw error; }); }, // before a failover is undone
                 maxRetries: turnMaxRetries, isFree: typedRetryCount.isGivenBack,
-                retryWindowMs: turnRetryWindowMs,
+                retryWindowMs: isParked ? 0 : turnRetryWindowMs,
                 signal,
                 attemptLeftNoTrace: () => turnAcc.length === baselineAcc && turnToolCalls === baselineTools,
                 planRecovery: async ({ error, retry, attemptLeftNoTrace }) => {
@@ -11173,7 +11175,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     retry: false,
                     ...(shouldUseTuiRetryWindow({
                       error,
-                      retryWindowMs: turnRetryWindowMs,
+                      retryWindowMs: isParked ? 0 : turnRetryWindowMs,
                       failoverProviderPresent: failoverProvider !== undefined,
                       attemptLeftNoTrace,
                     }) ? { retryWindow: true } : {}),
@@ -11247,6 +11249,38 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const initialEvidenceToolCallBudget = candidateFinalizationToolReserve > 0
             ? activeTurnToolCallBudget?.withReservedRemaining(candidateFinalizationToolReserve)
             : undefined;
+          const goOnThroughOutage = async (first: unknown): Promise<RunOutput | void> => {
+            const wait = options.io.sleep ?? ((ms: number) => new Promise<void>((done) => { setTimeout(done, ms); }));
+            let isSaid = false;
+            isParked = true;
+            try {
+              const went = await runParkedThroughOutage<RunOutput | void>({
+                windowMs: turnRetryWindowMs, signal, sleep: (ms, stopSignal) => sleepOrStop(wait, ms, stopSignal),
+                mayPark: (failure) => ownsTurn() && turnPlace.mayPark(failure, toolClaims), hasMoved: () => turnPlace.hasMoved(),
+                onPark: (parked) => {
+                  settleOutstandingForegroundToolCalls("Not run: the provider went away before the reply was finished.");
+                  const text = `↻ ${parkedLine(parked)}`;
+                  if (!isSaid) h.onMessage({ id: `failover-${turn}-${createIdentifierSuffix()}`, role: "system", text });
+                  isSaid = true;
+                  h.onStatus({ statusLabel: text });
+                },
+                onProbe: () => { toolClaims.resume(); h.onStatus({ statusLabel: "asking the provider again" }); },
+                attempt: async (probe) => {
+                  if (probe === 0) throw first;
+                  failoverTriedVendors.clear(); failoverTriedVendors.add(activeProvider); // each provider that is set up is asked again
+                  const goesOnWith = turnPlace.goOn(runInput, true);
+                  return await runProviderPass(
+                    { ...goesOnWith, sessionId: currentSessionId(), ...turnOriginRunFields(turnRow, goesOnWith.input) },
+                    plainWorkingLabelForRoute(workflowRouteMode, workflowChoice.route), turnAcc.length, turnToolCalls, directContinuationNoTools,
+                    directContinuationAllowedToolNames, undefined, initialEvidenceToolCallBudget, activeAutomaticTurnEffort,
+                  );
+                },
+              });
+              return went === undefined ? went : turnPlace.whole(went);
+            } finally {
+              isParked = false;
+            }
+          };
           emitLifecycle("runtime.run.start");
           try {
             out = await runPassWithContextOverflowFold({
@@ -11272,7 +11306,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               },
             });
           } catch (error) {
-            if (candidateResolutionStreamBoundaryActive) { candidateResolutionStreamTail = ""; candidateResolutionStreamHidden = false; }
+            if (candidateResolutionStreamBoundaryActive) {
+              candidateResolutionStreamTail = "";
+              candidateResolutionStreamHidden = false;
+            }
+            // --retry-window: the provider is away in the middle of the turn. The run waits where it stands and goes on from there, with its tools.
+            if (turnRetryWindowMs > 0 && turnMaxRetries > 0 && ownsTurn() && !signal.aborted && turnPlace.mayPark(error, toolClaims)) {
+              out = await goOnThroughOutage(error);
+            } else {
             const deadlineRecovery = canRecoverModelProviderOperationDeadline({
               error, toolsStarted: turnToolCalls, toolsSettled: turnToolTraceResults.length, activeEpoch: ownsTurn(), userAborted: signal.aborted,
             });
@@ -11360,7 +11401,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 });
                 break;
               }
-            }
+            } }
           }
           emitLifecycle("runtime.run.done");
           // A run that settles AFTER an interrupt (or a successor turn) already lost the shared turn
