@@ -31,7 +31,7 @@ import { detectShellNetworkIsolation } from "./network-isolation.js"; import { w
 import { detectScratchWriteRefusal, noteTemporaryFiles } from "./scratch-write-refusal.js";
 import { checkWrittenDocuments } from "./written-document-check.js";
 import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } from "./fetch-url-tool.js";
-import { describedShellName } from "./shell-line-wrappers.js"; import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js";
+import { describedShellName } from "./shell-line-wrappers.js"; import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js"; import { shellLineArgs } from "./terminal-exec-command.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { guardBaselineBashTools } from "./baseline-bash-permission-guard.js";
 import { inspectWslSearch, searchWithoutWslMounts, takeWslWorkspaceNotice, wslMountSkipHint } from "./wsl-mounts.js";
@@ -284,7 +284,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         }
         const startedAtMs = Date.now(); const ran = await runForegroundShell(context, command, {
           command: shellExecutable,
-          args: [bashCommandFlag, command],
+          args: [...shellLineArgs(shellExecutable, command, options.loginShell !== false)],
           cwd: optString(input, "cwd") ?? baseCwd,
           timeoutMs: effectiveTimeoutMs, maxOutputBytes: COMMAND_OUTPUT_SANDBOX_KEEP_BYTES,
           ...(stdin !== undefined ? { stdin } : {}), ...(isWindows ? { env: withoutQuestions(context.sandbox) } : {}),
@@ -322,7 +322,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           ...(scratchWriteRefused !== undefined ? { scratchWriteRefused } : {}), ...(temporaryFiles !== undefined ? { temporaryFiles } : {}),
           ...(brokenDocument !== undefined ? { brokenDocument } : {}), ...(options.backgroundJobs === true && (hasLeft || putsBehind(command)) ? { doesNotStay: DOES_NOT_STAY } : {}),
           evidence: {
-            commandLine: [shellExecutable, bashCommandFlag, command],
+            commandLine: [shellExecutable, ...shellLineArgs(shellExecutable, command, options.loginShell !== false)],
             stdoutPreview: truncate(r.stdout, 2_000),
             ...(stdout.savedTo !== undefined ? { stdoutFile: stdout.savedTo } : {}),
             ...(stderr.savedTo !== undefined ? { stderrFile: stderr.savedTo } : {}),

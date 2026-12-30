@@ -208,8 +208,8 @@ export function splitWindowsCommandLine(line: string): readonly string[] {
 }
 
 /**
- * Decide what a `terminal_exec` call runs. `platform` is a test seam: Windows uses native command
- * line quoting (a backslash remains a path separator), while POSIX uses the shell-word scanner.
+ * Decide what a `terminal_exec` call runs. `platform` is a test seam: Windows uses native command line
+ * quoting (a backslash remains a path separator; {@link windowsShellConstruct}), POSIX the shell-word scanner.
  */
 export function planTerminalExecCommand(
   command: string,
@@ -219,9 +219,9 @@ export function planTerminalExecCommand(
   if (args.length > 0) {
     return { kind: "argv", argv: [command, ...args], split: false };
   }
-  const scanned = platform === "win32" ? undefined : scanShellWords(command);
-  const words = scanned?.words ?? splitWindowsCommandLine(command);
-  if (scanned?.construct !== undefined) {
+  const scanned = platform === "win32" ? scanWindowsWords(command) : scanShellWords(command);
+  const words = scanned.words;
+  if (scanned.construct !== undefined) {
     return { kind: "shell", line: command, construct: scanned.construct };
   }
   if (words.length === 0) {
@@ -242,7 +242,7 @@ export function planTerminalExecCommand(
  * default keeps this pure helper backwards-compatible for non-chat consumers.
  */
 export function terminalExecSpawnArgv(plan: TerminalExecCommandPlan, shellExecutable = "bash"): readonly string[] {
-  return plan.kind === "shell" ? [shellExecutable, "-lc", plan.line] : plan.argv;
+  return plan.kind === "shell" ? [shellExecutable, ...shellLineArgs(shellExecutable, plan.line)] : plan.argv;
 }
 
 /**
@@ -267,4 +267,83 @@ export function terminalExecShellLineRefusal(line: string, construct: TerminalEx
     `(this command uses a shell ${construct}): ${JSON.stringify(line)}. ` +
     "Put the program in `command` and each argument in `args`, or run the line with a shell tool."
   );
+}
+
+// Windows lines, and the words that hand a line to a shell. Declared last so the lines above keep their numbers.
+
+/** Programs that read the rest of their command line in a language of their own: a sign in it is theirs, not the line's. */
+const WINDOWS_SHELLS: ReadonlySet<string> = new Set(["cmd", "powershell", "pwsh"]);
+
+/** The name of a program without its folder and `.exe`. */
+const programName = (program: string): string =>
+  (program.split(/[\\/]/u).at(-1) ?? "").toLowerCase().replace(/\.exe$/u, "");
+
+function scanWindowsWords(line: string): ScannedWords {
+  const words = splitWindowsCommandLine(line);
+  const [first] = words;
+  if (first === undefined || WINDOWS_SHELLS.has(programName(first))) return { words };
+  const construct = windowsShellConstruct(line) ?? (ASSIGNMENT_WORD.test(first) ? "assignment" : undefined);
+  return construct === undefined ? { words } : { words, construct };
+}
+
+/**
+ * What in a Windows line only a shell can run. Before, `npm test && npm run lint` started npm with `&&` as an argument, and
+ * `rm -r build && ls` removed `ls` as well. Such a line now runs in bash, as with the `shell` tool, and is graded so.
+ *
+ * Narrower than on POSIX, because there these signs are common inside a word and have always been plain text: a URL with
+ * `&`, `/p:A=1;B=2`, `Fast|Slow`, `List<int>`, a `$`, a `~` or a `*`. So `|`, `&` and `;` count at the edge of a word, and
+ * `<` and `>` at its start, behind a number at the most. In bash a backslash outside quotes is no path separator.
+ */
+function windowsShellConstruct(line: string): TerminalExecShellConstruct | undefined {
+  let quote: '"' | "'" | undefined;
+  let word = "";
+  for (let index = 0; index < line.length; index += 1) {
+    const char = line[index]!;
+    if (quote === "'") {
+      if (char === "'") quote = undefined;
+    } else if (char === "\\") {
+      let slashes = 1;
+      while (line[index + slashes] === "\\") slashes += 1;
+      // An odd number of them makes the quote behind them a letter, as in splitWindowsCommandLine.
+      index += slashes - 1 + (line[index + slashes] === '"' && slashes % 2 === 1 ? 1 : 0);
+    } else if (char === '"') {
+      quote = quote === undefined ? '"' : undefined;
+    } else if (quote === undefined) {
+      if (char === "'") {
+        quote = "'";
+      } else if (char === "\n" || char === "\r") {
+        return "newline";
+      } else if (char === " " || char === "\t") {
+        word = "";
+        continue;
+      } else if (char === "<" || char === ">") {
+        if (/^\d*$/u.test(word)) return "operator";
+      } else if (char === "|" || char === "&" || char === ";") {
+        let end = index + 1;
+        while (line[end] === "|" || line[end] === "&" || line[end] === ";") end += 1;
+        if (word === "" || end === line.length || /\s/u.test(line[end]!)) return "operator";
+        index = end - 1;
+      }
+    }
+    word += char;
+  }
+  return undefined;
+}
+
+/** Whether a shell takes its line as PowerShell does, under either name and with any folder. */
+const isPowerShellProgram = (shell: string): boolean => /^(?:powershell|pwsh)$/u.test(programName(shell));
+
+/** PowerShell ends with 0 or 1 whatever a program in the line ended with. The empty line before it ends a comment or an open `\``. */
+const POWERSHELL_EXIT_CODE = "\n\nif (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; exit 1 }";
+
+/**
+ * The arguments that make `shell` run `line`. bash and zsh: `-lc LINE`, or `-c LINE` without a login shell. PowerShell has
+ * no login shell and does not load a profile; its line is followed by one that hands on the exit code of what ran last. The
+ * line stays readable in the arguments, never `-EncodedCommand`: the command checks and the approval read it there. Whoever
+ * grades a line and whoever runs it both take the arguments from here.
+ */
+export function shellLineArgs(shell: string, line: string, loginShell = true): readonly string[] {
+  return isPowerShellProgram(shell)
+    ? ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", `${line}${POWERSHELL_EXIT_CODE}`]
+    : [loginShell ? "-lc" : "-c", line];
 }
