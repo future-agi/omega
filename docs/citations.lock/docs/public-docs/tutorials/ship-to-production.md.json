@@ -17,7 +17,7 @@
       "packages/core/src/framework.ts:2989-2995": [{ "text": "* ```", "sha": "9914e2282ce9" }],
       "packages/core/src/framework.ts:5501-5513": [{ "text": "instructions: appendOutputContract(agent.instructions, output),", "sha": "f7395ae86a5d" }],
       "packages/core/src/model-list-prices.ts:127-129": [{ "text": "entry([\"vertex:gemini-3.5-flash\", \"vertex:gemini-3.5-flash@global\"],", "sha": "8fdcdd4d7906" }],
-      "packages/core/src/models.ts:2465-2509": [{ "text": "*/", "sha": "89062fd3d4fb" }],
+      "packages/core/src/models.ts:2465-2509": [{ "text": "*/", "sha": "caf7dc3b6236" }],
       "packages/core/src/otel-egress.ts:1025-1110": [{ "text": "/**", "sha": "378ea8f6992e" }],
       "packages/core/src/otel-egress.ts:473": [{ "text": "this.serviceVersion = options.serviceVersion ?? omegaVersion();", "sha": "21803a6da799" }],
       "packages/core/src/otel-egress.ts:482-490": [{ "text": "if (options.flushOnExit ?? true) {", "sha": "9bba8cf41df5" }],

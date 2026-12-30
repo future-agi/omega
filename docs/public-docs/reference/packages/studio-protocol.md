@@ -16,7 +16,7 @@ npm install @future-agi/omega-studio-protocol@1.17.3
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/studio-protocol` | No module comment. | `packages/studio-protocol/src/index.ts` | `packages/studio-protocol/dist/index.js` | 789 |
+| `@omega/studio-protocol` | No module comment. | `packages/studio-protocol/src/index.ts` | `packages/studio-protocol/dist/index.js` | 788 |
 | `@omega/studio-protocol/client` | The browser-safe Studio client: `@omega/studio-protocol/client`. | `packages/studio-protocol/src/client/index.ts` | `packages/studio-protocol/dist/client/index.js` | 487 |
 | `@omega/studio-protocol/zone` | No module comment. | `packages/studio-protocol/src/run-analytics-zone.ts` | `packages/studio-protocol/dist/run-analytics-zone.js` | 6 |
 | `@omega/studio-protocol/testing` | `@omega/studio-protocol/testing`: helpers for tests of Studio's views, never imported by the page or the server. | `packages/studio-protocol/src/testing/index.ts` | `packages/studio-protocol/dist/testing/index.js` | 4 |
@@ -740,7 +740,6 @@ npm install @future-agi/omega-studio-protocol@1.17.3
 | `studioDatasetRowLine` | function | One row as its dataset file holds it: one line of JSON (no newline inside). | `packages/studio-protocol/src/dataset.ts` |
 | `studioEvaluatorJudgeKey` | function | — | `packages/studio-protocol/src/evaluator-registry.ts` |
 | `studioEvaluatorUsesReference` | function | The evaluator scores against each row's reference output (an own `usesReference: true`). | `packages/studio-protocol/src/experiment.ts` |
-| `studioEventForPersistence` | function | Persistence projection that keeps a root checkpoint lazy so append-only history is delta encoded by the store. | `packages/studio-protocol/src/event.ts` |
 | `studioEventFromCore` | function | — | `packages/studio-protocol/src/event.ts` |
 | `studioExperimentProgress` | function | "2 of 3": how far an experiment is. | `packages/studio-protocol/src/experiment.ts` |
 | `studioExperimentRowGroups` | function | Results grouped by row (in the order the rows first appear), each with its repetitions' scores, their mean and how many passed. | `packages/studio-protocol/src/experiment.ts` |

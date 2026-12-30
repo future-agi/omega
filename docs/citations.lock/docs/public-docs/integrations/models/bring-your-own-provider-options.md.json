@@ -26,7 +26,7 @@
       "packages/core/src/models.ts:2145": [{ "text": "/** 1 to 50. */", "sha": "db5186d813cc" }],
       "packages/core/src/models.ts:2147-2162": [{ "text": "/** The API's attribute filter, sent as `filters`. */", "sha": "2e63cbaffd9c" }],
       "packages/core/src/models.ts:2445-2450": [{ "text": "* conservative visual-token upper bound (see `image-token-bound.ts`), read from its size when inline.", "sha": "6eeb88ad63b6" }],
-      "packages/core/src/models.ts:2465-2476": [{ "text": "*/", "sha": "b8888602eb3e" }],
+      "packages/core/src/models.ts:2465-2476": [{ "text": "*/", "sha": "1b2d826ab9c5" }],
       "packages/core/src/models.ts:2477-2479": [{ "text": "if (this.conversation !== undefined && options.store === false) {", "sha": "0a307aeafd29" }],
       "packages/core/src/models.ts:2679": [{ "text": "const raw = maskModelFailureDiagnostics(", "sha": "1b32df5f0b09" }],
       "packages/core/src/models.ts:2734-2742": [{ "text": "continue;", "sha": "160b586b4810" }],

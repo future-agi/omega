@@ -206,7 +206,7 @@ Refusing without acknowledgment. Re-run interactively, pass `--accept-subscripti
 
 <details><summary>Source</summary>
 
-`packages/cli/src/auth-command.ts:2964-2997`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:66-114`.
+`packages/cli/src/auth-command.ts:2975-3008`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:66-114`.
 
 </details>
 

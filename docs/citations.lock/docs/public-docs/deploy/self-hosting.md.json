@@ -6,7 +6,7 @@
       "docs/public-docs/get-started/installation.md:85-110": [{ "text": "### Clone and build", "sha": "9e7665d957a8" }],
       "package.json:148": [{ "text": "\"packageManager\": \"pnpm@10.12.1\",", "sha": "f987455b4bc2" }],
       "packages/agent-server/src/serve/token.ts:97": [{ "text": "if (fromEnv === undefined || fromEnv.trim() === \"\") throw new ServeTokenError(`omega serve needs a bearer token. ${HOW}`);", "sha": "d58f18dd00f7" }],
-      "packages/cli/src/auth-command.ts:2974-2978": [{ "text": "}", "sha": "2d7ceb459c47" }],
+      "packages/cli/src/auth-command.ts:2985-2989": [{ "text": "}", "sha": "2d7ceb459c47" }],
       "packages/cli/src/cli-main.ts:1876-1896": [{ "text": "", "sha": "6fc6dc46f7db" }],
       "packages/cli/src/cli-main.ts:839-844": [{ "text": "", "sha": "7a5e1d814bc4" }],
       "packages/cli/src/cli-main.ts:9707-9775": [{ "text": "", "sha": "9729d4067780" }],
