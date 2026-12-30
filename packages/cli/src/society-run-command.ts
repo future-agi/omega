@@ -301,10 +301,10 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   if (tokenBudget !== undefined && societyRunModelReportsNoUsage(model.provider)) {
     return usage(err, `--token-budget needs a model that reports its token usage, and ${JSON.stringify(modelId)} reports none, so the budget could never be measured; drop --token-budget, or use --cost-budget-usd.`);
   }
-  const dockerRefusal = route === "tree" && sandboxArg === "docker" ? await dockerUnavailable(io.env) : undefined;
+  const dockerRefusal = route === "tree" && sandboxArg === "docker" ? await (await import("./society/docker-preflight.js")).dockerUnavailable(io.env) : undefined;
   if (dockerRefusal !== undefined) return usage(err, dockerRefusal);
   const imageRefusal = route === "tree" && explicitDockerImage !== undefined && checksInDocker(sandboxArg, verifierEnvironment(io.env))
-    ? await dockerImageUnavailable(explicitDockerImage, io.env, () => { err.write(`  [society] pulling the Docker image ${maskForDisplay(explicitDockerImage)}\n`); })
+    ? await (await import("./society/docker-preflight.js")).dockerImageUnavailable(explicitDockerImage, io.env, () => { err.write(`  [society] pulling the Docker image ${maskForDisplay(explicitDockerImage)}\n`); })
     : undefined;
   if (imageRefusal !== undefined) return usage(err, imageRefusal);
   // One budget over every call of the run, on every route: the model is wrapped before any route sees it.
@@ -1181,7 +1181,7 @@ async function formatSocietyRunBelowRows(report: SocietyRunReport, { columns = 8
 }
 
 import type { ScreenStream, SocietyRunScreen } from "./society-run-screen.js";
-import { dockerImageUnavailable, dockerUnavailable } from "./society/docker-preflight.js";
+// society/docker-preflight.js: loaded on demand only when a tree run uses Docker.
 
 /** Why the goal was not split, merged into the plan declared above (declared here so the lines above keep their numbers). */
 export interface SocietyRunPlan {
