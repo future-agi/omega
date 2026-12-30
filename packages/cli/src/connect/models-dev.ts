@@ -264,7 +264,7 @@ async function writeDiskCache(cachePath: string, dir: string, cache: DiskCache):
     // Private like every other file under ~/.omega. `mode` only applies on create, so an
     // existing cache written 0664 by an older release is repaired with an explicit chmod.
     // Beside it first: another place of the same start, or another window, reads the file meanwhile.
-    await writeFile(beside, JSON.stringify(cache), { encoding: "utf8", mode: 0o600 });
+    await writeFile(beside, inPieces(cache), { encoding: "utf8", mode: 0o600 });
     await chmod(beside, 0o600);
     await rename(beside, cachePath);
   } catch {
@@ -532,12 +532,12 @@ export const MODELS_DEV_PROVIDERS_READ: ReadonlySet<string> = new Set([
   ...["snowflake-cortex", "opencode", "gitlab"],
 ]);
 
-/** So big is the file of an earlier version, which holds the whole list. A smaller one is parsed at once. */
+/** So big is the file of an earlier version, which holds the whole list. A smaller answer is parsed at once. */
 const isWholeList = (bytes: number): boolean => bytes > 2_000_000;
 
-/** A smaller one is read by JSON.parse in a few ms. */
+/** Each provider is parsed alone, and waiting keys are read in between. */
 async function savedListIn(bytes: Buffer): Promise<unknown> {
-  if (!isWholeList(bytes.length)) return JSON.parse(bytes.toString("utf8")) as unknown;
+  // The file of this version still has a megabyte: as one piece it would hold a start for some milliseconds.
   let hasMore = false;
   const { jsonMembers } = await import("./json-members.js"); // not for `omega --help`
   const read = await jsonMembers(bytes, (key) => key === "fetchedAt" || key === "api", {
@@ -577,4 +577,15 @@ async function modelsDevBody(response: Response, onUnreadable?: () => void): Pro
 function onlyProvidersRead(api: unknown): unknown {
   if (api === null || typeof api !== "object" || Array.isArray(api)) return api;
   return Object.fromEntries(Object.entries(api).filter(([id]) => MODELS_DEV_PROVIDERS_READ.has(id)));
+}
+
+/** The JSON of `cache`, a provider a piece: as one text it would be a megabyte that is put together while somebody types. */
+function* inPieces({ fetchedAt, api }: DiskCache): Generator<string> {
+  yield `{"fetchedAt":${JSON.stringify(fetchedAt)},"api":{`;
+  let comma = "";
+  for (const [id, provider] of Object.entries(api)) {
+    yield `${comma}${JSON.stringify(id)}:${JSON.stringify(provider)}`;
+    comma = ",";
+  }
+  yield "}}";
 }

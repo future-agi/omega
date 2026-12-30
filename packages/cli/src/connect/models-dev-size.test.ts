@@ -79,19 +79,25 @@ describe("the list of models.dev", () => {
     expect(Object.keys(saved.api).sort()).toEqual([...MODELS_DEV_PROVIDERS_READ].sort());
     expect(statSync(file()).size).toBeLessThan(before / 5);
     expect(readdirSync(dir), "nothing is left beside it").toEqual(["models-dev.json"]);
+    const longestAgain = longestParsed();
     const again = await loadModelsDevCatalog({ cacheDir: dir, env: {} });
     expect(again).toEqual(catalog);
+    expect(longestAgain(), "the short one is read in pieces too").toBeLessThan(100_000);
   });
 
   it("is neither parsed nor saved as a whole when a new one comes", async () => {
+    const body = JSON.stringify(whole);
     const longest = longestParsed();
+    const written = vi.spyOn(JSON, "stringify");
     const catalog = await loadModelsDevCatalog({
       cacheDir: dir,
       env: {},
-      fetch: answer(JSON.stringify(whole)),
+      fetch: answer(body),
       force: true,
     });
     expect(longest()).toBeLessThan(100_000);
+    const pieces = written.mock.results.map(({ value }) => String(value).length);
+    expect(Math.max(...pieces)).toBeLessThan(100_000);
     expect(catalog.openai?.models).toHaveLength(40);
     expect(statSync(file()).size).toBeLessThan(2_000_000);
   });
