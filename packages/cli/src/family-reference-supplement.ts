@@ -316,6 +316,14 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       "omega account org members remove ACCOUNT_ID --yes",
       "omega account logout"
     ]
+  },
+  {
+    // The two sign-ins that go through another program. `omega login <vendor> --api-key` stands in the main list.
+    family: "login",
+    lines: [
+      "omega login bedrock [--profile <name>] [--region <region>] [--model <id>] [--default]",
+      "omega login antigravity"
+    ]
   }
 ];
 

@@ -266,6 +266,7 @@ const OTHER_VALUES: Readonly<Record<string, string>> = {
   "sessions-command.ts": "2 own",
   "setup-command.ts": "11 own",
   "shell-confinement-flag.ts": "1 own text",
+  "society-run-command.ts": "1 own", // the id that Omega's own store gave the run
   "startup-fast-path.ts": "2 own",
   "store-command.ts": "1 own",
   "studio-read-remote.ts": "7 own",
