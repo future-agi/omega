@@ -135,7 +135,12 @@ describe.skipIf(process.platform === "win32")("omega gateway service", () => {
       env.OMEGA_LOCAL_ONLY = "1";
       expect((await service(["install", "--env", "OMEGA_LOCAL_ONLY", ...ALLOW])).code).toBe(0);
       const managerEnv = { OPENAI_API_KEY: "leaked-sentinel", AWS_SECRET_ACCESS_KEY: "leaked-aws" };
-      const started = JSON.parse(execFileSync("/usr/bin/env", ["-i", "/bin/sh", script], { env: managerEnv, encoding: "utf8" }));
+      const started = JSON.parse(
+        execFileSync("/usr/bin/env", ["-i", "/bin/sh", script], {
+          env: managerEnv,
+          encoding: "utf8",
+        }),
+      );
       expect(started.env.OMEGA_LOCAL_ONLY).toBe("1");
       expect(started.env.OPENAI_API_KEY).toBeUndefined();
       expect(started.env.AWS_SECRET_ACCESS_KEY).toBeUndefined();
