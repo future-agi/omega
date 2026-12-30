@@ -181,6 +181,7 @@ function teamReadTracker(input: SocietyRunToolRuntimeInput, tools: readonly Tool
   return createUntrustedTurnReadTracker(tools, {
     retainAcrossAgents: true,
     isMember: () => true,
+    isOneTeam: true,
     isTrusted: directoryTrustAutoApprovalGate({ workspaceRoot: input.workspaceRoot, env: input.io.env ?? process.env }),
   });
 }

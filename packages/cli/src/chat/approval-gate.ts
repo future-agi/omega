@@ -4003,6 +4003,8 @@ interface TurnReadState {
   outsideText: boolean;
   everOutside: boolean;
 }
+/** Stands for all members of a team that has no run of its own above them. No run has this id. */
+const TEAM_RUN = "(team)";
 const noTurnReads = (): TurnReadState => ({
   taintedRuns: new Set(), sensitiveRuns: new Set(), untrustedSources: new Map(), sensitiveSources: new Map(), searches: new Map(), reads: new Map(), activeRunStack: [],
   orphanTaintedRunId: undefined, manualTaint: false, outsideText: false, everOutside: false
@@ -4014,7 +4016,7 @@ const noTurnReads = (): TurnReadState => ({
  */
 export function createUntrustedTurnReadTracker(
   tools: readonly ToolDefinition[] = [],
-  options: { readonly excludedAgentIds?: ReadonlySet<string>; /** The call reads a page that web_fetch kept: no secret in it is the person's. */ readonly isFetchedPage?: (call: ToolCall, result?: unknown) => boolean; /** The command printed only what is the open folder's own (own-text.ts). */ readonly isOwnText?: (call: ToolCall, result: unknown) => boolean; /** The open folder is trusted. Without it every line is read as in one that is not. */ readonly isTrusted?: () => boolean; /** The run is one of a team's, not the chat's own answer. Members that no tool call started share what they read until the last of them is done. */ readonly isMember?: (agentId: string) => boolean; readonly retainAcrossAgents?: boolean } = {}
+  options: { readonly excludedAgentIds?: ReadonlySet<string>; /** The call reads a page that web_fetch kept: no secret in it is the person's. */ readonly isFetchedPage?: (call: ToolCall, result?: unknown) => boolean; /** The command printed only what is the open folder's own (own-text.ts). */ readonly isOwnText?: (call: ToolCall, result: unknown) => boolean; /** The open folder is trusted. Without it every line is read as in one that is not. */ readonly isTrusted?: () => boolean; /** The run is one of a team's, not the chat's own answer. Members that no tool call started share what they read until the last of them is done. */ readonly isMember?: (agentId: string) => boolean; /** Every run is a member of one team, with no answer of the chat around them. What a member read counts for the whole team until {@link UntrustedTurnReadTracker.reset}: its answer goes to the members after it, and can carry the secret or the order. */ readonly isOneTeam?: boolean; readonly retainAcrossAgents?: boolean } = {}
 ): UntrustedTurnReadTracker {
   const retainAcrossAgents = options.retainAcrossAgents === true;
   const toolByName = new Map<string, ToolDefinition>();
@@ -4056,8 +4058,8 @@ export function createUntrustedTurnReadTracker(
   };
   const isExcluded = (agentId: string): boolean => options.excludedAgentIds?.has(agentId) === true;
   const outermostRunId = (): string | undefined =>
-    activeToolRootRun.getStore() ?? now().activeRunStack[0] ?? now().orphanTaintedRunId;
-  const runsAbout = (runId: string): ReadonlySet<string> => new Set([runId, activeToolRootRun.getStore(), now().activeRunStack[0]].filter((id): id is string => id !== undefined));
+    options.isOneTeam === true ? TEAM_RUN : activeToolRootRun.getStore() ?? now().activeRunStack[0] ?? now().orphanTaintedRunId;
+  const runsAbout = (runId: string): ReadonlySet<string> => new Set([runId, activeToolRootRun.getStore(), now().activeRunStack[0], options.isOneTeam === true ? TEAM_RUN : undefined].filter((id): id is string => id !== undefined));
   /** The search that still counts for this run, if there is one. */
   const openSearch = (runId: string): string | undefined => [...now().searches.values()].find(({ runs, isLeftOut }) => !isLeftOut && runs.has(runId))?.source ?? [...now().reads].find(([key, { runs }]) => readsWaiting.get(key) !== true && runs.has(runId))?.[1].source;
   const markEvidence = (runId: string, kind: "untrusted" | "sensitive", source: string, runs = runsAbout(runId)): void => {
@@ -4081,7 +4083,7 @@ export function createUntrustedTurnReadTracker(
         // A member that begins beside others of its team, or beside the answer, does not make them forget. A run that broke off never says
         // that it is over, so the chat's own answer always begins with nothing read.
         const joins = options.isMember?.(agentId) === true && now().activeRunStack.length > 0;
-        if (!inBeside() && !joins && !retainAcrossAgents) forgetTurn();
+        if (!inBeside() && !joins && !retainAcrossAgents && options.isOneTeam !== true) forgetTurn();
         now().activeRunStack.push(context.runId);
       } else {
         if (!now().activeRunStack.includes(enclosingRoot)) now().activeRunStack.unshift(enclosingRoot);
@@ -4150,6 +4152,12 @@ export function createUntrustedTurnReadTracker(
     afterAgent({ agentId, context }) {
       if (isExcluded(agentId)) return undefined;
       const idx = now().activeRunStack.lastIndexOf(context.runId);
+      if (options.isOneTeam === true) {
+        // The member is done, and what it read stays with the team ({@link TEAM_RUN}).
+        if (idx >= 0) now().activeRunStack.splice(idx, 1);
+        for (const marks of [now().taintedRuns, now().sensitiveRuns, now().untrustedSources, now().sensitiveSources]) marks.delete(context.runId);
+        return undefined;
+      }
       if (idx === 0 && !inBeside() && options.isMember?.(agentId) === true && now().activeRunStack.length > 1) {
         // The first of a team is done and others still work: what it read stays with them.
         const { untrustedSources, sensitiveSources, activeRunStack } = now(), untrusted = untrustedSources.get(context.runId), sensitive = sensitiveSources.get(context.runId);
