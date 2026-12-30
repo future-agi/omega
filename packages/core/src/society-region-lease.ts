@@ -94,6 +94,27 @@ export type LeaseAcquireResult =
       readonly suggestion: string;
     };
 
+/** Live telemetry event emitted by `FileRegionLeaseCoordinator` for TUI/Console swarm views. */
+export interface RegionLeaseTelemetryEvent {
+  readonly type: "lease:acquired" | "lease:conflict" | "lease:expired";
+  readonly timestampMs: number;
+  readonly agentId?: string;
+  readonly leases?: readonly FileRegionLease[];
+  readonly conflicts?: readonly RegionConflict[];
+  readonly expiredLeaseId?: string;
+}
+
+export type RegionLeaseTelemetryListener = (event: RegionLeaseTelemetryEvent) => void;
+
+/** Point-in-time summary of active leases and prevented conflicts for TUI/Console dashboards. */
+export interface RegionLeaseTelemetrySnapshot {
+  readonly timestampMs: number;
+  readonly activeLeaseCount: number;
+  readonly activeAgentCount: number;
+  readonly conflictsPrevented: number;
+  readonly leasesByAgent: Readonly<Record<string, number>>;
+}
+
 /** Configuration options for `FileRegionLeaseCoordinator`. */
 export interface FileRegionLeaseCoordinatorOptions {
   /** Default lease duration in ms when `acquire`/`renew` omits `ttlMs`. Default: 600,000 ms. */
@@ -104,6 +125,8 @@ export interface FileRegionLeaseCoordinatorOptions {
   readonly now?: () => number;
   /** Deterministic lease id generator. */
   readonly idFactory?: () => string;
+  /** Optional live telemetry listener for TUI/Console swarm views. */
+  readonly onEvent?: RegionLeaseTelemetryListener;
 }
 
 /** Single modified hunk parsed from a unified `git diff`. */
@@ -363,9 +386,14 @@ export class FileRegionLeaseCoordinator {
   private readonly now: () => number;
   private readonly idFactory: () => string;
   private readonly leases = new Map<string, FileRegionLease>();
+  private readonly listeners = new Set<RegionLeaseTelemetryListener>();
+  private conflictsPrevented = 0;
   private seq = 0;
 
   constructor(options: FileRegionLeaseCoordinatorOptions = {}) {
+    if (options.onEvent) {
+      this.listeners.add(options.onEvent);
+    }
     const defaultTtlMs = options.defaultTtlMs ?? DEFAULT_REGION_LEASE_TTL_MS;
     if (!Number.isFinite(defaultTtlMs) || defaultTtlMs <= 0) {
       throw new RangeError(`defaultTtlMs must be a positive finite number, got ${defaultTtlMs}`);
@@ -387,6 +415,36 @@ export class FileRegionLeaseCoordinator {
       });
   }
 
+  /** Subscribe to live region-lease telemetry events. Returns an unsubscribe function. */
+  subscribe(listener: RegionLeaseTelemetryListener): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  /** Return a point-in-time telemetry snapshot for TUI/Console swarm dashboards. */
+  getTelemetrySnapshot(): RegionLeaseTelemetrySnapshot {
+    const active = this.activeLeases();
+    const leasesByAgent: Record<string, number> = {};
+    for (const lease of active) {
+      leasesByAgent[lease.agentId] = (leasesByAgent[lease.agentId] ?? 0) + 1;
+    }
+    return {
+      timestampMs: this.now(),
+      activeLeaseCount: active.length,
+      activeAgentCount: Object.keys(leasesByAgent).length,
+      conflictsPrevented: this.conflictsPrevented,
+      leasesByAgent,
+    };
+  }
+
+  private emitTelemetry(event: RegionLeaseTelemetryEvent): void {
+    for (const listener of this.listeners) {
+      listener(event);
+    }
+  }
+
   /** Remove all expired leases at the current clock instant. Returns number of leases evicted. */
   sweepExpired(): number {
     const t = this.now();
@@ -395,6 +453,12 @@ export class FileRegionLeaseCoordinator {
       if (lease.expiresAtMs <= t) {
         this.leases.delete(id);
         evicted += 1;
+        this.emitTelemetry({
+          type: "lease:expired",
+          timestampMs: t,
+          agentId: lease.agentId,
+          expiredLeaseId: id,
+        });
       }
     }
     return evicted;
@@ -469,6 +533,13 @@ export class FileRegionLeaseCoordinator {
     }
 
     if (conflicts.length > 0) {
+      this.conflictsPrevented += 1;
+      this.emitTelemetry({
+        type: "lease:conflict",
+        timestampMs: this.now(),
+        agentId: cleanAgent,
+        conflicts,
+      });
       return {
         ok: false,
         conflicts,
@@ -490,6 +561,15 @@ export class FileRegionLeaseCoordinator {
       };
       this.leases.set(lease.leaseId, lease);
       granted.push(lease);
+    }
+
+    if (granted.length > 0) {
+      this.emitTelemetry({
+        type: "lease:acquired",
+        timestampMs: acquiredAtMs,
+        agentId: cleanAgent,
+        leases: granted,
+      });
     }
 
     return { ok: true, leases: granted };

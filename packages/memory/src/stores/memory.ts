@@ -391,6 +391,14 @@ export interface MemoryStoreEmbeddingOptions extends MemoryTenancyOptions, Memor
    */
   readonly embedder?: MemoryEmbedderRequest;
   /**
+   * When true and an embedder is active on `InMemoryMemoryStore`, `put()` eagerly invokes the
+   * embedder (`embedMany` / `embed`) to populate the dense vector index at write time rather than
+   * deferring until the first `search()`.
+   *
+   * @default false
+   */
+  readonly eagerEmbed?: boolean;
+  /**
    * Weight on the cosine similarity before it is added to the other scores. Ignored when no embedder
    * is in effect.
    *
@@ -2388,6 +2396,45 @@ function checkDreamRollbackIds(patch: DreamRollbackStorePatch): void {
     return this.lastPool;
   }
 
+  /**
+   * Eagerly compute and cache dense embeddings for unindexed records (or a specific subset of IDs)
+   * using the configured `embedder` (`embedMany` when available, otherwise `embed`).
+   * Returns the number of newly embedded records.
+   */
+  async warmEmbeddings(ids?: readonly string[]): Promise<number> {
+    if (this.embedder === undefined) return 0;
+    const targets: MemoryRecord[] = [];
+    if (ids !== undefined) {
+      for (const id of ids) {
+        const rec = this.records.get(id);
+        if (rec !== undefined && !this.embeddingIndex.has(rec.id)) {
+          targets.push(rec);
+        }
+      }
+    } else {
+      for (const rec of this.records.values()) {
+        if (!this.embeddingIndex.has(rec.id)) {
+          targets.push(rec);
+        }
+      }
+    }
+    if (targets.length === 0) return 0;
+    const texts = targets.map((r) => r.content);
+    const vectors =
+      typeof this.embedder.embedMany === "function"
+        ? await this.embedder.embedMany(texts)
+        : await Promise.all(texts.map((t) => this.embedder!.embed(t)));
+    let indexed = 0;
+    for (let i = 0; i < targets.length; i += 1) {
+      const vec = vectors[i];
+      if (Array.isArray(vec) && vec.length > 0) {
+        this.embeddingIndex.set(targets[i]!.id, [...vec]);
+        indexed += 1;
+      }
+    }
+    return indexed;
+  }
+
   constructor(private readonly options: MemoryStoreEmbeddingOptions & MemoryLocalLexicalOptions & MemoryReadLogOptions & MemoryTombstoneRetentionOptions = {}) { validateMemoryTombstoneRetention(options);
     this.recallCandidateLimit = resolveMemoryRecallCandidateLimit(options);
     Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: () => new Map(memoryHeldErasureCounts.get(this) ?? []) }); Object.defineProperty(this, DREAM_ERASED_IDS_SYMBOL, { value: () => new Set(memoryHeldDreamErased.get(this) ?? []) }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteMemoryHeldErasedIds(this, [targetId]); noteMemoryHeldErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId) }); Object.defineProperty(this, MEMORY_CONSOLIDATION_RECORD_HOOK, { value: createInMemoryConsolidationRecordHook({ store: this, storeOptions: this.options, records: () => this.records, getEpoch: () => this.mutationEpoch, bumpEpoch: () => { const prev = this.mutationEpoch; this.mutationEpoch = {}; return prev; }, syncIngestSeq: (rec) => { this.nextIngestSeq = Math.max(this.nextIngestSeq, maxRecordIngestSeq([rec])); }, onWrite: (existing, saved, prevEpoch) => { syncPutRecordInStoreBoundedIndex(this, existing, saved, prevEpoch, this.mutationEpoch, this.records); this.embeddingIndex.delete(saved.id); this.gistEmbeddingIndex.delete(saved.id); this.lexicalRecall?.index.remove(saved.id); this.recallPool.remove(saved.id); }, recordOp: (kind, entry) => this.recordOperation(kind, entry) }) }); defineFindLiveProperty(this, (query: MemoryBoundedQueryInternal) => findLiveBoundedFromStore(this, undefined, () => this.records, () => this.mutationEpoch, () => 0, this.tenancy, query)); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations; v3 F2: the place book of the erased records
@@ -2454,6 +2501,9 @@ function checkDreamRollbackIds(patch: DreamRollbackStorePatch): void {
     if (!dreamMayChange("add", undefined, saved, this.records)) throw dreamSourceChanged(); const prevEpoch = this.mutationEpoch, replaced = this.records.get(saved.id); this.records.set(saved.id, saved);
     this.mutationEpoch = {}; syncPutRecordInStoreBoundedIndex(this, replaced, saved, prevEpoch, this.mutationEpoch, this.records);
     this.embeddingIndex.delete(saved.id);
+    if (this.options.eagerEmbed === true && this.embedder !== undefined) {
+      await this.warmEmbeddings([saved.id]);
+    }
     this.recordOperation("record.put", {
       ...ownActorOption(opts), // the options' own actor: an inherited one never names the writer
       memoryId: saved.id, loggedOrg: memoryLoggedOrg(saved),
