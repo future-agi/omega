@@ -109,7 +109,7 @@ export function isCredentialKeyName(key: string): boolean {
 export function looksLikeSecretValue(value: string): boolean {
   const v = bareValue(value);
   if (v.length === 0 || /\s/u.test(v)) return false;
-  if (KNOWN_SECRET_SHAPE_RE.test(v) || regExpTest(WHOLE_KEY, v)) return true;
+  if (v.length >= 15 && (KNOWN_SECRET_SHAPE_RE.test(v) || (v.length >= 20 && hasWholeKeyString(v) && regExpTest(WHOLE_KEY, v)))) return true;
   if (v.length >= MIN_HEX_LENGTH && /^[A-Fa-f0-9]+$/u.test(v)) return true;
   return (
     v.length >= MIN_OPAQUE_LENGTH
@@ -132,7 +132,7 @@ const isMixedRun = (part: string): boolean => part.length >= 16 && /\d/u.test(pa
  */
 export function looksLikeTypedKey(text: string): boolean {
   const typed = text.trim();
-  if (regExpTest(WHOLE_KEY, typed) || regExpTest(KEY_START_RE, typed) || regExpTest(KEY_VARIABLE_RE, typed) || regExpTest(UUID_RE, typed)) return true;
+  if ((typed.length >= 20 && hasWholeKeyString(typed) && regExpTest(WHOLE_KEY, typed)) || regExpTest(KEY_START_RE, typed) || regExpTest(KEY_VARIABLE_RE, typed) || regExpTest(UUID_RE, typed)) return true;
   if (typed.length < 16 || /\s/u.test(typed) || /^[a-z][a-z\d+.-]*:\/\//iu.test(typed)) return false;
   // A path or the name of a model mixes letters, digits and signs too, so what holds a slash or a dot is judged by its longest run.
   return (!/[./]/u.test(typed) && looksLikeSecretValue(typed)) || (/^[\w.-]+$/u.test(typed) && typed.split(/[-_.]/u).some(isMixedRun));
@@ -191,4 +191,20 @@ export function isNotSecretValue(value: string): boolean {
 export function credentialValueMustBeHidden(value: string): boolean {
   return looksLikeSecretValue(value) || !isNotSecretValue(value);
 }
-import { regExpTest } from "../own-fields.js"; import { WHOLE_KEY } from "../secret-key-starts.js";
+import { regExpTest } from "../own-fields.js"; import { KEY_STARTS, NAMED_KEYS, WHOLE_KEY } from "../secret-key-starts.js";
+const SHORT_AMBIGUOUS_STARTS = new Set(["k_live_", "gh", "pat", "re_", "shp", "dapi", "fc-", "m0-", "sk_", "sk-", "dp."]);
+const KEY_LITERAL_STRINGS: readonly string[] = [...new Set([
+  ...[...KEY_STARTS, ...NAMED_KEYS].flatMap(({ start }) =>
+    start === "k_live_" ? ["sk_live_", "rk_live_"] : start === "gh" ? ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"] : SHORT_AMBIGUOUS_STARTS.has(start) ? [] : [start]
+  ),
+  "shpat_", "shpca_", "shppa_", "shpss_", "shpua_", "dp.pt.", "dp.ct.", "dp.sa.", "dp.scim.", "dp.audit.", "dp.st.", "eyJ"
+])];
+const HAS_LONG_KEY_RUN = /[A-Za-z0-9_-]{18}|eyJ[A-Za-z0-9_-]{8}\.|(?:ABSK|fm1a_|fm1r_|fm2_|ops_eyJ|sntrys_eyJ|glc_eyJ|bedrock-api-key-)/;
+const HAS_SHORT_KEY_HINT = /(?:^|[^A-Za-z0-9_])(?:re_[A-Za-z0-9]{8}_[A-Za-z0-9]{24}|fc-[0-9a-f]{32}|m0-[A-Za-z0-9]{40}|dapi[0-9a-f]{32}|sk_[0-9a-f]{48}|dp\.(?:pt|ct|sa|scim|audit|st)\.|sk-[A-Za-z0-9][A-Za-z0-9_-]{16})|sk-[A-Za-z0-9]{32}|pat[A-Za-z0-9]{14}\./;
+function hasWholeKeyString(text: string): boolean {
+  if (!regExpTest(HAS_LONG_KEY_RUN, text)) return false;
+  for (const start of KEY_LITERAL_STRINGS) {
+    if (text.includes(start)) return true;
+  }
+  return (text.includes("re_") || text.includes("fc-") || text.includes("m0-") || text.includes("dapi") || text.includes("sk_") || text.includes("sk-") || text.includes("dp.") || text.includes("pat")) && regExpTest(HAS_SHORT_KEY_HINT, text);
+}

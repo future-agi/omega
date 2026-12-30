@@ -1,7 +1,7 @@
 import { regExpReplace, regExpTest } from "../own-fields.js";
 import { credentialAssignmentIsProse } from "./credential-assignment-context.js";
 import { credentialValueMustBeHidden, looksLikeSecretValue } from "./credential-value.js";
-import { ANY_KEY } from "../secret-key-starts.js";
+import { ANY_KEY, KEY_STARTS, NAMED_KEYS } from "../secret-key-starts.js";
 import { withoutAddressPasswords } from "./address-password.js";
 import { countAddedRedactionSpans } from "./terminal-text-sanitizer.js";
 
@@ -93,6 +93,7 @@ const SEPARATED_ASSIGNMENT_PREFIX_RE = /^\\?["']?[^\S\r\n]*[:=][^\S\r\n]*\\?["']
 function applyRedactionRules(text: string, rules: readonly RedactionRule[], isStandIn?: (value: string) => boolean): string {
   let out = text;
   for (const rule of rules) {
+    if (rule.name === "known-key" && !hasKnownKeyString(out)) continue;
     out =
       rule.valueGated !== true
         ? regExpReplace(out, rule.pattern, rule.replace)
@@ -167,4 +168,21 @@ export function redactApprovalTextWithCount(value: string): {
   const text = redactApprovalVisibleText(value);
   const counted = countAddedRedactionSpans(value, text);
   return { text, maskedSpans: text !== value && counted === 0 ? 1 : counted };
+}
+
+const SHORT_AMBIGUOUS_STARTS = new Set(["k_live_", "gh", "pat", "re_", "shp", "dapi", "fc-", "m0-", "sk_", "sk-", "dp."]);
+const KEY_LITERAL_STRINGS: readonly string[] = [...new Set([
+  ...[...KEY_STARTS, ...NAMED_KEYS].flatMap(({ start }) =>
+    start === "k_live_" ? ["sk_live_", "rk_live_"] : start === "gh" ? ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"] : SHORT_AMBIGUOUS_STARTS.has(start) ? [] : [start]
+  ),
+  "shpat_", "shpca_", "shppa_", "shpss_", "shpua_", "dp.pt.", "dp.ct.", "dp.sa.", "dp.scim.", "dp.audit.", "dp.st.", "eyJ"
+])];
+const HAS_LONG_KEY_RUN = /[A-Za-z0-9_-]{18}|eyJ[A-Za-z0-9_-]{8}\.|(?:ABSK|fm1a_|fm1r_|fm2_|ops_eyJ|sntrys_eyJ|glc_eyJ|bedrock-api-key-)/;
+const HAS_SHORT_KEY_HINT = /(?:^|[^A-Za-z0-9_])(?:re_[A-Za-z0-9]{8}_[A-Za-z0-9]{24}|fc-[0-9a-f]{32}|m0-[A-Za-z0-9]{40}|dapi[0-9a-f]{32}|sk_[0-9a-f]{48}|dp\.(?:pt|ct|sa|scim|audit|st)\.|sk-[A-Za-z0-9][A-Za-z0-9_-]{16})|sk-[A-Za-z0-9]{32}|pat[A-Za-z0-9]{14}\./;
+function hasKnownKeyString(text: string): boolean {
+  if (!regExpTest(HAS_LONG_KEY_RUN, text)) return false;
+  for (const start of KEY_LITERAL_STRINGS) {
+    if (text.includes(start)) return true;
+  }
+  return (text.includes("re_") || text.includes("fc-") || text.includes("m0-") || text.includes("dapi") || text.includes("sk_") || text.includes("sk-") || text.includes("dp.") || text.includes("pat")) && regExpTest(HAS_SHORT_KEY_HINT, text);
 }
