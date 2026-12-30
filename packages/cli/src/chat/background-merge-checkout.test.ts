@@ -57,15 +57,24 @@ describe("what a merge turn learns of a task's new files", () => {
       "my notes.md": "x\n",
       "été.md": "x\n",
     });
-    // The recorded status names the folder alone.
-    expect(lane.status).toContain("?? data/");
-    expect(lane.status).not.toContain("logo.bin");
-    const { lines, isThere } = backgroundMergeCheckout({ workspaceRoot: project, worktree: lane });
-    expect(isThere).toBe(true);
-    for (const file of ["data/deep/rows.csv", "data/logo.bin", "my notes.md", "été.md"])
-      expect(lines).toContain(`- ${file}`);
-    expect(lines).not.toContain("- a.txt"); // the diff has it
-    expect(lines.join("\n")).toContain("New files of the task (4)");
+    expect(lane.status).toContain("?? data/logo.bin");
+    // A long status is recorded by folder: a new folder then stands in it alone.
+    const byFolder = lane.status!.replace(
+      /\?\? data\/deep\/rows\.csv\n\?\? data\/logo\.bin/u,
+      "?? data/",
+    );
+    expect(byFolder).not.toContain("logo.bin");
+    for (const status of [lane.status!, byFolder]) {
+      const { lines, isThere } = backgroundMergeCheckout({
+        workspaceRoot: project,
+        worktree: { ...lane, status },
+      });
+      expect(isThere).toBe(true);
+      for (const file of ["data/deep/rows.csv", "data/logo.bin", "my notes.md", "été.md"])
+        expect(lines).toContain(`- ${file}`);
+      expect(lines).not.toContain("- a.txt"); // the diff has it
+      expect(lines.join("\n")).toContain("New files of the task (4)");
+    }
   });
 
   it("says that there are more than it names, and where they are", async () => {

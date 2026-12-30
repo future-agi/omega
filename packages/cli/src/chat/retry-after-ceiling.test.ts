@@ -45,17 +45,31 @@ describe("a longer wait for a rate limit in the chat", () => {
     return answer;
   };
   const ways: [string, () => ModelProvider][] = [
-    ["the chat", () => createRetryingModelProvider(provider(), chatModelRetryOptions({ maxRetries: 3 }, "fixed"))],
-    ["a gateway", () => createRetryingModelProvider(provider(), { ...(modelRetryOption(undefined, process.env).retry as ModelRetryOptions), isAdditionalReplaySafe: () => true })],
+    [
+      "the chat",
+      () =>
+        createRetryingModelProvider(provider(), chatModelRetryOptions({ maxRetries: 3 }, "fixed")),
+    ],
+    [
+      "a gateway",
+      () =>
+        createRetryingModelProvider(provider(), {
+          ...(modelRetryOption(undefined, process.env).retry as ModelRetryOptions),
+          isAdditionalReplaySafe: () => true,
+        }),
+    ],
     ["a command", () => wrapCliModelRetry(provider(), process.env)],
   ];
 
-  it.each(ways)("%s gives up after a minute, and waits as long as the person says", async (_name, wrap) => {
-    vi.stubEnv(NAME, undefined);
-    expect(await ask(wrap())).toBe("refused");
-    vi.stubEnv(NAME, "300000");
-    expect(await ask(wrap())).toBe("ok");
-  });
+  it.each(ways)(
+    "%s gives up after a minute, and waits as long as the person says",
+    async (_name, wrap) => {
+      vi.stubEnv(NAME, undefined);
+      expect(await ask(wrap())).toBe("refused");
+      vi.stubEnv(NAME, "300000");
+      expect(await ask(wrap())).toBe("ok");
+    },
+  );
 
   it("takes a limit that is waited out for no used-up plan, and a lower number changes nothing about that", () => {
     vi.stubEnv(NAME, undefined);
