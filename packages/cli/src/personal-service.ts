@@ -57,23 +57,6 @@ export interface PersonalServicePlanOptions {
 
 const SERVICE_VALUE_FLAGS = new Set(["--platform", "--name", "--label", "--service-dir", "--log-dir"]);
 const SERVICE_BOOLEAN_FLAGS = new Set(["--activate", "--dry-run", "--json"]);
-const MANAGED_SERVICE_ENV_NAMES = [
-  "OMEGA_MANAGED_SETTINGS_PATH",
-  "OMEGA_MANAGED_POLICY_CACHE_PATH",
-  "OMEGA_SHELL_CONFINEMENT",
-  "OMEGA_LOCAL_ONLY"
-] as const;
-type ManagedServiceEnvironment = Readonly<Record<(typeof MANAGED_SERVICE_ENV_NAMES)[number], string>>;
-
-function managedServiceEnvironment(env: NodeJS.ProcessEnv | undefined): ManagedServiceEnvironment {
-  const selected: Record<string, string> = {};
-  for (const name of MANAGED_SERVICE_ENV_NAMES) {
-    const value = env?.[name];
-    if (value !== undefined) selected[name] = value;
-  }
-  return selected as ManagedServiceEnvironment;
-}
-
 
 export function createPersonalServicePlan(args: readonly string[], options: PersonalServicePlanOptions): PersonalServicePlan {
   const platform = servicePlatform(valueAfter(args, "--platform"), options.platform);
