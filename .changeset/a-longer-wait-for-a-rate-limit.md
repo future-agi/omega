@@ -1,5 +1,5 @@
 ---
-"@omega/core": patch
+"@omega/core": minor
 "@omega/cli": patch
 ---
 
