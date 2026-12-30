@@ -69,12 +69,20 @@ export class BrowserWorkspaceBindingError extends TypeError {
  * Thrown when qualified attachment (`attachOnly`) cannot go ahead: its options are invalid or include ones that
  * attach-only mode does not allow, debug logging is on or cannot be checked, the host's `trustedAttachResolver`
  * gives no usable endpoint, or attaching fails. An attach-only provider never launches a browser in its place.
+ *
+ * One reason is told apart, because the caller can act on it: every browser is in use. A `trustedAttachResolver`
+ * says so by throwing `new BrowserAttachOnlyError("LIMIT_REACHED")`. The message is written for the model that reads it.
  */
 export class BrowserAttachOnlyError extends Error {
   readonly code = OMEGA_BROWSER_ATTACH_ONLY_CODE;
-  constructor() {
-    super(`${OMEGA_BROWSER_ATTACH_ONLY_CODE} Qualified browser attachment is unavailable.`);
+  /** `LIMIT_REACHED` when every browser is in use, so a later try can work. Undefined for any other refusal. */
+  readonly reason: "LIMIT_REACHED" | undefined;
+  constructor(reason?: "LIMIT_REACHED") {
+    super(`${OMEGA_BROWSER_ATTACH_ONLY_CODE} ${reason === "LIMIT_REACHED"
+      ? "All browsers are in use right now. Do not try again in this answer: go on with what does not need a browser, and tell the person once that they can try again in a few minutes."
+      : "Qualified browser attachment is unavailable."}`);
     this.name = "BrowserAttachOnlyError";
+    this.reason = reason === "LIMIT_REACHED" ? reason : undefined;
   }
 }
 /**

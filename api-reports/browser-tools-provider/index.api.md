@@ -83,9 +83,10 @@ export interface BrowserActionDecision {
 
 // @public
 export class BrowserAttachOnlyError extends Error {
-    constructor();
+    constructor(reason?: "LIMIT_REACHED");
     // (undocumented)
     readonly code: "[OMEGA_BROWSER_ATTACH_ONLY]";
+    readonly reason: "LIMIT_REACHED" | undefined;
 }
 
 // @public

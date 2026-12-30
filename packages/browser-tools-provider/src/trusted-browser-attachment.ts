@@ -19,7 +19,11 @@ export interface TrustedBrowserAttachRequest {
   readonly workspaceBinding?: BrowserWorkspaceBinding;
   readonly sessionId?: string;
 }
-/** The host must re-admit its live browser incarnation on EVERY call; no URL/header authority comes from tools. */
+/**
+ * The host must re-admit its live browser incarnation on EVERY call; no URL/header authority comes from tools.
+ * When every browser is in use it throws `new BrowserAttachOnlyError("LIMIT_REACHED")`, and the tool says so. What any
+ * other error says stays with the host.
+ */
 export type TrustedBrowserAttachResolver = (request: TrustedBrowserAttachRequest) =>
   TrustedBrowserAttachment | undefined | Promise<TrustedBrowserAttachment | undefined>;
 
