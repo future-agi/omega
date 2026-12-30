@@ -7,7 +7,7 @@ The captures below come from `omega serve` on loopback, with a bearer token read
 
 <details><summary>Source</summary>
 
-- Route table: `packages/studio/src/routes/runs.ts:474` (`POST /studio/v1/runs`) and `packages/studio/src/routes/runs.ts:493` (`POST /studio/v1/runs/{runId}/cancel`).
+- Route table: `packages/studio/src/routes/runs.ts:494` (`POST /studio/v1/runs`) and `packages/studio/src/routes/runs.ts:514` (`POST /studio/v1/runs/{runId}/cancel`).
 - Request parser: `packages/studio-protocol/src/thread.ts:507-555`; run request type: `packages/studio-protocol/src/thread.ts:381-443`; parser allowlist and policy keys: `packages/studio-protocol/src/thread.ts:519-524` and `packages/studio-protocol/src/stream-modes.ts:149`.
 - Run record type: `packages/studio-protocol/src/thread.ts:308-340`.
 

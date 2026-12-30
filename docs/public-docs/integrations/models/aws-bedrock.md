@@ -68,7 +68,7 @@ export AWS_REGION="us-east-1"
 The provider uses the first credentials it finds, in this order:
 
 1. The `credentials` or `apiKey` option of `createBedrockProvider`.
-2. `AWS_BEARER_TOKEN_BEDROCK`, a Bedrock API key sent as `Authorization: Bearer`. 
+2. `AWS_BEARER_TOKEN_BEDROCK`, a Bedrock API key sent as `Authorization: Bearer`.
 3. `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN` when set.
 4. The profile (`profile` option, `AWS_PROFILE` or `default`): an assumed role, static keys, a web identity token, a `credential_process` or IAM Identity Center. `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` move its files.
 5. `AWS_WEB_IDENTITY_TOKEN_FILE` with `AWS_ROLE_ARN`.

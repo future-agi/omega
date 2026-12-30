@@ -5,7 +5,7 @@
     "docs/public-docs/how-to/production/run-an-experiment.md": {
       "packages/cli/src/experiment-command.ts:153-252": [{ "text": "const goal = valueAfter(runArgs, \"--goal\");", "sha": "84060c11ecb0" }],
       "packages/cli/src/experiment-command.ts:181-191": [{ "text": "// --- Optional: --repeats N or --repeats=N ---", "sha": "99e0c9761d85" }],
-      "packages/cli/src/experiment-command.ts:274-293": [{ "text": "err.write(`experiment run: baseline is missing a required 'descriptor' object (expected { id, descriptor: { ... } })\\n`);", "sha": "367035ffce1f" }],
+      "packages/cli/src/experiment-command.ts:315-332": [{ "text": "out.write(JSON.stringify(studioExperiment === undefined ? { outcome, summary } : { outcome, summary, studioExperiment }) + \"\\n\");", "sha": "c69becfe4d97" }],
       "packages/cli/src/experiment-command.ts:354": [{ "text": "return isExperimentBlocked(outcome) ? 1 : 0;", "sha": "67cdcb9fc562" }],
       "packages/cli/src/experiment-command.ts:55-76": [{ "text": "/**", "sha": "6b88d7ed95f9" }],
       "packages/core/src/experiment.ts:139-160": [{ "text": "export interface RunExperimentInput {", "sha": "da0910cd6bfc" }],

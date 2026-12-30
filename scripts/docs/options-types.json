@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1741,
-    "fields": 14058
+    "fields": 14062
   },
   "types": [
     {
@@ -6678,7 +6678,8 @@
         "outputSchema",
         "annotations",
         "deferLoading",
-        "memoryMode"
+        "memoryMode",
+        "onError"
       ]
     },
     {
@@ -8191,7 +8192,8 @@
           "from": "RunInput",
           "in": "packages/core/src/types.ts"
         },
-        "executionId"
+        "executionId",
+        "within"
       ]
     },
     {
@@ -9933,6 +9935,11 @@
         },
         {
           "name": "extraReadOnlyPaths",
+          "from": "LocalSandboxPolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
+          "name": "toolOutputDir",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
         },
@@ -16290,6 +16297,7 @@
         "confineShell",
         "extraWritablePaths",
         "extraReadOnlyPaths",
+        "toolOutputDir",
         "kernelReadableProtectedPaths",
         "kernelReadableProtectedIdentities",
         "confinedDeletePrograms",

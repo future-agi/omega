@@ -249,7 +249,7 @@ The estimate leaves out recalled memory, skills and other text the runtime adds 
 
 <details><summary>Source</summary>
 
-The percentage: `packages/cli/src/chat/auto-compaction.ts:73-100`, `packages/cli/src/chat-command.ts:3758-3759`, `packages/cli/src/chat/tui/context-ledger.ts:253-255`, `packages/core/src/context-budget.ts:39-52`.
+The percentage: `packages/cli/src/chat/auto-compaction.ts:73-100`, `packages/cli/src/chat-command.ts:3759-3760`, `packages/cli/src/chat/tui/context-ledger.ts:253-255`, `packages/core/src/context-budget.ts:39-52`.
 
 </details>
 

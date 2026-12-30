@@ -326,7 +326,7 @@ Each entry of the variants file, and the baseline file, is an `ExperimentVariant
 
 <details><summary>Source</summary>
 
-`RunExperimentInput` and `ExperimentVariant`: `packages/core/src/experiment.ts:36-45`, `packages/core/src/experiment.ts:139-160`, `packages/core/src/experiment.ts:351-362`. Evaluation order, the synthetic baseline, the tie-break and the strict margin: `packages/core/src/experiment.ts:203-253`. The blocked outcome: `packages/core/src/experiment.ts:186-201`. The command's text output uses `name`: `packages/cli/src/experiment-command.ts:274-293`. The test beside the example also checks that an evaluator that throws rejects the experiment before the baseline is scored, and that a variant's `name` and `metadata` reach the result. `repeats`, its check and the command's `--repeats`: `packages/core/src/experiment.ts:386-409`, `packages/cli/src/experiment-command.ts:181-191`.
+`RunExperimentInput` and `ExperimentVariant`: `packages/core/src/experiment.ts:36-45`, `packages/core/src/experiment.ts:139-160`, `packages/core/src/experiment.ts:351-362`. Evaluation order, the synthetic baseline, the tie-break and the strict margin: `packages/core/src/experiment.ts:203-253`. The blocked outcome: `packages/core/src/experiment.ts:186-201`. The command's text output uses `name`: `packages/cli/src/experiment-command.ts:315-332`. The test beside the example also checks that an evaluator that throws rejects the experiment before the baseline is scored, and that a variant's `name` and `metadata` reach the result. `repeats`, its check and the command's `--repeats`: `packages/core/src/experiment.ts:386-409`, `packages/cli/src/experiment-command.ts:181-191`.
 
 </details>
 
