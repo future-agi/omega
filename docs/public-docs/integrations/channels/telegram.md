@@ -226,7 +226,7 @@ The update without the token did not reach the model. [Test a channel bot end to
 
 <details><summary>Source</summary>
 
-The registry answers every status itself (`packages/gateway/src/webhook-registry.ts:286-343`). With the default `ackFirst`, an exception from `authorize`, `gate`, `resolveAccount` or `sessionKey` happens after the 202: it goes to `onDeliveryError`, or to `console.error` without one, and does not reject `handle`. With `ackFirst: false` it rejects `handle` (`packages/gateway/src/runner.ts:257-303`), which the server answers with 500.
+The registry answers every status itself (`packages/gateway/src/webhook-registry.ts:286-343`). With the default `ackFirst`, an exception from `authorize`, `gate`, `resolveAccount` or `sessionKey` happens after the 202: it goes to `onDeliveryError`, or to `console.error` without one, and does not reject `handle`. With `ackFirst: false` it rejects `handle` (`packages/gateway/src/runner.ts:312-358`), which the server answers with 500.
 
 `examples/docs/integrations/channels/servers.test.ts` also checks a wrong token (401), an oversized body (413) and any other method or path (404); `servers-utf8.test.ts` sends a 210 KB message. `server-process.test.ts` runs the server as a process and checks the stand-in's bot token.
 
@@ -571,7 +571,7 @@ export async function main(botToken = process.env.TELEGRAM_BOT_TOKEN ?? "") {
 
 <details><summary>Source</summary>
 
-A dispatch that throws is passed to `onDispatchError`, and `pollTelegramOnce` still returns the offset past its update, so the message is not fetched again (`packages/gateway/src/adapters/telegram.ts:306-329`). A poll that throws makes the loop wait and poll again; only `onStatus` hears of it (`packages/gateway/src/adapters/telegram.ts:433-457`). The runner computes the session key and remembers the message id before the access check; when `gate`, `authorize` or `resolveAccount` throws, it forgets the id and throws out of `handle` (`packages/gateway/src/runner.ts:257-303`).
+A dispatch that throws is passed to `onDispatchError`, and `pollTelegramOnce` still returns the offset past its update, so the message is not fetched again (`packages/gateway/src/adapters/telegram.ts:306-329`). A poll that throws makes the loop wait and poll again; only `onStatus` hears of it (`packages/gateway/src/adapters/telegram.ts:433-457`). The runner computes the session key and remembers the message id before the access check; when `gate`, `authorize` or `resolveAccount` throws, it forgets the id and throws out of `handle` (`packages/gateway/src/runner.ts:312-358`).
 
 </details>
 

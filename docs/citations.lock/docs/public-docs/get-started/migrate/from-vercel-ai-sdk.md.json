@@ -16,7 +16,7 @@
       "packages/core/src/framework.ts:651-686": [{ "text": "\"toolErrors\",", "sha": "65937c5cc3d1" }],
       "packages/core/src/model-retry.ts:118-130": [{ "text": "readonly maxRetries?: number;", "sha": "68ee685cfcad" }],
       "packages/core/src/model-retry.ts:378-383": [{ "text": "export function modelRetryDelayMs(attempt: number, baseDelayMs: number, maxDelayMs: number): number {", "sha": "c633ba8f52cb" }],
-      "packages/core/src/model-retry.ts:390-422": [{ "text": "export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {", "sha": "df1100406afe" }],
+      "packages/core/src/model-retry.ts:390-422": [{ "text": "export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {", "sha": "782c74dc5dec" }],
       "packages/core/src/model-retry.ts:486-505": [{ "text": "async generate(request: ModelRequest): Promise<ModelResponse> {", "sha": "965814e5a20c" }],
       "packages/core/src/models.ts:316-324": [{ "text": "/** Model providers by id. The runtime looks up each agent's `model` here. */", "sha": "aff8e269fb0d" }],
       "packages/core/src/models.ts:3282-3284": [{ "text": "if (request.toolChoice === \"required\" && responsesToolList.length === 0) {", "sha": "9237677aef9c" }],

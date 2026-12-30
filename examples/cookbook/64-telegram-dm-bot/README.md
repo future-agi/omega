@@ -211,7 +211,7 @@ The command builds the gateway runner with an allowlist check on the sender's us
 
 <details><summary>Source</summary>
 
-The allowlist check (`packages/cli/src/gateway/gateway-config.ts:63-68`) and the event lines (`packages/cli/src/gateway/gateway-command.ts:164-169`); the stranger sees no typing indicator, because typing starts once the runner admits the sender (`packages/gateway/src/delivery.ts:76`, `packages/gateway/src/runner.ts:306`). The test checks the memory file and every Bot API call (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-41`).
+The allowlist check (`packages/cli/src/gateway/gateway-config.ts:63-68`) and the event lines (`packages/cli/src/gateway/gateway-command.ts:162-167`); the stranger sees no typing indicator, because typing starts once the runner admits the sender (`packages/gateway/src/delivery.ts:99`, `packages/gateway/src/runner.ts:361`). The test checks the memory file and every Bot API call (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-41`).
 
 </details>
 

@@ -21,9 +21,9 @@
       "packages/core/src/tools.ts:567-583": [{ "text": "/**", "sha": "3e69ad423e95" }],
       "packages/gateway/src/adapters/slack.ts:24": [{ "text": "export const SLACK_REPLAY_WINDOW_SEC = 300;", "sha": "f37fe5c61bf9" }],
       "packages/gateway/src/adapters/slack.ts:31-46": [{ "text": "export function verifySlackSignature(secret: string, rawBody: string, header: HeaderAccessor, now: number = Date.now()): boolean {", "sha": "ffc58dc7548b" }],
-      "packages/gateway/src/runner.ts:155": [{ "text": "const authorize = options.authorize ?? (() => false);", "sha": "5d0b717f13b3" }],
-      "packages/gateway/src/runner.ts:264-316": [{ "text": "if (event.messageId !== undefined && opts?.again !== true) {", "sha": "7adb35545ef0" }],
-      "packages/gateway/src/webhook-registry.ts:234-237": [{ "text": "platform: entry.platform,", "sha": "fd89df5fe4f5" }],
+      "packages/gateway/src/runner.ts:189": [{ "text": "const authorize = options.authorize ?? (() => false);", "sha": "5d0b717f13b3" }],
+      "packages/gateway/src/runner.ts:319-371": [{ "text": "if (event.messageId !== undefined && opts?.again !== true) {", "sha": "7adb35545ef0" }],
+      "packages/gateway/src/webhook-registry.ts:234-237": [{ "text": "platform: entry.platform,", "sha": "15a35b85b6dd" }],
       "packages/gateway/src/webhook-registry.ts:286-343": [{ "text": "if (result.delivered === false) {", "sha": "ff837aaf64bd" }]
     }
   }

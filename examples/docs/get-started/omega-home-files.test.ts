@@ -57,6 +57,7 @@ const HOME_ENTRIES = [
 export const WRITERS: Readonly<Record<string, Writer>> = {
   // Reads profiles.json for the name of the saved profile; chat/profiles.ts writes it.
   [cli("connect/store.ts")]: { writes: ["connect.json", "connect.lock", "profiles"], other: ["profiles.json"] },
+  [cli("connect/saved-aws-profile.ts")]: { writes: ["aws-profile.json"] },
   [cli("account/session-store.ts")]: { writes: ["account.json"] },
   [cli("chat/home-entries.ts")]: { writes: [], other: HOME_ENTRIES },
   // Reads it to say that an erased fact is still there.
@@ -317,7 +318,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/chat-send-refusal.ts")]: { writes: [] },
   [cli("chat/approval-gate.ts")]: { writes: [] },
   [cli("chat/sandbox-policy.ts")]: { writes: [] },
-  [cli("chat/tui/live-controller.ts")]: { writes: [], other: ["trajectories.jsonl"] },
+  [cli("chat/tui/live-controller.ts")]: { writes: ["limit-cooldowns.json"], other: ["trajectories.jsonl"] },
   [cli("skill-inventory.ts")]: { writes: [] },
   "packages/core/src/sandbox-linux-mount-confinement.ts": { writes: [] },
   "packages/core/src/sandbox-shell-confinement.ts": { writes: [] },
