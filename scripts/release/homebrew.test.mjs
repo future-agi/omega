@@ -117,8 +117,8 @@ test("packaging/homebrew/omega.rb and publish.yml carry bottle metadata without 
   assert.ok(!publishYml.includes("HOMEBREW_TAP_TOKEN"));
   assert.equal(
     (publishYml.match(/--extra-checksum "\$OUT\/omega-\$\{VERSION\}\.all\.bottle\.tar\.gz"/g) ?? []).length,
-    2,
-    "both unsigned and signed provenance steps include the Homebrew bottle in SHA256SUMS.txt",
+    1,
+    "the one provenance step, which signs, includes the Homebrew bottle in SHA256SUMS.txt",
   );
   assert.ok(publishYml.includes("sha256sum -c SHA256SUMS.txt"));
 });
