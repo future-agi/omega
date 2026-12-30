@@ -633,8 +633,8 @@
       "reason": "a development-only dependency reached through vitest (the workspace test runner); no published tarball or CLI bundle contains it. Every tinypool 1.x is affected (fixed in tinypool 2.1.x), and every vitest 3.x release, including 3.2.7 now in pnpm-lock.yaml, requires tinypool ^1.1.1, so the fix is the major move to vitest 4 across every package's tests, not a lockfile bump. Fix: upgrade the workspace to vitest 4.",
       "owner": "nik13",
       "tracking": "the workspace move to vitest 4 (OSS public gate, READINESS 3.13)",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked against current pnpm-lock.yaml; vitest 3.2.7 still pins tinypool 1.1.1 (dev-only test runner, not in any published bundle) and fix remains the workspace upgrade to vitest 4 (requires second human reviewer approval on PR). 2026-11-30 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
     },
     {
       "tool": "osv-scanner",
@@ -647,8 +647,8 @@
       "reason": "a development-only dependency reached through vitest (the workspace test runner); no published tarball or CLI bundle contains it. Every tinypool 1.x is affected (fixed in tinypool 2.1.x), and every vitest 3.x release, including 3.2.7 now in pnpm-lock.yaml, requires tinypool ^1.1.1, so the fix is the major move to vitest 4 across every package's tests, not a lockfile bump. Fix: upgrade the workspace to vitest 4.",
       "owner": "nik13",
       "tracking": "the workspace move to vitest 4 (OSS public gate, READINESS 3.13)",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked against current pnpm-lock.yaml; vitest 3.2.7 still pins tinypool 1.1.1 (dev-only test runner, not in any published bundle) and fix remains the workspace upgrade to vitest 4 (requires second human reviewer approval on PR). 2026-11-30 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
     },
     {
       "tool": "osv-scanner",
@@ -661,8 +661,8 @@
       "reason": "MCP Python SDK: unbounded session accumulation in the StreamableHTTP server transport, a resource-exhaustion denial of service (CVE-2026-59951). mcp 1.29.0 is pinned exactly by semgrep itself (Requires-Dist mcp==1.29.0 in every release from 1.178.0 through 1.187.0, including 1.185.0 now in this lock, 2026-11-30), so no Semgrep release fixes it yet. The transport is used only by 'semgrep mcp --transport streamable-http', which starts an HTTP server on port 8000; the sast job runs only 'semgrep scan' (adapters.mjs) in a short-lived runner and never starts that server, so nothing can open sessions against it. Fix: the first Semgrep release that lifts its mcp pin to 1.30.0 or later (mcp 1.30.0, 2026-09-07, fixes it), at least 14 days old",
       "owner": "nik13",
       "tracking": "watch Semgrep releases for an mcp pin of 1.30.0 or later; bump this lock and SEC-S0's together",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked against scripts/ci/security/python-requirements.lock; semgrep 1.185.0 still pins mcp==1.29.0 (and newer Semgrep releases through 1.190.0 keep the same pin), and CI invokes only 'semgrep scan', never 'semgrep mcp' (requires second human reviewer approval on PR). 2026-11-30 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
     },
     {
       "tool": "osv-scanner",
@@ -675,8 +675,8 @@
       "reason": "enters only via scripts/ci/security/python-requirements.lock:411 (semgrep 1.185.0 pins mcp==1.29.0); semgrep is not an OAuth MCP client; drop when semgrep pins mcp >= 1.30.0",
       "owner": "nik13",
       "tracking": "watch Semgrep releases for an mcp pin of 1.30.0 or later; bump this lock and SEC-S0's together",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: re-review 2026-12-30; no Semgrep release lifts the mcp==1.29.0 pin yet"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked against scripts/ci/security/python-requirements.lock; semgrep 1.185.0 still pins mcp==1.29.0 (no Semgrep release lifts the pin to >=1.30.0 yet), and semgrep is not an OAuth MCP client (requires second human reviewer approval on PR). 2026-11-30 triage: re-review 2026-12-30; no Semgrep release lifts the mcp==1.29.0 pin yet"
     },
     {
       "tool": "semgrep",
@@ -778,8 +778,8 @@
       "reason": "true, in a test-only image: the ROS 2 robot that src/ros2-rosbridge.docker.test.ts talks to sets no USER, so its rosbridge and rclpy node run as root in the container. It is never published or deployed; a developer builds and runs it by hand (the file's own command binds port 9090 to 127.0.0.1 and caps memory at 1 GB), and it holds no secret. Fix: create a non-root user after the apt step and switch to it before CMD (the ros base image has none)",
       "owner": "nik13",
       "tracking": "the robotics-ros2-provider package's live conformance test image (packages/robotics-ros2-provider/test/rosbridge)",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: re-read; still a test-only image that is never published or deployed, accepted again until the expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked in tree; remains a developer-only ROS 2 conformance test Dockerfile (never published or deployed, bound to 127.0.0.1 with no secrets) and still matched by develop Semgrep scan (requires second human reviewer approval on PR). 2026-11-30 triage: re-read; still a test-only image that is never published or deployed, accepted again until the expiry"
     },
     {
       "tool": "semgrep",
@@ -821,8 +821,8 @@
       "reason": "test-only: a plaintext request to a loopback server the test starts itself (127.0.0.1) or to a reserved .test name served by the offline fixture; not browser code talking to a remote host",
       "owner": "nik13",
       "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked in tree; remains test-only plaintext HTTP against a local 127.0.0.1 test server or offline .test fixture, never production browser traffic to a remote host (requires second human reviewer approval on PR). 2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -834,8 +834,8 @@
       "reason": "test-only: a plaintext request to a loopback server the test starts itself (127.0.0.1) or to a reserved .test name served by the offline fixture; not browser code talking to a remote host",
       "owner": "nik13",
       "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked in tree; remains test-only plaintext HTTP against a local 127.0.0.1 test server or offline .test fixture, never production browser traffic to a remote host (requires second human reviewer approval on PR). 2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -847,8 +847,8 @@
       "reason": "test-only: a plaintext request to a loopback server the test starts itself (127.0.0.1) or to a reserved .test name served by the offline fixture; not browser code talking to a remote host",
       "owner": "nik13",
       "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked in tree; remains test-only plaintext HTTP against a local 127.0.0.1 test server or offline .test fixture, never production browser traffic to a remote host (requires second human reviewer approval on PR). 2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -860,8 +860,8 @@
       "reason": "test-only: a test or TUI end-to-end PTY driver executes the command and environment its own test fixture builds (the interpreter itself, a fixture driver or a scenario argv), never input from outside the test",
       "owner": "nik13",
       "tracking": "the test drivers under packages/cli/scripts/tui-e2e and sdks/python/omega_bridge fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked in tree; remains a test-only TUI end-to-end PTY driver invoking its own fixture command and environment with no external input (requires second human reviewer approval on PR). 2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -873,8 +873,8 @@
       "reason": "test-only: a test or TUI end-to-end PTY driver executes the command and environment its own test fixture builds (the interpreter itself, a fixture driver or a scenario argv), never input from outside the test",
       "owner": "nik13",
       "tracking": "the test drivers under packages/cli/scripts/tui-e2e and sdks/python/omega_bridge fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked in tree; remains a test-only TUI end-to-end PTY driver invoking its own fixture command and environment with no external input (requires second human reviewer approval on PR). 2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -886,8 +886,8 @@
       "reason": "test-only: a test or TUI end-to-end PTY driver executes the command and environment its own test fixture builds (the interpreter itself, a fixture driver or a scenario argv), never input from outside the test",
       "owner": "nik13",
       "tracking": "the test drivers under packages/cli/scripts/tui-e2e and sdks/python/omega_bridge fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked in tree; remains a test-only TUI end-to-end PTY driver invoking its own fixture command and environment with no external input (requires second human reviewer approval on PR). 2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -899,8 +899,8 @@
       "reason": "test-only: a plaintext request to a loopback server the test starts itself (127.0.0.1) or to a reserved .test name served by the offline fixture; not browser code talking to a remote host",
       "owner": "nik13",
       "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked in tree; remains test-only plaintext HTTP against a local 127.0.0.1 test server or offline .test fixture, never production browser traffic to a remote host (requires second human reviewer approval on PR). 2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -912,8 +912,8 @@
       "reason": "test-only: a plaintext request to a loopback server the test starts itself (127.0.0.1) or to a reserved .test name served by the offline fixture; not browser code talking to a remote host",
       "owner": "nik13",
       "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked in tree; remains test-only plaintext HTTP against a local 127.0.0.1 test server or offline .test fixture, never production browser traffic to a remote host (requires second human reviewer approval on PR). 2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -925,8 +925,8 @@
       "reason": "true, in a test-only image: the crewai bridge proof environment (its header: PROOF ENVIRONMENT only; not a deployed Omega image) sets no USER before its ENTRYPOINT; it is never published and its wrapper runs it with --network none",
       "owner": "nik13",
       "tracking": "the omega_bridge crewai proof fixture: add a non-root USER before the ENTRYPOINT",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked in tree; remains a throwaway crewai proof fixture Dockerfile (never published, run with --network none) and still matched by develop Semgrep scan (requires second human reviewer approval on PR). 2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -938,8 +938,8 @@
       "reason": "test-only: the crewai proof harness parses the JUnit XML report that its own pytest run just wrote in the proof container; no outside XML reaches it",
       "owner": "nik13",
       "tracking": "the omega_bridge crewai proof fixture: parse the report with defusedxml or read pytest's result another way",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked in tree; remains a test-only crewai proof harness parsing its own pytest-generated JUnit XML report inside the local proof container with no untrusted XML input (requires second human reviewer approval on PR). 2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -951,8 +951,8 @@
       "reason": "test-only: subprocess.run of the test's own interpreter (sys.executable -I -B -S -c) with a fixed code string and the fixture's dist path; no outside input reaches the command",
       "owner": "nik13",
       "tracking": "the omega_bridge Python test fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked in tree; remains test-only Python bridge fixture code spawning its own interpreter or fixed validation script with controlled fixture arguments and no untrusted input (requires second human reviewer approval on PR). 2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -964,8 +964,8 @@
       "reason": "test-only: subprocess.Popen of the fixture's own child_driver.py under the test's interpreter, with os.environ filtered of PYTHON*, FI_* and OMEGA_* variables plus the fixture's local bridge settings; no outside input chooses the command",
       "owner": "nik13",
       "tracking": "the omega_bridge Python test fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked in tree; remains test-only Python bridge fixture code spawning its own interpreter or fixed validation script with controlled fixture arguments and no untrusted input (requires second human reviewer approval on PR). 2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -977,8 +977,8 @@
       "reason": "test-only: subprocess.run of the oracle Python with a fixed validation script and the test's own JSON config as an argument; no outside input chooses the command",
       "owner": "nik13",
       "tracking": "the omega_bridge Python test fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-29",
+      "accepted": "2026-12-30 re-review: re-checked in tree; remains test-only Python bridge fixture code spawning its own interpreter or fixed validation script with controlled fixture arguments and no untrusted input (requires second human reviewer approval on PR). 2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "gitleaks",
