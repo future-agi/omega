@@ -3,7 +3,7 @@
 // (STUDIO-10X §4: conversations are titled by their first input), else "Conversation N"; sent without a conversation
 // (the API's stateless run) it belongs to none and creates none. Every run starts in the background, so the page follows it live.
 
-import { STUDIO_CHAT_MESSAGE_LIMIT, StudioClientError, type JsonObject, type StudioBreakpoints, StudioClient, StudioPresetRef, type StudioReasoningEffort, StudioRunPolicy, StudioRunView, StudioThread } from "@omega/studio-protocol/client";
+import { STUDIO_CHAT_MESSAGE_LIMIT, StudioClientError, type StudioBreakpoints, StudioClient, StudioPresetRef, type StudioReasoningEffort, StudioRunPolicy, StudioRunView, StudioThread } from "@omega/studio-protocol/client"; import type { JsonObject } from "@omega/studio-protocol";
 import { rememberCreatedThread } from "./created-threads.js";
 
 export type RunTarget =

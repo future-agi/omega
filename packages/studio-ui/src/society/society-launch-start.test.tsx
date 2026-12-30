@@ -42,8 +42,8 @@ it("asks before a society starts, and sends the limits with the run", async () =
     kind: "entry",
     entryId: "council",
     runId: undefined,
-    xray: false,
-  } as GraphRoute;
+    xray: 0,
+  };
   const find = <T extends HTMLElement>(id: string) =>
     host.querySelector<T>(`[data-testid="${id}"]`);
   await act(async () => {

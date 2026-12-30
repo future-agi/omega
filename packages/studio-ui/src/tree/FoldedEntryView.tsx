@@ -9,7 +9,7 @@
 // again in its ⋯, and Mod+Enter continues nothing.
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
-import type { JsonObject } from "@omega/studio-protocol/client";
+import type { JsonObject } from "@omega/studio-protocol";
 import { useCompareDeepLink, type EntryViewProps } from "../app/EntryView.js";
 import { useLoad } from "../app/hooks.js";
 import { STUDIO_MENU_ITEMS, STUDIO_PANELS, type MenuContext } from "../app/registry.js";
