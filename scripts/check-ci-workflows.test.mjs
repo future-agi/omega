@@ -352,8 +352,9 @@ test("Chromium is installed for the docs parts that start it, and for no other",
   assert.match(snippets, /^ {8}if: steps\.needs\.outputs\.browser != 'false'\n {8}run: .* playwright install --with-deps chromium$/m);
   assert.match(snippets, /^ {8}id: needs\n {8}env:\n {10}PART: \$\{\{ matrix\.part \}\}\n {8}run: node scripts\/docs\/run-snippets\.mjs --needs --shard "\$PART\/24" >> "\$GITHUB_OUTPUT"$/m);
   // A snippet's browser test may skip without Chromium, so one outside BROWSER_DIRS would be lost without a red check.
+  // The examples import the package by its workspace name or by the name it is published under.
   const uses = (folder) => execFileSync("git", ["ls-files", "-z", folder], { cwd: ROOT, encoding: "utf8" }).split("\0")
-    .filter((file) => /\.(?:ts|mjs)$/.test(file) && !/\.(?:live|docker)\.test\.ts$/.test(file) && /^import (?!type\b)[^;]*?from "(?:@omega\/browser-tools-provider|playwright[\w/-]*)"|import\("(?:@omega\/browser-tools-provider|playwright)/m.test(readFileSync(join(ROOT, file), "utf8")));
+    .filter((file) => /\.(?:ts|mjs)$/.test(file) && !/\.(?:live|docker)\.test\.ts$/.test(file) && /^import (?!type\b)[^;]*?from "(?:(?:@omega\/|@future-agi\/omega-)browser-tools-provider|playwright[\w/-]*)"|import\("(?:(?:@omega\/|@future-agi\/omega-)browser-tools-provider|playwright)/m.test(readFileSync(join(ROOT, file), "utf8")));
   assert.deepEqual(uses("examples/cookbook"), [], "docs-cookbooks-part installs no browser");
   // These two call a function of the package that starts nothing.
   const pure = ["chat/ch1/toolbox.test.ts", "chat/ch2/browser-config.test.ts"];
