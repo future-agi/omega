@@ -2100,7 +2100,7 @@ export function formatSessionStatus(
         workspace: status.workspaceRoot,
         ...(status.profile !== undefined ? { profile: status.profile } : {}),
         ...(status.stateDirectory !== undefined ? { stateDirectory: status.stateDirectory } : {}),
-        turns: status.cost.outcomes?.submitted ?? status.turns,
+        turns: status.turns,
         ...(status.cost.outcomes ? { outcomes: status.cost.outcomes } : {}),
         cost: {
           inputTokens: status.cost.inputTokens,
@@ -2129,7 +2129,8 @@ export function formatSessionStatus(
     `  project: ${status.projectId} · sandbox: ${status.workspaceRoot}`,
     ...(status.profile !== undefined ? [`  profile: ${status.profile.name} · source: ${status.profile.source}`] : []),
     ...(status.stateDirectory !== undefined ? [`  state: ${status.stateDirectory}`] : []),
-    status.cost.outcomes ? `  ${outcomeLine(status.cost.outcomes)}\n  ${costLine}` : `  turns this session: ${status.turns} · ${costLine}`,
+    ...(status.cost.outcomes ? [`  This run · ${outcomeLine(status.cost.outcomes)}`] : []),
+    `  turns this session: ${status.turns} · ${costLine}`,
     `  operator: ${formatOperatorOneLine(status.operator)}`,
     ...(status.verifyTree !== undefined
       ? [`  verify-tree: ${status.verifyTree.mode}${status.verifyTree.lastVerdict !== undefined ? ` (last: ${status.verifyTree.lastVerdict})` : ""}`]
