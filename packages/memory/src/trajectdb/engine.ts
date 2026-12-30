@@ -10,8 +10,8 @@
  * The engine works in memory. It has no lock and no delete, and it keeps the old text of a row that was replaced;
  * `file.ts` adds what is missing.
  */
-import { type EngineCalls, engineWorker } from "./engine-worker.js";
-import { startInlineWorker } from "./inline-worker.js";
+import type { EngineCalls } from "./engine-worker.js";
+import type { startInlineWorker as startInlineWorkerFn } from "./inline-worker.js";
 
 /** The engine cannot run here. Nothing was changed. The message says what to do. */
 export class TrajectDbUnavailableError extends Error {
@@ -40,7 +40,11 @@ export async function withTrajectDbEngine<T>(work: (ask: AskEngine) => Promise<T
       "TrajectDB needs WebAssembly, and this Node.js runs without it (for example with --jitless). Start Node.js without that option to use this memory.",
     );
   }
-  const { TRAJECTDB_WASM } = await import("./engine-bytes.generated.js");
+  const [{ TRAJECTDB_WASM }, { engineWorker }, { startInlineWorker }] = await Promise.all([
+    import("./engine-bytes.generated.js"),
+    import("./engine-worker.js"),
+    import("./inline-worker.js"),
+  ]);
   // A tool that compiles modules on the way in can put calls of its `__name` helper into a function's text.
   const source = `const __name = (named) => named;\n(${engineWorker.toString()})(require);`;
   let stopped: (error: unknown) => void = () => undefined;
@@ -48,7 +52,7 @@ export async function withTrajectDbEngine<T>(work: (ask: AskEngine) => Promise<T
     stopped = (cause) => reject(noRoom(cause));
   });
   failed.catch(() => undefined);
-  let thread: ReturnType<typeof startInlineWorker>;
+  let thread: ReturnType<typeof startInlineWorkerFn>;
   try {
     thread = startInlineWorker(source, { workerData: TRAJECTDB_WASM, execArgv: [] });
   } catch (cause) {
