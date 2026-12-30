@@ -211,6 +211,47 @@ describe.skipIf(process.platform !== "linux")("asked ahead", () => {
     }
   });
 
+  it("looking for sockets ahead lets the event loop go on, however many folders there are, and keeps what a plan saw meanwhile", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-sockets-")));
+    const [workspace, few, many] = ["shop", "few", "many"].map((name) => path.join(root, name)) as [
+      string,
+      string,
+      string,
+    ];
+    const server = createServer();
+    const hidden = (): readonly string[] =>
+      planLinuxMountConfinement({ root: workspace, socketCensusRoots: [many] }).hidden;
+    const turnsWhile = async (
+      work: Promise<void>,
+      atTurn?: () => Promise<void>,
+    ): Promise<number> => {
+      let turns = 0;
+      let isDone = false;
+      void work.then(() => (isDone = true));
+      while (!isDone) {
+        await new Promise((resolve) => setImmediate(resolve));
+        turns += 1;
+        if (turns === 2) await atTurn?.();
+      }
+      return turns;
+    };
+    try {
+      for (const folder of [workspace, few, many]) mkdirSync(folder);
+      for (let n = 0; n < 4_000; n += 1) mkdirSync(path.join(many, `folder-${n}`));
+      const least = await turnsWhile(lookForLinuxSocketsAhead(workspace, [few]));
+      const late = path.join(many, "folder-3999", "late.sock");
+      const turns = await turnsWhile(lookForLinuxSocketsAhead(workspace, [many]), async () => {
+        await new Promise<void>((resolve) => server.listen(late, () => resolve()));
+        expect(hidden()).toEqual([late]);
+      });
+      expect(turns).toBeGreaterThan(least + 2);
+      expect(hidden()).toEqual([late]);
+    } finally {
+      server.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   it("an answer that is there is not replaced by a later one", async () => {
     answers(null, "6");
     const asked = askLinuxLandlock();

@@ -908,7 +908,7 @@ function readLinuxFilesystemUnixSockets(): LinuxProcNetUnixSockets {
   return { ok: true, paths: [...paths], relativePaths: [...relativePaths] };
 }
 
-function walkChildSubtree(
+function* walkChildSubtree(
   childDir: string,
   workspace: string,
   rootIdentity: string,
@@ -916,7 +916,7 @@ function walkChildSubtree(
   now: number,
   procOk: boolean,
   rootProcPaths: ReadonlySet<string>
-): CachedChildSubtree | undefined {
+): Generator<undefined, CachedChildSubtree | undefined> {
   if (contains(workspace, childDir)) return undefined;
   const rootStat = readDirStatResult(childDir);
   if (rootStat.status === "missing") return undefined;
@@ -950,6 +950,7 @@ function walkChildSubtree(
   let usedProcFallback = false;
 
   while (pending.length > 0) {
+    yield; // a folder is one step
     const directory = pending.shift()!;
     if (contains(workspace, directory)) continue;
     let info: DirStatWithIdentity;
@@ -1099,7 +1100,7 @@ function storeSocketCensusRoot(cacheKey: string, realRoot: string, record: Cache
   socketCensusCache.set(cacheKey, record);
 }
 
-function scanRootIncremental(
+function* scanRootIncremental(
   realRoot: string,
   workspace: string,
   previous: CachedSocketCensusRoot | undefined,
@@ -1108,7 +1109,7 @@ function scanRootIncremental(
   rescanProcFallback: boolean,
   forceFull: boolean,
   now: number
-): CachedSocketCensusRoot | undefined {
+): Generator<undefined, CachedSocketCensusRoot | undefined> {
   const rootStat = readDirStatResult(realRoot);
   if (rootStat.status === "missing") return undefined;
   if (rootStat.status === "error") {
@@ -1206,7 +1207,7 @@ function scanRootIncremental(
       children.set(childDir, prevChild);
       continue;
     }
-    const scanned = walkChildSubtree(childDir, workspace, rootInfo.identity, budget, now, procOk, rootProcPaths);
+    const scanned = yield* walkChildSubtree(childDir, workspace, rootInfo.identity, budget, now, procOk, rootProcPaths);
     if (scanned === undefined) continue;
     budget -= scanned.entryCount;
     if (scanned.usedProcFallback) usedProcFallback = true;
@@ -1233,11 +1234,23 @@ function scanRootIncremental(
   };
 }
 
-function cachedDirectorySocketCensus(
+interface DirectorySocketCensus { readonly found: string[]; readonly skipped: { path: string; reason: string }[]; readonly complete: boolean }
+
+/** The census of a root in one piece, as a plan needs it. */
+function cachedDirectorySocketCensus(realRoot: string, workspace: string, proc: LinuxProcNetUnixSockets): DirectorySocketCensus {
+  const steps = directorySocketCensusSteps(realRoot, workspace, proc);
+  for (;;) {
+    const step = steps.next();
+    if (step.done === true) return step.value;
+  }
+}
+
+/** The same census, which stops after each folder, so that who looks ahead can let the event loop go on in between. */
+function* directorySocketCensusSteps(
   realRoot: string,
   workspace: string,
   proc: LinuxProcNetUnixSockets
-): { readonly found: string[]; readonly skipped: { path: string; reason: string }[]; readonly complete: boolean } {
+): Generator<undefined, DirectorySocketCensus> {
   const now = Date.now();
   const cacheKey = socketCensusCacheKey(realRoot, workspace);
   const existing = socketCensusCache.get(cacheKey);
@@ -1289,7 +1302,8 @@ function cachedDirectorySocketCensus(
 
   const forceFull = existing === undefined || (now - existing.scannedAt) >= SOCKET_CENSUS_CACHE_TTL_MS;
   const rescanProcFallback = !proc.ok || procPathsChanged;
-  const scanned = scanRootIncremental(realRoot, workspace, existing, proc.ok, rootProcPaths, rescanProcFallback, forceFull, now);
+  const scanned = yield* scanRootIncremental(realRoot, workspace, existing, proc.ok, rootProcPaths, rescanProcFallback, forceFull, now);
+  if (socketCensusCache.get(cacheKey) !== existing) return scanned === undefined ? { found: [], skipped: [], complete: true } : flattenCachedRoot(scanned); // a plan looked in between: what it saw is newer
   if (scanned === undefined) {
     if (existing !== undefined) {
       try { existing.watcher?.close(); } catch { /* already closed */ }
@@ -1827,13 +1841,17 @@ function groupHelpersFor(uid: number): {
     };
 }
 
+/** How long the look ahead for sockets holds the event loop at a time. */
+const SOCKETS_AHEAD_SLICE_MS = 5;
+
 /** A whole round of the event loop, so that input is read: after a single `setImmediate` the next look at it can still be to come. */
 export async function eventLoopTurn(): Promise<void> {
   for (let time = 0; time < 2; time += 1) await new Promise((resolve) => setImmediate(resolve));
 }
 
 /**
- * Looks for the sockets that a plan for `workspace` hides ahead of it, one folder in each turn of the event loop. The plan then finds what
+ * Looks for the sockets that a plan for `workspace` hides ahead of it, for a few milliseconds in each turn of the event loop, however many
+ * folders a root holds. The plan then finds what
  * was seen, and looks again for itself wherever a folder has changed since, or after some seconds. Never rejects.
  */
 export async function lookForLinuxSocketsAhead(workspace: string, roots: readonly string[] = LINUX_MOUNT_ISOLATED_SOCKET_CENSUS_ROOTS): Promise<void> {
@@ -1844,7 +1862,12 @@ export async function lookForLinuxSocketsAhead(workspace: string, roots: readonl
   for (const root of new Set(roots.map(real))) {
     if (root === undefined || contains(inside, root)) continue;
     try {
-      cachedDirectorySocketCensus(root, inside, readLinuxFilesystemUnixSockets());
+      const steps = directorySocketCensusSteps(root, inside, readLinuxFilesystemUnixSockets());
+      for (let since = performance.now(); steps.next().done !== true; ) {
+        if (performance.now() - since < SOCKETS_AHEAD_SLICE_MS) continue;
+        await eventLoopTurn();
+        since = performance.now();
+      }
     } catch {
       // the plan says what is wrong
     }
