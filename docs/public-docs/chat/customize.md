@@ -210,9 +210,9 @@ lane bg-1 finishes: Omega — background bg-1 done: summarize README.md
 notifications.log: lane-settled | Omega — background bg-1 done: summarize README.md
 ```
 
-There are six events, each on unless you turn it off: `turn-complete`, `turn-failed`, `approval`, `lane-settled`, `schedule-fired` and `merge-pending`. A finished or failed turn notifies only when it took 10 seconds or more or used a tool, and a lane you cancelled stays silent. While the terminal says that its window has the focus, only an approval notifies.
+Six events exist, on by default: `turn-complete`, `turn-failed`, `approval`, `lane-settled`, `schedule-fired` and `merge-pending`. A finished or failed turn notifies only after 10+ seconds or a tool call; cancelled lanes stay silent. When the terminal window is focused, only approvals notify.
 
-Each notification goes to three places: the terminal (a desktop notification where the terminal supports one; the bell for approvals and, where no desktop notification is shown, for a turn of 10 seconds or more), your hook, and Telegram when you set `/notifications telegram <chat-id>` and `TELEGRAM_BOT_TOKEN`. A failing hook or Telegram call does not interrupt the session.
+Notifications go to three places: the terminal (desktop notification when supported; bell for approvals, or turns of 10+ seconds without desktop support), your hook, and Telegram with `/notifications telegram <chat-id>` and `TELEGRAM_BOT_TOKEN`. Hook or Telegram errors do not interrupt the session.
 
 <details><summary>Source</summary>
 
@@ -326,7 +326,7 @@ The names are `TUI_THEME_NAMES` and `SPINNER_STYLE_NAMES` (`packages/cli/src/cha
 
 ## Open files in your editor
 
-One click on what is blue in an answer opens it. A file with a line number behind its name opens in your editor at that line. Scripts such as `cart.js`, `main.py` and `run.sh` open the same way, as text: nothing runs them. A page, a table, a picture or a document opens with your computer's own program, a folder in your file manager, and a web address in your browser. A name that does not exist or lies outside your folders is not blue. To mark text, drag or click twice.
+Click any blue path in an answer to open it; a line number jumps there in your editor. Scripts like `cart.js`, `main.py` and `run.sh` open as text without running. Documents, media and pages open in their default app, folders in your file manager, and URLs in your browser. Missing or outside-project names are not blue. Drag or double-click to mark text.
 
 The first click on code asks once where your code should open, and then opens the file. "Read it here" comes first: it shows the file in Omega, at its line, and Esc comes back. Then come the editors on this computer: VS Code, Cursor, Windsurf, Zed, VS Code Insiders, VSCodium, and in this window nano, Neovim, vim or Helix, each with its keys back to Omega. `/editor` asks again, and `/editor cursor` or `/editor here` answers at once. Omega does not ask when one of these names your editor, in this order: `OMEGA_EDITOR`, the terminal of the editor itself, `VISUAL`, `EDITOR`. A project cannot choose your editor.
 

@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/chat/sessions-and-context.md": {
-      "packages/cli/src/chat-command.ts:687-714": [{ "text": "const promptArgument = chatPromptArgument([...args, ...promptText]);", "sha": "296e71732fd1" }, { "text": "const promptArgument = chatPromptArgument([...args, ...promptText]);", "sha": "296e71732fd1" }],
-      "packages/cli/src/chat-command.ts:876-877": [{ "text": "// Same backfill as the TUI entry: an existing `.omega/` gets its self-ignoring `.gitignore` first.", "sha": "ca1006c902e9" }],
+      "packages/cli/src/chat-command.ts:689-716": [{ "text": "const promptArgument = chatPromptArgument([...args, ...promptText]);", "sha": "296e71732fd1" }, { "text": "const promptArgument = chatPromptArgument([...args, ...promptText]);", "sha": "296e71732fd1" }],
+      "packages/cli/src/chat-command.ts:878-879": [{ "text": "// Same backfill as the TUI entry: an existing `.omega/` gets its self-ignoring `.gitignore` first.", "sha": "ca1006c902e9" }],
       "packages/cli/src/chat/session-lifecycle-surface.ts:267-271": [{ "text": "return;", "sha": "8e34e5a6fcaf" }],
       "packages/cli/src/chat/session-store-v2.ts:1-15": [{ "text": "/**", "sha": "2c8924f9c1f6" }],
       "packages/cli/src/chat/session-store-v2.ts:11-14": [{ "text": "* Fix-pass durability conventions: atomic 0600 tmp+rename writes; corrupt files quarantined to", "sha": "b39a2349075f" }],

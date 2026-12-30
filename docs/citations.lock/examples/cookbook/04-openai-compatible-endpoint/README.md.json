@@ -16,7 +16,7 @@
       "packages/core/src/models.ts:296-304": [{ "text": "/**", "sha": "81d986e1921c" }],
       "packages/core/src/models.ts:6972-6982": [{ "text": "}) as unknown as ModelProviderSmokeProofOptions);", "sha": "3c29895f8b19" }],
       "packages/core/src/models.ts:6977-6987": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
-      "packages/core/src/models.ts:7243-7279": [{ "text": ");", "sha": "eea6cac5206b" }],
+      "packages/core/src/models.ts:7243-7279": [{ "text": ");", "sha": "ebfcdec26b6d" }],
       "packages/core/src/models.ts:7248-7284": [{ "text": "carryAppliedDefaultsReader(provider, wrapped);", "sha": "56dc9376672a" }],
       "packages/core/src/models.ts:832-839": [{ "text": "/**", "sha": "9303a8fcfad9" }],
       "packages/core/src/native-protocol-routes.ts:32-43": [{ "text": "const NATIVE_ROUTES: Readonly<Record<string, NativeProtocolRoute>> = Object.freeze({", "sha": "407dbac9964b" }],
