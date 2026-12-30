@@ -16,6 +16,10 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.17.2 (2026-12-30)
+
+- **Clearer commands, safer sandboxes, and approvals on the web.** 10 changes, with no breaking changes to stable exports. See the [Omega 1.17.2 release notes](docs/public-docs/releases/1.17.2.md).
+
 ### v1.17.1 (2026-12-30)
 
 - **Omega 1.17.1.** 18 changes, with no breaking changes to stable exports. See the [Omega 1.17.1 release notes](docs/public-docs/releases/1.17.1.md).
@@ -232,6 +236,32 @@ omega provider catalog --json
 ### Docs
 
 - Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
+## v1.17.2 (2026-12-30)
+
+A patch release on the `1.17.y` line with no breaking changes to stable exports. See the [Omega 1.17.2 release notes](docs/public-docs/releases/1.17.2.md).
+
+### Security
+
+- Apply one shared secret-redaction rule set across traces, spans, trajectories, crash telemetry, and live run steps, and serve run events through `/stream?streamMode=events` instead of `/events`.
+- Isolate each container workspace's services on a dedicated Docker bridge network with inter-container traffic disabled and automatic fallback on Docker 28 default IPAM pools.
+- Enforce company `tools.deny` and `tools.ask` rules strictly across chat, web, served agents, and schedules, warning when a pattern such as `mcp__*` matches no real tool.
+- Keep memory auxiliary files inside their pinned storage directory and verify file content before applying approved edits or overwrites.
+
+### Added
+
+- Surface interactive Allow and Deny approval prompts in `omega web`, Studio, and connected messaging channels for commands, file edits, and tool calls.
+- Show elapsed time, latest output line, and idle status for running commands in chat, and let `omega eval` compare expected answers and open runs by label.
+
+### Changed
+
+- Prompt less often for read-only folder inspection commands in trusted confined workspaces while continuing to prompt for git, tests, and network-capable commands.
+- Validate every judge configuration in `omega eval` and `omega simulate` before the first model call, report unchecked items, and explain failed cases.
+- Preserve conversation history across follow-up turns on served threads, store incremental checkpoint diffs for long runs, and queue turns while a memory server reconnects.
+
+### Fixed
+
+- Handle `Ctrl+D` after `Esc` at the folder trust prompt cleanly, align `omega subscribe` pricing columns, and improve terminal scrolling, markdown wrapping, and turn-history consistency.
 
 ## v1.17.1 (2026-12-30)
 
