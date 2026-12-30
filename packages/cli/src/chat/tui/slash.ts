@@ -199,7 +199,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/login", summary: "connect Future AGI Gateway or an AI provider — sign in or paste a key (also /signin)", aliases: ["/signin"] },
   { name: "/logout", summary: "sign out and delete stored provider or Gateway keys — asks to confirm (also /signout)", aliases: ["/signout"] },
   { name: "/credits", summary: "show live Future AGI Gateway credit balance, session spend, and top-up URL (also /billing)", aliases: ["/billing"] },
-  { name: "/subscribe", summary: "view Future AGI Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr), 0% model markup, active vCPU-only billing, and top-up URL" },
+  { name: "/subscribe", summary: "view Future AGI Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr), 0% model markup, active compute ($0.03/vCPU-h + $0.008/GiB-h RAM, $0.00 paused/idle), and top-up URL" },
   { name: "/migrate", summary: "1-command migration from Claude Code, OpenCode, Codex, Cursor, Windsurf, or LangGraph/CrewAI/Mem0/Composio (read-only source + 1-click rollback)" },
   { name: "/tools", summary: "search across Gateway's 2,000+ tools and active MCP/local tools — /tools [query]" },
   { name: "/secret", summary: "give the shell one named secret without inheriting your whole environment — /secret <ENV_VAR>", acceptsArgs: true },

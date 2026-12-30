@@ -1527,7 +1527,7 @@ export class SandboxSnapshotStateMachine {
 export const SEALED_SANDBOX_PRICING: Readonly<{
     cpuPerVcpuHourUsd: 0.03;
     ramPerGibHourUsd: 0.008;
-    egressPerGbUsd: 0.16;
+    egressPerGbUsd: 0.09;
     egressFreeAllowanceGb: 1;
     storagePerGbMonthUsd: 0.1;
     storageFreeAllowanceGb: 5;

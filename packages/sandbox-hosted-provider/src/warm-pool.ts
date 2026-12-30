@@ -9,7 +9,7 @@
  * 2. {@link SandboxSnapshotStateMachine}: Immutable SHA-256 checksum-verified CoW snapshot/restore/fork
  *    lineage state machine with atomic multi-fork rollback on partial failure.
  * 3. {@link SandboxMeteringLedger}: Exact per-second resource metering while active
- *    (`$0.03/vCPU-h`, `$0.008/GiB-h` RAM, `$0.16/GB` egress >1GB free,
+ *    (`$0.03/vCPU-h`, `$0.008/GiB-h` RAM, `$0.09/GB` egress >1GB free,
  *    `$0.10/GB-mo` storage >5GB free, `$0.00/h` paused compute, canonical GPU rates), with guaranteed
  *    $0.00 billing on failed boot, $0.00 post-terminate, and 0 double-billing overlap violations.
  */
@@ -25,20 +25,22 @@ import { HostedSandboxError } from "./errors.js";
 export const SEALED_SANDBOX_PRICING = Object.freeze({
   cpuPerVcpuHourUsd: 0.03,
   ramPerGibHourUsd: 0.008,
-  egressPerGbUsd: 0.16,
+  egressPerGbUsd: 0.09,
   egressFreeAllowanceGb: 1,
   storagePerGbMonthUsd: 0.10,
   storageFreeAllowanceGb: 5,
   pausedComputePerHourUsd: 0,
   gpuPerHourUsd: Object.freeze({
     T4: 0.50,
-    L4: 0.74,
-    A10G: 0.95,
-    L40S: 1.80,
-    "A100-40GB": 1.95,
-    "A100-80GB": 2.34,
-    A100: 2.34,
-    H100: 3.49
+    L4: 0.69,
+    A10G: 0.92,
+    L40S: 1.79,
+    "A100-40GB": 1.99,
+    "A100-80GB": 2.49,
+    A100: 2.49,
+    H100: 3.49,
+    H200: 4.29,
+    B200: 6.49
   } as Readonly<Record<string, number>>)
 });
 

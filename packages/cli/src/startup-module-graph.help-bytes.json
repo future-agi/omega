@@ -401,7 +401,7 @@
   },
   "subscribe --help": {
     "status": 0,
-    "stdout": "(hosted) omega subscribe needs a Future AGI account: it shows Future AGI plans and your Gateway credit (sign in with omega login futureagi).\nThis open-source release does not include that service.\n\nUsage: omega subscribe [--plan <tier>] [--offline] [--json]\n\nView Future AGI Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr),\nlive Gateway credit balance, active vCPU-only compute rates (0% model markup), and subscribe/top-up URLs.\n\nOptions:\n  --plan <tier>  Filter or highlight a plan tier (developer, team, business, enterprise)\n  --offline      Skip live Gateway credit balance lookup and use cached state\n  --json         Emit structured JSON output\n"
+    "stdout": "(hosted) omega subscribe needs a Future AGI account: it shows Future AGI plans and your Gateway credit (sign in with omega login futureagi).\nThis open-source release does not include that service.\n\nUsage: omega subscribe [--plan <tier>] [--offline] [--json]\n\nView Future AGI Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr),\nlive Gateway credit balance, active compute rates ($0.03/vCPU-h + $0.008/GiB-h RAM, $0.00 paused/idle, 0% model markup), and subscribe/top-up URLs.\n\nOptions:\n  --plan <tier>  Filter or highlight a plan tier (developer, team, business, enterprise)\n  --offline      Skip live Gateway credit balance lookup and use cached state\n  --json         Emit structured JSON output\n"
   },
   "account --help": {
     "status": 0,
