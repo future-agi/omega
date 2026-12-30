@@ -1,6 +1,6 @@
 // --verify erases a record, removes the links that point at it and redacts its text from the
 // operation log; --no-cascade leaves a link dangling and the receipt says the erasure is unverified.
-// A plain delete leaves the text in the log. Deleting an id that is gone prints "not found", exit 0.
+// A plain delete takes the text out of the log too. Deleting an id that is gone prints "not found", exit 0.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MemoryCliSession } from "./cli-session.ts";
@@ -21,8 +21,8 @@ test("delete and verified erasure", async (t) => {
   assert.equal(afterDelete.records.length, 0);
   assert.equal(
     JSON.stringify(afterDelete.operations).includes("Ada prefers email"),
-    true,
-    "a plain delete keeps the record's text in the record.put operation"
+    false,
+    "a plain delete takes the record's text out of the record.put operation"
   );
 
   const noCascade = runs[9]!;
