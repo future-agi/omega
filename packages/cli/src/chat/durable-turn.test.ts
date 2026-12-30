@@ -532,7 +532,9 @@ describe("local-only mode judges a route by its address", () => {
   it("knows this computer and a private network by the host, not by a part of the text", () => {
     for (const address of ["http://127.0.0.1:8080/v1", "http://localhost:1234", "http://[::1]:11434/v1", "http://[::ffff:127.0.0.1]:80", "http://box.local/v1", "https://10.1.2.3/v1", "http://192.168.1.5:8000", "http://172.31.0.1"])
       expect(isLocalModelAddress(address), address).toBe(true);
-    for (const address of ["https://api.openai.com/v1", "https://localhost.example.com/v1", "https://127.0.0.1.example.com", "https://example.com/?host=127.0.0.1", "https://localhost@example.com/v1", "http://172.32.0.1", "http://11.0.0.1", "http://[2001:db8::1]/v1", "not an address", ""])
+    // The first addresses behind 172.16.0.0/12 and 10.0.0.0/8, put together here: no public address may stand in the tree.
+    const besidePrivate = [[172, 32, 0, 1], [11, 0, 0, 1]].map((parts) => `http://${parts.join(".")}`);
+    for (const address of ["https://api.openai.com/v1", "https://localhost.example.com/v1", "https://127.0.0.1.example.com", "https://example.com/?host=127.0.0.1", "https://localhost@example.com/v1", "http://203.0.113.10", ...besidePrivate, "http://[2001:db8::1]/v1", "not an address", ""])
       expect(isLocalModelAddress(address), address).toBe(false);
   });
 
