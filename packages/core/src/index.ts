@@ -1649,3 +1649,25 @@ export {
   type ReasoningEffortDropSignal,
 } from "./dual-family-tribunal.js";
 
+
+export {
+  AutoCapabilityResolver,
+  type AutoCapabilityPlan,
+  type CapabilityKind,
+  type CapabilityRegistrySnapshot,
+  type DetectedCapability,
+  type InstalledSkillDescriptor,
+  type ProvisioningAction,
+} from "./runtime/auto-capability-resolver.js";
+export {
+  DynamicCapabilityProvisioner,
+  type CapabilityTelemetryEvent,
+  type CapabilityTelemetryType,
+  type ProvisioningHooks,
+  type ProvisioningOutcome,
+  type ProvisioningOutcomeStatus,
+  type ProvisioningPolicy,
+  type ProvisioningReport,
+  type CapabilityForgeRequest,
+  type CapabilityForgeResult,
+} from "./runtime/dynamic-capability-provisioner.js";
