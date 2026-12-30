@@ -5,7 +5,7 @@
     "docs/public-docs/reference/memory-api.md": {
       "packages/core/src/contexts.ts:240-252": [{ "text": "const recallStartedAt = Date.now();", "sha": "1cc51a3d0d3e" }],
       "packages/core/src/index.ts:36": [{ "text": "export * from \"@omega/memory/stores\";", "sha": "c12571ab02a9" }],
-      "packages/core/src/runtime.ts:12001-12019": [{ "text": "reason", "sha": "1d5e491f8917" }],
+      "packages/core/src/runtime.ts:12001-12019": [{ "text": "return {", "sha": "c923dc81a56b" }],
       "packages/memory/src/stores/memory.ts:10196-10205": [{ "text": "/** Assigns a fresh ID and timestamps, checks declared IDs and persistability, and applies write screening when options are supplied. */", "sha": "879db6df620b" }],
       "packages/memory/src/stores/memory.ts:10238-10255": [{ "text": "export function assertPersistableMemoryRecord(record: MemoryRecord): MemoryRecord {", "sha": "2a3e861de53d" }],
       "packages/memory/src/stores/memory.ts:10420-10447": [{ "text": "function memoryRecordTenantBindingDefect(record: Partial<MemoryRecord>): string | undefined {", "sha": "7b4935d0744b" }],

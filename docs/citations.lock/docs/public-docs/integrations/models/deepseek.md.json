@@ -44,11 +44,11 @@
       "packages/core/src/one-key-gateway.ts:1006-1022": [{ "text": "function oneKeyGatewayFetch(base: typeof fetch, context: GatewayFetchContext): typeof fetch {", "sha": "7775151cd29a" }],
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
-      "packages/core/src/runtime.ts:10637-10640": [{ "text": "if (providerRequest !== request) {", "sha": "1e51334a8239" }],
-      "packages/core/src/runtime.ts:5423-5430": [{ "text": "// Returns undefined when the run call limit ended the run (the loop breaks).", "sha": "6dc2d645df57" }, { "text": "// Returns undefined when the run call limit ended the run (the loop breaks).", "sha": "6dc2d645df57" }],
-      "packages/core/src/runtime.ts:5423-5469": [{ "text": "// Returns undefined when the run call limit ended the run (the loop breaks).", "sha": "a10c9b607f23" }],
-      "packages/core/src/runtime.ts:5447-5449": [{ "text": "? { toolChoice: \"none\" as const }", "sha": "f6d710df26c0" }],
-      "packages/core/src/runtime.ts:5450": [{ "text": ": {}),", "sha": "00fa278ea019" }],
+      "packages/core/src/runtime.ts:10637-10640": [{ "text": "onModelStreamEvent: RuntimeModelStreamEventHandler | undefined,", "sha": "b4f6286f15b2" }],
+      "packages/core/src/runtime.ts:5423-5430": [{ "text": "const initialToolChoice = resumedToolTurn === undefined && initialToolChoicePending", "sha": "0c68d365e860" }, { "text": "const initialToolChoice = resumedToolTurn === undefined && initialToolChoicePending", "sha": "0c68d365e860" }],
+      "packages/core/src/runtime.ts:5423-5469": [{ "text": "const initialToolChoice = resumedToolTurn === undefined && initialToolChoicePending", "sha": "02e9a88700c6" }],
+      "packages/core/src/runtime.ts:5447-5449": [{ "text": "agent,", "sha": "85546c37d63c" }],
+      "packages/core/src/runtime.ts:5450": [{ "text": "modalities: agent.modalities ?? [\"text\"],", "sha": "1d582ac3360a" }],
       "packages/core/src/spend-budget.ts:1074-1082": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }, { "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }]
     }
   }

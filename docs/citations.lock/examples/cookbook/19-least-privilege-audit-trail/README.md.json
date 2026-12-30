@@ -18,12 +18,12 @@
       "packages/core/src/harness-os/syscall/capabilities.ts:18-50": [{ "text": "/** The operator / full-trust capability set — holds every capability (maps to `*` on `*`). */", "sha": "e26cfdfe32f6" }],
       "packages/core/src/harness-os/syscall/table.ts:7-15": [{ "text": "* ## Declaration-trust boundary (read before relying on this)", "sha": "298c18aec627" }],
       "packages/core/src/harness-os/syscall/table.ts:82": [{ "text": "export function createSyscallTable(options: CreateSyscallTableOptions): SyscallTable {", "sha": "b60e23303e9b" }],
-      "packages/core/src/runtime.ts:10991": [{ "text": "}));", "sha": "5afe8aa33b5c" }],
-      "packages/core/src/runtime.ts:11866-11899": [{ "text": "...(ownField(record, \"ownerId\") !== undefined ? { ownerId: ownField(record, \"ownerId\")! } : {}), // own ids only (P-POLL PP-48)", "sha": "8826fb472b66" }],
-      "packages/core/src/runtime.ts:6185-6272": [{ "text": "chargedUsage: settlement.chargedUsage,", "sha": "9c794d23cd57" }],
-      "packages/core/src/runtime.ts:7785-7789": [{ "text": "if (activeJournal !== undefined && journalIdentity !== undefined) {", "sha": "0f8b0eb6d6b4" }],
-      "packages/core/src/runtime.ts:7871": [{ "text": "journalResponse = { ...journalResponse, idempotencyKey: responseKey, identity: responseIdentity };", "sha": "fd8da6706557" }],
-      "packages/core/src/runtime.ts:7934-7985": [{ "text": "...(heldMetadataField(existing, \"reviewerResponded\") === true ? { reviewerResponded: true, toolExecuted: false } : {}),", "sha": "db7b231f913d" }],
+      "packages/core/src/runtime.ts:10991": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/runtime.ts:11866-11899": [{ "text": "function memoryRecordTraceData(record: MemoryRecord): JsonObject {", "sha": "fbd5cd88979a" }],
+      "packages/core/src/runtime.ts:6185-6272": [{ "text": "runId,", "sha": "ffa0fe9472cb" }],
+      "packages/core/src/runtime.ts:7785-7789": [{ "text": "let resumedSuspension: JsonObject | undefined; let pausedCall: JsonObject | undefined; // what its record says about the pause", "sha": "159364d15ed0" }],
+      "packages/core/src/runtime.ts:7871": [{ "text": "const responseIdentity = {", "sha": "6954e5e5a95b" }],
+      "packages/core/src/runtime.ts:7934-7985": [{ "text": "const replayedResult: ToolResult = {", "sha": "1bc49f0944a2" }],
       "packages/core/src/types.ts:1891-1922": [{ "text": "export type ToolPermissionSurface =", "sha": "3f0c18c82a4c" }]
     }
   }

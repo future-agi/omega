@@ -18,10 +18,10 @@
       "packages/core/src/harness-os/syscall/table.ts:129-130": [{ "text": "// Record EVERY decision (allow AND deny) to the shared hash-chained ledger before acting on it.", "sha": "aff762181091" }],
       "packages/core/src/harness-os/syscall/table.ts:224-241": [{ "text": "function mergePolicyWithCapabilities(base: OmegaAccessPolicy, capabilities: CapabilitySet): OmegaAccessPolicy {", "sha": "d7016c118f6b" }],
       "packages/core/src/harness-os/syscall/table.ts:81-173": [{ "text": "/** Construct the syscall table. Thin factory so wiring reads as composition, not construction. */", "sha": "71de502f2002" }],
-      "packages/core/src/runtime.ts:7889-7946": [{ "text": "} else {", "sha": "912deb43ae8a" }],
-      "packages/core/src/runtime.ts:7934-7985": [{ "text": "...(heldMetadataField(existing, \"reviewerResponded\") === true ? { reviewerResponded: true, toolExecuted: false } : {}),", "sha": "db7b231f913d" }],
-      "packages/core/src/runtime.ts:7955": [{ "text": "occurrence: journalIdentity.occurrence,", "sha": "cabbe9814614" }],
-      "packages/core/src/runtime.ts:7955-7965": [{ "text": "occurrence: journalIdentity.occurrence,", "sha": "2abf31eef030" }],
+      "packages/core/src/runtime.ts:7889-7946": [{ "text": "if (typeof readClaim === \"string\") readJournalClaimId = readClaim;", "sha": "a73eaa754f09" }],
+      "packages/core/src/runtime.ts:7934-7985": [{ "text": "const replayedResult: ToolResult = {", "sha": "1bc49f0944a2" }],
+      "packages/core/src/runtime.ts:7955": [{ "text": "name: call.name,", "sha": "22d2f61cc69b" }],
+      "packages/core/src/runtime.ts:7955-7965": [{ "text": "name: call.name,", "sha": "f098f09cc664" }],
       "packages/core/src/types.ts:1891-1910": [{ "text": "export type ToolPermissionSurface =", "sha": "0545faa3cf60" }]
     }
   }

@@ -10,12 +10,12 @@
       "packages/core/src/runtime.ts:1668-1676": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
       "packages/core/src/runtime.ts:2083-2094": [{ "text": "*", "sha": "b91144dfd763" }],
       "packages/core/src/runtime.ts:2368": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
-      "packages/core/src/runtime.ts:4050-4061": [{ "text": "model: agent.model,", "sha": "a93f738a6a04" }],
-      "packages/core/src/runtime.ts:4544-4546": [{ "text": "// The forge's tools this run offers: every tool it holds (restored, or adopted in an earlier run) joins before the first", "sha": "b490b36550ff" }],
-      "packages/core/src/runtime.ts:6185-6198": [{ "text": "chargedUsage: settlement.chargedUsage,", "sha": "ed716932302d" }],
-      "packages/core/src/runtime.ts:7323-7341": [{ "text": "id: call.id,", "sha": "0baf90a99bc4" }],
-      "packages/core/src/runtime.ts:7352-7361": [{ "text": "...(maxToolCalls !== undefined ? { maxToolCalls } : {}),", "sha": "8b2ae72d879f" }],
-      "packages/core/src/runtime.ts:8391-8393": [{ "text": ");", "sha": "b185e5f611ad" }],
+      "packages/core/src/runtime.ts:4050-4061": [{ "text": "}", "sha": "da7a5904a670" }],
+      "packages/core/src/runtime.ts:4544-4546": [{ "text": "// Only allocated when `this.toolForge !== undefined`. Tracks per-tool failure counts across", "sha": "3f3da040e342" }],
+      "packages/core/src/runtime.ts:6185-6198": [{ "text": "runId,", "sha": "ae352940c921" }],
+      "packages/core/src/runtime.ts:7323-7341": [{ "text": "if (availabilityOffered.has(call.name) && (maxToolCalls !== undefined || sharedBudgetDenied)) {", "sha": "c6eb62c839e5" }],
+      "packages/core/src/runtime.ts:7352-7361": [{ "text": "message: {", "sha": "1b2f0816bcd1" }],
+      "packages/core/src/runtime.ts:8391-8393": [{ "text": "ok: false,", "sha": "f3b4aec0c0f0" }],
       "packages/core/src/tool-contract.ts:61-69": [{ "text": "/**", "sha": "08e623df5821" }, { "text": "/**", "sha": "08e623df5821" }],
       "packages/core/src/tools.ts:638-672": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "dded33264292" }]
     }

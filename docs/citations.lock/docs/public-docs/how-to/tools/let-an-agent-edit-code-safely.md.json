@@ -6,7 +6,7 @@
       "packages/core/src/baseline-bash-tools.ts:630": [{ "text": "title: \"Edit file\",", "sha": "22b4a5d05e60" }],
       "packages/core/src/baseline-bash-tools.ts:766-774": [{ "text": "for (const tool of createBaselineBashTools(options)) registry.register(tool);", "sha": "883e4846436b" }],
       "packages/core/src/personal-tools.ts:1072": [{ "text": "defineTool({", "sha": "c9e39bc0fbf1" }],
-      "packages/core/src/runtime.ts:11108-11124": [{ "text": "} = {}", "sha": "7e350ea17211" }],
+      "packages/core/src/runtime.ts:11108-11124": [{ "text": "context: RuntimeContext,", "sha": "8fc72833742d" }],
       "packages/core/src/runtime.ts:1715-1719": [{ "text": "* `run.checkpointed` event for it.", "sha": "bba863ad4028" }],
       "packages/core/src/runtime.ts:2376-2380": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
       "packages/core/src/sandbox.ts:1847-1888": [{ "text": "}", "sha": "53877a5105e5" }],

@@ -4,12 +4,12 @@
   "docs": {
     "docs/public-docs/how-to/agents/limit-turns-and-tool-calls.md": {
       "packages/core/src/runtime.ts:1668-1676": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
-      "packages/core/src/runtime.ts:2775-2778": [{ "text": "if (options.skipAdversarialVerify !== true) finiteRuntimeLimit(this.adversarialVerify?.maxRetries ?? 2, \"adversarialVerify.maxRetries\");", "sha": "3f0c1554f9c5" }],
-      "packages/core/src/runtime.ts:4963-4977": [{ "text": "// CLTH v3.4 Empirical Law 4 closure: headless autonomous sessions omit interactive confirmation/planning tools", "sha": "2fd9ee54a649" }],
-      "packages/core/src/runtime.ts:5235-5243": [{ "text": "", "sha": "d8c09892f13d" }],
-      "packages/core/src/runtime.ts:5438": [{ "text": "const modelRequestFields: ModelRequest = {", "sha": "5198a3749c6f" }],
-      "packages/core/src/runtime.ts:6899-6919": [{ "text": "modelCalls: contractOutcome.modelCalls,", "sha": "a0ce19cb579f" }],
-      "packages/core/src/runtime.ts:6987-7035": [{ "text": "toolBearingTurns: toolGuidance.toolBearingTurns,", "sha": "29210d7ab877" }],
+      "packages/core/src/runtime.ts:2775-2778": [{ "text": "...(subagentModel === undefined ? {} : { subagentModel: subagentModelJson(subagentModel) })", "sha": "60b216b2262f" }],
+      "packages/core/src/runtime.ts:4963-4977": [{ "text": "? [...toolsWithSubgoal, omegaExpandToolSchema()]", "sha": "2341a4059e5e" }],
+      "packages/core/src/runtime.ts:5235-5243": [{ "text": "// If foraging researched a knowledge gap on the PREVIOUS turn, surface the ranked findings", "sha": "83b89d578809" }],
+      "packages/core/src/runtime.ts:5438": [{ "text": ": (modelSettings?.maxOutputTokens ?? pidCap);", "sha": "095ad0c37ffe" }],
+      "packages/core/src/runtime.ts:6899-6919": [{ "text": "}", "sha": "d43b49c6ae0c" }],
+      "packages/core/src/runtime.ts:6987-7035": [{ "text": "thinkingOnlyReaskSpendLeft()", "sha": "386a2d0986d0" }],
       "packages/core/src/runtime.ts:897": [{ "text": "export class OmegaFinalResponseRequiredError extends Error {", "sha": "a6d49f717d16" }]
     }
   }

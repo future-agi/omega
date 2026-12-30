@@ -50,10 +50,10 @@
       "packages/core/src/models.ts:9028-9138": [{ "text": "readonly index: number;", "sha": "312b49fecd20" }],
       "packages/core/src/models.ts:9187-9196": [{ "text": "}", "sha": "fccc8bf2b97a" }, { "text": "}", "sha": "fccc8bf2b97a" }],
       "packages/core/src/one-key-gateway.ts:518-579": [{ "text": "export function oneKeyGatewayRoute(", "sha": "428d113cd9c9" }],
-      "packages/core/src/runtime.ts:10637-10640": [{ "text": "if (providerRequest !== request) {", "sha": "1e51334a8239" }],
-      "packages/core/src/runtime.ts:5423-5430": [{ "text": "// Returns undefined when the run call limit ended the run (the loop breaks).", "sha": "6dc2d645df57" }, { "text": "// Returns undefined when the run call limit ended the run (the loop breaks).", "sha": "6dc2d645df57" }],
-      "packages/core/src/runtime.ts:5423-5460": [{ "text": "// Returns undefined when the run call limit ended the run (the loop breaks).", "sha": "a2110ae5661f" }],
-      "packages/core/src/runtime.ts:5447-5449": [{ "text": "? { toolChoice: \"none\" as const }", "sha": "f6d710df26c0" }],
+      "packages/core/src/runtime.ts:10637-10640": [{ "text": "onModelStreamEvent: RuntimeModelStreamEventHandler | undefined,", "sha": "b4f6286f15b2" }],
+      "packages/core/src/runtime.ts:5423-5430": [{ "text": "const initialToolChoice = resumedToolTurn === undefined && initialToolChoicePending", "sha": "0c68d365e860" }, { "text": "const initialToolChoice = resumedToolTurn === undefined && initialToolChoicePending", "sha": "0c68d365e860" }],
+      "packages/core/src/runtime.ts:5423-5460": [{ "text": "const initialToolChoice = resumedToolTurn === undefined && initialToolChoicePending", "sha": "c7b962e26857" }],
+      "packages/core/src/runtime.ts:5447-5449": [{ "text": "agent,", "sha": "85546c37d63c" }],
       "packages/core/src/spend-budget.ts:1074-1082": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }]
     }
   }

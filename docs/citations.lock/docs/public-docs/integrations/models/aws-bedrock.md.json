@@ -52,7 +52,7 @@
       "packages/core/src/model-call-deadline.ts:78-330": [{ "text": "/**", "sha": "b94b21bb99d8" }],
       "packages/core/src/model-retry.ts:376-382": [{ "text": "", "sha": "b9db17d2befb" }],
       "packages/core/src/models.ts:7231": [{ "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }, { "text": "if (gateway !== undefined) refuseResponsesOnlyOptions(modelSpec, options);", "sha": "0c1d37a6f5ac" }],
-      "packages/core/src/runtime.ts:10637-10640": [{ "text": "if (providerRequest !== request) {", "sha": "1e51334a8239" }]
+      "packages/core/src/runtime.ts:10637-10640": [{ "text": "onModelStreamEvent: RuntimeModelStreamEventHandler | undefined,", "sha": "b4f6286f15b2" }]
     }
   }
 }

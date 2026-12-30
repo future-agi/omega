@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/how-to/memory/answer-questions-over-documents.md": {
       "packages/core/src/contexts.ts:250": [{ "text": "...(ownField(request.input, \"orgId\") !== undefined ? { orgId: ownField(request.input, \"orgId\")! } : {}),", "sha": "b5362be5fd8c" }],
-      "packages/core/src/runtime.ts:10251-10254": [{ "text": "const writeTurnRecords = async (...answer: ReadonlyArray<() => Promise<MemoryRecord | undefined>>): Promise<void> => {", "sha": "f7a1283f9bb9" }],
-      "packages/core/src/runtime.ts:10288": [{ "text": "// Publish only the same sanitized/projected content returned below. A thrown", "sha": "6c87af58346b" }],
-      "packages/core/src/runtime.ts:10373-10375": [{ "text": "agentId: agent.id,", "sha": "b824c0a13a8e" }],
-      "packages/core/src/runtime.ts:11236": [{ "text": "})", "sha": "2c58b0f2b094" }],
+      "packages/core/src/runtime.ts:10251-10254": [{ "text": "error: lastWriteError instanceof Error ? lastWriteError.message : String(lastWriteError), ...heldLeaseField(lastWriteError)", "sha": "407fb8740017" }],
+      "packages/core/src/runtime.ts:10288": [{ "text": "const answerQualification = societyAnswerQualification(toolResults, messages, receiptCarry.snapshot());", "sha": "546a650c53de" }],
+      "packages/core/src/runtime.ts:10373-10375": [{ "text": "...(verifyGate !== undefined ? { verifyGate: verifyGateReportNow() } : {}),", "sha": "e9b9a721ea17" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "});", "sha": "29576b54e255" }],
       "packages/memory/src/ingest/connector-pdf.ts:1265": [{ "text": "dropped.push({ reason: \"page yielded no extractable text (image-only or unsupported filter)\", sample: `page ${pageIndex + 1}` });", "sha": "b2621040f109" }],
       "packages/memory/src/ingest/connector-pdf.ts:1268-1276": [{ "text": "segments.push({", "sha": "8a07b4f99351" }],
       "packages/memory/src/ingest/connector-pdf.ts:1284-1286": [{ "text": "`PDF \"${source.uri}\" has ${pages.length} page(s) and no extractable text on any of them. ` +", "sha": "8e261b512848" }],

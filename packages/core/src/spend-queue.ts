@@ -116,12 +116,17 @@ export function createSpendQueue(): SpendQueue {
     }
     return plans === 0 || plans + amount <= (of.limit - of.spent() - work) * PLANNING_SHARE;
   };
-  const hasRoom = (step: SpendStep, team: object): boolean =>
-    waitsFor(step).every(
+  const hasRoom = (step: SpendStep, team: object): boolean => {
+    const waits = waitsFor(step);
+    // A call starts when no call is in flight in any budget it needs; its real usage may exceed the remaining estimate.
+    if (waits.length > 0 && waits.every((hold) => held(hold.of) === 0))
+      return waits.every((hold) => hold.of.spent() < hold.of.limit);
+    return waits.every(
       (hold) =>
         (!running.has(hold.of) || hold.of.spent() + held(hold.of) + hold.amount <= hold.of.limit) &&
         (rank(step, team) < 2 || teamHasRoom(hold)),
     );
+  };
 
   const stopPlanning = (team: object): void => {
     clearTimeout(planning.get(team)?.timer);

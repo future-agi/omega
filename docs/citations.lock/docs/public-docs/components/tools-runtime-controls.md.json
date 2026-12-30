@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/tools-runtime-controls.md": {
-      "packages/core/src/runtime.ts:4428-4488": [{ "text": "if (!verifyGateFallbackAccepts(call)) return;", "sha": "bdaa30866d10" }],
-      "packages/core/src/runtime.ts:4729-4740": [{ "text": "", "sha": "c7c5ea409a56" }],
-      "packages/core/src/runtime.ts:4821-4822": [{ "text": "const systemPrompt = initial.renderSystem(contextPack);", "sha": "0c0a56e5bb41" }],
-      "packages/core/src/runtime.ts:6566-6617": [{ "text": "if (jumpedCalls.length === 0) middlewareModelNudgePending = true;", "sha": "d57696fcbab1" }],
-      "packages/core/src/runtime.ts:7409-7412": [{ "text": "},", "sha": "720addfa4070" }],
-      "packages/core/src/runtime.ts:7765-7782": [{ "text": "...plannedJournalIdentity,", "sha": "b1e5bd4188e9" }],
+      "packages/core/src/runtime.ts:4428-4488": [{ "text": "const hook = ownField(verifyGate, \"acceptsFallbackCall\");", "sha": "33cbb3dc1a12" }],
+      "packages/core/src/runtime.ts:4729-4740": [{ "text": "let preFinishCheckTriggered = false; const reliabilityGuard = reliabilityOptions === undefined || ReliabilityGuardCtor === undefined ? undefined : new ReliabilityGuardCtor(reliabilityOptions); let reliabilityTookPreFinish = false;", "sha": "c3e637e355a9" }],
+      "packages/core/src/runtime.ts:4821-4822": [{ "text": "turn += 1", "sha": "f6dad421aa4f" }],
+      "packages/core/src/runtime.ts:6566-6617": [{ "text": "if (jumpedCalls.length > 0 && options.onSelectedToolPlan !== undefined) {", "sha": "411291e729da" }],
+      "packages/core/src/runtime.ts:7409-7412": [{ "text": ");", "sha": "9c33d252fda9" }],
+      "packages/core/src/runtime.ts:7765-7782": [{ "text": "// Non-terminal journal entries remain fail-closed because their external effect is indeterminate.", "sha": "971771ba8aff" }],
       "packages/core/src/tool-guards.ts:16-27": [{ "text": "export function warnInactiveRepeatPolicy(tool: ToolDefinition): void {", "sha": "b2ba8d8d518d" }]
     }
   }

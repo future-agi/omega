@@ -12,16 +12,16 @@
       "packages/core/src/pre-action-authorization.ts:49": [{ "text": "/** A port consulted before a tool executes. Must not throw — return a deny on uncertainty (fail-closed). */", "sha": "1ced17c12597" }],
       "packages/core/src/pre-action-authorization.ts:50": [{ "text": "export interface OmegaPreActionAuthorizer {", "sha": "9fd6e3937053" }],
       "packages/core/src/pre-action-authorization.ts:80": [{ "text": "export function createDefaultDenyPreActionAuthorizer(", "sha": "a92ad714e544" }],
-      "packages/core/src/runtime.ts:11873-11878": [{ "text": "function toolApprovalReason(", "sha": "9bbb032a03d4" }],
-      "packages/core/src/runtime.ts:6185-6272": [{ "text": "chargedUsage: settlement.chargedUsage,", "sha": "9c794d23cd57" }],
-      "packages/core/src/runtime.ts:7058-7088": [{ "text": "}", "sha": "2899cf5f3487" }],
-      "packages/core/src/runtime.ts:7323-7341": [{ "text": "id: call.id,", "sha": "0baf90a99bc4" }],
-      "packages/core/src/runtime.ts:7323-7366": [{ "text": "id: call.id,", "sha": "159ecd958cf7" }],
-      "packages/core/src/runtime.ts:7785-7789": [{ "text": "if (activeJournal !== undefined && journalIdentity !== undefined) {", "sha": "0f8b0eb6d6b4" }],
-      "packages/core/src/runtime.ts:7871": [{ "text": "journalResponse = { ...journalResponse, idempotencyKey: responseKey, identity: responseIdentity };", "sha": "fd8da6706557" }],
-      "packages/core/src/runtime.ts:7871-7928": [{ "text": "journalResponse = { ...journalResponse, idempotencyKey: responseKey, identity: responseIdentity };", "sha": "d8648bd6ee42" }],
-      "packages/core/src/runtime.ts:7893-7902": [{ "text": "`Durable execution of non-read-only tool '${call.name}' is blocked because its required ` +", "sha": "783957e5f863" }],
-      "packages/core/src/runtime.ts:7955": [{ "text": "occurrence: journalIdentity.occurrence,", "sha": "cabbe9814614" }]
+      "packages/core/src/runtime.ts:11873-11878": [{ "text": "...(ownField(record, \"ownerId\") !== undefined ? { ownerId: ownField(record, \"ownerId\")! } : {}), // own ids only (P-POLL PP-48)", "sha": "9e6891ee92f6" }],
+      "packages/core/src/runtime.ts:6185-6272": [{ "text": "runId,", "sha": "ffa0fe9472cb" }],
+      "packages/core/src/runtime.ts:7058-7088": [{ "text": "if (verification.retry) {", "sha": "ac0ed941bda1" }],
+      "packages/core/src/runtime.ts:7323-7341": [{ "text": "if (availabilityOffered.has(call.name) && (maxToolCalls !== undefined || sharedBudgetDenied)) {", "sha": "c6eb62c839e5" }],
+      "packages/core/src/runtime.ts:7323-7366": [{ "text": "if (availabilityOffered.has(call.name) && (maxToolCalls !== undefined || sharedBudgetDenied)) {", "sha": "bc521d284432" }],
+      "packages/core/src/runtime.ts:7785-7789": [{ "text": "let resumedSuspension: JsonObject | undefined; let pausedCall: JsonObject | undefined; // what its record says about the pause", "sha": "159364d15ed0" }],
+      "packages/core/src/runtime.ts:7871": [{ "text": "const responseIdentity = {", "sha": "6954e5e5a95b" }],
+      "packages/core/src/runtime.ts:7871-7928": [{ "text": "const responseIdentity = {", "sha": "a10e180a7769" }],
+      "packages/core/src/runtime.ts:7893-7902": [{ "text": "if (requiredToolResultMedia.length > 0 && !existingNonPhysicalAnswer && beforeToolSuppliedResult === undefined) {", "sha": "2d0107195a6b" }],
+      "packages/core/src/runtime.ts:7955": [{ "text": "name: call.name,", "sha": "22d2f61cc69b" }]
     }
   }
 }

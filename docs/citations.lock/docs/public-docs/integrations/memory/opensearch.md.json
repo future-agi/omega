@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/integrations/memory/opensearch.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10203-10267": [{ "text": "role, timestamp: new Date(producedAtMs).toISOString(), coordinateSystem: \"stored-record\",", "sha": "e4e4c1b236bf" }],
-      "packages/core/src/runtime.ts:11236": [{ "text": "})", "sha": "2c58b0f2b094" }],
-      "packages/core/src/runtime.ts:12433-12445": [{ "text": "/** The run's identity: the owner, organization and workspace its run input names, as `runScopeChecked` read them. */", "sha": "dde09904422d" }],
+      "packages/core/src/runtime.ts:10203-10267": [{ "text": "if (this.conversationFactWriter !== undefined) this.conversationTurnIndex = nextIndex + 1; else this.provenanceTurn = { sessionId, next: nextIndex + 1 };", "sha": "890a1ff63801" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "});", "sha": "29576b54e255" }],
+      "packages/core/src/runtime.ts:12433-12445": [{ "text": "", "sha": "d8425ac5b53f" }],
       "packages/memory/src/backends/memory-elastic.ts:115-123": [{ "text": "return {", "sha": "79042c283e6d" }],
       "packages/memory/src/backends/memory-elastic.ts:380-382": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
       "packages/memory/src/backends/memory-elastic.ts:386-394": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "f74b81749fd1" }],

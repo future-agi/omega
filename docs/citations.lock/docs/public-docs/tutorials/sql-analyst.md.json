@@ -4,19 +4,19 @@
   "docs": {
     "docs/public-docs/tutorials/sql-analyst.md": {
       "packages/core/src/framework.ts:2989-2999": [{ "text": "* ```", "sha": "6237f4160371" }],
-      "packages/core/src/runtime.ts:10991": [{ "text": "}));", "sha": "5afe8aa33b5c" }],
-      "packages/core/src/runtime.ts:11866-11899": [{ "text": "...(ownField(record, \"ownerId\") !== undefined ? { ownerId: ownField(record, \"ownerId\")! } : {}), // own ids only (P-POLL PP-48)", "sha": "8826fb472b66" }],
-      "packages/core/src/runtime.ts:11884-11887": [{ "text": ": undefined;", "sha": "88a6e8cb8e9c" }],
-      "packages/core/src/runtime.ts:11985-12006": [{ "text": "if (posture === \"plan\") return { refusedBy: \"plan_mode\", promptShown: false };", "sha": "2e438ec1f8e9" }],
+      "packages/core/src/runtime.ts:10991": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/core/src/runtime.ts:11866-11899": [{ "text": "function memoryRecordTraceData(record: MemoryRecord): JsonObject {", "sha": "fbd5cd88979a" }],
+      "packages/core/src/runtime.ts:11884-11887": [{ "text": "): string | undefined {", "sha": "06bffdb20afa" }],
+      "packages/core/src/runtime.ts:11985-12006": [{ "text": "return allowed.includes(kind) ? undefined : { kind, allowed };", "sha": "d68f2ea2defe" }],
       "packages/core/src/runtime.ts:1888": [{ "text": "* Release policy checked against each agent's contract before the first model call. A refusal fails", "sha": "b6a4db50ae37" }],
       "packages/core/src/runtime.ts:2368": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
-      "packages/core/src/runtime.ts:5165-5176": [{ "text": "if (this.embodiment !== undefined) {", "sha": "d7ed90400f31" }],
-      "packages/core/src/runtime.ts:5307-5311": [{ "text": "turnMessages = [...turnMessages, {", "sha": "d0f54c7231ce" }],
-      "packages/core/src/runtime.ts:6591-6599": [{ "text": "// completion/verifier policy requested a repair; true leaves the loop for output guardrails.", "sha": "27a6ce823c67" }],
-      "packages/core/src/runtime.ts:7839-7853": [{ "text": "await this.trace.record(", "sha": "a8330c9e5ed0" }],
-      "packages/core/src/runtime.ts:8676-8683": [{ "text": "// never run a tool whose result the newly active transport cannot safely receive.", "sha": "75ad63598cb7" }],
-      "packages/core/src/runtime.ts:8792-8841": [{ "text": "metadata: {", "sha": "bb4b4d1b6d0f" }],
-      "packages/core/src/runtime.ts:8843-8849": [{ "text": "throw failure.error;", "sha": "f86417960018" }],
+      "packages/core/src/runtime.ts:5165-5176": [{ "text": "if (inputHistory !== undefined || pendingToolTurn !== undefined) turnMessages = pairToolMessages(turnMessages, ownField(provider, \"holdsConversation\") === true);", "sha": "d9d7dd0912b0" }],
+      "packages/core/src/runtime.ts:5307-5311": [{ "text": "}", "sha": "3bd394d5ee20" }],
+      "packages/core/src/runtime.ts:7839-7853": [{ "text": "toolResult: blocked", "sha": "02cf3a27ef87" }],
+      "packages/core/src/runtime.ts:8676-8683": [{ "text": "limiter: toolCallLimiter, turn, withheldToolNames, checkNestedAvailability: availability.checkNestedAvailability, middleware: typeof nested !== \"string\" && this.tools.get(nested.name) === nested ? this.callControls.middleware : this.hostMiddleware, middlewareContext: middlewareContext(turn), unedited: uneditedCalls.has(callIndex), approve: (tool, nestedCall) => this.resolveToolApproval(tool, nestedCall, context, runSignal), preActionAuthorizer: this.preActionAuthorizer, runContext: context, signal: runSignal, syscall: this.syscallTable !== undefined && this.syscallPrincipal !== undefined ? { table: this.syscallTable, principal: this.syscallPrincipal, taskId: sessionId, agentId: agent.id } : undefined, trace: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind, data)) }, nested, args, sequence, nestedContext) }) // A call this tool makes to another tool (a composite's step) goes through this loop's checks, as the model's own call of it would (nested-tool-call.ts).", "sha": "610ab9d568f4" }],
+      "packages/core/src/runtime.ts:8792-8841": [{ "text": "// Whatever this bookkeeping does, the call is settled and traced below like any raised failure.", "sha": "67c24d180f2b" }],
+      "packages/core/src/runtime.ts:8843-8849": [{ "text": "if (!abortedPreExecutionStartSettled) {", "sha": "d741b740e722" }],
+      "packages/core/src/runtime.ts:897": [{ "text": "export class OmegaFinalResponseRequiredError extends Error {", "sha": "a6d49f717d16" }],
       "packages/core/src/tools.ts:955-991": [{ "text": "name,", "sha": "5ffb21d6fa3a" }]
     }
   }

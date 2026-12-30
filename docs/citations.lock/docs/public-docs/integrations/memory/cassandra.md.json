@@ -5,8 +5,8 @@
     "docs/public-docs/integrations/memory/cassandra.md": {
       "examples/docs/integrations/memory/m06/cassandra.docker.test.ts:38-54": [{ "text": "test(", "sha": "12321d92bbb7" }],
       "packages/core/src/contexts.ts:241-253": [{ "text": "// A store that is down must not take the run with it: recall degrades to nothing, and the detail says why.", "sha": "970659a5d6f6" }],
-      "packages/core/src/runtime.ts:10203-10267": [{ "text": "role, timestamp: new Date(producedAtMs).toISOString(), coordinateSystem: \"stored-record\",", "sha": "e4e4c1b236bf" }],
-      "packages/core/src/runtime.ts:11236": [{ "text": "})", "sha": "2c58b0f2b094" }],
+      "packages/core/src/runtime.ts:10203-10267": [{ "text": "if (this.conversationFactWriter !== undefined) this.conversationTurnIndex = nextIndex + 1; else this.provenanceTurn = { sessionId, next: nextIndex + 1 };", "sha": "890a1ff63801" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "});", "sha": "29576b54e255" }],
       "packages/memory/src/backends/memory-cassandra-client.ts:36-51": [{ "text": "* What this deliberately is: enough of protocol v4 to run the driver's statement set (DDL,", "sha": "ea35cc4d0407" }],
       "packages/memory/src/backends/memory-cassandra-client.ts:43-51": [{ "text": "* Stated limits, decided rather than discovered: no PREPARE (unprepared QUERY only — the all-text", "sha": "a601f38bfbb8" }],
       "packages/memory/src/backends/memory-cassandra-client.ts:492-544": [{ "text": "/** A refused handshake leaves a connection no statement can use. Reject what is pending with the", "sha": "ab855ebedc4b" }],

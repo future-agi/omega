@@ -10,10 +10,10 @@
       "packages/core/src/permissions.ts:1232-1237": [{ "text": "function mostRestrictiveDuration(permissions: readonly ToolPermissionRequirement[]): ToolPermissionDuration {", "sha": "80c764f71d6e" }],
       "packages/core/src/permissions.ts:210": [{ "text": "listRequests(filter?: PermissionRequestFilter): Promise<PermissionRequestRecord[]>;", "sha": "6f08a0137b96" }],
       "packages/core/src/permissions.ts:711-718": [{ "text": "approve(id: string, input: Omit<PermissionDecisionInput, \"approved\"> = {}): Promise<PermissionDecisionResult> {", "sha": "7b53272a9d94" }],
-      "packages/core/src/runtime.ts:11030-11039": [{ "text": "if (typeof returned !== \"string\") {", "sha": "8d558117d2ce" }],
-      "packages/core/src/runtime.ts:11108-11125": [{ "text": "} = {}", "sha": "9810e8fdc54e" }],
-      "packages/core/src/runtime.ts:11121-11124": [{ "text": ": options.escalation !== undefined", "sha": "ed9a7b039366" }],
-      "packages/core/src/runtime.ts:11604-11636": [{ "text": "for (let index = 0; index < length; index += 1) {", "sha": "c5f3328c56cb" }]
+      "packages/core/src/runtime.ts:11030-11039": [{ "text": ": typeof policyReason === \"string\" ? `${policyReason.trim() ? policyReason : \"Tool approval is required.\"} ${escalation}` : policyReason;", "sha": "4e4a9213f9fd" }],
+      "packages/core/src/runtime.ts:11108-11125": [{ "text": "context: RuntimeContext,", "sha": "d18a477f7d54" }],
+      "packages/core/src/runtime.ts:11121-11124": [{ "text": "", "sha": "b78ac1d116bf" }],
+      "packages/core/src/runtime.ts:11604-11636": [{ "text": "if (typeof value !== \"object\" || depth > 8) return invalid();", "sha": "150db96a5a09" }]
     }
   }
 }

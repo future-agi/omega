@@ -38,8 +38,8 @@
       "packages/core/src/society-default-bidder.ts:68-85": [{ "text": "export function scoreCapabilityFit(role: { name: string; description?: string }, candidate: { id: string; name: string; capabilities: string }): CapabilityScore {", "sha": "e02b467f9509" }],
       "packages/core/src/society-emergence.ts:357-412": [{ "text": "const assignments: EmergenceRoleAssignment[] = [];", "sha": "6d4d4cc8f7f5" }],
       "packages/core/src/society-tree.ts:1240-1255": [{ "text": "function treeSpanLimit(options: RunSocietyTreeOptions): number {", "sha": "46f3a4ab2ee8" }],
-      "packages/core/src/society-tree.ts:2600-2614": [{ "text": "// When neither is set: 30 minutes with a worker (a 60 s tree could never give one member its 180 s", "sha": "bff6d21b6abe" }],
-      "packages/core/src/society-tree.ts:2615-2629": [{ "text": "const spanOfControl = treeSpanLimit(options);", "sha": "9aa0bfa31611" }]
+      "packages/core/src/society-tree.ts:2600-2614": [{ "text": "const configuredCap = options.runtimeOptions?.termination?.maxSubtaskRuns;", "sha": "423caefb924b" }],
+      "packages/core/src/society-tree.ts:2615-2629": [{ "text": "hasWorker: options.runtimeOptions?.workerProvider !== undefined || options.runtimeOptions?.workerExecutor !== undefined", "sha": "a38697ddeb87" }]
     }
   }
 }

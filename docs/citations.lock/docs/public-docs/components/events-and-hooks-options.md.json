@@ -145,8 +145,8 @@
       "packages/core/src/output-byte-cap.ts:10-21": [{ "text": "const LIMIT_ERROR = \"outputTruncation must be a positive integer byte limit or false.\";", "sha": "57823a07cf43" }],
       "packages/core/src/runtime.ts:1761-1770": [{ "text": "* How much tool media (screenshots, images) a run keeps in the model's view: at most `maxParts`", "sha": "d881e765153f" }],
       "packages/core/src/runtime.ts:2520-2522": [{ "text": "const callControls = resolveRuntimeCallControls(options, this.dualProcess !== undefined);", "sha": "3dbbc46c86f4" }],
-      "packages/core/src/runtime.ts:7161-7209": [{ "text": "}", "sha": "eac30bea3723" }],
-      "packages/core/src/runtime.ts:7765-7791": [{ "text": "...plannedJournalIdentity,", "sha": "e327cdb76e47" }],
+      "packages/core/src/runtime.ts:7161-7209": [{ "text": "retryingCappedFinalization = true;", "sha": "691083124127" }],
+      "packages/core/src/runtime.ts:7765-7791": [{ "text": "// Non-terminal journal entries remain fail-closed because their external effect is indeterminate.", "sha": "e21b0ea483d2" }],
       "packages/core/src/spend-budget.ts:125-128": [{ "text": "export const OMEGA_KNOWN_MODEL_PRICES: Readonly<Record<string, OmegaModelPrice>> = Object.freeze(Object.fromEntries(", "sha": "5b449f111f96" }],
       "packages/core/src/subagent-model-messages.ts:4-14": [{ "text": "export function subagentModelNotAllowedMessage(", "sha": "a515ceb68090" }],
       "packages/core/src/surface-parity-attestation.ts:280-312": [{ "text": "export function normalizeDeclaredDivergences(", "sha": "5cd7f8045144" }]

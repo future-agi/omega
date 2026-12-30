@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/integrations/memory/elasticsearch.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10249-10267": [{ "text": "await writeTurnRecords(write);", "sha": "5ce5cd22aa42" }],
-      "packages/core/src/runtime.ts:11236": [{ "text": "})", "sha": "2c58b0f2b094" }],
+      "packages/core/src/runtime.ts:10249-10267": [{ "text": "if (!writeSucceeded) await this.trace.record(traceEvent(traceId, runId, \"memory.write.failed\", {", "sha": "0ce635953baf" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "});", "sha": "29576b54e255" }],
       "packages/memory/src/backends/memory-elastic.docker.test.ts:15-25": [{ "text": "*   docker run -d --name omega-integrations-elastic -p 59200:9200 --memory 1500m \\", "sha": "330e2b5b62c1" }],
       "packages/memory/src/backends/memory-elastic.ts:106-135": [{ "text": "export function createElasticFetchClient(options: ElasticFetchClientOptions = {}): ElasticHttpClient {", "sha": "0878d76d9263" }],
       "packages/memory/src/backends/memory-elastic.ts:142-179": [{ "text": "export interface ElasticStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "48fca371662b" }],

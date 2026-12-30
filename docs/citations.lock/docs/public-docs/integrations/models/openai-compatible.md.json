@@ -16,7 +16,7 @@
       "packages/core/src/models.ts:8294-8314": [{ "text": "role: \"assistant\",", "sha": "4ade6dacc6bd" }],
       "packages/core/src/models.ts:929-940": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/models.ts:941-946": [{ "text": "/**", "sha": "6bc3d8c74469" }],
-      "packages/core/src/runtime.ts:5423-5430": [{ "text": "// Returns undefined when the run call limit ended the run (the loop breaks).", "sha": "6dc2d645df57" }]
+      "packages/core/src/runtime.ts:5423-5430": [{ "text": "const initialToolChoice = resumedToolTurn === undefined && initialToolChoicePending", "sha": "0c68d365e860" }]
     }
   }
 }

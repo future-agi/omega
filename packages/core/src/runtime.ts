@@ -2686,7 +2686,14 @@ export class OmegaRuntime {
   ): Promise<RunOutput> {
     const runtimeSupportModulesPromise = Promise.all([import("./reliability-guard.js"), import("./runtime-velocity/terminal-outcome.js"), import("./runtime-velocity/output-shaping.js"), import("./runtime-velocity/cache-economics.js")]);
     let ReliabilityGuardCtor: typeof ReliabilityGuard | undefined;
-    if (this.reliabilityGuardOption !== undefined) { const [{ ReliabilityGuard, resolveReliabilityGuardOptions }] = await runtimeSupportModulesPromise; ReliabilityGuardCtor = ReliabilityGuard; this.reliabilityGuard = resolveReliabilityGuardOptions(this.reliabilityGuardOption); } else this.reliabilityGuard = undefined;
+    const runReliabilityGuardOption = ownField(options, "reliabilityGuard");
+    if (this.reliabilityGuardOption !== undefined || runReliabilityGuardOption !== undefined) {
+      const [{ ReliabilityGuard, resolveReliabilityGuardOptions }] = await runtimeSupportModulesPromise;
+      ReliabilityGuardCtor = ReliabilityGuard;
+      this.reliabilityGuard = resolveReliabilityGuardOptions(
+        runReliabilityGuardOption === undefined ? this.reliabilityGuardOption : runReliabilityGuardOption,
+      );
+    } else this.reliabilityGuard = undefined;
 
 
     // A provider may share a response object across concurrent runs with different route schemas.
@@ -4696,7 +4703,7 @@ export class OmegaRuntime {
       // resumed turn restores its whole transcript). A transcript rewrite below moves the start to the rewrite's end.
       const defaultUndeclaredWindowBytes = this.contextManager === undefined ? resolveDefaultUndeclaredWindowBytes() : undefined;
       const contextOverflowGuard = new ContextOverflowGuard({ cacheSafe: ownField(options, "cacheSafeOverflowTrim") === true, ...(defaultUndeclaredWindowBytes !== undefined ? { defaultUndeclaredWindowBytes } : {}), ...(ownField(options, "contextOverflowRefillFraction") === undefined ? {} : { refillFraction: ownField(options, "contextOverflowRefillFraction") as number }) });
-      let sentRequest: SentRequest | undefined; let cacheReads = 0; const cacheReadUsage: typeof usageAccum = {}; let truncatedOutputs = { observe() {}, counts: () => undefined } as unknown as TruncatedOutputs; let contextOverflowRunStart = pendingToolTurn === undefined ? messages.length : restoredRunStart(messages); const readOnlyTool = (name: string): boolean | undefined => this.tools.get(name) === undefined ? [OMEGA_HANDOFF_TOOL_NAME, OMEGA_SUBGOAL_TOOL_NAME, OMEGA_EXPAND_TOOL_NAME, OMEGA_PLAN_ACTION_TOOL_NAME].includes(name) || undefined : toolAnnotation(this.tools.get(name), "readOnly") === true; noteRestoredToolMessages(messages, readOnlyTool);
+      let sentRequest: SentRequest | undefined; let cacheReads = 0; const cacheReadUsage: typeof usageAccum = {}; const [, , { TruncatedOutputs }] = await runtimeSupportModulesPromise; let truncatedOutputs = new TruncatedOutputs(); let contextOverflowRunStart = pendingToolTurn === undefined ? messages.length : restoredRunStart(messages); const readOnlyTool = (name: string): boolean | undefined => this.tools.get(name) === undefined ? [OMEGA_HANDOFF_TOOL_NAME, OMEGA_SUBGOAL_TOOL_NAME, OMEGA_EXPAND_TOOL_NAME, OMEGA_PLAN_ACTION_TOOL_NAME].includes(name) || undefined : toolAnnotation(this.tools.get(name), "readOnly") === true; noteRestoredToolMessages(messages, readOnlyTool);
       // A result the guard took out of a request can no longer be read, so a repeat of its call must run again.
       const toolGuidance = new RuntimeToolGuidanceTracker();
       const epistemicLedger = ownField(options, "epistemicLedger");
@@ -9255,8 +9262,7 @@ export class OmegaRuntime {
             }
           }
         }
-        const [, , { TruncatedOutputs }, { keepCacheAliveForTools }] = await runtimeSupportModulesPromise; truncatedOutputs = new TruncatedOutputs();
-        const cacheKeepAlive = keepCacheAliveForTools({ option: ownField(options, "promptCacheKeepAlive"), provider: registeredProvider, signal: runSignal, sent: response.metadata?.fallbackTo === undefined ? sentRequest : undefined /* else another provider holds the entry */, isHardBudgeted: this.spendBudget !== undefined || spendBudgetLedgerForProvider(registeredProvider) !== undefined, onUsage: (usage) => { cacheReads += 1; foldReportedUsage(usage); foldReportedUsage(usage, cacheReadUsage); } }); const outcomes = await inToolBatchScope({ runId, turn, stamp: stampToolBatchReceipt }, dispatchToolCalls)(pendingDispatchCalls, { // a parallel batch's traces and results carry batchId and lane
+        const cacheKeepAlive = (await runtimeSupportModulesPromise)[3].keepCacheAliveForTools({ option: ownField(options, "promptCacheKeepAlive"), provider: registeredProvider, signal: runSignal, sent: response.metadata?.fallbackTo === undefined ? sentRequest : undefined /* else another provider holds the entry */, isHardBudgeted: this.spendBudget !== undefined || spendBudgetLedgerForProvider(registeredProvider) !== undefined, onUsage: (usage) => { cacheReads += 1; foldReportedUsage(usage); foldReportedUsage(usage, cacheReadUsage); } }); const outcomes = await inToolBatchScope({ runId, turn, stamp: stampToolBatchReceipt }, dispatchToolCalls)(pendingDispatchCalls, { // a parallel batch's traces and results carry batchId and lane
           execute: !canHaltForReliability ? processCall : async (call, callIndex): Promise<ToolCallOutcome> => {
             if (failedReliabilityCall !== undefined) {
               // Pair every unstarted sibling with a not-run result, without entering its middleware,
