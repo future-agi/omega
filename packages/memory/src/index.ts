@@ -48,3 +48,19 @@ export * from "./causal-credit.js";
 export * from "./traject-memory-bridge.js";
 export * from "./multimodal/index.js";
 export * from "./living-exports.js";
+
+export {
+  PaginatedStructuredQuery,
+  buildMetadataPrependedIndexText,
+  type PaginatedQueryFilter,
+  type PaginatedQueryResult,
+  type StructuredMemoryRecord,
+} from "./paginated-structured-query.js";
+export {
+  createBatchedMediaInspectionTool,
+  type BatchedMediaInspectionInput,
+  type BatchedMediaInspectionOptions,
+  type BatchedMediaInspectionOutput,
+  type MediaAttachmentDescriptor,
+  type SingleMediaInspectionPayload,
+} from "./batched-media-inspection.js";
