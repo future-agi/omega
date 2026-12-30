@@ -37,6 +37,8 @@ import { createGatewayChatProvider, gatewayCredential, resolveGatewayModelId } f
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
 import type { ManagedLoginMethod } from "../managed-settings.js";
 import { withProviderCredential } from "../../connect/provider-credential.js";
+import { localOnlyRemoteRefusal } from "../../local-only-guard.js";
+import { loadCustomProviders } from "../custom-providers.js";
 
 export interface TuiResolvedProviderRebind {
   readonly vendor: string;
@@ -268,6 +270,7 @@ export async function resolveTuiProviderRebind(
     const provider = new EchoModelProvider();
     return { ok: true, rebind: { vendor: "echo", model: "echo", providerId: provider.id, provider, source: "builtin" } };
   }
+  const rebindEnv = options.env ?? process.env;
   if (options.modelRoute !== undefined) {
     const env = options.env ?? process.env;
     const io = { env, ...(options.fetch !== undefined ? { fetch: options.fetch } : {}) };
@@ -292,6 +295,14 @@ export async function resolveTuiProviderRebind(
       !gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim() && storedGateway === undefined
         ? resolveOneKeyGateway(oneKeyEnv)
         : undefined;
+    const effectiveGatewayBaseUrl = gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim()
+      || (storedGateway !== undefined ? gatewayCompletionsBaseUrl(storedGateway.gatewayUrl) : oneKey?.configured ? oneKey.baseUrl : undefined);
+    const localOnly = localOnlyRemoteRefusal({
+      env: gatewayEnv,
+      provider: "gateway",
+      ...(effectiveGatewayBaseUrl !== undefined ? { baseUrl: effectiveGatewayBaseUrl } : {}),
+    });
+    if (localOnly !== undefined) return { ok: false, reason: localOnly };
     if (!gatewayEnv["OMEGA_MODEL_BASE_URL"]?.trim() && storedGateway === undefined && !oneKey?.configured) {
       return { ok: false, reason: "The gateway backend needs OMEGA_MODEL_BASE_URL or a signed-in gateway session." };
     }
@@ -320,13 +331,33 @@ export async function resolveTuiProviderRebind(
     return { ok: true, rebind: { vendor: "gateway", model: resolvedModel, providerId: provider.id, provider, source: "builtin", loginMethod: "gateway" } };
   }
   if (isTuiConnectVendor(options.vendor)) {
+    const localOnly = localOnlyRemoteRefusal({ env: rebindEnv, provider: options.vendor });
+    if (localOnly !== undefined) return { ok: false, reason: localOnly };
     return await resolveTuiConnectProviderRebind(options);
   }
   if (isTuiVertexBackend(options.vendor)) {
+    const localOnly = localOnlyRemoteRefusal({ env: rebindEnv, provider: "vertex" });
+    if (localOnly !== undefined) return { ok: false, reason: localOnly };
     return await resolveTuiVertexProviderRebind(options);
   }
   if (isTuiClaudeCodeBackend(options.vendor)) {
+    const localOnly = localOnlyRemoteRefusal({ env: rebindEnv, provider: CLAUDE_CODE_BACKEND });
+    if (localOnly !== undefined) return { ok: false, reason: localOnly };
     return await resolveTuiClaudeCodeProviderRebind(options);
+  }
+  const customDef = loadCustomProviders(rebindEnv, options.readCustomProviders).find(
+    (added) => added.id.toLowerCase() === options.vendor.toLowerCase(),
+  );
+  if (customDef !== undefined) {
+    const localOnly = localOnlyRemoteRefusal({
+      env: rebindEnv,
+      provider: customDef.id,
+      baseUrl: customDef.baseUrl,
+    });
+    if (localOnly !== undefined) return { ok: false, reason: localOnly };
+  } else if (options.vendor.trim().toLowerCase() === "bedrock") {
+    const localOnly = localOnlyRemoteRefusal({ env: rebindEnv, provider: "bedrock" });
+    if (localOnly !== undefined) return { ok: false, reason: localOnly };
   }
   const resolveCustomBackend = options.resolveCustomBackend ?? resolveCustomProviderBackend;
   const resolved = await resolveCustomBackend({

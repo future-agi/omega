@@ -1,10 +1,13 @@
+import { chatProviderBackendId } from "./chat/provider-catalog-data.js";
+import { OLLAMA_LOCAL_BASE_URL, ollamaHostBaseUrl } from "./connect/ollama-host.js";
+
 /** Shared fail-closed guard for commands that can select a remote model route. */
 export const OMEGA_LOCAL_ONLY_REFUSAL =
   "Remote model routes are disabled by local-only mode (OMEGA_LOCAL_ONLY=1). Choose Ollama/LM Studio or unset OMEGA_LOCAL_ONLY.";
 
 const LOCAL_PROVIDERS = new Set(["echo", "ollama", "lmstudio"]);
 
-function enabled(env: NodeJS.ProcessEnv): boolean {
+export function localOnlyEnabled(env: NodeJS.ProcessEnv): boolean {
   const value = env.OMEGA_LOCAL_ONLY?.trim().toLowerCase();
   return value === "1" || value === "true" || value === "yes" || value === "on";
 }
@@ -32,12 +35,16 @@ export function localOnlyRemoteRefusal(input: {
   readonly provider?: string | undefined;
   readonly baseUrl?: string | undefined;
 }): string | undefined {
-  if (!enabled(input.env)) return undefined;
-  const provider = input.provider?.trim().toLowerCase();
+  if (!localOnlyEnabled(input.env)) return undefined;
+  const rawProvider = input.provider?.trim().toLowerCase();
+  const provider =
+    rawProvider === undefined || rawProvider.length === 0
+      ? undefined
+      : chatProviderBackendId(rawProvider, rawProvider);
   if (provider === "echo") return undefined;
   const defaultLocalAddress =
     provider === "ollama"
-      ? (input.env.OLLAMA_HOST ?? "http://localhost:11434")
+      ? (ollamaHostBaseUrl(input.env) ?? OLLAMA_LOCAL_BASE_URL)
       : provider === "lmstudio"
         ? "http://localhost:1234"
         : undefined;

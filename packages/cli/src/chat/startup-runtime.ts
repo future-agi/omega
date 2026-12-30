@@ -312,6 +312,14 @@ export function buildChatStartupActionableFailure(input: {
       ]
     };
   }
+  if (detail === OMEGA_LOCAL_ONLY_REFUSAL) {
+    return {
+      summary: detail,
+      fixes: [
+        { label: "next", text: "choose a local backend (--backend ollama or --backend lmstudio), or unset OMEGA_LOCAL_ONLY" }
+      ]
+    };
+  }
   // A models.json provider that is not in use: the detail says why and what to change, and signing in would not help.
   // An own address whose key is in a variable that is empty: neither a sign-in nor another model would help.
   const emptyVariable = / is not configured; set ([A-Za-z_]\w*)\.$/u.exec(detail)?.[1];
@@ -856,7 +864,8 @@ function goneProviderFailure(gone: GoneProvider, env: NodeJS.ProcessEnv): ChatSt
 import { SEND_IT_YOURSELF } from "../connect/saved-key-address.js";
 import { goneProvider, goneProviderOfModel, type GoneProvider } from "../gone-provider.js"; import { chatBackendNames } from "../backend-name-refusal.js"; // appended so no line above moves
 import { wordToCopy } from "../copy-line.js";
-import { KEYLESS_FALLBACK_SCRIPT_NOTICE, withoutModel } from "./backend-resolution.js"; import type { UnlistedService } from "./unlisted-service.js"; import { respelledModelLine } from "../providers/typed-model-id.js"; import { ciEnvironment } from "./directory-trust-line-card.js"; // appended so no line above moves
+import { KEYLESS_FALLBACK_SCRIPT_NOTICE, withoutModel } from "./backend-resolution.js";
+import { OMEGA_LOCAL_ONLY_REFUSAL } from "../local-only-guard.js"; import type { UnlistedService } from "./unlisted-service.js"; import { respelledModelLine } from "../providers/typed-model-id.js"; import { ciEnvironment } from "./directory-trust-line-card.js"; // appended so no line above moves
 
 /** `OpenAI`: the name of a service without the note in brackets. */
 const makerOf = (backend: string): string => (chatProviderCatalogEntryForBackend(backend)?.label ?? backend).replace(/ \(.*\)$/u, "");

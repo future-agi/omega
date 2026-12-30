@@ -20,6 +20,7 @@ import type { ConnectVendor } from "../connect/store.js";
 import { VENDOR_PROFILES, vendorEnvApiKey, vendorsByEnvKey } from "../connect/vendor-metadata.js";
 import { regExpExec } from "../own-fields.js";
 import { stopStartupProgress } from "../startup-progress.js";
+import { localOnlyRemoteRefusal } from "../local-only-guard.js";
 
 /**
  * A key that is only in the environment costs money on a provider nobody chose for this chat. So at a terminal the
@@ -79,6 +80,7 @@ async function keyOfLaunch(
   const model = modelWithoutPlace(launch);
   const has = model === undefined ? () => true : await whoHas(model);
   const key = vendorsByEnvKey(env).filter(has).flatMap((vendor): EnvKey[] => {
+    if (localOnlyRemoteRefusal({ env, provider: vendor }) !== undefined) return [];
     const envVar =
       VENDOR_PROFILES[vendor].keyless === true ? undefined : vendorEnvApiKey(vendor, env)?.envVar;
     return envVar === undefined || refusedEnvKeys.includes(envVar) ? [] : [{ vendor, envVar }];
