@@ -240,7 +240,7 @@ import {
   type LocalServerProbeResult,
   type LocalServerVendor,
 } from "../../connect/local-server-probe.js";
-import { probeLocalModelMemory } from "../../connect/local-model-memory.js";
+// connect/local-model-memory.js comes with its first use: only a chat with a local server asks it, and every chat start would load it.
 import { persistOnboardingProviderChoice } from "../onboarding-persistence.js";
 import { apiKeyRefusalNotice, importAgentsScanText, incompleteApiKeyNotice, importedProviderKeysNote, reuseExistingLogin, modelsOfKey, modelsOfSignIn, savedKeyNotInUseLine, storeProviderApiKey } from "../auth-actions.js";
 import { emptyTurnOutcomes } from "../turn-outcomes.js";
@@ -9127,7 +9127,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         if (isLocalServerVendor(activeProvider)) {
           try {
             const context = contextHudFields();
-            const memory = await probeLocalModelMemory({
+            const memory = await (await import("../../connect/local-model-memory.js")).probeLocalModelMemory({
               vendor: activeProvider,
               model,
               contextTokens: context.contextMax ?? contextLedger.snapshot().max,
