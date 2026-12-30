@@ -487,6 +487,16 @@ async function main() {
   }
 
   const ahead = aheadStep(), emoji = lateEmojiPlugin(), cuts = chatCuts({ repoRoot });
+  const lateMemoryMinifyPlugin = {
+    name: "bundle-late-memory-minify",
+    setup(build) {
+      build.onLoad({ filter: /[\\/]packages[\\/]memory[\\/]dist[\\/].*\.js$/ }, async (args) => {
+        const source = await readFile(args.path, "utf8");
+        const transformed = await esbuild.transform(source, { loader: "js", target: "node22", minify: true, legalComments: "none" });
+        return { contents: transformed.code, loader: "js" };
+      });
+    },
+  };
   const lateRuntimeMinifyPlugin = {
     name: "bundle-late-runtime-minify",
     setup(build) {
@@ -522,7 +532,7 @@ async function main() {
       __OMEGA_NODE_TOO_OLD__: JSON.stringify(nodeTooOld(MIN_NODE_VERSION)),
     },
     external,
-    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, pythonBridgePlacePlugin, hubRuntimeEntryPlugin, prewarm.plugin, layoutBytes.plugin, emoji.plugin, cuts.plugin, lateRuntimeMinifyPlugin, directImportsPlugin({ repoRoot, then: ahead.apply }).plugin, productionReactPlugin()],
+    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, pythonBridgePlacePlugin, hubRuntimeEntryPlugin, prewarm.plugin, layoutBytes.plugin, emoji.plugin, cuts.plugin, lateMemoryMinifyPlugin, lateRuntimeMinifyPlugin, directImportsPlugin({ repoRoot, then: ahead.apply }).plugin, productionReactPlugin()],
     splitting: true, // keep the TUI (ink/react) and browser tools (playwright) in lazy chunks
     logLevel: 'info',
     metafile: true,
