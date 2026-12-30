@@ -539,6 +539,7 @@ const isWholeList = (bytes: number): boolean => bytes > 2_000_000;
 async function savedListIn(bytes: Buffer): Promise<unknown> {
   if (!isWholeList(bytes.length)) return JSON.parse(bytes.toString("utf8")) as unknown;
   let hasMore = false;
+  const { jsonMembers } = await import("./json-members.js"); // not for `omega --help`
   const read = await jsonMembers(bytes, (key) => key === "fetchedAt" || key === "api", {
     api: (key) => {
       const isRead = MODELS_DEV_PROVIDERS_READ.has(key);
@@ -565,7 +566,7 @@ async function modelsDevBody(response: Response, onUnreadable?: () => void): Pro
     // What stands in for a response in a test can have `json` alone.
     if (typeof response.arrayBuffer !== "function") return onlyProvidersRead(await response.json());
     const bytes = Buffer.from(await response.arrayBuffer());
-    if (isWholeList(bytes.length)) return await jsonMembers(bytes, (key) => MODELS_DEV_PROVIDERS_READ.has(key));
+    if (isWholeList(bytes.length)) return await (await import("./json-members.js")).jsonMembers(bytes, (key) => MODELS_DEV_PROVIDERS_READ.has(key));
     return onlyProvidersRead(JSON.parse(bytes.toString("utf8")));
   } catch (error) {
     onUnreadable?.();
@@ -577,4 +578,3 @@ function onlyProvidersRead(api: unknown): unknown {
   if (api === null || typeof api !== "object" || Array.isArray(api)) return api;
   return Object.fromEntries(Object.entries(api).filter(([id]) => MODELS_DEV_PROVIDERS_READ.has(id)));
 }
-import { jsonMembers } from "./json-members.js";

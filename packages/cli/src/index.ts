@@ -20,7 +20,7 @@
 import "./programs-from-path.js"; import "./quiet-sqlite-warning.js";
 import "./startup-progress.js";
 import { installBrokenPipeHandlers, installDiagnosticsPipeHandler } from "./broken-pipe.js";
-import { paintStartupProgress, shouldShowStartupProgress, stopStartupProgress } from "./startup-progress.js"; import { asChat } from "./typed-command.js"; import { markSession } from "./session-marker.js"; import { loopTurn } from "./loop-turn.js";
+import { paintStartupProgress, shouldShowStartupProgress, stopStartupProgress } from "./startup-progress.js"; import { asChat } from "./typed-command.js"; import { markSession } from "./session-marker.js";
 import { readFileSync, realpathSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import path from "node:path";
@@ -43,12 +43,14 @@ const OLD_NODE_ERROR_CODES = new Set([
 const OLD_NODE_ERROR_PATTERN =
   /node:sqlite|does not provide an export named|Invalid flags supplied to RegExp|Unknown file extension "\.ts"|ERR_UNKNOWN_BUILTIN_MODULE|ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING/u;
 const IS_MAIN = isMainModule(); /* asked once: each answer looks at every folder above twice */ if (IS_MAIN) markSession(realpathSync(process.argv[1]!)); /* before the title hides the path */ if (IS_MAIN) process.argv.splice(2, process.argv.length, ...(asChat(process.argv.slice(2)) ?? process.argv.slice(2))); if (IS_MAIN && !process.title.startsWith("omega /")) process.title = "omega"; // ps and terminal tabs read omega, not node (a host importing this keeps its name; so does a launcher that named its folder); from here on `omega` alone at a terminal is `omega chat`, and the flags of the chat need no `chat`
-/** Loaded where a chat starts at a terminal, and only there: from here on the terminal does not write what is typed. */
-const typing =
+/** Lets waiting keys in. Loaded, as `typing`, where a chat starts at a terminal and only there: `omega --help` reads no file for it. */
+const turn =
   IS_MAIN &&
   shouldShowStartupProgress({ argv: process.argv, env: { ...process.env, OMEGA_STARTUP_PROGRESS: "1" }, stdoutIsTty: process.stdout.isTTY === true, stderrIsTty: true })
-    ? await loopTurn().then(() => import("./typing-held.js"))
+    ? (await import("./loop-turn.js")).loopTurn
     : undefined;
+/** From here on the terminal does not write what is typed. */
+const typing = turn === undefined ? undefined : await turn().then(() => import("./typing-held.js"));
 /**
  * `omega --version` and `omega -v`, answered here, before the CLI's module graph loads (#12848, startup slice 1).
  *
@@ -91,7 +93,7 @@ const FAST_STANDALONE_COMMANDS: ReadonlySet<string> = new Set([
 let FAST_HANDLED = false;
 if (!VERSION_ONLY && IS_MAIN && canUseFastStandalonePath()) {
   try {
-    if (typing !== undefined) await loopTurn(); const { tryRunFastCommand } = await import("./cli-fast-dispatch.js");
+    await turn?.(); const { tryRunFastCommand } = await import("./cli-fast-dispatch.js");
     FAST_HANDLED = await tryRunFastCommand(process.argv.slice(2));
   } catch (error) {
     // Isolated bin-only layout without sibling cli-fast-dispatch.js falls through to cli-main.js.
