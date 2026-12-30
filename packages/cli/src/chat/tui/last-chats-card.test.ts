@@ -6,8 +6,8 @@ import type { ChatSessionSummary } from "../session-controls.js";
 import { cardFitsBeside, chatsAtStart } from "./components/Branding.js";
 import { chatsForCard } from "./last-chat.js";
 import { allChatsWords, cardPlace, mayHaveChats, sizeSaid, whenSaid } from "./last-chats-card.js";
-import { insideMargins } from "./page.js";
-import { rowsOfStart } from "./start-picture.js";
+import { rowsOfStart, starSize } from "./start-picture.js";
+import type { StarSize } from "./start-star.js";
 
 const NOW = new Date(2026, 11, 27, 9, 5);
 const at = (...parts: [number, number, number, number, number]): string =>
@@ -103,9 +103,11 @@ describe("the place of the card", () => {
     });
   };
 
-  it("is over the box, else one row: nothing stands beside the first lines", () => {
-    expect(place(200, 50)).toBe("above");
-    expect(place(100, 36)).toBe("row");
+  it("is beside the star where that is drawn again with the box, and else one row", () => {
+    expect(place(200, 50)).toBe("beside");
+    expect(place(100, 36)).toBe("beside");
+    expect(place(100, 33)).toBe("row"); // the star was printed there
+    expect(place(80, 36)).toBe("row");
     expect(place(80, 42)).toBe("above");
   });
 
@@ -115,39 +117,55 @@ describe("the place of the card", () => {
     expect(place(49, 50, { size: undefined })).toBe("row");
   });
 
-  it("is below the first lines on the full-screen start, with as many chats as have room", () => {
-    const at = (columns: number, rows: number, news: readonly string[] = [], notice?: string) => {
-      const { place, chats, isAiry } = chatsAtStart({ columns, rows, news, notice });
+  it("is beside the star or below it on the full-screen start, with as many chats as have room", () => {
+    const at = (
+      columns: number,
+      rows: number,
+      size: StarSize | undefined,
+      news: readonly string[] = [],
+    ) => {
+      const { place, chats, isAiry } = chatsAtStart({ size, columns, rows, news });
       return `${place} ${chats}${isAiry ? " airy" : ""}`;
     };
-    expect(at(200, 50)).toBe("below 4");
-    expect(at(120, 36)).toBe("below 4");
-    expect(at(80, 24)).toBe("below 4");
-    expect(at(80, 24, ["one", "two", "three"])).toBe("below 4");
-    expect(at(80, 18)).toBe("below 4");
-    expect(at(80, 16)).toBe("below 3"); // what stands there in any case needs the rows
-    expect(at(80, 16, ["one"])).toBe("below 2");
-    expect(at(80, 15, ["one"])).toBe("row 0");
-    expect(at(80, 16, [], "It sends usage data.")).toBe("row 0");
-    expect(at(49, 50)).toBe("row 0");
+    expect(at(200, 50, "large")).toBe("beside 4 airy");
+    expect(at(150, 40, "large")).toBe("beside 4 airy");
+    expect(at(120, 34, "small")).toBe("beside 4");
+    expect(at(100, 30, "small")).toBe("beside 4");
+    expect(at(80, 24, "small")).toBe("beside 4");
+    expect(at(80, 24, "small", ["one", "two", "three"])).toBe("beside 4");
+    expect(at(80, 22, "small", ["one", "two", "three"])).toBe("beside 2"); // the news need the rows
+    expect(at(60, 30, "small")).toBe("below 4");
+    expect(at(60, 25, "small")).toBe("below 2");
+    expect(at(60, 24, "small")).toBe("row 0");
+    expect(at(80, 24, undefined)).toBe("below 4");
+    expect(at(49, 50, undefined)).toBe("row 0");
   });
 
   it("never lets the start reach the rows over the message box", () => {
+    const news = [[], ["one"], ["one", "two", "three"]];
     for (let rows = 12; rows <= 60; rows += 1)
       for (let columns = 40; columns <= 240; columns += 5)
-        for (const news of [[], ["one"], ["one", "two", "three"]]) {
-          const { place, chats } = chatsAtStart({ columns, rows, news });
-          if (place === "row") continue;
-          const safety = Math.ceil(86 / insideMargins(columns));
-          const words = 1 + safety + (news.length === 0 ? 0 : 1);
-          // The empty row, the title, the chats, the way to all, the keys; the hint over the box is not there then.
-          expect(words + 1 + 1 + chats + 2, `${columns}x${rows} ${news.length} ${place} ${chats}`).toBeLessThanOrEqual(
-            rowsOfStart(undefined, columns, rows) + 2,
-          );
-        }
+        for (const show of ["arrives", "stands"] as const)
+          for (const lines of news) {
+            const size = starSize(show, columns, rows, true);
+            const { place, chats, isAiry } = chatsAtStart({ size, columns, rows, news: lines });
+            if (place === "row") continue;
+            const words = 6 + (lines.length === 0 ? 0 : lines.length + 1);
+            const card = isAiry ? 2 * chats + 6 : chats + 3;
+            const above = place === "beside" || size === undefined ? words : 13;
+            const free = rowsOfStart(size, columns, rows) + 2; // the hint over the box is not there then
+            // Beside the star of a small window the words are fewer: four rows without the facts.
+            expect(
+              above + 1 + card - 2,
+              `${columns}x${rows} ${show} ${lines.length} ${place} ${chats}`,
+            ).toBeLessThanOrEqual(free);
+          }
   });
 
-  it("is never beside them", () => {
-    for (const size of ["small", "large", undefined] as const) expect(cardFitsBeside(size, 200, [])).toBe(false);
+  it("is never beside words that need the room", () => {
+    const news = ["one", "two", "three"];
+    expect(cardFitsBeside("small", 200, news)).toBe(false);
+    expect(cardFitsBeside("large", 200, news)).toBe(true);
+    expect(cardFitsBeside(undefined, 200, [])).toBe(false);
   });
 });

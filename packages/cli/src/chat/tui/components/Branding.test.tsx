@@ -1,7 +1,7 @@
 import { homedir } from "node:os";
 import path from "node:path";
 import { cleanup, render } from "ink-testing-library";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { insideMargins, marginOf } from "../page.js";
 import { defaultTuiTheme } from "../theme.js";
 import { ALL_NEWS } from "../whats-new.js";
@@ -80,28 +80,6 @@ describe("the first line when the star has left", () => {
   });
 });
 
-describe("the picture of the start", () => {
-  const start = (phase: "moves" | "printed", onRest?: () => void) => (
-    <Branding
-      theme={defaultTuiTheme}
-      cwd="/work/shop"
-      columns={120}
-      picture={{ look: "drawing", show: "arrives", phase, version: "1.16.0", rows: 40, isOwnScreen: true, ...(onRest === undefined ? {} : { onRest }) }}
-    />
-  );
-
-  it("gives its rows to the chat: only the version of it stands there, in the first row", () => {
-    expect(lines(start("moves"))).toEqual([`${" ".repeat(marginOf(120))}Omega 1.16.0 in shop`]);
-  });
-
-  it("says at once that nothing moves, so that nobody waits for the end of a motion", async () => {
-    const onRest = vi.fn();
-    render(start("printed", onRest));
-    await vi.waitFor(() => expect(render(start("moves", onRest)).lastFrame()).toContain("Omega"));
-    await vi.waitFor(() => expect(onRest).toHaveBeenCalled());
-  });
-});
-
 describe("the start, until somebody writes", () => {
   it("keeps the row of the safety line, so that nothing moves when it comes", () => {
     const line = "It asks before it changes anything.";
@@ -115,11 +93,8 @@ describe("the start, until somebody writes", () => {
     const safety = "It asks before it changes anything.";
     const before = lines(<Branding theme={defaultTuiTheme} cwd="/work/shop" columns={80} news={news} safetyComes />);
     const after = lines(<Branding theme={defaultTuiTheme} cwd="/work/shop" columns={80} news={news} safetyComes safety={safety} />);
-    // One row for all of it: the first thing, and where the others stand if there is room for that.
-    expect(after).toEqual(["Omega in shop", safety, `New  ${news[0]}`].map((line) => `    ${line}`));
+    expect(after).toEqual(["Omega in shop", safety, "", "New", ...news.map((line) => `  ${line}`), ALL_NEWS].map((line) => (line === "" ? "" : `    ${line}`)));
     expect(before).toEqual(after.map((line) => (line === `    ${safety}` ? "" : line)));
-    const wide = lines(<Branding theme={defaultTuiTheme} cwd="/work/shop" columns={120} news={news} />);
-    expect(wide[1]!.trim()).toBe(`New  ${news[0]} · ${ALL_NEWS}`);
   });
 
   it("says what to type on the very first start only, in one line", () => {
