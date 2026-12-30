@@ -34,7 +34,7 @@ export const RUN_FLAG_TABLE: StrictFlagTable = Object.freeze({
     "--approval-wait",
     "--reason", "--retries", "--retry-backoff-ms"
   ]),
-  booleanFlags: Object.freeze(["--strict", "--no-route-policy", "--no-context-repair-policy", "--no-learned-skills", "--no-learning", "--durable", "--queued", "--paused", "--json", "--events", "--no-mcp", "--debug", "--review"])
+  booleanFlags: Object.freeze(["--strict", "--no-route-policy", "--no-context-repair-policy", "--no-learned-skills", "--no-skills", "--no-learning", "--durable", "--queued", "--paused", "--json", "--events", "--no-mcp", "--debug", "--review"])
 });
 
 /** `omega memory list` (memory-command.ts `memoryList` and the store, scope, kind, tag and tenancy readers it calls). */

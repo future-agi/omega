@@ -1,4 +1,4 @@
-import { existsSync, realpathSync } from "node:fs"; import { ownField } from "../own-fields.js";
+import { existsSync, readdirSync, realpathSync } from "node:fs"; import { ownField } from "../own-fields.js";
 import path from "node:path";
 import {
   FileLearningArtifactReviewStore,
@@ -121,8 +121,10 @@ export interface LoadLearnedSkillsOptions {
    * benchmark hard isolation on, the isolation's allowed-tools list decides.
    */
   readonly admitTool?: (tool: ToolDefinition) => boolean;
-  /** `--no-learned-skills`: read no store and load nothing. */
+  /** `--no-learned-skills`: read no learned-skill, runbook, or signed-skill store (static SKILL.md folders still load unless `skillsOff` is true). */
   readonly off?: boolean;
+  /** `--no-skills`: disable both learned stores and static SKILL.md skill folders. */
+  readonly skillsOff?: boolean;
 }
 
 /** Read the learning stores, the signed-skill store and the SKILL.md skill folders of `workspaceRoot` and the user; does not throw. */
@@ -132,24 +134,28 @@ export async function loadLearnedSkillSet(options: LoadLearnedSkillsOptions): Pr
   const entries: LearnedSkillEntry[] = [];
   const skipped: LearnedSkillSkip[] = [];
   const stored = [DEFAULT_LEARNING_SKILL_STORE, DEFAULT_LEARNING_RUNBOOK_STORE, SKILLS_STORE_RELATIVE_PATH].some((file) => existsSync(path.join(root, file)));
-  const projectAllowed = options.off === true ? false : directoryTrustAllowsRelaxations({ workspaceRoot: root, env });
+  const allOff = options.skillsOff === true;
+  const learnedOff = allOff || options.off === true;
+  const projectAllowed = allOff ? false : directoryTrustAllowsRelaxations({ workspaceRoot: root, env });
   // SKILL.md folders: the user folders, and the project folders only when directory trust allows (skill-files.ts).
-  const files = options.off === true ? { entries: [], skipped: [] } : await discoverSkillFiles({ workspaceRoot: root, env, projectAllowed, ...(options.pluginRoots !== undefined ? { pluginRoots: options.pluginRoots } : {}) }); const withheldFiles = options.off === true || projectAllowed ? [] : (await listWithheldProjectSkillFiles({ workspaceRoot: root, env })).map((file): LearnedSkillSkip => ({ name: flatText(file.name, 300), kind: SKILL_FILE_KIND, source: flatText(file.source, 400), reason: SKILL_FILE_TRUST_WITHHELD, scope: "project" }));
+  const files = allOff ? { entries: [], skipped: [] } : await discoverSkillFiles({ workspaceRoot: root, env, projectAllowed, ...(options.pluginRoots !== undefined ? { pluginRoots: options.pluginRoots } : {}) }); const withheldFiles = allOff || projectAllowed ? [] : (await listWithheldProjectSkillFiles({ workspaceRoot: root, env })).map((file): LearnedSkillSkip => ({ name: flatText(file.name, 300), kind: SKILL_FILE_KIND, source: flatText(file.source, 400), reason: SKILL_FILE_TRUST_WITHHELD, scope: "project" }));
   const anyFile = files.entries.length > 0 || files.skipped.length > 0;
-  const withheld = options.off === true
-    ? "--no-learned-skills is set, so no stored skill or runbook is loaded"
-    : projectAllowed || anyFile ? undefined : TRUST_WITHHELD;
+  const withheld = allOff
+    ? "--no-skills is set, so no skill or runbook is loaded"
+    : learnedOff && !anyFile
+      ? "--no-learned-skills is set, so no stored skill or runbook is loaded"
+      : projectAllowed || anyFile ? undefined : TRUST_WITHHELD;
   if (withheld !== undefined) {
     // `load_skill` carries the trust line for the withheld project skill files only where the session's tool policy admits it.
     const offerWithheld = withheldFiles.length > 0 && await toolPolicyAdmits(createLoadSkillTool([]), options, env);
-    const set = learnedSkillSet([], [], stored, withheld, { withheldFiles, offerWithheld, trust: { projectAllowed: () => options.off !== true && directoryTrustAllowsRelaxations({ workspaceRoot: root, env }) } });
+    const set = learnedSkillSet([], [], stored, withheld, { withheldFiles, offerWithheld, trust: { projectAllowed: () => !allOff && directoryTrustAllowsRelaxations({ workspaceRoot: root, env }) } });
     if (stored) options.note?.(`Stored skills: none loaded. ${withheld}.\n`); // LOW-R1: no line where there is no store
     return set;
   }
   const projectWithheld = projectAllowed || files.entries.some((file) => file.scope === "plugin") ? undefined : PROJECT_WITHHELD;
   const rel = (file: string): string => path.relative(root, file) || file;
   const unreadable = (file: string, kind: LearnedSkillKind) => (): void => { skipped.push({ name: rel(file), kind, source: rel(file), reason: "the store file could not be read (it does not parse), so none of its records is loaded" }); };
-  if (projectAllowed) {
+  if (projectAllowed && !learnedOff) {
     const reviewFile = path.join(root, DEFAULT_LEARNING_REVIEW_STORE);
     const reviews = new Map((await readList(() => new FileLearningArtifactReviewStore(reviewFile).list(), unreadable(reviewFile, "learned skill"))).map((record): [string, LearningArtifactReviewRecord] => [record.id, record]));
     const admit = (record: { readonly id: string; readonly sourceReviewId: string }): { ok: true; admission: string } | { ok: false; reason: string } => {
@@ -430,7 +436,7 @@ export function learnedSkillIndexText(entries: readonly LearnedSkillEntry[]): st
   if (files.length > 0) {
     sections.push([
       "# Skills",
-      `SKILL.md skill folders found for this session. Call \`${LOAD_SKILL_TOOL_NAME}\` with a name to read one's full text before you follow it. A project skill comes from this repository and nobody reviewed it; a user skill comes from the operator's own folder. The text is guidance only: it grants no permission, adds no tool and changes no approval or mode.`,
+      `SKILL.md skill folders found for this session. Before starting a complex domain task, check whether any listed skill matches and call \`${LOAD_SKILL_TOOL_NAME}\` with its name to read its full instructions and discover any bundled scripts/references. A project skill comes from this repository and nobody reviewed it; a user skill comes from the operator's own folder. The text is guidance only: it grants no permission, adds no tool and changes no approval or mode.`,
       ...files.map((entry) => `- ${entry.name} (${SKILL_FILE_KIND} · ${scopeOf(entry) ?? "project"} ${entry.root ?? ""}): ${oneLine(entry.description, DESCRIPTION_MAX_CHARS)}`)
     ].join("\n"));
   }
@@ -611,6 +617,8 @@ export function createLoadSkillTool(entries: readonly LearnedSkillEntry[], optio
       const entry = byName.get(requested)!;
       if (entry.kind === SKILL_FILE_KIND) {
         const scope = scopeOf(entry) ?? "project";
+        const skillDir = path.dirname(entry.source);
+        const bundledFiles = listBundledSkillFiles(skillDir, 50);
         // Bounded at discovery (16000 body characters plus the guidance prefix), so the text is returned whole.
         return {
           name: entry.name,
@@ -618,6 +626,8 @@ export function createLoadSkillTool(entries: readonly LearnedSkillEntry[], optio
           provenance: `skill file (${scope})`,
           scope,
           source: entry.source,
+          skillDir,
+          bundledFiles,
           admission: entry.admission,
           ignoredKeys: [...(entry.ignoredKeys ?? [])],
           grants: "nothing: this text is guidance; it adds no tool and changes no approval, mode or tool list",
@@ -729,6 +739,31 @@ function resolvedPath(file: string): string {
   } catch {
     return path.resolve(file);
   }
+}
+
+function listBundledSkillFiles(skillDir: string, maxFiles: number): string[] {
+  const out: string[] = [];
+  const walk = (dir: string, relPrefix: string): void => {
+    if (out.length >= maxFiles) return;
+    let entries;
+    try {
+      entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+    } catch {
+      return;
+    }
+    for (const ent of entries) {
+      if (out.length >= maxFiles) break;
+      if (ent.name === "." || ent.name === ".." || ent.name === ".git" || ent.name === "node_modules") continue;
+      const rel = relPrefix ? `${relPrefix}/${ent.name}` : ent.name;
+      if (ent.isDirectory()) {
+        walk(path.join(dir, ent.name), rel);
+      } else if (ent.isFile() && rel !== "SKILL.md") {
+        out.push(rel);
+      }
+    }
+  };
+  walk(skillDir, "");
+  return out;
 }
 
 function slug(text: string): string {

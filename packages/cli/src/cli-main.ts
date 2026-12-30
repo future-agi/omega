@@ -1603,7 +1603,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   // `--backend`, the echo provider is the default (deterministic spec smoke) — unchanged behavior.
   const providers = new ProviderRegistry().register(new EchoModelProvider());
   const promotedAgent = promoteRegisteredRecommendedCapabilities(agent, capabilities.tools, capabilities.skills);
-  let runAgent = await (await import("./chat/learned-skills-loader.js")).applyLearnedSkillsToRunSpec(promotedAgent, capabilities.tools, { workspaceRoot: process.cwd(), off: hasFlag(args, "--no-learned-skills"), durable: hasFlag(args, "--durable"), ...(contractPolicy !== undefined ? { contractPolicy } : {}) }); // SW-TOOLS-11: admitted learned skills, runbooks and signed skills: index + load_skill (none into a --durable run, or under a contract policy that refuses load_skill)
+  let runAgent = await (await import("./chat/learned-skills-loader.js")).applyLearnedSkillsToRunSpec(promotedAgent, capabilities.tools, { workspaceRoot: process.cwd(), off: hasFlag(args, "--no-learned-skills"), skillsOff: hasFlag(args, "--no-skills"), durable: hasFlag(args, "--durable"), ...(contractPolicy !== undefined ? { contractPolicy } : {}) }); // SW-TOOLS-11: admitted learned skills, runbooks and signed skills: index + load_skill (none into a --durable run, or under a contract policy that refuses load_skill)
   const modelArgs = args.includes("--model") ? [...(await import("./chat/added-provider-model.js")).addedProviderModelArgs(args, process.env)] : args; if (modelArgs.includes("--backend")) { // `--model my-proxy/m` alone names a provider the person added
     const { resolveBackendProvider } = await import("./backend-provider.js");
     const resolved = await resolveBackendProvider(modelArgs, process.env);
