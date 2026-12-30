@@ -16,7 +16,7 @@ import {
   type SocietyRole,
   type FormedSocietyPlan,
 } from "@omega/core";
-import { resolveSocietyModel, runSocietyRunSubcommand, SOCIETY_RUN_FLAGS, type SocietyModelResolver, type SocietyRunIo } from "./society-run-command.js";
+import type { SocietyModelResolver, SocietyRunIo } from "./society-run-command.js"; // Loaded on demand: omega --help reads SOCIETY_RUN_USAGE here and needs none of the runner.
 
 /**
  * `omega society run --goal <text> [--route fixed|elastic|tree] [--model <vendor:model>] ...` runs a society
@@ -579,6 +579,7 @@ async function dispatchSociety(
       out.write(RUN_HELP + "\n");
       return 0;
     }
+    const { runSocietyRunSubcommand, SOCIETY_RUN_FLAGS } = await import("./society-run-command.js");
     return runSocietyRunSubcommand(strictSocietyArgs("omega society run", args.slice(1), SOCIETY_RUN_FLAGS), {
       stdout: out, stderr: err, env: io.env ?? process.env, resolveModel: io.resolveModel ?? resolveSocietyModel,
       ...(io.confirm !== undefined ? { confirm: io.confirm } : {}), ...(io.isTty !== undefined ? { isTty: io.isTty } : {}), ...(io.workspaceRoot !== undefined ? { workspaceRoot: io.workspaceRoot } : {})
@@ -684,3 +685,6 @@ export interface SocietyCommandIo {
   /** With `--member-copies`: the directory the run's changes are applied to. Default: the working directory. */
   readonly workspaceRoot?: string;
 }
+
+const resolveSocietyModel: SocietyModelResolver = async (spec, env) =>
+  (await import("./society-run-command.js")).resolveSocietyModel(spec, env);
