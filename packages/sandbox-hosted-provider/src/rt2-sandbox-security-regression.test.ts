@@ -534,7 +534,7 @@ describe("ENV-18: HTTPS Enforcement & 8 MiB NDJSON Cap Across Modal, Daytona & E
 
 describe("Billing P1-01: Sealed Sandbox GPU Pricing Parity", () => {
   it("aligns A10G to $0.95/h and bare A100 to $2.34/h matching unified-pricing.ts & EE resize/service.ts", () => {
-    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["T4"]).toBe(0.54);
+    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["T4"]).toBe(0.50);
     expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["L4"]).toBe(0.74);
     expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["A10G"]).toBe(0.95);
     expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["L40S"]).toBe(1.80);
