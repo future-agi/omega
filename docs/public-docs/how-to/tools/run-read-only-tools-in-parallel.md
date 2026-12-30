@@ -54,7 +54,8 @@ export function createTools(timeline: string[]) {
 ```
 
 <!-- annotations -->
-1. `readOnly: true` is your promise that a call changes nothing. 2. Stands in for a slow network call.
+1. `readOnly: true` is your promise that a call changes nothing.
+2. Stands in for a slow network call.
 
 ### Leave the write unannotated
 

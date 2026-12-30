@@ -9,7 +9,7 @@
       "packages/core/src/runtime.ts:10901-10907": [{ "text": "await syntheticStream({ kind: \"model.stream.truncated\", metadata: { ...syntheticMetadata, limitBytes: syntheticCut.limitBytes, turn } });", "sha": "5bfef578e585" }],
       "packages/core/src/runtime.ts:12433-12445": [{ "text": "/** The run's identity: the owner, organization and workspace its run input names, as `runScopeChecked` read them. */", "sha": "dde09904422d" }],
       "packages/core/src/runtime.ts:2302": [{ "text": "private readonly buildsOwnSandboxes: boolean;", "sha": "19beea80f5fb" }],
-      "packages/core/src/runtime.ts:8256-8313": [{ "text": "approval = again.approved && (edited === undefined || canonicalJson(edited) === canonicalJson(runArguments))", "sha": "22fdad19b462" }],
+      "packages/core/src/runtime.ts:8256-8313": [{ "text": "// A reviewer's response answers the call as it would a fresh one (handled below); nothing runs.", "sha": "df2bda01fa2d" }],
       "packages/core/src/types.ts:1754-1823": [{ "text": "/** What a tool's `execute` receives besides its input: the run's context plus the sandbox, memory and learning hooks. */", "sha": "84c4a04c7558" }],
       "packages/memory/src/stores/memory-consolidation-types.ts:960-964": [{ "text": "*/", "sha": "e60f77e3f294" }],
       "packages/memory/src/stores/memory.ts:10197-10205": [{ "text": "export function createMemoryRecord(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, put?: MemoryStoreWriteGateOptions): MemoryRecord {", "sha": "aa6a1a65fd1e" }],

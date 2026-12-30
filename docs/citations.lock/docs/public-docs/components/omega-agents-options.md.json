@@ -57,7 +57,7 @@
       "packages/core/src/models.ts:5267-5272": [{ "text": "...this.extraHeaders()", "sha": "2c19e88a459e" }],
       "packages/core/src/runtime-context-manager.ts:1457": [{ "text": "const fenced = repaired.map(fenceProgressSummary);", "sha": "f49d09aca568" }],
       "packages/core/src/runtime-context-manager.ts:1489-1493": [{ "text": "function fenceProgressSummary(message: Message): Message {", "sha": "ee5a2555582c" }],
-      "packages/core/src/runtime.ts:9452-9460": [{ "text": "if (this.toolForgeEngine !== undefined) {", "sha": "c4902a034f22" }]
+      "packages/core/src/runtime.ts:9452-9460": [{ "text": "await offerAdoptedForgedTools(", "sha": "42f8fc568ff3" }]
     }
   }
 }

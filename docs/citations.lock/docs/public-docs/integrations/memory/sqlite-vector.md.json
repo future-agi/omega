@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/memory/sqlite-vector.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10203-10267": [{ "text": "turnIndex: nextIndex, turnId: `${runId}:${role}`, speaker: role === \"user\" ? userSpeaker : agent.id,", "sha": "34d512686799" }],
+      "packages/core/src/runtime.ts:10203-10267": [{ "text": "role, timestamp: new Date(producedAtMs).toISOString(), coordinateSystem: \"stored-record\",", "sha": "e4e4c1b236bf" }],
       "packages/core/src/runtime.ts:11236": [{ "text": "})", "sha": "2c58b0f2b094" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:117-124": [{ "text": "/** Validate a table prefix as the SQL IDENTIFIER it is. Nothing here is ever interpolated into SQL", "sha": "0f7538ffa63f" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:129-148": [{ "text": "export async function openSqliteVectorDatabase(databasePath: string, options: { readonly timeoutMs?: number } = {}): Promise<SqliteVectorDatabase> {", "sha": "2792e27ed2e2" }],

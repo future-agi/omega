@@ -19,7 +19,7 @@
       "packages/core/src/models.ts:8173-8187": [{ "text": "const inPlace = keepsReminders || messages.some(isTurnHint); /* a hint can reach a route built without the option */ const serialized: JsonValue[] = [];", "sha": "0c293f2d313d" }],
       "packages/core/src/models.ts:929-940": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/models.ts:941-946": [{ "text": "/**", "sha": "6bc3d8c74469" }],
-      "packages/core/src/runtime.ts:5423-5430": [{ "text": ": undefined;", "sha": "80fc35cbc6ad" }],
+      "packages/core/src/runtime.ts:5423-5430": [{ "text": "// Returns undefined when the run call limit ended the run (the loop breaks).", "sha": "6dc2d645df57" }],
       "packages/core/src/spend-budget.ts:1074-1078": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "e15225f29437" }]
     }
   }

@@ -2684,13 +2684,11 @@ export class OmegaRuntime {
     agent: AgentSpec, input: RunInput, options: OmegaRuntimeRunOptions, agentMiddleware: RuntimeCallControls["middleware"],
     checkedSessionId: ReturnType<typeof runtimeSessionId>, checkedCurrentDate?: string, checkedRunScope?: RunScope
   ): Promise<RunOutput> {
-    const [{ ReliabilityGuard, reliabilitySummaryToJson, resolveReliabilityGuardOptions }, { classifyTerminalOutcome: classifyTerminalOutcomeImpl, hasVisibleOutput }, { TruncatedOutputs }, { keepCacheAliveForTools, pruneGate }] = await Promise.all([
-      import("./reliability-guard.js"),
-      import("./runtime-velocity/terminal-outcome.js"),
-      import("./runtime-velocity/output-shaping.js"),
-      import("./runtime-velocity/cache-economics.js"),
-    ]);
-    this.reliabilityGuard = resolveReliabilityGuardOptions(this.reliabilityGuardOption);
+    const runtimeSupportModulesPromise = Promise.all([import("./reliability-guard.js"), import("./runtime-velocity/terminal-outcome.js"), import("./runtime-velocity/output-shaping.js"), import("./runtime-velocity/cache-economics.js")]);
+    let ReliabilityGuardCtor: typeof ReliabilityGuard | undefined;
+    if (this.reliabilityGuardOption !== undefined) { const [{ ReliabilityGuard, resolveReliabilityGuardOptions }] = await runtimeSupportModulesPromise; ReliabilityGuardCtor = ReliabilityGuard; this.reliabilityGuard = resolveReliabilityGuardOptions(this.reliabilityGuardOption); } else this.reliabilityGuard = undefined;
+
+
     // A provider may share a response object across concurrent runs with different route schemas.
     const capturedResponseHandoffs: ResponseHandoffCaptures = new WeakMap();
     const requestedModel = ownField(options, "model"); const inputAuthoredByOwner = ownDataTrueOption(options, "inputAuthoredByOwner"), typedInput = ownDataTextOption(options, "typedInput"), goalInput = ownDataTextOption(options, "goalInput"), savesTurnNotes = turnNotesDecision(options); // read before any copy of the options can turn an accessor into data
@@ -2722,7 +2720,7 @@ export class OmegaRuntime {
     if (verifyBeforeFinishClassify !== undefined && typeof verifyBeforeFinishClassify !== "function") {
       throw new TypeError("verifyBeforeFinish.classifyCall must be a function when present");
     }
-    const verifyGate = ownField(options, "verifyGate"), verifyGateMaxNudges = verifyGateNudgeBudget(verifyGate); const reliabilityOption = ownField(options, "reliabilityGuard"), reliabilityOptions = reliabilityOption === undefined ? this.reliabilityGuard : resolveReliabilityGuardOptions(reliabilityOption);
+    const verifyGate = ownField(options, "verifyGate"), verifyGateMaxNudges = verifyGateNudgeBudget(verifyGate); const reliabilityOption = ownField(options, "reliabilityGuard"), reliabilityOptions = reliabilityOption === undefined ? this.reliabilityGuard : (await runtimeSupportModulesPromise)[0].resolveReliabilityGuardOptions(reliabilityOption);
     if (verifyGate !== undefined && (verifyGate === null || typeof verifyGate !== "object" ||
       typeof ownField(verifyGate, "invokesEntryPoint") !== "function" || typeof ownField(verifyGate, "entryPointsFound") !== "function" ||
       typeof ownField(verifyGate, "graderPathsAbsent") !== "function")) {
@@ -4698,7 +4696,7 @@ export class OmegaRuntime {
       // resumed turn restores its whole transcript). A transcript rewrite below moves the start to the rewrite's end.
       const defaultUndeclaredWindowBytes = this.contextManager === undefined ? resolveDefaultUndeclaredWindowBytes() : undefined;
       const contextOverflowGuard = new ContextOverflowGuard({ cacheSafe: ownField(options, "cacheSafeOverflowTrim") === true, ...(defaultUndeclaredWindowBytes !== undefined ? { defaultUndeclaredWindowBytes } : {}), ...(ownField(options, "contextOverflowRefillFraction") === undefined ? {} : { refillFraction: ownField(options, "contextOverflowRefillFraction") as number }) });
-      let sentRequest: SentRequest | undefined; let cacheReads = 0; const cacheReadUsage: typeof usageAccum = {}; const truncatedOutputs = new TruncatedOutputs(); let contextOverflowRunStart = pendingToolTurn === undefined ? messages.length : restoredRunStart(messages); const readOnlyTool = (name: string): boolean | undefined => this.tools.get(name) === undefined ? [OMEGA_HANDOFF_TOOL_NAME, OMEGA_SUBGOAL_TOOL_NAME, OMEGA_EXPAND_TOOL_NAME, OMEGA_PLAN_ACTION_TOOL_NAME].includes(name) || undefined : toolAnnotation(this.tools.get(name), "readOnly") === true; noteRestoredToolMessages(messages, readOnlyTool);
+      let sentRequest: SentRequest | undefined; let cacheReads = 0; const cacheReadUsage: typeof usageAccum = {}; let truncatedOutputs = { observe() {}, counts: () => undefined } as unknown as TruncatedOutputs; let contextOverflowRunStart = pendingToolTurn === undefined ? messages.length : restoredRunStart(messages); const readOnlyTool = (name: string): boolean | undefined => this.tools.get(name) === undefined ? [OMEGA_HANDOFF_TOOL_NAME, OMEGA_SUBGOAL_TOOL_NAME, OMEGA_EXPAND_TOOL_NAME, OMEGA_PLAN_ACTION_TOOL_NAME].includes(name) || undefined : toolAnnotation(this.tools.get(name), "readOnly") === true; noteRestoredToolMessages(messages, readOnlyTool);
       // A result the guard took out of a request can no longer be read, so a repeat of its call must run again.
       const toolGuidance = new RuntimeToolGuidanceTracker();
       const epistemicLedger = ownField(options, "epistemicLedger");
@@ -4721,7 +4719,7 @@ export class OmegaRuntime {
       let modelCallBudgetMidpointSent = false;
       let modelCallBudgetLowSent = false;
       const preFinishCheckEnabled = (ownField(options, "preFinishCheck") ?? this.preFinishCheck) !== false;
-      let preFinishCheckTriggered = false; const reliabilityGuard = reliabilityOptions === undefined ? undefined : new ReliabilityGuard(reliabilityOptions); let reliabilityTookPreFinish = false;
+      let preFinishCheckTriggered = false; const reliabilityGuard = reliabilityOptions === undefined || ReliabilityGuardCtor === undefined ? undefined : new ReliabilityGuardCtor(reliabilityOptions); let reliabilityTookPreFinish = false;
       const forgetRemovedToolResults = (removed: readonly string[] | undefined): void => {
         if (removed === undefined || removed.length === 0) return;
         const ids = new Set(removed);
@@ -5262,7 +5260,7 @@ export class OmegaRuntime {
         }
         // ── /Tool-skill: recall ─────────────────────────────────────────────
 
-        if (!finalizationOnly) { if (apexPruner !== undefined && turn >= apexFlags.prunerMinTurn) { const pruned = apexPruner.prune(turnMessages, registeredProvider === undefined ? undefined : pruneGate(registeredProvider, turn, this.unboundedTurns ? undefined : this.maxTurns - turn)); turnMessages = pruned.messages; if (pruned.stepped && cutBefore === undefined) turnMessages = [...turnMessages, { role: "system" as const, content: buildEpisodicInvariantLedger({ goal: conversationAnchorGoal(messages) ?? semanticGoal, modifiedFiles: epistemicLedger !== undefined ? epistemicLedger.snapshot().modifiedFiles : [] }) }]; } if (apexStagnationTracker !== undefined && cutBefore === undefined) { const pivotDirective = apexStagnationTracker.observe(messages, turn); if (pivotDirective !== undefined) { await inputTrace.record(traceEvent(traceId, runId, "runtime.tool_guidance", { turn, reason: "apex_stagnation_pivot" })); turnMessages = [...turnMessages, { role: "user" as const, content: pivotDirective }]; } } const nudge = cutBefore === undefined ? deadlineRun?.takeNudge() : undefined; if (nudge !== undefined) turnMessages = [...turnMessages, { role: "system" as const, content: nudge }]; } if (finalizationOnly) {
+        if (!finalizationOnly) { if (apexPruner !== undefined && turn >= apexFlags.prunerMinTurn) { const pruned = apexPruner.prune(turnMessages, registeredProvider === undefined ? undefined : (await runtimeSupportModulesPromise)[3].pruneGate(registeredProvider, turn, this.unboundedTurns ? undefined : this.maxTurns - turn)); turnMessages = pruned.messages; if (pruned.stepped && cutBefore === undefined) turnMessages = [...turnMessages, { role: "system" as const, content: buildEpisodicInvariantLedger({ goal: conversationAnchorGoal(messages) ?? semanticGoal, modifiedFiles: epistemicLedger !== undefined ? epistemicLedger.snapshot().modifiedFiles : [] }) }]; } if (apexStagnationTracker !== undefined && cutBefore === undefined) { const pivotDirective = apexStagnationTracker.observe(messages, turn); if (pivotDirective !== undefined) { await inputTrace.record(traceEvent(traceId, runId, "runtime.tool_guidance", { turn, reason: "apex_stagnation_pivot" })); turnMessages = [...turnMessages, { role: "user" as const, content: pivotDirective }]; } } const nudge = cutBefore === undefined ? deadlineRun?.takeNudge() : undefined; if (nudge !== undefined) turnMessages = [...turnMessages, { role: "system" as const, content: nudge }]; } if (finalizationOnly) {
           turnMessages = [...turnMessages, {
             role: "system" as const,
             content: structuredTool ? "Call final_answer alone with the answer from the existing evidence. Do not call ordinary tools." : cutBefore !== undefined ? CUT_ANSWER_LAST_NUDGE : OMEGA_FINALIZATION_INSTRUCTION
@@ -9257,6 +9255,7 @@ export class OmegaRuntime {
             }
           }
         }
+        const [, , { TruncatedOutputs }, { keepCacheAliveForTools }] = await runtimeSupportModulesPromise; truncatedOutputs = new TruncatedOutputs();
         const cacheKeepAlive = keepCacheAliveForTools({ option: ownField(options, "promptCacheKeepAlive"), provider: registeredProvider, signal: runSignal, sent: response.metadata?.fallbackTo === undefined ? sentRequest : undefined /* else another provider holds the entry */, isHardBudgeted: this.spendBudget !== undefined || spendBudgetLedgerForProvider(registeredProvider) !== undefined, onUsage: (usage) => { cacheReads += 1; foldReportedUsage(usage); foldReportedUsage(usage, cacheReadUsage); } }); const outcomes = await inToolBatchScope({ runId, turn, stamp: stampToolBatchReceipt }, dispatchToolCalls)(pendingDispatchCalls, { // a parallel batch's traces and results carry batchId and lane
           execute: !canHaltForReliability ? processCall : async (call, callIndex): Promise<ToolCallOutcome> => {
             if (failedReliabilityCall !== undefined) {
@@ -10362,6 +10361,7 @@ export class OmegaRuntime {
       const answerAltered = allGuardrailOutcomes.some((outcome) => outcome.stage === "output" && (outcome.action === "blocked" || outcome.action === "redacted"));
       const finalReasoning = finalResponse === undefined || answerAltered || runtimeHasOutputCheck(agent, this.guardrailChecks) ? undefined : ownField(finalResponse, "reasoning");
       const finalCitations = finalResponse === undefined || answerAltered ? undefined : ownField(finalResponse, "citations");
+      const [{ reliabilitySummaryToJson }, { classifyTerminalOutcome: classifyTerminalOutcomeImpl, hasVisibleOutput }] = await runtimeSupportModulesPromise;
       const output: RunOutput = {
         ...(verifyGate !== undefined ? { verifyGate: verifyGateReportNow() } : {}),
         ...(stopReason !== undefined ? { stopReason } : {}),

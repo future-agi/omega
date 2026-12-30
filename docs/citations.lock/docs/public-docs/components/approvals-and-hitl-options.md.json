@@ -36,9 +36,9 @@
       "packages/core/src/runtime.ts:11938-11948": [{ "text": "case \"high\":", "sha": "ab9d2b61f053" }],
       "packages/core/src/runtime.ts:11974-12006": [{ "text": "const allowed = Array.isArray(listed)", "sha": "44519d9e8fce" }],
       "packages/core/src/runtime.ts:2460": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }],
-      "packages/core/src/runtime.ts:7731-7797": [{ "text": "},", "sha": "93b3377751b6" }],
-      "packages/core/src/runtime.ts:7801-7838": [{ "text": "id: call.id,", "sha": "aa582273a96f" }],
-      "packages/core/src/runtime.ts:9209-9226": [{ "text": "// is not read-only stays serial), not approval-required, AND not carry the serial execution-order marker. The", "sha": "445ac9c2ef4a" }],
+      "packages/core/src/runtime.ts:7731-7797": [{ "text": "repeatSuppressed: true,", "sha": "6d1c1586ca52" }],
+      "packages/core/src/runtime.ts:7801-7838": [{ "text": "ok: false,", "sha": "777c4ffb3b1a" }],
+      "packages/core/src/runtime.ts:9209-9226": [{ "text": "// snapshot reads the page, while open/scroll/hover/wait change what that read observes). Everything else is", "sha": "556e8aef4407" }],
       "packages/core/src/types.ts:2167-2176": [{ "text": "/** A tool call waiting for approval, as the runtime passes it to the `approveTool` handler. */", "sha": "9962e9913fd5" }],
       "packages/core/src/types.ts:2191-2197": [{ "text": "/**", "sha": "785b55eaad61" }]
     }

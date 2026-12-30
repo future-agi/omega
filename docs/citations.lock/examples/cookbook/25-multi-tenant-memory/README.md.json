@@ -4,8 +4,8 @@
   "docs": {
     "examples/cookbook/25-multi-tenant-memory/README.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:9859": [{ "text": "turn,", "sha": "55fd6f3afdc8" }],
-      "packages/core/src/runtime.ts:9862": [{ "text": "break;", "sha": "42af036c7404" }],
+      "packages/core/src/runtime.ts:9859": [{ "text": "reason: review.decision.reason", "sha": "a74fad2a09ad" }],
+      "packages/core/src/runtime.ts:9862": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/types.ts:1532-1536": [{ "text": "/**", "sha": "d30d60b6af2e" }],
       "packages/memory/src/memory-deletion.ts:120-124": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "04d63b521d7c" }],
       "packages/memory/src/memory-deletion.ts:120-218": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "78807e073bf5" }],

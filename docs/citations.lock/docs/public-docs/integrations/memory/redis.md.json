@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/memory/redis.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10203-10267": [{ "text": "turnIndex: nextIndex, turnId: `${runId}:${role}`, speaker: role === \"user\" ? userSpeaker : agent.id,", "sha": "34d512686799" }],
+      "packages/core/src/runtime.ts:10203-10267": [{ "text": "role, timestamp: new Date(producedAtMs).toISOString(), coordinateSystem: \"stored-record\",", "sha": "e4e4c1b236bf" }],
       "packages/core/src/runtime.ts:11236": [{ "text": "})", "sha": "2c58b0f2b094" }],
       "packages/memory/src/backends/memory-redis-client.ts:264-340": [{ "text": "const connect = (): Promise<Socket> => {", "sha": "6552818059f6" }],
       "packages/memory/src/backends/memory-redis-client.ts:28-31": [{ "text": "* What this deliberately is NOT: RESP3, pub/sub, cluster redirects, reconnection. A dropped", "sha": "86de5d96de60" }],

@@ -6,8 +6,8 @@
       "packages/cli/src/cli-main.ts:7877-7882": [{ "text": "safeIntegrity,", "sha": "a0029d701bd0" }],
       "packages/core/src/framework.ts:2989-2995": [{ "text": "* ```", "sha": "9914e2282ce9" }],
       "packages/core/src/models.ts:297-314": [{ "text": "/** Model providers by id. The runtime looks up each agent's `model` here. */", "sha": "35c45e9f582a" }],
-      "packages/core/src/runtime.ts:10255-10257": [{ "text": "", "sha": "446897428f63" }],
-      "packages/core/src/runtime.ts:8676-8683": [{ "text": "// Re-read the live provider capability immediately before execution. A provider may be", "sha": "57aa83b2dd4f" }],
+      "packages/core/src/runtime.ts:10255-10257": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "045bed42a5ba" }],
+      "packages/core/src/runtime.ts:8676-8683": [{ "text": "// never run a tool whose result the newly active transport cannot safely receive.", "sha": "75ad63598cb7" }],
       "packages/core/src/testing/scripted-model.ts:88-102": [{ "text": "export function scriptedModel(options: ScriptedModelOptions): ScriptedModel {", "sha": "6b146f047ca8" }],
       "packages/core/src/tools.ts:955-991": [{ "text": "name,", "sha": "5ffb21d6fa3a" }],
       "packages/core/src/types.ts:881-967": [{ "text": "export interface ModelProvider {", "sha": "43eaf1040e06" }]

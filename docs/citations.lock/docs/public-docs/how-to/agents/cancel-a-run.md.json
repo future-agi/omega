@@ -5,10 +5,10 @@
     "docs/public-docs/how-to/agents/cancel-a-run.md": {
       "packages/core/src/framework.ts:2748-2761": [{ "text": "/** Workspace id every run carries. */", "sha": "8018a3de6f57" }],
       "packages/core/src/runtime.ts:11703-11711": [{ "text": "const assistant = value.messages.at(-1);", "sha": "acdde747ae19" }, { "text": "const assistant = value.messages.at(-1);", "sha": "acdde747ae19" }],
-      "packages/core/src/runtime.ts:3984-3987": [{ "text": "const semanticGoal = projectSemanticGoal(latestUserContent ?? input.input);", "sha": "22efd4139980" }],
-      "packages/core/src/runtime.ts:4811": [{ "text": "const selectsToolOutput = toolUseBehavior !== undefined && toolUseBehavior !== \"run_llm_again\";", "sha": "55d8054a45eb" }, { "text": "const selectsToolOutput = toolUseBehavior !== undefined && toolUseBehavior !== \"run_llm_again\";", "sha": "55d8054a45eb" }],
-      "packages/core/src/runtime.ts:8608": [{ "text": "recallMemory: pinRecallNow(recallMemory, runRecallNow),", "sha": "902d60801748" }],
-      "packages/core/src/runtime.ts:8853-8890": [{ "text": "const recheckWrappedArguments = async (wrapped: JsonObject): Promise<{ readonly refused: ToolResult } | { readonly runArguments: JsonObject }> => {", "sha": "9535439b6deb" }],
+      "packages/core/src/runtime.ts:3984-3987": [{ "text": "const pendingResponse: ModelResponse | undefined = pendingAssistant === undefined", "sha": "87a6f0bf0400" }],
+      "packages/core/src/runtime.ts:4811": [{ "text": "for (", "sha": "0dbe36fba58f" }, { "text": "for (", "sha": "0dbe36fba58f" }],
+      "packages/core/src/runtime.ts:8608": [{ "text": "...(resumedSuspension === undefined ? {} : { suspended: resumedSuspension }),", "sha": "263d2acc5cbb" }],
+      "packages/core/src/runtime.ts:8853-8890": [{ "text": "// Arguments already checked run as this copy of them.", "sha": "804cd6faee1f" }],
       "packages/core/src/types.ts:1544-1548": [{ "text": "/**", "sha": "b777b49bfae7" }],
       "packages/core/src/types.ts:1805-1813": [{ "text": "/**", "sha": "919e030e5602" }, { "text": "/**", "sha": "919e030e5602" }]
     }

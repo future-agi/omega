@@ -20,10 +20,10 @@
       "packages/core/src/harness-os/syscall/table.ts:82": [{ "text": "export function createSyscallTable(options: CreateSyscallTableOptions): SyscallTable {", "sha": "b60e23303e9b" }],
       "packages/core/src/runtime.ts:10991": [{ "text": "}));", "sha": "5afe8aa33b5c" }],
       "packages/core/src/runtime.ts:11866-11899": [{ "text": "...(ownField(record, \"ownerId\") !== undefined ? { ownerId: ownField(record, \"ownerId\")! } : {}), // own ids only (P-POLL PP-48)", "sha": "8826fb472b66" }],
-      "packages/core/src/runtime.ts:6185-6272": [{ "text": "model: agent.model,", "sha": "4ba8c54daf32" }],
-      "packages/core/src/runtime.ts:7785-7789": [{ "text": "let readJournalClaimId: string | undefined;", "sha": "f942221bc111" }],
-      "packages/core/src/runtime.ts:7871": [{ "text": "taskId: journalTaskId, epochId: journalEpochId, stepId: responseIdentity.stepId", "sha": "72ef04407d10" }],
-      "packages/core/src/runtime.ts:7934-7985": [{ "text": "metadata: {", "sha": "5b723587ed22" }],
+      "packages/core/src/runtime.ts:6185-6272": [{ "text": "chargedUsage: settlement.chargedUsage,", "sha": "9c794d23cd57" }],
+      "packages/core/src/runtime.ts:7785-7789": [{ "text": "if (activeJournal !== undefined && journalIdentity !== undefined) {", "sha": "0f8b0eb6d6b4" }],
+      "packages/core/src/runtime.ts:7871": [{ "text": "journalResponse = { ...journalResponse, idempotencyKey: responseKey, identity: responseIdentity };", "sha": "fd8da6706557" }],
+      "packages/core/src/runtime.ts:7934-7985": [{ "text": "...(heldMetadataField(existing, \"reviewerResponded\") === true ? { reviewerResponded: true, toolExecuted: false } : {}),", "sha": "db7b231f913d" }],
       "packages/core/src/types.ts:1891-1922": [{ "text": "export type ToolPermissionSurface =", "sha": "3f0c18c82a4c" }]
     }
   }

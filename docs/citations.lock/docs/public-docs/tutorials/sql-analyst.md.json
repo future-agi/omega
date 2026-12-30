@@ -10,13 +10,13 @@
       "packages/core/src/runtime.ts:11985-12006": [{ "text": "if (posture === \"plan\") return { refusedBy: \"plan_mode\", promptShown: false };", "sha": "2e438ec1f8e9" }],
       "packages/core/src/runtime.ts:1888": [{ "text": "* Release policy checked against each agent's contract before the first model call. A refusal fails", "sha": "b6a4db50ae37" }],
       "packages/core/src/runtime.ts:2368": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
-      "packages/core/src/runtime.ts:5165-5176": [{ "text": "// ── /Context-manager: assemble ──────────────────────────────────────", "sha": "0cfd126a8546" }],
-      "packages/core/src/runtime.ts:5307-5311": [{ "text": "", "sha": "cc59eaa81f0f" }],
-      "packages/core/src/runtime.ts:6591-6599": [{ "text": "", "sha": "b0ebb83d2984" }],
-      "packages/core/src/runtime.ts:7839-7853": [{ "text": "): Promise<void> => {", "sha": "a4d048b3d045" }],
-      "packages/core/src/runtime.ts:8676-8683": [{ "text": "// Re-read the live provider capability immediately before execution. A provider may be", "sha": "57aa83b2dd4f" }],
-      "packages/core/src/runtime.ts:8792-8841": [{ "text": "idempotencyKey: journalExecution.idempotencyKey, stepKind: \"activity\", status: \"failed\", input: journalExecution.identity.input,", "sha": "6c886374b83c" }],
-      "packages/core/src/runtime.ts:8843-8849": [{ "text": "} catch { /* The original tool error remains authoritative when a trace sink fails. */ }", "sha": "f7b5d3441039" }],
+      "packages/core/src/runtime.ts:5165-5176": [{ "text": "if (this.embodiment !== undefined) {", "sha": "d7ed90400f31" }],
+      "packages/core/src/runtime.ts:5307-5311": [{ "text": "turnMessages = [...turnMessages, {", "sha": "d0f54c7231ce" }],
+      "packages/core/src/runtime.ts:6591-6599": [{ "text": "// completion/verifier policy requested a repair; true leaves the loop for output guardrails.", "sha": "27a6ce823c67" }],
+      "packages/core/src/runtime.ts:7839-7853": [{ "text": "await this.trace.record(", "sha": "a8330c9e5ed0" }],
+      "packages/core/src/runtime.ts:8676-8683": [{ "text": "// never run a tool whose result the newly active transport cannot safely receive.", "sha": "75ad63598cb7" }],
+      "packages/core/src/runtime.ts:8792-8841": [{ "text": "metadata: {", "sha": "bb4b4d1b6d0f" }],
+      "packages/core/src/runtime.ts:8843-8849": [{ "text": "throw failure.error;", "sha": "f86417960018" }],
       "packages/core/src/tools.ts:955-991": [{ "text": "name,", "sha": "5ffb21d6fa3a" }]
     }
   }

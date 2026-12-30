@@ -3,9 +3,9 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/middleware-and-wrappers-limits.md": {
-      "packages/core/src/runtime.ts:4271-4272": [{ "text": "generate: async (messages) => {", "sha": "cd814e651615" }],
-      "packages/core/src/runtime.ts:6025-6027": [{ "text": "const evidence = oneKeyGatewayEvidenceOf(lastWrappedFailure.error);", "sha": "7b9285dc2227" }],
-      "packages/core/src/runtime.ts:6029-6030": [{ "text": "}", "sha": "dc805d1d3aa2" }]
+      "packages/core/src/runtime.ts:4271-4272": [{ "text": "agent: executedSpecVerifierAgent(agent),", "sha": "12bb6dc41741" }],
+      "packages/core/src/runtime.ts:6025-6027": [{ "text": "errorForbidsModelResend(lastWrappedFailure.error)) {", "sha": "ffca8ad2ceb7" }],
+      "packages/core/src/runtime.ts:6029-6030": [{ "text": "}", "sha": "08adda9b2c2f" }]
     }
   }
 }

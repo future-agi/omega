@@ -6,7 +6,7 @@
       "packages/core/src/contexts.ts:181-270": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "369daffd629b" }],
       "packages/core/src/contexts.ts:700-728": [{ "text": "", "sha": "dc07b5be857d" }],
       "packages/core/src/framework.ts:7598-7625": [{ "text": "}", "sha": "3c79c941b5cb" }],
-      "packages/core/src/runtime.ts:10249-10303": [{ "text": "if (userTurn !== undefined && isSameTurnRecord(userTurn.record, record)) return; // as `automaticConversationWriteHeld` answers once the question is stored", "sha": "5e574729de46" }],
+      "packages/core/src/runtime.ts:10249-10303": [{ "text": "await writeTurnRecords(write);", "sha": "6dfdc295b474" }],
       "packages/core/src/runtime.ts:12085-12191": [{ "text": "*   4. Runs `createMemoryConflictReview` on the union of existing + candidate records.", "sha": "4dc418e00fc4" }],
       "packages/core/src/runtime.ts:12427-12445": [{ "text": "// Lead ruling 192 (PPOLL-DECLARED): whether a call needs approval (above) and the owner, organization and workspace of an", "sha": "cb24d4008a22" }],
       "packages/core/src/semantic-goal.ts:124-131": [{ "text": "finish() {", "sha": "ff9fdbd3c695" }],

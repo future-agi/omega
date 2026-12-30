@@ -15,9 +15,9 @@
       "packages/core/src/runtime-tool-forge.ts:1005-1007": [{ "text": "this.governedAdmission = declaredField(options, \"governedAdmission\"); // P-POLL: never Object.prototype's", "sha": "1e2a26bfa52f" }],
       "packages/core/src/runtime-tool-forge.ts:1259-1299": [{ "text": "private async governAdoption(args: {", "sha": "484590c38419" }],
       "packages/core/src/runtime-tool-forge.ts:220-224": [{ "text": "/** The policy of a forge's tools when it has `governedAdmission` and no `forgedToolApproval`. */", "sha": "2546138e3a4b" }],
-      "packages/core/src/runtime.ts:4483-4486": [{ "text": "if (postKind === \"verification\" && result.ok === true && executionEpoch === verificationMutationEpoch) {", "sha": "5ad3d48b5ecc" }],
-      "packages/core/src/runtime.ts:4766-4780": [{ "text": "const snippet = textStart(e.record.content.replace(/\\s+/g, \" \").trim(), 80);", "sha": "7eaa756ff66f" }],
-      "packages/core/src/runtime.ts:9052-9066": [{ "text": "...(result.metadata ?? {}),", "sha": "e9aa310059ee" }],
+      "packages/core/src/runtime.ts:4483-4486": [{ "text": "} else if (postKind !== \"neutral\") {", "sha": "baf8272703ae" }],
+      "packages/core/src/runtime.ts:4766-4780": [{ "text": "}),", "sha": "6d10648476e5" }],
+      "packages/core/src/runtime.ts:9052-9066": [{ "text": "...(!physicalToolExecuted ? { wrapAnswered: true, toolExecuted: false } : {})", "sha": "c3a99455e8ff" }],
       "packages/memory/src/event-log/translator.ts:141-147": [{ "text": "const tier = log.effectiveTier(event.id) ?? \"unverified\";", "sha": "19c53049e091" }],
       "packages/memory/src/graph/sources.ts:48-55": [{ "text": "/** One runtime memory record as a graph source. */", "sha": "10ab1d99289b" }],
       "packages/memory/src/ontology/ontology.ts:234-239": [{ "text": "if (subjectSide === \"refused\") {", "sha": "91748dc07e6c" }]

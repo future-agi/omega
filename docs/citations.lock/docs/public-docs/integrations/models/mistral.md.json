@@ -34,7 +34,7 @@
       "packages/core/src/models.ts:7148": [{ "text": "* `cohere:` (`response_format` with a `json_schema`) send nothing for the schema when this is absent or", "sha": "4c1a4f29c769" }],
       "packages/core/src/models.ts:7238-7239": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }, { "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
       "packages/core/src/models.ts:7257-7276": [{ "text": "const own = options.isAdditionalReplaySafe;", "sha": "778b96b679f3" }],
-      "packages/core/src/models.ts:7285-7308": [{ "text": "if (!(vendor !== \"anthropic\" && vendor !== \"claude\" && Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) && MODEL_VENDOR_ROUTES[vendor]!.kind === \"openai-responses\")) {", "sha": "8fdfee928d50" }],
+      "packages/core/src/models.ts:7285-7308": [{ "text": "if (!(vendor !== \"anthropic\" && vendor !== \"claude\" && Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) && MODEL_VENDOR_ROUTES[vendor]!.kind === \"openai-responses\")) {", "sha": "0ab5e3ce3719" }],
       "packages/core/src/models.ts:7310-7324": [{ "text": "throw new TypeError(", "sha": "c25a5fc4203a" }],
       "packages/core/src/models.ts:7881-7890": [{ "text": "* Shape an audio `BinaryPart` into a provider-neutral native audio content block.", "sha": "cbfef51225f5" }],
       "packages/core/src/models.ts:8294-8314": [{ "text": "role: \"assistant\",", "sha": "4ade6dacc6bd" }],
@@ -44,10 +44,10 @@
       "packages/core/src/one-key-gateway.ts:390-398": [{ "text": "/**", "sha": "f63dddc76ef3" }],
       "packages/core/src/one-key-gateway.ts:518-560": [{ "text": "export function oneKeyGatewayRoute(", "sha": "746d48c5fed4" }],
       "packages/core/src/runtime.ts:10637-10640": [{ "text": "if (providerRequest !== request) {", "sha": "1e51334a8239" }],
-      "packages/core/src/runtime.ts:5420-5469": [{ "text": ": undefined;", "sha": "f869c1055324" }],
-      "packages/core/src/runtime.ts:5423-5430": [{ "text": ": undefined;", "sha": "80fc35cbc6ad" }, { "text": ": undefined;", "sha": "80fc35cbc6ad" }],
-      "packages/core/src/runtime.ts:5447-5449": [{ "text": "? { toolChoice: structuredTool ? \"required\" as const : \"none\" as const }", "sha": "fedb885ce6fc" }],
-      "packages/core/src/runtime.ts:5450": [{ "text": ": initialToolChoice !== undefined", "sha": "ad3f93aac304" }],
+      "packages/core/src/runtime.ts:5420-5469": [{ "text": "? options.initialReasoningEffort", "sha": "416ddd241963" }],
+      "packages/core/src/runtime.ts:5423-5430": [{ "text": "// Returns undefined when the run call limit ended the run (the loop breaks).", "sha": "6dc2d645df57" }, { "text": "// Returns undefined when the run call limit ended the run (the loop breaks).", "sha": "6dc2d645df57" }],
+      "packages/core/src/runtime.ts:5447-5449": [{ "text": "? { toolChoice: \"none\" as const }", "sha": "f6d710df26c0" }],
+      "packages/core/src/runtime.ts:5450": [{ "text": ": {}),", "sha": "00fa278ea019" }],
       "packages/core/src/spend-budget.ts:1074-1082": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }, { "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }]
     }
   }

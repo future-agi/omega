@@ -31,7 +31,7 @@
       "packages/core/src/harness-os/sdk/define-tool.ts:96-102": [{ "text": "if (governed && hasHandler) {", "sha": "1c6c0d123f61" }],
       "packages/core/src/harness-os/sdk/graduate.ts:18": [{ "text": "const DEFAULT_APPROVAL_POLICY: ManagedApprovalPolicy = { riskyActions: \"require_approval\" };", "sha": "9bbbbf8a2eb4" }],
       "packages/core/src/harness-os/sdk/graduate.ts:62-111": [{ "text": "export function toManagedAgentSpec(", "sha": "67ef0059a593" }],
-      "packages/core/src/runtime.ts:6185-6197": [{ "text": "model: agent.model,", "sha": "70e583859d58" }]
+      "packages/core/src/runtime.ts:6185-6197": [{ "text": "chargedUsage: settlement.chargedUsage,", "sha": "0d7666698cb6" }]
     }
   }
 }

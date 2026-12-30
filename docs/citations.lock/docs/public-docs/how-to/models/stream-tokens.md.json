@@ -11,9 +11,9 @@
       "packages/core/src/runtime.ts:10809-10815": [{ "text": "// Buffered routers carry a non-enumerable receipt; replay time is not first-chunk time.", "sha": "7edb194d2c46" }],
       "packages/core/src/runtime.ts:2361-2363": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
       "packages/core/src/runtime.ts:2384": [{ "text": "readonly pressure: RuntimePressure | undefined;", "sha": "57f4691f3e7b" }],
-      "packages/core/src/runtime.ts:5627-5630": [{ "text": "}", "sha": "c53380b63638" }],
-      "packages/core/src/runtime.ts:8666-8675": [{ "text": ": this.toolMaxTimeoutMs !== undefined", "sha": "ce07ef4c148e" }],
-      "packages/core/src/runtime.ts:9884-9888": [{ "text": "toolSignature: curToolSig,", "sha": "1b222f9542ac" }],
+      "packages/core/src/runtime.ts:5627-5630": [{ "text": "refitBeforeModel?.editedBy, refitKind);", "sha": "46768bd683c7" }],
+      "packages/core/src/runtime.ts:8666-8675": [{ "text": ": this.toolTimeoutMsByTool[name] !== undefined", "sha": "004b0adcaf13" }],
+      "packages/core/src/runtime.ts:9884-9888": [{ "text": "progressed,", "sha": "36a7ea33cd0a" }],
       "packages/core/src/streaming.ts:45-151": [{ "text": "/**", "sha": "a16106f771c8" }],
       "packages/core/src/vertex-gemini-stream.ts:320-323": [{ "text": "const { deltas, reasoning } = state.acceptChunk(chunk);", "sha": "4f1d973a2220" }]
     }

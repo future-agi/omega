@@ -13,15 +13,15 @@
       "packages/core/src/pre-action-authorization.ts:50": [{ "text": "export interface OmegaPreActionAuthorizer {", "sha": "9fd6e3937053" }],
       "packages/core/src/pre-action-authorization.ts:80": [{ "text": "export function createDefaultDenyPreActionAuthorizer(", "sha": "a92ad714e544" }],
       "packages/core/src/runtime.ts:11873-11878": [{ "text": "function toolApprovalReason(", "sha": "9bbb032a03d4" }],
-      "packages/core/src/runtime.ts:6185-6272": [{ "text": "model: agent.model,", "sha": "4ba8c54daf32" }],
-      "packages/core/src/runtime.ts:7058-7088": [{ "text": "if (!this.unboundedTurns && turn + 1 >= this.maxTurns) {", "sha": "2028ff5a3130" }],
-      "packages/core/src/runtime.ts:7323-7341": [{ "text": ": `Tool call skipped: this run reached its maximum of ${maxToolCalls} planned tool calls.`;", "sha": "0780b33f641e" }],
-      "packages/core/src/runtime.ts:7323-7366": [{ "text": ": `Tool call skipped: this run reached its maximum of ${maxToolCalls} planned tool calls.`;", "sha": "e1c31e23e183" }],
-      "packages/core/src/runtime.ts:7785-7789": [{ "text": "let readJournalClaimId: string | undefined;", "sha": "f942221bc111" }],
-      "packages/core/src/runtime.ts:7871": [{ "text": "taskId: journalTaskId, epochId: journalEpochId, stepId: responseIdentity.stepId", "sha": "72ef04407d10" }],
-      "packages/core/src/runtime.ts:7871-7928": [{ "text": "taskId: journalTaskId, epochId: journalEpochId, stepId: responseIdentity.stepId", "sha": "27d5e63d2012" }],
-      "packages/core/src/runtime.ts:7893-7902": [{ "text": "repeatGuardResults.clear();", "sha": "0e648caa910b" }],
-      "packages/core/src/runtime.ts:7955": [{ "text": "journalStepId: existing.stepId,", "sha": "023e8f84a1eb" }]
+      "packages/core/src/runtime.ts:6185-6272": [{ "text": "chargedUsage: settlement.chargedUsage,", "sha": "9c794d23cd57" }],
+      "packages/core/src/runtime.ts:7058-7088": [{ "text": "}", "sha": "2899cf5f3487" }],
+      "packages/core/src/runtime.ts:7323-7341": [{ "text": "id: call.id,", "sha": "0baf90a99bc4" }],
+      "packages/core/src/runtime.ts:7323-7366": [{ "text": "id: call.id,", "sha": "159ecd958cf7" }],
+      "packages/core/src/runtime.ts:7785-7789": [{ "text": "if (activeJournal !== undefined && journalIdentity !== undefined) {", "sha": "0f8b0eb6d6b4" }],
+      "packages/core/src/runtime.ts:7871": [{ "text": "journalResponse = { ...journalResponse, idempotencyKey: responseKey, identity: responseIdentity };", "sha": "fd8da6706557" }],
+      "packages/core/src/runtime.ts:7871-7928": [{ "text": "journalResponse = { ...journalResponse, idempotencyKey: responseKey, identity: responseIdentity };", "sha": "d8648bd6ee42" }],
+      "packages/core/src/runtime.ts:7893-7902": [{ "text": "`Durable execution of non-read-only tool '${call.name}' is blocked because its required ` +", "sha": "783957e5f863" }],
+      "packages/core/src/runtime.ts:7955": [{ "text": "occurrence: journalIdentity.occurrence,", "sha": "cabbe9814614" }]
     }
   }
 }

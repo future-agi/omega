@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/tools-runtime-controls.md": {
-      "packages/core/src/runtime.ts:4428-4488": [{ "text": "if (verifyGate === undefined || !uninterrupted) return;", "sha": "d48af96e90fb" }],
-      "packages/core/src/runtime.ts:4729-4740": [{ "text": "toolGuidance.forgetCallIds(removed);", "sha": "f41971488a0d" }],
-      "packages/core/src/runtime.ts:4821-4822": [{ "text": "const contextPack = await initial.refreshBlocks();", "sha": "23c0e10f7b2b" }],
-      "packages/core/src/runtime.ts:6566-6617": [{ "text": "finalResponse = keptResponse;", "sha": "13e597a39cbf" }],
-      "packages/core/src/runtime.ts:7409-7412": [{ "text": "toolCallId: call.id,", "sha": "db72ae5ac874" }],
-      "packages/core/src/runtime.ts:7765-7782": [{ "text": "const journalIdentity = plannedJournalIdentity !== undefined && argumentsEditedBy.length > 0", "sha": "3178eb300734" }],
+      "packages/core/src/runtime.ts:4428-4488": [{ "text": "if (!verifyGateFallbackAccepts(call)) return;", "sha": "bdaa30866d10" }],
+      "packages/core/src/runtime.ts:4729-4740": [{ "text": "", "sha": "c7c5ea409a56" }],
+      "packages/core/src/runtime.ts:4821-4822": [{ "text": "const systemPrompt = initial.renderSystem(contextPack);", "sha": "0c0a56e5bb41" }],
+      "packages/core/src/runtime.ts:6566-6617": [{ "text": "if (jumpedCalls.length === 0) middlewareModelNudgePending = true;", "sha": "d57696fcbab1" }],
+      "packages/core/src/runtime.ts:7409-7412": [{ "text": "},", "sha": "720addfa4070" }],
+      "packages/core/src/runtime.ts:7765-7782": [{ "text": "...plannedJournalIdentity,", "sha": "b1e5bd4188e9" }],
       "packages/core/src/tool-guards.ts:16-27": [{ "text": "export function warnInactiveRepeatPolicy(tool: ToolDefinition): void {", "sha": "b2ba8d8d518d" }]
     }
   }

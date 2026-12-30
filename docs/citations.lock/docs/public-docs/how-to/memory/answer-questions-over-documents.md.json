@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/how-to/memory/answer-questions-over-documents.md": {
       "packages/core/src/contexts.ts:250": [{ "text": "...(ownField(request.input, \"orgId\") !== undefined ? { orgId: ownField(request.input, \"orgId\")! } : {}),", "sha": "b5362be5fd8c" }],
-      "packages/core/src/runtime.ts:10251-10254": [{ "text": "};", "sha": "9afc81ccc592" }],
-      "packages/core/src/runtime.ts:10288": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/runtime.ts:10251-10254": [{ "text": "const writeTurnRecords = async (...answer: ReadonlyArray<() => Promise<MemoryRecord | undefined>>): Promise<void> => {", "sha": "f7a1283f9bb9" }],
+      "packages/core/src/runtime.ts:10288": [{ "text": "// Publish only the same sanitized/projected content returned below. A thrown", "sha": "6c87af58346b" }],
       "packages/core/src/runtime.ts:10373-10375": [{ "text": "agentId: agent.id,", "sha": "b824c0a13a8e" }],
       "packages/core/src/runtime.ts:11236": [{ "text": "})", "sha": "2c58b0f2b094" }],
       "packages/memory/src/ingest/connector-pdf.ts:1265": [{ "text": "dropped.push({ reason: \"page yielded no extractable text (image-only or unsupported filter)\", sample: `page ${pageIndex + 1}` });", "sha": "b2621040f109" }],

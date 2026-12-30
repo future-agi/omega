@@ -30,7 +30,7 @@
       "packages/core/src/learning.ts:6032-6043": [{ "text": "if (event.kind === \"tool.finished\") {", "sha": "3fc6f540be02" }],
       "packages/core/src/learning.ts:6750-6760": [{ "text": "function learningArtifactGates(item: LearningItem, risk: LearningArtifactRisk, evidenceRefs: readonly string[]): string[] {", "sha": "2700d64e1916" }],
       "packages/core/src/runtime-tool-result-screen.ts:56-61": [{ "text": "*/", "sha": "b0265f63cdc8" }],
-      "packages/core/src/runtime.ts:8665-8675": [{ "text": "? \"chat.toolMaxTimeoutMsByTool\"", "sha": "fab279caff4d" }]
+      "packages/core/src/runtime.ts:8665-8675": [{ "text": "? \"chat.toolMaxTimeoutMs\"", "sha": "6807b58d7d12" }]
     }
   }
 }

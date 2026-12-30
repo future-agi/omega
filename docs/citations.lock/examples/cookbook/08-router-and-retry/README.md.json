@@ -30,7 +30,7 @@
       "packages/core/src/model-retry.ts:711-713": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }],
       "packages/core/src/model-retry.ts:870-880": [{ "text": "function statusFrom(error: unknown): number | undefined {", "sha": "a41797506eed" }],
       "packages/core/src/runtime.ts:12013-12057": [{ "text": "}", "sha": "e7fb6f1d9e7f" }],
-      "packages/core/src/runtime.ts:6049-6059": [{ "text": "return sent;", "sha": "c8082891a726" }],
+      "packages/core/src/runtime.ts:6049-6059": [{ "text": "lastWrappedFailure = { error };", "sha": "256f7119a9bf" }],
       "packages/core/src/spend-budget.ts:1192-1196": [{ "text": "const mapPhysical = physicalProviderMap(provider);", "sha": "1ee384f04354" }],
       "packages/core/src/spend-budget.ts:1390-1394": [{ "text": "} catch (error) {", "sha": "ae9c0cca516b" }],
       "packages/core/src/spend-budget.ts:1456-1468": [{ "text": "/**", "sha": "c2f5e8dac7f6" }],

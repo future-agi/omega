@@ -23,10 +23,10 @@
       "packages/core/src/runtime-tool-forge.ts:1339-1346": [{ "text": "async runHealthPass(): Promise<{ readonly repaired: string[]; readonly retired: string[]; readonly skipped: string[]; readonly failed: { readonly name: string; readonly reason: string }[] }> {", "sha": "5114ed40e89b" }],
       "packages/core/src/runtime-tool-forge.ts:138-163": [{ "text": "/**", "sha": "a182e445bd38" }],
       "packages/core/src/runtime-tool-forge.ts:977": [{ "text": "private _forgesUsed = 0;", "sha": "b76946895ce7" }],
-      "packages/core/src/runtime.ts:4483-4486": [{ "text": "if (postKind === \"verification\" && result.ok === true && executionEpoch === verificationMutationEpoch) {", "sha": "5ad3d48b5ecc" }],
-      "packages/core/src/runtime.ts:4766-4780": [{ "text": "const snippet = textStart(e.record.content.replace(/\\s+/g, \" \").trim(), 80);", "sha": "7eaa756ff66f" }],
-      "packages/core/src/runtime.ts:9057-9066": [{ "text": "}", "sha": "4f3387ad2770" }],
-      "packages/core/src/runtime.ts:9604-9642": [{ "text": "})", "sha": "d78e21ad7712" }],
+      "packages/core/src/runtime.ts:4483-4486": [{ "text": "} else if (postKind !== \"neutral\") {", "sha": "baf8272703ae" }],
+      "packages/core/src/runtime.ts:4766-4780": [{ "text": "}),", "sha": "6d10648476e5" }],
+      "packages/core/src/runtime.ts:9057-9066": [{ "text": "if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;", "sha": "98ed14d08901" }],
+      "packages/core/src/runtime.ts:9604-9642": [{ "text": ");", "sha": "d90fbfc1d45b" }],
       "packages/core/src/tracing.ts:46-88": [{ "text": "export class InMemoryTraceSink implements TraceStore {", "sha": "44d2916490ab" }],
       "packages/memory/src/contracts.ts:732-741": [{ "text": "function enforceGroundTruthContract(contract: GroundTruthContract | undefined, verifier: GroundTruthVerifier, checks: readonly GroundTruthCheck[]): void {", "sha": "297b75c6e803" }]
     }

@@ -23,7 +23,7 @@
       "packages/core/src/realtime.ts:3311-3316": [{ "text": "export function encodeRealtimeDataChannelOutgoingMessage(message: RealtimeDataChannelOutgoingMessage): Uint8Array {", "sha": "cc3b6a04dcdc" }],
       "packages/core/src/realtime.ts:5184-5221": [{ "text": "function summarizePart(part: ContentPart): JsonObject {", "sha": "a049165602f0" }],
       "packages/core/src/realtime.ts:540-548": [{ "text": "export interface RealtimeRoomLocalParticipantLike {", "sha": "a08780d9d22f" }],
-      "packages/core/src/runtime.ts:10140-10178": [{ "text": "outputSchema: structuredOutputToolScope(this, agent)?.schema });", "sha": "58dddaad941d" }],
+      "packages/core/src/runtime.ts:10140-10178": [{ "text": "if (outputGuard !== undefined) {", "sha": "ac771bc9b33e" }],
       "packages/core/src/runtime.ts:10637-10640": [{ "text": "if (providerRequest !== request) {", "sha": "1e51334a8239" }],
       "packages/realtime-adapter/src/cli.ts:141-167": [{ "text": "async function writeKitFiles(", "sha": "1028542359da" }],
       "packages/realtime-adapter/src/cli.ts:76-80": [{ "text": "const exportName = valueAfter(commandArgs, \"--export\") ?? \"default\";", "sha": "cfd8a8bd8a6e" }],

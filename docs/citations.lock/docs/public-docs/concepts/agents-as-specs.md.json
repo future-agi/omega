@@ -33,7 +33,7 @@
       "packages/core/src/harness-os/sdk/graduate.ts:62-112": [{ "text": "export function toManagedAgentSpec(", "sha": "e2eb0d533deb" }],
       "packages/core/src/project-capabilities.ts:130-151": [{ "text": "metadata: {", "sha": "17b9b30e732c" }],
       "packages/core/src/runtime.ts:12053-12062": [{ "text": "evidence.rankedProviderIds = rankedProviderIds;", "sha": "2dbf8d605b9f" }],
-      "packages/core/src/runtime.ts:3127-3145": [{ "text": "if (pendingToolTurn === undefined) {", "sha": "ab860dfb3c36" }],
+      "packages/core/src/runtime.ts:3127-3145": [{ "text": "inputGuard = await runGuardrailStage({ registry: this.guardrailChecks, agent, stage: \"input\", executionMode: \"blocking\", content: multipartCopy?.input ?? originalContent ?? input.input, inputItems, context, signal: runSignal, strict: this.strictGuardrails });", "sha": "96548f17ce79" }],
       "packages/core/src/schema.ts:1379-1423": [{ "text": "export function validateAgentSpec(value: unknown, options?: { readonly baseDir?: string }): ValidationResult {", "sha": "d761ee3d16b6" }],
       "packages/core/src/schema.ts:1493-1510": [{ "text": "export function assertAgentSpec(value: unknown, options?: { readonly baseDir?: string }): asserts value is AgentSpec {", "sha": "d14543ae2a35" }],
       "packages/core/src/types.ts:1093-1242": [{ "text": "/**", "sha": "b3b05a6ea7d3" }]

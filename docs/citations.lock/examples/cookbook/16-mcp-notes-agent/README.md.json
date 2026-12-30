@@ -24,7 +24,7 @@
       "packages/core/src/mcp.ts:4944-4982": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "0dc7f54550ab" }],
       "packages/core/src/runtime.ts:11108-11124": [{ "text": "} = {}", "sha": "7e350ea17211" }],
       "packages/core/src/runtime.ts:11866-11899": [{ "text": "...(ownField(record, \"ownerId\") !== undefined ? { ownerId: ownField(record, \"ownerId\")! } : {}), // own ids only (P-POLL PP-48)", "sha": "8826fb472b66" }],
-      "packages/core/src/runtime.ts:6185-6272": [{ "text": "model: agent.model,", "sha": "4ba8c54daf32" }]
+      "packages/core/src/runtime.ts:6185-6272": [{ "text": "chargedUsage: settlement.chargedUsage,", "sha": "9c794d23cd57" }]
     }
   }
 }

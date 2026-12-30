@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/memory/supabase.md": {
       "examples/docs/integrations/memory/m06/supabase.docker.test.ts:37-53": [{ "text": "test(", "sha": "084512e96b28" }],
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10203-10267": [{ "text": "turnIndex: nextIndex, turnId: `${runId}:${role}`, speaker: role === \"user\" ? userSpeaker : agent.id,", "sha": "34d512686799" }],
+      "packages/core/src/runtime.ts:10203-10267": [{ "text": "role, timestamp: new Date(producedAtMs).toISOString(), coordinateSystem: \"stored-record\",", "sha": "e4e4c1b236bf" }],
       "packages/core/src/runtime.ts:11236": [{ "text": "})", "sha": "2c58b0f2b094" }],
       "packages/memory/src/backends/memory-pgvector.ts:312-320": [{ "text": "async put(", "sha": "e8008e83159a" }],
       "packages/memory/src/backends/memory-pgvector.ts:312-325": [{ "text": "async put(", "sha": "c46a098cf3e8" }],

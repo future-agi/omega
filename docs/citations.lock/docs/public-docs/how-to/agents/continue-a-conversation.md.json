@@ -10,9 +10,9 @@
       "packages/core/src/framework.ts:7678-7680": [{ "text": "return `[${value.map(stableStringify).join(\",\")}]`;", "sha": "9633a90ae816" }],
       "packages/core/src/framework.ts:8395-8399": [{ "text": "function refuseSessionJournal(options: OmegaSessionOptions): void {", "sha": "56150d5a4447" }],
       "packages/core/src/runtime.ts:11302-11306": [{ "text": "if (procedures.evidence !== undefined) {", "sha": "3ff117a71108" }],
-      "packages/core/src/runtime.ts:9821-9850": [{ "text": "const before = messages.length;", "sha": "d3983f55eace" }],
-      "packages/core/src/runtime.ts:9856-9869": [{ "text": "} else if (review.decision.action === \"escalate\") {", "sha": "f66f7983bd12" }],
-      "packages/core/src/runtime.ts:9890-9905": [{ "text": "turn,", "sha": "29787b179eec" }],
+      "packages/core/src/runtime.ts:9821-9850": [{ "text": "const estTokensBefore = estimateContextTokens(messages);", "sha": "edf15c077660" }],
+      "packages/core/src/runtime.ts:9856-9869": [{ "text": "finalResponse = response;", "sha": "80617897cf4d" }],
+      "packages/core/src/runtime.ts:9890-9905": [{ "text": "regionKey: observed.selectedRegionKey,", "sha": "cae54d151981" }],
       "packages/core/src/types.ts:1513-1522": [{ "text": "readonly input: string | ContentPart[];", "sha": "76a0559ce9fc" }]
     }
   }

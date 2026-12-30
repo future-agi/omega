@@ -4,12 +4,12 @@
   "docs": {
     "docs/public-docs/how-to/agents/limit-turns-and-tool-calls.md": {
       "packages/core/src/runtime.ts:1668-1676": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
-      "packages/core/src/runtime.ts:2775-2778": [{ "text": "const toolUseBehavior = ownField(agent, \"toolUseBehavior\");", "sha": "42fbeb41fb1f" }],
-      "packages/core/src/runtime.ts:4963-4977": [{ "text": ": allToolsWithSubgoal;", "sha": "1ce0b9531ce9" }],
-      "packages/core/src/runtime.ts:5235-5243": [{ "text": "}", "sha": "ae86e8ebb09e" }],
-      "packages/core/src/runtime.ts:5438": [{ "text": "// With an answer in hand and the deadline passed, the run ends below.", "sha": "ffb9ddb98b4e" }],
-      "packages/core/src/runtime.ts:6899-6919": [{ "text": "cycle: contractVerifyCycles + 1,", "sha": "c81cb8388954" }],
-      "packages/core/src/runtime.ts:6987-7035": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"model.pre_finish_verify.continued\", {", "sha": "3c9af562038e" }],
+      "packages/core/src/runtime.ts:2775-2778": [{ "text": "if (options.skipAdversarialVerify !== true) finiteRuntimeLimit(this.adversarialVerify?.maxRetries ?? 2, \"adversarialVerify.maxRetries\");", "sha": "3f0c1554f9c5" }],
+      "packages/core/src/runtime.ts:4963-4977": [{ "text": "// CLTH v3.4 Empirical Law 4 closure: headless autonomous sessions omit interactive confirmation/planning tools", "sha": "2fd9ee54a649" }],
+      "packages/core/src/runtime.ts:5235-5243": [{ "text": "", "sha": "d8c09892f13d" }],
+      "packages/core/src/runtime.ts:5438": [{ "text": "const modelRequestFields: ModelRequest = {", "sha": "5198a3749c6f" }],
+      "packages/core/src/runtime.ts:6899-6919": [{ "text": "modelCalls: contractOutcome.modelCalls,", "sha": "a0ce19cb579f" }],
+      "packages/core/src/runtime.ts:6987-7035": [{ "text": "toolBearingTurns: toolGuidance.toolBearingTurns,", "sha": "29210d7ab877" }],
       "packages/core/src/runtime.ts:897": [{ "text": "export class OmegaFinalResponseRequiredError extends Error {", "sha": "a6d49f717d16" }]
     }
   }

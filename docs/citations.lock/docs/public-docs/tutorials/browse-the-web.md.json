@@ -37,9 +37,9 @@
       "packages/core/src/runtime.ts:11615-11636": [{ "text": "}", "sha": "0e9f288ba573" }],
       "packages/core/src/runtime.ts:11866-11899": [{ "text": "...(ownField(record, \"ownerId\") !== undefined ? { ownerId: ownField(record, \"ownerId\")! } : {}), // own ids only (P-POLL PP-48)", "sha": "8826fb472b66" }, { "text": "...(ownField(record, \"ownerId\") !== undefined ? { ownerId: ownField(record, \"ownerId\")! } : {}), // own ids only (P-POLL PP-48)", "sha": "8826fb472b66" }],
       "packages/core/src/runtime.ts:2460": [{ "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }, { "text": "this.approvalRiskThreshold = runtimeGateOption(options, \"approvalRiskThreshold\") ?? \"high\";", "sha": "cc2d202d1b3f" }],
-      "packages/core/src/runtime.ts:7785-7840": [{ "text": "let readJournalClaimId: string | undefined;", "sha": "6c3d39610f87" }],
-      "packages/core/src/runtime.ts:7854-7902": [{ "text": "};", "sha": "06defacf4990" }],
-      "packages/core/src/runtime.ts:7889-7946": [{ "text": "if (toolAnnotation(toolDefinition, \"readOnly\") === true) {", "sha": "8d6ce3bb1dc2" }],
+      "packages/core/src/runtime.ts:7785-7840": [{ "text": "if (activeJournal !== undefined && journalIdentity !== undefined) {", "sha": "e31a76190c53" }],
+      "packages/core/src/runtime.ts:7854-7902": [{ "text": "journalResponse = {", "sha": "38df419cdce1" }],
+      "packages/core/src/runtime.ts:7889-7946": [{ "text": "} else {", "sha": "912deb43ae8a" }],
       "packages/core/src/types.ts:2843-2851": [{ "text": "* Anthropic's API and the provider sets neither `toolSearch` nor `toolChoiceControls`. Read only from own fields, and", "sha": "b673190a4785" }]
     }
   }

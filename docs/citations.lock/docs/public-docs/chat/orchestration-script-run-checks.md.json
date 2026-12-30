@@ -39,8 +39,8 @@
       "packages/cli/src/chat/orchestration-script-tool.ts:55-60": [{ "text": "/** True when orchestration scripts were turned on (flag or env) and not turned off. */", "sha": "3d0e922997c7" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:62-73": [{ "text": "export interface CreateOrchestrationScriptToolOptions {", "sha": "20e4a51a81ec" }],
       "packages/core/src/runtime.ts:13671-13686": [{ "text": "readonly beforeFirstModelDispatch?: () => void;", "sha": "90dd7f8de12f" }],
-      "packages/core/src/runtime.ts:9769": [{ "text": "// episodes = the buffer itself. Conditional spread — absent policy passes NEITHER key,", "sha": "383ee34a03c5" }],
-      "packages/core/src/runtime.ts:9837-9846": [{ "text": "estTokensAfter: estimateContextTokens(messages)", "sha": "eff906846e93" }],
+      "packages/core/src/runtime.ts:9769": [{ "text": "// byte-identical to the historical reviewTurn input.", "sha": "2f6193b15f9c" }],
+      "packages/core/src/runtime.ts:9837-9846": [{ "text": "}));", "sha": "9ac199bdc2c3" }],
       "packages/core/src/streaming.ts:60-69": [{ "text": "request = maskModelRequestForProvider(request); yield {", "sha": "828f40223131" }]
     }
   }

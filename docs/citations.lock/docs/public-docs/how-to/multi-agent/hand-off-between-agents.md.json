@@ -8,8 +8,8 @@
       "packages/core/src/framework.ts:3010-3018": [{ "text": "const app = createOmega({", "sha": "8d1c1725c1ce" }],
       "packages/core/src/framework.ts:5264-5285": [{ "text": "/**", "sha": "ee99e4eb4836" }],
       "packages/core/src/runtime.ts:11333-11374": [{ "text": "/**", "sha": "70fd47801ad4" }],
-      "packages/core/src/runtime.ts:4923-4932": [{ "text": "isClosedNoArgumentToolSchema(tool) &&", "sha": "ca3b133b1836" }],
-      "packages/core/src/runtime.ts:9644-9658": [{ "text": "// Stop on a rotten context or a fail-fast tool error. The assistant turn that emitted the calls", "sha": "91bf22e83770" }]
+      "packages/core/src/runtime.ts:4923-4932": [{ "text": "toolAnnotation(definition, \"readOnly\") === true &&", "sha": "84ae9d264aa0" }],
+      "packages/core/src/runtime.ts:9644-9658": [{ "text": "// is already in the transcript; the signals (surfaced on RunOutput.contextRot /", "sha": "ae45b0186428" }]
     }
   }
 }

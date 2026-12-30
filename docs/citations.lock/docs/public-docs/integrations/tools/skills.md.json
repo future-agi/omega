@@ -49,7 +49,7 @@
       "packages/core/src/pre-action-authorization.ts:134-166": [{ "text": "export function composePreActionAuthorizers(", "sha": "9d66dde9bde8" }],
       "packages/core/src/runtime.ts:11178": [{ "text": "", "sha": "e3b0c44298fc" }, { "text": "", "sha": "e3b0c44298fc" }],
       "packages/core/src/runtime.ts:11236": [{ "text": "})", "sha": "2c58b0f2b094" }, { "text": "})", "sha": "2c58b0f2b094" }, { "text": "})", "sha": "2c58b0f2b094" }],
-      "packages/core/src/runtime.ts:3108-3145": [{ "text": "throwIfRuntimeAborted(runSignal);", "sha": "0efc8f406a3d" }],
+      "packages/core/src/runtime.ts:3108-3145": [{ "text": "}", "sha": "6ab8f2b91d53" }],
       "packages/core/src/skill-artifact.ts:131-165": [{ "text": "export function createSkillArtifactAuthorizer(", "sha": "df991f5ad608" }, { "text": "export function createSkillArtifactAuthorizer(", "sha": "df991f5ad608" }],
       "packages/core/src/skill-artifact.ts:18-165": [{ "text": "export const OMEGA_SKILL_ARTIFACT_PROTOCOL = \"omega-skill-artifact/v0\" as const;", "sha": "6632884d1211" }],
       "packages/core/src/skill-artifact.ts:224-245": [{ "text": "export function composeSkillSetPreActionAuthorizer(", "sha": "12915c1d2937" }],

@@ -7,7 +7,7 @@
       "packages/core/src/agent-toolkit.ts:217-226": [{ "text": "const accessOverrides: Partial<FullAccessToolkitOptions> = fullAccess", "sha": "66ef9d908318" }],
       "packages/core/src/baseline-bash-tools.ts:106": [{ "text": "* Must be bounded/cancellable via context.signal and must not mutate files or reacquire their locks. */", "sha": "caccb147f1fd" }],
       "packages/core/src/runtime.ts:2376-2380": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
-      "packages/core/src/runtime.ts:5701-5717": [{ "text": "completionAuditPending.length === 0 &&", "sha": "a2caaff2cb2d" }],
+      "packages/core/src/runtime.ts:5701-5717": [{ "text": "activeAdversarialVerify === undefined &&", "sha": "801a90d75e5f" }],
       "packages/core/src/sandbox-shell-confinement.ts:491": [{ "text": "if (platform !== \"darwin\") {", "sha": "eead83ce3cf3" }],
       "packages/core/src/sandbox.ts:1142": [{ "text": "const unconfined = this.shellConfinement.requested !== \"required\" ? undefined", "sha": "dc1e348d1639" }],
       "packages/core/src/sandbox.ts:1153": [{ "text": "includeMinimalEnv: true", "sha": "56fc10ce1b9b" }],

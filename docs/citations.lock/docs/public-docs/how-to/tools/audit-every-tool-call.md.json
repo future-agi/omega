@@ -18,10 +18,10 @@
       "packages/core/src/harness-os/syscall/table.ts:129-130": [{ "text": "// Record EVERY decision (allow AND deny) to the shared hash-chained ledger before acting on it.", "sha": "aff762181091" }],
       "packages/core/src/harness-os/syscall/table.ts:224-241": [{ "text": "function mergePolicyWithCapabilities(base: OmegaAccessPolicy, capabilities: CapabilitySet): OmegaAccessPolicy {", "sha": "d7016c118f6b" }],
       "packages/core/src/harness-os/syscall/table.ts:81-173": [{ "text": "/** Construct the syscall table. Thin factory so wiring reads as composition, not construction. */", "sha": "71de502f2002" }],
-      "packages/core/src/runtime.ts:7889-7946": [{ "text": "if (toolAnnotation(toolDefinition, \"readOnly\") === true) {", "sha": "8d6ce3bb1dc2" }],
-      "packages/core/src/runtime.ts:7934-7985": [{ "text": "metadata: {", "sha": "5b723587ed22" }],
-      "packages/core/src/runtime.ts:7955": [{ "text": "journalStepId: existing.stepId,", "sha": "023e8f84a1eb" }],
-      "packages/core/src/runtime.ts:7955-7965": [{ "text": "journalStepId: existing.stepId,", "sha": "dfda38c6fcb4" }],
+      "packages/core/src/runtime.ts:7889-7946": [{ "text": "} else {", "sha": "912deb43ae8a" }],
+      "packages/core/src/runtime.ts:7934-7985": [{ "text": "...(heldMetadataField(existing, \"reviewerResponded\") === true ? { reviewerResponded: true, toolExecuted: false } : {}),", "sha": "db7b231f913d" }],
+      "packages/core/src/runtime.ts:7955": [{ "text": "occurrence: journalIdentity.occurrence,", "sha": "cabbe9814614" }],
+      "packages/core/src/runtime.ts:7955-7965": [{ "text": "occurrence: journalIdentity.occurrence,", "sha": "2abf31eef030" }],
       "packages/core/src/types.ts:1891-1910": [{ "text": "export type ToolPermissionSurface =", "sha": "0545faa3cf60" }]
     }
   }

@@ -17,11 +17,11 @@
       "packages/core/src/permissions.ts:736-742": [{ "text": "/** Marks a grant `revoked`, so it no longer covers calls, and records the reason. */", "sha": "12c073abc160" }],
       "packages/core/src/permissions.ts:766-799": [{ "text": "async resolveToolApproval(", "sha": "c0ae28867aee" }],
       "packages/core/src/runtime-middleware.ts:448-475": [{ "text": "export class RuntimeToolCallLimiter {", "sha": "1100264dd786" }],
-      "packages/core/src/runtime.ts:3068-3093": [{ "text": "}", "sha": "900082fafc92" }],
-      "packages/core/src/runtime.ts:4622-4629": [{ "text": "const finalizeAtTurnLimit = (turn: number): void => {", "sha": "0d1f28262304" }],
-      "packages/core/src/runtime.ts:7304-7318": [{ "text": "})", "sha": "8c8572744a54" }],
-      "packages/core/src/runtime.ts:7319-7322": [{ "text": "budgetRefusedOfferedToolNames.add(call.name);", "sha": "af8c2ffdc050" }],
-      "packages/core/src/runtime.ts:9746-9782": [{ "text": "// measured exactly. Retained hints already live in `messages` and its estTokens;", "sha": "24f74a1a2aae" }]
+      "packages/core/src/runtime.ts:3068-3093": [{ "text": "if (!aggregate) throw failInputTrace();", "sha": "068c2f0b7106" }],
+      "packages/core/src/runtime.ts:4622-4629": [{ "text": "if (!finalizationPending && !finalizationAttempted) {", "sha": "c07f8256ff37" }],
+      "packages/core/src/runtime.ts:7304-7318": [{ "text": "} catch {", "sha": "152d9d27c578" }],
+      "packages/core/src/runtime.ts:7319-7322": [{ "text": "const reason = sharedBudgetDenied", "sha": "a24f2e27ec70" }],
+      "packages/core/src/runtime.ts:9746-9782": [{ "text": "// only a tail that was not retained belongs in the review-side overhead.", "sha": "3b4d09a9c2de" }]
     }
   }
 }
