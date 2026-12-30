@@ -5656,7 +5656,10 @@ describe("chatCommand (X7 /init + command palette)", () => {
       env: { OMEGA_HOME: workspace }, stdin: scriptedLines(["one ".repeat(256), "two", "three", "four", "/exit"])
     });
     const receipts = out.text().split("\n").filter(line => line.startsWith('{"compact":')).map(line => JSON.parse(line).compact);
-    expect(receipts.map(r => r.status)).toEqual(["compacted"]);
+    // Turn 1 defers while history is not foldable; Turn 2 folds Turn 1 keeping the latest turn;
+    // Turn 3 rests one turn under sustained pressure; Turn 4 retries and refuses the too-short tail without a model call.
+    expect(receipts.map(r => r.status)).toEqual(["compacted", "refused"]);
+    expect(receipts[1]?.safety?.modelSummaryCall).toBe(false);
   });
 
   it.each(["default", "flag", "stored", "short-auto", "short-manual"])("CTX-2 line pressure: %s", async (policy) => {
