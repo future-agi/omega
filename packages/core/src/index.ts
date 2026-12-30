@@ -1648,4 +1648,6 @@ export {
   type ReasoningEffortDropInput,
   type ReasoningEffortDropSignal,
 } from "./dual-family-tribunal.js";
+export * from "./mutation-ledger.js";
+export * from "./pre-completion-gate.js";
 
