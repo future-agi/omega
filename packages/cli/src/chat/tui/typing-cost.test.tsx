@@ -6,15 +6,24 @@
 import { EventEmitter } from "node:events";
 import { render } from "ink";
 import { Profiler, type ComponentProps } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp, type ChatAppProps } from "./App.js";
 import { createMockTuiController } from "./mock-controller.js";
 import { allSlashCommandEntries, unlistedSlashTokens } from "./slash.js";
 import type { ChatTuiController, TuiEventHandlers, TuiStatus } from "./types.js";
 
-// Ink draws nothing until it ends when it believes it runs in CI, which it reads once, at its import.
-vi.hoisted(() => {
+// Ink paints no frame when it believes it runs in CI (`is-in-ci`, read once at import), so every letter would wait for one in vain.
+const savedCi = vi.hoisted(() => {
+  const saved = { CI: process.env.CI, CONTINUOUS_INTEGRATION: process.env.CONTINUOUS_INTEGRATION };
   process.env.CI = "false";
+  delete process.env.CONTINUOUS_INTEGRATION;
+  return saved;
+});
+afterAll(() => {
+  for (const [name, value] of Object.entries(savedCi)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
 });
 
 vi.mock("../reusable-login.js", async (importOriginal) => ({

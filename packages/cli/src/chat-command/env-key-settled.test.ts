@@ -117,7 +117,8 @@ describe("what it does not know is left to the question", () => {
     const at = place();
     await new OmegaProviderStore({ env: at.env, dir: at.home }).addAccount({
       providerId: "anthropic",
-      authMethod: "apiKey",
+      label: "work",
+      authMethod: "api-key",
       material: { kind: "api-key", secret: new RedactedSecret("fake", "test") },
     });
     expect(await both(at)).toEqual({ isSettled: false, asked: undefined });
