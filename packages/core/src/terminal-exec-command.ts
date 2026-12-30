@@ -347,3 +347,206 @@ export function shellLineArgs(shell: string, line: string, loginShell = true): r
     ? ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", `${line}${POWERSHELL_EXIT_CODE}`]
     : [loginShell ? "-lc" : "-c", line];
 }
+
+// A shell on another machine, over ssh. Declared last so the lines above keep their numbers.
+
+/** The machine, and the folder on it, that a shell runs on: `ssh://[user@]host[:port][/folder]`. */
+export interface SshShellTarget {
+  /** A host name, an address, or a name from the person's ssh configuration. */
+  readonly host: string;
+  readonly user?: string;
+  readonly port?: number;
+  /** The folder that commands start in and paths belong to, in full. Without it the home folder of the account. */
+  readonly root?: string;
+}
+
+const SSH_TARGET = /^ssh:\/\/(?:([^@/?#]*)@)?(\[[^\]]*\]|[^:@/?#[\]]*)(?::([^/?#]*))?(\/[^?#]*)?$/u;
+const SSH_HOST = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,252}$/u;
+const SSH_ADDRESS = /^[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*(?:%[A-Za-z0-9][A-Za-z0-9._-]*)?$/u;
+const SSH_USER = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/u;
+
+const wrongSshTarget = (why: string): Error =>
+  new Error(`This ssh target cannot be used: ${why}. Write it as ssh://user@host:port/folder.`);
+
+/** @internal The target's own parts. It refuses one that ssh, a shell or a `ProxyCommand` could read as anything but a name. */
+export function checkedSshTarget(target: SshShellTarget): SshShellTarget {
+  const host = ownField(target, "host") ?? "";
+  const user = ownField(target, "user");
+  const port = ownField(target, "port");
+  const root = ownField(target, "root");
+  if (!SSH_HOST.test(host) && !SSH_ADDRESS.test(host))
+    throw wrongSshTarget("its host is no host name or address");
+  if (user !== undefined && !SSH_USER.test(user)) throw wrongSshTarget("its user is no account name");
+  if (port !== undefined && !(Number.isInteger(port) && port >= 1 && port <= 65_535))
+    throw wrongSshTarget("its port is no number from 1 to 65535");
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: those are what is refused
+  if (root !== undefined && (!path.posix.isAbsolute(root) || /[\u0000-\u001f\u007f]/u.test(root) || root.split("/").includes("..")))
+    throw wrongSshTarget("its folder is no full path without `..`");
+  return {
+    host,
+    ...(user === undefined ? {} : { user }),
+    ...(port === undefined ? {} : { port }),
+    ...(root === undefined ? {} : { root }),
+  };
+}
+
+/**
+ * Read `ssh://[user@]host[:port][/folder]`. A password is refused: it would stand in settings and in the shell's history,
+ * and ssh takes none from there. The message of a refusal does not repeat the target.
+ */
+export function parseSshShellTarget(target: string): SshShellTarget {
+  const [, user, name, port, folder] = SSH_TARGET.exec(target) ?? [];
+  if (name === undefined) throw wrongSshTarget("it is no address of that form");
+  if (user?.includes(":") === true)
+    throw wrongSshTarget("it holds a password. Sign in with a key and an ssh agent");
+  let host: string;
+  let root: string | undefined;
+  try {
+    const bracketed = name.startsWith("[");
+    host = bracketed ? decodeURIComponent(name.slice(1, -1)) : name;
+    if (bracketed && !SSH_ADDRESS.test(host)) host = "";
+    root = folder === undefined ? undefined : decodeURIComponent(folder);
+  } catch {
+    throw wrongSshTarget("a `%` in it stands for no sign");
+  }
+  return checkedSshTarget({
+    host,
+    ...(user === undefined ? {} : { user }),
+    ...(port === undefined ? {} : { port: /^\d{1,5}$/u.test(port) ? Number(port) : 0 }),
+    ...(root === undefined ? {} : { root: root.length > 1 ? root.replace(/\/+$/u, "") || "/" : root }),
+  });
+}
+
+/** @internal How long ssh tries to reach the machine, in seconds. */
+export const SSH_CONNECT_TIMEOUT_SECONDS = 10;
+
+/**
+ * @internal The arguments for `ssh`. It never asks (`BatchMode`), so a missing key ends the command, and it refuses a machine whose key
+ * is not known yet. Nothing of this computer is handed on: no agent, no display, no forwarded port of the person's
+ * configuration. `--` ends the options, so a host is never read as one.
+ *
+ * @param target - Where to; checked here as well.
+ * @param remoteCommand - What the login shell there reads: one of Omega's fixed texts, never a command of the model.
+ */
+export function sshShellArgv(
+  target: SshShellTarget,
+  remoteCommand: string,
+  connectTimeoutSeconds: number = SSH_CONNECT_TIMEOUT_SECONDS,
+): string[] {
+  const checked = checkedSshTarget(target);
+  const user = ownField(checked, "user");
+  const port = ownField(checked, "port");
+  const options = [
+    "BatchMode=yes",
+    `ConnectTimeout=${Math.max(1, Math.ceil(connectTimeoutSeconds))}`,
+    "ConnectionAttempts=1",
+    "StrictHostKeyChecking=yes",
+    "ForwardAgent=no",
+    "ForwardX11=no",
+    "ClearAllForwardings=yes",
+    "PermitLocalCommand=no",
+    // A connection that is open already may be used, but none is left open behind the command.
+    "ControlMaster=no",
+    "RequestTTY=no",
+    "EscapeChar=none",
+    // A machine that is gone ends the command after about 45 seconds instead of never.
+    "ServerAliveInterval=15",
+    "ServerAliveCountMax=3",
+    "LogLevel=ERROR",
+  ];
+  return [
+    ...options.flatMap((option) => ["-o", option]),
+    ...(port === undefined ? [] : ["-p", String(port)]),
+    ...(user === undefined ? [] : ["-l", user]),
+    "--",
+    checked.host,
+    remoteCommand,
+  ];
+}
+
+/** @internal What {@link SSH_RUN_COMMAND} starts. */
+export interface SshCommand {
+  /** The program and its arguments, each handed on as it is. */
+  readonly argv: readonly string[];
+  /** A full path, or one from the home folder that begins with `./`. */
+  readonly cwd: string;
+  readonly env?: Readonly<Record<string, string>>;
+  /** Letters and digits that nobody else has: the first line of error output is then {@link sshStartedLine} of them. */
+  readonly token: string;
+}
+
+/** @internal What the other machine says when it starts the command: from here on it runs there, under this process number. */
+export const sshStartedLine = (token: string): RegExp => new RegExp(`omega-ssh ${token} (\\d+)\\n`, "u");
+
+/** Every byte that a shell or `read` could take for a sign of its own, as `\0ooo`, which `printf %b` turns back. */
+function encodeForPrintf(value: string): string {
+  if (value.includes("\0")) throw new Error("A command for another machine cannot hold a NUL byte.");
+  let text = "";
+  for (const byte of Buffer.from(value, "utf8")) {
+    const sign = String.fromCharCode(byte);
+    text += /[A-Za-z0-9_./:@%+=,-]/u.test(sign) ? sign : `\\0${byte.toString(8).padStart(3, "0")}`;
+  }
+  return text;
+}
+
+/**
+ * @internal The lines that tell {@link SSH_RUN_COMMAND} what to start: they go through ssh's standard input, in front of the
+ * command's own. So neither the command nor a variable stands in the arguments of a process, here or there, where every
+ * account of the computer could read it; and no shell reads them, whichever one the account has.
+ */
+export function sshCommandHeader({ argv, cwd, env = {}, token }: SshCommand): string {
+  const [program] = argv;
+  if (!/^[A-Za-z0-9]+$/u.test(token)) throw new Error("A command for another machine needs a token of letters and digits.");
+  if (program === undefined || program === "" || program.startsWith("-"))
+    throw new Error("A command for another machine needs the name of a program.");
+  const names = Object.keys(env);
+  if (!names.every((name) => /^[A-Za-z_][A-Za-z0-9_]*$/u.test(name)))
+    throw new Error("A variable for another machine needs a name of letters, digits and `_`.");
+  return [
+    `t ${token}`,
+    `c ${encodeForPrintf(cwd)}`,
+    ...names.map((name) => `e ${name}=${encodeForPrintf(env[name]!)}`),
+    ...argv.map((word) => `a ${encodeForPrintf(word)}`),
+    "x\n",
+  ].join("\n");
+}
+
+/** `script` for the login shell of any account: one line in single quotes, without a quote, a `!` or a line break in it. */
+const forLoginShell = (script: string): string => `exec /bin/sh -c '${script}'`;
+
+/**
+ * @internal Reads the lines of {@link sshCommandHeader} and becomes the command, which gets the rest of the input. `read` of a shell
+ * takes no byte too many. It ends with 126, and starts nothing, when the lines end too early or the folder is not there.
+ */
+export const SSH_RUN_COMMAND = forLoginShell(
+  'unset CDPATH; d() { v=$(printf "%b." "$1"); v=${v%.}; }; set --; ' +
+    "while IFS= read -r l; do case $l in " +
+    '"t "*) t=${l#t };; ' +
+    '"c "*) d "${l#c }"; cd "$v" || exit 126;; ' +
+    '"e "*) l=${l#e }; d "${l#*=}"; export "${l%%=*}=$v" || exit 126;; ' +
+    '"a "*) d "${l#a }"; set -- "$@" "$v";; ' +
+    'x) echo "omega-ssh $t $$" >&2; exec "$@";; *) exit 126;; esac; done; exit 126',
+);
+
+/**
+ * @internal Ends a command that {@link SSH_RUN_COMMAND} started: SIGTERM, then SIGKILL. It reads two lines, a variable of the
+ * command's environment (`NAME=value`) and its process number, which may be empty. It ends with 0 when nothing is left.
+ *
+ * Linux shows each environment in /proc, so there the variable finds every process of the command, also one in a session of
+ * its own, and never one that got the number of another. macOS hides the environment of its own programs, such as `sleep`:
+ * there the group of the process and all below it are ended as well. What had left both before the stop is not found.
+ */
+export const SSH_END_COMMAND = forLoginShell(
+  'IFS= read -r m && [ -n "$m" ] || exit 2; IFS= read -r q; k=" "; ' +
+    "f() { if [ -r /proc/self/environ ]; then for p in /proc/[0-9]*; do " +
+    '{ tr "\\000" "\\n" <"$p/environ" | grep -qxF "$m" && echo "${p#/proc/}"; } 2>/dev/null; done; ' +
+    'else ps -axEww -o pid=,command= 2>/dev/null | while read -r p r; do case " $r " in *" $m "*) echo "$p";; esac; done; ' +
+    // The table once, and again as long as it still shows a member of the group or a child that is not in the list yet.
+    'a=$k; [ -n "$q" ] && a="$a$q "; l=$(ps -axo pid=,ppid=,pgid=,stat=); n=; while [ "$a" != "$n" ]; do n=$a; set -- $l; ' +
+    'while [ $# -ge 4 ]; do case $a in *" $1 "*) ;; *" $2 "*|*" $3 "*) a="$a$1 ";; esac; shift 4; done; done; ' +
+    'set -- $l; while [ $# -ge 4 ]; do case $4 in Z*) ;; *) case $a in *" $1 "*) echo "$1";; esac;; esac; shift 4; done; fi; }; ' +
+    's=TERM; for i in 1 2 3 4; do p=$(f); [ -z "$p" ] && exit 0; k=" $(echo $p) "; kill -s $s $p 2>/dev/null; ' +
+    '[ -z "$(f)" ] && exit 0; sleep 1; s=KILL; done; [ -z "$(f)" ]',
+);
+import path from "node:path";
+import { ownField } from "./own-fields.js";
