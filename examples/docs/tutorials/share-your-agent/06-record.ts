@@ -4,7 +4,7 @@
 //   node --import tsx examples/docs/tutorials/share-your-agent/06-record.ts              no key
 //   node --import tsx examples/docs/tutorials/share-your-agent/06-record.ts --pace 700   for a GIF
 //   node --import tsx examples/docs/tutorials/share-your-agent/06-record.ts openai:gpt-6-luna
-import type { ModelProvider, TreeEvent } from "@future-agi/omega-core";
+import type { ModelProvider, TreeEvent } from "@omega/core";
 import { summary, translate } from "./01-team.ts";
 import { scriptedModel } from "./02-no-key.ts";
 

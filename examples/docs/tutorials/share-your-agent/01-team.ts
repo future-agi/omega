@@ -13,7 +13,7 @@ import {
   type OmegaAgent,
   type SkillRegistry,
   type TreeEvent
-} from "@future-agi/omega-core";
+} from "@omega/core";
 
 /** Your app's strings. The app fills in each {placeholder} when it shows the string. */
 export const STRINGS: Readonly<Record<string, string>> = {

@@ -52,7 +52,7 @@ The project, as it sits in the repository:
 
 ## Before you start
 
-- Install published packages: `npm install @future-agi/omega-core`.
+- A built checkout: `pnpm install && pnpm build` at the repository root. On this page `omega` is `node packages/cli/dist/index.js`.
 - No API key. Steps 1 and 3 run the real OpenAI provider code against replies served in OpenAI's wire format; steps 2 and 6 run on the scripted model you write in step 2. Nothing leaves your machine.
 - The team is a verified task tree. Read [Verify a task tree](../how-to/multi-agent/verify-a-task-tree.md) first if you have not built one.
 

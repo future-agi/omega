@@ -6,10 +6,10 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, sym
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
-import { readCapabilityPackFromDirectory } from "@future-agi/omega-core";
+import { readCapabilityPackFromDirectory } from "@omega/core";
 import { MODELS } from "../../_shared/models.ts";
 import { OMEGA_CLI, cleanEnv, omega } from "../../how-to/tools/ht1/omega-cli.ts";
-import { lastUserText } from "@future-agi/omega-core/testing";
+import { lastUserText } from "@omega/core/testing";
 import { STRINGS, check, summary, translate, translator, type TeamOptions } from "./01-team.ts";
 import { FIRST_FR_DRAFT, REPLIES, replyTo, scriptedModel } from "./02-no-key.ts";
 import { SKILLS_DIR, loadSkills } from "./03-skill.ts";

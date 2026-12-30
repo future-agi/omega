@@ -2,7 +2,7 @@
 // The scripted model's first German draft leaves the greeting untranslated, so the run shows the new
 // rule refusing it and the retry passing.
 //   node --import tsx examples/docs/tutorials/share-your-agent/challenges/02-refuse-english.ts
-import type { NodeCertifier } from "@future-agi/omega-core";
+import type { NodeCertifier } from "@omega/core";
 import { STRINGS, check, summary, translate } from "../01-team.ts";
 import { REPLIES, replyTo, scriptedModel } from "../02-no-key.ts";
 
