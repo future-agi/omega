@@ -1975,9 +1975,9 @@ export function createProjectCheckMiddleware(options: ProjectCheckMiddlewareOpti
       run.isAnswered = run.answer.length > 0;
       return undefined;
     },
-    async wrapModelCall(request, next, { state }) {
+    async wrapModelCall(_request, next, { state }) {
       const run = runOf(state);
-      if (!run.isAnswered) return next(request);
+      if (!run.isAnswered) return next(); // as it is: a request handed in counts as another one, and is recorded a second time
       run.isAnswered = false;
       return { content: run.answer, usage: { inputTokens: 0, outputTokens: 0 } };
     }
