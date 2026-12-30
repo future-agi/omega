@@ -929,7 +929,7 @@ export interface ChatTuiController {
   /** Set the society recursion depth (0–4) for future turns (R17); returns the clamped value applied. */
   setSocietyDepth?(n: number): number;
   /** Set the society agent budget (max agents) for future turns (R17); returns the clamped value applied. */
-  setSocietyAgents?(n: number): number;
+  setSocietyAgents?(n: number): number; /** The limit of money of this chat, in dollars; undefined without one. */ chatLimitUsd?(): number | undefined;
   /** Turn the opt-in member copies on or off for future society turns (`/society-config member-copies on|off`); returns the setting applied. */
   setSocietyMemberCopies?(on: boolean): boolean;
   /** Address (Phase G): route the next society turn to a role/solver (undefined = the whole society). 1-in/1-out. */

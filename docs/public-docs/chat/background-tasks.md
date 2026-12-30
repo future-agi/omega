@@ -427,7 +427,7 @@ The routes, aliases and descriptions are `packages/cli/src/chat/workflow-route-o
 | `/society-mode` with `on`, `elastic`, `auto` or `off` | Controls team replies; bare `/society-mode` toggles. In `auto`, a zero-call heuristic picks one agent, a fixed team or an elastic team. `--society-auto`, `--no-society-auto` and `OMEGA_SOCIETY_AUTO` (`1` or `0`) set the launch default. |
 | `/society-mode status`, `/society-mode last` | The first shows the route, the second prints the last routing receipt. |
 | `/talk <role>` | Directs messages to one member while keeping team replies on. Bare `/talk` lists members, and `/talk all` (`off`, `none`) resets. |
-| `/society-config depth <0-4>`, `/society-config agents <n>` | Cap split depth and member count. |
+| `/society-config depth <0-4>`, `/society-config agents <n>` | Cap split depth and member count. More than 10 agents need the same command a second time; it says first at which limit they all stop. |
 
 - A fixed team runs `runSocietyTree` with a recalled, model-derived or default roster (`manager`, `researcher`, `implementer`, `critic`).
 - An elastic team runs one member per independent part through `runElasticSociety`, then joins the answers.

@@ -223,7 +223,7 @@ function runUntapped(
   const fence = options.calls !== undefined && Object.hasOwn(options.calls, "fence") ? options.calls.fence : undefined;
   const stepHooks = studioCallStepHooks({ emit: options.onEvent, toolOf, ...(options.outputTruncationBytes === undefined ? {} : { outputTruncationBytes: options.outputTruncationBytes }), providerOf: studioProviderLookup(fixture), ...(fence === undefined ? {} : { fence }) });
   const schemaOf = (name: string) => reviewedSchemaOf(toolOf(name));
-  return runInStudioAttempt(options.calls ?? NOBODY, schemaOf, () => stepHooks.runWithAgentToolCalls(() => {
+  return withStudioSocietyLimits(options.input.metadata, () => runInStudioAttempt(options.calls ?? NOBODY, schemaOf, () => stepHooks.runWithAgentToolCalls(() => {
     if (fixture.app !== undefined) return runWithApp(fixture, fixture.app, options, stepHooks, from, presetAgents, stepLimit, resolveScope);
     const runStoreJournal = studioWorkflowJournal(fixture.workflow.id);
     const runner = new AgentWorkflowRunner({
@@ -242,7 +242,7 @@ function runUntapped(
     });
     const execute = () => from === undefined ? runner.run(fixture.workflow, options.input) : runner.resume(fixture.workflow, options.input, from);
     return resolveScope === undefined ? execute() : withAskAgentHandleScope(resolveScope, execute);
-  }));
+  })));
 }
 
 function runWithApp(
@@ -291,3 +291,4 @@ import { withHelperOwner, type StudioHelperOwner } from "../subagents/running-he
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { ownField } from "../own-fields.js";
+import { withStudioSocietyLimits } from "../society/limits.js"; // last, so the lines above keep their numbers

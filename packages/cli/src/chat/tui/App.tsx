@@ -213,7 +213,7 @@ import {
 import { renderTuiOverviewCard } from "./overview-card.js";
 import {
   renderSocietyConfigInspect,
-  renderSocietyConfigSetReceipt, renderSocietyMemberCopiesSetReceipt,
+  LargeTeamYes, renderSocietyConfigSetReceipt, renderSocietyMemberCopiesSetReceipt,
   renderSocietyModeSetReceipt,
   type TuiSocietyRoutingReceiptMode,
   WHO_WORKS,
@@ -1335,7 +1335,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const initialSocietyRouting = controller.societyRoutingMode?.() ?? "off";
   // Society routing (Phase F): when on, turns run through the multi-agent society + live tree. Mirrors the
   // controller's own flag (the controller owns the routing); this copy drives the status/echo.
-  const [societyMode, setSocietyMode] = useState(initialSocietyRouting === "on" || initialSocietyRouting === "elastic");
+  const largeTeamYes = useRef<LargeTeamYes | undefined>(undefined); const [societyMode, setSocietyMode] = useState(initialSocietyRouting === "on" || initialSocietyRouting === "elastic");
   // L4 dual-process AUTO routing (mutually exclusive with explicit on/off): the engagement gate decides per turn.
   const [societyAuto, setSocietyAuto] = useState(initialSocietyRouting === "auto");
   // Address (Phase G): the role/solver the user is addressing (undefined = the whole society). Routes society
@@ -6559,7 +6559,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (verb === "agents" && value !== undefined) {
-          const applied = controller.setSocietyAgents?.(value);
+          largeTeamYes.current ??= new LargeTeamYes(controller.societyConfig?.().maxAgents); const question = largeTeamYes.current.question(value, controller.chatLimitUsd?.()); if (question !== undefined) { dispatch({ type: "system", text: question }); return; } const applied = controller.setSocietyAgents?.(value);
           dispatch({ type: "system", text: applied !== undefined ? renderSocietyConfigSetReceipt({ field: "agents", value: applied }) : "society config isn't available in this session." });
           return;
         }

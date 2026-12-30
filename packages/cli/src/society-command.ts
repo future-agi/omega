@@ -158,7 +158,7 @@ const RUN_SECTION = [
   "                            A team of the society tree seats up to that many; elastic runs one member per part of the goal.",
   "  --max-depth <n>           How deep the society tree nests teams on fixed and tree: any whole number, or unlimited (default 2).",
   "  --max-seconds <n>         The whole run's time limit in seconds, 1 to 3600, on every route (default: 60 fixed, 120 elastic, 180 tree).", "  --member-timeout <n>      Fixed and tree: how long one member may work, in seconds, any whole number (default --max-seconds, else 60).",
-  "  --token-budget <n>        Stops the run once its model calls have used n tokens (input, output and reasoning), on every route.",
+  "  --token-budget <n>        Stops the run once its model calls have used n tokens (input, output and reasoning), on every route.", "                            Without a budget: 1,000,000 for each agent, at least 10,000,000, unless the model costs nothing.",
   "                            n is a whole number of at least 1; refused on a model that reports no token usage, such as echo.",
   "  --cost-budget-usd <usd>   Stops the run once its model calls have cost <usd> US dollars, on every route; refused on a model Omega has no price for.",
   "                            usd is a plain decimal amount above 0, such as 0.50; a free model, such as echo, costs 0 and never reaches it.",
@@ -174,7 +174,7 @@ const RUN_SECTION = [
   "  --max-concurrent-subtasks <n>  Members working at once across the whole run, every team and nested society included: any",
   "                            whole number of at least 1; the others wait their turn, in order (default 4; on elastic with",
   "                            --max-agents, that many up to 32, then min(32, 2 x CPU cores)). With --member-copies, 2 to 32.",
-  "  --json                    Print { route, goal, model, members, roles, result, deliverable, usage, terminatedBy } (and inFlightAtStop at a budget stop,", "                            plan on elastic: members started, of how many allowed, and why; error when the run failed).",
+  "  --json                    Print { route, goal, model, members, roles, result, deliverable, usage, terminatedBy, spendCap, record } (and inFlightAtStop at a budget stop,", "                            plan on elastic: members started, of how many allowed, and why; error when the run failed).",
 ].join("\n");
 
 const RUN_EXIT_CODES = [

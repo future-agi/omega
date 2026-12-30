@@ -128,6 +128,22 @@ describe("society entries (scripted bidding model, planner and workers: determin
     expect(replayed).toEqual(live);
   });
 
+  it("the limits from the card before the start hold in the run: too many agents never begin, and spent tokens stop it", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-studio-limits-"));
+    cleanups.push(() => rm(dir, { recursive: true, force: true }));
+    const { client } = await serve(dir);
+    const start = (maxAgents: number, tokens: number) =>
+      client.run({ entry: "society", input: { deadlineDays: 14, stepMs: QUICK_STEP_MS }, metadata: { studioSocietyLimits: { maxAgents, tokens } } });
+    const refused = await start(1, 1_000_000);
+    expect(refused.status).toBe("failed");
+    expect(JSON.stringify(refused)).toContain("the run allows 1. Start it again and allow more.");
+    const spent = await start(10, 1);
+    const output = (spent.steps.find((step) => step.nodeId === STUDIO_SOCIETY_STEP)?.output as unknown as { content: StudioSocietyResult }).content;
+    expect(output).toMatchObject({ succeeded: false });
+    expect(output.reason).toContain("tokens:1");
+    await expect(start(0, 5)).rejects.toThrow("needs maxAgents and tokens");
+  });
+
   it("members are handed core's member input, and the real watch still sends the journaled events and folds a succeeded society", async () => {
     MEMBER_CONTENT_SHAPES.clear();
     const { frames, journaled, running } = await watched();

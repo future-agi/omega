@@ -3803,7 +3803,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Society recursion depth (perf knob): `--society-depth 0|1` runs far fewer sequential model calls than the
   // default 2 (full arch). undefined → runSocietyChatTurn's default (2). MUTABLE so `/society-config depth <n>` can
   // change it live (R17 — closes the "no in-chat way to see/set society depth" gap).
-  let societyDepth = resolveSocietyDepth(options.args);
+  let societyDepth = resolveSocietyDepth(options.args); const ownLimitFirst = (spend: SocietySpendSession): SocietySpendSession => ({ ...spend, isCapped: () => tuiHardBudget?.budgetUsd !== undefined || spend.isCapped?.() === true }); // a large team stops at the limit of the chat, where there is one
   // Phase L2 — cap-only budget: `--society-max-agents` / `--society-max-depth` set the only fixed input; the society
   // self-configures within it. undefined → engine defaults (depth 2 / capacity 5). MUTABLE (`/society-config agents`).
   let societyBudget = resolveSocietyBudgetFromArgs(options.args); let societyMemberCopies = resolveSocietyMemberCopiesFromArgs(options.args); // opt-in member copies (`--society-member-copies`, `/society-config member-copies`)
@@ -10381,7 +10381,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   // on every live turn spends the shared tool budget before evidence can be opened.
                   minimumIndependentMembers: 1,
                   ...(elasticMemberRunner !== undefined ? { memberRunner: elasticMemberRunner } : {}),
-                  ...(turnSessionSpend !== undefined ? { spend: turnSessionSpend.society({ live: true, childPrefix: `foreground:${turn}` }) } : {}),
+                  ...(turnSessionSpend !== undefined ? { spend: ownLimitFirst(turnSessionSpend.society({ live: true, childPrefix: `foreground:${turn}` })) } : {}),
                   onTreeModel: onSocietyTreeThrottled,
                   onEvent: (event) => { onElasticStreamEvent(event); onSocietyEvent(event); }, onTasks: (tasks) => h.onTeamWatch?.({ kind: "tasks", at: Date.now(), runId: onElasticStreamEvent.runId, tasks }),
                 }).finally(() => { teamOver();
@@ -10404,7 +10404,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               ...(mentionSandbox !== undefined ? { verifyNode: createExecutionVerifier(mentionSandbox, { env: options.io.env ?? process.env }) } : {}),
               ...(societyMemberRunner !== undefined ? { workerExecutor: societyMemberRunner } : {}),
               ...(societyBudget !== undefined ? { budget: societyBudget } : {}), ...(societyMemberCopies ? { memberCopies: true, workspaceRoot: options.workspaceRoot, ...(scheduleMonitorConfirm !== undefined ? { confirmMemberCopies: refusedTeamChanges.watch(scheduleMonitorConfirm) } : {}) } : {}),
-              ...(turnSessionSpend !== undefined ? { spend: turnSessionSpend.society({ live: true, childPrefix: `foreground:${turn}` }) } : {}),
+              ...(turnSessionSpend !== undefined ? { spend: ownLimitFirst(turnSessionSpend.society({ live: true, childPrefix: `foreground:${turn}` })) } : {}),
               control: societyControl,
               onStreamEvent: onSocietyStreamEvent,
               // v2/L2 cost opt-out — `OMEGA_SOCIETY_ROSTER_SEED=0` or `--no-society-roster-seed` disables the roster
@@ -15179,7 +15179,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return clamped;
     },
 
-    setSocietyAgents(n: number) {
+    chatLimitUsd: () => tuiHardBudget?.budgetUsd, setSocietyAgents(n: number) {
       const clamped = Math.max(1, Math.floor(n));
       societyBudget = { ...(societyBudget ?? {}), maxAgents: clamped };
       return clamped;
@@ -16266,6 +16266,7 @@ import { installedPluginRoots } from "../../plugin-runtime-roots.js";
 /** The plugins that are on and have the files that were approved, with or without all their settings. */
 const intactPlugins = (env: NodeJS.ProcessEnv): ReadonlySet<string> => new Set(installedPluginRoots(env, { includeNeedsConfig: true }).map(({ id }) => id));
 import { redactSecretsInText } from "@omega/core";
+import type { SocietySpendSession } from "../../society/society-usage-ledger.js";
 
 async function runPassWithContextOverflowFold<T>(options: {
   readonly runInput: RunInput;

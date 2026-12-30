@@ -454,3 +454,21 @@ describe("native command arguments do what their usage line says", () => {
     expect(lastFrame() ?? "").toContain("probing MCP servers");
   });
 });
+
+describe("/society-config agents with more agents than start without a question", () => {
+  it("changes nothing until the same command is typed again, and says where the agents stop", async () => {
+    const controller = scriptedController({});
+    const set = vi.fn((agents: number) => agents);
+    const { stdin, lastFrame } = render(
+      <ChatApp controller={{ ...controller, societyConfig: () => ({ depth: 2 }), setSocietyAgents: set, chatLimitUsd: () => 5 }} initialStatus={STATUS} />
+    );
+    await submitLine(stdin, lastFrame, "/society-config agents 50");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Up to 50 agents would work on one message."));
+    expect(lastFrame()).toContain("They all stop at your limit of $5.00.");
+    expect(set).not.toHaveBeenCalled();
+    await submitLine(stdin, lastFrame, "/society-config agents 50");
+    await vi.waitFor(() => expect(set).toHaveBeenCalledExactlyOnceWith(50));
+    await submitLine(stdin, lastFrame, "/society-config agents 8");
+    await vi.waitFor(() => expect(set).toHaveBeenLastCalledWith(8));
+  });
+});

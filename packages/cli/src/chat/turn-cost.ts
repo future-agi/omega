@@ -965,13 +965,13 @@ export function createChatSessionSpend(input: {
     },
     blockReason,
     society(options) {
-      const stopped = (reason: string): void => { societyStops.push(reason); };
+      const stopped = (reason: string): void => { societyStops.push(reason); }, isCapped = (): boolean => input.tokenBudget !== undefined || input.costBudgetUsd !== undefined;
       const prefix = options?.childPrefix;
       const childIdentity = (child?: SocietySpendAttribution): ChatSpendChild | undefined =>
         child === undefined ? undefined : { ...child, id: prefix === undefined ? child.id : `${prefix}:${child.id}`, model: child.model ?? input.getModel() };
       return options?.live === true
-        ? { add: (usage, child) => spend.add(usage, "society", childIdentity(child)), blockReason: () => blockReason(), stopped }
-        : { blockReason: (own) => blockReason(own), stopped };
+        ? { add: (usage, child) => spend.add(usage, "society", childIdentity(child)), blockReason: () => blockReason(), stopped, isCapped }
+        : { blockReason: (own) => blockReason(own), stopped, isCapped };
     },
   };
   return spend;

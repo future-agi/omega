@@ -143,7 +143,7 @@ export class StudioSocietyWatch {
     registerSocietyControl(this.options.runId, control, society);
     let result: SocietyTreeResult;
     try {
-      result = await runSocietyTree(rootCharter, candidates, policy, execution.wrap({ ...options, control }, this.options.signal));
+      result = await runSocietyTree(limitedCharter(rootCharter, candidates.length, options), candidates, policy, execution.wrap({ ...options, control }, this.options.signal));
     } catch (error) {
       execution.end(false, `the society stopped: ${error instanceof Error ? error.message : String(error)}`);
       throw error;
@@ -261,3 +261,4 @@ function combined(first: AbortSignal | undefined, second: AbortSignal | undefine
   if (second === undefined) return first;
   return AbortSignal.any([first, second]);
 }
+import { limitedCharter } from "./limits.js"; // last, so the lines above keep their numbers
