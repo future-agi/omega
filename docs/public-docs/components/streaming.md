@@ -557,7 +557,7 @@ A run's `onModelStreamEvent` also hears the model tokens of agents that run insi
 
 <details><summary>Source</summary>
 
-The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7472`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:13768-13778`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2152`, `packages/core/src/society-runtime.ts:8666-8689`; the tree's progress record: `packages/core/src/society-tree.ts:582`. Named teams: `packages/core/src/named-team.ts:376-384`, and as a tool `packages/core/src/named-team-tools.ts:216-226`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:243`.
+The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7472`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:13768-13778`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:415-423`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2152`, `packages/core/src/society-runtime.ts:8666-8689`; the tree's progress record: `packages/core/src/society-tree.ts:582`. Named teams: `packages/core/src/named-team.ts:376-384`, and as a tool `packages/core/src/named-team-tools.ts:216-226`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:243`.
 
 </details>
 

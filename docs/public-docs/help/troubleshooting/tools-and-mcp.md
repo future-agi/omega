@@ -228,7 +228,7 @@ Time spent on MCP servers never causes `startup timed out after 30s` (`TUI-START
 
 <details><summary>Source</summary>
 
-The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:975`, `packages/cli/src/chat/tui/live-controller.ts:5165-5176`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:15921-15935`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1210-1222`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:645`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:973`, `packages/cli/src/chat/tui/live-controller.ts:977-988`, `packages/cli/src/chat/tui/live-controller.ts:5139-5156`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2646`.
+The wait for servers: `packages/cli/src/chat/tui/live-controller.ts:975`, `packages/cli/src/chat/tui/live-controller.ts:5165-5176`; the waiting line: `packages/cli/src/chat/tui/live-controller.ts:15921-15935`; the line naming them: `packages/cli/src/chat/mcp-bridge.ts:1210-1222`; the 30 seconds: `packages/cli/src/chat/mcp-bridge.ts:645`. The startup limit: `packages/cli/src/chat/tui/live-controller.ts:973`, `packages/cli/src/chat/tui/live-controller.ts:977-988`, `packages/cli/src/chat/tui/live-controller.ts:5139-5156`. Returned messages: `packages/cli/src/chat/tui/App.tsx:2662`.
 
 </details>
 

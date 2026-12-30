@@ -22,7 +22,7 @@
       "packages/cli/src/chat/process-registry.ts:225-243": [{ "text": "/** Compose the truthful `/processes` detail line for a supervised MCP server. */", "sha": "dd4182fc62b6" }],
       "packages/cli/src/chat/status-formatters.ts:157-159": [{ "text": "export const AGENT_CONTROL_PROTOCOL = \"omega-chat-agent-control/v0\";", "sha": "855120222919" }],
       "packages/cli/src/chat/status-formatters.ts:967-989": [{ "text": "export function buildMcpInventory(input: Omit<ChatMcpInventoryInput, \"json\"> & { readonly json?: boolean }): ChatMcpInventory {", "sha": "464243d10686" }],
-      "packages/cli/src/chat/tui/App.tsx:2646": [{ "text": "};", "sha": "df3982fd6101" }],
+      "packages/cli/src/chat/tui/App.tsx:2662": [{ "text": "};", "sha": "df3982fd6101" }],
       "packages/cli/src/chat/tui/error-safety.ts:88-91": [{ "text": "export function safeTuiError(code: string, action: string, cause?: unknown): string {", "sha": "94ea414dfebe" }],
       "packages/cli/src/chat/tui/live-controller.ts:15921-15935": [{ "text": "// A persistent shell job belongs to this chat session and can outlive the turn that started it.", "sha": "626e69143d71" }],
       "packages/cli/src/chat/tui/live-controller.ts:5139-5156": [{ "text": "const onStartupTimeout = (): void => {", "sha": "9a6780772039" }],
@@ -75,7 +75,7 @@
       "packages/core/src/tool-availability.ts:123-130": [{ "text": "/** Return the refusal for a call to a tool withheld for the turn. */", "sha": "7b2d3ff9549e" }],
       "packages/core/src/tools.ts:528-531": [{ "text": "register(tool: ToolDefinition): this {", "sha": "cea5265df0b0" }],
       "packages/core/src/tools.ts:528-545": [{ "text": "register(tool: ToolDefinition): this {", "sha": "5e54c359209e" }],
-      "packages/core/src/tools.ts:631-665": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "a2aee228f8cd" }],
+      "packages/core/src/tools.ts:631-665": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "71156534318d" }],
       "packages/core/src/types.ts:2633-2638": [{ "text": "| ModelStreamEventKind", "sha": "0056fbd53781" }]
     }
   }

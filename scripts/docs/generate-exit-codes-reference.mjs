@@ -410,7 +410,7 @@ export const SECTIONS = [
         args: ["chat", "--printed", "hello"],
         expect: 1,
         says: "omega chat did not start: unknown flag --printed",
-        note: "Headless (piped) chat refuses unknown flags before any session starts (`packages/cli/src/chat-command/tui-routing.ts:224-232`)."
+        note: "Headless (piped) chat refuses unknown flags before any session starts (`packages/cli/src/chat-command/tui-routing.ts:233-241`)."
       },
       {
         args: ["chat", "--json", "hello"],

@@ -13,7 +13,7 @@
       "packages/cli/src/backend-provider.ts:37": [{ "text": "if (missing !== undefined) return { ok: false, message: missing, exitCode: UNKNOWN_PROVIDER_EXIT_CODE }; // 2: no name after --backend", "sha": "51b6b8df5600" }],
       "packages/cli/src/backend-provider.ts:56-64": [{ "text": "if ((/^unknown custom provider:/i.test(resolved.message) || builtInVendorStandsIn(backend, resolved.message, env)) && chatProviderVendor(backend) === undefined) {", "sha": "513e92162945" }],
       "packages/cli/src/chat-command/startup.ts:144-152": [{ "text": "if (options.oneShot === true) {", "sha": "a63f7cd4cf60" }],
-      "packages/cli/src/chat-command/tui-routing.ts:224-232": [{ "text": "if (refusal.exitCode === 2 && refusal.stdout !== true) process.stderr.write(refusal.message);", "sha": "10026aea3eac" }],
+      "packages/cli/src/chat-command/tui-routing.ts:233-241": [{ "text": "/**", "sha": "a304272081eb" }],
       "packages/cli/src/chat-command/unknown-backend-refusal.ts:27-59": [{ "text": "export function chatUnknownBackendText(args: readonly string[], io: ChatCommandIo): string | undefined {", "sha": "731372854b0e" }],
       "packages/cli/src/cli-main.ts:13244-13249": [{ "text": "// A provider name no command knows is a usage error: its message on standard error, exit code 2.", "sha": "e9192ae3524a" }],
       "packages/cli/src/cli-main.ts:1922": [{ "text": "throw new Error(`Unknown command: ${command}`);", "sha": "85cd25e4b812" }],
