@@ -673,3 +673,42 @@ export function hardBudgetSpentUsd(
     ? Math.max(budget.spentUsd(), budget.budgetUsd ?? 0)
     : budget.spentUsd();
 }
+
+/**
+ * How many tokens a swarm may use for each of its agents when nobody set a limit. The agents share them. Agents that wrote
+ * one small file and its test used 45,000 to 240,000 each (swarm-question.ts); this leaves room for long work and still
+ * ends a swarm that runs away.
+ */
+export const SWARM_TOKENS_PER_AGENT = 1_000_000;
+/** A smaller team has the limit of this many. */
+const FEWEST_COUNTED = 10;
+/** A swarm without a limit of agents has the limit of this many. */
+const MOST_COUNTED = 1_000;
+
+/** Where a swarm stops, and who said so. Always one of the two is set. */
+export interface SwarmSpendCap {
+  readonly tokens?: number;
+  readonly costUsd?: number;
+  readonly from: "run" | "chat" | "default";
+}
+
+/** The limit a swarm starts with: the one of its run, else the one of the chat, else a default for its size. Never none. */
+export function swarmSpendCap(input: {
+  readonly agents: number;
+  readonly run?: { readonly tokens?: number; readonly costUsd?: number } | undefined;
+  readonly chatLimitUsd?: number | undefined;
+}): SwarmSpendCap {
+  const { agents, run, chatLimitUsd } = input;
+  if (run?.tokens !== undefined || run?.costUsd !== undefined) return { ...run, from: "run" };
+  if (chatLimitUsd !== undefined) return { costUsd: chatLimitUsd, from: "chat" };
+  const counted = Number.isFinite(agents) ? Math.max(agents, FEWEST_COUNTED) : MOST_COUNTED;
+  return { tokens: counted * SWARM_TOKENS_PER_AGENT, from: "default" };
+}
+
+/** `50,000,000 tokens` or `$5.00` */
+export function spendCapWords({ tokens, costUsd }: SwarmSpendCap): string {
+  return [
+    ...(costUsd === undefined ? [] : [formatBudgetUsd(costUsd)]),
+    ...(tokens === undefined ? [] : [`${tokens.toLocaleString("en-US")} tokens`]),
+  ].join(" or ");
+}

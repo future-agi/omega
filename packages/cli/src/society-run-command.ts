@@ -308,10 +308,10 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     : undefined;
   if (imageRefusal !== undefined) return usage(err, imageRefusal);
   // One budget over every call of the run, on every route: the model is wrapped before any route sees it.
-  const budgetLimits = societyRunBudgetFromFlags({
+  const fromFlags = societyRunBudgetFromFlags({
     ...(tokenBudget !== undefined ? { tokenBudget } : {}),
     ...(costBudgetUsd !== undefined ? { costBudgetUsd } : {}),
-  });
+  }), { spendCap, budgetLimits, said } = await (await import("./society/run-cap.js")).capOfSocietyRun({ provider: model.provider, fromFlags, route, maxAgents }); if (said !== undefined) io.stderr.write(said);
   const budget = budgetLimits !== undefined ? createSocietyRunBudget(budgetLimits, modelId, societyRunEndpoint(model.provider)) : undefined;
   const capped = cap.tokens !== undefined ? (await import("./chat/previous-default-model.js")).wrapEachDefault(model.provider, (each) => withMaxOutputTokens(each, cap.tokens!)) : model.provider;
   const work = (await import("./society/member-work.js")).createSocietyMemberWorkRecorder(modelId), provider = work.provider(budget?.wrap(capped) ?? capped);
@@ -378,7 +378,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
       }
       : {}),
     usage: { inputTokens: outcome.usage.inputTokens, outputTokens: outcome.usage.outputTokens },
-    terminatedBy: stoppedBy ?? null, ...(outcome.unfinished !== undefined ? { unfinished: outcome.unfinished } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {})
+    terminatedBy: stoppedBy ?? null, ...(outcome.unfinished !== undefined ? { unfinished: outcome.unfinished } : {}), ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {}), ...(outcome.plan !== undefined ? { plan: outcome.plan } : {}), spendCap
   };
   const sayHowItWent = screen?.end({ interrupted, delivered: report.deliverable, why: stoppedBy ?? outcome.partsMissing }), isBelow = sayHowItWent !== undefined && (out as Partial<NodeJS.WriteStream>).isTTY === true;
   const isDone = report.deliverable || (budgetStop === undefined && outcome.partsMissing !== undefined && !notesOnly && copiesDelivered), record = await keepRun(io, { report, status: interrupted ? "cancelled" : isDone ? "succeeded" : "failed", startedAt }, json ? err : undefined); out.write(json ? `${JSON.stringify({ ...report, record }, null, 2)}\n` : isBelow ? await formatSocietyRunBelowRows(report, out as Partial<NodeJS.WriteStream>, io.env) : formatSocietyRun(report)); sayHowItWent?.(isBelow ? out : undefined); if (outcome.plan?.failure !== undefined && !interrupted) err.write(`society run: the goal was not split among members: ${maskForDisplay(outcome.plan.failure.reason)}\n`); if (!json) err.write(recordLine(record));
@@ -517,7 +517,7 @@ async function runRoute(
   const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const treeAgents = maxAgents !== undefined || maxDepth !== undefined ? { budget: { ...(maxAgents !== undefined ? { maxAgents } : {}), ...(maxDepth !== undefined ? { maxDepth } : {}) } } : {}; const width = { ...(maxConcurrent !== undefined ? { maxConcurrentSubtasks: maxConcurrent } : {}), ...(perSubtaskMs !== undefined ? { perSubtaskMs } : memberCopies === undefined ? { perSubtaskMs: UNATTENDED_MEMBER_SECONDS * 1000 } : {}) }; const copies = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider, maxWallClockMs) : undefined, copying = copies !== undefined ? { ...copies, workerExecutor: work.fixedRunner(copies.workerExecutor) } : {}; // --member-copies: tool-capable members in their own copies, one card at the end
   const parts = route === "elastic" ? undefined : await memberParts(goal, path.resolve(io?.workspaceRoot ?? process.cwd()), goalFiles), onEvent = parts?.telling(tellEvent) ?? tellEvent, watched = parts === undefined ? {} : { afterMemberTask: parts.afterMemberTask, onStreamEvent: parts.watching(screen?.onStreamEvent) }; if (route === "fixed") {
     const { runSocietyChatTurn } = await import("./society/society-turn.js");
-    const result = await runSocietyChatTurn({ text: goal, provider, onEvent, ...watched, maxWallClockMs, ...blocked, ...(onUsage !== undefined ? { spend: { add: onUsage, blockReason: () => undefined } } : {}),
+    const result = await runSocietyChatTurn({ text: goal, provider, onEvent, ...watched, maxWallClockMs, ...blocked, ...(onUsage !== undefined ? { spend: { add: onUsage, blockReason: () => undefined, isCapped: () => true } } : {}),
       ...(signal !== undefined ? { signal } : {}), ...treeAgents, ...width, ...copying });
     const deadline = result.execution?.["outcome"] === "deadline";
     return parts!.judged({ text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false,
@@ -528,7 +528,7 @@ async function runRoute(
     // As omega chat's elastic route: the decomposition sets the members, at most --max-agents of them, and at most
     // --max-concurrent-subtasks run at once; a spent budget starts no further member.
     const atOnce = maxConcurrent ?? societyRunConcurrency(maxAgents, env); const told = screen === undefined ? undefined : (await import("./society/elastic-stream-events.js")).elasticStreamEvents(screen.onStreamEvent); const memberRunner = io !== undefined ? work.elasticRunner(societyRunElasticMemberRunner(io, provider, screen, told?.runId)) : undefined; const goalNeedsWorkspace = io !== undefined && (await import("./society/member-output-check.js")).societyGoalNeedsWorkspace(goal, path.resolve(io.workspaceRoot ?? process.cwd())); // members read and search the workspace, as chat's; only on a goal that needs it is a member's "no access" read as unable
-    const result = await runElasticSocietyChatTurn({ text: goal, provider, onEvent: told === undefined ? onEvent : (event) => { told(event); onEvent(event); }, ...(told !== undefined ? { onTasks: (tasks: number) => screen?.onTasks(told.runId, tasks) } : {}), minimumIndependentMembers: 1, splitByParts: true, goalNeedsWorkspace, ...(budget !== undefined ? { spend: { blockReason: () => budget.blockReason()?.replace(/^stopped at the /u, "") } } : {}), ...(memberRunner !== undefined ? { memberRunner } : {}),
+    const result = await runElasticSocietyChatTurn({ text: goal, provider, onEvent: told === undefined ? onEvent : (event) => { told(event); onEvent(event); }, ...(told !== undefined ? { onTasks: (tasks: number) => screen?.onTasks(told.runId, tasks) } : {}), minimumIndependentMembers: 1, splitByParts: true, goalNeedsWorkspace, spend: { blockReason: () => budget?.blockReason()?.replace(/^stopped at the /u, ""), isCapped: () => true }, ...(memberRunner !== undefined ? { memberRunner } : {}),
       deadlineMs: maxWallClockMs, ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { maxMembers: maxAgents } : {}), ...(atOnce !== undefined ? { maxConcurrent: atOnce } : {}) });
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false, ...(result.unfinished !== undefined ? { unfinished: result.unfinished } : {}), ...(result.partsMissing !== undefined ? { partsMissing: result.partsMissing } : {}), ...(result.elasticPlan !== undefined ? { plan: societyRunPlan(result.elasticPlan, result.planFailure), parts: result.elasticPlan.parts ?? [] } : {}) };
   }
@@ -1316,3 +1316,10 @@ function recordLine(record: SocietyRunRecordPlace | null): string {
 import { quotedToCopy } from "./copy-line.js";
 import type { SocietyMemberWork, SocietyMemberWorkRecorder } from "./society/member-work.js";
 import type { SocietyRunRecordPlace, SocietyRunToKeep } from "./society/run-record.js";
+
+export interface SocietyRunReport {
+  /** Where the run stops at the latest: `--token-budget` and `--cost-budget-usd`, else a default for its size. Null on a model that costs nothing. */
+  readonly spendCap?: SwarmSpendCap | null;
+}
+
+import type { SwarmSpendCap } from "./chat/hard-budget.js";

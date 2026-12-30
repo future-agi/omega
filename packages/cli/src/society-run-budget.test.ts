@@ -335,13 +335,13 @@ describe("controls", () => {
       expect(plain.code, `${route}: ${plain.err}`).toBe(0);
       expect(budgeted.code, `${route}: ${budgeted.err}`).toBe(0);
       const [a, b] = [JSON.parse(plain.out) as RunReport, JSON.parse(budgeted.out) as RunReport];
-      expect(Object.keys(a).sort()).toEqual(route === "tree" ? ["deliverable", "goal", "members", "model", "record", "result", "roles", "route", "terminatedBy", "unverified", "usage", "verification", "verified"]
+      expect(Object.keys(a).sort()).toEqual(route === "tree" ? ["deliverable", "goal", "members", "model", "record", "result", "roles", "route", "spendCap", "terminatedBy", "unverified", "usage", "verification", "verified"]
         // An elastic run also reports its plan: how many members it started, of how many allowed, and why.
-        : route === "elastic" ? ["deliverable", "goal", "members", "model", "plan", "record", "result", "roles", "route", "terminatedBy", "usage"]
-        : ["deliverable", "goal", "members", "model", "record", "result", "roles", "route", "terminatedBy", "usage"]);
+        : route === "elastic" ? ["deliverable", "goal", "members", "model", "plan", "record", "result", "roles", "route", "spendCap", "terminatedBy", "usage"]
+        : ["deliverable", "goal", "members", "model", "record", "result", "roles", "route", "spendCap", "terminatedBy", "usage"]);
       expect(b).toMatchObject({ route, deliverable: true, terminatedBy: null });
-      // Each run has a record of its own.
-      expect({ ...b, members: b.members.length, record: undefined }).toEqual({ ...a, members: a.members.length, record: undefined });
+      // Each run has a record of its own, and the limit that it was given or, without one, the default.
+      expect({ ...b, members: b.members.length, record: undefined, spendCap: undefined }).toEqual({ ...a, members: a.members.length, record: undefined, spendCap: undefined });
     }
   }, 60_000);
 

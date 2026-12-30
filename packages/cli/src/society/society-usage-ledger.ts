@@ -273,3 +273,9 @@ export interface SocietyUsageLedger {
    */
   memberOutputs(): ReadonlyMap<string, string>;
 }
+
+/** `isCapped`, merged into the `SocietySpendSession` declared above (declared here so the cited lines keep their numbers). */
+export interface SocietySpendSession {
+  /** Whether the session has a limit that a person set. A large team is then not given the default one (swarm-cap.ts). */
+  readonly isCapped?: () => boolean;
+}
