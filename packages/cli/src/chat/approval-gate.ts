@@ -1134,8 +1134,10 @@ function makeChatApproveToolBase(
         lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, { escalateFileWrites: true, asksFarActs: true, editsRun: mode === "auto-edit", allowedByPerson, managedAllow, search: heldSearch(context, request), ownChat: isChatItself(context, io) });
     }
     if (SHELL_LIKE_TOOL_NAMES.has(builtIn)) {
+      // A line without shell syntax starts the same program with the same words as `terminal_exec` does, so a yes for exactly this
+      // line counts for both. Never a prefix: what may follow it here is a line that a shell reads.
       return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, commandAnswers, lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, {
-        honorRememberedApprovals: false, asksFarActs: true, editsRun: mode === "auto-edit", allowedByPerson, managedAllow, search: heldSearch(context, request), ownChat: isChatItself(context, io),
+        honorRememberedApprovals: trustAllowsAutoApprovals?.() === true && remembersExactLine(builtIn, request.arguments), onlyExactLine: true, asksFarActs: true, editsRun: mode === "auto-edit", allowedByPerson, managedAllow, search: heldSearch(context, request), ownChat: isChatItself(context, io),
         ...(builtIn === "terminal_exec" && lane === undefined ? { partsFrom: allowedByPerson } : {}),
         ...SHELL_LINE_ESCALATIONS
       });
@@ -1364,6 +1366,8 @@ interface TerminalCommandApprovalOptions extends TerminalCommandEscalationOption
    *  historical behavior); false withholds BOTH — required for any tool that isn't the structured,
    *  no-shell-evaluation `terminal_exec`. */
   readonly honorRememberedApprovals?: boolean;
+  /** Only a yes for exactly this line counts, and no prefix: see {@link remembersExactLine}. The card offers what it would without it: for a line of a shell first once, and for the chat when it comes again. */
+  readonly onlyExactLine?: boolean;
   /** Ask about the commands of far-acts.ts each time. Not in full access. */
   readonly asksFarActs?: boolean;
   /** This run read a result that holds orders ({@link flaggedContent}): every command is asked about. */
@@ -1480,12 +1484,14 @@ async function approveTerminalCommand(
     ...(opens ?? []).map(({ file }) => `writes outside workspace: ${file}`), ...(opens === undefined ? [] : placesNotRead(rawCommand)).map((word) => `stays closed, only the shell can read it: ${word}`),
     ...(namedPlace !== undefined && !isOneOf(opens, namedPlace) ? [`outside workspace: ${namedPlace}`] : []), ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
     ...(stdin !== undefined ? [`stdin:\n${stdin}`] : []),
-    ...(trifectaEgress ? [whatWasRead(request.reason)] : [])
+    ...(trifectaEgress ? [whatWasRead(request.reason)] : []),
+    ...(shellUnconfined ? [NOT_HELD_HERE] : [])
   ];
-  const grantArgv = honorRememberedApprovals || commandAnswers !== undefined ? sandboxSpawnForRequest(request, sandbox) : undefined;
+  const asWords = options.onlyExactLine === true && honorRememberedApprovals ? wordsOfPlainLine(builtInToolCallName(request), request.arguments) : undefined;
+  const grantArgv = asWords !== undefined ? { command: asWords[0]!, args: asWords.slice(1), cwd } : honorRememberedApprovals || commandAnswers !== undefined ? sandboxSpawnForRequest(request, sandbox) : undefined;
   const canonicalArgv = grantArgv === undefined ? undefined : [grantArgv.command, ...(grantArgv.args ?? [])];
   const answerLine = canonicalArgv === undefined ? rawCommand : commandApprovalPrefix(canonicalArgv);
-  const answerKey = commandAnswerKey(String(request.toolName), canonicalArgv ?? [rawCommand], path.normalize(grantArgv?.cwd ?? cwd ?? "."), stdin);
+  const answerKey = commandAnswerKey(asWords !== undefined ? "terminal_exec" : String(request.toolName), canonicalArgv ?? [rawCommand], path.normalize(grantArgv?.cwd ?? cwd ?? "."), stdin);
   if (command.length === 0) {
     // Empty previews used to auto-approve every non-shell approval request. For terminal_exec this is
     // malformed rather than useful, so route it through the fail-closed confirmation path too.
@@ -1669,7 +1675,7 @@ async function approveTerminalCommand(
   if (remembered) {
     const autoApprovalsAllowed = trustAllowsAutoApprovals?.() === true;
     // For a command that acts far away only a rule that was saved for exactly this line counts, below: a permission once given holds.
-    const approvedPrefix = far !== undefined || canonicalArgv === undefined ? undefined
+    const approvedPrefix = far !== undefined || options.onlyExactLine === true || canonicalArgv === undefined ? undefined
       : approvedCommandPrefixes().find((prefix) => commandMatchesApprovedPrefix(canonicalArgv, prefix) && prefixNamesShapes(command, prefix));
     // "session" on a card: exactly the line that stood on it, also one that is asked about each time where nothing is trusted.
     if (far === undefined && answer?.forOnce !== true && autoApprovalsAllowed && unresolved === undefined && commandAnswers?.allowsCommand(answerKey, standing) === true) {
@@ -1711,7 +1717,7 @@ async function approveTerminalCommand(
   }
   // A program with its arguments in a trusted folder: the card offers its exact line at once, for the chat and for later ones.
   // Not where the checks above would ask again whatever was answered (a place outside, input, a line nobody could check).
-  const exactLineInTrust = far === undefined && goesOut === undefined && honorRememberedApprovals && trustedFolder && commandAnswers !== undefined && confinedDelete === undefined && unfinished === undefined && !untrustedArtifactEscalated && !shellUnconfined && git === undefined;
+  const exactLineInTrust = options.onlyExactLine !== true && far === undefined && goesOut === undefined && honorRememberedApprovals && trustedFolder && commandAnswers !== undefined && confinedDelete === undefined && unfinished === undefined && !untrustedArtifactEscalated && !shellUnconfined && git === undefined;
   const offersExactLine = exactLineInTrust && remembered && unresolved === undefined && answer?.forOnce !== true; const wouldOffer = honorRememberedApprovals && remembered && far === undefined && confinedDelete === undefined && unfinished === undefined && !trifectaEgress && git === undefined && unresolved === undefined && answer?.forOnce !== true && answer?.keep === undefined && answer?.keepRules === undefined; const lacksOnlyTrust = wordOfName === undefined && !trustedFolder && directoryTrustAllowsAutoApprovals !== undefined && commandAnswers !== undefined && !asksAsLane() && personAnswers(io, isTty) && !chatShellUnconfined(held) && directoryTrustAllowsAutoApprovals.refused?.() !== true && directoryTrustAllowsAutoApprovals.heldBack?.() !== true && (factor === REDUCED_DIRECTORY_COMMAND_FACTOR ? !hiddenInput : wouldOffer);
   const keep = (goesOut === undefined ? answer?.keep : undefined) ?? (offersExactLine || allowsThisLine ? commandAnswers.commandOnCard(answerKey, answerLine, standing) : undefined);
   // What the line brings from the internet is said on its card, in place of a more general reason. It changes nothing else.
@@ -1740,7 +1746,7 @@ async function approveTerminalCommand(
           // command on a host that gives chat's shell no mount namespace, where session grants and saved rules are withheld.
           ...(goesOut !== undefined ? { grants: allowsThisLine ? ["session"] as const : [] } : answer?.keepRules !== undefined && durableApprovalRules !== undefined ? { grants: ["session", "always"] as const, keepRules: answer.keepRules }
             : answer?.keep !== undefined ? { grants: ["session"] as const }
-            : far !== undefined || confinedDelete !== undefined || unfinished !== undefined || !honorRememberedApprovals || trifectaEgress || untrustedArtifactEscalated || shellUnconfined || directoryTrustAllowsAutoApprovals?.heldBack?.() === true
+            : far !== undefined || confinedDelete !== undefined || unfinished !== undefined || !honorRememberedApprovals || options.onlyExactLine === true || trifectaEgress || untrustedArtifactEscalated || shellUnconfined || directoryTrustAllowsAutoApprovals?.heldBack?.() === true
               || (!offersExactLine && (answer !== undefined || exactLineInTrust)) ? { grants: [] } : {})
         })
   };
@@ -4930,3 +4936,30 @@ const toldInPlanMode = (builtIn: string): { readonly reasonForModel?: string } =
     : {};
 import { saidOfChangeWithOthers, severalChangedFiles } from "./several-changed-files.js";
 import { whyNothingIsTyped } from "./typed-input.js";
+
+/** On the card of a command where the computer holds none: why each one is asked about, whatever was answered before. */
+export const NOT_HELD_HERE = "This computer cannot keep commands inside the open folder, so Omega asks before each one and keeps no answer. `omega doctor sandbox` says what is missing.";
+
+/** What a shell does itself in place of starting a program of that name. */
+const WORDS_OF_A_SHELL = new Set((". : [[ { alias bg bind builtin case cd command coproc declare dirs disown do done elif else enable esac eval exec exit export fc fg fi for " +
+  "function getopts hash history if jobs let local logout mapfile popd pushd read readonly return select set shift shopt source suspend then time times trap type typeset ulimit umask unalias unset until wait while").split(" "));
+
+/**
+ * The words that a line without any shell syntax starts a program with; undefined for one that only a shell can run. A line for a
+ * shell tool goes to a POSIX shell on every system, so it is read as one there too: `terminal_exec` looks for no such syntax on Windows.
+ */
+function wordsOfPlainLine(tool: string | undefined, args: unknown): readonly string[] | undefined {
+  const line = ownField(args as { readonly command?: unknown } | undefined, "command");
+  const plan = tool === "terminal_exec" || typeof line !== "string" ? terminalExecPlanOf(args) : planTerminalExecCommand(line, [], "linux");
+  const first = plan?.kind === "argv" ? (plan.argv[0] ?? "") : "";
+  return plan?.kind !== "argv" || first.trim() === "" || (tool !== "terminal_exec" && WORDS_OF_A_SHELL.has(first)) ? undefined : plan.argv;
+}
+
+/**
+ * Whether a yes can be kept for exactly this call. One answer for every tool that runs commands, and for every program that asks
+ * about them: the line starts one program with fixed words. A line with a pipe, a redirect, a variable, a glob or a second command
+ * does something else each time, or more than its words say.
+ */
+export function remembersExactLine(tool: string | undefined, args: unknown): boolean {
+  return tool !== undefined && (tool === "terminal_exec" || SHELL_LIKE_TOOL_NAMES.has(tool)) && wordsOfPlainLine(tool, args) !== undefined;
+}
