@@ -1,5 +1,5 @@
-// The core SqliteMemoryStore as an agent's store: the same memory policy, persisted in one SQLite
-// file through node:sqlite (Node 22.13 or later).
+// A database-backed memory store as an agent's store: the same memory policy survives a restart.
+// This fixture uses node:sqlite locally; production deployments should use TrajectDB or a database backend.
 import { agent, runAgent, SqliteMemoryStore } from "@omega/core";
 
 export async function main(databasePath = ".omega/memory.db") {

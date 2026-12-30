@@ -13,7 +13,7 @@ Every store Omega ships for agent memory, compared, with how to choose one and h
 ## When not to use
 
 - **A test, a script or a short loop**: the default `InMemoryMemoryStore` needs no setup ([Memory stores](../../memory/stores.md)).
-- **One process on one machine that only needs memory on disk**: use [SQLite + vector](sqlite-vector.md), built into Node, with no server.
+- **One process on one machine that only needs memory on disk**: use `FileMemoryStore`, which keeps an encrypted file and needs no server. For terminal chat history, use TrajectDB through `omega chat`.
 - **The database should rank results with its own index or query language**: every store here ranks in your process; give the agent a tool that queries the database instead ([Query a graph you already have](neo4j.md#query-a-graph-you-already-have)).
 
 ## Overview
@@ -33,7 +33,7 @@ An agent's memory starts in the process: `runAgent` and `createOmega` use an `In
 | You need | What a backend gives you |
 | --- | --- |
 | Memory records in a database | Records and their vectors are written to the selected database. The in-memory and file stores keep vectors only in the process, so each start embeds every record again: with the Vertex AI embedder, which sends 64 texts per call, 100,000 records take about 1,560 calls |
-| Several processes on one store | pgvector, MySQL and SQLite + vector let the database assign insertion order, so several writers are safe. On the other backends, run one writer per store and prefix |
+| Several processes on one store | pgvector and MySQL let the database assign insertion order, so several writers are safe. On the other backends, run one writer per store and prefix |
 | Memory in a system you already run, back up and audit | Relational, document, key-value, wide-column, search, graph and managed vector stores ([All backends](#all-backends)). The driver creates its own tables or indices beside your data |
 | One tenant per table, index or namespace | Most drivers take a prefix option (`tablePrefix`, `keyPrefix`, `collectionPrefix`, `indexPrefix`, `namespacePrefix`, `classPrefix`), so a query loads only that tenant's records |
 | Fewer bytes per query on a large corpus | ANN mode, on 14 of the drivers ([Feature matrix](#feature-matrix)). It is not identical to exact mode |

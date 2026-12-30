@@ -750,42 +750,10 @@ Any `MemoryStore` works as an agent's store: pass it as `memory` to `runAgent` o
 | --- | --- | --- |
 | `InMemoryMemoryStore` | For the life of the process | Tests, and short-lived processes |
 | `FileMemoryStore` | In one JSON file | One machine and small stores; several processes may write one file ([Concurrent writers](stores.md#concurrent-writers)) |
-| `SqliteMemoryStore` (`@omega/core`) | In one SQLite database | One machine, with transactions |
-| `SqliteVectorMemoryStore` | In one SQLite database | Embedding, BM25 and graph recall without a server; no blocks |
+| TrajectDB (`omega chat`) | On a TrajectDB server, with a local JSONL fallback | Durable chat-turn recall across restarts; use `/trajectdb recall on` |
+| A database backend | In the database you already operate | Several processes, backups and shared memory; see [Memory backends](../integrations/memory/index.md) |
 
-The core `SqliteMemoryStore` behind an agent:
-
-<!-- include: examples/docs/memory/stores/sqlite-agent.ts#L5-L25 -->
-```ts
-export async function main(databasePath = ".omega/memory.db") {
-  const memory = await SqliteMemoryStore.open(databasePath, { timeoutMs: 5000 }); // (1)
-  try {
-    const helper = agent({
-      name: "Trip helper",
-      instructions: "Answer in one sentence.",
-      model: "openai:gpt-6-luna",
-      memory: {
-        enabled: true,
-        scopes: ["session"],
-        writeUserMessages: true,
-        writeAssistantMessages: true
-      }
-    });
-    const run = { sessionId: "trip-1", userId: "ada" };
-    await runAgent(helper, "My flight to Lisbon leaves at 07:40.", { memory, run });
-    const answer = await runAgent(helper, "When does my flight leave?", { memory, run }); // (2)
-    return { answer, stored: await memory.list("session") };
-  } finally {
-    memory.close(); // (3)
-  }
-```
-
-<!-- annotations -->
-1. Opens, or creates, the database through `node:sqlite`. [Installation](../get-started/installation.md) lists the Node release that ships it.
-2. The second run recalls the first turn from the database.
-3. Close the handle when you are done with the store.
-
-Every store, and the database-backed backends, is covered on [Stores](stores.md).
+For terminal chat history, use TrajectDB: set `OMEGA_TRAJECTDB_URL`, then run `/trajectdb recall on`. `omega chat` keeps a local fallback under `~/.omega/trajectories/`. See [Stores](stores.md) for application backends.
 
 <details><summary>Source</summary>
 

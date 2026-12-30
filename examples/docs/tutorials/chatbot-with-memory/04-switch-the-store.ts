@@ -1,6 +1,7 @@
 // Tutorial "Build a chatbot that remembers", step 4: switch the store. The same memory in a JSON
-// file and in a SQLite database gives the chatbot the same recall, because every store hands its
-// records to the same ranking code in your process. Only where the records live changes.
+// file and in a database-backed fixture gives the chatbot the same recall, because every store hands
+// its records to the same ranking code in your process. Production chat history should use TrajectDB
+// or a database service you operate; this SQLite fixture keeps the keyless check deterministic.
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

@@ -70,7 +70,7 @@ Coming from LangChain or LangGraph? The same ideas have these names here. The La
 | --- | --- | --- |
 | A thread: `checkpointer`, `MemorySaver`, `thread_id` | The run option [`history`](../components/short-term-memory.md#carry-the-conversation-with-history), kept per thread by you, or a `session` memory policy keyed by the run's `sessionId`. This tutorial uses the second, which recalls the turns that share words with the new message, not the whole thread | 1 |
 | Long-term memory: a `store`, read with `runtime.store` | A `user`-scoped record, owned by the run's `userId`, written by a tool | 2 |
-| A choice of store | Any `MemoryStore`: a file, SQLite, or one of the backends in [Memory backends](../integrations/memory/index.md) | 4 |
+| A choice of store | Any `MemoryStore`: a file or one of the backends in [Memory backends](../integrations/memory/index.md); terminal chat history uses TrajectDB | 4 |
 
 Coming from Deep Agents? There, memory is files such as `/memories/AGENTS.md`, which the agent loads into its system prompt or reads on demand, and updates with its `edit_file` tool ([checked 2026-09-30](https://docs.langchain.com/oss/javascript/deepagents/memory)). Here, memory is records in a store. Before each turn the runtime puts only the records that match the new message in the system prompt. It stores each turn itself, and a tool you write saves lasting facts (step 2).
 
@@ -383,13 +383,13 @@ The gate's defaults: detected secrets block, detected secrets and personal data 
 
 ## 4. Switch the store and keep the same recall
 
-A sealed file (encrypted at rest, with its key from `OMEGA_MEMORY_FILE_KEY` or a key file beside it) suits a laptop. In production, memory belongs in a database you already run and back up: PostgreSQL with pgvector, MySQL, Redis, MongoDB or another of the <!-- n: memory-backends -->30<!-- /n --> backends in [Memory backends](../integrations/memory/index.md). The chatbot's code does not change, because it takes any `MemoryStore`. Here SQLite with vectors stands in for your database, because it needs no server. Copy the memory across:
+A sealed file (encrypted at rest, with its key from `OMEGA_MEMORY_FILE_KEY` or a key file beside it) suits a laptop. In production, memory belongs in a database you already run and back up: PostgreSQL with pgvector, MySQL, Redis, MongoDB or another of the <!-- n: memory-backends -->30<!-- /n --> backends in [Memory backends](../integrations/memory/index.md). The chatbot's code does not change, because it takes any `MemoryStore`. For terminal chat history, TrajectDB keeps completed turns on a server with a local JSONL fallback. For an application `MemoryStore`, copy records into a database backend you already operate. The local SQLite vector store remains only in this deterministic fixture, not as the production recommendation:
 
 <!-- include: examples/docs/tutorials/chatbot-with-memory/04-switch-the-store.ts#L19-L21 -->
 ```ts
+
 export async function copyMemory(from: FileMemoryStore, to: MemoryStore) {
   await seedMemoryStoreExact(to, await from.exportSnapshot()); // (1)
-}
 ```
 
 <!-- annotations -->
@@ -399,6 +399,7 @@ Then send Maya's Friday request to the chatbot twice, once on each store:
 
 <!-- include: examples/docs/tutorials/chatbot-with-memory/04-switch-the-store.ts#L29-L43 -->
 ```ts
+) {
   const file = new FileMemoryStore(join(dir, "memory.json"));
   await send(assistant(provider.id), screenWrites(file), TURNS[0]!, provider); // (1)
 
@@ -413,7 +414,6 @@ Then send Maya's Friday request to the chatbot twice, once on each store:
     console.log(`${"".padEnd(12)} bot: ${result.content}`);
     recalls.push(JSON.stringify(result.memoriesRecalled)); // (4)
   }
-  console.log(`same records recalled from both stores: ${recalls[0] === recalls[1]}`);
 ```
 
 <!-- annotations -->

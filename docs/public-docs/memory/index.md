@@ -10,7 +10,8 @@ Start with `InMemoryMemoryStore`, or pass one of <!-- n: memory-backends -->30<!
 | Stage | Store | What it adds |
 | --- | --- | --- |
 | A test or a small loop | `InMemoryMemoryStore`, the runtime's default | Nothing to run; gone when the process ends |
-| One machine | `FileMemoryStore`, `SqliteVectorMemoryStore` | Records in a JSON document or SQLite database, respectively |
+| One machine | `FileMemoryStore` | Records in an encrypted JSON document; use this for a single host |
+| Terminal chat history and trajectory recall | TrajectDB through `omega chat` (with a local JSONL fallback) | Recall earlier turns with `/trajectdb`; see [chat memory](../chat/index.md) |
 | The database you already run | PostgreSQL with pgvector, Supabase, MySQL, Redis or Valkey, MongoDB, Cassandra, Elasticsearch, OpenSearch, Neo4j and other graph databases | Read by several processes (several writers on pgvector, Supabase and MySQL, one writer per prefix elsewhere), vectors kept across restarts, one prefix per tenant |
 | A vector database or service | Qdrant, Weaviate, Milvus, Chroma, LanceDB, FAISS; Pinecone, Turbopuffer, Upstash Vector, S3 Vectors, Vertex AI Vector Search, Azure AI Search, Databricks, Mochow | No server to run for the managed and embedded ones; ANN mode on most of them |
 | A store that is not listed | Your own driver, held to the same conformance kit | [Custom backends](../integrations/memory/custom-backend.md) |
