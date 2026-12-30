@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -1769,6 +1769,21 @@ describe("/offload — session handoff to the personal service", () => {
       await h.run(`/offload draw the page as in @${shot}`);
       expect(store.load().records).toHaveLength(1);
       expect(h.output()).toContain("Command not run: shot.png could not be read.");
+
+      const key = `${dir}-key`;
+      await writeFile(key, "-----BEGIN OPENSSH PRIVATE KEY-----");
+      await symlink(key, path.join(dir, "report.pdf"));
+      try {
+        await h.run(`/offload read @${path.join(dir, "report.pdf")}`);
+        expect(store.load().records).toHaveLength(1);
+        expect(h.output()).toContain("Command not run: report.pdf is a link to another file");
+        await h.run(`/offload --no-upload read @${path.join(dir, "report.pdf")}`);
+        const [, second] = store.load().records;
+        expect(second?.instruction).toBe("read @report.pdf"); // its name, and no place on this computer
+        expect(second?.attachments).toBeUndefined();
+      } finally {
+        await rm(key, { force: true });
+      }
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

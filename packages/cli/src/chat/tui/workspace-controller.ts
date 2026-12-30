@@ -20,7 +20,7 @@ import {
   type WorkspaceTuiEventAdapter,
   type WorkspaceTuiConversationStatus
 } from "./workspace-events.js";
-import { attachesToWorkspaceServer, launchFlagValue, workspaceLaunchMode, workspaceLaunchTransport } from "../workspace-launch-flags.js";
+import { attachesToWorkspaceServer, launchFlagValue, remoteUploadOn, workspaceLaunchMode, workspaceLaunchTransport } from "../workspace-launch-flags.js";
 
 const C1_TERMINAL_SEQUENCE_PATTERN = /(?:\u0090|\u0098|\u009d|\u009e|\u009f)[\s\S]*?(?:\u0007|\u009c|\u001b\\)|\u009b[0-?]*[ -/]*[@-~]/gu;
 const BIDI_CONTROL_PATTERN = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
@@ -74,6 +74,10 @@ export interface WorkspaceTuiControllerOptions {
   readonly agentId?: string;
   readonly mode?: WorkspaceTuiMode;
   readonly title?: string;
+  /** The open project: only its own files go to the server. The current folder when left out. */
+  readonly workspaceRoot?: string;
+  /** False keeps the files that a message names on this computer; the message goes with their names. */
+  readonly remoteUpload?: boolean;
   /** Test seam; defaults to {@link REMOTE_APPROVAL_POST_TIMEOUT_MS}. */
   readonly approvalPostTimeoutMs?: number;
   /**
@@ -163,6 +167,7 @@ export function resolveWorkspaceTuiControllerSelection(
       ...(agentId !== undefined ? { agentId } : {}),
       ...(mode !== undefined ? { mode } : {}),
       ...(title !== undefined ? { title } : {}),
+      remoteUpload: remoteUploadOn(args, env),
       probeOnStart: true
     },
     ...(apiKeyEnv !== undefined ? { apiKeyEnv } : {})
@@ -335,6 +340,8 @@ class WorkspaceBackedTuiController implements ChatTuiController {
   readonly #agentId: string | undefined;
   readonly #mode: WorkspaceTuiMode | undefined;
   readonly #title: string | undefined;
+  readonly #workspaceRoot: string;
+  readonly #remoteUpload: boolean;
   readonly #approvalPostTimeoutMs: number;
   readonly #probeOnStart: boolean;
   readonly #streamRetry: WorkspaceStreamRetry;
@@ -377,6 +384,8 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     this.#agentId = options.agentId;
     this.#mode = options.mode;
     this.#title = options.title;
+    this.#workspaceRoot = options.workspaceRoot ?? process.cwd();
+    this.#remoteUpload = options.remoteUpload !== false;
     this.#approvalPostTimeoutMs = options.approvalPostTimeoutMs ?? REMOTE_APPROVAL_POST_TIMEOUT_MS;
     this.#probeOnStart = options.probeOnStart === true;
     this.#streamRetry = options.streamRetry ?? WORKSPACE_STREAM_RETRY;
@@ -852,6 +861,10 @@ class WorkspaceBackedTuiController implements ChatTuiController {
     this.#pasted.delete(text);
     if (found.refs.length === 0) return { input: text, files: [] };
     const names = found.refs.map((ref) => basename(ref.value)).join(", ");
+    if (!this.#remoteUpload) {
+      this.#emitSystem(`Remote file upload is disabled; the message goes with the name only: ${names}`);
+      return { input: text, files: [] };
+    }
     try {
       if (!(await this.#serverTakesFiles())) {
         this.#emitSystem(`This remote workspace takes no files, so the message goes with the name only: ${names}`);
@@ -859,7 +872,7 @@ class WorkspaceBackedTuiController implements ChatTuiController {
       }
       const asked = askedInPasteLine(found.askedInPaste, found.refs.map((ref) => ref.value));
       if (asked !== undefined) this.#emitSystem(asked);
-      return { input: found.cleanedText.trim() || "See the attached files.", files: await prepareAttachments(found.refs) };
+      return { input: found.cleanedText.trim() || "See the attached files.", files: await prepareAttachments(this.#workspaceRoot, found.refs) };
     } catch (error) {
       this.#notSent(error);
       return undefined;

@@ -246,17 +246,32 @@ export class AttachmentNotSentError extends Error {
   override readonly name = "AttachmentNotSentError";
 }
 
-/** Reads the files that a message names, checked as for a model on this computer. Throws {@link AttachmentNotSentError} for the first that cannot go. */
-export async function prepareAttachments(refs: readonly AttachmentRef[]): Promise<readonly PreparedAttachment[]> {
+/**
+ * Reads the files that a message names, for another computer: plain files of the project at `workspaceRoot` only, never what a
+ * link leads to (`remote-upload.ts`). Throws {@link AttachmentNotSentError} for the first that cannot go, before any is read.
+ */
+export async function prepareAttachments(workspaceRoot: string, refs: readonly AttachmentRef[]): Promise<readonly PreparedAttachment[]> {
   if (refs.length > CHAT_UPLOAD_ATTACHMENT_MAX_COUNT)
     throw new AttachmentNotSentError(`it names ${refs.length} files, and ${CHAT_UPLOAD_ATTACHMENT_MAX_COUNT} can go at once.`);
   const files: PreparedAttachment[] = [];
   let total = 0;
+  const { checkForUpload, readForUpload } = await import("./remote-upload.js");
+  try {
+    await checkForUpload(workspaceRoot, refs.map(({ value }) => value));
+  } catch (error) {
+    throw new AttachmentNotSentError(error instanceof Error ? error.message : String(error));
+  }
   for (const ref of refs) {
     const name = baseName(ref.value) ?? "file";
+    let read: Uint8Array;
+    try {
+      read = await readForUpload(workspaceRoot, ref.value, VIEW_IMAGE_MAX_BYTES);
+    } catch (error) {
+      throw new AttachmentNotSentError(error instanceof Error ? error.message : String(error));
+    }
     let part: BinaryPart;
     try {
-      part = await loadAttachmentPart(ref);
+      part = attachmentPartOf(read, ref.value);
     } catch (error) {
       throw new AttachmentNotSentError(`${name} could not be read. ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -304,4 +319,5 @@ export function sha256Of(bytes: Uint8Array): string {
 // Imported last (imports are hoisted) so that the line numbers above stay as they are.
 import { createHash } from "node:crypto";
 import type { BinaryPart } from "@omega/core";
-import { loadAttachmentPart, type AttachmentRef } from "./image-input.js";
+import { attachmentPartOf, type AttachmentRef } from "./image-input.js";
+import { VIEW_IMAGE_MAX_BYTES } from "@omega/core";

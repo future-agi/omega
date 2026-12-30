@@ -830,7 +830,7 @@ export async function prepareChatTuiLaunch(
   const controller: ChatTuiController = demo
     ? createDemoTuiController()
     : ofWorkspace !== undefined && remoteWorkspace !== undefined
-      ? ofWorkspace.createWorkspaceTuiController(remoteWorkspace.options)
+      ? ofWorkspace.createWorkspaceTuiController({ ...remoteWorkspace.options, workspaceRoot: path.resolve(workspaceRoot) })
     : ofDaemon !== undefined
       ? managedConfig !== undefined && managedClient !== undefined
         ? ofDaemon.createManagedTuiController({

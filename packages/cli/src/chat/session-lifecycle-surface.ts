@@ -1058,7 +1058,7 @@ function createOffloadSlashCommand<Ctx>(
     match: (line) => slashToken(line) === "/offload" || slashToken(line) === "/cloud",
     run: async (line) => {
       const cloudAlias = slashToken(line) === "/cloud";
-      const parsed = parseOffloadArgs(line, input.json, cloudAlias ? "hosted" : undefined);
+      const parsed = parseOffloadArgs(line, input.json, cloudAlias ? "hosted" : undefined, input.io.env ?? process.env);
       if (cloudAlias && parsed.target !== "hosted") {
         writeOut(input.io, formatOffloadError(line, parsed.json, "bad-target"));
         return;
@@ -1129,7 +1129,7 @@ function createOffloadSlashCommand<Ctx>(
         return;
       }
       previewed = undefined;
-      const task = await taskWithFiles(input, line, instruction, parsed.json);
+      const task = await (await import("./offload-files.js")).taskWithFiles(input, line, instruction, parsed.json, parsed.remoteUpload);
       if (task === undefined) return;
       const repository = await resolveSessionHandoffRepository(input.workspaceRoot);
       const { record, quarantinedTo } = store.append({
@@ -1158,6 +1158,7 @@ interface ParsedOffloadArgs {
   /** undefined ⇒ an unrecognized `--target` value (push refuses). */
   readonly target: SessionHandoffTarget | undefined;
   readonly hostedProvider?: SessionHandoffHostedProvider;
+  readonly remoteUpload: boolean;
   readonly reviewId?: string;
   readonly json: boolean;
 }
@@ -1166,9 +1167,11 @@ function parseOffloadArgs(
   line: string,
   globalJson: boolean,
   defaultTarget: SessionHandoffTarget = "daemon",
+  env: NodeJS.ProcessEnv = process.env,
 ): ParsedOffloadArgs {
   const args = line.trim().split(/\s+/).slice(1);
   const json = globalJson || args.includes("--json");
+  const remoteUpload = remoteUploadOn(args, env);
   const targetRaw = valueAfterFlag(args, "--target");
   const providerRaw = valueAfterFlag(args, "--provider");
   const target: SessionHandoffTarget | undefined =
@@ -1187,7 +1190,7 @@ function parseOffloadArgs(
   const positional: string[] = [];
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!;
-    if (arg === "--json") {
+    if (arg === "--json" || arg === NO_UPLOAD_FLAG) {
       continue;
     }
     if (arg === "--target" || arg === "--provider") {
@@ -1204,6 +1207,7 @@ function parseOffloadArgs(
       target: safeTarget,
       ...(hostedProvider === undefined ? {} : { hostedProvider }),
       json,
+      remoteUpload,
     };
   }
   if (head === "review") {
@@ -1213,6 +1217,7 @@ function parseOffloadArgs(
       target: safeTarget,
       ...(hostedProvider === undefined ? {} : { hostedProvider }),
       json,
+      remoteUpload,
       ...(positional[1] !== undefined ? { reviewId: positional[1] } : {}),
     };
   }
@@ -1223,6 +1228,7 @@ function parseOffloadArgs(
       target: safeTarget,
       ...(hostedProvider === undefined ? {} : { hostedProvider }),
       json,
+      remoteUpload,
     };
   }
   return {
@@ -1231,6 +1237,7 @@ function parseOffloadArgs(
     target: safeTarget,
     ...(hostedProvider === undefined ? {} : { hostedProvider }),
     json,
+    remoteUpload,
   };
 }
 
@@ -2922,39 +2929,5 @@ async function exportProjectFromChat(input: SessionLifecycleSlashCommandInput, l
 }
 import type { WholeProjectOptions } from "../project-archive.js";
 import { maskCaughtErrorText } from "../environment-variable-name.js";
-import { prepareAttachments } from "./browser-upload-attachments.js";
-import { attachmentIsThere, detectAttachmentRefs } from "./image-input.js";
-import {
-  stageSessionHandoffAttachments,
-  type SessionHandoffAttachments,
-} from "./session-handoff.js";
+import { NO_UPLOAD_FLAG, remoteUploadOn } from "./workspace-launch-flags.js";
 import { printableName } from "../consent-text.js";
-
-/**
- * The task as it is queued, with the files that it names kept beside the queue; no place on this computer goes along. Undefined
- * when one cannot go: the person has read why, and nothing is queued.
- */
-async function taskWithFiles(
-  input: SessionLifecycleSlashCommandInput,
-  line: string,
-  instruction: string,
-  json: boolean,
-): Promise<{ readonly instruction: string; readonly attachments?: SessionHandoffAttachments } | undefined> {
-  const named = detectAttachmentRefs(instruction, (ref) => ref.kind === "file" && attachmentIsThere(ref));
-  if (named.refs.length === 0) return { instruction };
-  try {
-    return {
-      instruction: named.cleanedText.trim() || "See the attached files.",
-      attachments: stageSessionHandoffAttachments(input.workspaceRoot, await prepareAttachments(named.refs)),
-    };
-  } catch (error) {
-    const why = printableName(error instanceof Error ? error.message : String(error));
-    writeOut(
-      input.io,
-      json
-        ? `${JSON.stringify({ commandError: { input: line.trim(), token: "/offload", reason: "attachment", detail: why } })}\n`
-        : `\n  Command not run: ${why}\n`,
-    );
-    return undefined;
-  }
-}

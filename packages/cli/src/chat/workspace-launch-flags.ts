@@ -162,3 +162,14 @@ export function formatWorkspaceLaunchRefusal(problems: readonly string[]): strin
     "",
   ].join("\n");
 }
+
+/** The flag of a launch, and of `/offload`, that keeps every file here. */
+export const NO_UPLOAD_FLAG = "--no-upload";
+
+/** Whether files that a message names go to the other computer. `--no-upload` and `OMEGA_REMOTE_UPLOAD=0` (`false`, `no`, `off`) end it. */
+export function remoteUploadOn(args: readonly string[], env: Readonly<Record<string, string | undefined>>): boolean {
+  return (
+    !args.includes(NO_UPLOAD_FLAG) &&
+    !["0", "false", "no", "off"].includes(env.OMEGA_REMOTE_UPLOAD?.trim().toLowerCase() ?? "")
+  );
+}

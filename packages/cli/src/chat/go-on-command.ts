@@ -97,6 +97,7 @@ export const START_OPTIONS: Readonly<Record<string, Goes>> = {
   "--conversation-id": "named",
   "--workspace-mode": "named",
   "--workspace-remote": "named",
+  "--no-upload": "named",
   "--managed-agent-tui": "named",
   "--url": "named",
   "--server": "named",

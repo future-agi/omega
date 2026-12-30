@@ -116,7 +116,7 @@ export function chatHelpText(): string {
     ...helpOption("--trust-directory <trusted|reduced>", "Answer the trust prompt in advance (scripted launches)."),
     ...helpOption("--workspace-server <url>", "Attach to a remote workspace (alias: --workspace-server-url)."),
     ...helpOption("--workspace-transport local|daemon|remote|workspace", "Other values refused. Alias: --tui-workspace-transport."),
-    ...helpOption("--workspace-remote, --managed-agent-tui", "Open the remote workspace controller even without a server flag; it still needs a server URL."),
+    ...helpOption("--workspace-remote, --managed-agent-tui", "Open the remote workspace controller even without a server flag; it still needs a server URL. --no-upload: files stay here."),
     ...helpOption("--workspace-agent <id>", "Agent to open in the remote workspace. Alias: --agent-id."),
     ...helpOption("--workspace-title <t>", "Title of the remote workspace conversation. Alias: --title."),
     ...helpOption("--workspace-conversation <id>", "Remote conversation to open. Alias: --conversation-id."),

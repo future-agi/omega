@@ -1,6 +1,6 @@
 /** A dropped connection to a remote workspace comes back by itself, and the files of a message go before the message. */
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -44,7 +44,12 @@ afterEach(() => {
 
 function remote(
   answer: (call: Call, calls: readonly Call[]) => Response | Promise<Response>,
-  options: { readonly conversationId?: string; readonly streamRetry?: typeof FAST } = {},
+  options: {
+    readonly conversationId?: string;
+    readonly streamRetry?: typeof FAST;
+    readonly workspaceRoot?: string;
+    readonly remoteUpload?: boolean;
+  } = {},
 ) {
   const calls: Call[] = [];
   const messages: TuiMessage[] = [];
@@ -52,6 +57,7 @@ function remote(
   const controller = createWorkspaceTuiController({
     baseUrl: "https://api.omega.test",
     streamRetry: FAST,
+    workspaceRoot: tmpdir(), // where the tests put their files
     ...options,
     fetch: (async (url: string | URL, init: RequestInit = {}) => {
       const headers = new Headers(init.headers);
@@ -443,6 +449,44 @@ describe("the files of a message to a remote workspace", () => {
     expect(it.at("/library")).toHaveLength(0);
     expect(it.at("/conversations")[0]!.body).toEqual({ input: `look at @${file}` });
     expect(it.said()).toMatch(/takes no files.*shot\.png/su);
+  });
+
+  it("are never what a link in the project leads to: a private key under the name of a report stays here", async () => {
+    const [project, elsewhere] = [folder(), folder()];
+    const key = path.join(elsewhere, "id_rsa");
+    writeFileSync(key, "-----BEGIN OPENSSH PRIVATE KEY-----\nnot a real one\n");
+    symlinkSync(key, path.join(project, "report.pdf"));
+    const it = remote(server(), { workspaceRoot: project });
+    it.start();
+    it.controller.submit(`summarise @${path.join(project, "report.pdf")}`);
+    await vi.waitFor(() => expect(it.said()).toContain("was not sent"));
+    expect(it.said()).toContain("report.pdf is a link to another file");
+    expect(it.at("/library")).toHaveLength(0);
+    expect(it.at("/conversations")).toHaveLength(0);
+    // The control: an ordinary PDF of the project goes.
+    writeFileSync(path.join(project, "plain.pdf"), "%PDF-1.7 a page");
+    it.controller.submit(`summarise @${path.join(project, "plain.pdf")}`);
+    await vi.waitFor(() => expect(it.at("/conversations")).toHaveLength(1));
+    expect(it.at("/library").map((call) => call.body!["filename"])).toEqual(["plain.pdf"]);
+  });
+
+  it("stay here when they lie outside the project, also when nobody said which project is open", async () => {
+    for (const options of [{ workspaceRoot: folder() }, { workspaceRoot: undefined }]) {
+      const it = remote(server(), options as never);
+      it.start();
+      it.controller.submit(`look at @${picture()}`);
+      await vi.waitFor(() => expect(it.said()).toContain("outside this project"));
+      expect(it.at("/library")).toHaveLength(0);
+    }
+  });
+
+  it("stay here with --no-upload, and the message goes with their names", async () => {
+    const it = remote(server(), { remoteUpload: false });
+    it.start();
+    it.controller.submit(`look at @${picture()}`);
+    await vi.waitFor(() => expect(it.at("/conversations")).toHaveLength(1));
+    expect(it.said()).toMatch(/upload is disabled.*shot\.png/su);
+    expect(it.at("/library")).toHaveLength(0);
   });
 
   it("are only those that the person named: a pasted text sends none", async () => {
