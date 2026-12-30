@@ -10,7 +10,8 @@
  *
  * Defaults (DESIGN.md P1): a turn notifies when it ran ≥10s or used ≥1 tool; approvals always
  * notify and keep priority (bell + "● Omega — action required" title — same copy as the live
- * approval site). Completion/failure never ring the bell: the bell is reserved for blocked-on-you.
+ * approval site). Completion/failure ring the bell only for a long turn in a terminal that shows no desktop
+ * notification: there nothing else could tell. While the terminal has the focus only an approval notifies.
  * A title set from a decision goes stale the moment the user returns, so the caller resets the
  * title on the next input (`resetTerminalTitle`, notify.ts).
  *
@@ -106,6 +107,14 @@ export interface TuiNotifyDecision {
   readonly bell: boolean;
 }
 
+/** Where a notification would arrive. What is left out is not known, and changes nothing. */
+export interface NotifyPlace {
+  /** The terminal shows desktop notifications (OSC 9). */
+  readonly showsNotices?: boolean;
+  /** The terminal has the focus: the person sees the chat. */
+  readonly isFocused?: boolean;
+}
+
 /**
  * Decide whether an event warrants a terminal notification, and with what copy.
  * Returns undefined for a quick, tool-less turn (the user never left), a cancelled lane
@@ -113,9 +122,14 @@ export interface TuiNotifyDecision {
  */
 export function decideTurnNotification(
   event: TuiNotifyEvent,
-  toggles?: NotifyEventToggles
+  toggles?: NotifyEventToggles,
+  place: NotifyPlace = {}
 ): TuiNotifyDecision | undefined {
   if (!notifyEventEnabled(event.kind, toggles)) {
+    return undefined;
+  }
+  // Whoever looks at the chat sees what ended there. A question still notifies: the work stands still until it has an answer.
+  if (place.isFocused === true && event.kind !== "approval") {
     return undefined;
   }
   if (event.kind === "approval") {
@@ -165,6 +179,7 @@ export function decideTurnNotification(
   if (event.elapsedMs < LONG_TURN_NOTIFY_MS && event.toolCalls < 1) {
     return undefined;
   }
+  const bell = place.showsNotices === false && event.elapsedMs >= LONG_TURN_NOTIFY_MS;
   if (event.kind === "turn-complete") {
     const preview = oneLinePreview(wordsOf(event.replyPreview));
     if (event.runningAgents !== undefined && event.runningAgents > 0) {
@@ -177,7 +192,7 @@ export function decideTurnNotification(
     return {
       message: preview.length > 0 ? `Omega — finished: ${preview}` : "Omega — finished",
       title: "✶ Omega — done",
-      bell: false
+      bell
     };
   }
   const headline = oneLinePreview(event.headline);
@@ -185,7 +200,7 @@ export function decideTurnNotification(
     // No title on failure: the transcript owns the full classified error + fix; the OSC-9 line
     // just pulls you back. (Design P1 shows failure as message-only.)
     message: headline.length > 0 ? `Omega — turn failed: ${headline}` : "Omega — turn failed",
-    bell: false
+    bell
   };
 }
 

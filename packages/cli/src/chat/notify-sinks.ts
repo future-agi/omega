@@ -31,6 +31,7 @@ import {
   type TuiNotifyEvent
 } from "./tui/notify-policy.js";
 import { notifyTerminal } from "./tui/notify.js";
+import { terminalFocusNow } from "./tui/terminal-focus.js";
 
 export const NOTIFY_SETTINGS_PROTOCOL = "omega-notify-settings/v1";
 export const NOTIFY_EVENT_PAYLOAD_PROTOCOL = "omega-notify-event/v1";
@@ -264,6 +265,18 @@ export async function sendTelegramNotification(input: {
   }
 }
 
+/**
+ * Whether the terminal shows OSC 9 as a desktop notification. Only for those that are known to: a terminal that is not
+ * known gets the bell, which every one has. tmux and screen keep the sequence to themselves.
+ */
+export function showsDesktopNotices(env: NodeJS.ProcessEnv): boolean {
+  const { TERM: term = "", TERM_PROGRAM: program = "" } = env;
+  if (env.TMUX || env.STY || regExpTest(/^(?:screen|tmux)/u, term)) return false;
+  return ["iTerm.app", "WezTerm", "ghostty"].includes(program) || env.LC_TERMINAL === "iTerm2"
+    || Boolean(env.KITTY_WINDOW_ID) || term === "xterm-kitty" || term === "xterm-ghostty";
+}
+
+
 export interface NotifyRouterDeps {
   /** Read the CURRENT settings — called per event so a mid-session toggle applies immediately. */
   readonly loadSettings: () => NotifySettings;
@@ -278,6 +291,8 @@ export interface NotifyRouterDeps {
   /** Optional observer invoked whenever a notification is routed (e.g. declarative Notification hooks). */
   readonly onNotify?: (payload: NotifyEventPayload) => void;
   readonly now?: () => Date;
+  /** Whether the terminal has the focus; undefined when it did not say. Default: {@link terminalFocusNow}. */
+  readonly isFocused?: () => boolean | undefined;
 }
 
 /**
@@ -290,6 +305,7 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
   const runHook = deps.runHook ?? spawnNotifyCommandHook;
   const env = deps.env ?? process.env;
   const now = deps.now ?? (() => new Date());
+  const showsNotices = showsDesktopNotices(env), isFocused = deps.isFocused ?? terminalFocusNow;
   return (rawEvent) => {
     const event = sanitizeNotifyEvent(rawEvent);
     let settings: NotifySettings;
@@ -298,7 +314,8 @@ export function createNotifyRouter(deps: NotifyRouterDeps): (event: TuiNotifyEve
     } catch {
       settings = { events: {} }; // an unreadable store must never mute OR break a session — defaults apply
     }
-    const decision = decideTurnNotification(event, settings.events);
+    const focused = isFocused();
+    const decision = decideTurnNotification(event, settings.events, { showsNotices, ...(focused === undefined ? {} : { isFocused: focused }) });
     if (decision === undefined) {
       return undefined;
     }
