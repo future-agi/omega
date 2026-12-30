@@ -16317,7 +16317,7 @@ import { installedPluginRoots } from "../../plugin-runtime-roots.js";
 const intactPlugins = (env: NodeJS.ProcessEnv): ReadonlySet<string> => new Set(installedPluginRoots(env, { includeNeedsConfig: true }).map(({ id }) => id));
 import { redactSecretsInText } from "@omega/core";
 import type { SocietySpendSession } from "../../society/society-usage-ledger.js";
-import { mergeReadDirs } from "../background-merge-check.js";
+import { mergeReadDirs } from "../background-merge-checkout.js";
 import { createProjectCheckMiddleware, formatProjectChecks } from "../verify-tree.js"; import { runsUnasked } from "../operator-state.js";
 import { insideBackgroundLane } from "../reduced-run-stop.js";
 

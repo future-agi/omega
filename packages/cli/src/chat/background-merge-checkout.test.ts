@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { backgroundMergeCheckout, mergeReadDirs } from "./background-merge-check.js";
+import { backgroundMergeCheckout, mergeReadDirs } from "./background-merge-checkout.js";
 import { gitWorkspace, writeFiles } from "./background-merge.test-helper.js";
 import {
   prepareBackgroundWorktree,

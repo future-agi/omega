@@ -4628,7 +4628,7 @@ import { noAnswerFrom, ownServerName } from "./chat/own-server.js"; import { pla
 import { ownEndpointInUse } from "./chat/own-endpoint-failure.js"; import { failedTurnProgressRecord, type FailedTurnProgress } from "./chat/failed-turn-progress.js";
 import { waitsForReply } from "./chat/child-status.js";
 import { heldFromFolderLine, isMemoryHeldNotice } from "./chat/project-instructions.js"; // last, so no line above moves
-import { mergeReadDirs } from "./chat/background-merge-check.js";
+import { mergeReadDirs } from "./chat/background-merge-checkout.js";
 import { createProjectCheckMiddleware, formatProjectChecks, type VerifyTreeController } from "./chat/verify-tree.js"; import { runsUnasked } from "./chat/operator-state.js";
 import { insideBackgroundLane } from "./chat/reduced-run-stop.js";
 import { printableName } from "./consent-text.js";

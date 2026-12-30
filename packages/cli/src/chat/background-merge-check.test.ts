@@ -11,6 +11,7 @@ import {
   readlinkSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -18,6 +19,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { describeMergeGaps, leftOutOfMerge, mergeGaps } from "./background-merge-check.js";
+import { mergeBinaryFiles } from "./background-merge-binary.js";
 import {
   formatChatBackgroundMergeReceiptNotice,
   mergeNotCompleteRecord,
@@ -115,6 +117,67 @@ const run = (text: readonly string[] | undefined): void => {
     cwd: project,
   });
 };
+
+describe("automatic binary files are merged from the isolated checkout", () => {
+  it("copies new binary bytes byte-for-byte in a clean workspace", async () => {
+    const bytes = Buffer.from([0, 255, 1, 2, 0, 13, 10]);
+    write(lane.path, "image.bin", bytes);
+    const result = await mergeBinaryFiles({ workspaceRoot: project, worktree: lane, hasMerged: true });
+    expect(result).toEqual({ copied: ["image.bin"], conflicts: [] });
+    expect(readFileSync(path.join(project, "image.bin"))).toEqual(bytes);
+  });
+
+  it("preserves a workspace binary when both sides changed it", async () => {
+    const mine = Buffer.from([9, 8, 7, 0]);
+    const taskBytes = Buffer.from([1, 2, 3, 0]);
+    write(project, "image.bin", mine);
+    write(lane.path, "image.bin", taskBytes);
+    const result = await mergeBinaryFiles({ workspaceRoot: project, worktree: lane, hasMerged: true });
+    expect(result).toEqual({ copied: [], conflicts: ["image.bin"] });
+    expect(readFileSync(path.join(project, "image.bin"))).toEqual(mine);
+  });
+
+  const copy = (hasMerged: boolean) =>
+    mergeBinaryFiles({ workspaceRoot: project, worktree: lane, hasMerged });
+  const BYTES = Buffer.from([0, 1, 2]);
+
+  it("copies nothing a second time", async () => {
+    write(lane.path, "image.bin", BYTES);
+    expect((await copy(true)).copied).toEqual(["image.bin"]);
+    expect(await copy(true)).toEqual({ copied: [], conflicts: [] });
+  });
+
+  it("brings nothing of a task that the merge turn left alone, unless it has only binary files", async () => {
+    write(lane.path, "image.bin", BYTES);
+    write(lane.path, "notes.txt", "words\n");
+    expect(await copy(false)).toEqual({ copied: [], conflicts: [] });
+    expect(existsSync(path.join(project, "image.bin"))).toBe(false);
+    rmSync(path.join(lane.path, "notes.txt"));
+    expect(await copy(false)).toEqual({ copied: ["image.bin"], conflicts: [] });
+  });
+
+  it("writes to no protected or hidden place, where a program would start it by itself", async () => {
+    const names = [".husky/pre-commit", ".vscode/x.bin", "a/.cache/x.bin", "secrets/x.bin", ".env"];
+    for (const name of names) write(lane.path, name, BYTES);
+    expect((await copy(true)).copied).toEqual([]);
+    expect(existsSync(path.join(project, ".husky"))).toBe(false);
+  });
+
+  it.runIf(posix)("goes through no link of the project, and takes no special mode along", async () => {
+    const elsewhere = mkdtempSync(path.join(tmpdir(), "omega-elsewhere-"));
+    try {
+      write(lane.path, "out/image.bin", BYTES);
+      write(lane.path, "tool.bin", BYTES);
+      chmodSync(path.join(lane.path, "tool.bin"), 0o4777);
+      symlinkSync(elsewhere, path.join(project, "out"));
+      expect(await copy(true)).toEqual({ copied: ["tool.bin"], conflicts: ["out/image.bin"] });
+      expect(existsSync(path.join(elsewhere, "image.bin"))).toBe(false);
+      expect(statSync(path.join(project, "tool.bin")).mode & 0o7777).toBe(0o755);
+    } finally {
+      rmSync(elsewhere, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("the check after a merge of a background task", () => {
   it("finds nothing when the project has all of it as the task left it", async () => {

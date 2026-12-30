@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { ownField } from "../own-fields.js";
-import { taskSnapshot, truncateOneLine } from "./status-formatters.js"; import { printableName } from "../consent-text.js"; import type { BackgroundMergeCheckout, MergeNotComplete } from "./background-merge-check.js";
+import { taskSnapshot, truncateOneLine } from "./status-formatters.js"; import { printableName } from "../consent-text.js"; import type { MergeNotComplete } from "./background-merge-check.js"; import type { BackgroundMergeCheckout } from "./background-merge-checkout.js";
 import { backgroundObjectField } from "./background-own-fields.js";
 import { backgroundExecutionAttempts, backgroundToolDenialLabel, type BackgroundExecutionReceipt, type BackgroundExecutionToolResult } from "./background-execution-receipt.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
