@@ -48,3 +48,5 @@ export * from "./causal-credit.js";
 export * from "./traject-memory-bridge.js";
 export * from "./multimodal/index.js";
 export * from "./living-exports.js";
+export * from "./causal-trajectory-graph.js";
+export * from "./structured-query.js";
