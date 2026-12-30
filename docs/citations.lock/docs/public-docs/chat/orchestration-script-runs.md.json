@@ -180,7 +180,7 @@
       "packages/cli/src/chat/tui/turn-error-copy.ts:415-419": [{ "text": "if (error.includes(\"a rule (a permission profile or managed settings) refused a write to\")) {", "sha": "f0638be361a5" }],
       "packages/cli/src/chat/tui/turn-failure-disposition.ts:46-61": [{ "text": "}", "sha": "365e775164ac" }],
       "packages/cli/src/chat/tui/turn-failure-disposition.ts:98-109": [{ "text": "* card itself: the gate receipts that explain it are /verbose-only, so the card is the one place a", "sha": "384a2c7914c9" }],
-      "packages/core/src/runtime.ts:11974-12006": [{ "text": "decision: ToolApprovalDecision", "sha": "74fba3450c5a" }],
+      "packages/core/src/runtime.ts:11974-12006": [{ "text": "): { readonly kind: ToolApprovalDecisionKind; readonly allowed: readonly ToolApprovalDecisionKind[] } | undefined {", "sha": "9e2c99cf9483" }],
       "packages/core/src/tool-search.ts:123-137": [{ "text": "/** Input schema for the `tool_search` callable tool. */", "sha": "a2dd3fc7e6dd" }],
       "packages/core/src/tool-search.ts:157-163": [{ "text": "function searchResultRow(tool: SearchableTool | undefined, name: string, score: number): JsonObject {", "sha": "4d19dfeb071d" }],
       "packages/core/src/tool-search.ts:183-203": [{ "text": "execute(input: JsonObject): JsonValue {", "sha": "8d71607b4c0a" }],

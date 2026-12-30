@@ -32,7 +32,7 @@
       "packages/core/src/harness-os/sdk/define-agent-process.ts:151": [{ "text": "graduate(opts: GraduationOptions): ManagedAgentSpecInput {", "sha": "60b8d748addc" }],
       "packages/core/src/harness-os/sdk/graduate.ts:62-112": [{ "text": "export function toManagedAgentSpec(", "sha": "e2eb0d533deb" }],
       "packages/core/src/project-capabilities.ts:130-151": [{ "text": "metadata: {", "sha": "17b9b30e732c" }],
-      "packages/core/src/runtime.ts:12053-12062": [{ "text": "if (candidateProviderIds.length) {", "sha": "6bf9b27d1b97" }],
+      "packages/core/src/runtime.ts:12053-12062": [{ "text": "evidence.candidateProviderIds = candidateProviderIds;", "sha": "f1744fa5041e" }],
       "packages/core/src/runtime.ts:3127-3145": [{ "text": "for (const publish of pendingInputPublications.splice(0)) {", "sha": "654847c26001" }],
       "packages/core/src/schema.ts:1379-1423": [{ "text": "export function validateAgentSpec(value: unknown, options?: { readonly baseDir?: string }): ValidationResult {", "sha": "d761ee3d16b6" }],
       "packages/core/src/schema.ts:1493-1510": [{ "text": "export function assertAgentSpec(value: unknown, options?: { readonly baseDir?: string }): asserts value is AgentSpec {", "sha": "d14543ae2a35" }],

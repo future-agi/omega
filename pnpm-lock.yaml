@@ -10,7 +10,7 @@ overrides:
   postcss: 8.5.33
   source-map-js: 1.2.2
   vite: ~6.4.6
-  ws@>=8.0.0 <8.23.0: 8.23.1
+  ws@>=8.0.0 <8.23.0: 8.23.4
 
 patchedDependencies:
   ink@6.8.0:
@@ -317,10 +317,10 @@ importers:
     dependencies:
       '@langchain/core':
         specifier: '>=0.3.0'
-        version: 1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1)
+        version: 1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.4)
       '@langchain/langgraph':
         specifier: '>=0.2.0'
-        version: 1.8.0(@langchain/core@1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1))(react-dom@18.3.1(react@19.2.7))(react@19.2.7)(zod@4.6.7)
+        version: 1.8.0(@langchain/core@1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.4))(react-dom@18.3.1(react@19.2.7))(react@19.2.7)(zod@4.6.7)
       '@omega/core':
         specifier: workspace:*
         version: link:../core
@@ -2131,7 +2131,7 @@ packages:
       '@opentelemetry/exporter-trace-otlp-proto': '*'
       '@opentelemetry/sdk-trace-base': '*'
       openai: '*'
-      ws: 8.23.1
+      ws: 8.23.4
     peerDependenciesMeta:
       '@modelcontextprotocol/sdk':
         optional: true
@@ -2816,8 +2816,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.23.1:
-    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
+  ws@8.23.4:
+    resolution: {integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -3241,12 +3241,12 @@ snapshots:
 
   '@jridgewell/sourcemap-codec@1.5.5': {}
 
-  '@langchain/core@1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1)':
+  '@langchain/core@1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.4)':
     dependencies:
       '@cfworker/json-schema': 4.1.8
       '@standard-schema/spec': 1.1.0
       js-tiktoken: 1.0.21
-      langsmith: 0.14.6(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1)
+      langsmith: 0.14.6(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.4)
       mustache: 4.2.0
       p-queue: 6.6.2
       zod: 4.6.7
@@ -3258,13 +3258,13 @@ snapshots:
       - openai
       - ws
 
-  '@langchain/langgraph-checkpoint@1.2.3(@langchain/core@1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1))':
+  '@langchain/langgraph-checkpoint@1.2.3(@langchain/core@1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.4))':
     dependencies:
-      '@langchain/core': 1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1)
+      '@langchain/core': 1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.4)
 
-  '@langchain/langgraph-sdk@1.18.1(@langchain/core@1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1))(react-dom@18.3.1(react@19.2.7))(react@19.2.7)':
+  '@langchain/langgraph-sdk@1.18.1(@langchain/core@1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.4))(react-dom@18.3.1(react@19.2.7))(react@19.2.7)':
     dependencies:
-      '@langchain/core': 1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1)
+      '@langchain/core': 1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.4)
       '@langchain/protocol': 0.0.21
       '@types/json-schema': 7.0.15
       p-queue: 9.3.5
@@ -3273,11 +3273,11 @@ snapshots:
       react: 19.2.7
       react-dom: 18.3.1(react@19.2.7)
 
-  '@langchain/langgraph@1.8.0(@langchain/core@1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1))(react-dom@18.3.1(react@19.2.7))(react@19.2.7)(zod@4.6.7)':
+  '@langchain/langgraph@1.8.0(@langchain/core@1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.4))(react-dom@18.3.1(react@19.2.7))(react@19.2.7)(zod@4.6.7)':
     dependencies:
-      '@langchain/core': 1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1)
-      '@langchain/langgraph-checkpoint': 1.2.3(@langchain/core@1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1))
-      '@langchain/langgraph-sdk': 1.18.1(@langchain/core@1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1))(react-dom@18.3.1(react@19.2.7))(react@19.2.7)
+      '@langchain/core': 1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.4)
+      '@langchain/langgraph-checkpoint': 1.2.3(@langchain/core@1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.4))
+      '@langchain/langgraph-sdk': 1.18.1(@langchain/core@1.5.4(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.4))(react-dom@18.3.1(react@19.2.7))(react@19.2.7)
       '@langchain/protocol': 0.0.21
       '@standard-schema/spec': 1.1.0
       zod: 4.6.7
@@ -4125,7 +4125,7 @@ snapshots:
       type-fest: 5.7.0
       widest-line: 6.0.0
       wrap-ansi: 9.0.2
-      ws: 8.23.1
+      ws: 8.23.4
       yoga-layout: 3.2.1
     optionalDependencies:
       '@types/react': 19.2.17
@@ -4185,7 +4185,7 @@ snapshots:
       whatwg-encoding: 3.1.1
       whatwg-mimetype: 4.0.0
       whatwg-url: 15.1.0
-      ws: 8.23.1
+      ws: 8.23.4
       xml-name-validator: 5.0.0
     transitivePeerDependencies:
       - bufferutil
@@ -4203,12 +4203,12 @@ snapshots:
       readable-stream: 2.3.8
       setimmediate: 1.0.5
 
-  langsmith@0.14.6(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.1):
+  langsmith@0.14.6(@modelcontextprotocol/sdk@1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7))(ws@8.23.4):
     dependencies:
       p-queue: 6.6.2
     optionalDependencies:
       '@modelcontextprotocol/sdk': 1.32.1(@cfworker/json-schema@4.1.8)(zod@4.6.7)
-      ws: 8.23.1
+      ws: 8.23.4
 
   lie@3.3.0:
     dependencies:
@@ -4961,7 +4961,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.23.1: {}
+  ws@8.23.4: {}
 
   xml-name-validator@5.0.0: {}
 

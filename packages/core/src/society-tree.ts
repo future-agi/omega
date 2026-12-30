@@ -1905,14 +1905,9 @@ async function executeNodeTree(
       } as JsonObject,
     });
   }
-  const finishedSubs = tokenBudget === undefined
-    ? await Promise.all(activeSubs.map((subSociety) => runNodeTree(subSociety, candidates, policy, options, currentDepth + 1)))
-    : await (async () => {
-      const finished: { node: SocietyNode; result: NodeResult }[] = [];
-      for (const subSociety of activeSubs)
-        finished.push(await runNodeTree(subSociety, candidates, policy, options, currentDepth + 1));
-      return finished;
-    })();
+  const finishedSubs = await Promise.all(
+    activeSubs.map((subSociety) => runNodeTree(subSociety, candidates, policy, options, currentDepth + 1))
+  );
   for (let i = 0; i < activeSubs.length; i++) {
     const subSociety = activeSubs[i]!;
     const { node: finishedSub, result: subResult } = finishedSubs[i]!;

@@ -11,7 +11,7 @@
       "packages/core/src/framework.ts:1940-1958": [{ "text": "// are built correctly; the prior transcript is carried via RunInput.history, and the caller's", "sha": "52d8f74cdecb" }],
       "packages/core/src/framework.ts:1985-2005": [{ "text": "};", "sha": "5804c147d532" }],
       "packages/core/src/framework.ts:3803-3878": [{ "text": "runIds: uniqueStrings(result.turnResults.map((item) => item.runId)),", "sha": "2f1128a7daf4" }],
-      "packages/core/src/runtime.ts:10961-11002": [{ "text": "rawStringToolResults = false", "sha": "ce4f09e1c33d" }],
+      "packages/core/src/runtime.ts:10961-11002": [{ "text": "): Promise<JsonValue> {", "sha": "2539ff8f61ee" }],
       "packages/core/src/runtime.ts:3283-3286": [{ "text": "});", "sha": "5c72ba299939" }],
       "packages/core/src/runtime.ts:3391-3418": [{ "text": "protocol: OMEGA_ADVERSARIAL_VERIFY_PROTOCOL,", "sha": "a4eda3a94b09" }],
       "packages/core/src/runtime.ts:4852-4861": [{ "text": "const provider = runProvider;", "sha": "524ba4f819b7" }],

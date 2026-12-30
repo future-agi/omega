@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/concepts.md": {
-      "packages/core/src/runtime.ts:9790-9847": [{ "text": "fokSource: review.fokSource,", "sha": "8234b58f2210" }],
-      "packages/core/src/runtime.ts:9851-9866": [{ "text": "// no-op-compact escape exists for). The trace row keeps no-op consolidates visible.", "sha": "a74c669bf21c" }],
+      "packages/core/src/runtime.ts:9790-9847": [{ "text": "...(review.metacognitionTrigger !== undefined ? { metacognitionTrigger: review.metacognitionTrigger } : {}),", "sha": "2589b1396fc3" }],
+      "packages/core/src/runtime.ts:9851-9866": [{ "text": "const consolidateReceipt = review.receipt;", "sha": "ae783e4041e7" }],
       "packages/memory/src/embedding.ts:277-279": [{ "text": "", "sha": "7807d5f115f2" }],
       "packages/memory/src/embedding.ts:71": [{ "text": "export interface MemoryEmbedder {", "sha": "4358783acd41" }],
       "packages/memory/src/eval/report.ts:101-145": [{ "text": "/** Construct a report, or throw. The throw is the feature. */", "sha": "03bd2679d240" }],

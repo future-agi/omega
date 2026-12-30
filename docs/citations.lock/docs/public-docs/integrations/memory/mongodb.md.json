@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/integrations/memory/mongodb.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10203-10267": [{ "text": "if (this.conversationFactWriter !== undefined) this.conversationTurnIndex = nextIndex + 1; else this.provenanceTurn = { sessionId, next: nextIndex + 1 };", "sha": "890a1ff63801" }],
-      "packages/core/src/runtime.ts:11236": [{ "text": "});", "sha": "29576b54e255" }],
-      "packages/core/src/runtime.ts:12433-12445": [{ "text": "", "sha": "d8425ac5b53f" }],
+      "packages/core/src/runtime.ts:10203-10267": [{ "text": "const userSpeaker = ownField(candidate, \"ownerId\") ?? \"user\";", "sha": "76520bbe823d" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "throwIfRuntimeAborted(signal);", "sha": "3a46ee975099" }],
+      "packages/core/src/runtime.ts:12433-12445": [{ "text": "// Lead ruling 192 (PPOLL-DECLARED): whether a call needs approval (above) and the owner, organization and workspace of an", "sha": "d7a9f390404b" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:189-235": [{ "text": "async function authenticateScramSha256(", "sha": "f0518c73ee50" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:32-38": [{ "text": "*", "sha": "3432f6dbc48c" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:438-445": [{ "text": "const probeHello = async (conn: ActiveMongoConnection): Promise<BsonDocument> => {", "sha": "a4303a7ada23" }],

@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/concepts/agent-loop.md": {
       "packages/core/src/agent-contract.ts:478-484": [{ "text": "export function assertAgentContractReady(contract: AgentContract): void {", "sha": "e4f2f27a03bd" }],
-      "packages/core/src/runtime.ts:10088": [{ "text": "finalResponse = { ...finalResponse, content };", "sha": "75ad359554f9" }],
-      "packages/core/src/runtime.ts:11189-11210": [{ "text": "deferCapture?: (publish: () => Promise<void>) => Promise<void> | void,", "sha": "d99f600d486c" }],
-      "packages/core/src/runtime.ts:11298-11306": [{ "text": "contextPack: summarizeContextPack(contextPack)", "sha": "561227a5fed1" }],
+      "packages/core/src/runtime.ts:10088": [{ "text": "if (JSON.stringify(content) !== answeredSnapshot) {", "sha": "2b79ab29e299" }],
+      "packages/core/src/runtime.ts:11189-11210": [{ "text": "signal?: AbortSignal, currentDate?: string, { history: inputHistory }: { readonly history: Message[] | undefined } = { history: input.history }", "sha": "b40fb3e7a1b0" }],
+      "packages/core/src/runtime.ts:11298-11306": [{ "text": "})", "sha": "0aca3f4c523c" }],
       "packages/core/src/runtime.ts:1454-1459": [{ "text": "/**", "sha": "35809d5e1cb1" }],
       "packages/core/src/runtime.ts:2368": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:3082": [{ "text": "const releaseInputTrace = (outcomes: GuardrailStageResult[\"outcomes\"] = []): Promise<void> => {", "sha": "24ca4afcd063" }],
@@ -23,7 +23,7 @@
       "packages/core/src/runtime.ts:868-869": [{ "text": "}", "sha": "412ca345ccf7" }],
       "packages/core/src/runtime.ts:8843-8890": [{ "text": "if (!abortedPreExecutionStartSettled) {", "sha": "0825af0e5024" }],
       "packages/core/src/runtime.ts:8853-8890": [{ "text": "// are checked again before the tool runs: the tool's input schema, the approval policy, the `tool_call` guardrails and", "sha": "4439e0e4799d" }],
-      "packages/core/src/runtime.ts:9631-9633": [{ "text": "toolName: outcome.toolResult.name,", "sha": "8dfdec1292ce" }],
+      "packages/core/src/runtime.ts:9631-9633": [{ "text": "turn,", "sha": "3e00d976b75c" }],
       "packages/core/src/types.ts:1601-1707": [{ "text": "export interface RunOutput {", "sha": "a617c4240731" }]
     }
   }

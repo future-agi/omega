@@ -21,7 +21,7 @@
       "packages/core/src/runtime.ts:4622-4629": [{ "text": "let stopReason: RunOutput[\"stopReason\"];", "sha": "11a70d169c7d" }],
       "packages/core/src/runtime.ts:7304-7318": [{ "text": "await this.trace.record(", "sha": "6f0c7895c561" }],
       "packages/core/src/runtime.ts:7319-7322": [{ "text": "&& (maxToolCalls !== undefined || options.toolCallBudget !== undefined)", "sha": "478054c23d14" }],
-      "packages/core/src/runtime.ts:9746-9782": [{ "text": "}", "sha": "5c95c51f2a8d" }]
+      "packages/core/src/runtime.ts:9746-9782": [{ "text": "// Everything appended past the assemble baseline is this turn's transient hints", "sha": "567c38af552b" }]
     }
   }
 }

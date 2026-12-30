@@ -17,7 +17,7 @@
       "packages/core/src/models.ts:3339": [{ "text": "parameters: tool.inputSchema,", "sha": "42e54d6d09d2" }],
       "packages/core/src/models.ts:5123": [{ "text": "await refresh;", "sha": "5cfc125ad179" }],
       "packages/core/src/models.ts:8232-8242": [{ "text": "));", "sha": "125eede0141f" }],
-      "packages/core/src/runtime.ts:11985-12006": [{ "text": "return allowed.includes(kind) ? undefined : { kind, allowed };", "sha": "d68f2ea2defe" }],
+      "packages/core/src/runtime.ts:11985-12006": [{ "text": "}", "sha": "871e0a6bf214" }],
       "packages/core/src/runtime.ts:2402": [{ "text": "this.memory = options.memory ?? new InMemoryMemoryStore({ writeGate: resolveRuntimeMemoryWriteGate(options.memoryWriteGate) ?? false });", "sha": "6ebfce41cdae" }],
       "packages/core/src/runtime.ts:7180-7182": [{ "text": "", "sha": "afe05dc9d226" }],
       "packages/core/src/runtime.ts:8256-8313": [{ "text": ");", "sha": "a559af44f43f" }],

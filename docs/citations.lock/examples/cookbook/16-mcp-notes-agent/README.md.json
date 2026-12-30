@@ -22,8 +22,8 @@
       "packages/core/src/mcp.ts:3709": [{ "text": "export async function importMcpTools(client: McpClient, options: ImportMcpToolsOptions = {}): Promise<ToolDefinition[]> {", "sha": "afa71ad7c56a" }],
       "packages/core/src/mcp.ts:4612": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "1b4cfa309078" }],
       "packages/core/src/mcp.ts:4944-4982": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "0dc7f54550ab" }],
-      "packages/core/src/runtime.ts:11108-11124": [{ "text": "context: RuntimeContext,", "sha": "8fc72833742d" }],
-      "packages/core/src/runtime.ts:11866-11899": [{ "text": "function memoryRecordTraceData(record: MemoryRecord): JsonObject {", "sha": "fbd5cd88979a" }],
+      "packages/core/src/runtime.ts:11108-11124": [{ "text": "signal: AbortSignal | undefined,", "sha": "f1b11e9be9f0" }],
+      "packages/core/src/runtime.ts:11866-11899": [{ "text": "return {", "sha": "8378f7b38b73" }],
       "packages/core/src/runtime.ts:6185-6272": [{ "text": "runId,", "sha": "ffa0fe9472cb" }]
     }
   }

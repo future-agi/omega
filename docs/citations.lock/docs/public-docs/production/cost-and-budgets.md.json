@@ -70,7 +70,7 @@
       "packages/core/src/runtime.ts:4039-4061": [{ "text": "isOrUndetermined(metadataField(metadata, OMEGA_NESTED_MODEL_PROVIDER_METADATA_KEY), true) &&", "sha": "397bc84c0e68" }],
       "packages/core/src/runtime.ts:5402-5409": [{ "text": "turnMessages = [...fitted.messages]; if (fitted.stableMessage !== undefined) markStableMessage(turnMessages, fitted.stableMessage);", "sha": "07126c08ceb0" }],
       "packages/core/src/runtime.ts:5629-5647": [{ "text": "if (refitBeforeModel?.jump?.jumpTo === \"end\") {", "sha": "1053d558f154" }],
-      "packages/core/src/runtime.ts:9969": [{ "text": "repeatedAction: prsRepeated,", "sha": "a659e092d12e" }],
+      "packages/core/src/runtime.ts:9969": [{ "text": "clockConsumed: 0,", "sha": "9284256f8c29" }],
       "packages/core/src/spend-budget.ts:1033-1043": [{ "text": "const decision = evaluateSettledSpendBudget(", "sha": "973383a58b9e" }],
       "packages/core/src/spend-budget.ts:1062-1082": [{ "text": "/** The route's effective price, or undefined when a paid (or undeclared) provider has no valid entry. */", "sha": "9cb5ce2c8b3c" }],
       "packages/core/src/spend-budget.ts:108-139": [{ "text": "const BUILT_IN_LIST_PRICES = OMEGA_MODEL_LIST_PRICES.filter((listed) => listed.builtIn);", "sha": "4468a2a12d4b" }],

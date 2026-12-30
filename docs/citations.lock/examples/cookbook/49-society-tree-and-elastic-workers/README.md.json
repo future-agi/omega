@@ -18,14 +18,14 @@
       "packages/core/src/society-tree.ts:1123": [{ "text": "if (subCharter.budget.depthRemaining <= 0) return null;", "sha": "0515c6bce0fd" }],
       "packages/core/src/society-tree.ts:1443-1455": [{ "text": "export function decideGrowth(s: GrowthSignals): GrowthAction {", "sha": "7fe880d786cc" }],
       "packages/core/src/society-tree.ts:1674-1709": [{ "text": "async function verifyNodeArtifact(", "sha": "142336c2d382" }],
-      "packages/core/src/society-tree.ts:1908-1910": [{ "text": "const finishedSubs = tokenBudget === undefined", "sha": "57841c93f8f2" }],
-      "packages/core/src/society-tree.ts:2015-2026": [{ "text": ": undefined;", "sha": "dbcdc32a5d05" }],
-      "packages/core/src/society-tree.ts:2069-2082": [{ "text": "let escalationReason = \"\";", "sha": "411f17968415" }],
-      "packages/core/src/society-tree.ts:2157-2168": [{ "text": "const ownArtifactSoFar = [runResult.mergedArtifact, ...[...subResults.values()].map((r) => r.mergedArtifact)]", "sha": "6172f0b64d24" }],
-      "packages/core/src/society-tree.ts:2173-2216": [{ "text": "}", "sha": "c54d532597b9" }],
-      "packages/core/src/society-tree.ts:2350-2380": [{ "text": "}", "sha": "ccc92cdb071f" }],
-      "packages/core/src/society-tree.ts:2604-2614": [{ "text": "", "sha": "8bf86d4a44fc" }],
-      "packages/core/src/society-tree.ts:2751-2768": [{ "text": "options,", "sha": "4adff74a9140" }]
+      "packages/core/src/society-tree.ts:1908-1910": [{ "text": "const finishedSubs = await Promise.all(", "sha": "756a3b8ffedb" }],
+      "packages/core/src/society-tree.ts:2015-2026": [{ "text": "const runtimeOptions: SocietyRuntimeOptions = {", "sha": "a98a12bc293b" }],
+      "packages/core/src/society-tree.ts:2069-2082": [{ "text": "const blockReason = treeWorkBlockReason(options) ?? tokenBudget.blockReason();", "sha": "746199d2e5aa" }],
+      "packages/core/src/society-tree.ts:2157-2168": [{ "text": "if (options.verifyNode !== undefined && !escalated) {", "sha": "614d11a3880d" }],
+      "packages/core/src/society-tree.ts:2173-2216": [{ "text": "if (treeWorkBlockReason(options) === undefined && tokenBudget?.blockReason() === undefined && !escalated", "sha": "273590b38c69" }],
+      "packages/core/src/society-tree.ts:2350-2380": [{ "text": "const subArtifacts = [...subResults.values()]", "sha": "3874e9a4ac8f" }],
+      "packages/core/src/society-tree.ts:2604-2614": [{ "text": "const maxWallClockMs = options.maxWallClockMs ?? options.runtimeOptions?.termination?.maxWallClockMs", "sha": "ca1a8a0e2164" }],
+      "packages/core/src/society-tree.ts:2751-2768": [{ "text": "for (const seedCharter of options.initialSubSocietyCharters ?? []) {", "sha": "625d799d84cd" }]
     }
   }
 }

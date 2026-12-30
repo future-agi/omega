@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/memory/erase-a-users-data.md": {
       "packages/cli/src/memory-command.ts:764-808": [{ "text": "]", "sha": "6d6bea45fea0" }],
-      "packages/core/src/runtime.ts:9856-9869": [{ "text": "consolidated:", "sha": "d152539feb08" }],
+      "packages/core/src/runtime.ts:9856-9869": [{ "text": "consolidateReceipt.action === \"consolidate\" ? consolidateReceipt.consolidated : false,", "sha": "dfb0768c8660" }],
       "packages/memory/src/memory-deletion.ts:125-177": [{ "text": "allVerified: failures.length === 0,", "sha": "9c33a4e218dd" }],
       "packages/memory/src/memory-deletion.ts:148-195": [{ "text": "readonly redactAuditContent?: boolean;", "sha": "b698d423fde2" }, { "text": "readonly redactAuditContent?: boolean;", "sha": "b698d423fde2" }],
       "packages/memory/src/memory-deletion.ts:184-193": [{ "text": "readonly found: boolean;", "sha": "8fdda20fc427" }],

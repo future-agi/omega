@@ -23,7 +23,7 @@
       "packages/core/src/models.ts:5847-5856": [{ "text": "// tools it used, only its text is sent, and a turn with no text is left out.", "sha": "38e744615f7c" }],
       "packages/core/src/models.ts:7882-7891": [{ "text": "* The block is emitted in `messageToAnthropicContent`, `messageToChatCompletionsContent`, and", "sha": "462832dfe083" }],
       "packages/core/src/models.ts:8486-8495": [{ "text": ")", "sha": "48b4287cf499" }],
-      "packages/core/src/runtime.ts:10249-10253": [{ "text": "if (!writeSucceeded) await this.trace.record(traceEvent(traceId, runId, \"memory.write.failed\", {", "sha": "e124af3b663c" }],
+      "packages/core/src/runtime.ts:10249-10253": [{ "text": "scope: record.scope,", "sha": "477cf0720413" }],
       "packages/core/src/runtime.ts:5301-5317": [{ "text": "role: \"user\" as const,", "sha": "71d0b0921839" }],
       "packages/core/src/standard-schema.ts:79-102": [{ "text": "/**", "sha": "25486cc89b80" }],
       "packages/core/src/structured-output-native.ts:17-35": [{ "text": "export function modelResponseFormatForAgent(agent: AgentSpec): ModelResponseFormat | undefined {", "sha": "b57cbeb1dbb0" }],

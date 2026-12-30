@@ -5,9 +5,9 @@
     "examples/cookbook/30-gdpr-erasure/README.md": {
       "packages/cli/src/memory-command.ts:2198-2204": [{ "text": "async function memoryConsolidationRollbackGet(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "f216716aa386" }],
       "packages/cli/src/memory-command.ts:763-808": [{ "text": "...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []), ...(ofNamedUsers > 0 && io.stdout.isTTY === true ? [memoryNamedUsersLine(ofNamedUsers)] : []) // an empty result says so", "sha": "d0877bc3c186" }],
-      "packages/core/src/runtime.ts:10883-10887": [{ "text": "await trace.record(traceEvent(context.traceId, context.runId, \"model.tool_result_media.projected\", {", "sha": "530ce21dcc34" }],
-      "packages/core/src/runtime.ts:9818-9846": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"context.fresh_start\", {", "sha": "b565fe1e38d1" }],
-      "packages/core/src/runtime.ts:9853-9866": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"context.consolidated\", {", "sha": "4072b2f97e16" }],
+      "packages/core/src/runtime.ts:10883-10887": [{ "text": "providerId: provider.id,", "sha": "a9f8f7316ed0" }],
+      "packages/core/src/runtime.ts:9818-9846": [{ "text": "turn,", "sha": "36d6adcabf97" }],
+      "packages/core/src/runtime.ts:9853-9866": [{ "text": "turn,", "sha": "481e9a0d7276" }],
       "packages/memory/src/internal/tenant-erasure-check.ts:18": [{ "text": "const unverifiable: Check = async () => ({ referencesGone: false, auditContentResidual: true }), notOwned: Check = async () => ({ referencesGone: false, auditContentResidual: true, notOwned: true });", "sha": "dcc546bb2b01" }],
       "packages/memory/src/internal/tenant-erasure-check.ts:36-61": [{ "text": "export function registerTenantErasureCheck(", "sha": "fef42934336c" }],
       "packages/memory/src/memory-deletion.ts:112-117": [{ "text": "try {", "sha": "2e7a96c171ac" }],

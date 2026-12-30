@@ -50,7 +50,7 @@
       "packages/core/src/models.ts:9028-9138": [{ "text": "readonly index: number;", "sha": "312b49fecd20" }],
       "packages/core/src/models.ts:9187-9196": [{ "text": "}", "sha": "fccc8bf2b97a" }, { "text": "}", "sha": "fccc8bf2b97a" }],
       "packages/core/src/one-key-gateway.ts:518-579": [{ "text": "export function oneKeyGatewayRoute(", "sha": "428d113cd9c9" }],
-      "packages/core/src/runtime.ts:10637-10640": [{ "text": "onModelStreamEvent: RuntimeModelStreamEventHandler | undefined,", "sha": "b4f6286f15b2" }],
+      "packages/core/src/runtime.ts:10637-10640": [{ "text": "streamTiming: { startedAt: number; firstChunkMs: number | undefined; outputSeen?: boolean; userVisibleTextEmitted?: boolean },", "sha": "9f857c79d942" }],
       "packages/core/src/runtime.ts:5423-5430": [{ "text": "const initialToolChoice = resumedToolTurn === undefined && initialToolChoicePending", "sha": "0c68d365e860" }, { "text": "const initialToolChoice = resumedToolTurn === undefined && initialToolChoicePending", "sha": "0c68d365e860" }],
       "packages/core/src/runtime.ts:5423-5460": [{ "text": "const initialToolChoice = resumedToolTurn === undefined && initialToolChoicePending", "sha": "c7b962e26857" }],
       "packages/core/src/runtime.ts:5447-5449": [{ "text": "agent,", "sha": "85546c37d63c" }],

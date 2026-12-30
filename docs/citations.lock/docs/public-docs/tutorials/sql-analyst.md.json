@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/tutorials/sql-analyst.md": {
       "packages/core/src/framework.ts:2989-2999": [{ "text": "* ```", "sha": "6237f4160371" }],
-      "packages/core/src/runtime.ts:10991": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/core/src/runtime.ts:11866-11899": [{ "text": "function memoryRecordTraceData(record: MemoryRecord): JsonObject {", "sha": "fbd5cd88979a" }],
-      "packages/core/src/runtime.ts:11884-11887": [{ "text": "): string | undefined {", "sha": "06bffdb20afa" }],
-      "packages/core/src/runtime.ts:11985-12006": [{ "text": "return allowed.includes(kind) ? undefined : { kind, allowed };", "sha": "d68f2ea2defe" }],
+      "packages/core/src/runtime.ts:10991": [{ "text": "const screen = screenToolResultSecrets(value);", "sha": "c0354b0eca64" }],
+      "packages/core/src/runtime.ts:11866-11899": [{ "text": "return {", "sha": "8378f7b38b73" }],
+      "packages/core/src/runtime.ts:11884-11887": [{ "text": "const annotations = declaredToolAnnotations(tool); // P-POLL: the tool's (its own, its class's or its base's), never Object.prototype's", "sha": "2249d48c851a" }],
+      "packages/core/src/runtime.ts:11985-12006": [{ "text": "}", "sha": "871e0a6bf214" }],
       "packages/core/src/runtime.ts:1888": [{ "text": "* Release policy checked against each agent's contract before the first model call. A refusal fails", "sha": "b6a4db50ae37" }],
       "packages/core/src/runtime.ts:2368": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:5165-5176": [{ "text": "if (inputHistory !== undefined || pendingToolTurn !== undefined) turnMessages = pairToolMessages(turnMessages, ownField(provider, \"holdsConversation\") === true);", "sha": "d9d7dd0912b0" }],

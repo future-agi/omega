@@ -5,7 +5,7 @@
     "docs/public-docs/deploy/embed-in-a-node-server.md": {
       "packages/core/src/framework.ts:2991-2995": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
       "packages/core/src/models.ts:7238-7239": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
-      "packages/core/src/runtime.ts:11703-11711": [{ "text": "}", "sha": "09ef998b1348" }],
+      "packages/core/src/runtime.ts:11703-11711": [{ "text": "if (!Number.isSafeInteger(value.index) || value.index < 0 || (!unboundedTurns && value.index >= maxTurns)) {", "sha": "98b7f94ab416" }],
       "packages/core/src/types.ts:1544-1548": [{ "text": "/**", "sha": "b777b49bfae7" }]
     }
   }

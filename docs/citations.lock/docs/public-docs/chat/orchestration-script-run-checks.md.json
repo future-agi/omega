@@ -38,9 +38,9 @@
       "packages/cli/src/chat/orchestration-script-tool.ts:49": [{ "text": "export const ORCHESTRATION_SCRIPT_STATUS_HINT = \"call run_orchestration_script with runId to check or resume\";", "sha": "0825f2a0b75f" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:55-60": [{ "text": "/** True when orchestration scripts were turned on (flag or env) and not turned off. */", "sha": "3d0e922997c7" }],
       "packages/cli/src/chat/orchestration-script-tool.ts:62-73": [{ "text": "export interface CreateOrchestrationScriptToolOptions {", "sha": "20e4a51a81ec" }],
-      "packages/core/src/runtime.ts:13671-13686": [{ "text": "* After it returns normally, later requests of the same `run` call skip it. A throw refuses that request: no provider", "sha": "37732bc44eed" }],
-      "packages/core/src/runtime.ts:9769": [{ "text": "repeatCount: cmRepeatCount,", "sha": "58b4ba5088a2" }],
-      "packages/core/src/runtime.ts:9837-9846": [{ "text": "turn,", "sha": "6c06fc5e76d3" }],
+      "packages/core/src/runtime.ts:13671-13686": [{ "text": "* call is made, `onModelFailure` is not called, and the run rejects with the thrown error; a repeated send of that", "sha": "761c4424830b" }],
+      "packages/core/src/runtime.ts:9769": [{ "text": "turnsSinceCoreProgress: cmTurnsSinceProgress,", "sha": "0ec6958883aa" }],
+      "packages/core/src/runtime.ts:9837-9846": [{ "text": "messagesBefore: before,", "sha": "178440a4264f" }],
       "packages/core/src/streaming.ts:60-69": [{ "text": "request = maskModelRequestForProvider(request); yield {", "sha": "828f40223131" }]
     }
   }

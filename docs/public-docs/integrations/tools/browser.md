@@ -1174,6 +1174,3 @@ The governed agent builds the provider's tools (`packages/browser-tools-provider
 - [Web search](web-search.md): find pages before the browser opens them.
 - [Sandboxes](sandboxes.md): where the rest of an agent's tools run.
 <!-- /cards -->
-
-
-**Reliability guard.** reliabilityGuard can steer a governed browser run away from repeated failures and ask for a final check after changes. It is off by default; invalid values fail before model execution.

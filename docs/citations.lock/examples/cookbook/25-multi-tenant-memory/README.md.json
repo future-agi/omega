@@ -4,8 +4,8 @@
   "docs": {
     "examples/cookbook/25-multi-tenant-memory/README.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:9859": [{ "text": "consolidateReceipt.action === \"consolidate\" ? consolidateReceipt.lessons.length : 0", "sha": "a1a5f3e4c7c0" }],
-      "packages/core/src/runtime.ts:9862": [{ "text": "} else if (review.decision.action === \"escalate\") {", "sha": "40b63cd4317d" }],
+      "packages/core/src/runtime.ts:9859": [{ "text": "}));", "sha": "5afe8aa33b5c" }],
+      "packages/core/src/runtime.ts:9862": [{ "text": "finalResponse = response;", "sha": "e86329110dc8" }],
       "packages/core/src/types.ts:1532-1536": [{ "text": "/**", "sha": "d30d60b6af2e" }],
       "packages/memory/src/memory-deletion.ts:120-124": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "04d63b521d7c" }],
       "packages/memory/src/memory-deletion.ts:120-218": [{ "text": "failures.push(`${mirror.label}: ${err instanceof Error ? err.message : String(err)}`);", "sha": "78807e073bf5" }],

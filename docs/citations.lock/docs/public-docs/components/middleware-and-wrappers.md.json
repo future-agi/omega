@@ -35,7 +35,7 @@
       "packages/core/src/runtime-middleware.ts:541-543": [{ "text": "function invalid(name: string, hook: string, expected: string): TypeError {", "sha": "8ae583aad6dc" }],
       "packages/core/src/runtime-middleware.ts:8-257": [{ "text": "/**", "sha": "f4933169dfe2" }],
       "packages/core/src/runtime-middleware.ts:889-902": [{ "text": "/**", "sha": "14d8b509fc80" }],
-      "packages/core/src/runtime.ts:11302-11306": [{ "text": "", "sha": "c8f639a38aa0" }, { "text": "", "sha": "c8f639a38aa0" }],
+      "packages/core/src/runtime.ts:11302-11306": [{ "text": "// Keep the provider-facing system contract canonical: instructions, skill guidance, and", "sha": "0e45e8bab269" }, { "text": "// Keep the provider-facing system contract canonical: instructions, skill guidance, and", "sha": "0e45e8bab269" }],
       "packages/core/src/runtime.ts:1218-1227": [{ "text": "}", "sha": "a94d5e42293a" }],
       "packages/core/src/runtime.ts:1668-1683": [{ "text": "readonly artifactAppName?: string;", "sha": "256a2a7161ad" }],
       "packages/core/src/runtime.ts:1676": [{ "text": "/** Optional scoped key/value store. Writes commit once after a successful invocation; no view when absent. */", "sha": "357f3dd5e21c" }],

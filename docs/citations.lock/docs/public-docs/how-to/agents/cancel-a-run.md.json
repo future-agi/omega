@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/agents/cancel-a-run.md": {
       "packages/core/src/framework.ts:2748-2761": [{ "text": "/** Workspace id every run carries. */", "sha": "8018a3de6f57" }],
-      "packages/core/src/runtime.ts:11703-11711": [{ "text": "}", "sha": "09ef998b1348" }, { "text": "}", "sha": "09ef998b1348" }],
+      "packages/core/src/runtime.ts:11703-11711": [{ "text": "if (!Number.isSafeInteger(value.index) || value.index < 0 || (!unboundedTurns && value.index >= maxTurns)) {", "sha": "98b7f94ab416" }, { "text": "if (!Number.isSafeInteger(value.index) || value.index < 0 || (!unboundedTurns && value.index >= maxTurns)) {", "sha": "98b7f94ab416" }],
       "packages/core/src/runtime.ts:3984-3987": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "ae34a775009d" }],
       "packages/core/src/runtime.ts:4811": [{ "text": "let embLastProgressKey: string | undefined;", "sha": "ea40a1807aab" }, { "text": "let embLastProgressKey: string | undefined;", "sha": "ea40a1807aab" }],
       "packages/core/src/runtime.ts:8608": [{ "text": "await assertPreExecutionNotAborted();", "sha": "96d7f68b0003" }],

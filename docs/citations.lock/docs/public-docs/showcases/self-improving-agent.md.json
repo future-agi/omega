@@ -26,7 +26,7 @@
       "packages/core/src/runtime.ts:4483-4486": [{ "text": "}", "sha": "728a27e0bf75" }],
       "packages/core/src/runtime.ts:4766-4780": [{ "text": "// manager is configured (DEFAULT-OFF byte-identical otherwise).", "sha": "abd7713f04a3" }],
       "packages/core/src/runtime.ts:9057-9066": [{ "text": "...(result.metadata ?? {}),", "sha": "fd69f8805aa6" }],
-      "packages/core/src/runtime.ts:9604-9642": [{ "text": "traceEvent(traceId, runId, \"context.rot.detected\", {", "sha": "6f668070c225" }],
+      "packages/core/src/runtime.ts:9604-9642": [{ "text": "kind: signal.kind,", "sha": "eb84971f7eb5" }],
       "packages/core/src/tracing.ts:46-88": [{ "text": "export class InMemoryTraceSink implements TraceStore {", "sha": "44d2916490ab" }],
       "packages/memory/src/contracts.ts:732-741": [{ "text": "function enforceGroundTruthContract(contract: GroundTruthContract | undefined, verifier: GroundTruthVerifier, checks: readonly GroundTruthCheck[]): void {", "sha": "297b75c6e803" }]
     }

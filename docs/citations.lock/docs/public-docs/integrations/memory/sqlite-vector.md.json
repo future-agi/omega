@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/integrations/memory/sqlite-vector.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10203-10267": [{ "text": "if (this.conversationFactWriter !== undefined) this.conversationTurnIndex = nextIndex + 1; else this.provenanceTurn = { sessionId, next: nextIndex + 1 };", "sha": "890a1ff63801" }],
-      "packages/core/src/runtime.ts:11236": [{ "text": "});", "sha": "29576b54e255" }],
+      "packages/core/src/runtime.ts:10203-10267": [{ "text": "const userSpeaker = ownField(candidate, \"ownerId\") ?? \"user\";", "sha": "76520bbe823d" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "throwIfRuntimeAborted(signal);", "sha": "3a46ee975099" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:117-124": [{ "text": "/** Validate a table prefix as the SQL IDENTIFIER it is. Nothing here is ever interpolated into SQL", "sha": "0f7538ffa63f" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:129-148": [{ "text": "export async function openSqliteVectorDatabase(databasePath: string, options: { readonly timeoutMs?: number } = {}): Promise<SqliteVectorDatabase> {", "sha": "2792e27ed2e2" }],
       "packages/memory/src/backends/memory-sqlite-vector.ts:174-198": [{ "text": "private constructor(db: SqliteVectorDatabase, private readonly options: SqliteVectorStoreOptions, ownsDatabase: boolean, readonly tenancy: MemoryTenancy = resolveMemoryTenancy(options.tenancy)) {", "sha": "309e549dd8eb" }],

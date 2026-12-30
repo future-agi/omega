@@ -7,9 +7,9 @@
       "packages/core/src/framework.ts:2787-2793": [{ "text": "clear(): Promise<void> { return this.app[clearThread](this.id, this.editActor()); } private editActor(): JsonObject { return { ...(this.userId !== undefined ? { userId: this.userId } : {}), ...(this.orgId !== undefined ? { orgId: this.orgId } : {}), ...(this.workspaceId !== undefined ? { workspaceId: this.workspaceId } : {}) }; }", "sha": "31ff326344bb" }],
       "packages/core/src/framework.ts:3010-3018": [{ "text": "const app = createOmega({", "sha": "8d1c1725c1ce" }],
       "packages/core/src/framework.ts:5264-5285": [{ "text": "/**", "sha": "ee99e4eb4836" }],
-      "packages/core/src/runtime.ts:11333-11374": [{ "text": "const metadata = ownField(input, \"metadata\");", "sha": "eae4b5c7ba2d" }],
+      "packages/core/src/runtime.ts:11333-11374": [{ "text": "const origin = metadata === undefined ? undefined", "sha": "ceea201add74" }],
       "packages/core/src/runtime.ts:4923-4932": [{ "text": "const providerMediaFilteredTools = allBaseTools.length !== unfilteredBaseTools.length;", "sha": "0687a087f10a" }],
-      "packages/core/src/runtime.ts:9644-9658": [{ "text": ");", "sha": "688133d6964a" }]
+      "packages/core/src/runtime.ts:9644-9658": [{ "text": "reliabilityHalted = true;", "sha": "322a8aedf0d0" }]
     }
   }
 }

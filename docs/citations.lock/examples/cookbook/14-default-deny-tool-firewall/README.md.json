@@ -12,7 +12,7 @@
       "packages/core/src/pre-action-authorization.ts:49": [{ "text": "/** A port consulted before a tool executes. Must not throw — return a deny on uncertainty (fail-closed). */", "sha": "1ced17c12597" }],
       "packages/core/src/pre-action-authorization.ts:50": [{ "text": "export interface OmegaPreActionAuthorizer {", "sha": "9fd6e3937053" }],
       "packages/core/src/pre-action-authorization.ts:80": [{ "text": "export function createDefaultDenyPreActionAuthorizer(", "sha": "a92ad714e544" }],
-      "packages/core/src/runtime.ts:11873-11878": [{ "text": "...(ownField(record, \"ownerId\") !== undefined ? { ownerId: ownField(record, \"ownerId\")! } : {}), // own ids only (P-POLL PP-48)", "sha": "9e6891ee92f6" }],
+      "packages/core/src/runtime.ts:11873-11878": [{ "text": "...(ownField(record, \"workspaceId\") !== undefined ? { workspaceId: ownField(record, \"workspaceId\")! } : {}),", "sha": "cbb570a24032" }],
       "packages/core/src/runtime.ts:6185-6272": [{ "text": "runId,", "sha": "ffa0fe9472cb" }],
       "packages/core/src/runtime.ts:7058-7088": [{ "text": "if (verification.retry) {", "sha": "ac0ed941bda1" }],
       "packages/core/src/runtime.ts:7323-7341": [{ "text": "if (availabilityOffered.has(call.name) && (maxToolCalls !== undefined || sharedBudgetDenied)) {", "sha": "c6eb62c839e5" }],

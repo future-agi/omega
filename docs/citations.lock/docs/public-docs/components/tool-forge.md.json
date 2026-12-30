@@ -74,7 +74,7 @@
       "packages/core/src/runtime.ts:4766-4780": [{ "text": "// manager is configured (DEFAULT-OFF byte-identical otherwise).", "sha": "abd7713f04a3" }],
       "packages/core/src/runtime.ts:5152-5162": [{ "text": "cmRecallCoverage = assembled.recalled.length > 0", "sha": "05d80e13fbed" }, { "text": "cmRecallCoverage = assembled.recalled.length > 0", "sha": "05d80e13fbed" }],
       "packages/core/src/runtime.ts:9057-9066": [{ "text": "...(result.metadata ?? {}),", "sha": "fd69f8805aa6" }],
-      "packages/core/src/runtime.ts:9617-9628": [{ "text": "// Reliability policy (default-OFF / forgiving ⇒ byte-identical). For an agent that opted a tool", "sha": "a7e51562ddba" }],
+      "packages/core/src/runtime.ts:9617-9628": [{ "text": "// into `fail_fast`, a tool that returned an ERROR result halts the turn instead of feeding the", "sha": "fb001afbb8dd" }],
       "packages/core/src/skill-artifact.ts:122-127": [{ "text": "export function verifyOmegaSkillArtifact(", "sha": "b57ee35f7466" }],
       "packages/core/src/tool-forge-loop.ts:455-469": [{ "text": "if (currentOutput === null || round === 1) {", "sha": "6008f1eca8fc" }],
       "packages/core/src/tool-forge-loop.ts:455-479": [{ "text": "if (currentOutput === null || round === 1) {", "sha": "a9e68596722e" }],

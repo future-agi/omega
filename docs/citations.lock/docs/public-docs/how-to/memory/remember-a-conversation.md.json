@@ -11,7 +11,7 @@
       "packages/core/src/framework.ts:2996-3002": [{ "text": "): Promise<RunOutput> {", "sha": "682f64ee7b57" }],
       "packages/core/src/runtime.ts:2402": [{ "text": "this.memory = options.memory ?? new InMemoryMemoryStore({ writeGate: resolveRuntimeMemoryWriteGate(options.memoryWriteGate) ?? false });", "sha": "6ebfce41cdae" }],
       "packages/core/src/runtime.ts:2763": [{ "text": "...(subagentModelPolicy !== undefined ? { policy: subagentModelPolicy } : {}),", "sha": "25d19b4562ec" }],
-      "packages/core/src/runtime.ts:9856-9905": [{ "text": "consolidated:", "sha": "fe6e7101cd7f" }],
+      "packages/core/src/runtime.ts:9856-9905": [{ "text": "consolidateReceipt.action === \"consolidate\" ? consolidateReceipt.consolidated : false,", "sha": "caddb1d6bac1" }],
       "packages/memory/src/stores/memory.ts:12020-12023": [{ "text": "const identityMismatch = memorySecondaryIdentityMismatch(record, query) ?? memoryReaderWithheld(record, query);", "sha": "75bdeeb5706a" }],
       "packages/memory/src/stores/memory.ts:12248-12258": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "ada36efe792f" }],
       "packages/memory/src/stores/memory.ts:12279-12289": [{ "text": "case \"session\":", "sha": "8951765e4e7f" }],

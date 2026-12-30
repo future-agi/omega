@@ -12,7 +12,7 @@
       "packages/core/src/models.ts:7529-7550": [{ "text": "conformanceKitProtocol: OMEGA_MODEL_PROVIDER_CONFORMANCE_KIT_PROTOCOL,", "sha": "5d46a63d0ede" }],
       "packages/core/src/models.ts:7657-7667": [{ "text": "status,", "sha": "050deebe2075" }],
       "packages/core/src/models.ts:9955-9985": [{ "text": "}", "sha": "a99824b1f29a" }],
-      "packages/core/src/runtime.ts:10637-10640": [{ "text": "onModelStreamEvent: RuntimeModelStreamEventHandler | undefined,", "sha": "b4f6286f15b2" }],
+      "packages/core/src/runtime.ts:10637-10640": [{ "text": "streamTiming: { startedAt: number; firstChunkMs: number | undefined; outputSeen?: boolean; userVisibleTextEmitted?: boolean },", "sha": "9f857c79d942" }],
       "packages/core/src/runtime.ts:7180-7182": [{ "text": "", "sha": "afe05dc9d226" }],
       "packages/core/src/runtime.ts:9184-9192": [{ "text": "// structured `result` is untouched and covers the FRESH run; the resumed one needs this.", "sha": "a83f6a4db896" }],
       "packages/core/src/spend-budget.ts:915-944": [{ "text": "async reserve(provider: ModelProvider, request: ModelRequest): Promise<OmegaSpendReservation> {", "sha": "522f622470f9" }],

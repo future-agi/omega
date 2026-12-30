@@ -5,7 +5,7 @@
     "docs/developer-guide/03-tools.md": {
       "packages/core/src/framework.ts:1738-1761": [{ "text": "private readonly workflowToolNames = new Set<ToolName>();", "sha": "96801719fb69" }],
       "packages/core/src/framework.ts:5544-5556": [{ "text": "function normalizeTools(value: OmegaAppOptions[\"tools\"], validateToolInput?: boolean): ToolRegistry {", "sha": "de2bda64b326" }],
-      "packages/core/src/runtime.ts:11747": [{ "text": "function isClosedNoArgumentToolSchema(tool: ModelToolSchema): boolean {", "sha": "41357fd31231" }],
+      "packages/core/src/runtime.ts:11747": [{ "text": "const schema = tool.inputSchema;", "sha": "745d296bd7f4" }],
       "packages/core/src/runtime.ts:7234-7242": [{ "text": "}", "sha": "7d667c922b20" }],
       "packages/core/src/tools.ts:535-547": [{ "text": "register(tool: ToolDefinition): this {", "sha": "7264725179ef" }],
       "packages/core/src/tools.ts:638-660": [{ "text": "private validateSnapshot(name: ToolName, input: JsonObject, captured?: (snapshot: JsonObject) => void): ToolResult | undefined {", "sha": "fd81c32d9451" }],

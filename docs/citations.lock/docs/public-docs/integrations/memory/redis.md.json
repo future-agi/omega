@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/integrations/memory/redis.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10203-10267": [{ "text": "if (this.conversationFactWriter !== undefined) this.conversationTurnIndex = nextIndex + 1; else this.provenanceTurn = { sessionId, next: nextIndex + 1 };", "sha": "890a1ff63801" }],
-      "packages/core/src/runtime.ts:11236": [{ "text": "});", "sha": "29576b54e255" }],
+      "packages/core/src/runtime.ts:10203-10267": [{ "text": "const userSpeaker = ownField(candidate, \"ownerId\") ?? \"user\";", "sha": "76520bbe823d" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "throwIfRuntimeAborted(signal);", "sha": "3a46ee975099" }],
       "packages/memory/src/backends/memory-redis-client.ts:264-340": [{ "text": "const connect = (): Promise<Socket> => {", "sha": "6552818059f6" }],
       "packages/memory/src/backends/memory-redis-client.ts:28-31": [{ "text": "* What this deliberately is NOT: RESP3, pub/sub, cluster redirects, reconnection. A dropped", "sha": "86de5d96de60" }],
       "packages/memory/src/backends/memory-redis-client.ts:34-41": [{ "text": "/** What a Redis reply parses to. Error replies REJECT the command's promise; they never appear here. */", "sha": "e56aa674fcb8" }],

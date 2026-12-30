@@ -8,10 +8,10 @@
       "packages/core/src/framework.ts:2026-2028": [{ "text": "const hopHistory = (): Message[] => handoffHopHistory(output.messages, plan.options?.preserveHandoffHistory ? undefined : previousHop, mode, request,", "sha": "4e086034c2c8" }],
       "packages/core/src/framework.ts:5207-5218": [{ "text": "filter?: (messages: Message[]) => Message[]", "sha": "531ad6e79fab" }],
       "packages/core/src/framework.ts:5495-5499": [{ "text": "}", "sha": "36677566f6cc" }],
-      "packages/core/src/runtime.ts:11333-11374": [{ "text": "const metadata = ownField(input, \"metadata\");", "sha": "eae4b5c7ba2d" }],
-      "packages/core/src/runtime.ts:11552-11572": [{ "text": "if (handoffInputSchemaError(source, captured) === undefined) {", "sha": "78b44bbe2bcd" }],
+      "packages/core/src/runtime.ts:11333-11374": [{ "text": "const origin = metadata === undefined ? undefined", "sha": "ceea201add74" }],
+      "packages/core/src/runtime.ts:11552-11572": [{ "text": "captures.set(response, { handoff: captured });", "sha": "d192e7af713e" }],
       "packages/core/src/runtime.ts:4852-4861": [{ "text": "const provider = runProvider;", "sha": "524ba4f819b7" }],
-      "packages/core/src/runtime.ts:9259-9273": [{ "text": "workspaceTransactions.save(\"initial\");", "sha": "23d0a24aab10" }],
+      "packages/core/src/runtime.ts:9259-9273": [{ "text": "workspaceTransactions.save(\"initial\");", "sha": "7e69f3927970" }],
       "packages/core/src/types.ts:969-974": [{ "text": "export interface HandoffRequest {", "sha": "50ae2c15ecf6" }]
     }
   }
