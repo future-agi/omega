@@ -492,7 +492,8 @@ export function computeMcpSmartRoutingPlan(input: {
 /**
  * Select the operator-enabled tools that should stay on the default chat surface. MCP routing
  * already supplies its explicit eager set; persisted forged tools join that same budget and are
- * withheld when the combined external catalog is larger than the smart-routing threshold.
+ * withheld when the combined external catalog is larger than the smart-routing threshold. When anything is withheld,
+ * `tool_search` is among the names: it is the only way to the rest, and the surface of a one-shot run does not have it.
  */
 export function chatSurfaceOperatorToolNames(input: {
   readonly mcpToolNames: readonly string[];
@@ -507,5 +508,6 @@ export function chatSurfaceOperatorToolNames(input: {
     ? input.smartRouting.eagerToolNames
     : input.mcpToolNames;
   const forgedToolNames = largeCatalog ? [] : input.forgedToolNames;
-  return [...mcpToolNames, ...forgedToolNames];
+  const isAnyWithheld = mcpToolNames.length < input.mcpToolNames.length || forgedToolNames.length < input.forgedToolNames.length;
+  return [...mcpToolNames, ...forgedToolNames, ...(isAnyWithheld ? ["tool_search"] : [])];
 }
