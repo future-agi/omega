@@ -22,16 +22,12 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import path from "node:path";
 import { drainDueScheduledTaskStore, ScheduledRuns, scheduledPromptRefusal, type ScheduledTask, type ScheduledTaskStore } from "./chat/scheduler.js";
 import { FileScheduledTaskStore, resolveScheduledTaskStorePath, userScheduledTaskStore, workspaceOmegaStoresTrusted } from "./chat/scheduler-store.js";
-import {
-  drainPendingSessionHandoffs,
-  fileSessionHandoffStore,
-  resolveSessionHandoffStorePath,
-  type SessionHandoffFireOutcome,
-  type SessionHandoffRecord,
-  type SessionHandoffStore,
-  type SessionHandoffTarget
+import type {
+  SessionHandoffFireOutcome,
+  SessionHandoffRecord,
+  SessionHandoffStore,
+  SessionHandoffTarget
 } from "./chat/session-handoff.js";
-import { createHostedSessionHandoffFire } from "./chat/session-handoff-hosted.js";
 
 /** Default drain cadence. Schedules are minute-grained human things; 15s keeps `in 30s` honest. */
 export const SCHEDULE_DAEMON_DEFAULT_TICK_MS = 15_000;
@@ -263,23 +259,21 @@ export function createScheduleDaemon(deps: ScheduleDaemonDeps): ScheduleDaemon {
   // pending for a runner that can execute them.
   const handoffTargets: readonly SessionHandoffTarget[] =
     deps.drainHandoffRuns !== undefined || deps.fireHandoff !== undefined ? ["daemon", "hosted"] : ["hosted"];
-  const handoffStorePath = resolveSessionHandoffStorePath(deps.workspaceRoot);
-  const hostedHandoffFire = createHostedSessionHandoffFire({
-    workspaceRoot: deps.workspaceRoot,
-    ...(deps.handoffProvider === undefined ? {} : { provider: deps.handoffProvider }),
-    ...(deps.handoffRunEnv === undefined ? {} : { runEnv: deps.handoffRunEnv })
-  });
   const directHandoffDrain = async (now: number): Promise<ScheduleDaemonHandoffSummary | undefined> => {
-    const handoffStore = deps.handoffStore ?? (
-      existsSync(handoffStorePath)
-        ? fileSessionHandoffStore(deps.workspaceRoot, { env: deps.env ?? process.env })
-        : undefined
-    );
-    if (handoffStore === undefined) return undefined;
+    // Every chat start loads this file, and few workspaces have a queue (`resolveSessionHandoffStorePath`): the code for it comes with the first one.
+    if (deps.handoffStore === undefined && !existsSync(path.join(deps.workspaceRoot, ".omega", "handoff-runs.json"))) return undefined;
+    const [{ drainPendingSessionHandoffs, fileSessionHandoffStore }, { createHostedSessionHandoffFire }] = await Promise.all([
+      import("./chat/session-handoff.js"),
+      import("./chat/session-handoff-hosted.js")
+    ]);
     const summary = await drainPendingSessionHandoffs({
-      store: handoffStore,
+      store: deps.handoffStore ?? fileSessionHandoffStore(deps.workspaceRoot, { env: deps.env ?? process.env }),
       now,
-      fire: deps.fireHandoff ?? hostedHandoffFire,
+      fire: deps.fireHandoff ?? createHostedSessionHandoffFire({
+        workspaceRoot: deps.workspaceRoot,
+        ...(deps.handoffProvider === undefined ? {} : { provider: deps.handoffProvider }),
+        ...(deps.handoffRunEnv === undefined ? {} : { runEnv: deps.handoffRunEnv })
+      }),
       ...(deps.fireHandoff === undefined ? { target: "hosted" as const } : {}),
       limit: deps.handoffLimit ?? 1
     });
