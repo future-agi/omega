@@ -438,6 +438,8 @@ export interface TuiManagedAttachmentInput {
  */
 export interface TuiManagedState {
   readonly transport: "managed";
+  /** Left out while the conversation can be reached. */
+  readonly place?: TuiManagedPlace;
   readonly conversationId?: string;
   /** Last accepted durable workspace-event sequence (the SSE resume cursor). */
   readonly sequence?: number;
@@ -455,6 +457,9 @@ export interface TuiManagedState {
   readonly taskTree?: TuiManagedLink & { readonly integrity?: string };
   readonly evidence?: TuiManagedLink & { readonly verified?: boolean; readonly integrity?: string };
 }
+
+/** Whether a managed conversation can be reached, and if not, why. `/resume` takes the way back that fits. */
+export type TuiManagedPlace = "attached" | "asleep" | "unreachable" | "gone" | "rejected" | "refused";
 
 export type TuiManagedControlAction = "cancel" | "pause" | "resume" | "stop";
 

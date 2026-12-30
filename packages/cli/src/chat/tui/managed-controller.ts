@@ -28,12 +28,14 @@ import type {
   TuiManagedControlAction,
   TuiManagedControlResult,
   TuiManagedLink,
+  TuiManagedPlace,
   TuiManagedSourceManifest,
   TuiManagedState,
   TuiMessage,
   TuiStatus,
   TuiTool
 } from "./types.js";
+import { regExpTest } from "../../own-fields.js";
 import { isPathSegment, pathSegment } from "../../path-segment.js";
 
 type ManagedConversationStatus = "active" | "waiting_approval" | "done" | "error" | "canceled";
@@ -180,10 +182,37 @@ export interface ManagedTuiClient {
   apiBaseUrl?(): string;
 }
 
+/** What is known of the machine and the sign-in of a saved conversation. Never the credential itself, only its name. */
+export interface ManagedTuiEnvironmentRecord {
+  /** The origin of the daemon that has the conversation. */
+  readonly target: string;
+  readonly state: TuiManagedPlace;
+  readonly credential?: { readonly reference: string; readonly expiresAt?: string };
+}
+
 export interface ManagedTuiResumeState {
   readonly conversationId: string;
   readonly sequence: number;
   readonly updatedAt: string;
+  /** Left out in files of earlier versions. */
+  readonly environment?: ManagedTuiEnvironmentRecord;
+}
+
+/** What this launch can do about a machine that is not there. Only what is given is offered. */
+export interface ManagedTuiEnvironmentAccess {
+  /** Whether the machine of a conversation that does not answer is asleep or gone; undefined when nobody knows. */
+  readonly look?: (conversationId: string) => Promise<"asleep" | "gone" | undefined>;
+  readonly wake?: (conversationId: string) => Promise<void>;
+  /** A new machine for the same conversation. */
+  readonly recreate?: (conversationId: string) => Promise<void>;
+}
+
+export interface ManagedTuiCredential {
+  /** The name of the variable that holds it, such as `OMEGA_MANAGED_BEARER`. */
+  readonly reference: string;
+  readonly expiresAt?: string;
+  /** Puts a new credential in the client. Throws when the sign-in is not accepted any more. */
+  readonly renew?: () => Promise<{ readonly expiresAt?: string }>;
 }
 
 export interface ManagedTuiStateStore {
@@ -196,7 +225,23 @@ export function managedTuiStatePath(workspaceRoot: string): string {
   return path.join(workspaceRoot, ".omega", "managed-tui.json");
 }
 
-/** State is intentionally limited to a durable conversation id/cursor: never a bearer, input, or transcript. */
+const PLACES: ReadonlySet<unknown> = new Set<TuiManagedPlace>(["attached", "asleep", "unreachable", "gone", "rejected", "refused"]);
+/** The name of a variable. A credential has small letters or other signs, so none is taken for a name. */
+const CREDENTIAL_NAME = /^[A-Z][A-Z0-9_]{0,63}$/u;
+
+function environmentRecord(value: unknown): ManagedTuiEnvironmentRecord | undefined {
+  const record = asRecord(value);
+  if (record === undefined || typeof record.target !== "string" || !PLACES.has(record.state)) return undefined;
+  const credential = asRecord(record.credential), reference = credential?.reference;
+  const expiresAt = typeof credential?.expiresAt === "string" && Number.isFinite(Date.parse(credential.expiresAt)) ? credential.expiresAt : undefined;
+  return {
+    target: record.target,
+    state: record.state as TuiManagedPlace,
+    ...(typeof reference === "string" && regExpTest(CREDENTIAL_NAME, reference) ? { credential: { reference, ...(expiresAt === undefined ? {} : { expiresAt }) } } : {})
+  };
+}
+
+/** A conversation id with its cursor, and the machine and the name of the sign-in: never a bearer, input, or transcript. */
 export function fileManagedTuiStateStore(workspaceRoot: string): ManagedTuiStateStore {
   const filename = managedTuiStatePath(workspaceRoot);
   const parse = (value: unknown): ManagedTuiResumeState | undefined => {
@@ -211,10 +256,12 @@ export function fileManagedTuiStateStore(workspaceRoot: string): ManagedTuiState
     ) {
       return undefined;
     }
+    const environment = environmentRecord(record.environment);
     return {
       conversationId: record.conversationId,
       sequence: record.sequence as number,
-      updatedAt: record.updatedAt
+      updatedAt: record.updatedAt,
+      ...(environment === undefined ? {} : { environment })
     };
   };
   return {
@@ -287,6 +334,26 @@ export interface ManagedTuiControllerOptions {
   /** Test seam for the one fresh create key; callers must not derive it from the input or credentials. */
   readonly newCreateIdempotencyKey?: () => string;
   readonly stream?: ManagedStreamOptions;
+  readonly environment?: ManagedTuiEnvironmentAccess;
+  readonly credential?: ManagedTuiCredential;
+}
+
+/** A credential is renewed this long before its end, so that no request meets the end. */
+const RENEW_BEFORE_MS = 60_000;
+/** How soon a renewal that nobody answered is tried again. */
+const RENEW_AGAIN_MS = 15_000;
+/** The longest wait of one timer. */
+const LONGEST_TIMER_MS = 2 ** 31 - 1;
+
+/** What an answer of the daemon says about where the conversation is; undefined for one that says nothing about it. */
+function placeAfter(error: unknown): "rejected" | "refused" | "gone" | undefined {
+  switch (errorStatus(error)) {
+    case 401: return "rejected";
+    case 403: return "refused";
+    case 404:
+    case 410: return "gone";
+    default: return undefined;
+  }
 }
 
 function normalizeBaseUrl(value: string): string {
@@ -528,6 +595,12 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
   let streamReplayPending = false;
   let pendingCreate: PendingManagedCreate | undefined;
   let pendingSteer: PendingManagedSteer | undefined;
+  let place: TuiManagedPlace = "attached";
+  /** The conversation that cannot be reached now: `/resume` goes back to it, at `sequence`. */
+  let awayFrom: string | undefined;
+  let comingBack: Promise<TuiManagedControlResult> | undefined;
+  let expiresAt = options.credential?.expiresAt;
+  let renewal: ReturnType<typeof setTimeout> | undefined;
   const seenMessages = new Set<string>();
   const streamedTextByMessage = new Map<string, string>();
   const toolOutputs = new Map<string, TuiTool>();
@@ -560,6 +633,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
 
   const state = (): TuiManagedState => ({
     transport: "managed",
+    ...(place === "attached" ? {} : { place }),
     ...(activeConversationId !== undefined ? { conversationId: activeConversationId } : {}),
     ...(activeConversationId !== undefined ? { sequence } : {}),
     ...(runStatus !== undefined ? { runStatus } : {}),
@@ -579,9 +653,19 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     handlers?.onStatus({ ...patch, managed: state() });
   };
 
-  const persistCursor = (): void => {
-    if (stopped || activeConversationId === undefined) return;
-    store.save({ conversationId: activeConversationId, sequence, updatedAt: now().toISOString() });
+  const persistCursor = (conversationId = activeConversationId): void => {
+    if (stopped || conversationId === undefined) return;
+    const { credential } = options;
+    store.save({
+      conversationId,
+      sequence,
+      updatedAt: now().toISOString(),
+      environment: {
+        target: baseUrl,
+        state: place,
+        ...(credential === undefined || !regExpTest(CREDENTIAL_NAME, credential.reference) ? {} : { credential: { reference: credential.reference, ...(expiresAt === undefined ? {} : { expiresAt }) } })
+      }
+    });
   };
 
   const emitSystem = (text: string): void => {
@@ -994,11 +1078,89 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     }
   };
 
-  const attachStream = (conversationId: string): void => {
+  /** Why the conversation cannot be reached, and the way back that there is. */
+  const placeInWords = (): string => {
+    const { environment, credential } = options, signIn = credential?.reference ?? "the managed sign-in";
+    switch (place) {
+      case "asleep": return environment?.wake === undefined
+        ? "The machine of this conversation is asleep. Wake it, then /resume goes on at the same place."
+        : "The machine of this conversation is asleep. /resume wakes it and goes on at the same place.";
+      case "gone": return environment?.recreate === undefined
+        ? "The managed daemon no longer has this conversation. Your next message starts a new one."
+        : "The machine of this conversation is gone. /resume makes a new one and goes on at the same place.";
+      case "rejected": return credential?.renew === undefined
+        ? `The managed daemon does not accept ${signIn} any more. Set a new one and start omega again: this conversation opens at the same place.`
+        : `The managed daemon does not accept ${signIn} any more. /resume signs in again and goes on at the same place.`;
+      case "refused": return `${signIn} may not read this conversation. Start omega again with the sign-in of its owner: it opens at the same place.`;
+      default: return "The managed daemon does not answer. Nothing is lost: /resume tries again and goes on at the same place.";
+    }
+  };
+  const PLACE_LABELS: Readonly<Record<TuiManagedPlace, string>> = {
+    attached: "managed daemon ready",
+    asleep: "managed machine asleep",
+    unreachable: "managed daemon does not answer",
+    gone: "managed conversation gone",
+    rejected: "managed sign-in not accepted",
+    refused: "managed conversation of another owner"
+  };
+  /** The conversation cannot be reached: the chat stays open, says why, and keeps the place where it goes on. */
+  const leave = async (conversationId: string, error: unknown): Promise<void> => {
+    let next: TuiManagedPlace | undefined = placeAfter(error);
+    if (next === undefined) next = await options.environment?.look?.(conversationId).catch(() => undefined) ?? "unreachable";
+    if (stopped || (activeConversationId !== undefined && activeConversationId !== conversationId)) return;
+    place = next;
+    awayFrom = conversationId;
+    persistCursor(conversationId);
+    emitSystem(placeInWords());
+    emitStatus({ busy: false, statusLabel: PLACE_LABELS[place] });
+  };
+
+  const renewCredential = async (): Promise<void> => {
+    const renewed = await options.credential!.renew!();
+    expiresAt = renewed.expiresAt;
+    renewAhead(RENEW_AGAIN_MS);
+  };
+  /** Renews before the end. Nobody has to answer, and a renewal that fails is tried again until the end. */
+  const renewAhead = (soonest = 0): void => {
+    clearTimeout(renewal);
+    const end = expiresAt === undefined ? Number.NaN : Date.parse(expiresAt);
+    if (stopped || options.credential?.renew === undefined || !Number.isFinite(end)) return;
+    const left = end - now().getTime();
+    if (left <= 0 && soonest > 0) return; // over: the daemon's next answer says so
+    const wait = Math.max(soonest, left - RENEW_BEFORE_MS, 0);
+    renewal = setTimeout(() => {
+      if (wait > LONGEST_TIMER_MS) { renewAhead(); return; }
+      renewCredential().then(() => persistCursor(), (error: unknown) => {
+        if (placeAfter(error) === undefined) renewAhead(RENEW_AGAIN_MS);
+      });
+    }, Math.min(wait, LONGEST_TIMER_MS));
+    renewal.unref?.();
+  };
+
+  const attachStream = (conversationId: string, isRenewed = false): void => {
     if (stopped) return;
     stream?.stop();
-    stream = new ManagedRunStream({
-      streamEvents: (id, streamOptions) => client.runs.streamEvents(id, streamOptions)
+    const mine: ManagedRunStream = new ManagedRunStream({
+      // The stream tries a lost connection again. An answer that says no, or that the conversation is not there, stays the same.
+      async *streamEvents(id, streamOptions) {
+        try {
+          for await (const frame of client.runs.streamEvents(id, streamOptions)) {
+            isRenewed = false;
+            yield frame;
+          }
+        } catch (error) {
+          if (placeAfter(error) === undefined || streamOptions.signal.aborted) throw error;
+          mine.stop();
+          if (errorStatus(error) === 401 && !isRenewed && options.credential?.renew !== undefined) {
+            emitStatus({ statusLabel: "signing in to the managed daemon again" });
+            streamReplayPending = true;
+            renewCredential().then(() => { if (stream === mine) attachStream(id, true); }, (renewalError: unknown) => {
+              if (stream === mine) void leave(id, placeAfter(renewalError) === undefined ? error : renewalError);
+            });
+          } else if (stream === mine) void leave(id, error);
+          throw error;
+        }
+      }
     }, {
       onFrame: handleEvent,
       onCursor: (cursor) => {
@@ -1011,15 +1173,11 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
       },
       onGap: () => emitStatus({ statusLabel: "recovering managed task stream" }),
       onTerminalError: (error) => {
-        if (stopped) return;
-        emitSystem(safeFailure("keep the managed task stream connected", error));
-        emitStatus({ statusLabel: "managed stream disconnected" });
-        // A bounded reconnect failure is terminal for this managed TUI session. Let entry.tsx restore
-        // alternate-screen/raw-input state instead of leaving a dead PTTY surface behind.
-        handlers?.onExit();
+        if (!stopped && stream === mine) void leave(conversationId, error);
       }
     }, options.stream);
-    void stream.start(conversationId, sequence);
+    stream = mine;
+    void mine.start(conversationId, sequence);
   };
 
   const attachDetail = (detail: ManagedDetail, resumeStream = isBusy(detail.conversation.status, detail.conversation.phase)): void => {
@@ -1105,7 +1263,33 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
     }
   };
 
+  /** Back to the conversation, at the event where it was lost. */
+  const comeBack = async (conversationId: string): Promise<TuiManagedControlResult> => {
+    const action = "resume", { environment, credential } = options;
+    const isStuck = place === "refused" || (place === "gone" && environment?.recreate === undefined) || (place === "rejected" && credential?.renew === undefined);
+    if (isStuck) return { ok: false, action, note: placeInWords() };
+    try {
+      if (place === "asleep") { emitStatus({ statusLabel: "waking the managed machine" }); await environment?.wake?.(conversationId); }
+      if (place === "gone") { emitStatus({ statusLabel: "making a new managed machine" }); await environment!.recreate!(conversationId); }
+      if (place === "rejected") { emitStatus({ statusLabel: "signing in to the managed daemon again" }); await renewCredential(); }
+      const detail = await client.runs.get(conversationId);
+      if (stopped) return { ok: false, action, note: "the chat was closed" };
+      place = "attached";
+      awayFrom = undefined;
+      streamReplayPending = true;
+      attachDetail(detail);
+      return { ok: true, action, note: "The managed conversation goes on where it was." };
+    } catch (error) {
+      await leave(conversationId, error);
+      return { ok: false, action, note: safeFailure("go back to the conversation", error) };
+    }
+  };
+
   const controlManagedTask = async (action: TuiManagedControlAction): Promise<TuiManagedControlResult> => {
+    if (action === "resume" && awayFrom !== undefined) {
+      comingBack ??= comeBack(awayFrom).finally(() => { comingBack = undefined; });
+      return comingBack;
+    }
     const conversationId = activeConversationId;
     if (conversationId === undefined) return { ok: false, action, note: "no managed task is active" };
     const request = { idempotencyKey: makeIdempotencyKey(action, conversationId), maxRetries: 0 };
@@ -1143,16 +1327,27 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
       handlers = nextHandlers;
       stopped = false;
       emitStatus({ providerId: "managed", statusLabel: "managed daemon ready", busy: false });
+      renewAhead();
       const resume = store.load();
       if (resume === undefined) return;
-      try {
+      const target = resume.environment?.target;
+      if (target !== undefined && target !== baseUrl) {
+        emitSystem(`The last managed conversation of this folder is on ${target}, and this chat uses ${baseUrl}. Start omega with that address to go on with it; a message here starts a new one.`);
+        return;
+      }
+      sequence = resume.sequence;
+      const open = async (): Promise<void> => {
         const detail = await client.runs.get(resume.conversationId);
-        if (stopped) return;
-        sequence = resume.sequence;
-        attachDetail(detail);
+        if (!stopped) attachDetail(detail);
+      };
+      try {
+        await open().catch(async (error: unknown) => {
+          if (errorStatus(error) !== 401 || options.credential?.renew === undefined || stopped) throw error;
+          await renewCredential();
+          await open();
+        });
       } catch (error) {
-        emitSystem(safeFailure("restore the managed task", error));
-        emitStatus({ statusLabel: "managed task restore failed", busy: false });
+        if (!stopped) await leave(resume.conversationId, error);
       }
     },
 
@@ -1167,6 +1362,18 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
           "or relaunch with --local for workspace file input"
         );
         return;
+      }
+      if (awayFrom !== undefined && place !== "gone") {
+        // A new conversation would take the place of the one that waits.
+        emitSystem(`Not sent. ${placeInWords()}`);
+        return;
+      }
+      if (awayFrom !== undefined) {
+        resetConversationProjection();
+        activeConversationId = undefined;
+        runStatus = undefined;
+        awayFrom = undefined;
+        place = "attached";
       }
       void (async () => {
         if (activeConversationId !== undefined && acceptsFollowUp(runStatus)) {
@@ -1364,6 +1571,8 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
       }
       const detail = await client.runs.get(id);
       resetConversationProjection();
+      place = "attached";
+      awayFrom = undefined;
       activeConversationId = undefined;
       sequence = MANAGED_STREAM_INITIAL_CURSOR;
       attachDetail(detail);
@@ -1399,6 +1608,7 @@ export function createManagedTuiController(options: ManagedTuiControllerOptions)
 
     stop() {
       stopped = true;
+      clearTimeout(renewal);
       stream?.stop();
       handlers?.onExit();
     }
