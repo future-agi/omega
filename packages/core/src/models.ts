@@ -95,7 +95,7 @@ import { registerAnthropicBatchRoute } from "./anthropic-batch-route.js";
 import { ModelStreamInterruptedError, anthropicStreamError, isCutStreamEvent, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, sentInsteadOfEvents, streamErrorChunk } from "./model-stream-integrity.js";
 import { modelProviderStreamIntegrityGate, type ModelProviderStreamIntegrityOptions } from "./model-stream-integrity-kit.js";
 export type { ModelProviderStreamIntegrityOptions, ModelProviderStreamIntegrityWire } from "./model-stream-integrity-kit.js";
-import { createRetryingModelProvider, modelErrorHttpStatus, type ModelRetryOptions } from "./model-retry.js";
+import { createRetryingModelProvider, modelErrorHttpStatus, type ModelRetryOptions, withModelMaxRetryAfterFromEnv } from "./model-retry.js";
 import { createAzureOpenAIProviderFromModelSpec } from "./azure-openai-provider.js";
 import { createBedrockProviderFromModel } from "./bedrock-provider.js";
 export {
@@ -7243,7 +7243,7 @@ export function createProviderFromModel(modelSpec: string, options: CreateProvid
   );
   modelServerEndpoints.set(provider, modelServerEndpoints.get(physical));
   carryAppliedDefaultsReader(physical, provider);
-  const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === "object" ? options.retry : {}));
+  const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(withModelMaxRetryAfterFromEnv(typeof options.retry === "object" ? options.retry : {}, options.env ?? process.env)));
   modelServerEndpoints.set(wrapped, modelServerEndpoints.get(provider));
   carryAppliedDefaultsReader(provider, wrapped);
   return wrapped;

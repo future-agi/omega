@@ -63,7 +63,7 @@ export interface ModelRetryOption {
  */
 export function modelRetryOption(maxRetries: number | undefined, env: NodeJS.ProcessEnv, waits: Pick<ModelRetryOptions, "onRetry" | "onRetryResume"> = {}): ModelRetryOption {
   if (maxRetries === 0 || !modelRetryEnabled(env.OMEGA_MODEL_RETRY, true)) return maxRetries === undefined ? {} : { retry: false };
-  return { retry: exceptUsedUpPlan({ sleep: waitBetweenTries, ...waits, ...(maxRetries === undefined ? { rateLimitBackoff: RATE_LIMIT_BACKOFF } : namedModelRetries(maxRetries)) }) };
+  return { retry: withModelMaxRetryAfterFromEnv(exceptUsedUpPlan({ sleep: waitBetweenTries, ...waits, ...(maxRetries === undefined ? { rateLimitBackoff: RATE_LIMIT_BACKOFF } : namedModelRetries(maxRetries)) }), env) };
 }
 
 export function retryDelayMs(attempt: number): number {
@@ -151,7 +151,7 @@ function isAbortShape(error: unknown): boolean {
 }
 
 /** The longest wait of a refused request that a retry waits out, as in core's retry wrapper. */
-const SHORT_WAIT_MS = 60_000;
+const SHORT_WAIT_MS = 60_000; /** Longer where the person let a retry wait longer: such a limit is waited out, so it is no used-up plan. */ const waitedOutMs = (): number => Math.max(SHORT_WAIT_MS, resolveModelMaxRetryAfterMs(undefined, process.env[MODEL_MAX_RETRY_AFTER_ENV]));
 /**
  * True when the plan of the account, or a limit of it, is used up until it resets, so asking again at once cannot help. A
  * limit that is counted by the minute, or for which the provider names a wait of a minute at the most, passes by itself: a
@@ -159,7 +159,7 @@ const SHORT_WAIT_MS = 60_000;
  */
 export function isPlanUsedUp(error: unknown): boolean {
   const chain = errorCauseChain(error).filter((entry): entry is Error => entry instanceof Error);
-  if (modelErrorHttpStatus(error) === 429 && usedUpMs(error) > 0) return true;
+  if (modelErrorHttpStatus(error) === 429 && usedUpMs(error, undefined, waitedOutMs()) > 0) return true;
   return chain.some((entry) => isUsageLimitError(entry.message)) && !chain.some(passesByItself);
 }
 
@@ -168,7 +168,7 @@ function passesByItself(error: Error): boolean {
   const { retryAfterMs } = error as { retryAfterMs?: unknown };
   // ChatGPT names the wait in its answer, not in a header.
   const wait = typeof retryAfterMs === "number" ? retryAfterMs : namedWaitMs(error);
-  return (wait > 0 || retryAfterMs === 0) && wait <= SHORT_WAIT_MS;
+  return (wait > 0 || retryAfterMs === 0) && wait <= waitedOutMs();
 }
 
 /** A plan that is used up is asked once, so no retry was spent. It resets by itself, and `--retry-window` can wait for that. */
@@ -183,7 +183,7 @@ export function exceptUsedUpPlan(options: ModelRetryOptions): ModelRetryOptions 
 }
 
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
-import { modelErrorHttpStatus, type ModelRetryOptions } from "@omega/core"; import { waitBetweenTries } from "./inner-waits.js";
+import { MODEL_MAX_RETRY_AFTER_ENV, modelErrorHttpStatus, resolveModelMaxRetryAfterMs, withModelMaxRetryAfterFromEnv, type ModelRetryOptions } from "@omega/core"; import { waitBetweenTries } from "./inner-waits.js";
 import { isSpentAccount } from "../providers/quota-failover.js"; import { isHeldOpen } from "./held-open-words.js";
 import { countsByTheMinute, isNotInPlan, isUsageLimitError, namedWaitMs, RATE_LIMIT_WAIT_MS, usedUpMs } from "./usage-limit-error.js"; // not from auth-error-hint.ts, which would load the full screen into every command
 

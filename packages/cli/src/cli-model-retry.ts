@@ -12,6 +12,7 @@ import {
   type ModelRetryOptions,
   type namedModelRetries,
   withRefusedRetry,
+  withModelMaxRetryAfterFromEnv
 } from "@omega/core";
 import { hearInnerWaits, ownCopyOf } from "./chat/inner-waits.js";
 import { wrapEachDefault } from "./chat/previous-default-model.js";
@@ -34,12 +35,17 @@ export function wrapCliModelRetry(
     const wrapped = createRetryingModelProvider(
       each,
       exceptUsedUpPlan(
-        withRefusedRetry({
-          ...(typeof maxRetries === "object" ? maxRetries : { maxRetries: maxRetries ?? 6 }),
-          jitter: "full",
-          rateLimitBackoff: maxRetries === undefined ? RATE_LIMIT_BACKOFF : { totalMs: 0 },
-          ...(onRetry === undefined ? {} : { onRetry }),
-        }),
+        withRefusedRetry(
+          withModelMaxRetryAfterFromEnv(
+            {
+              ...(typeof maxRetries === "object" ? maxRetries : { maxRetries: maxRetries ?? 6 }),
+              jitter: "full",
+              rateLimitBackoff: maxRetries === undefined ? RATE_LIMIT_BACKOFF : { totalMs: 0 },
+              ...(onRetry === undefined ? {} : { onRetry }),
+            },
+            env,
+          ),
+        ),
       ),
     );
     carryModelProviderDefaults(each, wrapped);

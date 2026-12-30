@@ -18,6 +18,7 @@ import {
   type ModelRetryOptions,
   type ModelStreamEvent,
   withRefusedRetry,
+  withModelMaxRetryAfterFromEnv
 } from "@omega/core";
 import { askedWaitMs } from "./asked-wait.js";
 import { tellAgentOfResume, tellAgentOfWait } from "./lane-waits.js";
@@ -396,7 +397,7 @@ export function chatModelRetryOptions(
   waits: "fixed" | ModelProvider,
 ): ModelRetryOptions {
   return exceptUsedUpPlan(withRefusedRetry({
-    ...options,
+    ...withModelMaxRetryAfterFromEnv(options, process.env),
     resendStreamCutBeforeOutput: true,
     resendGatewayErrorStatus: true,
     // `--max-retries` is the count here too; the wrapper's own limit for a lost connection is 3.

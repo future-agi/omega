@@ -53,12 +53,12 @@ export const RATE_LIMIT_WAIT_MS = 90_000;
  * How long the limit that refused is used up, when asking again does not last as long; otherwise 0, and so for a limit that
  * is counted by the minute.
  */
-export const usedUpMs = (error: unknown, now = Date.now()): number =>
+export const usedUpMs = (error: unknown, now = Date.now(), waitedOutMs = LONGEST_NAMED_WAIT_MS): number =>
   longestWait(error, (entry) => {
     const text = refusalText(entry);
     if (text === undefined || countsByTheMinute(text)) return undefined;
     const named = (entry as { [NAMED_WAIT]?: unknown })[NAMED_WAIT];
-    if (typeof named === "number") return named > LONGEST_NAMED_WAIT_MS ? named : undefined;
+    if (typeof named === "number") return named > waitedOutMs ? named : undefined;
     const wait = waitInAnswer(entry, now) ?? 0;
     return wait > RATE_LIMIT_WAIT_MS ? wait : undefined;
   });
