@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 167,
-    "readSites": 847,
+    "readSites": 852,
     "namedSites": 938
   },
   "describedButNotFound": [
@@ -721,7 +721,7 @@
         "packages/studio/src/keys/routes.ts:134"
       ],
       "named": [
-        "packages/cli/src/chat/backend-resolution.ts:773",
+        "packages/cli/src/chat/backend-resolution.ts:809",
         "packages/cli/src/chat/managed-settings.ts:1023",
         "packages/cli/src/mcp-command.ts:308",
         "packages/cli/src/sign-in-policy.ts:111",
@@ -821,6 +821,7 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:1480",
         "packages/bridge-runtime-node/src/adapters/claude-agent-sdk.ts:14",
+        "packages/cli/src/chat/account-usage-limits.ts:893",
         "packages/cli/src/cli-main.ts:9819",
         "packages/cli/src/code-worker-claude-code-route.ts:274",
         "packages/cli/src/code-worker-provider-setup.ts:195",
@@ -3279,7 +3280,7 @@
       "named": [
         "packages/cli/src/chat-command.ts:1216",
         "packages/cli/src/chat-command.ts:3947",
-        "packages/cli/src/chat-command/env-key-question.ts:46",
+        "packages/cli/src/chat-command/env-key-question.ts:47",
         "packages/cli/src/chat/managed-settings.ts:1025",
         "packages/cli/src/chat/network-reconnect.ts:145",
         "packages/sandbox-hosted-provider/src/omega.ts:43"
@@ -3657,7 +3658,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/backend-resolution.ts:1146",
+        "packages/cli/src/chat/backend-resolution.ts:1223",
         "packages/cli/src/chat/line-model-target.ts:379",
         "packages/cli/src/chat/unnamed-model.ts:100",
         "packages/cli/src/web-command.ts:197"
@@ -4254,7 +4255,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/chat-command/env-key-question.ts:44"
+        "packages/cli/src/chat-command/env-key-question.ts:45"
       ],
       "literals": []
     },
@@ -5146,6 +5147,7 @@
         "packages/agent-server/src/deploy/local-revision-mac.ts:63",
         "packages/agent-server/src/deploy/local-revision-mac.ts:232",
         "packages/cli/src/chat-command.ts:1781",
+        "packages/cli/src/chat/account-usage-limits.ts:249",
         "packages/cli/src/chat/approval-gate.ts:2383",
         "packages/cli/src/chat/claude-code-backend.ts:162",
         "packages/cli/src/chat/claude-code-backend.ts:210",
@@ -5587,8 +5589,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/account-usage-limits.ts:629",
-        "packages/cli/src/local-only-guard.ts:8"
+        "packages/cli/src/chat/account-usage-limits.ts:689",
+        "packages/cli/src/local-only-guard.ts:11"
       ],
       "named": [
         "packages/cli/src/chat/durable-turn.ts:264",
@@ -5618,7 +5620,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/chat-command/env-key-question.ts:45"
+        "packages/cli/src/chat-command/env-key-question.ts:46"
       ],
       "literals": []
     },
@@ -5816,7 +5818,7 @@
         "packages/agent-server/src/acp-server.ts:1350",
         "packages/cli/src/chat/backend-resolution.ts:404",
         "packages/cli/src/chat/backend-resolution.ts:411",
-        "packages/cli/src/chat/backend-resolution.ts:504",
+        "packages/cli/src/chat/backend-resolution.ts:512",
         "packages/cli/src/chat/gateway-billed-cost.ts:481",
         "packages/cli/src/cli-main.ts:7904",
         "packages/cli/src/cli-main.ts:9779",
@@ -5918,7 +5920,9 @@
         "packages/cli/src/chat/backend-resolution.ts:73",
         "packages/cli/src/chat/backend-resolution.ts:310",
         "packages/cli/src/chat/backend-resolution.ts:412",
-        "packages/cli/src/chat/backend-resolution.ts:531",
+        "packages/cli/src/chat/backend-resolution.ts:502",
+        "packages/cli/src/chat/backend-resolution.ts:539",
+        "packages/cli/src/chat/durable-turn.ts:315",
         "packages/cli/src/chat/gateway-billed-cost.ts:533",
         "packages/cli/src/chat/model-surface.ts:386",
         "packages/cli/src/chat/previous-default-model.ts:394",
@@ -6997,8 +7001,8 @@
       "reads": [
         "packages/cli/src/auth-command.ts:1667",
         "packages/cli/src/auth-command.ts:3986",
-        "packages/cli/src/chat/backend-resolution.ts:1076",
-        "packages/cli/src/chat/backend-resolution.ts:1079",
+        "packages/cli/src/chat/backend-resolution.ts:1153",
+        "packages/cli/src/chat/backend-resolution.ts:1156",
         "packages/cli/src/chat/custom-providers/path.ts:5",
         "packages/cli/src/chat/key-stores.ts:11",
         "packages/cli/src/chat/key-stores.ts:47",
@@ -9872,7 +9876,7 @@
         "packages/cli/src/chat/workspace-launch-flags.ts:90"
       ],
       "named": [
-        "packages/cli/src/chat-command/env-key-question.ts:42"
+        "packages/cli/src/chat-command/env-key-question.ts:43"
       ],
       "literals": []
     },
@@ -9886,7 +9890,7 @@
         "packages/cli/src/chat/workspace-launch-flags.ts:89"
       ],
       "named": [
-        "packages/cli/src/chat-command/env-key-question.ts:43"
+        "packages/cli/src/chat-command/env-key-question.ts:44"
       ],
       "literals": []
     },
@@ -9970,6 +9974,7 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:1387",
         "packages/agent-server/src/acp-server.ts:1394",
+        "packages/cli/src/chat/account-usage-limits.ts:894",
         "packages/cli/src/chat/config.ts:743",
         "packages/cli/src/chat/config.ts:1933",
         "packages/cli/src/chat/saved-payer.ts:36",
@@ -10020,8 +10025,8 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:1393",
-        "packages/cli/src/chat-command/env-key-question.ts:124",
-        "packages/cli/src/chat/account-usage-limits.ts:199",
+        "packages/cli/src/chat-command/env-key-question.ts:126",
+        "packages/cli/src/chat/account-usage-limits.ts:202",
         "packages/cli/src/chat/config.ts:1933",
         "packages/cli/src/chat/model-effort-profile.ts:85",
         "packages/cli/src/chat/saved-payer.ts:37",
@@ -10088,7 +10093,7 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:1485",
-        "packages/cli/src/chat/account-usage-limits.ts:694",
+        "packages/cli/src/chat/account-usage-limits.ts:797",
         "packages/cli/src/memory-multimodal.ts:144",
         "packages/core/src/builder.ts:313"
       ],
