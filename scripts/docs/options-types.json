@@ -500,8 +500,8 @@
     ]
   },
   "counts": {
-    "types": 1741,
-    "fields": 14062
+    "types": 1739,
+    "fields": 14058
   },
   "types": [
     {
@@ -9235,7 +9235,8 @@
         "runner",
         "event",
         "progress",
-        "retry"
+        "retry",
+        "resume"
       ]
     },
     {
@@ -32630,22 +32631,6 @@
       ]
     },
     {
-      "id": "PatternGuardrailCheckOptions",
-      "name": "PatternGuardrailCheckOptions",
-      "module": "@omega/core",
-      "declaredIn": "packages/core/src/guardrails.ts",
-      "reachedFrom": "patternCheck(options) (@omega/core API imported by a docs example)",
-      "fields": [
-        "replacement",
-        "reason",
-        {
-          "name": "action",
-          "from": "BuiltInGuardrailCheckOptions",
-          "in": "packages/core/src/guardrails.ts"
-        }
-      ]
-    },
-    {
       "id": "PdfConnectorOptions",
       "name": "PdfConnectorOptions",
       "module": null,
@@ -42049,17 +42034,6 @@
           "from": "WebPageOptions",
           "in": "packages/core/src/document-loaders.ts"
         }
-      ]
-    },
-    {
-      "id": "WebFetchToolOptions",
-      "name": "WebFetchToolOptions",
-      "module": "@omega/core",
-      "declaredIn": "packages/core/src/web-research.ts",
-      "reachedFrom": "createWebFetchTool(opts) (@omega/core API imported by a docs example)",
-      "fields": [
-        "deadlineMs",
-        "approveArtifactWrite"
       ]
     },
     {

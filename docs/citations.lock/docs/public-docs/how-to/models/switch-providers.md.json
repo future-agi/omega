@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/models/switch-providers.md": {
       "packages/core/src/framework.ts:2989-2995": [{ "text": "* ```", "sha": "9914e2282ce9" }],
-      "packages/core/src/framework.ts:4366-4383": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "8fae385ca6f7" }],
+      "packages/core/src/framework.ts:4366-4383": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "979b7f52dadf" }],
       "packages/core/src/models.ts:10197-10201": [{ "text": "if (!isObject(raw)) return raw;", "sha": "63f2997b3d9f" }],
       "packages/core/src/models.ts:1264-1266": [{ "text": "? CHAT_COMPLETIONS_BRIDGED_TOOL_RESULT_MEDIA", "sha": "5a5032cddcbb" }],
       "packages/core/src/models.ts:1433-1434": [{ "text": "const gatewayEvidence = oneKeyGatewayEvidenceOf(response);", "sha": "d44fbd50a4b6" }],
@@ -14,7 +14,7 @@
       "packages/core/src/models.ts:6977-6987": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/models.ts:7206-7207": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "1179e54c5436" }, { "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "1179e54c5436" }],
       "packages/core/src/models.ts:7242-7244": [{ "text": "modelSpec.slice(0, Math.max(0, modelSpec.indexOf(\":\"))), physical", "sha": "17302ec99c8f" }],
-      "packages/core/src/models.ts:7246-7247": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
+      "packages/core/src/models.ts:7246-7247": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(withModelMaxRetryAfterFromEnv(typeof options.retry === \"object\" ? options.retry : {}, options.env ?? process.env)));", "sha": "7c0e799e80e0" }],
       "packages/core/src/spend-budget.ts:1069-1077": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:110-128": [{ "text": "/**", "sha": "51ee521d710b" }],
       "packages/core/src/spend-budget.ts:670-676": [{ "text": "function resolveModelPrice(", "sha": "b0ba7c785d36" }]

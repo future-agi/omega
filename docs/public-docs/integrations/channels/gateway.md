@@ -1174,7 +1174,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The dedupe ring and the per-session queue are in-memory, per runner (`packages/gateway/src/runner.ts:196-212`). A `dedupeStore` is claimed as the turn starts (`packages/gateway/src/runner.ts:225-237`); the record of a message being answered, and when another process may take it over, are `packages/gateway/src/fs-stores.ts:141-201`; `omega gateway` passes the file store (`packages/cli/src/gateway/gateway-command.ts:157`).
+The dedupe ring and the per-session queue are in-memory, per runner (`packages/gateway/src/runner.ts:196-212`). A `dedupeStore` is claimed as the turn starts (`packages/gateway/src/runner.ts:225-237`); the record of a message being answered, and when another process may take it over, are `packages/gateway/src/fs-stores.ts:141-201`; `omega gateway` passes the file store (`packages/cli/src/gateway/gateway-command.ts:159`).
 
 </details>
 

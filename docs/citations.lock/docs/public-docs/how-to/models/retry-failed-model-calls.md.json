@@ -11,7 +11,7 @@
       "packages/core/src/model-retry.ts:349-356": [{ "text": "const code = codeFrom(error);", "sha": "c62f152f11ed" }],
       "packages/core/src/model-retry.ts:358-364": [{ "text": "/**", "sha": "5a77b0a1670a" }, { "text": "/**", "sha": "5a77b0a1670a" }],
       "packages/core/src/model-retry.ts:371-374": [{ "text": "const status = statusFrom(entry);", "sha": "4ccc27609ad9" }],
-      "packages/core/src/model-retry.ts:371-476": [{ "text": "const status = statusFrom(entry);", "sha": "5169064ed2e8" }],
+      "packages/core/src/model-retry.ts:371-476": [{ "text": "const status = statusFrom(entry);", "sha": "107655d0db6c" }],
       "packages/core/src/model-retry.ts:388-394": [{ "text": "* The replacement's leading reasoning is suppressed; either physical attempt may be billed.", "sha": "84b63058dbd7" }],
       "packages/core/src/model-retry.ts:400-426": [{ "text": "// Tuning a retrying provider (`{ maxRetries: 5 }`) keeps the replay-safety rule it was built with, so it", "sha": "e01b0620db99" }],
       "packages/core/src/model-retry.ts:41-46": [{ "text": "export const DEFAULT_MODEL_TRANSPORT_RETRY_POLICY = {", "sha": "97e2f702b690" }],
