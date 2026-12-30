@@ -1894,6 +1894,8 @@ export function createProjectCheckMiddleware(options: ProjectCheckMiddlewareOpti
   readonly middleware: RuntimeMiddleware;
   /** The last results of a run, once. */
   readonly takeOutcomes: (runId: string) => readonly ProjectCheckOutcome[];
+  /** Whether checks run after the answer that the model gives now, so that it can still change. False in every turn that runs none. */
+  readonly holdsAnswer: () => boolean;
 } {
   const { workspaceRoot, mayRun, budgetMs = PROJECT_CHECKS_BUDGET_MS, maxChecks = 3, maxRepairs = 2 } = options;
   const settled = new Map<string, readonly ProjectCheckOutcome[]>();
@@ -1908,6 +1910,12 @@ export function createProjectCheckMiddleware(options: ProjectCheckMiddlewareOpti
     if (settled.size > 50) settled.delete(settled.keys().next().value!);
     settled.set(runId, [...run.outcomes]);
   };
+  /** The run whose next answer is followed by checks. */
+  let holding: string | undefined;
+  const isOn = (agentId: string): boolean => options.isOn?.(agentId) !== false;
+  const checksOf = (run: ProjectCheckRun): readonly ProjectCheck[] => discoverProjectChecks(workspaceRoot, [...run.changed]).slice(0, Math.max(0, maxChecks));
+  const willCheck = (run: ProjectCheckRun, agentId: string): boolean =>
+    mayRun !== undefined && run.isDue && run.mayCall && run.rounds <= maxRepairs && isOn(agentId) && checksOf(run).some(({ command, cwd }) => mayRun(command, cwd));
   const middleware: RuntimeMiddleware = {
     name: PROJECT_CHECKS_NAME,
     afterTool(result, { call, state }) {
@@ -1936,8 +1944,8 @@ export function createProjectCheckMiddleware(options: ProjectCheckMiddlewareOpti
     afterModel(response, { state, runId, agent }) {
       const run = runOf(state);
       if ((response.toolCalls?.length ?? 0) > 0 || response.handoff !== undefined || response.decline !== undefined || !run.isDue || !run.mayCall || mayRun === undefined) return;
-      if (run.rounds > maxRepairs || options.isOn?.(agent.id) === false) return;
-      const found = discoverProjectChecks(workspaceRoot, [...run.changed]).slice(0, Math.max(0, maxChecks));
+      if (run.rounds > maxRepairs || !isOn(agent.id)) return;
+      const found = checksOf(run);
       if (found.length === 0) return;
       run.isDue = false;
       run.rounds += 1;
@@ -1959,9 +1967,11 @@ export function createProjectCheckMiddleware(options: ProjectCheckMiddlewareOpti
       });
       return { ...response, toolCalls };
     },
-    beforeModel(request, { state, runId }) {
+    beforeModel(request, { state, runId, agent }) {
       const run = runOf(state);
       run.mayCall = request.toolChoice !== "none" && request.tools.some((tool) => tool.name === "shell");
+      if (willCheck(run, agent.id)) holding = runId;
+      else if (holding === runId) holding = undefined;
       if (run.startedAt === 0) return;
       run.startedAt = 0;
       // A call that was refused has no result here.
@@ -1980,6 +1990,14 @@ export function createProjectCheckMiddleware(options: ProjectCheckMiddlewareOpti
       if (!run.isAnswered) return next(); // as it is: a request handed in counts as another one, and is recorded a second time
       run.isAnswered = false;
       return { content: run.answer, usage: { inputTokens: 0, outputTokens: 0 } };
+    },
+    beforeAgent() {
+      holding = undefined; // a run that broke off never says that it is over
+      return undefined;
+    },
+    afterAgent({ context }) {
+      if (holding === context.runId) holding = undefined;
+      return undefined;
     }
   };
   return {
@@ -1988,7 +2006,8 @@ export function createProjectCheckMiddleware(options: ProjectCheckMiddlewareOpti
       const outcomes = settled.get(runId) ?? [];
       settled.delete(runId);
       return outcomes;
-    }
+    },
+    holdsAnswer: () => holding !== undefined
   };
 }
 

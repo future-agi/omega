@@ -3373,7 +3373,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // Retain the text for runtime validation/recovery, but never expose even the pre-envelope
     // candidate through the transient stream. The accepted answer is published once, below, only
     // after the strict receipt write succeeds.
-    if (!candidateResolutionStreamBoundaryActive) h.onStreamDelta(delta);
+    if (!candidateResolutionStreamBoundaryActive && projectChecks?.holdsAnswer() === true) h.onStreamHeld?.(delta.length); // the project's checks run after this answer and can change it: it is shown once they are through
+    else if (!candidateResolutionStreamBoundaryActive) h.onStreamDelta(delta);
   };
   const flushCandidateResolutionStreamTail = (h: TuiEventHandlers, resetHidden = true): void => {
     if (!candidateResolutionStreamHidden && candidateResolutionStreamTail.length > 0) {
@@ -6226,7 +6227,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // (`approvalIo` below): a file_write's '┌ edit · … apply this edit? [y]es · [N]o' card landed in
         // the transcript whenever a slash command drove the turn (`/plan`, `/delegate`), because a
         // command's output buffer IS the transcript — a second prompt whose keys never worked.
-        const permissionModeForRun = () => levelInTheCopy(refusedTeamChanges.permissionMode(permissionModeForChatRun(operatorState.permissionMode))); projectChecks = createProjectCheckMiddleware({ workspaceRoot: options.workspaceRoot, isOn: (agentId) => agentId === CHAT_AGENT_ID && liveVerifyTree !== undefined && liveVerifyTree.getMode() !== "off" && !insideBackgroundLane(), mayRun: (command, cwd) => runsUnasked(command, cwd, { level: permissionModeForRun(), approvedCommandPrefixes: operatorState.approvedCommandPrefixes }) });
+        const permissionModeForRun = () => levelInTheCopy(refusedTeamChanges.permissionMode(permissionModeForChatRun(operatorState.permissionMode))); projectChecks = createProjectCheckMiddleware({ workspaceRoot: options.workspaceRoot, isOn: (agentId) => agentId === CHAT_AGENT_ID && liveVerifyTree !== undefined && liveVerifyTree.getMode() !== "off" && !insideBackgroundLane(), mayRun: (command, cwd) => runsUnasked(command, cwd, { isTrusted: refusedTeamChanges.trust(directoryTrustAutoApprovalGate({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env }))(), level: permissionModeForRun(), approvedCommandPrefixes: operatorState.approvedCommandPrefixes }) });
         const sessionEgressHostSources = new Map<string, Set<EgressHostSource>>();
         const approveTool = makeChatApproveTool(
           { ...captureIo, sessionToolApprovals: operatorState.approvedToolCalls, swarm, stdout: { write: () => true } }, true, toolRuntime.mentionSandbox, false,
@@ -8563,12 +8564,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   provisionalStreamDraft.noteDelta(
                     turnAcc.length,
                     streamContext?.provisional === true,
-                    !candidateResolutionStreamBoundaryActive, streamContext?.turn,
+                    !candidateResolutionStreamBoundaryActive && projectChecks?.holdsAnswer() !== true, streamContext?.turn,
                   );
                   replaceableStreamDraft.noteDelta(
                     streamContext?.turn,
                     turnAcc.length,
-                    !candidateResolutionStreamBoundaryActive,
+                    !candidateResolutionStreamBoundaryActive && projectChecks?.holdsAnswer() !== true,
                   );
                   appendCandidateResolutionAwareDelta(delta, h); if (streamContext?.provisional !== true) turnPlace.heard(delta);
                 }
@@ -12960,6 +12961,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             const turnFilesChanged = extractChangedFilesFromToolResults(settledRun.toolResults, options.workspaceRoot);
             const turnToolsUsed = [...new Set(settledRun.toolResults.map((r) => r.name))];
             const diffBaseline = await turnDiffBaseline.taken();
+            const isVerified = liveVerifyTree !== undefined && liveVerifyTree.getMode() !== "off" && turnFilesChanged.length > 0;
+            if (isVerified) h.onStatus({ statusLabel: "Verifying…" });
             const verifyReceipt = liveVerifyTree !== undefined && liveVerifyTree.getMode() !== "off"
               ? await liveVerifyTree.evaluateTurn({
                   workspaceRoot: options.workspaceRoot,
@@ -12991,6 +12994,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
               const checksLine = formatProjectChecks(verifyReceipt?.projectChecks); if (checksLine !== undefined) h.onMessage({ id: `project-checks-${turn}-${createIdentifierSuffix()}`, role: "system", text: safeTuiText(checksLine) }); const keptFiles = keptLine(settledRun.id); if (keptFiles !== undefined) h.onMessage({ id: `kept-files-${turn}-${createIdentifierSuffix()}`, role: "system", text: keptFiles });
             }
+            if (isVerified && !signal.aborted && ownsTurn()) h.onStatus({ statusLabel: "finalizing" });
             // M10K-009 — record the actual active model (never the generic provider id "gateway") and
             // compute real turn USD cost consistent with /cost (marking unpriced when gateway omits cost).
             const recordedModel = model || activeProviderId;

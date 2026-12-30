@@ -1,5 +1,5 @@
 /** The project's own checks in both chats: a failing test comes back to the model, and the person reads what ran. */
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
 import type { ChatTuiController, TuiEventHandlers } from "./tui/types.js";
+import { recordDirectoryTrustDecision } from "./directory-trust.js";
 
 const roots: string[] = [];
 const controllers: ChatTuiController[] = [];
@@ -39,6 +40,12 @@ function home(): NodeJS.ProcessEnv {
   const root = mkdtempSync(path.join(tmpdir(), "omega-checks-home-"));
   roots.push(root);
   return { ...process.env, OMEGA_HOME: root };
+}
+type Trust = "trusted" | "reduced" | "undecided";
+/** A person's answer about the folder, given before the chat. */
+function decide(workspaceRoot: string, decision: Trust, env: NodeJS.ProcessEnv): void {
+  if (decision !== "undecided")
+    recordDirectoryTrustDecision({ workspaceRoot, decision, sessionId: "before", env });
 }
 const write = (id: string, sum: string): ModelResponse => ({
   content: "",
@@ -80,16 +87,19 @@ async function lineChat(
   first: string,
   args: readonly string[],
   prepare: (root: string) => void = () => {},
+  trust: Trust = "trusted",
 ) {
   const workspace = project();
   prepare(workspace);
+  const env = home();
+  decide(workspace, trust, env);
   const provider = new Coder(first);
   const questions: string[] = [];
   let output = "";
   await chatCommand(["--model", "fixture", "--session", "checks", ...args], {
     stdout: { write: (text) => ((output += text), true) },
     isTty: false,
-    env: home(),
+    env,
     provider,
     workspace,
     memory: new InMemoryMemoryStore(),
@@ -157,6 +167,17 @@ describe("the project's checks in the line chat", () => {
     expect(output).toContain("Checks: npm test not run");
   }, 60_000);
 
+  it.each(["reduced", "undecided"] as const)(
+    "never start by themselves in a folder that is %s, whatever the level: the words of the project would run there",
+    async (trust) => {
+      const { questions, output, ran } = await lineChat("a + b", ["--yolo"], undefined, trust);
+      expect(ran).toBe(0);
+      expect(questions).toEqual([]);
+      expect(output).toContain("Checks: npm test not run");
+    },
+    60_000,
+  );
+
   it("are off with the rest of the check", async () => {
     const { output, ran } = await lineChat("a + b", ["--yolo", "--verify-tree", "off"]);
     expect(ran).toBe(0);
@@ -165,54 +186,78 @@ describe("the project's checks in the line chat", () => {
 });
 
 describe("the project's checks in the full-screen chat", () => {
-  it.each([
-    ["bring a failed test back to the model", "a - b"],
-    ["leave one answer when they pass", "a + b"],
-  ])(
-    "%s, and the person reads what ran",
-    async (_name, first) => {
-      const workspace = project();
-      const provider = new Coder(first);
-      const messages: string[] = [];
-      const streamed: string[] = [];
-      let busy: boolean | undefined;
-      const controller = createLiveTuiController({
-        io: { provider, memory: new InMemoryMemoryStore(), workspace },
-        args: ["--model", "fixture", "--no-society-auto", "--lean", "--yolo"],
-        workspaceRoot: workspace,
-      });
-      controllers.push(controller);
-      const nothing = (): void => {};
-      await controller.start({
-        onMessage: (message) => messages.push(message.text),
-        onStatus: (status) => {
-          busy = status.busy ?? busy;
-        },
-        onApproval: (request) => controller.resolveApproval(request.id, "once"),
-        onStreamDelta: (text) => streamed.push(text),
-        onStreamEnd: nothing,
-        onTool: nothing,
-        onThinking: nothing,
-        onModelOptions: nothing,
-        onSocietyTree: nothing,
-        onExit: nothing,
-      } as TuiEventHandlers);
-      controller.setWorkflowMode?.("direct");
-      controller.submit("write add.cjs, which adds two numbers");
-      await vi.waitFor(
-        () => expect(messages.some((text) => text.startsWith("Checks: "))).toBe(true),
-        { timeout: 20_000 },
-      );
-      expect(messages.find((text) => text.startsWith("Checks: "))).toMatch(/npm test passed/u);
-      expect(readFileSync(path.join(workspace, "add.cjs"), "utf8")).toContain("a + b");
-      if (first === "a + b") {
-        await vi.waitFor(() => expect(busy).toBe(false), { timeout: 10_000 });
-        expect(provider.asked).toHaveLength(2);
-        expect(
-          messages.filter((text) => text.includes("The sum is there.")).length,
-        ).toBeLessThanOrEqual(1);
-        expect(streamed.join("").split("The sum is there.").length - 1).toBe(1);
-      }
+  async function screenChat(first: string, trust: Trust) {
+    const workspace = project();
+    const env = home();
+    decide(workspace, trust, env);
+    const provider = new Coder(first);
+    const messages: string[] = [];
+    const streamed: string[] = [];
+    const labels: string[] = [];
+    let busy: boolean | undefined;
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), workspace, env },
+      args: ["--model", "fixture", "--no-society-auto", "--lean", "--yolo"],
+      workspaceRoot: workspace,
+    });
+    controllers.push(controller);
+    const nothing = (): void => {};
+    await controller.start({
+      onMessage: (message) => messages.push(message.text),
+      onStatus: (status) => {
+        busy = status.busy ?? busy;
+        if (status.statusLabel !== undefined) labels.push(status.statusLabel);
+      },
+      onApproval: (request) => controller.resolveApproval(request.id, "once"),
+      onStreamDelta: (text) => streamed.push(text),
+      onStreamEnd: nothing,
+      onTool: nothing,
+      onThinking: nothing,
+      onModelOptions: nothing,
+      onSocietyTree: nothing,
+      onExit: nothing,
+    } as TuiEventHandlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("write add.cjs, which adds two numbers");
+    const checks = (): string | undefined => messages.find((text) => text.startsWith("Checks: "));
+    await vi.waitFor(() => expect(checks()).toBeDefined(), { timeout: 20_000 });
+    await vi.waitFor(() => expect(busy).toBe(false), { timeout: 10_000 });
+    return {
+      workspace,
+      provider,
+      labels,
+      checks: checks(),
+      ran: existsSync(path.join(workspace, "ran.log")),
+      // What was on the screen word by word, and how often the answer stands there in the end.
+      streamed: count(streamed.join(""), ANSWER),
+      answers: messages.filter((text) => text.includes(ANSWER)).length,
+    };
+  }
+  const ANSWER = "The sum is there.";
+
+  it("bring a failed test back to the model", async () => {
+    const { workspace, checks, answers } = await screenChat("a - b", "trusted");
+    expect(checks).toMatch(/npm test passed/u);
+    expect(readFileSync(path.join(workspace, "add.cjs"), "utf8")).toContain("a + b");
+    expect(answers).toBeGreaterThanOrEqual(1);
+  }, 60_000);
+
+  it("leave one answer when they pass, shown once they are through", async () => {
+    const { provider, labels, checks, streamed, answers } = await screenChat("a + b", "trusted");
+    expect(checks).toMatch(/npm test passed/u);
+    expect(provider.asked).toHaveLength(2);
+    expect([streamed, answers]).toEqual([0, 1]);
+    expect(labels).toContain("Verifying…");
+    expect(labels.lastIndexOf("finalizing")).toBeGreaterThan(labels.indexOf("Verifying…"));
+  }, 60_000);
+
+  it.each(["reduced", "undecided"] as const)(
+    "never start by themselves in a folder that is %s, and the answer comes word by word as ever",
+    async (trust) => {
+      const { checks, ran, streamed } = await screenChat("a + b", trust);
+      expect(ran).toBe(false);
+      expect(checks).toBe("Checks: npm test not run");
+      expect(streamed).toBe(1);
     },
     60_000,
   );
