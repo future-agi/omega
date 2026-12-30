@@ -416,8 +416,17 @@ describe("headless omega chat in a folder that is not trusted", () => {
     expect(existsSync(path.join(run.workspace, "ran.txt"))).toBe(false);
   });
 
-  it("control: the same change in a trusted folder is sent back for its tests", async () => {
-    const run = await runChat([write(), done, call("shell", { command: "npm test" }), done, done], ["--full-access", "fix it"], { files });
+  it("in a trusted folder in full access Omega runs the tests itself, so nothing is sent back", async () => {
+    const run = await runChat([write(), done], ["--full-access", "fix it"], { files });
+    expect(run.code).toBe(0);
+    expect(existsSync(path.join(run.workspace, "ran.txt"))).toBe(true);
+    expect(run.provider.agentRequests).toHaveLength(2);
+    expect(run.provider.reminders()).toHaveLength(0);
+    expect(run.errorText).not.toContain(VERIFICATION_WITHHELD);
+  });
+
+  it("control: the same change in a trusted folder is sent back for its tests when Omega runs none itself", async () => {
+    const run = await runChat([write(), done, call("shell", { command: "npm test" }), done, done], ["--full-access", "--verify-tree", "off", "fix it"], { files });
     expect(run.provider.reminders()).toHaveLength(1);
     expect(run.errorText).not.toContain(VERIFICATION_WITHHELD);
     expect(existsSync(path.join(run.workspace, "ran.txt"))).toBe(true);
