@@ -12,8 +12,8 @@ describe("personal service helpers", () => {
     }
     };
     const systemd = createPersonalServicePlan(["--platform", "systemd"], options);
-    expect(systemd.content).toContain("Environment=OMEGA_LOCAL_ONLY=1");
-    expect(systemd.content).toContain("Environment=OMEGA_MANAGED_SETTINGS_PATH=/etc/omega/settings.json");
+    expect(systemd.content).toContain('Environment="OMEGA_LOCAL_ONLY=1"');
+    expect(systemd.content).toContain('Environment="OMEGA_MANAGED_SETTINGS_PATH=/etc/omega/settings.json"');
     expect(systemd.content).not.toContain("OPENAI_API_KEY");
     const launchd = createPersonalServicePlan(["--platform", "launchd"], { ...options, platform: "darwin" as const });
     expect(launchd.content).toContain("<key>EnvironmentVariables</key>");

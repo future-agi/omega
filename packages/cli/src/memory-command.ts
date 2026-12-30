@@ -4092,3 +4092,4 @@ const goneWith = (playbooks: readonly MemoryRecord[], { cleaned, failed }: Clean
       ...(failed.length === 0 ? [] : [`NOT taken out of what memory kept of ${count(failed.length)}: ${failed[0]!.reason}. Run the same command again.`]), ...forTeams]
   };
 };
+import { wordToCopy } from "./copy-line.js"; // last, so that no line above moves
