@@ -9848,7 +9848,7 @@ function namelessPlaces(programs: readonly ToldWords[]): (words: ToldWords) => b
 interface LinkWords { readonly text: string | undefined; readonly place: string | undefined; readonly into: "never" | "always" | "maybe"; readonly from: "link" | "folder" | "copy" }
 
 /** Calls that make a link, in the languages whose programs take code as a word: what it says and its place, or the other way round. */
-const LINK_CALL = /\b(?:symlink(?:Sync)?|link(?:Sync)?|make_symlink|ln_sf?)\s*\(?\s*[bru]{0,2}(["'`])((?:(?!\1).)*)\1\s*,\s*[bru]{0,2}(["'`])((?:(?!\3).)*)\3/su;
+const LINK_CALL = /\b(?:symlink(?:Sync)?|link(?:Sync)?|make_symlink|ln_sf?)\s*(?:\(\s*)?[bru]{0,2}(["'`])((?:(?!\1).)*)\1\s*,\s*[bru]{0,2}(["'`])((?:(?!\3).)*)\3/su;
 const LINK_METHOD = /\bPath\s*\(\s*(["'])((?:(?!\1).)*)\1\s*\)\s*\.\s*(?:sym|hard)link_to\s*\(\s*(?:(?:pathlib\s*\.\s*)?Path\s*\(\s*)?(["'])((?:(?!\3).)*)\3/su;
 const NAMES_A_LINK = /symlink|\bln_sf?\b|\blink(?:Sync|_to)?\s*\(|\bln\s+-/u;
 const RUNS_CODE = /^(?:python[\d.]*|pypy[\d.]*|node(?:js)?|bun|deno|perl[\d.]*|ruby[\d.]*|php[\d.]*)$/u;
