@@ -4008,7 +4008,7 @@ const noTurnReads = (): TurnReadState => ({
  */
 export function createUntrustedTurnReadTracker(
   tools: readonly ToolDefinition[] = [],
-  options: { readonly excludedAgentIds?: ReadonlySet<string>; /** The call reads a page that web_fetch kept: no secret in it is the person's. */ readonly isFetchedPage?: (call: ToolCall, result?: unknown) => boolean; /** The command printed only what is the open folder's own (own-text.ts). */ readonly isOwnText?: (call: ToolCall, result: unknown) => boolean; /** The open folder is trusted. Without it every line is read as in one that is not. */ readonly isTrusted?: () => boolean; readonly retainAcrossAgents?: boolean } = {}
+  options: { readonly excludedAgentIds?: ReadonlySet<string>; /** The call reads a page that web_fetch kept: no secret in it is the person's. */ readonly isFetchedPage?: (call: ToolCall, result?: unknown) => boolean; /** The command printed only what is the open folder's own (own-text.ts). */ readonly isOwnText?: (call: ToolCall, result: unknown) => boolean; /** The open folder is trusted. Without it every line is read as in one that is not. */ readonly isTrusted?: () => boolean; /** The run is one of a team's, not the chat's own answer. Members that no tool call started share what they read until the last of them is done. */ readonly isMember?: (agentId: string) => boolean; readonly retainAcrossAgents?: boolean } = {}
 ): UntrustedTurnReadTracker {
   const retainAcrossAgents = options.retainAcrossAgents === true;
   const toolByName = new Map<string, ToolDefinition>();
@@ -4072,7 +4072,10 @@ export function createUntrustedTurnReadTracker(
       if (isExcluded(agentId)) return undefined;
       const enclosingRoot = activeToolRootRun.getStore();
       if (enclosingRoot === undefined) {
-        if (!inBeside() && !retainAcrossAgents) forgetTurn();
+        // A member that begins beside others of its team, or beside the answer, does not make them forget. A run that broke off never says
+        // that it is over, so the chat's own answer always begins with nothing read.
+        const joins = options.isMember?.(agentId) === true && now().activeRunStack.length > 0;
+        if (!inBeside() && !joins && !retainAcrossAgents) forgetTurn();
         now().activeRunStack.push(context.runId);
       } else {
         if (!now().activeRunStack.includes(enclosingRoot)) now().activeRunStack.unshift(enclosingRoot);
@@ -4141,6 +4144,14 @@ export function createUntrustedTurnReadTracker(
     afterAgent({ agentId, context }) {
       if (isExcluded(agentId)) return undefined;
       const idx = now().activeRunStack.lastIndexOf(context.runId);
+      if (idx === 0 && !inBeside() && options.isMember?.(agentId) === true && now().activeRunStack.length > 1) {
+        // The first of a team is done and others still work: what it read stays with them.
+        const { untrustedSources, sensitiveSources, activeRunStack } = now(), untrusted = untrustedSources.get(context.runId), sensitive = sensitiveSources.get(context.runId);
+        activeRunStack.shift();
+        if (untrusted !== undefined) markEvidence(activeRunStack[0]!, "untrusted", untrusted);
+        if (sensitive !== undefined) markEvidence(activeRunStack[0]!, "sensitive", sensitive);
+        return undefined;
+      }
       if (idx === 0 && !inBeside()) {
         // The whole turn is over. Nothing is taken out of what a swarm of it holds, so this comes before anything else is forgotten.
         if (retainAcrossAgents) { now().activeRunStack.length = 0; return undefined; }

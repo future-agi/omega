@@ -46,24 +46,38 @@ function chatOptions(extra: Partial<ChatOmegaRuntimeOptions> = {}, withoutApprov
   return options as unknown as ChatOmegaRuntimeOptions;
 }
 const runtimeOf = (options: ChatOmegaRuntimeOptions) => createChatOmegaRuntime(options).app.runtime;
+type ChatRuntime = ReturnType<typeof runtimeOf>;
+const OWN_ANSWER = { approved: false, reason: "the chat's own approver" };
+/**
+ * What the runtime does with a call. In every session the rule about data that could leave stands around both options, so they are
+ * told apart by what they answer and not by which function they are.
+ */
+const stepOf = async (runtime: ChatRuntime): Promise<unknown> =>
+  (runtime.approvalRequired as ((tool: ToolDefinition, call: object) => unknown) | undefined)?.(readTool, { id: "c", name: readTool.name, arguments: {} });
+const answerOf = async (runtime: ChatRuntime): Promise<unknown> =>
+  (runtime.approveTool as unknown as (request: object, context: object) => unknown)({ id: "r", callId: "c", toolName: readTool.name, arguments: {}, reason: "asks" }, {});
 
 describe("PPOLL-RUNTIME-OPTS-b (i) the chat carries only its own approveTool and approvalRequired into the runtime", () => {
-  it("control, clean prototype: the chat's own approver reaches the runtime, and no approval step is added unless the chat sets one", () => {
+  it("control, clean prototype: the chat's own approver reaches the runtime, and no approval step is added unless the chat sets one", async () => {
     const runtime = runtimeOf(chatOptions());
-    expect(runtime.approveTool).toBe(ownApprover);
-    expect(runtime.approvalRequired).toBeUndefined();
+    expect(await answerOf(runtime)).toMatchObject(OWN_ANSWER);
+    expect(await stepOf(runtime)).toBeUndefined();
   });
 
   for (const mode of DATA_MODES) {
     it(`${mode.name}: Object.prototype.approvalRequired = true adds no approval step to the chat's runtime (at d68309a377 the runtime held true)`, async () => {
-      const runtime = await withPollution(mode.options({ approvalRequired: true }), () => runtimeOf(chatOptions()));
-      expect(runtime.approvalRequired).toBeUndefined();
-      expect(runtime.approveTool).toBe(ownApprover);
+      const { runtime, step } = await withPollution(mode.options({ approvalRequired: true }), async () => {
+        const made = runtimeOf(chatOptions());
+        return { runtime: made, step: await stepOf(made) };
+      });
+      expect(runtime.approvalRequired).not.toBe(true);
+      expect([step, await stepOf(runtime)]).toEqual([undefined, undefined]);
+      expect(await answerOf(runtime)).toMatchObject(OWN_ANSWER);
     });
 
     it(`${mode.name}: the chat's own approvalRequired (plan mode) reaches the runtime, polluted or not, as at d68309a377`, async () => {
       const runtime = await withPollution(mode.options({ approvalRequired: true }), () => runtimeOf(chatOptions({ approvalRequired: planMode })));
-      expect(runtime.approvalRequired).toBe(planMode);
+      expect(await stepOf(runtime)).toBe(planMode());
     });
   }
 

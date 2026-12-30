@@ -453,7 +453,9 @@ describe("the TUI binding declares the facts that reached no attestation before"
     const fixture = tuiFixture();
     const binding = createTuiSurfaceBinding(fixture.turn);
     expect(binding.sandbox.factory).toBe(fixture.omega.app.runtime.sandboxFactory);
-    expect(binding.approval.approveTool).toBe(approveTool);
+    // The runtime's own handler: in every session it stands around the one that was given, for the rule about data that could leave.
+    expect(binding.approval.approveTool).toBeTypeOf("function");
+    expect(binding.approval.approveTool).toBe((fixture.omega.app.runtime as unknown as { readonly approveTool: unknown }).approveTool);
   });
 
   it("records the four-way permission posture, not a single always/never", () => {
