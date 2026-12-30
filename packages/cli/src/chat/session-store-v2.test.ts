@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -613,6 +613,93 @@ describe("index durability", () => {
     const store = new ChatSessionStoreV2(legacyPath, { notify });
 
     expect((await store.findBySessionId("sess-dup"))?.id).toBe("durable_run_newer");
+  });
+});
+
+describe("a chat whose file is gone, and one whose file cannot be read", () => {
+  // Root reads everything, and Windows has no such modes.
+  const modesCount = process.platform !== "win32" && process.getuid?.() !== 0;
+  const closed: string[] = [];
+  afterEach(async () => {
+    for (const place of closed.splice(0)) await chmod(place, 0o700).catch(() => undefined);
+  });
+  const close = async (place: string, mode: number): Promise<void> => {
+    closed.push(place);
+    await chmod(place, mode);
+  };
+  const threeChats = async () => {
+    const store = new ChatSessionStoreV2(legacyPath, { notify });
+    for (const id of ["one", "two", "three"]) {
+      const made = await store.create({
+        agent,
+        input: { input: "", sessionId: id, workspaceId: "proj-1" },
+        metadata: { chatSessionId: id, projectId: "proj-1", transcript: [] }
+      });
+      await persistTranscript(store, made.id, [{ role: "user", content: `question ${id}` }, { role: "assistant", content: "ok" }]);
+    }
+    const paths = v2Paths(legacyPath);
+    const fileOf = async (id: string): Promise<string> => {
+      const { entries } = await readJson(paths.index) as { entries: Array<{ chatSessionId: string; file: string }> };
+      return path.join(paths.records, entries.find((row) => row.chatSessionId === id)!.file);
+    };
+    return { paths, fileOf };
+  };
+  const shown = async (): Promise<string[]> =>
+    (await listChatSessionSummaries(new ChatSessionStoreV2(legacyPath, { notify }), "proj-1", "")).map((row) => row.id).sort();
+  const rows = async (index: string): Promise<string[]> =>
+    (await readJson(index) as { entries: Array<{ chatSessionId: string }> }).entries.map((row) => row.chatSessionId).sort();
+
+  it("drops the chat whose file was removed, from the list and from the index", async () => {
+    const { paths, fileOf } = await threeChats();
+    await unlink(await fileOf("two"));
+    expect(await shown()).toEqual(["one", "three"]);
+    expect(await rows(paths.index)).toEqual(["one", "three"]);
+  });
+
+  it.skipIf(process.platform === "win32")("drops the chat whose file is a link to nothing", async () => {
+    const { paths, fileOf } = await threeChats();
+    const file = await fileOf("two");
+    await unlink(file);
+    await symlink(path.join(dir, "not-there.json"), file);
+    expect(await shown()).toEqual(["one", "three"]);
+    expect(await rows(paths.index)).toEqual(["one", "three"]);
+  });
+
+  it.runIf(modesCount)("keeps the chat whose file is there and cannot be looked at", async () => {
+    const { paths, fileOf } = await threeChats();
+    const file = await fileOf("two");
+    // Opening the store gives its own folders their modes back, so the file lies in another one, behind a person's own link.
+    const elsewhere = path.join(dir, "elsewhere");
+    await mkdir(elsewhere);
+    await rename(file, path.join(elsewhere, "two.json"));
+    await symlink(path.join(elsewhere, "two.json"), file);
+    expect(await shown()).toEqual(["one", "three", "two"]);
+    await close(elsewhere, 0o000);
+    await expect(stat(file)).rejects.toMatchObject({ code: "EACCES" });
+    await unlink(await fileOf("three")); // the list is put right, and only this one goes
+    expect(await shown()).toEqual(["one", "two"]);
+    expect(await rows(paths.index)).toEqual(["one", "two"]);
+    await chmod(elsewhere, 0o700);
+    expect(await shown()).toEqual(["one", "two"]);
+  });
+
+  it.runIf(modesCount)("keeps the last known row of a changed file that cannot be read, and lists the others", async () => {
+    const { paths, fileOf } = await threeChats();
+    const file = await fileOf("two");
+    await writeFile(file, `${await readFile(file, "utf8")}\n`); // its row is old now
+    await close(file, 0o000);
+    await unlink(await fileOf("three"));
+    expect(await shown()).toEqual(["one", "two"]);
+    expect(await rows(paths.index)).toEqual(["one", "two"]);
+  });
+
+  it.runIf(modesCount)("does not lose the list over an unreadable file that no row names", async () => {
+    const { paths, fileOf } = await threeChats();
+    await close(await fileOf("two"), 0o000);
+    await writeFile(paths.index, "{ cut off");
+    expect(await shown()).toEqual(["one", "three"]);
+    await chmod(closed[0]!, 0o600);
+    expect(await shown()).toEqual(["one", "three", "two"]);
   });
 });
 
