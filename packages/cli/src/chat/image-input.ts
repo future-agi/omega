@@ -1,7 +1,7 @@
 import { constants as fsConstants, statSync } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, extname, join, resolve } from "node:path";
 import {
   hasGifSignature,
   OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN,
@@ -745,6 +745,7 @@ export function attachmentPartOf(bytes: Uint8Array, filePath: string, byBytes?: 
     return { type: "file", mimeType: "application/pdf", data, filename: `${basename(filePath)}.pdf` };
   }
   if (modality !== "image") {
+    if (!isWhatItsNameSays(filePath, bytes)) throw new Error(`file bytes are not what the name says: "${filePath}"`);
     return { type: modality, mimeType: named, data, ...(modality === "file" ? { filename: basename(filePath) } : {}) };
   }
   const mimeType = supportedImageMime(bytes);
@@ -803,3 +804,36 @@ export async function loadImagePart(ref: ImageRef, options: ImageLoadOptions = {
   return part;
 }
 import { regExpTest } from "../own-fields.js"; // last, so that no line above moves
+
+/** A key or a note under the name of a PDF, a sound or a film does not pass for one. Pictures are looked at where they are read. */
+export function isWhatItsNameSays(name: string, given: Uint8Array): boolean {
+  const bytes = Buffer.from(given.buffer, given.byteOffset, given.byteLength);
+  const at = (begin: number, text: string): boolean =>
+    bytes.subarray(begin, begin + text.length).toString("latin1") === text;
+  // A frame of MPEG audio begins with eleven set bits; the layer 0 of AAC (ADTS) lies among them.
+  const isMpegFrame = bytes.length > 1 && bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0;
+  switch (extname(name).toLowerCase()) {
+    case ".pdf":
+      return bytes.subarray(0, 1024).includes("%PDF-"); // readers take a few bytes before it
+    case ".wav":
+      return (at(0, "RIFF") || at(0, "RF64")) && at(8, "WAVE");
+    case ".avi":
+      return at(0, "RIFF") && at(8, "AVI ");
+    case ".mp3":
+    case ".aac":
+      return at(0, "ID3") || at(0, "ADIF") || isMpegFrame;
+    case ".ogg":
+      return at(0, "OggS");
+    case ".flac":
+      return at(0, "fLaC") || at(0, "ID3");
+    case ".m4a":
+    case ".mp4":
+    case ".mov":
+      return ["ftyp", "moov", "mdat", "wide", "free", "skip"].some((box) => at(4, box));
+    case ".webm":
+    case ".mkv":
+      return bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+    default:
+      return attachmentKind(name) === "image";
+  }
+}

@@ -362,7 +362,7 @@ export interface SshShellTarget {
 
 const SSH_TARGET = /^ssh:\/\/(?:([^@/?#]*)@)?(\[[^\]]*\]|[^:@/?#[\]]*)(?::([^/?#]*))?(\/[^?#]*)?$/u;
 const SSH_HOST = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,252}$/u;
-const SSH_ADDRESS = /^[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*(?:%[A-Za-z0-9][A-Za-z0-9._-]*)?$/u;
+const SSH_ADDRESS = /^(?=[0-9A-Fa-f.]*:)[0-9A-Fa-f:.]+(?:%[A-Za-z0-9][A-Za-z0-9._-]*)?$/u;
 const SSH_USER = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/u;
 
 const wrongSshTarget = (why: string): Error =>
@@ -413,7 +413,7 @@ export function parseSshShellTarget(target: string): SshShellTarget {
     host,
     ...(user === undefined ? {} : { user }),
     ...(port === undefined ? {} : { port: /^\d{1,5}$/u.test(port) ? Number(port) : 0 }),
-    ...(root === undefined ? {} : { root: root.length > 1 ? root.replace(/\/+$/u, "") || "/" : root }),
+    ...(root === undefined ? {} : { root: root.length > 1 ? withoutTrailingSlashes(root) || "/" : root }),
   });
 }
 
@@ -442,6 +442,7 @@ export function sshShellArgv(
     "ConnectionAttempts=1",
     "StrictHostKeyChecking=yes",
     "ForwardAgent=no",
+    "GSSAPIDelegateCredentials=no",
     "ForwardX11=no",
     "ClearAllForwardings=yes",
     "PermitLocalCommand=no",
@@ -550,3 +551,4 @@ export const SSH_END_COMMAND = forLoginShell(
 );
 import path from "node:path";
 import { ownField } from "./own-fields.js";
+import { withoutTrailingSlashes } from "./path-segment.js";

@@ -7,7 +7,7 @@ import { constants } from "node:fs";
 import { lstat, open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { printableName } from "../consent-text.js";
-import { attachmentKind, attachmentOnDisk } from "./image-input.js";
+import { attachmentOnDisk, isWhatItsNameSays } from "./image-input.js";
 import { chatForbiddenPaths } from "./sandbox-policy.js";
 import { isProtected } from "./tui/look/file-pieces.js";
 
@@ -96,36 +96,4 @@ export async function checkForUpload(
 ): Promise<void> {
   const root = await realpath(workspaceRoot);
   for (const name of names) await placeOf(root, name);
-}
-
-/** A key or a note under the name of a PDF, a sound or a film does not pass for one. Pictures are looked at where they are read. */
-function isWhatItsNameSays(name: string, bytes: Buffer): boolean {
-  const at = (begin: number, text: string): boolean =>
-    bytes.subarray(begin, begin + text.length).toString("latin1") === text;
-  // A frame of MPEG audio begins with eleven set bits; the layer 0 of AAC (ADTS) lies among them.
-  const isMpegFrame = bytes.length > 1 && bytes[0] === 0xff && (bytes[1]! & 0xe0) === 0xe0;
-  switch (path.extname(name).toLowerCase()) {
-    case ".pdf":
-      return bytes.subarray(0, 1024).includes("%PDF-"); // readers take a few bytes before it
-    case ".wav":
-      return (at(0, "RIFF") || at(0, "RF64")) && at(8, "WAVE");
-    case ".avi":
-      return at(0, "RIFF") && at(8, "AVI ");
-    case ".mp3":
-    case ".aac":
-      return at(0, "ID3") || at(0, "ADIF") || isMpegFrame;
-    case ".ogg":
-      return at(0, "OggS");
-    case ".flac":
-      return at(0, "fLaC") || at(0, "ID3");
-    case ".m4a":
-    case ".mp4":
-    case ".mov":
-      return ["ftyp", "moov", "mdat", "wide", "free", "skip"].some((box) => at(4, box));
-    case ".webm":
-    case ".mkv":
-      return bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
-    default:
-      return attachmentKind(name) === "image";
-  }
 }

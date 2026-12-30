@@ -48,7 +48,7 @@ export function onlyAsksForStatus(text: string): boolean {
   return (
     sentences.length > 0 &&
     sentences.every((sentence) => {
-      const words = sentence.replace(/[\s.!?;]+$/u, "").replace(FILLER, "");
+      const words = sentence.replace(/(?<![\s.!?;])[\s.!?;]+$/u, "").replace(FILLER, "");
       if (words === "") return true; // "ok." or "please?" gives no work
       return (
         !GIVES_WORK.test(sentence) &&

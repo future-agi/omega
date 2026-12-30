@@ -1,4 +1,4 @@
-import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { VIEW_IMAGE_MAX_BYTES } from "@omega/core";
@@ -264,15 +264,23 @@ describe("loadImagePart", () => {
   it("loads local audio and PDF parts with MIME and filename metadata", async () => {
     const audioPath = join(tmpDir, "recording.mp3");
     const pdfPath = join(tmpDir, "brief.pdf");
-    await writeFile(audioPath, Buffer.from("audio bytes"));
+    await writeFile(audioPath, Buffer.from("ID3 audio bytes"));
     await writeFile(pdfPath, Buffer.from("%PDF-1.7 fixture"));
 
     await expect(loadAttachmentPart({ kind: "file", value: audioPath })).resolves.toMatchObject({
-      type: "audio", mimeType: "audio/mpeg", data: Buffer.from("audio bytes").toString("base64")
+      type: "audio", mimeType: "audio/mpeg", data: Buffer.from("ID3 audio bytes").toString("base64")
     });
     await expect(loadAttachmentPart({ kind: "file", value: pdfPath })).resolves.toMatchObject({
       type: "file", mimeType: "application/pdf", filename: "brief.pdf", data: Buffer.from("%PDF-1.7 fixture").toString("base64")
     });
+  });
+
+  it("refuses a key under the name of a PDF, also through a link", async () => {
+    const elsewhere = join(tmpDir, "id_example");
+    await writeFile(elsewhere, "not a document");
+    const linked = join(tmpDir, "report.pdf");
+    await symlink(elsewhere, linked);
+    await expect(loadAttachmentPart({ kind: "file", value: linked })).rejects.toThrow("not what the name says");
   });
 
   it("accepts a valid static GIF through the shared byte validator", async () => {
