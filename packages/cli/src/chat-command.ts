@@ -18,7 +18,7 @@ import {
 import { contextWindowForModel } from "./chat/tui/context-ledger.js"; import { overlaySessionVendor } from "./connect/model-registry-overlay.js"; import { askWhereItRuns } from "./chat/free-call.js";
 import { addedEndpointOf } from "./connect/added-endpoint.js";
 import { withKnownCredentialMemoryWrites } from "./chat/known-credential-memory.js";
-import { durableTurnRunId } from "./chat/durable-turn.js"; import { runWorkspaceLifecycleHooks } from "./chat/lifecycle-hooks.js"; import { createFolderWarner, leftOutNotice } from "./chat/folder-review.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
+import { durableTurnRunId, localOnlyProviderRefusal, localOnlyRefusesOption, remoteChatRouteBlockReason, sendsNothingWhenRefused } from "./chat/durable-turn.js"; import { runWorkspaceLifecycleHooks } from "./chat/lifecycle-hooks.js"; import { createFolderWarner, leftOutNotice } from "./chat/folder-review.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
 import { drainDueScheduledTaskStore, ScheduledRuns, scheduledLineRefusal, scheduledPromptRefusal, scheduledWorkflowLine, waitingWorkflowNotice, waitsForItsWorkflow, type ScheduledTask } from "./chat/scheduler.js";
 import { resolvesToSavedWorkflow } from "./chat/saved-workflow-lane.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
@@ -921,6 +921,9 @@ async function runChatCommand(
   if (!launchPolicy.ok) {
     return emitManagedStartupRefusal(launchPolicy.reason, launchPolicy.blockedByManagedSettings);
   }
+  // OMEGA_LOCAL_ONLY: a chat whose messages would leave this computer does not start. `--model auto` chooses again at each message, only what stays here.
+  const leavesHere = localOnlyProviderRefusal(startupProvider, askedBackend, chatEnv);
+  if (leavesHere !== undefined && !(autoModelMode && detectAllProviderOptions(chatEnv).some((option) => option.configured && !localOnlyRefusesOption(option, chatEnv)))) return emitManagedStartupRefusal(leavesHere, false);
   const { payerLine } = startup.runtime;
   if (payerLine !== undefined) {
     (io.stderr ?? process.stderr).write(isInteractiveChatIo(io) ? `  ${payerLine}\n` : `omega: ${payerLine}\n`);
@@ -1081,10 +1084,10 @@ async function runChatCommand(
     onCall: (call, pricing) => hardBudget.recordCall(call, pricing),
     onUnowned: (call) => countUnownedCall?.(call), onLeaf: (leaf) => { fitOutputLimit(leaf, args, io.env ?? process.env, io.oneShot === true ? undefined : (line) => { const goOn = pauseChatActivity(io); process.stderr.write(`omega chat: ${line}\n`); goOn(); }); sendOnceAfterText(leaf); withChatProviderPace(leaf, isInsideSociety, resolveExplicitMaxRetries(cfgArgs, io.env ?? process.env) !== 0, io.env ?? process.env, { onRetry: sayLongPause() }); },
   });
-  const turnResends = createTurnResends((request) => request.agent.id === agent.spec.id); const saidElsewhere = new Set<string>(); const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
+  const turnResends = createTurnResends((request) => request.agent.id === agent.spec.id); const saidElsewhere = new Set<string>(); const decorateReasoningProvider = (nextProvider: ModelProvider, vendor: string = vendorInUse() ?? askedBackend): ModelProvider => {
     const elsewhere = signInElsewhereLine(nextProvider, io.env ?? process.env);
     if (elsewhere !== undefined && !saidElsewhere.has(elsewhere)) { saidElsewhere.add(elsewhere); if (isInteractiveChatIo(io)) writeOut(io, `  ${elsewhere}\n`); else (io.stderr ?? process.stderr).write(`omega: ${elsewhere}\n`); }
-    lineInnerProvider = nextProvider; const metered = rulesInUse.guard(modelCalls.wrapProvider(nextProvider), nextProvider); // a society's retry goes around the meter: each attempt is counted
+    lineInnerProvider = nextProvider; const metered = sendsNothingWhenRefused(rulesInUse.guard(modelCalls.wrapProvider(nextProvider), nextProvider), localOnlyProviderRefusal(nextProvider, vendor, io.env ?? process.env)); // a society's retry goes around the meter: each attempt is counted
     return createChatReasoningEffortProvider(withLineModelRetry(metered, resolveExplicitMaxRetries(cfgArgs, io.env ?? process.env) ?? (valueAfter(cfgArgs, "--backend") === "bedrock" ? DEFAULT_CHAT_MAX_RETRIES : undefined), { ...turnResends, ...(io.sleep !== undefined ? { sleep: io.sleep } : {}), script: json || !isTypedAtTerminal(io), rateLimits: resolveExplicitMaxRetries(cfgArgs, io.env ?? process.env) === undefined }), { callProvider: societyCallProvider(metered, io.env ?? process.env, resolveExplicitMaxRetries(cfgArgs, io.env ?? process.env)),
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       // The launch level goes out as given only on the provider it was given for, until `/effort` changes it, and never to a
@@ -2006,8 +2009,8 @@ async function runChatCommand(
     });
   };
   let autoStartProvider: ModelProvider | undefined;
-  const goOnWith = (nextProvider: ModelProvider, nextModel: string | undefined): void => {
-    const nextProv = decorateReasoningProvider(nextProvider);
+  const goOnWith = (nextProvider: ModelProvider, nextModel: string | undefined, vendor?: string): void => {
+    const nextProv = decorateReasoningProvider(nextProvider, vendor);
     registerChatWorkflowRuntimeProvider(app.runtime.providers, nextProv);
     if (autoStartProvider !== undefined && nextProv !== autoStartProvider) autoStartProvider = undefined;
     activeProvider = nextProv;
@@ -3047,7 +3050,7 @@ async function runChatCommand(
         ...(pin !== undefined ? { pinnedVendor: pin } : {}),
         canChatOn: (vendor, credential) => canChatOn(vendor, credential, env),
         catalogModelsForVendor,
-      }), left = signedOutProviders.among(everyCandidate.filter(({ configured }) => configured).map(({ vendor }) => vendor), askedBackend), lineCandidates = everyCandidate.map((candidate) => left.has(candidate.vendor) ? { ...candidate, configured: false } : candidate);
+      }), left = signedOutProviders.among(everyCandidate.filter(({ configured }) => configured).map(({ vendor }) => vendor), askedBackend), lineCandidates = everyCandidate.map((candidate) => left.has(candidate.vendor) || localOnlyRefusesOption(candidate, env) ? { ...candidate, configured: false } : candidate);
       const permitted = rulesInUse.refusal(lineInnerProvider) === undefined ? permittedInUse(env, vendorInUse() ?? activeProviderId, lineInnerProvider) : undefined;
       const autoPick = selectAutoModelForTurn({
         refused: autoModelRefusals.all(), isAllowed: (vendor, newest) => isAllowed(vendor, newest, env),
@@ -3075,8 +3078,8 @@ async function runChatCommand(
         }), env, autoPick.vendor, undefined, leavesVendor);
         if (switched.ok) {
           const admitted = (next: { readonly model: string; readonly provider: ModelProvider }): void => rulesInUse.admit(next.provider, backendRulesCheck(next, env, autoPick.vendor, undefined, leavesVendor));
-          onPreviousDefault(switched.provider, (next) => { admitted(next); goOnWith(next.provider, next.model); }); admitted(switched);
-          goOnWith(switched.provider, switched.model); askedBackend = autoPick.vendor;
+          onPreviousDefault(switched.provider, (next) => { admitted(next); goOnWith(next.provider, next.model, autoPick.vendor); }); admitted(switched);
+          goOnWith(switched.provider, switched.model, autoPick.vendor); askedBackend = autoPick.vendor;
         } else {
           finalLinePick = {
             ...autoPick,
@@ -3400,7 +3403,7 @@ async function runChatCommand(
       try {
         const fusionPhase2 = await turnCalls.run(() => executeClthFusionPhase2({
           oneShot,
-          meterProvider: modelCalls.wrapProvider,
+          meterProvider: (second) => sendsNothingWhenRefused(modelCalls.wrapProvider(second), remoteChatRouteBlockReason({ env: io.env ?? process.env, address: resolveClthFusionConfigFromEnv(io.env ?? process.env)?.baseUrl })),
           env: io.env ?? process.env,
           sessionId: liveSessionId,
           workspaceRoot,
@@ -4602,3 +4605,4 @@ import { mergeReadDirs } from "./chat/background-merge-check.js";
 import { createProjectCheckMiddleware, formatProjectChecks, type VerifyTreeController } from "./chat/verify-tree.js"; import { runsUnasked } from "./chat/operator-state.js";
 import { insideBackgroundLane } from "./chat/reduced-run-stop.js";
 import { printableName } from "./consent-text.js";
+import { resolveClthFusionConfigFromEnv } from "@omega/core"; import { detectAllProviderOptions } from "./chat/custom-providers/options.js";

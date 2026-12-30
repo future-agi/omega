@@ -22,6 +22,12 @@ import {
   remoteChatRouteBlockReason,
   isLocalChatProvider,
   localOnlyChatEnabled,
+  chatRouteAddress,
+  isLocalModelAddress,
+  localOnlyModeOn,
+  localOnlyProviderRefusal,
+  localOnlyRefusesOption,
+  optionAddress,
   type TurnRecoveryInput
 } from "./durable-turn.js";
 import type { TuiModelOption } from "./tui/types.js";
@@ -477,5 +483,89 @@ describe("receipts", () => {
   it("reports the kept tool-result count with correct pluralization", () => {
     expect(formatResumeReceipt(1)).toBe("↺ resumed from checkpoint — kept 1 tool result; continuing this turn");
     expect(formatResumeReceipt(3)).toBe("↺ resumed from checkpoint — kept 3 tool results; continuing this turn");
+  });
+});
+
+describe("the providers an administrator allows, for automatic failover", () => {
+  // No OMEGA_OFFLINE and no local-only mode here: either would refuse the target for another reason and hide this rule.
+  const pick = (isProviderAllowed?: (vendor: string) => boolean) => pickFailoverProvider({
+    options: [gemini, anthropic, customEnv], currentVendor: "google", currentOption: gemini, tried: new Set(), env: {},
+    ...(isProviderAllowed === undefined ? {} : { isProviderAllowed }),
+  });
+  const chain = (isProviderAllowed: (vendor: string) => boolean) => pickFailoverChainCandidate({
+    chain: [{ vendor: "anthropic", model: "claude-opus-4-8" }, { vendor: "custom", model: "custom-model" }],
+    options: [gemini, anthropic, customEnv], currentVendor: "google", currentModel: gemini.defaultModel, currentOption: gemini,
+    tried: new Set(), env: {}, isProviderAllowed,
+  });
+
+  it("leaves out a provider that is not on the list, and takes the next one that is", () => {
+    expect(pick()).toBe(anthropic);
+    expect(pick(() => true)).toBe(anthropic);
+    expect(pick((vendor) => vendor !== "anthropic")).toBe(customEnv);
+    expect(pick(() => false)).toBeUndefined();
+  });
+
+  it("holds for a named failover chain too", () => {
+    expect(chain(() => true)?.vendor).toBe("anthropic");
+    expect(chain((vendor) => vendor !== "anthropic")?.vendor).toBe("custom");
+    expect(chain(() => false)).toBeUndefined();
+  });
+});
+
+describe("local-only mode judges a route by its address", () => {
+  const openai: TuiModelOption = { ...openaiOff, configured: true, via: "env" };
+  const on = { OMEGA_LOCAL_ONLY: "1" };
+
+  it("is on for every value but 0, false, no and off", () => {
+    for (const value of ["1", "true", "yes", "on", " enabled "]) expect(localOnlyModeOn({ OMEGA_LOCAL_ONLY: value })).toBe(true);
+    for (const value of ["", " ", "0", "false", "No", "OFF"]) expect(localOnlyModeOn({ OMEGA_LOCAL_ONLY: value })).toBe(false);
+    expect(localOnlyModeOn({})).toBe(false);
+  });
+
+  it("knows this computer and a private network by the host, not by a part of the text", () => {
+    for (const address of ["http://127.0.0.1:8080/v1", "http://localhost:1234", "http://[::1]:11434/v1", "http://[::ffff:127.0.0.1]:80", "http://box.local/v1", "https://10.1.2.3/v1", "http://192.168.1.5:8000", "http://172.31.0.1"])
+      expect(isLocalModelAddress(address), address).toBe(true);
+    for (const address of ["https://api.openai.com/v1", "https://localhost.example.com/v1", "https://127.0.0.1.example.com", "https://example.com/?host=127.0.0.1", "https://localhost@example.com/v1", "http://172.32.0.1", "http://11.0.0.1", "http://[2001:db8::1]/v1", "not an address", ""])
+      expect(isLocalModelAddress(address), address).toBe(false);
+  });
+
+  it("lets a keyed provider through at a server of one's own, and only there", () => {
+    const own = { ...on, OPENAI_BASE_URL: "http://127.0.0.1:8080/v1" };
+    expect(optionAddress(openai, own)).toBe("http://127.0.0.1:8080/v1");
+    expect(localOnlyRefusesOption(openai, own)).toBe(false);
+    expect(localOnlyRefusesOption(openai, on)).toBe(true);
+    expect(localOnlyRefusesOption(openai, { ...on, OPENAI_BASE_URL: "https://proxy.example.com/v1" })).toBe(true);
+    expect(localOnlyRefusesOption(anthropic, { ...on, ANTHROPIC_BASE_URL: "http://localhost:4000" })).toBe(false);
+    expect(localOnlyRefusesOption(openai, { OPENAI_BASE_URL: "https://proxy.example.com/v1" })).toBe(false);
+  });
+
+  it("refuses a sign-in, which goes to its provider whatever address is set", () => {
+    const env = { ...on, OPENAI_BASE_URL: "http://127.0.0.1:8080/v1" };
+    const signedIn: TuiModelOption = { ...openai, via: "connect", authMode: "oauth" };
+    expect(localOnlyRefusesOption(signedIn, env)).toBe(true);
+    expect(localOnlyRefusesOption(signedIn, { ...env, OPENAI_API_KEY: "a-key" })).toBe(false); // the key is used, at that address
+    expect(chatRouteAddress("openai-chatgpt", "apiKey", env)).toBeUndefined();
+  });
+
+  it("refuses a local server's name when a variable puts it on another computer", () => {
+    expect(localOnlyRefusesOption(ollama, on)).toBe(false);
+    expect(localOnlyRefusesOption(ollama, { ...on, OLLAMA_HOST: "https://models.example.com" })).toBe(true);
+    expect(localOnlyRefusesOption({ ...ollama, vendor: "lmstudio" }, on)).toBe(false);
+  });
+
+  it("fails over to a keyed provider only when that one stays here", () => {
+    const pick = (env: NodeJS.ProcessEnv) => pickFailoverProvider({ options: [ollama, anthropic, openai], currentVendor: "ollama", currentOption: ollama, tried: new Set(), env });
+    expect(pick(on)).toBeUndefined();
+    expect(pick({ ...on, OMEGA_ALLOW_REMOTE_FAILOVER: "1" })).toBeUndefined();
+    expect(pick({ ...on, OPENAI_BASE_URL: "http://127.0.0.1:8080/v1" })).toBe(openai);
+  });
+
+  it("asks a bound provider by the name it was found under when it holds no key", () => {
+    const provider = { id: "some-model" } as Parameters<typeof localOnlyProviderRefusal>[0];
+    expect(localOnlyProviderRefusal(provider, "ollama", on)).toBeUndefined();
+    expect(localOnlyProviderRefusal(provider, "openai", on)).toContain("Remote chat is disabled");
+    expect(localOnlyProviderRefusal(provider, "a-name-nobody-knows", on)).toContain("Remote chat is disabled");
+    expect(localOnlyProviderRefusal(provider, "openai", {})).toBeUndefined();
+    expect(localOnlyProviderRefusal({ id: "echo" } as typeof provider, "echo", on)).toBeUndefined();
   });
 });

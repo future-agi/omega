@@ -639,7 +639,7 @@ import {
   pickFailoverProvider,
   usableUnasked,
   remoteFailoverAllowed,
-  remoteChatRouteBlockReason, vendorTroubleOf, localOnlyChatEnabled,
+  remoteChatRouteBlockReason, vendorTroubleOf, localOnlyChatEnabled, localOnlyProviderRefusal, localOnlyRefusesOption, optionAddress, sendsNothingWhenRefused,
 } from "../durable-turn.js";
 import {
   shouldRunVerifiedRetry,
@@ -4478,7 +4478,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    */
   const guardLiveProvider = (fresh: ModelProvider, given: ModelProvider = fresh): ModelProvider => { // `given`: what `fresh` goes around
     // The retry inside the built-in Bedrock is the one of the chat (bedrock-backend.ts), so each of its waits has a line.
-    hearInnerWaits(fresh, given.id.startsWith("bedrock:") ? transportRetryHud : pausesOf(transportRetryHud)); typedRetryCount.count(fresh, isRetryingModelProvider(given)); rulesInUse.guard(fresh, given); // the managed rules as they are now
+    hearInnerWaits(fresh, given.id.startsWith("bedrock:") ? transportRetryHud : pausesOf(transportRetryHud)); typedRetryCount.count(fresh, isRetryingModelProvider(given)); rulesInUse.guard(fresh, given); sendsNothingWhenRefused(fresh, localOnlyProviderRefusal(given, undefined, options.io.env ?? process.env)); // the managed rules as they are now
     // Gate each physical attempt, inside transport retries, and every provider-bound organ.
     const generate = fresh.generate; const isSent = (request: ModelRequest): void => { if (isForegroundRequest(request)) unfinishedTurn.asked(queueTranscriptSave); };
     fresh.generate = async (request) => {
@@ -4544,7 +4544,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   };
   /** Why the managed settings refuse `rebind`. When they do not, the question is asked again after they have changed. */
   const permittedRebind = (rebind: TuiResolvedProviderRebind, action: string | undefined, typed?: string): string | undefined => {
-    const check = rebindCheck(rebind, typed), refusal = check(action);
+    const check = rebindCheck(rebind, typed), refusal = localOnlyProviderRefusal(rebind.provider, rebind.vendor, options.io.env ?? process.env) ?? check(action);
     if (refusal === undefined) rulesInUse.admit(rebind.provider, () => check());
     return refusal;
   };
@@ -4733,7 +4733,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return { ok: false, reason: overlayBackendUnavailable(vendor, options.io.env ?? process.env) ?? `unknown model provider: ${vendor}` };
     }
     const blockReason = remoteChatRouteBlockReason({
-      option: opt,
+      option: opt, address: optionAddress(opt, options.io.env ?? process.env),
       env: options.io.env ?? process.env,
     });
     if (blockReason !== undefined) return { ok: false, reason: blockReason }; const earlyManaged = loadManagedSettings(options.io.env ?? process.env); if (earlyManaged.failClosed === true) return { ok: false, reason: "Model switching is blocked because managed settings failed closed." };
@@ -5304,14 +5304,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         activeProvider = injectedProvider ? rt.provider.id : rt.chatVendor ?? startedOn ?? activeBackend; if (autoModelMode && startedOn !== undefined) autoStart = rt.provider;
         activeCredentialVendor = injectedProvider ? "echo" : (rt.chatVendor ?? rt.resolvedCredentialVendor ?? activeBackend); if (rt.credentialHome !== undefined) savedKeyHomes.set(keyHomeId(activeCredentialVendor), rt.credentialHome); activeModelRoute = rt.modelRoute;
         activeProviderSource = !injectedProvider && rt.chatVendor !== undefined ? "connect" : "other"; if (activeProvider === "bedrock") h.onModelOptions(modelOptions()); // the first list was made before the route was known
-        const activeRouteOption = modelOptions().find(
-          (option) => option.vendor.trim().toLowerCase() === activeProvider.trim().toLowerCase(),
-        );
-        const startupRouteBlockReason = remoteChatRouteBlockReason({
-          ...(activeRouteOption !== undefined ? { option: activeRouteOption } : {}),
-          env: options.io.env ?? process.env,
-        });
-        if (startupRouteBlockReason !== undefined) {
+        const startupRouteBlockReason = localOnlyProviderRefusal(rt.provider, activeProvider, options.io.env ?? process.env);
+        // `--model auto` chooses again at each message, and then only what stays here: it starts when there is such a model.
+        const autoStaysHere = autoModelMode && modelOptions().some((option) => option.configured && !localOnlyRefusesOption(option, options.io.env ?? process.env));
+        if (startupRouteBlockReason !== undefined && !autoStaysHere) {
           recordStartupFailure(h, {
             summary: startupRouteBlockReason,
             fixes: ["Choose Ollama or LM Studio, or unset OMEGA_LOCAL_ONLY before starting chat."],
@@ -9764,7 +9760,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             const pin = valueAfter(options.args, "--backend")?.trim(), own = await personAutoChoice(options.io.env ?? process.env, typedBackend(pin)), explicitBackend = automaticPin(pin, own.refused);
             const left = signedOutProviders.among(providersWithKeys(), activeProvider), candidates = modelOptions().map((opt) => ({
               vendor: opt.vendor,
-              configured: !left.has(opt.vendor.trim().toLowerCase()) && ((usableUnasked(opt, [activeProvider, explicitBackend]) && !own.refused.has(opt.vendor)) || own.saved.has(opt.vendor)),
+              configured: !left.has(opt.vendor.trim().toLowerCase()) && !localOnlyRefusesOption(opt, options.io.env ?? process.env) && ((usableUnasked(opt, [activeProvider, explicitBackend]) && !own.refused.has(opt.vendor)) || own.saved.has(opt.vendor)),
               defaultModel: opt.defaultModel,
               ...(opt.authMode !== undefined ? { authMode: opt.authMode } : {}),
               ...(asksOwnServer(opt.vendor, options.io.env ?? process.env) ? { ownServer: true } : {}),

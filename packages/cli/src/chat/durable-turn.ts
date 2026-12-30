@@ -285,7 +285,7 @@ export function isLocalChatProvider(
 
 /** Automatic failover stays local under OMEGA_OFFLINE (no new network route) and under OMEGA_LOCAL_ONLY. */
 export function localOnlyChatEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
-  return envFlag(env, "OMEGA_OFFLINE") || envFlag(env, OMEGA_LOCAL_ONLY_ENV);
+  return envFlag(env, "OMEGA_OFFLINE") || localOnlyModeOn(env);
 }
 
 export function remoteFailoverAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -303,11 +303,15 @@ export interface FailoverPolicyInput {
 /** Explain why this route may not send a turn to a remote provider. */
 export function remoteChatRouteBlockReason(input: {
   readonly option?: TuiModelOption;
-  readonly env?: NodeJS.ProcessEnv;
+  readonly env?: NodeJS.ProcessEnv; /** Where the messages go ({@link chatRouteAddress}). When it is known it decides, whatever the provider is called. */ readonly address?: string | undefined;
 }): string | undefined {
   // OMEGA_OFFLINE only stops Omega's own background requests; a route the user chose still runs.
   const env = input.env ?? process.env;
-  if (!envFlag(env, OMEGA_LOCAL_ONLY_ENV)) return undefined;
+  if (!localOnlyModeOn(env)) return undefined;
+  if (input.address !== undefined) {
+    if (isLocalModelAddress(input.address)) return undefined;
+    return "Remote chat is disabled by local-only mode (OMEGA_LOCAL_ONLY=1). Choose Ollama/LM Studio or unset OMEGA_LOCAL_ONLY.";
+  }
   if (isLocalChatProvider(input.option, env)) return undefined;
   if (input.option !== undefined) {
     const vendor = input.option.vendor.trim().toLowerCase();
@@ -343,7 +347,7 @@ function failoverCandidateAllowed(
     || input.isProviderAllowed?.(vendor) === false
   ) return false;
   const env = input.env ?? {};
-  if (localOnlyChatEnabled(env)) return isLocalChatProvider(option, env);
+  if (localOnlyChatEnabled(env)) return staysOnOwnServer(option, env);
   return !isLocalChatProvider(input.currentOption, env)
     || input.allowRemoteFailover === true
     || remoteFailoverAllowed(env)
@@ -684,5 +688,111 @@ import { isLocalServerVendor } from "../connect/local-server-probe.js";
 import { ownServerHost } from "../connect/own-server-host.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../gateway-auth-store.js";
 import { localOnlyRemoteRefusal } from "../local-only-guard.js";
-import { loadCustomProviders } from "./custom-providers/with-overlay.js";
 import { chatProviderVendor } from "./provider-catalog.js";
+
+/** Whether local-only mode is on: every value of `OMEGA_LOCAL_ONLY` but `0`, `false`, `no` and `off` turns it on. */
+export function localOnlyModeOn(env: NodeJS.ProcessEnv = process.env): boolean {
+  const value = env[OMEGA_LOCAL_ONLY_ENV]?.trim().toLowerCase();
+  return value !== undefined && value !== "" && !["0", "false", "no", "off"].includes(value);
+}
+
+/** Whether a model server at `address` is this computer or one of its private network, judged by the host of the parsed address. */
+export function isLocalModelAddress(address: string): boolean {
+  if (!URL.canParse(address.trim())) return false;
+  const host = new URL(address.trim()).hostname.toLowerCase().replace(/^\[|\]$/gu, "").replace(/\.$/u, "");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host === "0.0.0.0") return true;
+  if (!host.includes(":")) return isPrivateIpv4(host);
+  if (host === "::" || host === "::1" || /^(?:f[cd]|fe[89ab])/u.test(host)) return true;
+  // An IPv4 address inside an IPv6 one: URL parsing writes ::ffff:127.0.0.1 as ::ffff:7f00:1.
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/u.exec(host);
+  if (mapped === null) return false;
+  const [high, low] = [Number.parseInt(mapped[1]!, 16), Number.parseInt(mapped[2]!, 16)];
+  return isPrivateIpv4(`${high >>> 8}.${high & 255}.${low >>> 8}.${low & 255}`);
+}
+
+function isPrivateIpv4(host: string): boolean {
+  const parts = host.split(".");
+  if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/u.test(part) || Number(part) > 255)) return false;
+  const [first, second] = [Number(parts[0]), Number(parts[1])];
+  return first === 10 || first === 127 || (first === 169 && second === 254) || (first === 192 && second === 168)
+    || (first === 172 && second >= 16 && second <= 31);
+}
+
+/**
+ * The address the messages of a chat on `vendor` go to: the server a variable names in the provider's place, one's own
+ * provider, or the provider itself. Undefined for a sign-in, which goes to its provider, and where nobody can tell.
+ */
+export function chatRouteAddress(
+  vendor: string,
+  authMode: TuiModelOption["authMode"],
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const name = vendor.trim().toLowerCase();
+  if (name === "gateway") return env.OMEGA_MODEL_BASE_URL?.trim() || undefined;
+  const known = vendorForBackend(name);
+  if (known === undefined) return loadCustomProviders(env).find(({ id }) => id.toLowerCase() === name)?.baseUrl;
+  if (known === "openai-chatgpt" || authMode === "oauth") return undefined;
+  const own = VENDOR_PROFILES[known].baseUrl;
+  switch (known) {
+    case "openai": return env.OPENAI_BASE_URL?.trim() || own;
+    case "anthropic": return anthropicBaseUrlFromEnv(env) ?? own;
+    case "azure": return env.AZURE_OPENAI_ENDPOINT?.trim() || undefined;
+    case "ollama": return ollamaHostBaseUrl(env) ?? own;
+    default: return own;
+  }
+}
+
+/** Where the provider of a picker row would send. Beside a ChatGPT sign-in, a key in `OPENAI_API_KEY` is the one that is used. */
+export function optionAddress(
+  option: Pick<TuiModelOption, "vendor" | "authMode">,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  const usesKey = option.vendor === "openai" && Boolean(env.OPENAI_API_KEY?.trim());
+  return chatRouteAddress(option.vendor, usesKey ? "apiKey" : option.authMode, env);
+}
+
+/** Whether a chat may go to `option` while nothing may leave this computer and its private network. */
+function staysOnOwnServer(option: TuiModelOption, env: NodeJS.ProcessEnv): boolean {
+  const address = optionAddress(option, env);
+  return address === undefined ? isLocalChatProvider(option, env) : isLocalModelAddress(address);
+}
+
+/** Whether local-only mode refuses the route of a picker row, so that nothing chooses it by itself. */
+export function localOnlyRefusesOption(option: Pick<TuiModelOption, "vendor" | "authMode">, env: NodeJS.ProcessEnv = process.env): boolean {
+  return remoteChatRouteBlockReason({ env, address: optionAddress(option, env) }) !== undefined;
+}
+
+/**
+ * Why local-only mode does not let a chat ask `provider`, or undefined when it may. The provider itself says where it
+ * sends: the server a person added, else the key or sign-in it was built with; `vendor` counts where neither is known, as
+ * for a local server without a key. Where nobody names one, the check that bound the chat has decided. The offline echo sends nothing.
+ */
+export function localOnlyProviderRefusal(
+  provider: ModelProvider,
+  vendor: string | undefined,
+  env: NodeJS.ProcessEnv = process.env,
+): string | undefined {
+  if (!localOnlyModeOn(env)) return undefined;
+  const added = addedEndpointOf(provider), sent = providerCredential(provider);
+  if (added === undefined && sent === undefined && provider.id === "echo") return undefined;
+  const from = added ?? sent?.vendor ?? vendor;
+  return from === undefined ? undefined : remoteChatRouteBlockReason({ env, address: chatRouteAddress(from, sent?.authMode, env) });
+}
+
+/** `fresh`, a wrapper that only the caller holds, sends nothing while there is a `refusal`. */
+export function sendsNothingWhenRefused(fresh: ModelProvider, refusal: string | undefined): ModelProvider {
+  if (refusal === undefined) return fresh;
+  const refuse = (): never => {
+    throw new RulesRefusedError({ what: `${refusal} Nothing was sent.`, inChat: "Choose a model on this computer with /model.", again: "Run this command again with a model on this computer." });
+  };
+  fresh.generate = async () => refuse();
+  if (fresh.stream !== undefined) fresh.stream = async function* () { refuse(); };
+  return fresh;
+}
+import type { ModelProvider } from "@omega/core";
+import { addedEndpointOf } from "../connect/added-endpoint.js";
+import { ollamaHostBaseUrl } from "../connect/ollama-host.js";
+import { providerCredential } from "../connect/provider-credential.js";
+import { anthropicBaseUrlFromEnv, VENDOR_PROFILES, vendorForBackend } from "../connect/vendor-metadata.js";
+import { loadCustomProviders } from "./custom-providers/with-overlay.js";
+import { RulesRefusedError } from "./rules-in-use.js";
