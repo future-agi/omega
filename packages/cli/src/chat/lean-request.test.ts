@@ -11,7 +11,10 @@ import {
 } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { chatAgent, chatTools } from "./agent-runtime.js";
-import { shapeChatToolSurfaceRequest, SHORT_COMPLETION_GUIDANCE } from "./deferred-tools-provider.js";
+import {
+  shapeChatToolSurfaceRequest,
+  SHORT_COMPLETION_GUIDANCE,
+} from "./deferred-tools-provider.js";
 import { createChatOmegaRuntime } from "./omega-runtime.js";
 import { resolveChatToolSurface } from "./tool-surface.js";
 
