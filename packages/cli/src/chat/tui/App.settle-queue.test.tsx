@@ -146,12 +146,22 @@ describe("settle lane — App + REAL controller: a message sent while the chat s
     queue.add(text);
     return JSON.parse(JSON.stringify(queue.persistedState())) as JsonObject;
   };
+  /** A chat with this store goes on starting until `letGo`, so the message is sent while it starts on a slow machine too. */
+  const heldStore = () => {
+    const store = new InMemoryDurableRunStore();
+    let letGo = (): void => {};
+    const held = new Promise<void>((resolve) => { letGo = resolve; });
+    const list = store.list.bind(store);
+    vi.spyOn(store, "list").mockImplementation(async (...query) => { await held; return await list(...query); });
+    return { store, letGo };
+  };
   const reached = (provider: { readonly requests: Parameters<typeof lastUserText>[0][] }, text: string): boolean =>
     provider.requests.some((request) => lastUserText(request) === text);
 
   it("reaches the model, whether it was typed before the chat opened or into its message box", async () => {
     for (const how of ["before the chat opened", "into the message box"]) {
-      const { controller, provider } = await createPressureController({ autoFold: false });
+      const { store, letGo } = heldStore();
+      const { controller, provider } = await createPressureController({ autoFold: false, store });
       const text = `typed ${how}`;
       const view = render(
         <ChatApp
@@ -166,7 +176,9 @@ describe("settle lane — App + REAL controller: a message sent while the chat s
         view.stdin.write(text);
         view.stdin.write("\r");
       }
-      await vi.waitFor(() => expect(queue.size(), how).toBe(1), { interval: 5 }); // the chat still starts
+      await vi.waitFor(() => expect(queue.size(), how).toBe(1), { timeout: 30_000 });
+      expect(reached(provider, text)).toBe(false);
+      letGo();
       await vi.waitFor(() => expect(reached(provider, text), view.lastFrame()).toBe(true), { timeout: 30_000 });
       expect(queue.size()).toBe(0);
       expect(view.frames.join("\n")).toContain(text);
