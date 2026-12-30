@@ -313,6 +313,8 @@ export interface TerminalInputGuardOptions {
   readonly onMouse?: (event: string) => boolean;
   /** Offered every Ctrl-C first; returning true consumes it: it copied marked text. */
   readonly onCopy?: () => boolean;
+  /** The window of the terminal got the focus, or lost it. */
+  readonly onFocus?: (hasFocus: boolean) => void;
   /** Any key that is neither the mouse nor part of a paste. */
   readonly onKey?: () => void;
   /** Offered every Esc first; returning true consumes it: it ended the voice that reads a reply, and one press ends one thing. */
@@ -437,6 +439,7 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
       }
 
       if (FOCUS_REPORT.test(event)) {
+        options.onFocus?.(event.endsWith("I"));
         return undefined;
       }
       const normalized = modifyOtherKeysAsKitty(event) ?? normalizeKeypad(event) ?? legacyShiftEnterAsKitty(event) ?? event;

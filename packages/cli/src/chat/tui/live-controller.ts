@@ -248,7 +248,7 @@ import { CLASSIFIED_TURN_FAILURE_HEADLINES, isAuthError, providerUsageStatusFrom
 import { readAzureCliCredential } from "../../connect/azure-cli.js";
 import { CONNECT_OAUTH_PROVIDERS } from "../../connect/providers.js";
 import { defaultModelForVendor } from "../../connect/backend.js";
-import { OmegaConnectStore, type ConnectVendor } from "../../connect/store.js";
+import { connectBaseHomeDir, OmegaConnectStore, type ConnectVendor } from "../../connect/store.js";
 import { hasOnlyQuarantinedAnthropicCredential } from "../../auth-claude-routes.js";
 import { ANTHROPIC_CONSOLE_API_KEYS_URL } from "../../auth-claude-routes.js";
 import { defaultOpenBrowser } from "../../open-browser.js";
@@ -611,7 +611,7 @@ import {
   withNetworkReconnect,
 } from "../network-reconnect.js";
 import { resolveLearningEnabled } from "../learning-workflow.js";
-import { DEFAULT_CHAT_MAX_RETRIES, RATE_LIMIT_BACKOFF, isTransientChatError, resolveExplicitMaxRetries, resolveMaxRetries, resolveRetryWindowMs } from "../retry-policy.js";
+import { DEFAULT_CHAT_MAX_RETRIES, RATE_LIMIT_BACKOFF, isTransientChatError, resolveExplicitMaxRetries, resolveExplicitRetryWindowMs, resolveMaxRetries, resolveRetryWindowMs } from "../retry-policy.js";
 import {
   canContinueFromSettledToolCheckpoint,
   canRecoverModelProviderOperationDeadline,
@@ -1141,7 +1141,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const askAccess = ({ vendor, ...asked }: EndedAccess | RefusedDefault, refused?: string, typed?: string, isCutOff = false, goesOn = false, said?: string, tries = 1): void => {
     const isNoAnswer = "why" in asked && asked.why === "no answer";
     accessQuestion = { refused, typed, goesOn, forNow: isNoAnswer, isInBox: isNoAnswer && (goesOn || refused !== undefined), isKeyRefused: "why" in asked && asked.why === "refused" && providerCredential(liveInnerProvider)?.authMode !== "oauth" };
-    const sent = providerCredential(liveInnerProvider), work = { isCutOff, isOnPlan: sent?.authMode === "oauth", needsPerson: limitWaiting.needsPerson };
+    const sent = providerCredential(liveInnerProvider), work = { isCutOff, isOnPlan: sent?.authMode === "oauth", needsPerson: limitWaiting.needsPerson, ceilingMs: waitCeiling() };
     const wait = "why" in asked ? waitChoice(asked, work) : undefined;
     if (wait !== undefined) askLimitAgain = () => askAccess({ vendor, ...asked }, refused, typed, isCutOff, goesOn, said, tries);
     limitWaiting.offered(wait, refused);
@@ -1186,11 +1186,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const ended = canAskAccess() ? endedAccess(error, providerCredential(liveInnerProvider), askedModel(liveInnerProvider, { model, provider: activeProvider }, env)) : undefined;
     return ended !== undefined && waitChoice(ended, { isCutOff: true, isOnPlan: true, needsPerson: false }) !== undefined;
   };
+  /** How long the chat waits by itself, as the launch or the settings say. */
+  const waitCeiling = (): number | undefined =>
+    waitCeilingMs(resolveExplicitRetryWindowMs(options.args), loadChatConfig(options.workspaceRoot, options.io.env ?? process.env).retryWindowSeconds);
+  const cooldowns = cooldownsIn(path.join(connectBaseHomeDir(options.io.env ?? process.env), "limit-cooldowns.json"));
   let askLimitAgain: (() => void) | undefined;
   /** Waits for a used-up plan or limit, and goes on with what it cut off. */
   const limitWaiting = createLimitWaiting({
     showWait: (until) => handlers?.onLimitWait?.(until),
-    notedEnd: () => notedPlanEnd(vendorInUse(), options.io.env ?? process.env),
+    notedEnd: () => {
+      const ends = [notedPlanEnd(vendorInUse(), options.io.env ?? process.env), cooldowns.until(vendorInUse(), model)].filter((end) => end !== undefined);
+      return ends.length === 0 ? undefined : Math.max(...ends);
+    },
     projectState: () => projectState(options.workspaceRoot),
     chatId: () => currentSessionId(),
     note: (work) => {
@@ -13087,6 +13094,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const hostText = controllerHeldAdmissionRefusal()?.message ?? hostOriginatedTurnFailureCard(err), atLimit = canAskLimit() ? findChatHardBudgetExceededError(err) : undefined, limit = atLimit === undefined ? undefined : tuiHardBudget?.usedUp();
           // Not when the refusal is that of a provider the chat only went to by itself and has left again.
           const sent = hostText !== undefined || atLimit !== undefined || !canAskAccess() || asked.provider !== askedNow.provider ? undefined : providerCredential(liveInnerProvider), ended = endedAccess(err, sent, asked);
+          // Without a mark it is a limit of this model alone: the others of the account still answer.
+          if (ended?.until !== undefined) cooldowns.note({ vendor: ended.vendor, ...(ended.mark === undefined ? { model } : {}), until: ended.until });
           // The person signed in again meanwhile, in another window say. For one message the chat changes over once.
           const refusedDefault = hostText === undefined && atLimit === undefined && ended === undefined && asked.provider === askedNow.provider && ownsTurn() ? await refusedDefaultOf(err, asked) : undefined;
           const atAddress = hostText === undefined && atLimit === undefined && ended === undefined && refusedDefault === undefined && asked.provider === askedNow.provider && operatorTurn && canAskAccess() && sent?.renewalCutOff?.() !== true && managedLoginRefusal(options.io.env ?? process.env, "api-key", []) === undefined ? refusedAtAddress(err, activeProvider ?? "") : undefined, question = ended ?? refusedDefault ?? atAddress;
@@ -13546,6 +13555,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // Telegram sink apply.
               const hasActiveBesideWork = (swarm.liveSnapshot({ activeWritingClaims: writingClaims.active(currentSessionId()) }, currentSessionId())?.totals.besideRunningTeams ?? 0) > 0 || swarmResults.hasPending(currentSessionId());
               const suppressForBeside = turnHeadline === undefined && (hasActiveBesideWork || (text !== SWARMS_HAVE_ENDED && besideLaunchedEpoch === epoch));
+              if (turnHeadline === undefined && !turnAborted) cooldowns.answered(vendorInUse(), model);
               const turnNotification = turnAborted || stopped || suppressForBeside ? undefined : notifyRouter(
                 turnHeadline === undefined
                   ? {
@@ -16193,7 +16203,7 @@ import { keyNotCheckedNote } from "../../providers/live-key-check.js";
 import { servedContextWindowQuestion } from "../../connect/served-context-window.js"; import { inputTurn } from "./load-app.js";
 import { chatToolSurfaceVisibleTools, toolsCountedInWindow } from "../tool-surface.js";
 import { isPatientLocalProvider } from "../../connect/local-server-patience.js";
-import { loopTurn } from "../../loop-turn.js"; import { usedUpAgain, waitChoice } from "../limit-wait.js"; import { createLimitWaiting } from "./limit-waiting.js"; import { claimWaitingWork, closedWaitingWork, forgetWaitingWork, noteWaitingWork, type PaidBy } from "../waiting-work.js"; import { atMoment, sinceMoment } from "../asked-wait.js"; import { projectState } from "../git-branch.js";
+import { loopTurn } from "../../loop-turn.js"; import { cooldownsIn, usedUpAgain, waitCeilingMs, waitChoice } from "../limit-wait.js"; import { createLimitWaiting } from "./limit-waiting.js"; import { claimWaitingWork, closedWaitingWork, forgetWaitingWork, noteWaitingWork, type PaidBy } from "../waiting-work.js"; import { atMoment, sinceMoment } from "../asked-wait.js"; import { projectState } from "../git-branch.js";
 import { type AccessChoice, accessChoices, backWords, endedAccess, endedBefore, type EndedAccess, goOnHere, goOnWords, keptWords, newerAccessText, NOT_RENEWED, notedPlanEnd, onlyWayOn, refusedAtAddress, renewalUnanswered, SEND_AGAIN, waitingWorkChoices, withEndedAccess } from "../ended-access.js";
 import type { EndedMark } from "../../connect/store.js";
 import { createCommittedToolTrace } from "./committed-tool-trace.js"; import type { ForgetShown } from "../named-facts.js";

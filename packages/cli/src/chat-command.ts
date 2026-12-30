@@ -92,6 +92,8 @@ import { defaultPackageScriptCommand } from "./chat/package-scripts.js";
 import { checkManagedModePolicy } from "./chat/managed-settings.js"; import { carriedSettings } from "./chat/carried-settings.js";
 import { credentialMayAnswer, evaluateChatManagedLaunchPolicy, launchModelRefusal, type ManagedLaunchEvaluationInput } from "./chat/managed-launch-policy.js"; import { looserDefaultModeLine } from "./chat/managed-mode.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
+import { isForgedTool } from "./chat/forge-surface.js";
+import { chatSurfaceOperatorToolNames } from "./chat/mcp-tool-selection.js";
 import { createNotifyRouter, fileNotifySettingsStore, notifySettingsFilePath } from "./chat/notify-sinks.js";
 import { decorateTurnError, isTlsCertificateVerificationError } from "./chat/auth-error-hint.js";
 import { turnFailureHeadline, type TuiNotifyEvent } from "./chat/tui/notify-policy.js";
@@ -1739,9 +1741,11 @@ async function runChatCommand(
     // MCP servers are operator-enabled; Omega MCP v3.1 smart routing auto-defers >12 MCP tools behind tool_search unless opted out.
     oneShot, personAtTerminal: person, ...(refusedAnswers !== undefined ? { onAnswerRefused: (run, refused) => run !== undefined && run.input === lineRunInput && refusedAnswers.refused(refused) } : {}), onAnswerCheck: (run) => run !== undefined && run.input === lineRunInput ? noteAnswerCheck() : undefined,
     alwaysVisibleToolNames: [
-      ...(toolRuntime.mcpSmartRouting?.active === true
-        ? [...toolRuntime.mcpSmartRouting.eagerToolNames, "tool_search"] // the only way to the withheld ones, also in one-shot mode
-        : [...mcpToolNames]),
+      ...chatSurfaceOperatorToolNames({ // as in the full-screen chat: a large catalog waits behind `tool_search`, saved forged tools too
+        mcpToolNames: [...mcpToolNames],
+        forgedToolNames: tools.filter(isForgedTool).map((tool) => tool.name),
+        ...(toolRuntime.mcpSmartRouting !== undefined ? { smartRouting: toolRuntime.mcpSmartRouting } : {}),
+      }),
       ...learnedSkills.registeredTools.map((tool) => tool.name),
       ...(autonomyTools.orchestrationRuns !== undefined && tools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME)
         ? [ORCHESTRATION_SCRIPT_TOOL_NAME] : []),

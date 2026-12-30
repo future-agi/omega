@@ -11,7 +11,7 @@ import { Box, Text, useApp, useInput, useStdin, useStdout, wrapsRows, type DOMEl
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { detectReusableLoginEntries, reusableLoginPaths, type ReusableLoginEntry, type ReusableLoginVendor } from "../reusable-login.js";
 import { ASKS_WHAT_TO_DO, Branding, cardFitsBeside, CardGap, chatsAtStart, FIRST_ON_PAGE, HOW_TO_LEAVE, NOTICE_ROWS_BELOW, noticeStandsBeside, StartGap, WRITE_WHILE_IT_WORKS } from "./components/Branding.js"; import { MARKED } from "./components/choice-hint.js";
-import { isClaudeCodeRoute } from "../claude-code-chat-only.js";
+import { FOCUS_DISABLE, FOCUS_ENABLE, noteTerminalFocus } from "./terminal-focus.js"; import { isClaudeCodeRoute } from "../claude-code-chat-only.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { Transcript } from "./components/Transcript.js";
 import { FindBar } from "./components/FindBar.js";
@@ -1998,7 +1998,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     holdFrames(true); holdKeys(false); if (isRawModeSupported) setRawMode(false);
     if (stdout?.isTTY) {
       disableKeyboardEnhance(stdout, true);
-      writeTtyControlSequence(stdout, `${BRACKETED_PASTE_DISABLE}${chatHasMouseRef.current ? MARKING_DISABLE : MOUSE_DISABLE}`);
+      writeTtyControlSequence(stdout, `${FOCUS_DISABLE}${BRACKETED_PASTE_DISABLE}${chatHasMouseRef.current ? MARKING_DISABLE : MOUSE_DISABLE}`); noteTerminalFocus(undefined);
       if (fullscreen) {
         writeTtyControlSequence(stdout, leaveScreen());
       }
@@ -2010,7 +2010,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (fullscreen) {
         writeTtyControlSequence(stdout, enterScreen());
       }
-      writeTtyControlSequence(stdout, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(stdout);
+      writeTtyControlSequence(stdout, `${BRACKETED_PASTE_ENABLE}${FOCUS_ENABLE}`); enableKeyboardEnhance(stdout);
       if (mouseOverlayActiveRef.current) {
         writeTtyControlSequence(stdout, chatHasMouseRef.current ? MARKING_ENABLE : MOUSE_ENABLE);
       }
@@ -2544,8 +2544,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (out.isTTY !== true) return;
     // Fast boot leaves these to the mount while its frame may still be queued on the stream: they go through
     // that stream (no fd, so no direct TTY write), after the frame. The output mask releases a held tail on the next write.
-    if (!inputModesEnabled) { out.write(BRACKETED_PASTE_ENABLE); enableKeyboardEnhance({ isTTY: true, write: (value) => out.write(value) }); }
-    return () => { disableKeyboardEnhance(out); writeTtyControlSequence(out, BRACKETED_PASTE_DISABLE); };
+    if (!inputModesEnabled) { out.write(`${BRACKETED_PASTE_ENABLE}${FOCUS_ENABLE}`); enableKeyboardEnhance({ isTTY: true, write: (value) => out.write(value) }); } else { out.write(FOCUS_ENABLE); }
+    return () => { disableKeyboardEnhance(out); writeTtyControlSequence(out, `${FOCUS_DISABLE}${BRACKETED_PASTE_DISABLE}`); noteTerminalFocus(undefined); };
   }, []);
 
   // Backend slash commands (the ~250 real registry commands) run through the real chat machinery and

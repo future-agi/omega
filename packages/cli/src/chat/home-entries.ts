@@ -60,6 +60,7 @@ export const HOME_ENTRIES: readonly string[] = [
   "journal-corroboration",
   "kept",
   "kept-levels.json",
+  "limit-cooldowns.json",
   "live-session-messages",
   "live-sessions",
   "local-deploy-ledger.json",

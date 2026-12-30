@@ -198,6 +198,8 @@ export interface ChatConfig {
   readonly learning?: boolean; /** false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean; /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off";
   /** OMEGA-VERIFY-TREE mode ("off" | "fast" | "deep"); defaults to "fast" for file-mutating turns. */
   readonly verifyMode?: ChatVerifyMode;
+  /** How long a chat waits by itself for a used-up plan or limit, in seconds; `--retry-window` goes before it. Without both up to 12 hours; 0 is never. */
+  readonly retryWindowSeconds?: number;
   /** Omega MCP v3.1 smart tool routing (auto-defers >12 MCP tools behind tool_search unless false). */
   readonly mcpDeferLoading?: boolean;
   /** Native TrajectDB closed-loop recording & recall configuration. */
@@ -437,6 +439,9 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (typeof chat.learning === "boolean") out.learning = chat.learning; if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks; if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // verifyGate: chat/headless-verify-gate.ts
   if (Object.hasOwn(chat, "verifyMode") && (chat.verifyMode === "off" || chat.verifyMode === "fast" || chat.verifyMode === "deep")) {
     out.verifyMode = chat.verifyMode;
+  }
+  if (Object.hasOwn(chat, "retryWindowSeconds") && typeof chat.retryWindowSeconds === "number" && Number.isFinite(chat.retryWindowSeconds) && chat.retryWindowSeconds >= 0) {
+    out.retryWindowSeconds = chat.retryWindowSeconds;
   }
   if (Object.hasOwn(chat, "mcpDeferLoading") && typeof chat.mcpDeferLoading === "boolean") {
     out.mcpDeferLoading = chat.mcpDeferLoading;
