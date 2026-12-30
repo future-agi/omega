@@ -40,8 +40,6 @@ export const COMPILED_AHEAD = {
   "cli/dist/chat/tui/run-status.js": ["createRunTally"],
   "cli/dist/chat/tui/use-fullscreen-transcript.js": ["useFullscreenTranscript"],
   "cli/dist/chat/tui/use-team-board.js": ["useTeamBoard"],
-  "memory/dist/stores/memory-tombstones.js": ["installMemoryTombstones"],
-  "memory/dist/stores/memory.js": ["scoreAndOrderBaseMemoryRecords"],
 };
 
 /**
