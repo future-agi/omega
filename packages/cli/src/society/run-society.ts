@@ -55,7 +55,7 @@ export interface SocietyRunOptions {
   readonly executionRecorder?: SocietyExecutionRecorder;
   /** The chat's live model — members run on THIS (not the benchmark harness's Gemini). */
   readonly provider: ModelProvider;
-  /** Role-formation provider. Defaults to `provider` (one model for everything, as in chat). */
+  /** Role-formation provider. By default each role goes to the helper made for it, and no model is asked. */
   readonly emergenceProvider?: ModelProvider;
   /** Task-decomposition provider. Defaults to `provider`. */
   readonly decompositionProvider?: ModelProvider;
@@ -376,11 +376,11 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
   const candidates = opts.budget?.maxAgents !== undefined ? seededCandidates.slice(0, cap.maxAgents) : seededCandidates;
   const runtimeOptions: RunSocietyTreeOptions["runtimeOptions"] = {
     workerProvider: opts.provider,
-    // DETERMINISTIC emergence by default (Phase L1, the real "stuck on forming" cure): chat previously fell back
-    // to `opts.provider`, forcing ~21 REAL-model role-bidding calls EVERY turn before any work. `runSocietyTree`
-    // defaults emergence to the deterministic mock when this is absent — so role assignment becomes instant.
-    // Only inject a real emergence provider when a caller explicitly wants LLM-scored staffing.
-    ...(opts.emergenceProvider !== undefined ? { emergenceProvider: opts.emergenceProvider } : {}),
+    // Each helper was made from its role, so each role goes to its own helper and no model is asked who fits where
+    // (own-seats.ts). Without this, core put every role whose words two helpers share to the member model, one request
+    // for each such role, before any work began. Two helpers with the same grade leave nobody out.
+    // A bidder is asked only when a caller explicitly brings one.
+    emergenceProvider: opts.emergenceProvider ?? createOwnSeatsProvider(new Map(roles.map((role, i) => [role, candidates[i]!.id]))),
     decompositionProvider: opts.decompositionProvider ?? opts.provider,
     roles: roleDefs,
     // In-run evolution + Darwinian survival (Phase L1) — the society re-optimizes roles, flags weak members, and
@@ -892,3 +892,4 @@ import { ELASTIC_TEAM_DEADLINE_MS } from "./elastic-execution-bound.js";
 import type { TeamWatchEvent } from "./member-watch.js";
 import { atOnceSet } from "./how-many-at-once.js";
 import { endReasonOfWords } from "../chat/child-status.js";
+import { createOwnSeatsProvider } from "./own-seats.js"; // last, so the lines above keep their numbers
