@@ -220,7 +220,8 @@ describe("a plain run with no flags is unchanged", () => {
       events: events.map(normalize),
       text: result.text,
       stoppedEarly: result.stoppedEarly ?? null,
-      report: normalize(JSON.stringify({ ...report, usage: undefined })),
+      // The record's place is another one for each run.
+      report: normalize(JSON.stringify({ ...report, usage: undefined, record: undefined })),
     }).toMatchSnapshot();
   }, 60_000);
 });
