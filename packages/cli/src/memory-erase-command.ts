@@ -913,7 +913,7 @@ async function filesOfUser(ownerId: string, transcripts: SelectedTranscripts | u
       ...unclear.map((file) => `still stored: ${name(file)}, a plan that can be this user's. Nothing says who made it, and no chat uses it; delete the file to remove it`),
       ...(unclearLines > 0 ? [`still stored: ${unclearLines} line${unclearLines === 1 ? "" : "s"} that a chat kept ("Remember ...") and that ${unclearLines === 1 ? "does" : "do"} not say who said ${unclearLines === 1 ? "it" : "them"}. No chat uses ${unclearLines === 1 ? "it" : "them"}; omega memory list shows ${unclearLines === 1 ? "it" : "them"}`] : []),
       ...(shares > 0 ? [`still stored: ${shares} shared page${shares === 1 ? "" : "s"} that ${shares === 1 ? "is" : "are"} this user's or can be. .omega/shares/index.json has the id${shares === 1 ? "" : "s"}; /share revoke <id> in a chat takes one back`] : []),
-      ...(runs > 0 ? [`still stored: ${runs} offloaded run${runs === 1 ? "" : "s"} that ${runs === 1 ? "is" : "are"} this user's or can be, in .omega/handoff-runs.json`] : [])
+      ...(runs > 0 ? [`still stored: ${runs} offloaded run${runs === 1 ? "" : "s"} that ${runs === 1 ? "is" : "are"} this user's or can be, in .omega/handoff-runs.json${isThere("handoff-attachments") ? ", with the files of its tasks in .omega/handoff-attachments" : ""}`] : [])
     ],
     fields: (kept) => ({
       ...(Math.max(tasks.count, erased?.erased ?? 0) === 0 ? {} : goes ? { scheduledTasksMatched: Math.max(tasks.count, erased?.erased ?? 0), scheduledTasksErased: erased?.erased ?? 0 } : { scheduledTasksLeft: tasks.count }),

@@ -646,3 +646,12 @@ export function prefixCountsIn(prefixes: readonly string[], prefix: string, fold
   }
 }
 import { realpathSync } from "node:fs";
+/** Whether the chat runs this command now without a question, by its level or by a yes the person gave before. A yes counts for the open folder only. */
+export function runsUnasked(
+  command: string,
+  cwd: string | undefined,
+  state: { readonly level: ChatPermissionMode; readonly approvedCommandPrefixes: readonly string[] }
+): boolean {
+  if (state.level === "full-access") return true;
+  return state.level !== "plan" && cwd === undefined && state.approvedCommandPrefixes.some((prefix) => commandMatchesApprovedPrefix(command, prefix));
+}

@@ -67,7 +67,7 @@ import {
   type ChatBackgroundTaskSettlementHandler,
   type ChatBackgroundTaskSettlementStatus,
 } from "./background-task-events.js";
-import { leftOutOfMerge } from "./background-merge-check.js"; import {
+import { backgroundMergeCheckout, leftOutOfMerge } from "./background-merge-check.js"; import {
   exportBackgroundWorktreePatch,
   ignoredInWorktree,
   prepareBackgroundWorktree,
@@ -223,7 +223,7 @@ export interface ChatBackgroundRuntimeInput {
 export interface ChatBackgroundMergeRoute {
   readonly taskId: string;
   readonly artifactId: string;
-  readonly prompt: string;
+  readonly prompt: string; /** The task's checkout, which the file tools may read until the merge turn ends. */ readonly readRoot?: string;
 }
 
 export interface ChatBackgroundMergeUnavailable {
@@ -2191,10 +2191,10 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     if (task === undefined || task.status !== "done" || artifact === undefined) {
       return { id, ...(task !== undefined ? { task } : {}) };
     }
-    if (!mergesAskedAt.has(task.id)) mergesAskedAt.set(task.id, Date.now()); return {
+    const checkout = artifact.worktree === undefined ? undefined : backgroundMergeCheckout({ workspaceRoot: input.workspaceRoot, worktree: artifact.worktree, recoveryPatch: task.recoveryPatch }); if (!mergesAskedAt.has(task.id)) mergesAskedAt.set(task.id, Date.now()); return {
       taskId: task.id,
       artifactId: artifact.id,
-      prompt: buildMergeBackgroundArtifactPrompt(artifact)
+      prompt: buildMergeBackgroundArtifactPrompt(artifact, checkout), ...(checkout?.readRoot !== undefined ? { readRoot: checkout.readRoot } : {})
     };
   };
 

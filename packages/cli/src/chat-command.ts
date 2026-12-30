@@ -1111,7 +1111,7 @@ async function runChatCommand(
   activeProvider = reasoningProvider; const showDebugReceiptLines = (): boolean => debugReceiptLinesEnabled({ verbose: operatorState.verboseMode, env: io.env ?? process.env }); if (!json) io = withDebugReceiptFilter(io, showDebugReceiptLines); // receipt lines only under /verbose or OMEGA_DEBUG; --json keeps every field.
   const editUndoStack: ChatEditDelta[] = [], filesRead = new FilesReadInWindow(() => liveChatSessionRef(sessionStore)?.sessionId ?? sessionId); const askedEdits = new AskedEdits();
   const editRedoStack: ChatEditDelta[] = []; let editReply: ChatEditReply = { turn: 0 }; const messageReplies: ChatEditReply[] = [], passedMessages = new PassedMessages(messageReplies); // the newest message, and all of them
-  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
+  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined, mergeOfTurn: ChatPendingBackgroundMerge | undefined;
   let sharedSocietyBrain: SocietyBrain | undefined;
   let activeElasticSessionId: string | undefined;
   let elasticVerifyNode: ReturnType<typeof createExecutionVerifier> | undefined;
@@ -1187,7 +1187,7 @@ async function runChatCommand(
             return await readUnconfinedAnswer(question, lineModeTrustAnswerReader(io, write, { freshOnly: true }));
           }
         } : {}),
-        getExtraReadDirs: () => operatorState.extraReadDirs,
+        getExtraReadDirs: () => [...operatorState.extraReadDirs, ...mergeReadDirs(mergeOfTurn, pendingBackgroundMerge)],
         getExtraWritableDirs: () => operatorState.extraWritableDirs ?? [],
         beforeStatusWrite: () => startupActivity.stop(),
         extraTools: autonomyTools.tools, delegateSociety: memberToolBridge.delegateSociety,
@@ -1625,7 +1625,7 @@ async function runChatCommand(
   // continues. The sandbox denylist/anti-leak still runs at execution time on APPROVED commands, so
   // the 1B hard blocks (rm -rf, .git/.env) stay blocked regardless of confirmation — this gate is the
   // gray zone (risky-but-allowed), never a bypass of the hard blocks.
-  const runtimePermissionMode = () => levelInTheCopy(refusedTeamChanges.permissionMode(permissionModeForChatRun(operatorState.permissionMode)));
+  const runtimePermissionMode = () => levelInTheCopy(refusedTeamChanges.permissionMode(permissionModeForChatRun(operatorState.permissionMode))); const projectChecks = createProjectCheckMiddleware({ workspaceRoot, isOn: (agentId) => agentId === CHAT_AGENT_ID && verifyTreeController.getMode() !== "off" && !insideBackgroundLane(), mayRun: (command, cwd) => runsUnasked(command, cwd, { level: runtimePermissionMode(), approvedCommandPrefixes: operatorState.approvedCommandPrefixes }) });
   const sessionEgressHostSources = new Map<string, Set<EgressHostSource>>();
   let saidNotCounted = false;
   const approveTool = makeChatApproveTool({ ...promptIo, sessionToolApprovals: operatorState.approvedToolCalls, swarm }, isTty, mentionSandbox, json, () => operatorState.approvedCommandPrefixes, (file) => undoKeepsDeletedFile(workspaceRoot, file),
@@ -1762,7 +1762,7 @@ async function runChatCommand(
     // operator configured a collector or a trace file — into the egress beside it. The activity
     // adapter observes only the foreground run's existing lifecycle, never its draft content.
     trace: teeWithDefaultTraceEgress(turnActivityTrace),
-    isTty, editHistory: { undoStack: editUndoStack, redoStack: editRedoStack, reply: () => editReply, filesRead, isPerson: isTty && !json && io.oneShot !== true && io.nobodyAnswers !== true },
+    isTty, projectChecks: projectChecks.middleware, editHistory: { undoStack: editUndoStack, redoStack: editRedoStack, reply: () => editReply, filesRead, isPerson: isTty && !json && io.oneShot !== true && io.nobodyAnswers !== true },
     json, ...chatReducedRunStopOption(io, isTty, workspaceRoot), // nobody can answer: a reduced directory stops the run at its first command or network tool
     onLifecycleHookAudit: createFolderWarner({ workspaceRoot, env: io.env ?? process.env }, (line) => { beside.say(`omega chat: ${line}\n`); }, (line) => { (io.stderr ?? process.stderr).write(`omega chat: ${line}\n`); }), io: { ...io, getPermissionProfile: promptIo.getPermissionProfile } // skipped .omega/hooks.json entries, once per error set
   });
@@ -1770,7 +1770,7 @@ async function runChatCommand(
   runtimeForgeEnabled = forgeEnabled;
   runtimePreactionDeny = preactionDeny;
   const effectiveEnv = io.env ?? process.env;
-  const verifyTreeController = createVerifyTreeController({
+  const verifyTreeController: VerifyTreeController = createVerifyTreeController({
     initialMode: resolveVerifyTreeMode({ args, env: effectiveEnv, config }),
     env: effectiveEnv,
     persistToUserConfig: isInteractiveChatIo(io)
@@ -2913,7 +2913,7 @@ async function runChatCommand(
     // GATE-CT-018 · ask again — the operator's new message lifts the declines of earlier turns, so the
     // next attempt at those paths prompts again; inside a turn a decline still binds every tool.
     if (operatorInput) { liftDeclinedWritesForNewUserTurn(operatorState.declinedWritePaths); refusedTeamChanges.lift(); operatorState.approvedToolCalls.nextMessage(io.messageOnly === true ? "" : line); }
-    const turnBackgroundMerge = pendingBackgroundMerge;
+    const turnBackgroundMerge = mergeOfTurn = pendingBackgroundMerge;
     pendingBackgroundMerge = undefined;
 
     // X3: resolve `@file` mentions into governed file context (anti-leak enforced). The MODEL sees the
@@ -3811,6 +3811,7 @@ async function runChatCommand(
           assistantText: content,
           filesChanged: turnFilesChanged,
           toolResults: run.toolResults,
+          projectChecks: projectChecks.takeOutcomes(run.id),
           ...(await turnDiffBaseline.taken().then((diffBaseline) => (diffBaseline !== undefined ? { diffBaseline } : {})))
         }).catch(() => undefined)
       : undefined;
@@ -3906,7 +3907,7 @@ async function runChatCommand(
     let mergeArtifact: Awaited<ReturnType<typeof backgroundRuntime.recordMergeReceipt>>;
     const settleMerge = async (): Promise<void> => {
       const merge = turnBackgroundMerge ?? pendingBackgroundMerge;
-      pendingBackgroundMerge = undefined;
+      pendingBackgroundMerge = mergeOfTurn = undefined;
       if (merge !== undefined) mergeArtifact = await backgroundRuntime.recordMergeReceipt({ taskId: merge.taskId, artifactId: merge.artifactId, turn, deltas: mergedEdits(editUndoStack, merge.editStackStart) });
     };
     if (json) await settleMerge(); // before its record, which says when the merge is not complete
@@ -3988,7 +3989,7 @@ async function runChatCommand(
     }
     const keptFiles = json || oneShot ? undefined : keptLine(run.id); if (keptFiles !== undefined) writeOut(io, `${keptFiles}\n`);
     if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped" && !(onlyATestFailed(verifyTreeReceipt) && failedTestOfTurn(line, run.toolResults) !== undefined)) {
-      const verifyLine = verifyTreeReceiptLineForChat(verifyTreeReceipt, showDebugReceiptLines()); if (verifyLine !== undefined) writeOut(io, `  ${verifyLine}\n`);
+      const verifyLine = verifyTreeReceiptLineForChat(verifyTreeReceipt, showDebugReceiptLines()); if (verifyLine !== undefined) writeOut(io, `  ${verifyLine}\n`); const checksLine = formatProjectChecks(verifyTreeReceipt.projectChecks); if (checksLine !== undefined) writeOut(io, `  ${printableName(checksLine)}\n`);
     }
     if (!json && !oneShot && capturedEpisode.dreamNotice !== undefined && !speaksToPerson(io, operatorState.verboseMode)) { // /memory shows it
       writeOut(io, `  ${capturedEpisode.dreamNotice}\n`);
@@ -4597,3 +4598,7 @@ import { noAnswerFrom, ownServerName } from "./chat/own-server.js"; import { pla
 import { ownEndpointInUse } from "./chat/own-endpoint-failure.js"; import { failedTurnProgressRecord, type FailedTurnProgress } from "./chat/failed-turn-progress.js";
 import { waitsForReply } from "./chat/child-status.js";
 import { heldFromFolderLine, isMemoryHeldNotice } from "./chat/project-instructions.js"; // last, so no line above moves
+import { mergeReadDirs } from "./chat/background-merge-check.js";
+import { createProjectCheckMiddleware, formatProjectChecks, type VerifyTreeController } from "./chat/verify-tree.js"; import { runsUnasked } from "./chat/operator-state.js";
+import { insideBackgroundLane } from "./chat/reduced-run-stop.js";
+import { printableName } from "./consent-text.js";

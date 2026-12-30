@@ -1129,12 +1129,14 @@ function createOffloadSlashCommand<Ctx>(
         return;
       }
       previewed = undefined;
+      const task = await taskWithFiles(input, line, instruction, parsed.json);
+      if (task === undefined) return;
       const repository = await resolveSessionHandoffRepository(input.workspaceRoot);
       const { record, quarantinedTo } = store.append({
         sessionId,
         projectId: input.projectId,
         ownerId: ownField(input, "userId") ?? null,
-        instruction,
+        ...task,
         target: parsed.target,
         turns: countTurns(input.history),
         transcriptDigest: buildSessionHandoffTranscriptDigest(input.history),
@@ -1276,6 +1278,9 @@ function formatOffloadPushReceipt(
         ...(record.commitSha === undefined ? {} : { commitSha: record.commitSha }),
         status: record.status,
         turns: record.turns,
+        ...(record.attachments === undefined
+          ? {}
+          : { files: record.attachments.files.map((file) => file.name) }),
         artifactOnly: true,
         runner: runnerArmed ? "armed" : "not-armed",
         recordOnly: !runnerArmed,
@@ -1295,6 +1300,11 @@ function formatOffloadPushReceipt(
       : `  ⇢ queued, not started: ${short}${persistent ? " (saved)" : ""}`,
     `  session ${record.sessionId} · ${record.turns} turn(s) · target ${record.target}`,
     `  task: "${truncate(record.instruction, 160)}"`,
+    ...(record.attachments === undefined
+      ? []
+      : [
+          `  files: ${record.attachments.files.map((file) => printableName(file.name)).join(", ")}`,
+        ]),
     runnerArmed
       ? "  runner: armed — runs without your terminal; results return as a reviewable artifact (never a direct merge)."
       : `  ${NO_OFFLOAD_RUNNER}: the task stays queued and nothing runs it.`,
@@ -2912,3 +2922,39 @@ async function exportProjectFromChat(input: SessionLifecycleSlashCommandInput, l
 }
 import type { WholeProjectOptions } from "../project-archive.js";
 import { maskCaughtErrorText } from "../environment-variable-name.js";
+import { prepareAttachments } from "./browser-upload-attachments.js";
+import { attachmentIsThere, detectAttachmentRefs } from "./image-input.js";
+import {
+  stageSessionHandoffAttachments,
+  type SessionHandoffAttachments,
+} from "./session-handoff.js";
+import { printableName } from "../consent-text.js";
+
+/**
+ * The task as it is queued, with the files that it names kept beside the queue; no place on this computer goes along. Undefined
+ * when one cannot go: the person has read why, and nothing is queued.
+ */
+async function taskWithFiles(
+  input: SessionLifecycleSlashCommandInput,
+  line: string,
+  instruction: string,
+  json: boolean,
+): Promise<{ readonly instruction: string; readonly attachments?: SessionHandoffAttachments } | undefined> {
+  const named = detectAttachmentRefs(instruction, (ref) => ref.kind === "file" && attachmentIsThere(ref));
+  if (named.refs.length === 0) return { instruction };
+  try {
+    return {
+      instruction: named.cleanedText.trim() || "See the attached files.",
+      attachments: stageSessionHandoffAttachments(input.workspaceRoot, await prepareAttachments(named.refs)),
+    };
+  } catch (error) {
+    const why = printableName(error instanceof Error ? error.message : String(error));
+    writeOut(
+      input.io,
+      json
+        ? `${JSON.stringify({ commandError: { input: line.trim(), token: "/offload", reason: "attachment", detail: why } })}\n`
+        : `\n  Command not run: ${why}\n`,
+    );
+    return undefined;
+  }
+}

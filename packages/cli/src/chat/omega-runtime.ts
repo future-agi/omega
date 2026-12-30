@@ -1436,7 +1436,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
           })
         ]
       : []),
-    ...(madePages !== undefined ? [madePages.middleware] : []), ...(editHistory !== undefined ? [filesSeen!.last, editHistory.last] : []), // stays the last that runs beside a tool
+    ...(options.projectChecks !== undefined && benchmarkAssembly === undefined ? [options.projectChecks] : []), ...(madePages !== undefined ? [madePages.middleware] : []), ...(editHistory !== undefined ? [filesSeen!.last, editHistory.last] : []), // stays the last that runs beside a tool
     ...(outsideFiles !== undefined ? [outsideFileMiddleware(outsideFiles)] : []) // writes in place of a file tool
   ];
   const approvalOptions = chatApprovalOptions(options); const reducedRunStop: ReducedRunStopLatch = {}; const trifectaEgress = trifectaEgressGate(options.permissionMode ?? (() => "default"), untrustedTurnRead, options.reducedRunStop === undefined ? undefined : options.io); const gateApproveTool = approvalOptions.approveTool === undefined ? undefined : trifectaEgress.approveTool(approvalOptions.approveTool); const app = createOmega({ // core reads a tool's own approval policy (shell, terminal_exec) before approvalRequired, so the handler adds the trifecta reason
@@ -1628,7 +1628,7 @@ export interface ChatOmegaRuntimeOptions {
   /** Optional shared rewind file-checkpoint store; created automatically when a workspace root is available. */
   readonly rewindCheckpoints?: RewindCheckpointStore;
   /** What /undo and /redo can take back; filled as Omega's file tools run. */
-  readonly editHistory?: ChatEditHistory;
+  readonly editHistory?: ChatEditHistory; /** Runs the project's own checks before an answer (`createProjectCheckMiddleware`). */ readonly projectChecks?: RuntimeMiddleware;
   /** Optional observer for `.omega/hooks.json` lifecycle hook audit records. */
   readonly onLifecycleHookAudit?: LifecycleHookAuditObserver;
 }

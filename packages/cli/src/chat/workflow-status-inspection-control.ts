@@ -80,7 +80,7 @@ export function workflowStatusInspectionFocus(text: string): ChatWorkflowStatusI
 }
 
 export function chatWorkflowStatusInspectionControlMessage(text: string): ChatWorkflowStatusInspectionControlMessage | undefined {
-  if (!isWorkflowStatusOnlyRequest(text) || asksAboutSomethingElse(text)) {
+  if (!isWorkflowStatusOnlyRequest(text) || asksAboutSomethingElse(text) || !onlyAsksForStatus(text)) { // the way of a turn needs less: "direct" forbids nothing
     return undefined;
   }
   const focus = workflowStatusInspectionFocus(text);
@@ -154,3 +154,4 @@ export function asksAboutSomethingElse(text: string): boolean {
   const named = STATUS_OF.exec(text)?.[1];
   return named !== undefined && !hasAny(named, WORK_IN_OMEGA);
 }
+import { onlyAsksForStatus } from "./status-question.js";

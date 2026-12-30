@@ -217,6 +217,13 @@ describe("TUI workflow task-tree entry", () => {
     })).toBeUndefined();
   });
 
+  it.each(["run the tests and tell me which failed", "remove the running total from the task page"])(
+    "%s: a work request is never a status question",
+    (text) => {
+      expect(resolveTuiWorkflowStatusControl({ routeControl: undefined, text })).toBeUndefined();
+    },
+  );
+
   it("marks failure/wait prompts as status-control failure diagnosis", () => {
     const choice = decideOrganismWorkflowChoice({
       text: "how to solve for the failure? or should we wait for the run to complete?",

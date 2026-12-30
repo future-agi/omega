@@ -3737,7 +3737,7 @@ describe("which rows reach the chat", () => {
       "worked-",
     ],
     checked: ["verify-caveat-", "page-unseen-"],
-    after: ["normal-turn-goal-open-", "agents-"],
+    after: ["normal-turn-goal-open-", "agents-", "project-checks-"],
     replaced: ["replaced-change-"],
   };
   const other = new Set(

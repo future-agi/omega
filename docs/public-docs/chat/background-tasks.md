@@ -227,7 +227,7 @@ The receipt is formatted in `packages/cli/src/chat/background-lane-surface.ts:51
 
 In git, lanes that may edit files (`coder`, `writer` or a role of your project) write in temporary worktrees on `omega/chat/<session>/<task>-<uuid>` branches, starting from `HEAD` without uncommitted changes, or from [dependencies' work](#dependent-lanes) in a task tree. Your working tree changes only when you merge: a finished lane waits for your review, and `/tasks` shows `attention: ready-to-review`.
 
-`/merge-task <id>` runs one governed turn in your main session. The agent applies the lane's artifact with the normal tools, so the approval gate and the sandbox decide what lands. Afterwards Omega [compares the files](sessions-and-context-details.md#a-merge-that-is-not-complete) and says when the merge is not complete.
+`/merge-task <id>` runs one governed turn in your main session. The agent applies the lane's artifact with the normal tools, so the approval gate and the sandbox decide what lands. It is told each new file by name and can read the lane's checkout until the turn ends. It leaves binary files to the `git apply` command that Omega prints for files still missing. Afterwards Omega [compares the files](sessions-and-context-details.md#a-merge-that-is-not-complete) and says when the merge is not complete.
 
 Chat removes a coder lane's worktree when nothing in it is unsaved and no other window has it. Cancel and exit first save uncommitted files as a patch in `.omega/background-recovery`; ignored files go. Unmerged commits, changed submodules, inner repositories and anything Git cannot check in time keep the worktree. `/tasks` names the patch or path.
 

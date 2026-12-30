@@ -2516,7 +2516,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   } = () => ({ mode: "local workspace", isolated: false });
   let liveSelfAwarenessLearningFn: () => boolean = () => true;
   const factScope = () => ({ projectId: workspaceId, sessionId: currentSessionId(), agentId: CHAT_AGENT_ID, ...(userId !== undefined ? { userId } : {}) });
-  let liveVerifyTree: VerifyTreeController | undefined;
+  let liveVerifyTree: VerifyTreeController | undefined, projectChecks: ReturnType<typeof createProjectCheckMiddleware> | undefined;
   let liveTrajectDb: TrajectDbBridge | undefined;
   let liveTurnPriorTrajectoriesHint: string | undefined; let liveTurnCostFacts: string | undefined; const liveTurnPrompts = new ChatTurnPrompts(), chatBefore = new ChatBefore(); let liveChatBefore: string | undefined; let liveTurnFront = "", liveTurnSearchFront = ""; // what was put before the message of this turn out of memory
   let liveLivingMemory: LivingMemoryCoordinator | undefined;
@@ -3493,7 +3493,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const count = await countForgetMatchesOfNamedUsers(memoryStore, query, { projectId: workspaceId, ...(userId !== undefined ? { userId } : {}) }).catch(() => 0);
     if (count > 0) handlers?.onMessage({ id: `forget-named-users-${createIdentifierSuffix()}`, role: "system", text: `◇  ${namedUserRecordsLine(count)}` });
   };
-  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
+  let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined, mergeOfTurn: ChatPendingBackgroundMerge | undefined;
   let pendingSubmittedTurnRouteText: string | undefined;
   // Phase V — scheduler: a deps-injected service (file-backed) + a wall-clock tick + the App-supplied fire handler
   // (which enqueues the prompt as a real turn). Lazily built so the controller's scheduler methods work pre-start.
@@ -5660,7 +5660,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const modeNow = (): ChatPermissionMode => modeInForce(loadManagedSettings(options.io.env ?? process.env).settings, operatorState.permissionMode); // read each time, as before each step: the rules can change while the chat runs
         modeFn = modeNow; answersFn = () => operatorState; sharedFactsFn = () => operatorState.approvedToolCalls.facts;
         localePreferenceFn = () => operatorState.locale;
-        extraReadDirsFn = () => operatorState.extraReadDirs;
+        extraReadDirsFn = () => [...operatorState.extraReadDirs, ...mergeReadDirs(mergeOfTurn, pendingBackgroundMerge)];
         extraWritableDirsFn = () => operatorState.extraWritableDirs ?? [];
         sessionTitleFn = () => operatorState.title;
         permissionModeFn = modeNow;
@@ -6219,7 +6219,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // (`approvalIo` below): a file_write's '┌ edit · … apply this edit? [y]es · [N]o' card landed in
         // the transcript whenever a slash command drove the turn (`/plan`, `/delegate`), because a
         // command's output buffer IS the transcript — a second prompt whose keys never worked.
-        const permissionModeForRun = () => levelInTheCopy(refusedTeamChanges.permissionMode(permissionModeForChatRun(operatorState.permissionMode)));
+        const permissionModeForRun = () => levelInTheCopy(refusedTeamChanges.permissionMode(permissionModeForChatRun(operatorState.permissionMode))); projectChecks = createProjectCheckMiddleware({ workspaceRoot: options.workspaceRoot, isOn: (agentId) => agentId === CHAT_AGENT_ID && liveVerifyTree !== undefined && liveVerifyTree.getMode() !== "off" && !insideBackgroundLane(), mayRun: (command, cwd) => runsUnasked(command, cwd, { level: permissionModeForRun(), approvedCommandPrefixes: operatorState.approvedCommandPrefixes }) });
         const sessionEgressHostSources = new Map<string, Set<EgressHostSource>>();
         const approveTool = makeChatApproveTool(
           { ...captureIo, sessionToolApprovals: operatorState.approvedToolCalls, swarm, stdout: { write: () => true } }, true, toolRuntime.mentionSandbox, false,
@@ -6285,7 +6285,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ],
           memory, memoryOfRuns: withoutFactsInBlock(memory, facts),
           cardFacts: () => operatorState.approvedToolCalls.facts.seenBy(toolRuntime.browserProvider), outsideFiles: () => operatorState.approvedToolCalls.outside,
-          editHistory: { undoStack: structuredEditUndoStack, redoStack: structuredEditRedoStack, reply: () => editReply, filesRead, isPerson: options.headless !== true },
+          projectChecks: projectChecks.middleware, editHistory: { undoStack: structuredEditUndoStack, redoStack: structuredEditRedoStack, reply: () => editReply, filesRead, isPerson: options.headless !== true },
           approveTool: approveToolGoverned, onPageLook: (page, seen) => { if (seen === undefined) pageLook = createIdentifierSuffix(); handlers?.onTool({ id: `tool-${pageLook}`, name: "open_page", detail: `the page ${page}`, ...(seen === undefined ? { state: "running" } : { state: seen.opened ? "ok" : "failed", output: factsOf(seen) }) }); }, onPageUnseen: (line) => void unseenPages.add(line),
           // Plan mode reaches the gate for EVERY writer, and a reduced directory for every network tool.
           ...chatApprovalPosture(permissionModeForRun, refusedTeamChanges.trust(directoryTrustAutoApprovalGate({ workspaceRoot: options.workspaceRoot, env: options.io.env ?? process.env })), { env: options.io.env ?? process.env, profile: () => captureIo.getPermissionProfile?.(), root: () => options.workspaceRoot }),
@@ -9662,7 +9662,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const candidateResolutionToolCalls: CandidateResolutionToolCall[] = [];
       const previousCandidateResolutionToolCalls = activeCandidateResolutionToolCalls;
       activeCandidateResolutionToolCalls = candidateResolutionToolCalls;
-      const turnBackgroundMerge = pendingBackgroundMerge;
+      const turnBackgroundMerge = mergeOfTurn = pendingBackgroundMerge;
       pendingBackgroundMerge = undefined;
       const showEvidence = (answer: string, results: ToolResult[]) => {
         const text = answerEvidence(persistedTurnText, answer, results, extractChangedFilesFromToolResults(results.filter((result) => !changedNothing(result)), options.workspaceRoot), results.some((result) => mayHaveWritten(result, onlyReads, stepsOfTurn().calls)), isBridgedMcpTool);
@@ -12920,7 +12920,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   filesChanged: turnFilesChanged,
                   toolResults: settledRun.toolResults,
                   ...(diffBaseline !== undefined ? { diffBaseline } : {}),
-                  baselines: turnBaselines
+                  baselines: turnBaselines,
+                  projectChecks: projectChecks?.takeOutcomes(settledRun.id) ?? []
                 }).catch(() => undefined)
               : undefined;
             turnVerifyVerdict = verifyReceipt?.verdict;
@@ -12940,7 +12941,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   ...(line.kind === "verify" && verifyReceipt !== undefined ? verifyTreeReceiptMessage(verifyReceipt, options.io.env ?? process.env) : { text: line.text })
                 });
               }
-              const keptFiles = keptLine(settledRun.id); if (keptFiles !== undefined) h.onMessage({ id: `kept-files-${turn}-${createIdentifierSuffix()}`, role: "system", text: keptFiles });
+              const checksLine = formatProjectChecks(verifyReceipt?.projectChecks); if (checksLine !== undefined) h.onMessage({ id: `project-checks-${turn}-${createIdentifierSuffix()}`, role: "system", text: safeTuiText(checksLine) }); const keptFiles = keptLine(settledRun.id); if (keptFiles !== undefined) h.onMessage({ id: `kept-files-${turn}-${createIdentifierSuffix()}`, role: "system", text: keptFiles });
             }
             // M10K-009 — record the actual active model (never the generic provider id "gateway") and
             // compute real turn USD cost consistent with /cost (marking unpriced when gateway omits cost).
@@ -13264,7 +13265,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             activeMemberToolResults = previousMemberToolResults;
             activeCandidateResolutionToolCalls = previousCandidateResolutionToolCalls;
             const completedBackgroundMerge = turnBackgroundMerge ?? pendingBackgroundMerge;
-            pendingBackgroundMerge = undefined;
+            pendingBackgroundMerge = mergeOfTurn = undefined;
             // Post-turn inputs are captured NOW (the next turn may start the moment the frame lands
             // and would otherwise move `turn`, the edit stack, history, or the trace under them).
             if (turnCompleted && completedBackgroundMerge !== undefined) {
@@ -16267,6 +16268,9 @@ import { installedPluginRoots } from "../../plugin-runtime-roots.js";
 const intactPlugins = (env: NodeJS.ProcessEnv): ReadonlySet<string> => new Set(installedPluginRoots(env, { includeNeedsConfig: true }).map(({ id }) => id));
 import { redactSecretsInText } from "@omega/core";
 import type { SocietySpendSession } from "../../society/society-usage-ledger.js";
+import { mergeReadDirs } from "../background-merge-check.js";
+import { createProjectCheckMiddleware, formatProjectChecks } from "../verify-tree.js"; import { runsUnasked } from "../operator-state.js";
+import { insideBackgroundLane } from "../reduced-run-stop.js";
 
 async function runPassWithContextOverflowFold<T>(options: {
   readonly runInput: RunInput;

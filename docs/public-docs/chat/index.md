@@ -152,7 +152,7 @@ The hard `--spend-*` flags are refused at launch.
 
 With `--workspace-transport daemon` (or `remote`, `workspace`) the full-screen interface attaches too, to the first of `--workspace-server`, `--url`, `--server` or `--server-url`, else a server variable, else `http://127.0.0.1:8787`.
 
-Here `--api-key` is the server's key, not a model key.
+Here `--api-key` is the server's key, not a model key. If the connection drops, Omega tries again for ten minutes, continues after the last event and sends what you typed meanwhile. Images and PDFs that a message names are uploaded before the message, when the server takes files.
 
 Each of `--url`, `--server`, `--server-url` and `--api-key` is refused without such a transport, because nothing reads it then, and an unknown transport or `--workspace-mode` value is refused with the accepted values.
 

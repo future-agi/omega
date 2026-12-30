@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, onTestFinished } from "vitest";
@@ -1749,6 +1749,29 @@ describe("/offload — session handoff to the personal service", () => {
     };
     expect(review.offloadReview).toMatchObject({ ok: true, status: "completed", runId: "run-7", artifactOnly: true });
     expect(review.offloadReview.review).toMatchObject({ mergeRequired: true });
+  });
+
+  it("/offload keeps the files that the task names beside the queue, and queues nothing when one cannot go", async () => {
+    const store = await offloadStore();
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-offload-files-"));
+    const h = await createHarness({ handoffStore: store, runnerArmed: () => false, workspaceRoot: dir });
+    const shot = path.join(dir, "shot.png");
+    await writeFile(shot, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64"));
+    try {
+      await h.run(`/offload draw the page as in @${shot}`);
+      const [record] = store.load().records;
+      expect(record?.instruction).toBe("draw the page as in");
+      expect(record?.attachments?.files).toMatchObject([{ name: "shot.png", mimeType: "image/png" }]);
+      expect(h.output()).toContain("files: shot.png");
+      expect(store.load().chainOk).toBe(true);
+
+      await writeFile(shot, "no picture");
+      await h.run(`/offload draw the page as in @${shot}`);
+      expect(store.load().records).toHaveLength(1);
+      expect(h.output()).toContain("Command not run: shot.png could not be read.");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("/offload says that this version has no runner, that the task stays queued, and how to run it now (f0004)", async () => {

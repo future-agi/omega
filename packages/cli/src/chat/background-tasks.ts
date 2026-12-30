@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { ownField } from "../own-fields.js";
-import { taskSnapshot, truncateOneLine } from "./status-formatters.js"; import { printableName } from "../consent-text.js"; import type { MergeNotComplete } from "./background-merge-check.js";
+import { taskSnapshot, truncateOneLine } from "./status-formatters.js"; import { printableName } from "../consent-text.js"; import type { BackgroundMergeCheckout, MergeNotComplete } from "./background-merge-check.js";
 import { backgroundObjectField } from "./background-own-fields.js";
 import { backgroundExecutionAttempts, backgroundToolDenialLabel, type BackgroundExecutionReceipt, type BackgroundExecutionToolResult } from "./background-execution-receipt.js";
 import type { ChatBackgroundTaskOrigin } from "./background-task-origin.js";
@@ -1373,7 +1373,7 @@ export function formatBackgroundResumeUnavailable(
   return `\n  Cannot resume ${task.id}: ${reason}.\n`;
 }
 
-export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtifact): string {
+export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtifact, checkout?: Pick<BackgroundMergeCheckout, "isThere" | "lines">): string {
   return [
     "Review this background-lane artifact and decide whether to apply it.",
     "",
@@ -1407,8 +1407,8 @@ export function buildMergeBackgroundArtifactPrompt(artifact: ChatBackgroundArtif
       ? [
           "",
           "Isolated worktree:",
-          `Path: ${artifact.worktree.path}`,
-          `Branch: ${artifact.worktree.branch}`,
+          ...(checkout?.isThere === false ? [] : [`Path: ${artifact.worktree.path}`, `Branch: ${artifact.worktree.branch}`]),
+          ...(checkout?.lines ?? []),
           `Base: ${artifact.worktree.baseRef}`,
           ...(artifact.worktree.baseFrom !== undefined
             ? [`Base holds the work of ${artifact.worktree.baseFrom}, so the diff below is only this lane's change on top of it. Merge that work first.`]
