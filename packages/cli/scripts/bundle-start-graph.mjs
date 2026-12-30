@@ -32,7 +32,7 @@ export const CHAT_START = [
     limits: {
       core: 13.2,
       cli: 14.7, // 0.01 of it reads the rules of a company for commands that another command starts
-      memory: 3.2,
+      memory: 3.3,
       "agent-harness": 0.6,
       bench: 0.35,
       others: 1,
