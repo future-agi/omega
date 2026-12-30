@@ -1649,3 +1649,6 @@ export {
   type ReasoningEffortDropSignal,
 } from "./dual-family-tribunal.js";
 
+
+export * from "./security/untrusted-tool-output-guard.js";
+export * from "./security/action-intent-verifier.js";
