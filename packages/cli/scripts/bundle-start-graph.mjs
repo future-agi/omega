@@ -28,7 +28,7 @@ export const CHAT_START = [
     entries: ["cli/dist/chat-command.js", "cli/dist/chat/tui/App.js", "cli/dist/chat/tui/entry.js"],
     limits: {
       core: 13.1, // 0.04 of it read the paths and loops of a command line, also one for Windows, before it runs
-      cli: 14.6, // 14.52 measured: 0.01 of it reads the rules of a company for commands that another command starts
+      cli: 14.6, // 14.16 measured after lazy-loading; keeps headroom for chat QA fixes and company-rule command checks
       memory: 3.2,
       "agent-harness": 0.6,
       bench: 0.35,

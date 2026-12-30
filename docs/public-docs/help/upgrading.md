@@ -621,7 +621,7 @@ The digest detects edits and drift; it is not tamper-proof, since anyone who can
 
 <details><summary>Source</summary>
 
-The format the members are asked for: `packages/cli/src/society/society-turn.ts:310-319`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:173-259`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:306-338`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:67-113`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:10227-10248`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:5347-5350`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
+The format the members are asked for: `packages/cli/src/society/society-turn.ts:310-319`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-55`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:173-259`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:306-338`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:67-113`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:10310-10331`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:5394-5397`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
 
 </details>
 
@@ -748,7 +748,7 @@ A tool defined in code or imported from OpenAPI takes the same branch, rated by 
 
 <details><summary>Source</summary>
 
-The identity and the reserved names: `packages/core/src/built-in-tool-identity.ts:1-76`. The sources whose hints count: `packages/core/src/tool-source.ts:1-49`; the chat gate for a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:3216-3240`, plan mode: `packages/cli/src/chat/approval-gate.ts:644-655`, `omega web`: `packages/cli/src/web-approval-gate.ts:328-344`, a reduced directory: `packages/cli/src/chat/unattended-trust-gate.ts:66-95`. The forge refuses a reserved name: `packages/core/src/runtime-tool-forge.ts:1132-1134`; the toolkit: `packages/core/src/agent-toolkit.ts:163`; a saved record: `packages/core/src/forged-tool-persistence.ts:249`. The tests: `packages/core/src/built-in-tool-identity.test.ts`, `packages/cli/src/chat/approval-gate-identity.test.ts` and `packages/cli/src/chat/approval-gate-source.test.ts`, whose table checks every gate, every source and every capability.
+The identity and the reserved names: `packages/core/src/built-in-tool-identity.ts:1-76`. The sources whose hints count: `packages/core/src/tool-source.ts:1-49`; the chat gate for a tool that is not Omega's own: `packages/cli/src/chat/approval-gate.ts:3278-3302`, plan mode: `packages/cli/src/chat/approval-gate.ts:652-663`, `omega web`: `packages/cli/src/web-approval-gate.ts:328-344`, a reduced directory: `packages/cli/src/chat/unattended-trust-gate.ts:66-95`. The forge refuses a reserved name: `packages/core/src/runtime-tool-forge.ts:1132-1134`; the toolkit: `packages/core/src/agent-toolkit.ts:163`; a saved record: `packages/core/src/forged-tool-persistence.ts:249`. The tests: `packages/core/src/built-in-tool-identity.test.ts`, `packages/cli/src/chat/approval-gate-identity.test.ts` and `packages/cli/src/chat/approval-gate-source.test.ts`, whose table checks every gate, every source and every capability.
 
 </details>
 
@@ -1058,7 +1058,7 @@ On the command line:
 
 <details><summary>Source</summary>
 
-The provider's headers in both modes, with no Claude Code user-agent or system block: `packages/core/src/models.ts:5246-5275`; `clientVersion` ignored: `packages/core/src/models.ts:3486-3491`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4783-4786`. `omega login anthropic --oauth`: `packages/cli/src/connect/providers.ts:131-157`; the beta `omega chat` adds for a stored subscription token: `packages/cli/src/connect/backend.ts:1956`, `packages/cli/src/connect/providers.ts:1067`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:77-210`. A stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/store.ts:626-629`, `packages/cli/src/connect/backend.ts:1934-1972`; counted as set up: `packages/cli/src/connect/store.ts:650-655`, `packages/cli/src/setup-command.ts:1314`; removed with the rest of the `anthropic` entry by `omega auth logout --anthropic`: `packages/cli/src/auth-command.ts:2559-2602`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:343-402`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:173-182`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:77-204`.
+The provider's headers in both modes, with no Claude Code user-agent or system block: `packages/core/src/models.ts:5246-5275`; `clientVersion` ignored: `packages/core/src/models.ts:3486-3491`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4783-4786`. `omega login anthropic --oauth`: `packages/cli/src/connect/providers.ts:131-157`; the beta `omega chat` adds for a stored subscription token: `packages/cli/src/connect/backend.ts:1956`, `packages/cli/src/connect/providers.ts:1067`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:75-176`. A stored Anthropic OAuth token used as a bearer token: `packages/cli/src/connect/store.ts:626-629`, `packages/cli/src/connect/backend.ts:1934-1972`; counted as set up: `packages/cli/src/connect/store.ts:650-655`, `packages/cli/src/setup-command.ts:1314`; removed with the rest of the `anthropic` entry by `omega auth logout --anthropic`: `packages/cli/src/auth-command.ts:2559-2602`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:343-402`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:173-182`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:77-204`.
 
 </details>
 
@@ -1181,7 +1181,7 @@ A script that matched `coming-soon` or `unavailable-coming-soon` matches nothing
 
 <details><summary>Source</summary>
 
-The chat's answer: `packages/cli/src/chat/command-palette.ts:3487-3503`. The backend status: `packages/cli/src/chat/external-platform-surface.ts:1864-1872`. The two backend boundaries: `packages/cli/src/chat/component-release.ts:929-946`.
+The chat's answer: `packages/cli/src/chat/command-palette.ts:3483-3499`. The backend status: `packages/cli/src/chat/external-platform-surface.ts:1864-1872`. The two backend boundaries: `packages/cli/src/chat/component-release.ts:929-946`.
 
 </details>
 
@@ -1453,7 +1453,7 @@ omega gateway --platform telegram --allow 111 --allow 222 --session mine
 
 <details><summary>Source</summary>
 
-The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:50-85`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:177-179` and `packages/cli/src/chat/backend-resolution.ts:653-670`. The gate's exit code: `packages/cli/src/cli-main.ts:8902-8943`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:992-1004`.
+The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:50-85`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:137-139` and `packages/cli/src/chat/backend-resolution.ts:499-510`. The gate's exit code: `packages/cli/src/cli-main.ts:7165-7206`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:992-1004`.
 
 </details>
 

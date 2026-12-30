@@ -93283,6 +93283,7 @@ export interface SocietyRuntimeOptions {
         readonly context: SocietyWorkerExecutorContext;
         readonly signal?: AbortSignal;
         readonly onModelStreamEvent?: RuntimeModelStreamEventHandler;
+        readonly pauseTimeout?: () => () => void;
     }) => Promise<string>;
     readonly workerExecutorSpendLedgerId?: string;
     readonly workerProvider?: ModelProvider;
@@ -103107,6 +103108,7 @@ export function unifiedDiff(filePath: string, oldText: string, newText: string, 
 
 // @public
 export interface UnifiedDiffOptions {
+    readonly changedMiddle?: boolean;
     readonly context?: number;
     readonly editRanges?: readonly (readonly [number, number, number, number])[];
     readonly path?: string;

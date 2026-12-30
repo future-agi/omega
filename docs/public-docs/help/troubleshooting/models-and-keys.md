@@ -226,7 +226,7 @@ With `--debug`, the line has no hint, a second line says `No request was sent.`,
 
 <details><summary>Source</summary>
 
-The order and the message: `packages/cli/src/connect/backend.ts:1494-1544`, `packages/cli/src/connect/backend.ts:1651`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1799-1817`).
+The order and the message: `packages/cli/src/connect/backend.ts:1504-1544`, `packages/cli/src/connect/backend.ts:1651`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1799-1817`).
 
 </details>
 
@@ -258,7 +258,7 @@ ran helper (agent.json, model gateway) · to run it in Studio and see each step:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/chat/backend-resolution.ts:177-179`, `packages/cli/src/chat/backend-resolution.ts:653-674`.
+`packages/cli/src/chat/backend-resolution.ts:137-139`, `packages/cli/src/chat/backend-resolution.ts:499-514`.
 
 </details>
 
@@ -311,7 +311,7 @@ omega chat: this directory is running REDUCED (directory trust), so commands and
 
 <details><summary>Source</summary>
 
-The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:599-650`, `packages/cli/src/chat/backend-resolution.ts:232-242`, `packages/cli/src/chat/vertex-backend.ts:136-138`. The recall opt-in: `packages/cli/src/model-resolver.ts:173-190`. The recall notice, written before the first embedding request: `packages/cli/src/model-resolver.ts:202-212`, `packages/cli/src/model-resolver.ts:274-296`.
+The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:467-496`, `packages/cli/src/chat/backend-resolution.ts:190-198`, `packages/cli/src/chat/vertex-backend.ts:136-138`. The recall opt-in: `packages/cli/src/model-resolver.ts:173-190`. The recall notice, written before the first embedding request: `packages/cli/src/model-resolver.ts:202-212`, `packages/cli/src/model-resolver.ts:274-296`.
 
 </details>
 

@@ -102,7 +102,7 @@ import { createPrefixedIdentifier } from "../identifiers.js";
 import { createPlanSlashCommand } from "./plan-surface.js";
 import { adoptChatPlanFile, ensureChatPlanContext } from "./plan-file.js";
 import { createWhySlashCommand } from "./why-surface.js";
-import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, type ChatCompactReceipt, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory, splitCompactionTurns } from "./compact-surface.js";
+import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, type ChatCompactReceipt, autoCompactKeepRecentMessages, buildCompactPrompt, buildCompactReceipt, compactArgsForModel, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory, splitCompactionTurns } from "./compact-surface.js";
 // W2-01 — anti-stale summary framing + the persisted auto-compaction opt-in behind `/compact --auto`.
 import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, autoCompactionThresholdsFor, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, opensTranscriptTurn, turnOriginRunFields, turnsFoldedBy, withTurnOrigin } from "./transcript-turns.js";
 import {
@@ -110,7 +110,7 @@ import {
   chatAgent,
   latestAssistantMessageText,
   nthLatestAssistantMessageText,
-  resolveMemoryStorePath,
+  resolveMemoryStorePath, withoutAutomaticConversationWrites,
   type ChatOperatingEnvironment
 } from "./agent-runtime.js";
 import { countTurns, listChatSessionSummaries, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle, followDeletion } from "./session-controls.js";
@@ -447,6 +447,12 @@ export function createChatSlashComposition(
   const liveSessionRecordId = (): string =>
     liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecord.id;
   const historyCharCount = input.historyCharCount ?? createHistoryCharCount(input.history);
+  // The record of a session restored from disk (at startup, or by `/resume`): its earlier edits are on
+  // disk but on no undo stack of this process. `/undo` says so only while that record is still the live one,
+  // so `/new` and `/fork` (which switch to another record) end it.
+  let resumedSessionRecordId: string | undefined = input.history.length > 0 ? input.sessionRecord.id : undefined;
+  const resumedSessionIsLive = (): boolean =>
+    resumedSessionRecordId !== undefined && liveSessionRecordId() === resumedSessionRecordId;
   const planUser = { userId: ownField(input, "userId"), sessionStorePath: resolveSessionStorePath(input.args, input.workspaceRoot, io.env ?? process.env) };
   const refreshPlanContext = (): void => {
     ensureChatPlanContext(input.history, liveSessionId(), input.workspaceRoot, planUser);
@@ -1108,7 +1114,7 @@ export function createChatSlashComposition(
     json: input.json,
     mainAgentId: CHAT_AGENT_ID,
     currentAgentId: input.getAgent().spec.id,
-    model: input.getModel(),
+    getModel: input.getModel,
     state: input.operatorState,
     subagents: chatSubagents,
     workspaceRoot: input.workspaceRoot,
@@ -1351,6 +1357,7 @@ export function createChatSlashComposition(
       input.setTurn(0);
     },
     afterResume: async (turns) => {
+      resumedSessionRecordId = input.history.length > 0 ? liveChatSessionRef(input.sessionStore)?.recordId : undefined;
       outsideTextOf(input.app)?.chatIsOpened(); refreshPlanContext(); const stillAllowed = otherChatIsOpen(); if (stillAllowed !== undefined && !input.json) writeOut(io, `\n  ${stillAllowed}\n`);
       historyCharCount.replace(input.history);
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
@@ -1424,6 +1431,7 @@ export function createChatSlashComposition(
     undoStack: input.editUndoStack,
     redoStack: input.editRedoStack,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    resumedSession: resumedSessionIsLive,
     ...(input.getLastMessage !== undefined ? { getLastMessage: input.getLastMessage } : {}), ...(input.passedMessages !== undefined ? { passedMessages: input.passedMessages } : {}), onStep: (command, { written, removed }) => { if (noteTakenBack(input.history, command, [...written, ...removed])) void persistCurrent(); },
     // A person at the terminal is asked. The full-screen chat has /undo of its own, and a script is never asked.
     ...(!input.json && input.inputLayer !== "ink" && personTypesLines(input.promptIo) && hasInteractiveApprovalInput(input.promptIo, input.isTty)
@@ -2032,7 +2040,10 @@ export function createChatSlashComposition(
         const compactArgs = compactArgsForModel(requestedArgs, input.getModel(), overlayVendor());
         // The history this fold reads; anything appended while the summary runs is kept on landing.
         const snapshot = [...input.history];
-        const plan = planContextCompaction(snapshot, { maxTokens: 0, keepRecent: compactKeepRecentMessages(snapshot, compactArgs), force: true }); // --keep-recent <n> keeps the last n turns
+        // --keep-recent <n> keeps the last n turns; bare /compact (manual or automatic) may keep fewer when the default span is too short.
+        const keepRecent = compactArgs.keepRecentUnit === undefined
+          ? autoCompactKeepRecentMessages(snapshot) : compactKeepRecentMessages(snapshot, compactArgs);
+        const plan = planContextCompaction(snapshot, { maxTokens: 0, keepRecent, force: true });
         if (plan.toSummarize.length === 0) {
           return buildCompactReceipt({
             args: compactArgs,
@@ -2170,13 +2181,13 @@ export function createChatSlashComposition(
           }
           summaryModel = input.getModel();
           // Keep manual compaction's memory selection and metering, but pin the complete rendered
-          // transcript outside its context manager's evictable working set.
-          const { toolAccess: _toolAccess, ...restrictedAgent } = agent;
+          // transcript outside its context manager's evictable working set. Nothing of this run is written to memory.
+          const { toolAccess: _toolAccess, ...restrictedAgent } = withoutAutomaticConversationWrites(agent);
           const run = await runAsSessionSpend(input.getSessionSpend?.(), "compaction", { id: "compaction", model: input.getModel() }, () => input.app.runtime.run({ ...restrictedAgent, tools: [], handoffs: [] }, {
             input: prompt, sessionId: liveSessionId(), workspaceId: input.projectId, history: [request.transcript],
             ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
             ...(signal !== undefined ? { signal } : {})
-          }, { strictToolAllowlist: true, skipAdversarialVerify: true, modelSettings: provider.honorsMaxOutputTokens === false ? {} : { maxOutputTokens: room.maxOutputTokens }, failOnOutputTruncation: true }), (run) => run.usage).catch((error: unknown) => {
+          }, { strictToolAllowlist: true, skipAdversarialVerify: true, suppressEmbodimentEpisodeWrites: true, modelSettings: provider.honorsMaxOutputTokens === false ? {} : { maxOutputTokens: room.maxOutputTokens }, failOnOutputTruncation: true }), (run) => run.usage).catch((error: unknown) => {
             if (isCompactionStop(error, signal)) throw error;
             return compactSummaryFailure(error, signal);
           });
@@ -2601,6 +2612,7 @@ export function createChatSlashComposition(
   });
   return {
     ...runtime,
+    resumedSessionIsLive,
     emptyLineWizardCommand: () =>
       onboardingWizardActiveStep(onboardingWizardInput) !== undefined ? "/getstarted next" : undefined
   };
@@ -2610,6 +2622,8 @@ export function createChatSlashComposition(
 export interface ChatSlashCompositionRuntime extends ChatSlashRuntime<ChatSlashContext> {
   /** The command a bare Enter should dispatch (a /getstarted wizard is mid-flight), or undefined to ignore it. */
   readonly emptyLineWizardCommand: () => string | undefined;
+  /** True while the live session is one restored from disk, whose earlier edits `/undo` cannot reach. */
+  readonly resumedSessionIsLive: () => boolean;
 }
 
 export type ChatSlashComposition = ReturnType<typeof createChatSlashComposition>;

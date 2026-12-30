@@ -55,7 +55,7 @@ Stored credentials go to `~/.omega/connect.json`, readable only by you. The CLI'
 
 <details><summary>Source</summary>
 
-Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:140-143`). The ChatGPT subscription paths go through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:3004-3039`, `packages/cli/src/auth-command.ts:2974-2978`). The Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:77-102`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:113-165`).
+Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:140-143`). The ChatGPT subscription paths go through one acknowledgment gate, which refuses when there is no terminal to ask on (`packages/cli/src/auth-command.ts:3004-3039`, `packages/cli/src/auth-command.ts:2974-2978`). The Claude routes need no acknowledgment: `omega login claude` reads a key (`packages/cli/src/auth-claude-routes.ts:75-97`), and `omega login --reuse` stores nothing (`packages/cli/src/auth-claude-routes.ts:113-165`).
 
 </details>
 

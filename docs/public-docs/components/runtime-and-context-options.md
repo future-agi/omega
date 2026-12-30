@@ -2827,7 +2827,7 @@ The `on…` options are runtime hooks. Each is absent by default and awaited whe
 
 <details><summary>Source</summary>
 
-The hooks (`packages/core/src/runtime.ts:1370-1414`, `packages/core/src/runtime.ts:12923-12934`); the first-dispatch check (`packages/core/src/runtime.ts:13696-13757`); the guard that keeps the two execution hooks from failing a run (`packages/core/src/runtime.ts:6394-6419`). [Events and hooks](events-and-hooks.md#how-it-behaves-under-failure) cites where each other hook is awaited.
+The hooks (`packages/core/src/runtime.ts:1370-1414`, `packages/core/src/runtime.ts:12923-12934`); the first-dispatch check (`packages/core/src/runtime.ts:13703-13764`); the guard that keeps the two execution hooks from failing a run (`packages/core/src/runtime.ts:6394-6419`). [Events and hooks](events-and-hooks.md#how-it-behaves-under-failure) cites where each other hook is awaited.
 
 </details>
 

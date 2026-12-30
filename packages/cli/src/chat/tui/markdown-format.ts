@@ -5,6 +5,7 @@
  * they're unit-testable without Ink; the `Markdown` component turns these into `<Box>`/`<Text>`.
  */
 
+import { inlineReferenceLinks, normalizeLinkLabel } from "./inline-markdown.js";
 import { cellWidth, cutToCells, frameSigns, lettersOf, lineAcross } from "../cell-width.js";
 import { partsOfDiff } from "../diff-lines.js";
 import { sanitizeExternalTerminalText } from "../terminal-text-sanitizer.js";
@@ -81,6 +82,44 @@ export function withoutCodeMarks(text: string): string {
 /** Strip inline markdown markers (`code`, **bold**, *italic*) so table column widths match rendered cells. */
 export function visibleInlineText(s: string): string {
   return s.replace(INLINE_MARKS, (_m, code, bold, italic, struck) => code ?? withoutCodeMarks(bold ?? italic ?? struck ?? ""));
+}
+
+const LINK_DEF_RE = /^ {0,3}\[((?:[^\]\\]|\\.)+)\]:\s*(?:<([^>\s]+)>|(\S+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/;
+/** A destination that looks like a link (scheme, path or fragment), so `[Note]: important` stays prose. */
+const LINK_DEST_RE = /^(?:[a-z][a-z0-9+.-]*:|\/|#|\.\.?\/)\S*$/i;
+
+/**
+ * Resolve reference-style links: collect `[id]: url` definitions outside code fences, rewrite
+ * `[text][id]` / `[text][]` / `[id]` uses into inline links, and drop the definition lines that were
+ * used. Unused definitions and undefined references stay literal, so no text silently disappears.
+ */
+export function resolveLinkReferences(lines: readonly string[]): string[] {
+  if (!lines.some((l) => LINK_DEF_RE.test(l))) return [...lines];
+  const refs = new Map<string, string>();
+  const defs = new Map<number, string>();
+  const outsideFence: boolean[] = [];
+  let fence: FenceOpener | null = null;
+  lines.forEach((line, i) => {
+    if (fence !== null) {
+      if (isMatchingFenceClose(line, fence)) fence = null;
+      outsideFence.push(false);
+      return;
+    }
+    const opened = parseFenceOpen(line);
+    outsideFence.push(opened === null);
+    if (opened !== null) { fence = opened; return; }
+    const m = LINK_DEF_RE.exec(line);
+    if (m === null) return;
+    const key = normalizeLinkLabel(m[1] ?? "");
+    const url = m[2] ?? m[3] ?? "";
+    if (key.length === 0 || !LINK_DEST_RE.test(url)) return;
+    if (!refs.has(key)) refs.set(key, url);
+    defs.set(i, key);
+  });
+  if (defs.size === 0) return [...lines];
+  const used = new Set<string>();
+  const rewritten = lines.map((line, i) => (outsideFence[i] && !defs.has(i) ? inlineReferenceLinks(line, refs, used) : line));
+  return rewritten.filter((_line, i) => { const key = defs.get(i); return key === undefined || !used.has(key); });
 }
 
 const ANSI_STRIP_RE = /(?:\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][\s\S]*?(?:\u0007|\u001b\\)|\u009b[0-?]*[ -/]*[@-~])/g;
@@ -295,7 +334,10 @@ export interface PreparedToolDiff {
 }
 
 export function prepareToolDiff(text: string, maxRows: number): PreparedToolDiff {
-  const annotated = annotateDiffLines(text.split("\n"));
+  // A final newline leaves one empty element that is not a line of the diff.
+  const lines = text.split("\n");
+  if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+  const annotated = annotateDiffLines(lines);
   // S5 — a MULTI-file diff body otherwise runs the files together (the `--- / +++` headers are dropped). When there
   // is more than one file, keep a compact `file` separator at each boundary so you can tell where one file's change
   // ends and the next begins; a single-file diff drops all headers (the `DiffSummaryHeader` already names the file).
@@ -511,14 +553,33 @@ export function sanitizeLinkUrl(raw: string): string | null {
   return url;
 }
 
+/** False on a terminal that declares no escape support (`TERM=dumb`), where OSC-8 would print raw. */
+export function supportsHyperlinks(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return env.TERM !== "dumb";
+}
+
 /**
  * Wrap `label` in an OSC-8 hyperlink to `url` (BEL-terminated — the widely supported form).
  * Supporting terminals make the label clickable; others ignore the zero-width sequence, which is
- * why the renderer keeps the muted ` (url)` suffix next to it. `url` must come from
- * `sanitizeLinkUrl` — this function does not validate.
+ * why the renderer keeps the muted ` (url)` suffix next to it. A dumb terminal gets the plain label.
+ * `url` must come from `sanitizeLinkUrl` — this function does not validate.
  */
-export function osc8Link(label: string, url: string): string {
+export function osc8Link(label: string, url: string, env: Readonly<Record<string, string | undefined>> = process.env): string {
+  if (!supportsHyperlinks(env)) return label;
   return `\u001B]8;;${url}\u0007${label}\u001B]8;;\u0007`;
+}
+
+const QUOTE_MARK_RE = /^\s*>\s?/;
+
+/** A blockquote line: how many `>` levels it opens and the text after them. */
+export function parseQuote(line: string): { readonly depth: number; readonly text: string } | null {
+  let depth = 0;
+  let rest = line;
+  for (let m = QUOTE_MARK_RE.exec(rest); m !== null; m = QUOTE_MARK_RE.exec(rest)) {
+    depth += 1;
+    rest = rest.slice(m[0].length);
+  }
+  return depth > 0 ? { depth, text: rest } : null;
 }
 
 // ── Pictures in an answer ───────────────────────────────────────────────────
@@ -644,20 +705,29 @@ export interface FenceOpener {
   readonly marker: "`" | "~";
   readonly length: number;
   readonly info: string;
+  /** Columns of whitespace before the opener (e.g. 2 for a fence nested under a list item). */
+  readonly indent: number;
 }
 
-const FENCE_OPEN_RE = /^\s*(`{3,}|~{3,})(.*)$/;
+const FENCE_OPEN_RE = /^(\s*)(`{3,}|~{3,})(.*)$/;
 
 /** Parse a fenced code block opener line (3+ backticks or 3+ tildes). Backtick info strings may not contain backticks. */
 export function parseFenceOpen(line: string): FenceOpener | null {
   const match = FENCE_OPEN_RE.exec(line);
   if (match === null) return null;
-  const run = match[1]!;
+  const run = match[2]!;
   const marker = run[0] as "`" | "~";
-  const info = (match[2] ?? "").trim();
+  const info = (match[3] ?? "").trim();
   // CommonMark: backtick fence info strings cannot contain backticks (inline code like ```a``` is not a fence).
   if (marker === "`" && info.includes("`")) return null;
-  return { marker, length: run.length, info };
+  return { marker, length: run.length, info, indent: match[1]!.length };
+}
+
+/** Remove up to `indent` leading spaces from a fence body line (CommonMark: the opener's indent). */
+export function stripFenceIndent(line: string, indent: number): string {
+  let n = 0;
+  while (n < indent && line[n] === " ") n += 1;
+  return line.slice(n);
 }
 
 /** True only when `line` closes `opener`: same marker char, length >= opener.length, and NO trailing info string. */

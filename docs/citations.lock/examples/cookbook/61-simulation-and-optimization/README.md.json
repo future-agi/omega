@@ -5,9 +5,9 @@
     "examples/cookbook/61-simulation-and-optimization/README.md": {
       "examples/cookbook/61-simulation-and-optimization/index.test.mjs:137-144": [{ "text": "test(\"a judge reply that is not a score fails the row instead of passing it\", async () => {", "sha": "c7fd86f1e950" }],
       "examples/cookbook/61-simulation-and-optimization/index.test.mjs:31-36": [{ "text": "test(\"the keyless house model applies a rule only when the system prompt states it\", () => {", "sha": "3fec0b8b9302" }],
+      "packages/cli/src/cli-main.ts:6315-6336": [{ "text": "`Store: ${input.storePath}`,", "sha": "d78c5b75fb13" }],
       "packages/cli/src/cli-main.ts:7762-7779": [{ "text": "memory: new InMemoryMemoryStore(),", "sha": "e2b559efccff" }],
       "packages/cli/src/cli-main.ts:7777": [{ "text": "const completed = await completeRemoteRun(normalizedServerUrl, auth, claimed.id, output, {", "sha": "246c7ef6c613" }],
-      "packages/cli/src/cli-main.ts:7819-7843": [{ "text": "failOnIdle: hasFlag(args, \"--fail-on-idle\"),", "sha": "40bf90d7f278" }],
       "packages/cli/src/cli-main.ts:7861-7863": [{ "text": "if (!keySent)", "sha": "65aaddef9f30" }],
       "packages/cli/src/cli-main.ts:9596-9681": [{ "text": "sandboxMode,", "sha": "ecaafaa2dfd7" }],
       "packages/cli/src/contract-registries.ts:30-33": [{ "text": "export function createDefaultToolRegistry(): ToolRegistry {", "sha": "2489f8d780f1" }],

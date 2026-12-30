@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { unifiedDiff } from "@omega/core";
-import { parseTableAt, tableColumnWidths, padCell, tintCodeLine, diffLineKind, annotateDiffLines, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, diffHeaderPath, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, fenceBareJson, unwrapMarkdownFence, wrapCellText, renderTableLines, layTable, codeFile, codeLanguageLabel, withEvenGaps, type TableLine, visibleInlineText, terminalDisplayWidth } from "./markdown-format.js";
+import { paintedInlineText } from "./inline-markdown.js";
+import { splitInlineMath } from "./math-format.js";
+import { resolveLinkReferences, parseTableAt, tableColumnWidths, padCell, tintCodeLine, diffLineKind, annotateDiffLines, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, diffHeaderPath, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, supportsHyperlinks, parseQuote, parseFenceOpen, stripFenceIndent, fenceBareJson, unwrapMarkdownFence, wrapCellText, renderTableLines, layTable, codeFile, codeLanguageLabel, withEvenGaps, type TableLine, visibleInlineText, terminalDisplayWidth } from "./markdown-format.js";
 
 /** Flatten one laid-out table line to its visible text. */
 const lineText = (l: TableLine): string => l.segments.map((s) => s.text).join("");
@@ -126,6 +128,56 @@ describe("wrapCellText (W2-14)", () => {
   it("empty text still yields one (empty) line", () => {
     expect(wrapCellText("", 10)).toEqual([""]);
     expect(wrapCellText("   ", 10)).toEqual([""]);
+  });
+});
+
+describe("wrapCellText with inline math", () => {
+  /** What the renderer paints: math split out first, prose through the inline parser. */
+  const painted = (line: string): string =>
+    splitInlineMath(line).map((seg) => (seg.kind === "math" ? seg.value : paintedInlineText(seg.value))).join("");
+
+  it("does not turn escaped dollars into math", () => {
+    const lines = wrapCellText("\\$x\\$ **b**", 20);
+    expect(lines.every((l) => splitInlineMath(l).every((seg) => seg.kind === "text"))).toBe(true);
+    expect(lines.map(painted).join(" ")).toBe("$x$ b");
+  });
+
+  it("never breaks a formula across lines", () => {
+    const lines = wrapCellText("**x** $a + b$ y", 7);
+    expect(lines).toContain("$a + b$");
+    expect(lines.map(painted).join(" ")).toBe("x a + b y");
+  });
+});
+
+describe("wrapCellText with inline markdown", () => {
+  it("keeps literal asterisks literal when wrapping", () => {
+    const lines = wrapCellText("2 * 3 * 4 and **x**", 6);
+    expect(lines.map(paintedInlineText).join(" ")).toBe("2 * 3 * 4 and x");
+  });
+
+  it("lays out the wrapped-table repro without split markers", () => {
+    const table = parseTableAt(["| Name | Notes |", "|---|---|", "| **TypeScript** | a **very important** note about things that wrap around |"], 0)!;
+    const laid = renderTableLines(table, 30);
+    expect(laid.strategy).toBe("wrap");
+    for (const line of laid.lines) {
+      for (const seg of line.segments) {
+        if (seg.kind !== "border") expect(paintedInlineText(seg.text)).not.toMatch(/[*`]/);
+      }
+    }
+  });
+});
+
+describe("resolveLinkReferences", () => {
+  it("rewrites used references and drops their definitions", () => {
+    expect(resolveLinkReferences(["See [ref][r1], [R1][] and [r1].", "", "[r1]: https://a.test/x"])).toEqual([
+      "See [ref](https://a.test/x), [R1](https://a.test/x) and [r1](https://a.test/x).",
+      ""
+    ]);
+  });
+
+  it("keeps unused definitions, non-link lookalikes and fenced lines", () => {
+    const lines = ["[1]: https://a.test", "[Note]: important", "```", "[x]: https://b.test", "```", "[x] and `[x]`"];
+    expect(resolveLinkReferences(lines)).toEqual(lines);
   });
 });
 
@@ -726,6 +778,42 @@ describe("sanitizeLinkUrl + osc8Link (W1-14 — OSC-8 hyperlinks)", () => {
   });
 
   it("osc8Link wraps the label in BEL-terminated open/close sequences", () => {
-    expect(osc8Link("docs", "https://x.dev")).toBe("\u001B]8;;https://x.dev\u0007docs\u001B]8;;\u0007");
+    expect(osc8Link("docs", "https://x.dev", { TERM: "xterm-256color" })).toBe("\u001B]8;;https://x.dev\u0007docs\u001B]8;;\u0007");
+  });
+});
+
+describe("markdown blocks: diff gutters, nested quotes, indented fences, links, wrap", () => {
+  it("leaves the gutter blank on diff rows before any @@ hunk instead of numbering them 0", () => {
+    const a = annotateDiffLines(["- old", "+ new", " same"]);
+    expect(a.map((r) => [r.oldNo, r.newNo])).toEqual([[undefined, undefined], [undefined, undefined], [undefined, undefined]]);
+  });
+
+  it("does not number the empty string after a diff's final newline as a context row", () => {
+    const { rows } = prepareToolDiff("@@ -1,2 +1,2 @@\n a\n-b\n+c\n", 100);
+    expect(rows.map((r) => r.text)).toEqual(["@@ -1,2 +1,2 @@", " a", "-b", "+c"]);
+    // An empty line inside the hunk is still a context row.
+    expect(prepareToolDiff("@@ -1,3 +1,3 @@\n a\n\n-b\n+c", 100).rows).toHaveLength(5);
+  });
+
+  it("reads every level of a nested blockquote", () => {
+    expect(parseQuote("> > nested")).toEqual({ depth: 2, text: "nested" });
+    expect(parseQuote(">>> deep")).toEqual({ depth: 3, text: "deep" });
+    expect(parseQuote("> one")).toEqual({ depth: 1, text: "one" });
+    expect(parseQuote("plain")).toBeNull();
+  });
+
+  it("records a fence opener's indent and strips up to that much from body lines", () => {
+    expect(parseFenceOpen("  ```ts")?.indent).toBe(2);
+    expect(parseFenceOpen("```")?.indent).toBe(0);
+    expect(stripFenceIndent("    code", 2)).toBe("  code");
+    expect(stripFenceIndent(" x", 2)).toBe("x");
+    expect(stripFenceIndent("x", 2)).toBe("x");
+  });
+
+  it("turns OSC-8 links off on a dumb terminal", () => {
+    expect(supportsHyperlinks({ TERM: "dumb" })).toBe(false);
+    expect(supportsHyperlinks({ TERM: "xterm-256color" })).toBe(true);
+    expect(supportsHyperlinks({})).toBe(true);
+    expect(osc8Link("docs", "https://x.dev", { TERM: "dumb" })).toBe("docs");
   });
 });

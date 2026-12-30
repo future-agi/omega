@@ -28,6 +28,7 @@ import {
   type ClaudeCodePermissionOptions,
 } from "@omega/code-worker-adapter";
 import { ownField, regExpReplace, regExpTest } from "../own-fields.js";
+import { CLAUDE_CODE_AUTH_FAILED_PREFIX, CLAUDE_CODE_EXITED_PREFIX, CLAUDE_CODE_SIGNALLED_PREFIX } from "./claude-code-turn-error.js";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
 import {
   checkedClaudeCodeEnv,
@@ -61,9 +62,10 @@ import { isSettledResultsRow } from "./settled-lane-results.js";
  *   with `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, and `CLAUDECODE` removed from its child
  *   environment so the user's Claude subscription owns auth cleanly even inside nested sessions. Only behind a
  *   proxy that the person set up for Claude Code do its address and key go in ({@link claudeCodeChatEnv}).
- * - Subsequent turns for the same agent with an exact matching system prompt and message prefix
- *   resume the Claude Code session via `--resume <id>`, and start fresh automatically on `/new`,
- *   `/resume` of another conversation, system-prompt changes, or a failed turn.
+ * - Subsequent turns for the same agent with an exact matching message prefix resume the Claude
+ *   Code session via `--resume <id>`, and start fresh automatically on `/new`, `/resume` of another
+ *   conversation, or a failed turn. The system prompt (which carries per-turn memory and recall) is
+ *   sent on every turn, so it is not part of that match.
  */
 
 export const CLAUDE_CODE_BACKEND = "claude-code" as const;
@@ -748,7 +750,8 @@ export function buildClaudeCodeTurnPrompt(
   const behind: number[] = [];
   for (const msg of messages) {
     const text = serializeContent(msg.content).trim();
-    if (msg.role === "system") {
+    // Developer rows are harness steering (the goal anchor), so they go with the system prompt.
+    if (msg.role === "system" || msg.role === "developer") {
       if (text.length > 0) systemParts.push(text);
     } else {
       nonSystem.push(msg);
@@ -822,18 +825,18 @@ function formatClaudeTurnError(input: {
 
   if (looksLikeClaudeAuthFailure(detail)) {
     return (
-      `Claude Code authentication failed (${detail.slice(0, 300)}). ` +
+      `${CLAUDE_CODE_AUTH_FAILED_PREFIX} (${detail.slice(0, 300)}). ` +
       "Run `omega login --reuse` (or `claude auth login --claudeai`) to sign in with your Claude account, " +
       "or use `omega login claude` for an Anthropic Console API key."
     );
   }
   if (detail.length > 0) {
-    return `Claude Code exited with an error${input.exitCode !== null ? ` (code ${input.exitCode})` : ""}: ${detail.slice(0, 600)}`;
+    return `${CLAUDE_CODE_EXITED_PREFIX} with an error${input.exitCode !== null ? ` (code ${input.exitCode})` : ""}: ${detail.slice(0, 600)}`;
   }
   if (input.signal !== null) {
-    return `Claude Code terminated by signal ${input.signal}.`;
+    return `${CLAUDE_CODE_SIGNALLED_PREFIX} ${input.signal}.`;
   }
-  return `Claude Code exited with code ${input.exitCode ?? "unknown"}.`;
+  return `${CLAUDE_CODE_EXITED_PREFIX} with code ${input.exitCode ?? "unknown"}.`;
 }
 
 export type ClaudeCodeSpawnFn = (
@@ -857,7 +860,6 @@ export interface CreateClaudeCodeChatProviderOptions extends ClaudeCodePermissio
 
 interface ClaudeCodeSessionState {
   readonly sessionId: string;
-  readonly systemPromptHash: string;
   readonly messageHashes: readonly string[];
 }
 
@@ -908,9 +910,9 @@ export function createClaudeCodeChatProvider(
   });
   if (permittedClaudeCodeProxy(options.env) === undefined) declareRouteBilling(route, "plan"); // who pays behind a proxy is not known
 
-  // Track Claude Code `--resume` sessions strictly per agent id and verified (systemPrompt, prefix) hash
-  // so shared-provider organs (verifier, planner, subagents), `/resume`, or system-prompt changes never
-  // cross-contaminate another conversation's Claude session.
+  // Track Claude Code `--resume` sessions strictly per agent id and verified message-prefix hash so
+  // shared-provider organs (verifier, planner, subagents) or `/resume` never cross-contaminate another
+  // conversation's Claude session.
   const sessions = new Map<string, ClaudeCodeSessionState>();
 
   function rememberSession(agentKey: string, state: ClaudeCodeSessionState): void {
@@ -933,7 +935,6 @@ export function createClaudeCodeChatProvider(
         : "default";
 
     const fullBuilt = buildClaudeCodeTurnPrompt(request.messages, false);
-    const systemPromptHash = sha256Text(fullBuilt.systemPrompt ?? "");
     const prior = sessions.get(agentId);
 
     let canResume = false;
@@ -943,7 +944,6 @@ export function createClaudeCodeChatProvider(
     if (
       prior !== undefined &&
       isValidClaudeSessionId(prior.sessionId) &&
-      prior.systemPromptHash === systemPromptHash &&
       prefixesMatch(prior.messageHashes, fullBuilt.nonSystemHashes)
     ) {
       const resumed = buildClaudeCodeTurnPrompt(request.messages, true, prior.messageHashes.length);
@@ -1269,8 +1269,8 @@ export function createClaudeCodeChatProvider(
             __done: true,
             error: new Error(
               stderrTail.trim().length > 0
-                ? `Claude Code exited without returning a response: ${withoutProxyKey(stderrTail.trim(), proxy).slice(0, 400)}`
-                : "Claude Code exited cleanly without returning a response.",
+                ? `${CLAUDE_CODE_EXITED_PREFIX} without returning a response: ${withoutProxyKey(stderrTail.trim(), proxy).slice(0, 400)}`
+                : `${CLAUDE_CODE_EXITED_PREFIX} cleanly without returning a response.`,
             ),
           });
           return;
@@ -1287,7 +1287,6 @@ export function createClaudeCodeChatProvider(
         if (turnSessionId !== undefined && isValidClaudeSessionId(turnSessionId)) {
           rememberSession(agentId, {
             sessionId: turnSessionId,
-            systemPromptHash,
             messageHashes: [
               ...fullBuilt.nonSystemHashes,
               hashTurnMessage("assistant", undefined, finalText.trim()),
@@ -1501,6 +1500,11 @@ export function claudeCodeBinaryPresent(env: NodeJS.ProcessEnv = process.env): b
 }
 
 export { claudeCodeNotFoundMessage };
+
+/** Whether a resolver detail is the "Claude Code is not installed" message. */
+export function isClaudeCodeNotFoundDetail(detail: string): boolean {
+  return detail.includes(claudeCodeNotFoundMessage().split(".")[0]!);
+}
 
 // Last in the file (imports are hoisted), so that the lines above keep their numbers.
 import { CLAUDE_CREDENTIALS, claudeCodeProxyIn, type ClaudeCodeProxy } from "../connect/proxy-discover.js";

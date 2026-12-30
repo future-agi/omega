@@ -25,6 +25,7 @@ import { releasedWorktreeContinuation } from "../background-continue-presentatio
 
 import type { JsonObject } from "@omega/core";
 import { statusToolCardDetail } from "../status-tool-card-summary.js";
+import { freeSearchGaveNoAnswer, NO_SEARCH_ANSWER } from "../free-search-notice.js";
 
 /** Object fields whose value, when a non-empty string, IS the thing the user asked to see. */
 const TEXT_FIELDS = ["stdout", "output", "text", "content", "body", "diff", "stderr"] as const;
@@ -77,6 +78,21 @@ export function isOmegaWireEnvelope(raw: string): boolean {
 
 function isObj(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The joined `text` parts of an MCP `content: [{ type: "text", text }]` array, when it has any. */
+export function mcpTextContent(content: unknown): string | undefined {
+  if (!isObj(content) || !Array.isArray(content.content)) return undefined;
+  const texts = content.content
+    .filter((part): part is { type: "text"; text: string } => isObj(part) && part.type === "text" && typeof part.text === "string")
+    .map((part) => part.text.replace(/\s+$/, ""))
+    .filter((text) => text.length > 0);
+  return texts.length > 0 ? texts.join("\n") : undefined;
+}
+
+/** The `error` of a result whose own content says it failed (`{ ok: false, error }`). */
+function contentFailureError(parsed: Record<string, unknown>): string | undefined {
+  return parsed.ok === false && typeof parsed.error === "string" && parsed.error.trim().length > 0 ? parsed.error : undefined;
 }
 
 /**
@@ -235,6 +251,7 @@ export function toolCardBody(raw: string, summary?: string): ToolCardBody {
     isObj(parsed)
     && extractableText(parsed) === undefined
     && extractableList(parsed) === undefined
+    && contentFailureError(parsed) === undefined
     && !Object.keys(parsed).some((key) => ENVELOPE_MARKER_FIELDS.has(key))
   ) {
     return { text: raw, condensed: false };
@@ -252,6 +269,8 @@ export function toolCardBody(raw: string, summary?: string): ToolCardBody {
 export function toolResultBody(name: string, content: unknown, summary?: string): ToolCardBody {
   const continuationRefusal = releasedWorktreeContinuation(name, content);
   if (continuationRefusal !== undefined) return { text: continuationRefusal, condensed: true };
+  // The free search's site said no: a quiet row; what it answered is in the result, for /verbose.
+  if (freeSearchGaveNoAnswer(name, content)) return { text: NO_SEARCH_ANSWER, condensed: true };
   if (isObj(content)) {
     const detail = statusToolCardDetail(name, content as JsonObject);
     if (detail !== undefined && detail.length > 0) {
@@ -284,6 +303,10 @@ function extractableText(parsed: Record<string, unknown>): string | undefined {
       }
     }
   }
+  const mcpText = mcpTextContent(parsed);
+  if (mcpText !== undefined) {
+    parts.push(mcpText);
+  }
   return parts.length > 0 ? parts.join("\n") : undefined;
 }
 
@@ -307,6 +330,12 @@ function bodyFromValue(parsed: unknown, raw: string, summary?: string): ToolCard
   }
   if (!isObj(parsed)) {
     return { text: raw, condensed: false };
+  }
+
+  // 0. A result whose content reports a failure: its error, not the summary or another field.
+  const failure = contentFailureError(parsed);
+  if (failure !== undefined) {
+    return { text: failure, condensed: true };
   }
 
   // 1. The dominant text field(s).

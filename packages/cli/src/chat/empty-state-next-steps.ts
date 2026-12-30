@@ -59,14 +59,35 @@ export const CHAT_EMPTY_STATE_RECEIPTS: Readonly<Record<ChatEmptyStateControl, C
 } as const;
 
 /**
+ * /undo with an empty stack in a session resumed from disk. The undo history lives in the
+ * process, so edits made before the resume are still on disk but cannot be undone here; say so
+ * instead of implying nothing was ever edited. /rewind --files reads the same in-process history, so only git is
+ * named as the way back.
+ */
+export const CHAT_UNDO_AFTER_RESUME_RECEIPT: ChatEmptyStateReceipt = {
+  why: "nothing to undo: edits made before this session was resumed are not tracked by /undo. Git can bring them back",
+  forPerson: "Nothing to undo. Edits made before this chat was resumed are not tracked by /undo; git can bring them back.",
+  next: ["/diff", "/redo", "Ask: revert a change", "/undo"]
+};
+
+/**
  * `why`, then the ordered chain on the next line — the flat `label: value` block /verify's plan
  * receipt renders (verification-surface.ts `formatChatVerificationPlanReceipt`). `indent` is the
  * leading space each call site already puts on its own receipt lines; the TUI adds its own.
  */
-export function formatChatEmptyStateReceipt(control: ChatEmptyStateControl, indent = ""): string {
-  const receipt = CHAT_EMPTY_STATE_RECEIPTS[control];
+export function formatChatEmptyStateReceipt(
+  control: ChatEmptyStateControl,
+  indent = "",
+  options: { readonly resumedSession?: boolean } = {}
+): string {
+  const receipt = emptyStateReceipt(control, options);
   return `${indent}${receipt.why}\n${indent}next: ${receipt.next.join(" -> ")}`;
 }
 
+function emptyStateReceipt(control: ChatEmptyStateControl, options: { readonly resumedSession?: boolean }): ChatEmptyStateReceipt {
+  return control === "undo" && options.resumedSession === true ? CHAT_UNDO_AFTER_RESUME_RECEIPT : CHAT_EMPTY_STATE_RECEIPTS[control];
+}
+
 /** The same for the full-screen chat, where only a person reads it. */
-export const emptyStateForPerson = (control: ChatEmptyStateControl): string => CHAT_EMPTY_STATE_RECEIPTS[control].forPerson;
+export const emptyStateForPerson = (control: ChatEmptyStateControl, options: { readonly resumedSession?: boolean } = {}): string =>
+  emptyStateReceipt(control, options).forPerson;

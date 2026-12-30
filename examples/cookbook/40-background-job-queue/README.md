@@ -167,7 +167,7 @@ With `--server <url>` instead of a run store, `omega worker` claims runs from an
 
 <details><summary>Source</summary>
 
-A claim is tried on each queued run, oldest first, at `packages/core/src/runs.ts:1241-1261`, with the order from `packages/core/src/sqlite.ts:1582-1587`. SQLite claims in a transaction at `packages/core/src/sqlite.ts:1632-1643`, and the JSON store under its lock at `packages/core/src/runs.ts:656-666`. The CLI sets the stop rules at `packages/cli/src/cli-main.ts:7615-7642` and `packages/cli/src/cli-main.ts:7702-7711`, and hands `--server` to the remote worker at `packages/cli/src/cli-main.ts:7539-7542`. The exit codes are at `packages/cli/src/worker-exit-code.ts:13-18`.
+A claim is tried on each queued run, oldest first, at `packages/core/src/runs.ts:1241-1261`, with the order from `packages/core/src/sqlite.ts:1582-1587`. SQLite claims in a transaction at `packages/core/src/sqlite.ts:1632-1643`, and the JSON store under its lock at `packages/core/src/runs.ts:656-666`. The CLI sets the stop rules at `packages/cli/src/cli-main.ts:7615-7642` and `packages/cli/src/cli-main.ts:6213-6219`, and hands `--server` to the remote worker at `packages/cli/src/cli-main.ts:7539-7542`. The exit codes are at `packages/cli/src/worker-exit-code.ts:13-18`.
 
 </details>
 

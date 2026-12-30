@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   detectAttachmentRefs,
   detectImageRefs,
+  stripLocalImageRefs,
   detectLocalImageAttachmentRefs,
   hasImageRefs,
   loadAttachmentPart,
@@ -194,6 +195,19 @@ describe("detectAttachmentRefs with pasted paths", () => {
     expect(detectAttachmentRefs("read '/tmp/my notes/spec v2.pdf' please").refs).toEqual([{ kind: "file", value: "/tmp/my notes/spec v2.pdf", modality: "file" }]);
     expect(detectAttachmentRefs("play /tmp/voice\\ memo.mp3").refs).toEqual([{ kind: "file", value: "/tmp/voice memo.mp3", modality: "audio" }]);
     expect(detectAttachmentRefs("'/tmp/a.png is about /tmp/readme.txt'").refs).toEqual([{ kind: "file", value: "/tmp/a.png" }]);
+  });
+});
+
+describe("image markdown and models without vision", () => {
+  it("keeps the space before a markdown image when its URL is taken out", () => {
+    const { refs, cleanedText } = detectImageRefs("see ![alt text](https://e.x/a.png) here");
+    expect(refs).toEqual([{ kind: "url", value: "https://e.x/a.png" }]);
+    expect(cleanedText).toBe("see ![alt text]() here");
+  });
+
+  it("strips only local image refs, so a model without vision still gets the URL", () => {
+    expect(stripLocalImageRefs("see ![alt text](https://e.x/a.png) here")).toBe("see ![alt text](https://e.x/a.png) here");
+    expect(stripLocalImageRefs("compare @shot.png with https://e.x/b.png, please")).toBe("compare with https://e.x/b.png, please");
   });
 });
 

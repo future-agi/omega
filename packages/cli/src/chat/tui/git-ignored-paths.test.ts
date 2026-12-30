@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { gitCheckIgnoredPaths } from "./live-controller.js";
+import { gitCheckIgnoredPaths } from "../git-check-ignore.js";
 
 const folder = mkdtempSync(path.join(tmpdir(), "omega-git-ignored-"));
 afterAll(() => rmSync(folder, { recursive: true, force: true }));

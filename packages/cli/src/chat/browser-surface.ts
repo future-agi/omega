@@ -2,6 +2,7 @@ import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { BROWSER_APPROVAL_INVARIANT, BROWSER_PAGE_CHANGING_TOOLS } from "./browser-approval-posture.js";
 import { browserDriverStatus } from "./browser-driver-status.js";
 import { describeBrowserOriginPolicy, type ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
+import { formatUnexpectedArgumentsError } from "./command-argument-error.js";
 import type { ChatToolRuntime } from "./tool-runtime.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
@@ -184,6 +185,12 @@ export function runBrowserStatus(
   ].join("\n"));
 }
 
+/** Words `/browser` takes; the full-screen terminal answers its autonomy verbs (`auto`, `approve`) itself. */
+const BROWSER_COMMAND_VERBS: ReadonlySet<string> = new Set(["status", "show", "tools", "take", "give", "close"]);
+/** Everything `/browser` accepts, for its refusal: the words above, the two profile forms and the receipt flag. */
+const BROWSER_ARGUMENTS: readonly string[] = [...BROWSER_COMMAND_VERBS, "profile save", "profile clear", "--json"];
+const BROWSER_ARGUMENTS_IN_WORDS = `${BROWSER_ARGUMENTS.slice(0, -1).join(", ")} and ${BROWSER_ARGUMENTS.at(-1)!}`;
+
 export function createBrowserSlashCommands<Ctx>(input: {
   readonly io: ChatCommandIo;
   readonly json: boolean;
@@ -208,9 +215,19 @@ export function createBrowserSlashCommands<Ctx>(input: {
       run: (line) => {
         const takeover = input.getTakeover?.();
         const profile = input.getProfile?.();
-        const verb = line.trim().split(/\s+/)[1]?.toLowerCase();
-        const profileVerb = line.trim().split(/\s+/)[2]?.toLowerCase();
-        if (verb === "profile" && (profileVerb === "save" || profileVerb === "clear")) {
+        const words = line.trim().split(/\s+/).slice(1).filter((word) => word.toLowerCase() !== "--json");
+        const verb = words[0]?.toLowerCase();
+        const profileVerb = words[1]?.toLowerCase();
+        const isProfileCommand = verb === "profile" && words.length === 2 && (profileVerb === "save" || profileVerb === "clear");
+        if (!isProfileCommand && (words.length > 1 || (verb !== undefined && !BROWSER_COMMAND_VERBS.has(verb)))) {
+          writeOut(input.io, formatUnexpectedArgumentsError({
+            line, token: "/browser", args: words.join(" "), json: input.json || /(^|\s)--json(\s|$)/.test(line),
+            accepts: BROWSER_ARGUMENTS_IN_WORDS, valid: BROWSER_ARGUMENTS,
+            examples: ["/browser", "/browser take", "/browser --json"]
+          }));
+          return;
+        }
+        if (isProfileCommand) {
           if (profile === undefined) {
             writeOut(input.io, "\n  No persistent browser profile is configured. Set chat.browser.profile first.\n\n");
             return;

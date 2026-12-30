@@ -8,7 +8,7 @@
       "packages/cli/src/audit-command.ts:9-19": [{ "text": "/**", "sha": "a54ab408d63e" }],
       "packages/cli/src/auth-command.ts:955-974": [{ "text": "// A token in vendor position that names no vendor is refused HERE, before the method flag can", "sha": "af90568b7dc2" }],
       "packages/cli/src/backend-provider.ts:48-62": [{ "text": "async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, options: BackendProviderOptions): Promise<BackendProviderResolution> {", "sha": "bf827bad1a59" }],
-      "packages/cli/src/chat/backend-resolution.ts:995-1004": [{ "text": "endpointIds: (providerId) => registry.endpointIds(providerId),", "sha": "de8870d24002" }],
+      "packages/cli/src/chat/backend-resolution.ts:684-693": [{ "text": "return {", "sha": "b0a74ffd5e9c" }],
       "packages/cli/src/cli-main.ts:1150-1169": [{ "text": "return;", "sha": "dbf2e22c5e14" }],
       "packages/cli/src/cli-main.ts:1859-1862": [{ "text": "}", "sha": "756d4bf22e7d" }],
       "packages/cli/src/connect/backend.ts:1337-1544": [{ "text": "// Tier 1: stored OAUTH (see the precedence note on the docstring above).", "sha": "c1ac07037b39" }],

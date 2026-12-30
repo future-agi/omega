@@ -177,3 +177,16 @@ it.each(["value", "accessor"] as const)("F7-R2 forge display rejects inherited a
   expect(answer).toEqual(["declared"]);
   expect(reads).toBe(0);
 });
+
+describe("/forge arguments", () => {
+  it("refuses an unknown argument instead of printing the status", () => {
+    const human = capture();
+    runForgeStatus({ io: human.io, json: false, forgeEnabled: true }, "/forge zzbogus");
+    expect(human.text()).toContain("Command not run: /forge only accepts --json.");
+    expect(human.text()).toContain("Extra arguments: zzbogus");
+    const json = capture();
+    runForgeStatus({ io: json.io, json: false, forgeEnabled: true }, "/forge zzbogus --json");
+    expect(JSON.parse(json.text())).toMatchObject({ commandError: { token: "/forge", reason: "unexpected-arguments", args: "zzbogus" } });
+  });
+});
+

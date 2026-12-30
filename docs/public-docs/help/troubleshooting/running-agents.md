@@ -360,7 +360,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/worker-exit-code.ts:89-238`, printed by `packages/cli/src/cli-main.ts:7659-7678`, `packages/cli/src/cli-main.ts:10974` and `packages/cli/src/cli-main.ts:10993`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
+`packages/cli/src/worker-exit-code.ts:89-238`, printed by `packages/cli/src/cli-main.ts:6190`, `packages/cli/src/cli-main.ts:10974` and `packages/cli/src/cli-main.ts:10993`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
 
 </details>
 

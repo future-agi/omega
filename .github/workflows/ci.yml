@@ -1818,6 +1818,7 @@ jobs:
           - agent-harness-2
           - agent-harness-3
           - agent-harness-4
+          - agent-harness-serial
           - browser-1
           - browser-2
           - browser-3

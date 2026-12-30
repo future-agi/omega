@@ -28,6 +28,9 @@ const ISOLATED_QUARANTINED_FILES = new Map([["cli", ["src/hub/hub-check.test.ts"
 /** The shard that checks a package's isolated quarantined files. They take minutes, so another shard checks the rest. */
 const ISOLATED_QUARANTINE_SHARDS = new Map([["cli", "cli-hub"]]);
 
+/** The agent-harness file that runs on a shard of its own (see the agent-harness shards below). */
+const AGENT_HARNESS_SERIAL = "src/agents/memory-fault-matrix.test.ts";
+
 /** Vitest's own split of one package's test files: part `index` of `count`. The parts together run every file once. */
 const part = (name, index, count, args = []) => ({
   name,
@@ -86,7 +89,12 @@ export const SHARDS = {
     { name: "cli", script: "test:browser" },
   ],
   ...split("memory", 3, (index, count) => part("memory", index, count)),
-  ...split("agent-harness", 4, (index, count) => part("agent-harness", index, count)),
+  // The fault matrix bounds a cancel to a second, and the session's fsync alone takes longer on a shard beside the files
+  // that launch the CLI and write to disk. It runs on a machine of its own; the parts split the other files.
+  ...split("agent-harness", 4, (index, count) =>
+    part("agent-harness", index, count, ["--exclude", AGENT_HARNESS_SERIAL]),
+  ),
+  "agent-harness-serial": [{ name: "agent-harness", args: [AGENT_HARNESS_SERIAL] }],
   ...split("browser", 3, (index, count) => part("browser-tools-provider", index, count)),
   "computer-use": whole("computer-use-provider"),
   // Studio's config runs one file on its own, in the project studio-serial. Vitest refuses more parts than a project

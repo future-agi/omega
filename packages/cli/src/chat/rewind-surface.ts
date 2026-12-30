@@ -10,6 +10,7 @@ import type {
 } from "./rewind-checkpoints.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import { writeOut, writePlainOut } from "./utils.js";
+import { opensTranscriptTurn } from "./transcript-turns.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary,
@@ -290,7 +291,7 @@ function previewRewindConversation(history: readonly Message[], turnsToRemove: n
   let end = history.length;
   while (removedTurns < turnsToRemove && end > 0) {
     let start = end - 1;
-    while (start >= 0 && history[start]?.role !== "user") {
+    while (start >= 0 && !opensTranscriptTurn(history[start]!)) {
       start -= 1;
     }
     if (start < 0) {
@@ -308,7 +309,7 @@ function rewindConversation(history: Message[], turnsToRemove: number): RewindRe
   let removedMessages = 0;
   while (removedTurns < turnsToRemove && history.length > 0) {
     let start = history.length - 1;
-    while (start >= 0 && history[start]?.role !== "user") {
+    while (start >= 0 && !opensTranscriptTurn(history[start]!)) {
       start -= 1;
     }
     if (start < 0) {

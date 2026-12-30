@@ -273,9 +273,31 @@ describe("chat approval gate", () => {
     expect(details[1]).toBe("@@ at the end of the file, from line 18001 on · 1 line @@\n+one more");
     expect(details[2]).toBe("@@ at the end of the file, from line 18001 on · 2 lines @@\n-no end\n+no end yet\n+last");
 
-    // Anything but text at the end still says that it cannot be reviewed.
+    // A line put before a long file is shown as that line, with the lines around it.
     await approve(approval("file_write", { path: "long.txt", content: `other\n${lines(0, 18_000)}` }));
-    expect(details[3]).toMatch(/^@@ rewrites the file .* \(too large to diff here\) @@$/u);
+    expect(details[3]).toContain("+other");
+    expect(details[3]).toContain(" line 0");
+    expect(details[3]).not.toContain("too large to diff");
+  });
+
+  it("asks nobody about a rewrite of a long file too large to show, and says how to make it in parts", async () => {
+    const lines = (word: string): string => Array.from({ length: 1_500 }, (_, i) => `${word} ${i}\n`).join("");
+    let asked = 0;
+    const approve = makeChatApproveTool({ confirm: async () => { asked += 1; return true; } }, true,
+      fakeSandbox({ "long.txt": lines("old") }), false, () => []);
+
+    const rewrite = await approve(approval("file_write", { path: "long.txt", content: lines("new") }));
+    expect(rewrite).toMatchObject({ approved: false });
+    expect(rewrite.reason).toBe("Not written: the change to long.txt is too large to show on a card for a yes. Nobody was asked. "
+      + "Make it in smaller changes, each with edit_file, or write a new file in parts with file_write and mode \"append\".");
+    // A limit of the card, not a no of the person: the file is not marked as declined.
+    expect(isPostureRefusal(rewrite)).toBe(true);
+    expect(asked).toBe(0);
+
+    // One changed line of the same long file is shown and asked about.
+    const one = lines("old").replace("old 700\n", "new 700\n");
+    expect(await approve(approval("file_write", { path: "long.txt", content: one }))).toMatchObject({ approved: true });
+    expect(asked).toBe(1);
   });
 
   it("says that the operator declined a file_write", async () => {

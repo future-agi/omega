@@ -152,7 +152,7 @@ Each command's exit code is its verdict. `omega simulate` exits 0 only when ever
 
 <details><summary>Source</summary>
 
-The provider flags (`packages/cli/src/cli-main.ts:9596-9681`); the missing-provider error (`packages/core/src/agent-contract.ts:1012`); `simulate` exits on `result.passed` (`packages/cli/src/cli-main.ts:7777`); `optimize` exits on `result.selected.passed` and writes `--selected-out` (`packages/cli/src/cli-main.ts:7819-7843`).
+The provider flags (`packages/cli/src/cli-main.ts:9596-9681`); the missing-provider error (`packages/core/src/agent-contract.ts:1012`); `simulate` exits on `result.passed` (`packages/cli/src/cli-main.ts:7777`); `optimize` exits on `result.selected.passed` and writes `--selected-out` (`packages/cli/src/cli-main.ts:6315-6336`).
 
 </details>
 

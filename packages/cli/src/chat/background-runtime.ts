@@ -102,6 +102,7 @@ import {
   restoreBackgroundArtifacts,
   restoreBackgroundTaskRecords
 } from "./session-controls.js";
+import type { ChatSessionDeferredCreate } from "./session-store-v2.js";
 import {
   buildChatSubAgent,
   CHAT_SUBAGENTS,
@@ -543,6 +544,11 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     }
   };
 
+  // A record not written yet (session-store-v2 `createDeferred`) stays unwritten for an empty list: a session that
+  // ends before its first turn leaves no record. A written one takes the list, which also leaves it newest on exit.
+  const shouldCheckpoint = (count: number): boolean =>
+    count > 0 || (input.sessionStore as Partial<ChatSessionDeferredCreate>).isUnwritten?.(input.sessionRecord.id) !== true;
+
   const settleAnsweredForExit = async (maxMs: number = ANSWERED_LANE_EXIT_MS): Promise<void> => {
     const settling = backgroundTasks.filter((task) => settlingForExit.has(task.id));
     if (settling.length === 0) return;
@@ -572,7 +578,9 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
   };
   const checkpointBackgroundArtifacts = async (): Promise<void> => {
     dropTasksOfDeletedChats();
-    await persistBackgroundArtifacts(input.sessionStore, input.sessionRecord.id, artifactsNow(), knownArtifacts, (id) => findBackgroundTask(backgroundTasks, id));
+    const artifacts = artifactsNow();
+    if (!shouldCheckpoint(artifacts.length)) return;
+    await persistBackgroundArtifacts(input.sessionStore, input.sessionRecord.id, artifacts, knownArtifacts, (id) => findBackgroundTask(backgroundTasks, id));
   };
 
   /**
@@ -599,7 +607,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
     saveLater = setTimeout(() => { saveLater = undefined; void checkpointBackgroundTasks().catch(() => undefined); }, Math.max(0, maySaveAgainAt - performance.now()));
     saveLater.unref();
   };
-  const saveBackgroundTasks = async (): Promise<void> => { dropTasksOfDeletedChats(); if (backgroundTasks.some(({ status }) => status === "running")) { const window = await thisProcess(); for (const task of backgroundTasks) if (task.status === "running") task.window = window; }
+  const saveBackgroundTasks = async (): Promise<void> => { dropTasksOfDeletedChats(); if (!shouldCheckpoint(backgroundTasks.length)) return; if (backgroundTasks.some(({ status }) => status === "running")) { const window = await thisProcess(); for (const task of backgroundTasks) if (task.status === "running") task.window = window; }
     await persistBackgroundTaskRecords(
       input.sessionStore,
       input.sessionRecord.id,

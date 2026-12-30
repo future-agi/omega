@@ -540,15 +540,22 @@ export function addChatTurnCost(session: ChatSessionCost, turn: ChatTurnCost | u
   addUnpricedTurn(session, turn.unpricedReason);
 }
 
-/** Adds a turn's calls, priced by {@link priceModelCalls}: the dollars of the priced ones, and one unpriced turn when any had none. */
-export function addModelCallsCost(session: ChatSessionCost, cost: ModelCallsCost): void {
+/**
+ * Adds a turn's calls, priced by {@link priceModelCalls}: the dollars of the priced ones, and one unpriced turn when any had none.
+ * `countUnpriced: false` for a later part of a turn already counted unpriced (a team's member calls, then the lead): its reason only.
+ */
+export function addModelCallsCost(
+  session: ChatSessionCost,
+  cost: ModelCallsCost,
+  options: { readonly countUnpriced?: boolean } = {},
+): void {
   if (cost.usd !== undefined) {
     addChatTurnCost(session, {
       usd: cost.usd,
       ...(cost.cacheSavingsUsd !== undefined ? { cacheSavingsUsd: cost.cacheSavingsUsd } : {})
     });
   }
-  if (cost.unpricedReason !== undefined) addUnpricedTurn(session, cost.unpricedReason);
+  if (cost.unpricedReason !== undefined) addUnpricedTurn(session, cost.unpricedReason, options.countUnpriced !== false);
 }
 
 /** What a set of model calls cost: the priced ones' dollars, and why the others have none. */
@@ -558,8 +565,8 @@ export interface ModelCallsCost {
   readonly unpricedReason?: string | undefined;
 }
 
-function addUnpricedTurn(session: ChatSessionCost, reason: string): void {
-  session.unpricedTurns = (session.unpricedTurns ?? 0) + 1;
+function addUnpricedTurn(session: ChatSessionCost, reason: string, counted = true): void {
+  if (counted) session.unpricedTurns = (session.unpricedTurns ?? 0) + 1;
   const reasons = session.unpricedReasons ?? (session.unpricedReasons = []);
   if (!reasons.includes(reason)) {
     reasons.push(reason);
@@ -734,6 +741,11 @@ export function createChatSessionSpend(input: {
   readonly priceUsage?: (usage: TurnUsageTokens, attribution?: ChatSpendAttribution) => ChatTurnCost | undefined;
   /** Called after each `add` to move the HUD; dollars have already been recorded once. */
   readonly onAdd?: (usage: TurnUsageTokens, billed: ModelCallsCost | undefined, source: "lead" | ChatSessionSpendSource, child?: ChatSpendChild) => void;
+  /**
+   * Asked for each unpriced call: whether it is one more unpriced turn. False for a later call of a turn already counted,
+   * such as a team member's after another member's, so `unpricedTurns` counts turns, not calls. Absent: every one counts.
+   */
+  readonly countsUnpricedTurn?: () => boolean;
   /** Default child identity for the lead run. */
   readonly foreground?: Pick<ChatSpendChildInput, "id" | "model">;
   /**
@@ -816,7 +828,8 @@ export function createChatSessionSpend(input: {
     cost.inputTokens += tokens(usage.inputTokens);
     cost.outputTokens += tokens(usage.outputTokens);
     if (child?.id === SPEECH_CHILD && billed?.usd === undefined) cost.voiceNotCounted = true;
-    else if (billed !== undefined) addModelCallsCost(cost, billed);
+    else if (billed !== undefined)
+      addModelCallsCost(cost, billed, { countUnpriced: billed.unpricedReason === undefined || (input.countsUnpricedTurn?.() ?? true) });
     recordChatCacheUsage(cost, usage, {
       model: input.getModel(),
       ...(billed?.cacheSavingsUsd !== undefined ? { estimatedSavingsUsd: billed.cacheSavingsUsd } : {})

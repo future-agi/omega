@@ -7,7 +7,7 @@
       "packages/cli/src/cli-main.ts:2698-2713": [{ "text": "const diffFromPath = valueAfter(args, \"--diff-from\");", "sha": "0c96b19b246f" }],
       "packages/cli/src/cli-main.ts:2771-2817": [{ "text": "async function workflow(args: string[]): Promise<number> {", "sha": "defe9195348d" }],
       "packages/cli/src/cli-main.ts:2859-2939": [{ "text": "async function workflowRun(args: string[]): Promise<number> {", "sha": "ba316f749883" }],
-      "packages/cli/src/cli-main.ts:6707-6724": [{ "text": "async function workflowResumeRuntime(", "sha": "faa9b5832a1a" }],
+      "packages/cli/src/cli-main.ts:5400-5413": [{ "text": "...(onDeliveryFailed !== undefined ? { onDeliveryFailed } : {}),", "sha": "ee07485ca09e" }],
       "packages/cli/src/cli-main.ts:6779-6780": [{ "text": "// --value / --value-json answer a wait step: written under its resume key, as a reply handler does. The key is checked before tools and agents.", "sha": "d40e42d2e298" }],
       "packages/cli/src/cli-main.ts:6817-6824": [{ "text": "...(resumeValue !== undefined", "sha": "6402be15046d" }],
       "packages/cli/src/cli-main.ts:9753-9774": [{ "text": "export function createProvider(", "sha": "12e3b84df258" }],

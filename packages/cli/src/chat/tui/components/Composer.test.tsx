@@ -1832,6 +1832,20 @@ describe("Composer — K2 vim mode (rendered)", () => {
     expect(lastFrame() ?? "").toContain("vim: writing");
   });
 
+  it("Up in NORMAL recalls history like in INSERT", async () => {
+    function HistoryVimHarness() {
+      const [value, setValue] = useState("");
+      return <Composer theme={defaultTuiTheme} value={value} onChange={setValue} onSubmit={() => {}} history={["/vim on"]} vimEnabled />;
+    }
+    const { stdin, lastFrame } = render(<HistoryVimHarness />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("vim: writing"));
+    stdin.write("\x1b");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("vim: commands"));
+    stdin.write("\x1b[A"); // Up
+    await vi.waitFor(() => expect((lastFrame() ?? "").replace(/▍/g, "")).toContain("/vim on"));
+    expect(lastFrame() ?? "").toContain("vim: commands");
+  });
+
   it("NORMAL mode never types text (letters are motions or swallowed)", async () => {
     const { stdin, lastFrame } = render(<VimHarness />);
     stdin.write("hello");
@@ -2485,6 +2499,26 @@ describe("Composer — mid-line cursor fallback when ANSI styling is disabled", 
       vi.useRealTimers();
       vi.unstubAllEnvs();
     }
+  });
+});
+
+describe("applyComposerKey — Ctrl-D deletes the character under the cursor", () => {
+  it("deletes forward mid-line and keeps the cursor", () => {
+    const r = applyComposerKey({ value: "abcdef", historyIndex: 0, cursor: 0 }, "d", k({ ctrl: true }), []);
+    expect(r).toMatchObject({ value: "bcdef", cursor: 0 });
+    const mid = applyComposerKey({ value: "abcdef", historyIndex: 0, cursor: 3 }, "d", k({ ctrl: true }), []);
+    expect(mid).toMatchObject({ value: "abcef", cursor: 3 });
+  });
+
+  it("deletes a whole grapheme, and a paste token as one unit", () => {
+    expect(applyComposerKey({ value: "a👍🏽b", historyIndex: 0, cursor: 1 }, "d", k({ ctrl: true }), []).value).toBe("ab");
+    const token = "[pasted 10 lines — sent in full]";
+    expect(applyComposerKey({ value: `x${token}y`, historyIndex: 0, cursor: 1 }, "d", k({ ctrl: true }), []).value).toBe("xy");
+  });
+
+  it("does nothing at the end of the draft or on an empty draft", () => {
+    expect(applyComposerKey({ value: "abc", historyIndex: 0, cursor: 3 }, "d", k({ ctrl: true }), [])).toMatchObject({ value: "abc", cursor: 3 });
+    expect(applyComposerKey({ value: "", historyIndex: 0, cursor: 0 }, "d", k({ ctrl: true }), [])).toMatchObject({ value: "" });
   });
 });
 

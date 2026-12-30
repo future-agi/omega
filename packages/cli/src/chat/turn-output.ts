@@ -329,17 +329,10 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   const memoriesMasked = turnMemoriesMasked(input);
   // The runtime's automatic conversation writes report a failure only as a `memory.write.failed` trace event
   // (packages/core/src/runtime.ts); the turn says so instead of dropping it silently. Only a record write
-  // names a `scope`. The maintenance sweep and session digests (`operation`) are housekeeping: their failure does not
-  // mean this turn was not saved, so they never print a "not saved" line.
-  const eventDatum = (event: ToolSecretTraceEvent, key: string): unknown =>
-    event.data !== null && typeof event.data === "object" ? Object.getOwnPropertyDescriptor(event.data, key)?.value : undefined;
-  const failedMemoryWrites = (input.traceEvents ?? []).filter((event) => event.kind === "memory.write.failed" && typeof eventDatum(event, "scope") === "string");
-  const failedWriteReason = (events: readonly ToolSecretTraceEvent[]): string =>
-    firstWriteReason(events.map((event) => memoryWriteReason(String(eventDatum(event, "error") ?? ""))));
-  const failedSessionWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") === "session");
-  const failedProjectWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") !== "session");
-  const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${failedWriteReason(failedProjectWrites)}` : undefined);
-  const sessionMemoryWarning = failedSessionWrites.length > 0 ? `not saved to session memory: ${failedWriteReason(failedSessionWrites)}` : undefined;
+  // names a `scope` (memory-write-warnings.ts, shared with the TUI).
+  const failedWrites = memoryWriteWarnings(input.traceEvents ?? []);
+  const effectiveMemoryWarning = input.memoryWarning ?? failedWrites.project;
+  const sessionMemoryWarning = failedWrites.session;
   const effectiveSessionWarning = [input.sessionWarning, sessionMemoryWarning].filter((text) => text !== undefined).join("; ") || undefined;
   const failedTest = failedTestOfTurn(input.line, input.run.toolResults);
   const afterEdit = commandsAfterLastEdit(input.run.toolResults, input.toolCalls); const sessionId = ownField(input, "sessionId");
@@ -611,37 +604,7 @@ function writeNotSaved(io: ChatCommandIo, warning: string | undefined): void {
   if (warning !== undefined) writeBesideAnswer(io, `  ${warning}\n`);
 }
 
-/** Why memory writes failed, the reason a person can act on first. */
-const WRITE_REASONS = [
-  "its folder is not writable",
-  "the memory file is held until you trust the folder",
-  "the memory file is held",
-  "the memory file is only read",
-  "the project is busy",
-] as const;
-type WriteReason = (typeof WRITE_REASONS)[number] | "write failed";
-
-function firstWriteReason(reasons: readonly WriteReason[]): WriteReason {
-  return WRITE_REASONS.find((reason) => reasons.includes(reason)) ?? "write failed";
-}
-
-/**
- * Decided by the kind of the error. A system error starts with its code (`EACCES: ...`), and the text after it names a path: a folder may be called
- * `blockchain`. The text about a held file can name one too. The other sentences of the store name none, so there a word is enough.
- */
-function memoryWriteReason(error: string): WriteReason {
-  if (memoryFolderRefused(error)) return "its folder is not writable";
-  const system = /^(E[A-Z0-9]+): /u.exec(error)?.[1];
-  if (system !== undefined)
-    return /^(?:EBUSY|EAGAIN|ELOCKED)$/u.test(system) ? "the project is busy" : "write failed";
-  if (/memory file is held|nothing is saved in it|nothing in it was changed/u.test(error))
-    return /until the folder is trusted|trust the folder/u.test(error)
-      ? "the memory file is held until you trust the folder"
-      : "the memory file is held";
-  if (error.includes("memory file is read-only")) return "the memory file is only read";
-  return /lock|lease|busy/i.test(error) ? "the project is busy" : "write failed";
-}
-import { memoryFolderRefused } from "../memory-file-problem.js";
+import { memoryWriteWarnings } from "./memory-write-warnings.js";
 import { cutAnswerHeadline, CUT_ANSWER_KEPT, CUT_ANSWER_NEXT } from "./cut-answer.js";
 import { type AskedModel, refusedModelAdvice, reopenedOnNext, withRefusedModel } from "./refused-model-advice.js";
 import { knownChatTurnCause, knownTurnCause } from "./known-turn-cause.js"; import { rulesRefusedErrorIn } from "./rules-in-use.js";

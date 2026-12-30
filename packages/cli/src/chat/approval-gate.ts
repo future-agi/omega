@@ -40,9 +40,9 @@ import { computeLineDiff, editDiffFullyShown, renderEditDiffCard } from "./edit-
 import { printableName } from "./directory-trust-preview.js";
 import { maskForDisplay } from "../environment-variable-name.js";
 import { firstApprovalRequirement, reducedNetworkApprovalRequirement, toolReachesNetwork } from "./unattended-trust-gate.js";
-import { assessWebFetchEgress, isWebFetchToolName, webFetchEgressApprovalRequirement } from "./web-fetch-egress-gate.js";
+import { assessWebFetchEgress, extractWebFetchTargets, isWebFetchToolName, webFetchEgressApprovalRequirement, webFetchTargetRefusal } from "./web-fetch-egress-gate.js";
 import { matchApprovalRule, type ApprovalRule } from "./approval-rules.js";
-import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, editRequestsFromArguments, textTooLongToShow, writeApprovalPreviewWithCount } from "./approval-edit-preview.js"; import { askAboutTheFileAsItIs } from "./change-on-card.js";
+import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, editRequestsFromArguments, isUnreviewableApprovalPreview, textTooLongToShow, writeApprovalPreviewWithCount } from "./approval-edit-preview.js"; import { askAboutTheFileAsItIs } from "./change-on-card.js";
 import { isTaskTreeOrchestrationRequest, helpersCard, taskTreeOrchestrationSummary } from "./approval-orchestration.js";
 import { writersOf, askBeforeMany, countCall, FEW_AGENTS, firstOnly, manyStart, noneAfterANo, saidNo, startsAgents, swarmQuestion, type SwarmQuestion } from "./swarm-question.js"; import { whyNobodyStarts } from "./why-nobody-starts.js";
 import type { SwarmOfChat } from "./swarm-of-chat.js";
@@ -53,8 +53,10 @@ import {
   recordOrchestrationScriptApproval, type OrchestrationApprovalContext
 } from "./orchestration-script-approval.js";
 import { ORCHESTRATION_RUN_NOT_FOUND, ORCHESTRATION_RUN_NOT_FOUND_NEXT_STEP, orchestrationJournalPath } from "./orchestration-script-journal.js";
-import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
-import { DELETE_CAN_BE_UNDONE, DELETE_IS_FINAL, describeApprovalFactor } from "./approval-risk-gloss.js"; import { deleteOfFolder, isFolder } from "./folder-to-delete.js";
+import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js"; import { currentApprovalOwner, withApprovalOwnerSignal } from "./approval-owner-scope.js";
+import { askingForToolCall } from "./approval-call-scope.js";
+import { fileMoveOverwriteDetail, fileMoveOverwriteTarget, planFileMoveOverwrite, type FileMoveOverwritePlan } from "./approval-file-move.js";
+import { DELETE_CAN_BE_UNDONE, DELETE_IS_FINAL, describeApprovalFactor } from "./approval-risk-gloss.js"; import { deleteOfFolder, folderOrNot } from "./folder-to-delete.js";
 import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import { placeElsewhere, programElsewhere } from "./other-computer.js"; import { approvalToolSource, approvalToolSourceLabel, toolHintsCount, vouchedReadOnly } from "./approval-tool-source.js"; import { ownField, ownJsonCopy, regExpExec, regExpTest, regExpTester } from "../own-fields.js";
 import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason, SCRIPT_STARTED_NAME } from "./approval-decline-copy.js"; import { goesOnFrom } from "./goes-on.js"; import { goesThroughClosed, refusalWords } from "./refusal-words.js"; import { commandsAreApart, endingOthersRefusal, filesToOpen, outsideWriteRefusal, protectedFileRefusal, placesNotRead, temporaryFilesRefusal, wordsForStartOutside } from "./refused-anyway.js"; import { errorOfTheCall } from "./call-error.js";
 import { declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "./elicitation.js";
@@ -183,6 +185,10 @@ async function approveFileWrite(
       // Once, all edits in the folder the card names for the rest of the chat, or deny, like `approveFileEdit`:
       // the two edit-style cards look the same and must offer the same choices.
       const preview = writeApprovalPreviewWithCount(pathArg, isNew ? undefined : current, proposed, Number.POSITIVE_INFINITY);
+      // A change too large to show cannot be reviewed: nobody is asked, and as a limit of the card it is no declined write.
+      if (several === undefined && isUnreviewableApprovalPreview(preview.text)) {
+        return { approved: false, reason: FILE_WRITE_UNREVIEWABLE_REASON(pathArg), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "card-limit" } };
+      }
       ({ approved, cause } = await confirmOutcome(io, several !== undefined ? {
         command: several.command, risk: "high", factor: "file_edit", kind: "file_edit", tool: String(request.toolName), detail: several.detail,
         grants: ["session"], yes: several.card, onApprovalScope: laneLocalApprovalGrant(several.keep), onAnswerForAll: several.answered, workspaceContained: true
@@ -257,6 +263,8 @@ function editWorkspaceScope(sandbox: LocalSandbox, pathArg: string): { readonly 
  */
 const FILE_WRITE_DECLINED_REASON = (pathArg: string): string =>
   `Declined: the operator did not confirm the write to ${pathArg || "(unknown path)"}.`;
+const FILE_WRITE_UNREVIEWABLE_REASON = (pathArg: string): string =>
+  `Not written: the change to ${pathArg || "the file"} is too large to show on a card for a yes. Nobody was asked. Make it in smaller changes, each with edit_file, or write a new file in parts with file_write and mode "append".`;
 
 /**
  * F4 — `edit_file` is reviewed as the CHANGE it makes. It used to fall through to the generic tool gate,
@@ -757,7 +765,7 @@ function makeChatApproveToolBase(
   async function approveTool(request: ToolApprovalRequest, context?: OrchestrationApprovalContext): Promise<ToolApprovalDecision> {
     const lane = currentLaneApprovalScope(), sessionApprovedNonShellCommands = asksAsLane() ? undefined : chatToolApprovals;
     const surfaceIo = lane?.io ?? foregroundIo;
-    const signal = surfaceIo.getControlPromptSignal?.();
+    const signal = withApprovalOwnerSignal(surfaceIo.getControlPromptSignal?.());
     const io = { ...surfaceIo, getControlPromptSignal: () => signal };
     const surfaceIsTty = lane?.isTty ?? foregroundIsTty;
     const isTty = surfaceIsTty && (!json || io.confirm !== undefined);
@@ -934,10 +942,12 @@ function makeChatApproveToolBase(
       const pathArg = stringField(request.arguments, "path") ?? "";
       let approved: boolean;
       let cause: ChatConfirmDeclineCause | undefined;
-      const folderWords = (await isFolder(sandbox, pathArg)) ? deleteOfFolder(request.arguments) : undefined;
+      const isFolder = await folderOrNot(sandbox, pathArg), folderWords = isFolder === true ? deleteOfFolder(request.arguments) : undefined;
       const resumeActivity = pauseChatActivity(io);
+      // A recursive delete names everything that goes with the path, and the card opens on deny (approval-default-tier.ts); not of what was seen to be a file or a link.
+      const recursive = ownField(request.arguments, "recursive") === true && isFolder !== false;
       const confirmRequest: ChatConfirmRequest = {
-        command: `delete ${pathArg}`, risk: "high", factor: "file_delete", grants: [],
+        command: recursive ? `delete ${pathArg} and everything under it` : `delete ${pathArg}`, risk: "high", factor: recursive ? "file_delete_recursive" : "file_delete", grants: [],
         detail: lane === undefined && pathArg.length > 0 && undoKeeps?.(pathArg) === true ? DELETE_CAN_BE_UNDONE : folderWords?.detail ?? DELETE_IS_FINAL,
         yes: { title: folderWords?.title ?? "delete a file", about: "file", always: `this ${folderWords?.does ?? "deletes a file"}` }
       };
@@ -963,6 +973,13 @@ function makeChatApproveToolBase(
           reviewerId: CHAT_CONFIRM_REVIEWER,
           ...approvalDeclineMetadata(cause)
         };
+    }
+    // A move or copy that replaces an existing file destroys it like a delete: the card names and shows
+    // the file and offers once or deny only (no remembered grant skips it). /undo keeps it as it keeps a deleted file, and a move's source too.
+    const moveOverwrite = builtIn === "file_move" ? fileMoveOverwriteTarget(request.arguments) : undefined;
+    const moveOverwritePlan = moveOverwrite !== undefined ? await planFileMoveOverwrite(sandbox, moveOverwrite) : undefined;
+    if (moveOverwritePlan !== undefined) {
+      const { from, to, copy } = moveOverwritePlan.target; return askedByRule(flagged, () => approveFileMoveOverwrite(request, io, isTty, sandbox, moveOverwritePlan, undoKeeps?.(to) === true && (copy || undoKeeps?.(from) === true)));
     }
     // X5: a file_write is diff-reviewed (apply/reject) in an interactive session; non-interactively it
     // requires an explicit confirmation handler and otherwise fails closed.
@@ -1752,6 +1769,38 @@ async function approveTerminalCommand(
   };
 }
 
+async function approveFileMoveOverwrite(
+  request: ToolApprovalRequest,
+  io: ChatCommandIo,
+  isTty: boolean,
+  sandbox: LocalSandbox,
+  plan: FileMoveOverwritePlan,
+  /** Whether the card may say that /undo brings the replaced file back. */
+  undoAvailable: boolean
+): Promise<ToolApprovalDecision> {
+  const { from, to, copy } = plan.target;
+  const verb = copy ? "copy" : "move";
+  const confirmRequest: ChatConfirmRequest = {
+    command: `${verb} ${from} -> ${to} (replaces existing ${to})`,
+    detail: fileMoveOverwriteDetail(plan, undoAvailable),
+    ...(hasHiddenApprovalText([from, to, plan.destinationPreview]) ? { hasHiddenControlCharacters: true } : {}),
+    risk: "high",
+    factor: "file_move_overwrite",
+    tool: "file_move",
+    grants: []
+  };
+  const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
+  if (!approved) {
+    return {
+      approved: false,
+      reason: approvalDeclineReason(`the ${verb} over ${to}`, cause, `Overwrite declined: ${to} was not replaced.`),
+      reviewerId: CHAT_CONFIRM_REVIEWER,
+      ...approvalDeclineMetadata(cause)
+    };
+  }
+  return { approved: true, reason: `Overwrite approved: ${verb} ${from} -> ${to}.`, reviewerId: CHAT_CONFIRM_REVIEWER };
+}
+
 async function approveNonShellTool(
   request: ToolApprovalRequest,
   io: ChatCommandIo,
@@ -1774,6 +1823,17 @@ async function approveNonShellTool(
         : {})
     })
     : undefined;
+  // Omega's own fetcher refuses these targets whatever the answer, so no card offers to approve them.
+  const fetchRefusals = isOwnWebFetch && io.fetch === undefined
+    ? extractWebFetchTargets(toolName, ownField(request, "arguments")).map((target) => ({ url: target.rawUrl, refusal: webFetchTargetRefusal(target) }))
+    : [];
+  if (fetchRefusals.length > 0 && fetchRefusals.every((target) => target.refusal !== undefined)) {
+    return {
+      approved: false,
+      reason: `${toolName} not run. ${fetchRefusals.map((target) => `${target.url}: ${target.refusal}`).join(" ")} Only http(s) URLs can be fetched.`,
+      reviewerId: CHAT_CONFIRM_REVIEWER
+    };
+  }
   if (!trifectaEgress && webFetchEgress !== undefined && !webFetchEgress.requiresApproval && !reducedNetwork) {
     for (const host of webFetchEgress.hosts) {
       onEgressHostRecorded?.(host, "contacted");
@@ -2955,6 +3015,8 @@ async function confirmOnLine(
     if ((isUnderRule() || isAskedByRule()) && request.factor === "file_edit") writeOut(io, `  ${sanitizeExternalTerminalText([request.yes?.warns, request.yes?.always].filter((one) => one !== undefined).join("; "))}\n`);
   };
   const signal = request.signal ?? io.getControlPromptSignal?.(), question = questionAbout.getStore(); // taken here: the reader answers from elsewhere
+  // Display only: a society member's card names the member; the request's own origin keeps grant semantics.
+  const askingMember = currentApprovalOwner()?.label;
   return laneAwareConfirm(async (lineRequest) => {
     const promptSignal = lineRequest.signal ?? signal;
     let displayed = false;
@@ -2967,7 +3029,7 @@ async function confirmOnLine(
       let ask: string | undefined, askedOnceMore = false;
       for (let again = false; ; again = true) {
         const answer = await readableAnswer(session, (text) => writeOut(io, text), yes, (origin) => {
-          render(lineRequest, origin);
+          render(lineRequest, lineRequest.origin ?? askingMember ?? origin);
           displayed = true; noteAnswer(question, undefined);
         }, { again, ask });
         if (session.signal.aborted) return undefined;
@@ -3423,7 +3485,11 @@ export function makeChatApproveTool(
         args.length > 14 ? args[14] : undefined
       );
   return async (request, context) => {
-    const question: QuestionToPerson = { asked: false, answer: undefined }, decision = await questionAbout.run(question, () => inner(request, context).catch(refuseWithoutShell)); noteRefusedRead(context, request, decision);
+    const question: QuestionToPerson = { asked: false, answer: undefined };
+    // A society member's wait on its card does not count toward its timeout; the card names the tool call it holds.
+    const resumeOwnerTimeout = currentApprovalOwner()?.pauseTimeout?.(); let decision: ToolApprovalDecision;
+    try { decision = await askingForToolCall(request.callId, () => questionAbout.run(question, () => inner(request, context).catch(refuseWithoutShell))); } finally { resumeOwnerTimeout?.(); }
+    noteRefusedRead(context, request, decision);
     try {
       const reasonLower = (decision.reason ?? "").toLowerCase();
       const { asked, answer } = question; // never the wording of the reason

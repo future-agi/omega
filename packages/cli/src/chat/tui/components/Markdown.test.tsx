@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Box, type DOMElement } from "ink";
 import { drawnRows } from "../drawn-text.js";
 import { render } from "ink-testing-library";
 import { Markdown } from "./Markdown.js";
 import { insideMargins, marginOf } from "../page.js";
 import { defaultTuiTheme, plainTuiTheme } from "../theme.js";
+
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("Markdown (Ink renderer)", () => {
   it("renders a heading, inline emphasis, and a fenced code block, stripping markers", () => {
@@ -137,6 +139,7 @@ describe("Markdown (Ink renderer)", () => {
   });
 
   it("emits an OSC-8 hyperlink for http(s) links and keeps the muted (url) suffix (W1-14)", () => {
+    vi.stubEnv("TERM", "xterm-256color");
     const { lastFrame, unmount } = render(
       <Markdown theme={defaultTuiTheme} text={"see [docs](https://x.dev/guide) now"} />
     );
@@ -326,6 +329,37 @@ describe("Markdown (Ink renderer)", () => {
     unmount();
   });
 
+  it("resolves reference-style links and hides their definitions", () => {
+    const md = ["See [ref][r1] and [Docs].", "", "[r1]: https://a.test/x", "[docs]: https://b.test", "```", "[r2]: kept", "```"].join("\n");
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={md} columns={80} />);
+    // Drop OSC-8 hyperlink wrappers so the painted text can be compared.
+    const frame = (lastFrame() ?? "").replace(/\u001b\]8;;[^\u0007]*\u0007/g, "");
+    expect(frame).toContain("ref (https://a.test/x)");
+    expect(frame).toContain("Docs (https://b.test)");
+    expect(frame).not.toContain("[r1]");
+    expect(frame).not.toContain("[docs]:");
+    expect(frame).toContain("[r2]: kept");
+    unmount();
+  });
+
+  it("keeps unused or non-link definition-like lines visible", () => {
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={"[1]: https://a.test\n[Note]: important"} columns={80} />);
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("[1]: https://a.test");
+    expect(frame).toContain("[Note]: important");
+    unmount();
+  });
+
+  it("keeps bold and code styling when a wrapped table cell breaks across lines", () => {
+    const md = ["| Name | Notes |", "|---|---|", "| **TypeScript** | a **very important** note about `Retry-After` things that wrap |"].join("\n");
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={md} columns={30} />);
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("TypeScri");
+    expect(frame).not.toContain("*");
+    expect(frame).not.toContain("`");
+    unmount();
+  });
+
   it("draws changed lines without numbers when the agent wrote none", () => {
     const text = ["```diff", " <h1>Shop</h1>", "+<p>new</p>", "```"].join("\n");
     const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={text} columns={80} />);
@@ -510,5 +544,80 @@ describe("Markdown with a long line", () => {
     };
     expect(frameOf("[[a](b) []( [c]() ***e** `f`")).toContain("[a (b) []( [c]() *e f");
     expect(frameOf("[[a](b) []( [c]() ![](d) ***e** `f`")).toContain("[a (b) []( [c]()\nPicture: d\n*e f");
+  });
+});
+
+describe("Markdown tabs (Ink measures a raw tab as 0 cells)", () => {
+  it("expands tab-indented code lines", () => {
+    const { lastFrame, unmount } = render(
+      <Markdown theme={defaultTuiTheme} text={"```py\nif x:\n\treturn 1\n```"} columns={40} />
+    );
+    const frame = (lastFrame() ?? "").replace(/\u001b\[[0-9;]*m/g, "");
+    expect(frame).not.toContain("\t");
+    expect(frame).toContain("    return 1");
+    unmount();
+  });
+
+  it("expands a tab in prose to the next tab stop", () => {
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={"ab\tcd"} columns={40} />);
+    const frame = lastFrame() ?? "";
+    expect(frame).not.toContain("\t");
+    expect(frame).toContain("ab  cd");
+    unmount();
+  });
+});
+
+describe("Markdown blocks (diff gutter, nested quote, indented fence, dumb terminal, wrap)", () => {
+  it("shows no 0 line numbers in a diff fence that has no @@ hunk", () => {
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={"```diff\n- old\n+ new\n```"} columns={80} />);
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("- old");
+    expect(frame).not.toMatch(/\b0\b/);
+    unmount();
+  });
+
+  it("sets a nested blockquote in once more per level, without its markers", () => {
+    const rowOf = (text: string): string => {
+      const { lastFrame, unmount } = render(<Markdown theme={plainTuiTheme} text={text} columns={80} />);
+      const row = (lastFrame() ?? "").split("\n").find((line) => line.includes("quoted")) ?? "";
+      unmount();
+      return row;
+    };
+    const once = rowOf("> quoted");
+    const twice = rowOf("> > quoted");
+    expect(twice).not.toContain(">");
+    expect(twice.indexOf("quoted")).toBeGreaterThan(once.indexOf("quoted"));
+  });
+
+  it("paints an indented fence's lines without the opener's indent", () => {
+    const codeRow = (text: string): string => {
+      const { lastFrame, unmount } = render(<Markdown theme={plainTuiTheme} text={text} columns={80} />);
+      const row = (lastFrame() ?? "").split("\n").find((line) => line.includes("code")) ?? "";
+      unmount();
+      return row;
+    };
+    expect(codeRow("- item\n  ```\n  code\n  ```")).toBe(codeRow("- item\n```\ncode\n```"));
+  });
+
+  it("emits no OSC-8 sequence when TERM is dumb", () => {
+    vi.stubEnv("TERM", "dumb");
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={"see [l](https://e.x) now"} columns={80} />);
+    const frame = lastFrame() ?? "";
+    expect(frame).not.toContain("\u001B]8");
+    expect(frame).toContain("(https://e.x)");
+    unmount();
+  });
+
+  it("starts no wrapped prose row with the break space", () => {
+    const text = "lorem ipsum dolor sit amet ".repeat(10).trim();
+    const { lastFrame, unmount } = render(
+      <Box width={26}>
+        <Markdown theme={defaultTuiTheme} text={text} columns={26} />
+      </Box>
+    );
+    const rows = (lastFrame() ?? "").split("\n").filter((r) => r.trim().length > 0);
+    expect(rows.length).toBeGreaterThan(3);
+    for (const row of rows) expect(row.startsWith(" ")).toBe(false);
+    unmount();
   });
 });

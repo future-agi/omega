@@ -92,6 +92,8 @@ const OWN_FOLDER = "it names Omega's own folder, so it did not run";
 
 const NOT_COMPLETED_RE =
   /^Tool \S+ couldn't complete\. \[TUI-[A-Z]+-\d{3}\] ([^\n]+)\nCheck the connection and configuration, then retry\.$/u;
+/** The card of arguments the runtime refused (turn-error-copy.ts): its second row is the cause, written for the model. */
+const ARGUMENTS_REFUSED_RE = /^Tool \S+ did not run — [^\n]* \[TUI-[A-Z]+-\d{3}\]\n(Invalid input for [^\n]+)/u;
 
 /**
  * The card as one line, when a box around it would hold nothing more: a call of an own tool, a result that is only its
@@ -100,7 +102,10 @@ const NOT_COMPLETED_RE =
 export function screenToolLine(tool: TuiToolCard): ScreenToolLine | undefined {
   const detail = screenToolDetail(tool.name, tool.detail);
   const output = tool.output?.trim() ?? "";
-  const cause = tool.state === "failed" ? NOT_COMPLETED_RE.exec(output)?.[1] : undefined;
+  const cause =
+    tool.state === "failed"
+      ? (NOT_COMPLETED_RE.exec(output) ?? ARGUMENTS_REFUSED_RE.exec(output))?.[1]
+      : undefined;
   if (cause !== undefined) {
     return { detail, outcome: screenCause(cause) };
   }

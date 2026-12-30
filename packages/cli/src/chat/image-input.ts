@@ -489,7 +489,8 @@ function detectRefs(
     cleanedText = out;
   }
   if (given !== undefined) cleanedText = consumed.length > 0 ? cleanedText.trim() : text;
-  else cleanedText = cleanedText.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([.,;:!?])/g, "$1").trim();
+  // The `!` of a markdown image (`![alt](url)`) is no punctuation: the blank before it stays.
+  else cleanedText = cleanedText.replace(/[ \t]{2,}/g, " ").replace(/[ \t]+([.,;:!?])(?!\[)/g, "$1").trim();
   // Each file was found together with its place: the model is told that they stand in the order of the message.
   if (given !== undefined) refs.splice(0, refs.length, ...refs.map((ref, at) => ({ ref, start: consumed[at]!.start })).sort((one, other) => one.start - other.start).map(({ ref }) => ref));
   // One that was typed or dropped as well goes along, so nothing was left.
@@ -560,6 +561,27 @@ export function attachmentIsThere({ kind, value }: AttachmentRef): boolean {
 /** Detect image attachments only, retained for image-specific callers. */
 export function detectImageRefs(text: string): { refs: ImageRef[]; cleanedText: string } {
   return detectRefs(text, (ref) => ref.modality === undefined);
+}
+
+/** Local image refs only: an image URL is not one and stays in the text. */
+const detectLocalImageRefs = (text: string): { refs: ImageRef[]; cleanedText: string } =>
+  detectRefs(text, (ref) => ref.modality === undefined && ref.kind === "file");
+
+/**
+ * Retained history for a turn sent to a model that cannot see images: image URLs stay as the text the
+ * model was sent; local image paths are still omitted and counted in the marker.
+ */
+export function textOnlyImageHistoryText(text: string): string {
+  const { refs, cleanedText } = detectLocalImageRefs(text);
+  return refs.length > 0 ? imageAttachmentHistoryText(cleanedText, refs.length) : cleanedText;
+}
+
+/**
+ * The text with only the LOCAL image refs stripped: what a model that cannot see images gets, so an
+ * image URL stays readable as a link instead of being dropped with the image.
+ */
+export function stripLocalImageRefs(text: string): string {
+  return detectLocalImageRefs(text).cleanedText;
 }
 
 export function detectLocalAttachmentRefs(text: string): readonly AttachmentRef[] {

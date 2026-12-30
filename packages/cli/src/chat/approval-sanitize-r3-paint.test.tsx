@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Terminal } from "@xterm/headless";
+import { isPostureRefusal } from "@omega/core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cleanup, render } from "ink-testing-library";
 import { makeChatApproveTool } from "./approval-gate.js";
@@ -9,7 +10,7 @@ import { directoryTrustAutoApprovalGate, recordDirectoryTrustDecision } from "./
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import { cp, fixtureSandbox, producerInput, warnsOfHidden, type Producer } from "./approval-sanitize-test-support.js";
 import { ApprovalOverlay } from "./tui/components/ApprovalOverlay.js";
-import { keyAlone, ownPromptTime } from "./tui/prompt-ready.test-helper.js";
+import { keyAlone, ownPromptTime, promptCounts } from "./tui/prompt-ready.test-helper.js";
 import { defaultTuiTheme } from "./tui/theme.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { TuiApprovalDecision, TuiApprovalRequest } from "./tui/types.js";
@@ -122,7 +123,7 @@ for (const family of families) for (const columns of [120, 40]) {
       `${id}: real preview carries every wide change and warning provenance`).toBe(true);
       const view = mount(request, columns, rows);
       try {
-        await pause();
+        await promptCounts(); await pause();
         const screen = await painted(view.lastFrame() ?? "", columns, rows);
         const allPainted = fixture.glyphs.every((glyph) => glyphCount(screen.text, glyph) === fixture.repeats);
         // The content has a hidden character, so the first yes only opens the whole text.
@@ -142,7 +143,8 @@ for (const family of families) for (const columns of [120, 40]) {
       } finally { view.unmount(); }
       const other = mount(request, columns, rows);
       try {
-        await pause(); arm(); other.stdin.write(cp(13)); await enterCounts();
+        // A large card takes long to draw: time moved on before its prompt counts is lost, and the Enter with it.
+        await promptCounts(); await pause(); arm(); other.stdin.write(cp(13)); await enterCounts();
         // "No" is marked for what holds characters that nobody sees.
         expect.soft(other.decisions, `${id}: the opening Enter is a no, seen or unseen`).toEqual(["deny"]);
       } finally { other.unmount(); }
@@ -267,27 +269,25 @@ for (const card of cardTypes) {
   });
 }
 
-// REG2-001. Above the real unifiedDiff budget, the hunk-only fallback is not a review.
-for (const hidden of [false, true]) for (const key of ["ENTER", "ONCE", "SESSION"] as const) {
-  const id = `AS3-REG2001-${hidden ? "HIDDEN" : "PRINTABLE"}-${key}`;
+// REG2-001. Above the real unifiedDiff budget, the hunk-only fallback is not a review:
+// the real gate refuses such a write before any card, so no key can grant it.
+for (const hidden of [false, true]) {
+  const id = `AS3-REG2001-${hidden ? "HIDDEN" : "PRINTABLE"}`;
   it(id, async () => {
     const current = Array.from({ length: 1001 }, (_, index) => `old${index}`).join("\n");
     const proposed = Array.from({ length: 1001 }, (_, index) => `replacement${index}`
       + (hidden && index === 1000 ? cp(0x200b) : "")).join("\n");
-    const request = await writeRequest(id, proposed, current);
-    const noChangedContent = !request.detail?.includes("replacement1000");
-    expect(request.kind === "file_edit" && request.detail !== undefined,
-      `${id}: real oversized rewrite reached edit confirmation`).toBe(true);
-    const view = mount(request, 120, 40);
-    try {
-      await pause();
-      const screen = await painted(view.lastFrame() ?? "", 120, 40);
-      arm(); view.stdin.write(key === "ENTER" ? cp(13) : key === "ONCE" ? "1" : "2"); await keyAlone(); await pause();
-      if (key === "SESSION") { arm(); view.stdin.write(cp(13)); await enterCounts(); }
-      const granted = view.decisions.some((decision) => decision !== "deny");
-      measure(id, { noChangedContent, warning: screen.warning, granted });
-      expect.soft(screen.warning === hidden, `${id}: warning provenance survives the diff budget fallback`).toBe(true);
-      expect(!granted, `${id}: undisplayable changed content never counts as fully reviewed`).toBe(true);
-    } finally { view.unmount(); }
+    const input = producerInput("WRITEADDED", "fixture");
+    let asked = 0;
+    const result = await makeChatApproveTool({ isTty: true, color: false, confirm: async () => { asked += 1; return true; } },
+      true, fixtureSandbox({ ...input, current, workspace: directory }), false, () => [],
+      undefined, undefined, undefined, undefined,
+      directoryTrustAutoApprovalGate({ workspaceRoot: directory, env: { OMEGA_HOME: directory } }))(
+      asBuiltInCall({ ...input.request, arguments: { path: "fixture.txt", content: proposed } }));
+    measure(id, { asked, approved: result.approved });
+    expect(asked, `${id}: nobody is asked about a change the card cannot show`).toBe(0);
+    expect(result.approved, `${id}: undisplayable changed content never counts as fully reviewed`).toBe(false);
+    expect(isPostureRefusal(result), `${id}: refused as a limit of the card`).toBe(true);
+    expect(result.reason, `${id}: the refusal says why`).toMatch(/too large to show/u);
   });
 }

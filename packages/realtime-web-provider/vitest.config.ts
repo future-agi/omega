@@ -1,10 +1,11 @@
 import { defineConfig } from "vitest/config";
+import { withWorkspaceDist } from "../../scripts/lib/vitest-workspace-deps.mjs";
 
-export default defineConfig({
+export default withWorkspaceDist(import.meta.url, defineConfig({
   test: {
     // Keyless: core's setup removes the Future AGI variables before any test file loads, so no runtime
     // a test builds traces to the real platform with a developer's own keys.
     setupFiles: ["../core/vitest.setup.ts"],
     environment: "node"
   }
-});
+}));

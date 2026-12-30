@@ -554,6 +554,23 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     expect(submit.mock.calls[0]![0]).toBe("list the 2 largest files");
   });
 
+  it("spaces alone typed at the card are not kept: the composer opens empty", async () => {
+    const { ws, env } = setup();
+    const { controller } = controllerWithTrustSpy();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/do you trust the folder/i));
+    stdin.write(" ");
+    await sleep(100);
+    expect(flat(lastFrame())).not.toContain(TRUST_ENTER_SENDS);
+    await promptTakesEnter();
+    stdin.write("\x1b");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/do you trust the folder/i));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("What should we do?"));
+  });
+
   it.each([
     ["typed while the question came up", "list the files"],
     ["pasted", "\x1b[200~list the files\x1b[201~"],

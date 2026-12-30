@@ -195,7 +195,7 @@ describe("1b. the end of an answer that can be the start of a known value", () =
 describe("2. CommonMark nested code fences", () => {
   it("distinguishes fence marker characters, lengths, and trailing info strings", () => {
     const outer4 = parseFenceOpen("````markdown");
-    expect(outer4).toEqual({ marker: "`", length: 4, info: "markdown" });
+    expect(outer4).toEqual({ marker: "`", length: 4, info: "markdown", indent: 0 });
     expect(isMatchingFenceClose("```", outer4!)).toBe(false);
     expect(isMatchingFenceClose("```ts", outer4!)).toBe(false);
     expect(isMatchingFenceClose("````ts", outer4!)).toBe(false);
@@ -204,7 +204,7 @@ describe("2. CommonMark nested code fences", () => {
     expect(isMatchingFenceClose("`````", outer4!)).toBe(true);
 
     const tilde = parseFenceOpen("~~~text");
-    expect(tilde).toEqual({ marker: "~", length: 3, info: "text" });
+    expect(tilde).toEqual({ marker: "~", length: 3, info: "text", indent: 0 });
     expect(isMatchingFenceClose("```", tilde!)).toBe(false);
     expect(isMatchingFenceClose("~~~", tilde!)).toBe(true);
   });

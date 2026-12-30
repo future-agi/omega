@@ -50,6 +50,31 @@ describe("red→green is withdrawn when the turn touches what the verdict rests 
     }
   });
 
+  it("an edit whose content reports ok:false changed nothing: no mutation, no void", () => {
+    const failedTestEdit: RedGreenToolResult = {
+      ...editFile("calc.test.js"),
+      content: { ok: false, path: "calc.test.js", error: "edit 1: oldString not found" },
+    };
+    const tracker = createRedGreenEvidenceTracker();
+    tracker.record(shell("npm test", 1));
+    expect(tracker.record(failedTestEdit)).not.toBe("mutation");
+    tracker.record(editFile("calc.js"));
+    tracker.record(shell("npm test", 0));
+    expect(tracker.voided()).toBeUndefined();
+    expect(tracker.evidence()).toBeDefined();
+  });
+
+  it("an ok:false edit that still wrote counts as a mutation", () => {
+    for (const content of [
+      { ok: false, path: "calc.test.js", verification: { status: "mismatch" }, error: "Persisted bytes differ" },
+      { ok: false, path: "calc.test.js", editApplied: true, formatting: { status: "failed" }, error: "fmt" },
+      { ok: false, phase: "apply", committed: ["calc.test.js"], failedPath: "calc.js", failedWriteMayHaveChanged: true, error: "EIO" },
+    ]) {
+      const wrote: RedGreenToolResult = { name: "edit_file", ok: true, content };
+      expect(turn("npm test", [wrote]).voided()?.reason, JSON.stringify(content)).toBe("test-file");
+    }
+  });
+
   it("editing a runner manifest or config voids it (the `test` script, pytest.ini, a vitest config)", () => {
     for (const path of ["package.json", "packages/a/package.json", "pytest.ini", "pyproject.toml", "setup.cfg", "tox.ini", "vitest.config.ts", "jest.config.js", "Makefile"]) {
       expect(turn("npm test", [editFile(path)]).voided()?.reason, path).toBe("runner-config");

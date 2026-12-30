@@ -175,10 +175,26 @@ describe("submit disambiguation — Enter behaves the same typed or coalesced", 
     ]);
   });
 
-  it("text glued to a newline is text THEN submit", () => {
+  it("text glued to a newline is text THEN submit (the composer reads it as ⌃J into a draft being written)", () => {
     expect(drive(["ship it\n"])).toEqual([
       { kind: "text", text: "ship it" },
       { kind: "submit" }
+    ]);
+  });
+
+  it("text glued to CRLF is still text THEN submit", () => {
+    expect(drive(["ship it\r\n"])).toEqual([
+      { kind: "text", text: "ship it" },
+      { kind: "submit" }
+    ]);
+  });
+
+  it("a burst of ⌃J presses is that many newlines, not a paste", () => {
+    expect(drive(["\n".repeat(9)])).toEqual(Array.from({ length: 9 }, () => ({ kind: "newline" })));
+    expect(drive(["going\n\n"])).toEqual([
+      { kind: "text", text: "going" },
+      { kind: "newline" },
+      { kind: "newline" }
     ]);
   });
 

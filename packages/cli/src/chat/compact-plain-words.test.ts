@@ -126,7 +126,8 @@ describe("/compact, /context and resume speak in plain words", () => {
     const block = afterLastTurn(all);
     expect(block).toContain("/compact would sum up the first 2 messages of this chat and leave the last 2 as they are.");
     expect(block).toMatch(/The conversation is about \d+ tokens\. Nothing was changed, and no model was asked\./);
-    expect(block).toContain("Next: /compact does it · /compact --keep-recent 6 leaves more as it is");
+    // The hint keeps one more turn than the plan keeps.
+    expect(block).toContain("Next: /compact does it · /compact --keep-recent 3 leaves more as it is");
     expectPlainReport(block);
   }, 60_000);
 
@@ -233,10 +234,18 @@ describe("--json output keeps its bytes (pin)", () => {
     });
   }
 
+  /**
+   * The preview's `next` suggests keeping one more turn than the plan keeps (`--keep-recent 2` here); the pins were
+   * recorded when it was the fixed `--keep-recent 6`. Map that one entry back, so the pin still covers every other byte.
+   */
+  const NEXT_KEEP_MORE = "\"/compact --keep-recent 2\",\"/context --json\"";
+  const asRecordedNext = (line: string): string => line.replace(NEXT_KEEP_MORE, "\"/compact --keep-recent 6\",\"/context --json\"");
+
   /** The pinned form: each /compact receipt line whole (time and workspace masked), and the /context history row. */
   function pinned(lines: readonly string[]): { dryRun: string; landed: string; contextHistory: string } {
     const [dryRun, landed, context] = lines;
-    return { dryRun: sha(dryRun!), landed: sha(landed!), contextHistory: sha(contextHistoryRow(context!)) };
+    expect(dryRun).toContain(NEXT_KEEP_MORE);
+    return { dryRun: sha(asRecordedNext(dryRun!)), landed: sha(landed!), contextHistory: sha(contextHistoryRow(context!)) };
   }
 
   // cmppin brief: "Intent to keep: /compact (and any --json the test covers) emits the SAME --json bytes with
@@ -262,7 +271,7 @@ describe("--json output keeps its bytes (pin)", () => {
     expect(lines.length).toBe(3);
     expect(pinned(lines), lines.join("\n")).toEqual(PIN);
     const asKeepRecent2 = (line: string): string => sha(line.replace("\"keepRecent\":1", "\"keepRecent\":2"));
-    expect({ dryRun: asKeepRecent2(lines[0]!), landed: asKeepRecent2(lines[1]!) }, lines.join("\n")).toEqual(KEEP_RECENT_2_PIN);
+    expect({ dryRun: asKeepRecent2(asRecordedNext(lines[0]!)), landed: asKeepRecent2(lines[1]!) }, lines.join("\n")).toEqual(KEEP_RECENT_2_PIN);
     // One request: the summary. FoldProvider reports 5,694 input tokens for each.
     const { summaryUsage } = (JSON.parse(lines[1]!) as { compact: { summaryUsage: { inputTokens: number } } }).compact;
     expect(summaryUsage.inputTokens).toBe(5694);

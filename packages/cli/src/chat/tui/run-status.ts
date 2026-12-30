@@ -9,7 +9,7 @@
  */
 import { withShortKeys } from "../typed-keys.js";
 import { commandWords, type CommandWords, wordsOfFailure } from "./command-words.js";
-import { exitCodeOnCard } from "./tool-result-status.js";
+import { exitCodeOnCard, isPendingToolState } from "./tool-result-status.js";
 import { ownStopInNotice } from "./context-recovery-notice.js";
 import { DEFAULT_MOTION_LEVEL, motionIntervalMs } from "./motion.js";
 import { screenNotice } from "./plain-screen.js";
@@ -794,7 +794,7 @@ export function createRunTally(options: RunTallyOptions = {}): RunTally {
   let waitsSince: number | undefined;
   const step = (tool: TuiTool): boolean => {
     if (tool.name === "diff") return true;
-    if (tool.state === "queued") return false;
+    if (isPendingToolState(tool.state)) return false;
     s.call = undefined;
     const run = current();
     if (run.phase === "paused") goOn();

@@ -12,6 +12,7 @@ import {
   noteDeletedMessages,
   persistTranscriptToRecord,
   resolveSessionRecord,
+  restoreModelHistory,
   restoreTranscript,
   saveTranscriptsOnClose,
   updateSessionMetadata,
@@ -20,6 +21,7 @@ import { ChatSessionStoreV2 } from "./session-store-v2.js";
 import { frameSocietySteer, frameTurnSteer, isSteerIntoRunningTurn } from "./steer-delivery.js";
 import { mergeTranscript, withRowsWrittenOver, type TranscriptSync } from "./transcript-merge.js";
 import { withTurnOrigin } from "./transcript-turns.js";
+import { TURN_INTERRUPTED_NO_REPLY_MARKER } from "./turn-history-markers.js";
 import {
   cleanSessionSaveFixtures,
   openWindow,
@@ -1060,5 +1062,30 @@ describe("one session open in two windows", () => {
     expect(printed(window.seen)).toContain("This chat is also open in another window.");
     const other = await runLineChat(workspace, echo(), ["/resume shared", "/exit"]);
     expect(other.out).toContain("This chat is also open in another window.");
+  });
+});
+
+describe("a resumed chat with a turn marker", () => {
+  it("saves each row once after the resume: the marker row keeps its place", async () => {
+    const file = path.join(sessionWorkspace(), "sessions.json");
+    const agent = { id: "a", name: "a", instructions: "x", model: "echo", tools: [] };
+    const first = new ChatSessionStoreV2(file);
+    const record = await resolveSessionRecord(first, agent, "marked", "p", undefined);
+    adoptSavedTranscript(first, record);
+    const marker: Message = { role: "system", content: TURN_INTERRUPTED_NO_REPLY_MARKER };
+    const before: Message[] = [{ role: "user", content: "q1" }, marker, { role: "user", content: "q2" }, { role: "assistant", content: "a2" }];
+    expect(await persistTranscriptToRecord(first, record.id, before)).toEqual({ saved: true });
+
+    const resumed = new ChatSessionStoreV2(file);
+    const saved = (await resumed.get(record.id))!;
+    const history = restoreModelHistory(saved);
+    expect(history.map((row) => row.content)).toEqual(["q1", TURN_INTERRUPTED_NO_REPLY_MARKER, "q2", "a2"]);
+    adoptSavedTranscript(resumed, saved, history);
+    history.push({ role: "user", content: "q3" }, { role: "assistant", content: "a3" });
+    expect(await persistTranscriptToRecord(resumed, record.id, history)).toEqual({ saved: true });
+
+    expect(restoreModelHistory((await new ChatSessionStoreV2(file).get(record.id))!).map((row) => row.content)).toEqual([
+      "q1", TURN_INTERRUPTED_NO_REPLY_MARKER, "q2", "a2", "q3", "a3",
+    ]);
   });
 });

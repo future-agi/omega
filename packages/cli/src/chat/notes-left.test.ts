@@ -32,7 +32,8 @@ async function folder(
   const root = sessionWorkspace();
   const sessions = new ChatSessionStoreV2(path.join(root, "chat-sessions.json"));
   const agent = { id: "a", name: "a", instructions: "x", model: "echo", tools: [] };
-  await resolveSessionRecord(sessions, agent, SAVED, "shop", undefined);
+  // A chat is saved with its first write, not when it opens.
+  await sessions.update((await resolveSessionRecord(sessions, agent, SAVED, "shop", undefined)).id, {});
   const inner = new InMemoryMemoryStore();
   const note = (sessionId: string, content: string, other: Partial<MemoryRecord> = {}) =>
     inner.put({

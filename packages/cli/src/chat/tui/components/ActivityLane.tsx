@@ -6,6 +6,7 @@ import { DEFAULT_MOTION_LEVEL, type MotionLevel } from "../motion.js";
 import { fitOrchestrationChipText, isOrchestrationChipRow } from "../../orchestration-script-chip.js";
 import { screenToolDetail, screenToolName } from "../plain-screen.js";
 import { cardState } from "../step-words.js";
+import { isPendingToolState } from "../tool-result-status.js";
 
 /**
  * An animated braille spinner. Isolated into its own component so the hook +
@@ -26,6 +27,11 @@ function Spinner({ color, frames = TUI_SPINNER_FRAMES, motion = DEFAULT_MOTION_L
     return () => clearInterval(id);
   }, [cels.length, motion]);
   return <Text color={color}>{cels[frame % cels.length] ?? ""}</Text>;
+}
+
+/** The words after the tool name on a row that has not started: why it is waiting. */
+export function pendingToolRowLabel(tool: Pick<TuiTool, "state">): string {
+  return tool.state === "awaiting-approval" ? "awaiting approval" : "queued";
 }
 
 export interface ActivityLaneProps extends WithTheme {
@@ -93,11 +99,11 @@ export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, c
         const state = cardState(tool);
         return (
           <Box key={tool.id}>
-            {tool.state === "queued" ? (
+            {isPendingToolState(tool.state) ? (
               <Text color={theme.dim} wrap="truncate-end">
                 {"· "}
                 {screenToolName(tool.name)}
-                {" · queued"}
+                {` · ${pendingToolRowLabel(tool)}`}
                 {detail}
               </Text>
             ) : tool.state === "running" ? (

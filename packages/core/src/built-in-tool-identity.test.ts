@@ -39,7 +39,7 @@ const reason = (name: string): string => `"${name}" is the name of one of Omega'
 describe("the built-in identity", () => {
   it("is stamped by Omega's own constructors on every tool a gate branches on, and agrees with the tool's name", () => {
     const tools: ToolDefinition[] = [...createCorePersonalTools(), ...createBaselineBashTools(), createWebFetchTool({} as never), createWebFetchManyTool({} as never)];
-    for (const name of ["file_write", "file_delete", "terminal_exec", "shell", "edit_file", "fetch_url", "web_fetch", "web_fetch_many"]) {
+    for (const name of ["file_write", "file_delete", "file_move", "terminal_exec", "shell", "edit_file", "fetch_url", "web_fetch", "web_fetch_many"]) {
       const tool = tools.find((t) => t.name === name);
       expect(tool, name).toBeDefined();
       expect(builtInToolCallName({ toolName: name, annotations: tool!.annotations }), name).toBe(name);

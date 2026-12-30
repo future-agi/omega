@@ -26,6 +26,8 @@ import { WheelRows } from "./wheel-step.js";
  * aborts the whole app at 50 nested updates.
  */
 const MAX_MEASURE_RENDERS_PER_CHAIN = 8;
+/** Far enough up to reach the first message of any transcript (the scroll clamps it). */
+const TOP_ROWS = Number.MAX_SAFE_INTEGER / 4;
 
 type BoxRef = RefObject<DOMElement | null>;
 
@@ -85,6 +87,8 @@ export interface FullscreenTranscript {
   readonly clicked: (event: MouseButtonEvent) => boolean;
   /** Jump back to the newest row (a new turn does this). From then on the window follows what is written. */
   readonly toLatest: () => void;
+  /** Jump to the first line of the transcript. */
+  readonly toOldest: () => void;
   /** The same by the name that a button or a key looks for. */
   readonly scrollToBottom: () => void;
   /** Whether Omega has said something below the window since the person scrolled up. False at the end, and once its beginning was seen. */
@@ -582,6 +586,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     toOwnMessage: goToOwnMessage,
     clicked: (event) => { wheel.give(); const isOurs = side.mouse(event, outside.current.opensNow?.() !== false) || rows.mouse(event); if (isOurs) selection.clear(); return isOurs; },
     toLatest,
+    toOldest: () => { wheel.settle(); scroll.scrollBy(TOP_ROWS); drawSoon(); },
     scrollToBottom: toLatest,
     hasNewBelow: () => enabled && scroll.saysNews,
     unreadBelowCount,

@@ -106,6 +106,14 @@ describe("keybindings reference (K1a)", () => {
     }
   });
 
+  it("names the --fullscreen transcript keys: scroll, jump and text selection", () => {
+    const card = renderKeybindings();
+    expect(card).toContain("PgUp · PgDn · wheel");
+    expect(card).toContain("⇧/⌥ PgUp · PgDn");
+    expect(card).toMatch(/jump to the first · newest line/);
+    expect(card).toMatch(/⇧-drag · ⌥-drag +select text/);
+  });
+
   it("/keys alone fits a small window, says each key in words, and names the way to the rest", () => {
     const short = keysInShort(keymapWith({ palette: "ctrl+n" }));
     expect(short.split("\n").length).toBeLessThanOrEqual(14);

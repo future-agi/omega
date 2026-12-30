@@ -103,6 +103,18 @@ describe("summarizeToolResult", () => {
   });
 });
 
+describe("summarizeToolResult for content-level failures and MCP text", () => {
+  it("a content {ok:false, error} result says it failed, never 'done' (the cause stands in the result)", () => {
+    expect(summarizeToolResult("edit_file", { ok: false, path: "math.js", error: "edit 1: oldString not found" })).toBe("failed");
+    expect(summarizeToolResult("web_fetch", { ok: false, error: "Refusing a non-public web destination" })).toBe("failed");
+    expect(summarizeToolResult("mystery_tool", { ok: false })).toBe("failed");
+  });
+
+  it("an MCP content array summarizes as its first text line", () => {
+    expect(summarizeToolResult("adder__add", { content: [{ type: "text", text: "SUM=42 (adder-mcp)\nmore" }] })).toBe("SUM=42 (adder-mcp)");
+  });
+});
+
 describe("the card of the forget tool", () => {
   const text = "The user's boat is called Swift.";
   it.each([

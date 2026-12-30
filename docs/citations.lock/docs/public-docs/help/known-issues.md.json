@@ -20,7 +20,7 @@
       "packages/cli/src/chat/memory-transparency-surface.ts:841": [{ "text": "removed = await ctx.memory.delete(id, { actor, identity: record }); // as the record's own owner: it removes that record and no other", "sha": "65e4713ed380" }],
       "packages/cli/src/chat/project-init-surface.ts:686": [{ "text": "const records = await memory.list(\"workspace\", { identity: { workspaceId: projectId } });", "sha": "266d54f5a968" }],
       "packages/cli/src/chat/rewind-checkpoints.ts:46-47": [{ "text": "const MAX_MANIFEST_FILE_BYTES = 8 * 1024 * 1024;", "sha": "9cf4744ee640" }],
-      "packages/cli/src/chat/session-store-v2.ts:874": [{ "text": "await writeFile(tmpPath, text, { encoding: \"utf8\", mode: 0o600 });", "sha": "2e85ed29ddff" }],
+      "packages/cli/src/chat/session-store-v2.ts:973": [{ "text": "await writeFile(tmpPath, text, { encoding: \"utf8\", mode: 0o600 });", "sha": "2e85ed29ddff" }],
       "packages/cli/src/chat/turn-checkpoint.ts:543": [{ "text": "Object.hasOwn(record, key) ? record[key] : undefined;", "sha": "29db080f1670" }],
       "packages/cli/src/chat/turn-checkpoint.ts:569": [{ "text": "const createdAt = Date.parse(timestamp);", "sha": "a1ef295895ca" }],
       "packages/cli/src/cli-main.ts:1864": [{ "text": "}", "sha": "d10b36aa74a5" }],

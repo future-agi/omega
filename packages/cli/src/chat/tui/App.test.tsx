@@ -5,7 +5,7 @@ import { promptTakesEnter } from "./prompt-ready.test-helper.js";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
-import { readTuiExitEpilogue } from "./exit-epilogue.js";
+import { readTuiExitEpilogue, SAVE_DID_NOT_FINISH } from "./exit-epilogue.js";
 import { ChatApp, IDLE_CTRL_C_EXIT_WINDOW_MS } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
@@ -1273,6 +1273,58 @@ describe("ChatApp — address control (Phase G: /talk, 1-in/1-out)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/talking to researcher/i));
     expect(controller.addressee?.()).toBe("researcher"); // routed to the controller
     expect(controller.societyMode?.()).toBe(true);         // addressing implies society routing
+  });
+
+  it("/talk <role> <question> addresses the role AND sends the question", async () => {
+    const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const submitted: string[] = [];
+    const submit = controller.submit.bind(controller);
+    controller.submit = (text: string) => { submitted.push(text); submit(text); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await submitSlashLine(stdin, lastFrame, "/talk researcher what is a bloom filter");
+    await vi.waitFor(() => expect(submitted).toEqual(["what is a bloom filter"]));
+    expect(controller.addressee?.()).toBe("researcher");
+  });
+
+  it("/talk <role> <pasted text> sends the whole paste, and echoes the short token", async () => {
+    const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const submitted: string[] = [];
+    const submit = controller.submit.bind(controller);
+    controller.submit = (text: string) => { submitted.push(text); submit(text); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    stdin.write("/talk researcher ");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("/talk researcher"));
+    await settleInkInput();
+    const paste = Array.from({ length: 9 }, (_, i) => `log line ${i} PASTE_MARKER_${i}`).join("\n");
+    stdin.write(paste);
+    await vi.waitFor(() => expect(messageBoxText(lastFrame() ?? "")).toContain("[9 pasted lines]"));
+    await settleInkInput();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    if (/· esc(?: dismiss)?\s*$/mu.test(lastFrame() ?? "")) stdin.write(String.fromCharCode(27));
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/run command|run typed/i));
+    await settleInkInput();
+    await new Promise((resolve) => setTimeout(resolve, COMPOSER_ALT_ENTER_MS + 10));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toEqual([paste]));
+    expect(controller.addressee?.()).toBe("researcher");
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("9 pasted lines"); // the sent message shows the short token, not the paste
+    expect(frame).not.toContain("PASTE_MARKER_7");
+  });
+
+  it("/talk <unknown> <question> sends nothing and addresses no one", async () => {
+    const controller = createMockTuiController({ schedule: (fn) => { fn(); } });
+    const submitted: string[] = [];
+    const submit = controller.submit.bind(controller);
+    controller.submit = (text: string) => { submitted.push(text); submit(text); };
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("What should we do?"));
+    await submitSlashLine(stdin, lastFrame, "/talk what is a bloom filter");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/isn't a team role, so nothing was sent/));
+    expect(submitted).toEqual([]);
+    expect(controller.addressee?.()).toBeUndefined();
   });
 
   // NOTE: the REAL 1-in/1-out-under-addressing invariant is proven at the controller level
@@ -2690,6 +2742,18 @@ describe("ChatApp — exit epilogue truthfulness (finding 32)", () => {
         'Saved. To go on with this chat: omega -c\n'
       )
     );
+  });
+
+  it("says 'not saved' when the last transcript write did not land", async () => {
+    bindLiveChatSession({}, { sessionId: "chat-epilogue-unsaved", recordId: "rec-epilogue-unsaved" });
+    const controller = createExitProbeController();
+    render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await tick();
+    controller.fire((h) => h.onMessage({ id: "u1", role: "user", text: "a turn whose write failed" }));
+    await tick();
+    const text = readTuiExitEpilogue(controller, "failed");
+    expect(text).toContain(SAVE_DID_NOT_FINISH);
+    expect(text).not.toContain("Saved. ");
   });
 
   it("stays silent on a zero-turn exit — slash echoes are not saved turns (line-mode parity)", async () => {

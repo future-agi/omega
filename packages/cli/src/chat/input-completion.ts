@@ -234,7 +234,7 @@ export function completeSkillMentions(input: string, skillMentionNames: readonly
   if (mention === undefined) {
     return [[], input];
   }
-  if (!mention.completable || mention.lineRangeSuffix.length > 0 || mention.path.includes("/")) {
+  if (!mention.completable || mention.quoted === true || mention.lineRangeSuffix.length > 0 || mention.path.includes("/")) {
     return [[], mention.token];
   }
   const base = mention.path.toLowerCase();
@@ -465,7 +465,7 @@ export async function completeMentionPath(
     if (kind === "denied" || (mention.lineRangeSuffix.length > 0 && kind === "directory")) {
       continue;
     }
-    candidates.push(formatMentionCandidate(target.displayPrefix, entry, kind, mention.lineRangeSuffix));
+    candidates.push(quotedMentionCandidate(target.displayPrefix, entry, kind, mention.lineRangeSuffix, mention.quoted === true));
     if (candidates.length >= limit) {
       break;
     }
@@ -663,6 +663,8 @@ export interface ActiveMentionToken {
   readonly path: string;
   readonly lineRangeSuffix: string;
   readonly completable: boolean;
+  /** The token is written `@"…"` (its closing quote not typed yet). */
+  readonly quoted?: boolean;
 }
 
 export function activeMentionToken(input: string): ActiveMentionToken | undefined {
@@ -671,7 +673,13 @@ export function activeMentionToken(input: string): ActiveMentionToken | undefine
   if (token === undefined) {
     return undefined;
   }
-  const rawPath = (token.startsWith('@"') ? token.slice(2).replace(/\\(["\\])/g, "$1") : token.slice(1)).replace(/\\/g, "/");
+  if (token.startsWith('@"')) {
+    return { ...mentionPathParts(token, token.slice(2).replace(/\\(["\\])/g, "$1").replace(/\\/g, "/")), quoted: true };
+  }
+  return mentionPathParts(token, token.slice(1).replace(/\\/g, "/"));
+}
+
+function mentionPathParts(token: string, rawPath: string): ActiveMentionToken {
   const lineRange = splitLineRangeSuffix(rawPath);
   if (lineRange !== undefined) {
     return {
@@ -749,6 +757,26 @@ function formatMentionCandidate(
   lineRangeSuffix: string
 ): string {
   return `@${displayPrefix}${entry}${kind === "directory" ? "/" : ""}${lineRangeSuffix}`;
+}
+
+/**
+ * The line completer replaces the token with the candidate as it is, so a path with whitespace, a quote or an `@` is
+ * written `@"…"` (JSON string escapes) for the send side to read it whole. A directory leaves the closing quote off so
+ * typing on drills into it. (The full-screen menu quotes the chosen row with `mentionInMessage`.)
+ */
+function quotedMentionCandidate(
+  displayPrefix: string,
+  entry: string,
+  kind: "file" | "directory",
+  lineRangeSuffix: string,
+  quoted: boolean
+): string {
+  const path = `${displayPrefix}${entry}${kind === "directory" ? "/" : ""}${lineRangeSuffix}`;
+  if (!quoted && !/[\s"@]/u.test(path)) {
+    return `@${path}`;
+  }
+  const json = JSON.stringify(path);
+  return kind === "directory" ? `@${json.slice(0, -1)}` : `@${json}`;
 }
 
 function normalizeCandidateLimit(maxCandidates: number | undefined): number {

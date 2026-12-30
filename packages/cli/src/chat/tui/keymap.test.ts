@@ -9,6 +9,7 @@ import {
   effortDirectionForKeymap,
   fileTuiKeymapStore,
   formatBinding,
+  metaChordActs,
   parseBindingSpec,
   resolveTuiKeymap,
   TUI_KEYMAP_ACTIONS,
@@ -98,6 +99,14 @@ describe("applyKeymapCommand (K1)", () => {
       if (!r.ok) { expect(r.reason).toContain("reserved"); }
     }
     expect(parseBindingSpec("ctrl+t")).toEqual({ ok: false, reason: "ctrl+t is reserved (transcript pager)" });
+  });
+
+  it("refuses ctrl+d (exits on an empty prompt) and ctrl+i/m/h (Tab, Enter and Backspace on legacy terminals)", () => {
+    for (const chord of ["ctrl+d", "ctrl+i", "ctrl+m", "ctrl+h"]) {
+      const r = applyKeymapCommand({}, "set", "history-search", chord);
+      expect(r.ok, chord).toBe(false);
+      if (!r.ok) { expect(r.reason).toContain("reserved"); }
+    }
   });
 
   it("says what a chord does already and names two free ones", () => {
@@ -215,5 +224,15 @@ describe("fileTuiKeymapStore (K1)", () => {
     expect(tuiKeymapFilePath({ OMEGA_HOME: dir, OMEGA_PROFILE: "work" })).toBe(
       path.join(dir, "profiles", "work", "tui-keymap.json")
     );
+  });
+});
+
+describe("metaChordActs (input guard rule 6)", () => {
+  const resolved = resolveTuiKeymap({});
+  if (!resolved.ok) throw new Error("default keymap must resolve");
+  const keymap = resolved.keymap;
+
+  it("an overlay ignores Alt chords, so a merged ESC + key splits into Esc then the key", () => {
+    expect(metaChordActs("x", { composerFocused: false, draft: "", keymap })).toBe(false);
   });
 });

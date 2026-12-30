@@ -53,6 +53,22 @@ describe("unifiedDiff (UI-G5 — edit tools emit a real diff)", () => {
     expect(unifiedDiff("big.ts", big, big2)).toBe("");
   });
 
+  it("with changedMiddle, diffs only the changed middle of a too-large file pair", () => {
+    const big = Array.from({ length: 1500 }, (_, i) => `l${i}\n`).join("");
+    const one = big.replace("l700\n", "changed\n");
+    expect(unifiedDiff("big.ts", big, one, { changedMiddle: true })).toBe([
+      "diff --git a/big.ts b/big.ts", "--- a/big.ts", "+++ b/big.ts",
+      "@@ -698,7 +698,7 @@", " l697", " l698", " l699", "-l700", "+changed", " l701", " l702", " l703",
+    ].join("\n"));
+    expect(unifiedDiff("big.ts", big, `${big}extra`, { changedMiddle: true })).toBe([
+      "diff --git a/big.ts b/big.ts", "--- a/big.ts", "+++ b/big.ts",
+      "@@ -1498,3 +1498,4 @@", " l1497", " l1498", " l1499", "+extra", "\\ No newline at end of file",
+    ].join("\n"));
+    // A middle past the budget too: still nothing.
+    const other = Array.from({ length: 1500 }, (_, i) => `m${i}\n`).join("");
+    expect(unifiedDiff("big.ts", big, other, { changedMiddle: true })).toBe("");
+  });
+
   it("SC-005: emits '\\ No newline at end of file' so git apply -R / git apply round-trips no-newline files cleanly", () => {
     const cases: readonly [string, string, string][] = [
       ["missing-both", "line1\nalpha", "line1\nbeta"],

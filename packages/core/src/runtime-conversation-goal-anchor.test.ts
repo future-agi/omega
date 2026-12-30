@@ -1,9 +1,13 @@
 import { createHash } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   DurableRunController,
   InMemoryDurableRunStore,
   InMemoryTraceSink,
+  LocalSandbox,
   OmegaRuntime,
   ProviderRegistry,
   RuntimeContextManager,
@@ -185,6 +189,94 @@ describe("multi-turn goal anchor past the engage threshold", () => {
     const request = await firstRequest(history, "Yes, proceed", "goal-golden-2");
     expect(request.messages.map(textOf).join("\n")).not.toContain("[ANCHOR:GOAL]");
     expect(textOf(request.messages.at(-1))).toBe("Yes, proceed");
+  });
+});
+
+describe("multi-turn fresh start keeps the current turn", () => {
+  it("keeps the current turn when the first turn alone fills the reseed budget", async () => {
+    const provider = new RecordingSpinningProvider(2);
+    const trace = new InMemoryTraceSink();
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      tools: new ToolRegistry().register(spinTool),
+      trace,
+      maxTurns: 8,
+      contextManager: new RuntimeContextManager({ thresholds: stuckOnly, windowMax: 100_000 })
+    });
+    await runtime.run(recSpinAgent, {
+      input: "CURRENT-TURN read the config",
+      sessionId: "goal-current-budget",
+      history: [
+        { role: "user", content: `HUGE-FIRST ${"x".repeat(40_000)}` },
+        { role: "assistant", content: "Got it." }
+      ]
+    });
+    const keptUsers = provider.seen.at(-1)!.messages
+      .filter((message) => message.role === "user" && !textOf(message).startsWith("[ANCHOR:GOAL]"))
+      .map(textOf);
+    expect(keptUsers.reduce((sum, text) => sum + text.length, 0)).toBeLessThanOrEqual(32_000);
+    expect(keptUsers.at(-1)).toBe("CURRENT-TURN read the config");
+    expect(keptUsers[0]).toContain("HUGE-FIRST");
+  });
+});
+
+describe("multi-turn contract verifier specification", () => {
+  it("gives the verifier of a confirmation follow-up the task it confirms", async () => {
+    const ws = mkdtempSync(path.join(tmpdir(), "omega-goal-verifier-"));
+    try {
+      let solverTurn = 0;
+      const solver: ModelProvider = {
+        id: "goal-verifier-solver",
+        supports: ["text"],
+        async generate() {
+          solverTurn += 1;
+          return solverTurn === 1
+            ? { content: "", toolCalls: [{ id: "w1", name: "write_booking", arguments: { date: "5th" } }] }
+            : { content: "Your flight is now on the 5th." };
+        }
+      };
+      const specifications: string[] = [];
+      const verifier: ModelProvider = {
+        id: "goal-verifier-checker",
+        supports: ["text"],
+        async generate(request) {
+          if (specifications.length === 0) specifications.push(request.messages.filter((m) => m.role === "user").map(textOf).join("\n"));
+          return { content: "CONTRACT_VERDICT: PASS\nVERIFIED: booking written" };
+        }
+      };
+      const writeBooking = defineTool({
+        name: "write_booking",
+        mutating: true,
+        description: "Write the booking.",
+        inputSchema: { type: "object", properties: { date: { type: "string" } }, required: ["date"] },
+        async execute(input, ctx) {
+          await ctx.sandbox.writeFile("booking.txt", String(input.date));
+          return { ok: true };
+        }
+      });
+      const runtime = new OmegaRuntime({
+        providers: new ProviderRegistry().register(solver),
+        tools: new ToolRegistry().register(writeBooking),
+        sandboxFactory: () => new LocalSandbox(ws)
+      });
+      await runtime.run(
+        { ...chatAgent, id: "goal-verifier-agent", model: solver.id, tools: ["write_booking"], sandbox: undefined },
+        {
+          input: "Yes, proceed",
+          sessionId: "goal-verifier",
+          history: [
+            { role: "user", content: FIRST_REQUEST },
+            { role: "assistant", content: "Moving your flight to the 5th costs $40. Shall I proceed?" }
+          ]
+        },
+        { contractVerifier: { provider: verifier, workspaceRoot: ws, maxTurns: 2 } }
+      );
+      expect(specifications).toHaveLength(1);
+      expect(specifications[0]).toContain("Yes, proceed");
+      expect(specifications[0]).toContain(FIRST_REQUEST);
+    } finally {
+      rmSync(ws, { recursive: true, force: true });
+    }
   });
 });
 

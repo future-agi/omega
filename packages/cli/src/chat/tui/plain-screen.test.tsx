@@ -654,7 +654,8 @@ describe("/verbose keeps everything technical", () => {
     const failed = screenOf(NOTICES[0]!, true);
     expect(failed).toContain("Diagnosis: route=claude-opus-5-6");
     expect(failed).toContain("[TUI-TURN-001]");
-    expect(screenOf(FAILED_CARDS[0]!, true)).toContain("[TUI-TOOL-001]");
+    // Arguments the runtime refused did not run: their own code, not the failure code (turn-error-copy.ts).
+    expect(screenOf(FAILED_CARDS[0]!, true)).toContain("[TUI-TOOL-010]");
   });
 
   it("the pager (Ctrl-T) keeps the whole text of a failure in every view", () => {

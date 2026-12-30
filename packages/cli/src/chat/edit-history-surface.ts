@@ -5,7 +5,7 @@ import { describeEditStep, type EditStep, stepEditHistory } from "./edit-history
 import type { PassedMessages } from "./passed-messages.js";
 import { UNDO_LEFT, UNDO_PLAN_CHANGED, isSameUndoPlan, notesOnCommands, notesOnPassed, onOneLine, planUndo, type UndoPlan } from "./undo-plan.js";
 import { forceHint, keptCopyNote } from "./edit-undo-copy.js";
-import { CHAT_EMPTY_STATE_RECEIPTS } from "./empty-state-next-steps.js";
+import { CHAT_EMPTY_STATE_RECEIPTS, CHAT_UNDO_AFTER_RESUME_RECEIPT } from "./empty-state-next-steps.js";
 import type { ChatCommandIo, ChatEditDelta, ChatEditReply } from "./types.js";
 import { writeOut } from "./utils.js";
 import {
@@ -22,6 +22,8 @@ export interface EditHistorySlashCommandsInput {
   readonly undoStack: ChatEditDelta[];
   readonly redoStack: ChatEditDelta[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** True while the live session was restored from disk: its earlier edits are not on these stacks. */
+  readonly resumedSession?: () => boolean;
   /** The newest message of the person. */
   readonly getLastMessage?: () => ChatEditReply | undefined;
   /** All of them, and what the person was told of. */
@@ -63,7 +65,7 @@ function createUndoSlashCommand<Ctx>(input: EditHistorySlashCommandsInput): Chat
       }
       const workflow = editHistoryWorkflow(input);
       const receipt = stepReceipt("undo", input, parsed, workflow);
-      writeOut(input.io, receipt ?? formatEditHistoryNothingReceipt("undo", parsed.json, workflow));
+      writeOut(input.io, receipt ?? formatEditHistoryNothingReceipt("undo", parsed.json, workflow, input.resumedSession?.() === true));
     }
   };
 }
@@ -130,7 +132,7 @@ async function undoMessage(
     }
     if (!isSameUndoPlan(plan, planNow())) return `\n  ${UNDO_PLAN_CHANGED}\n`;
   }
-  return messageReceipt("undo", input, anyway, plan?.asks === true) ?? formatEditHistoryNothingReceipt("undo", false);
+  return messageReceipt("undo", input, anyway, plan?.asks === true) ?? formatEditHistoryNothingReceipt("undo", false, undefined, input.resumedSession?.() === true);
 }
 
 /** The newest message, and those that the person was not told of yet. */
@@ -197,9 +199,13 @@ function editHistoryWorkflow(input: EditHistorySlashCommandsInput): ChatWorkflow
 function formatEditHistoryNothingReceipt(
   command: EditHistoryCommandName,
   json: boolean,
-  workflow?: ChatWorkflowCockpitSummary
+  workflow?: ChatWorkflowCockpitSummary,
+  resumedSession = false
 ): string {
-  const next = `  next: ${CHAT_EMPTY_STATE_RECEIPTS[command].next.join(" -> ")}`;
+  const afterResume = command === "undo" && resumedSession;
+  const receipt = afterResume ? CHAT_UNDO_AFTER_RESUME_RECEIPT : CHAT_EMPTY_STATE_RECEIPTS[command];
+  const next = `  next: ${receipt.next.join(" -> ")}`;
+  const nothing = `  ${receipt.why.charAt(0).toUpperCase()}${receipt.why.slice(1)}.`;
   if (workflow === undefined) {
     return json
       ? `${JSON.stringify({
@@ -209,18 +215,14 @@ function formatEditHistoryNothingReceipt(
           [command]: "nothing", // retained for back-compat with the pre-protocol receipt shape
           next: { help: `/help ${command}` }
         })}\n`
-      : command === "undo"
-        ? `\n  Nothing to undo: no change of Omega's file tools is left. What a shell command changed, /rewind --files or git can bring back.\n${next}\n`
-        : `\n  Nothing to redo.\n${next}\n`;
+      : `\n${nothing}\n${next}\n`;
   }
   if (json) {
     return `${JSON.stringify({ [command]: { status: "nothing", workflow } })}\n`;
   }
   return [
     "",
-    command === "undo"
-      ? "  Nothing to undo: no change of Omega's file tools is left. What a shell command changed, /rewind --files or git can bring back."
-      : "  Nothing to redo.",
+    nothing,
     `  Workflow: ${formatWorkflowCockpitSummary(workflow)}`,
     next,
     ""

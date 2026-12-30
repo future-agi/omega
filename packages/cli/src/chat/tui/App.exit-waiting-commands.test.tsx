@@ -93,11 +93,16 @@ describe("commands that still wait when the chat ends", () => {
 describe("what asks to leave", () => {
   it("is each name of /exit, and the two words alone", () => {
     const { name, aliases = [] } = TUI_NATIVE_COMMANDS.find((command) => command.name === "/exit")!;
-    for (const line of [name, ...aliases, "/EXIT", "/exit now"]) {
+    for (const line of [name, ...aliases, "/EXIT", "/exit now", "/exit --json"]) {
       expect(resolveTuiSlash(line).kind, line).toBe("exit");
       expect(asksToLeave(line), line).toBe(true);
     }
     for (const line of ["exit", "Quit"]) expect(asksToLeave(line), line).toBe(true);
+  });
+
+  it("is the same rule on the start-up screen and in the live chat", () => {
+    for (const line of ["/exit", "/q --json", "/Quit  --JSON", "/exit --json now", "/quit now", "/q please", "/exit\t--json"])
+      expect(resolveTuiSlash(line).kind === "exit", line).toBe(asksToLeave(line));
   });
 
   it("is no other line", () => {

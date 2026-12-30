@@ -86,6 +86,9 @@ const ESC = String.fromCharCode(27);
 const NEWS = /^ *↓ New messages \u00b7 Jump to bottom \(End\) *$/mu;
 const PAGE_UP = `${ESC}[5~`;
 const PAGE_DOWN = `${ESC}[6~`;
+const SHIFT_PAGE_UP = `${ESC}[5;2~`;
+const SHIFT_PAGE_DOWN = `${ESC}[6;2~`;
+const ALT_PAGE_UP = `${ESC}[5;3~`;
 const END = `${ESC}[4~`;
 const SECOND_ANSWER = "Second reply:\n" + Array.from({ length: 24 }, (_, i) => `settling row ${i}`).join("\n");
 
@@ -1812,4 +1815,22 @@ describe("--fullscreen settled transcript (F35)", () => {
       30_000,
     );
   });
+});
+
+describe("--fullscreen jump keys", () => {
+  it("Shift-PgUp jumps to the first message and Shift-PgDn back to the newest line", async () => {
+    const harness = await mountFullscreen(80, 24);
+    await askForCode(harness);
+    // The person's message stays pinned above a long answer, so the answer's first line is what marks the top.
+    expect(screen(harness.terminal).join("\n")).not.toContain("Here is code:");
+    harness.stdin.type(SHIFT_PAGE_UP);
+    await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).toContain("Here is code:"));
+    expect(rowIndex(screen(harness.terminal), /^ *Done\.$/)).toBeLessThan(0);
+    harness.stdin.type(SHIFT_PAGE_DOWN);
+    await vi.waitFor(() => expect(rowIndex(screen(harness.terminal), /^ *Done\.$/)).toBeGreaterThan(0));
+    expect(screen(harness.terminal).join("\n")).not.toContain("Here is code:");
+    // Alt-PgUp jumps too, for terminals that keep Shift-PgUp for their own scrollback.
+    harness.stdin.type(ALT_PAGE_UP);
+    await vi.waitFor(() => expect(screen(harness.terminal).join("\n")).toContain("Here is code:"));
+  }, 30_000);
 });

@@ -196,7 +196,7 @@ node packages/cli/dist/index.js worker --run-store runs.sqlite --max-runs 10
 
 <details><summary>Source</summary>
 
-`omega run --durable` is handled in `runSpec`: `packages/cli/src/cli-main.ts:2151-2227`. `omega worker`: `packages/cli/src/cli-main.ts:7534-7690`, `packages/cli/src/cli-main.ts:7702-7711`. Paused runs and resume: `packages/core/src/runs.ts:793-917`, `packages/core/src/runs.ts:1477-1493`.
+`omega run --durable` is handled in `runSpec`: `packages/cli/src/cli-main.ts:2151-2227`. `omega worker`: `packages/cli/src/cli-main.ts:7534-7690`, `packages/cli/src/cli-main.ts:6213-6219`. Paused runs and resume: `packages/core/src/runs.ts:793-917`, `packages/core/src/runs.ts:1477-1493`.
 
 </details>
 

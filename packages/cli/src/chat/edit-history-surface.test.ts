@@ -129,6 +129,31 @@ describe("edit history surface", () => {
   });
 });
 
+describe("empty /undo in a resumed session", () => {
+  it.each([false, true] as const)("says earlier edits are not tracked (workflow=%s), and keeps the JSON receipt", async (workflow) => {
+    const out = capture();
+    const base = { io: { stdout: out.stdout }, workspaceRoot: root, undoStack: [] as ChatEditDelta[], redoStack: [] as ChatEditDelta[], resumedSession: () => true, ...(workflow ? { getLastWorkflowReceipt: editWorkflowReceipt } : {}) };
+    const [undo] = createEditHistorySlashCommands({ ...base, json: false });
+    await undo?.run("/undo", undefined as never);
+    expect(out.text()).toContain("\n  Nothing to undo: edits made before this session was resumed are not tracked by /undo. Git can bring them back.\n");
+    expect(out.text()).toContain("  next: /diff -> /redo -> Ask: revert a change -> /undo\n");
+    expect(out.text()).not.toContain("no edits applied this session");
+
+    if (!workflow) {
+      const json = capture();
+      const [undoJson] = createEditHistorySlashCommands({ ...base, io: { stdout: json.stdout }, json: true });
+      await undoJson?.run("/undo", undefined as never);
+      expect(JSON.parse(json.text().trim())).toEqual({
+        protocol: "omega-chat-edit-history/v0",
+        command: "undo",
+        status: "nothing",
+        undo: "nothing",
+        next: { help: "/help undo" }
+      });
+    }
+  });
+});
+
 describe("line-mode empty edit-history guidance", () => {
   it.each([
     ["undo", false], ["redo", false], ["undo", true], ["redo", true]
@@ -212,6 +237,57 @@ describe("line-mode empty edit-history guidance", () => {
     expect(out.text()).not.toContain("next:");
     if (fail) expect(out.text()).toContain(`could not ${command} owned-fixture.txt: the file is not as Omega left it, so nothing was changed`);
     else expect(out.text()).toContain(command === "undo" ? "undid edit" : "redid edit");
+  });
+});
+
+describe("/undo and /redo leave a file alone when it changed since", () => {
+  /** A fresh workspace holding `files`; `read` gives a file's text, or undefined when it is not there. */
+  function harness(files: Readonly<Record<string, string>>, undoStack: ChatEditDelta[], redoStack: ChatEditDelta[] = []) {
+    const out = capture();
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-edit-history-since-"));
+    for (const [name, text] of Object.entries(files)) writeFileSync(path.join(workspaceRoot, name), text);
+    const commands = createEditHistorySlashCommands({ workspaceRoot, io: { stdout: out.stdout }, json: false, undoStack, redoStack });
+    const run = async (name: "/undo" | "/redo") => commands.find((command) => command.name === name)!.run(name, undefined as never);
+    const read = (name: string): string | undefined => (existsSync(path.join(workspaceRoot, name)) ? readFileSync(path.join(workspaceRoot, name), "utf8") : undefined);
+    const write = (name: string, text: string): void => writeFileSync(path.join(workspaceRoot, name), text);
+    return { out, run, read, write, done: () => rmSync(workspaceRoot, { recursive: true, force: true }) };
+  }
+
+  it("/undo refuses to overwrite a hand edit made after the agent's write, and keeps the entry", async () => {
+    const entry: ChatEditDelta = { path: "calc.py", before: "v1\n", after: "v2\n" };
+    const undoStack = [entry];
+    const { out, run, read, done } = harness({ "calc.py": "v2\nUSER_ADDED_LINE\n" }, undoStack);
+    await run("/undo");
+    expect(read("calc.py")).toBe("v2\nUSER_ADDED_LINE\n");
+    expect(out.text()).toContain("could not undo calc.py: the file is not as Omega left it");
+    expect(undoStack).toEqual([entry]);
+    done();
+  });
+
+  it("/redo of a created file refuses when it was recreated since", async () => {
+    const created: ChatEditDelta = { path: "new.txt", before: null, after: "x\n" };
+    const redoStack = [created];
+    const redo = harness({ "new.txt": "someone else\n" }, [], redoStack);
+    await redo.run("/redo");
+    expect(redo.read("new.txt")).toBe("someone else\n");
+    expect(redo.out.text()).toContain("could not redo new.txt: the file is not as Omega left it");
+    expect(redoStack).toEqual([created]);
+    redo.done();
+  });
+
+  it("/redo refuses when the file changed after the undo", async () => {
+    const entry: ChatEditDelta = { path: "a.txt", before: "old\n", after: "new\n" };
+    const undoStack = [entry];
+    const redoStack: ChatEditDelta[] = [];
+    const { out, run, read, write, done } = harness({ "a.txt": "new\n" }, undoStack, redoStack);
+    await run("/undo");
+    expect(read("a.txt")).toBe("old\n");
+    write("a.txt", "old\nhand edit\n");
+    await run("/redo");
+    expect(read("a.txt")).toBe("old\nhand edit\n");
+    expect(out.text()).toContain("could not redo a.txt: the file is not as Omega left it");
+    expect(redoStack).toEqual([entry]);
+    done();
   });
 });
 

@@ -864,6 +864,16 @@ describe("DX8-REVIEW-COR-03 successful non-shell document receipts", () => {
   });
 });
 
+describe("user message display (rd-R11)", () => {
+  it("strips bidi override controls from the echoed 'you' line, as the answer path does", () => {
+    const text = "bidi abc‮dcba end";
+    const frame = render(<MessageLine theme={defaultTuiTheme} columns={80} message={{ id: "u1", role: "user", text }} />).lastFrame() ?? "";
+    expect(frame).toContain("abc");
+    expect(frame).toContain("dcba end");
+    expect(frame).not.toMatch(/[‪-‮⁦-⁩]/u);
+  });
+});
+
 describe("Commit 3: answer-first endings, quiet failures, clickable steps, and repeat collapsing", () => {
   it("withoutRepeats collapses runs of identical error lines cleanly", () => {
     const wall = Array.from({ length: 13 }, () => "cp: cannot create regular file: Operation not permitted").join("\n");

@@ -52,7 +52,7 @@
 
 import { type ChatForWheel, WheelByKeys } from "./wheel-by-keys.js"; import { ReportPieces } from "./mouse.js";
 import { FIRST_REPEAT_MS, isEnterRun, pressedKey } from "./held-key.js"; import { asInkGives, BEGINS_SEQUENCE, goesOn, isAltMove, isAnswerBegun, isAnswerWhole, isEscKey, isBegun, isTextForBox, isWhole, partsOf } from "./behind-esc.js";
-import { COMPOSER_ALT_ENTER_MS, createPasteHold, createTerminalReplyFilter, type GivenPaste, type PasteHold, type TerminalReplyFilter, withoutAnswers } from "./terminal-input.js";
+import { COMPOSER_ALT_ENTER_MS, createPasteHold, createTerminalReplyFilter, type GivenPaste, isComposerNewlineSequence, type PasteHold, type TerminalReplyFilter, withoutAnswers } from "./terminal-input.js";
 
 const ESC = "\u001b";
 
@@ -439,7 +439,7 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
       if (FOCUS_REPORT.test(event)) {
         return undefined;
       }
-      const normalized = modifyOtherKeysAsKitty(event) ?? normalizeKeypad(event) ?? event;
+      const normalized = modifyOtherKeysAsKitty(event) ?? normalizeKeypad(event) ?? legacyShiftEnterAsKitty(event) ?? event;
       if (isAltMove(normalized) && isAsked()) return undefined;
 
       if (isCtrlCEvent(normalized)) {
@@ -948,6 +948,21 @@ export function normalizeKeypad(event: string): string | undefined {
   const plain = match[2] === undefined || (Number(match[2]) - 1 & ~KITTY_LOCK_MODIFIER_MASK) <= 0;
   if (move.endsWith("~")) return `${ESC}[${move.slice(0, -1)}${plain ? "" : modifiers}~`;
   return plain ? `${ESC}[${move}` : `${ESC}[1${modifiers}${move}`;
+}
+
+const LEGACY_ENTER_EVENT = /^\u001b\[13;(\d+)(?::\d+)?~$/;
+
+/**
+ * Rewrite the legacy Shift/Alt+Enter report `ESC[13;<mod>~` into the kitty report `ESC[13;<mod>u`. Ink
+ * names `ESC[13~` F3 and blanks the input, so the newline key was dropped. Only the modifiers the
+ * composer reads as a newline are rewritten; plain F3 and other chords are left alone. Pure.
+ */
+export function legacyShiftEnterAsKitty(event: string): string | undefined {
+  const match = regExpExec(LEGACY_ENTER_EVENT, event);
+  if (match === null || !isComposerNewlineSequence(event)) {
+    return undefined;
+  }
+  return `${ESC}[13;${match[1]}u`;
 }
 
 // ── Rule 6: an Esc that arrived in the same read as the next key ─────────────────────────────────

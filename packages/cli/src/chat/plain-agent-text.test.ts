@@ -73,7 +73,7 @@ describe("text of an agent on the terminal", () => {
       json: false,
       mainAgentId: "omega-chat",
       currentAgentId: "omega-chat",
-      model: "fixture",
+      getModel: () => "fixture",
       state: createDefaultChatOperatorState(),
       subagents: [{ ...RESEARCHER, name: `Researcher ${ODD}` }],
     });

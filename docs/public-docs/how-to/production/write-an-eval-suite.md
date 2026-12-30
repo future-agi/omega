@@ -197,7 +197,7 @@ Add `--regression-out regressions.eval.json` to write the failed cases as a suit
 
 <details><summary>Source</summary>
 
-The `echo` provider is the default: `packages/cli/src/cli-main.ts:9612-9618`, and it answers `Echo: <last user message>`: `packages/core/src/models.ts:612-621`. The Anthropic flags and key: `packages/cli/src/cli-main.ts:9649-9675`. `app.evaluate` takes an `EvalSuite` or the shorthand form: `packages/core/src/framework.ts:1153`, `packages/core/src/framework.ts:2471-2483`.
+The `echo` provider is the default: `packages/cli/src/cli-main.ts:7780-7785`, and it answers `Echo: <last user message>`: `packages/core/src/models.ts:612-621`. The Anthropic flags and key: `packages/cli/src/cli-main.ts:9649-9675`. `app.evaluate` takes an `EvalSuite` or the shorthand form: `packages/core/src/framework.ts:1153`, `packages/core/src/framework.ts:2471-2483`.
 
 </details>
 

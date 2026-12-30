@@ -78,3 +78,19 @@ describe("societyEngagementDecision (L4 dual-process gate)", () => {
     expect(societyRoutingDecision({ text: "research the competitive landscape for terminal coding agents" })).toMatchObject({ engage: true, route: "elastic" });
   });
 });
+
+describe("societyFanOutPlan — an addressed member (/talk <role>)", () => {
+  it("lifts the conversational floor: a short question to an addressed member reaches the team", () => {
+    const plain = societyFanOutPlan({ text: "what is a bloom filter, explain briefly", operatorRequested: true });
+    expect(plain).toMatchObject({ engage: false, floored: true });
+    const addressed = societyFanOutPlan({ text: "what is a bloom filter, explain briefly", operatorRequested: true, addressed: true });
+    expect(addressed).toMatchObject({ engage: true, floored: false, route: "fixed" });
+    expect(addressed.reason).toMatch(/you addressed a member/);
+  });
+
+  it("keeps the read-only team floor: addressing a member does not let it change files", () => {
+    const plan = societyFanOutPlan({ text: "fix the login bug and run the tests", operatorRequested: true, addressed: true });
+    expect(plan.engage).toBe(false);
+    expect(plan.readOnlyFloored).toBe(true);
+  });
+});

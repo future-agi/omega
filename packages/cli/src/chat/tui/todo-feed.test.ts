@@ -5,6 +5,7 @@ import { EMPTY_SOCIETY_TREE, type SocietyEvent } from "../../society/contract.js
 import { createRunTally } from "./run-status.js";
 import {
   annotateTodoChanges,
+  cancelRunningTodoSteps,
   formatTodoArchiveLine,
   formatTodoLine,
   liveJobsProgressKey,
@@ -546,5 +547,31 @@ describe("syncTodoModelWithJobs — live right-rail progress parity", () => {
     expect(syncedById.steps[1]!.state).toBe("failed");
     expect(syncedById.doneCount).toBe(1);
     expect(todoHeadLabel(syncedById)).toBe("▾ plan 1/2");
+  });
+});
+
+describe("an interrupted plan", () => {
+  it("marks running steps cancelled and leaves the rest", () => {
+    const model = todoModelFromSocietyTree(foldSocietyTree([
+      { kind: "plan", nodeId: "root", title: "goal" },
+      { kind: "plan", nodeId: "a", parentId: "root", title: "done step" },
+      { kind: "plan", nodeId: "b", parentId: "root", title: "running step" },
+      { kind: "plan", nodeId: "c", parentId: "root", title: "pending step" },
+      { kind: "agent.start", nodeId: "a", agentId: "w1", label: "w1" },
+      { kind: "agent.end", nodeId: "a", agentId: "w1", ok: true },
+      { kind: "agent.start", nodeId: "b", agentId: "w2", label: "w2" },
+    ]))!;
+    const cancelled = cancelRunningTodoSteps(model);
+    expect(cancelled.steps.map((step) => step.state)).toEqual(["done", "cancelled", "pending"]);
+    expect(formatTodoArchiveLine(cancelled)).not.toContain("⟳");
+    expect(formatTodoArchiveLine(cancelled)).toContain("⊘ running step");
+  });
+
+  it("returns the same model when nothing is running", () => {
+    const model = todoModelFromSocietyTree(foldSocietyTree([
+      { kind: "plan", nodeId: "root", title: "goal" },
+      { kind: "plan", nodeId: "a", parentId: "root", title: "pending step" },
+    ]))!;
+    expect(cancelRunningTodoSteps(model)).toBe(model);
   });
 });

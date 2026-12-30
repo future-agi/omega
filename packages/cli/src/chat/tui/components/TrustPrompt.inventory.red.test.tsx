@@ -87,7 +87,7 @@ describe("trust card: the folder's inventory", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Hide what the folder brings"));
     const frame = lastFrame() ?? "";
     const text = flat(frame);
-    expect(text).toContain("Loads from this folder (11 items):");
+    expect(text).toContain("Loads from this folder (9 items):");
     expect(text).toContain("instruction files (3): AGENTS.md, CLAUDE.md, .github/copilot-instructions.md");
     expect(text).toContain("skills (4):");
     expect(text).toContain("deploy-check");
@@ -114,7 +114,7 @@ describe("trust card: the folder's inventory", () => {
     const frame = lastFrame() ?? "";
     expect(frame.split("\n").every((line) => line.length <= 40)).toBe(true);
     const text = flat(frame);
-    expect(text).toContain("Loads from this folder (11 items):");
+    expect(text).toContain("Loads from this folder (9 items):");
     expect(text).toContain("repo-db");
     expect(text).not.toContain("hooks (0)");
   });
@@ -132,7 +132,7 @@ describe("trust card: the folder's inventory", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Hide what the folder brings"));
     const frame = lastFrame() ?? "";
     const text = flat(frame);
-    expect(text).toContain("Loads from this folder (11 items):");
+    expect(text).toContain("Loads from this folder (9 items):");
     expect(text).toMatch(/\+\d+ more rows · omega permissions trust-directory status/);
     expect(text).not.toContain("hooks (0)");
     expect(text).toContain("Not now, allow nothing more");
@@ -315,7 +315,7 @@ describe("trust card: the folder's inventory", () => {
     const { workspace, env } = made();
     const controller = { ...createMockTuiController({ schedule: () => {} }), applyDirectoryTrust: vi.fn(() => [] as readonly string[]) };
     const { lastFrame, stdin } = renderApp(
-      <ChatApp controller={controller} initialStatus={STATUS} columns={80}
+      <ChatApp controller={controller} initialStatus={STATUS} columns={80} rows={40}
         trustCeremony={buildTrustCeremony({ workspaceRoot: workspace, homeDir: "/home/dev" })} workspaceRoot={workspace} env={env} />
     );
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("It has its own instructions for agents (AGENTS.md and 2 more)"));
@@ -365,7 +365,7 @@ describe("line-mode trust question: the folder's inventory", () => {
     expect(asked).toHaveLength(1);
     const shown = asked[0]!;
     const lines = shown.split("\n");
-    const heading = lines.indexOf("Loads from this folder (11 items):");
+    const heading = lines.indexOf("Loads from this folder (9 items):");
     expect(heading).toBeGreaterThan(0);
     expect(lines.findIndex((line) => line.startsWith("  - Prompt injection"))).toBeLessThan(heading);
     expect(lines.findIndex((line) => line.startsWith("Trust this directory? [y/N]"))).toBeGreaterThan(heading);

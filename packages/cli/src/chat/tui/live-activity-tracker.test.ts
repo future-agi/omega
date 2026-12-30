@@ -152,6 +152,16 @@ describe("live activity tracker", () => {
     expect(settled(undefined)).not.toHaveProperty("leftOpen");
   });
 
+  it("a call held on its approval card is still open, and a no to it counts as not run", () => {
+    const t = createLiveActivityTracker(T0);
+    t.status({ busy: true, statusLabel: "thinking" }, T0);
+    const tool = { id: "d", name: "file_delete", detail: "notes.txt" } as const;
+    t.tool({ ...tool, state: "queued" }, T0 + 10);
+    t.tool({ ...tool, state: "awaiting-approval" }, T0 + 20);
+    t.tool({ ...tool, state: "failed", output: "Not run: you said no. [TUI-TOOL-002]" }, T0 + 30);
+    expect(t.status({ busy: false, statusLabel: "ready" }, T0 + 12_000)?.leftOpen).toBe("1 not run");
+  });
+
   it("settles as interrupted on the interrupted label", () => {
     const t = createLiveActivityTracker(T0);
     t.status({ busy: true, statusLabel: "thinking" }, T0);

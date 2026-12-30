@@ -2,7 +2,7 @@
 import { useStdout } from "ink";
 import { cutToCells } from "../../cell-width.js";
 import { withHiddenKeys } from "../../hidden-keys.js";
-import { historySearchPlaces, type HistorySearchState } from "../history-search.js";
+import { historySearchPlaces, type HistorySearchState, type HistorySearchText } from "../history-search.js";
 import type { WithTheme } from "../types.js";
 import { useOverTheChat } from "../use-over-the-chat.js";
 import { CHOICE_HINT } from "./choice-hint.js";
@@ -21,14 +21,16 @@ import { MarkedRow } from "./surface/MarkedRow.js";
 export interface HistoryMenuProps extends WithTheme {
   readonly history: readonly string[];
   readonly search: HistorySearchState;
+  /** The text an entry is searched by (a paste token's content). */
+  readonly searchText?: HistorySearchText;
   readonly columns?: number;
 }
 
-export function HistoryMenu({ theme, history, search, columns }: HistoryMenuProps) {
+export function HistoryMenu({ theme, history, search, searchText, columns }: HistoryMenuProps) {
   const { stdout } = useStdout();
   useOverTheChat(true);
   const room = slashMenuInnerWidth(columns);
-  const places = historySearchPlaces(history, search.query);
+  const places = historySearchPlaces(history, search.query, searchText);
   // The head and the row of the keys are counted in the room of a menu already.
   const free = slashMenuRowBudget(stdout?.rows) - (listCardRows(theme, stdout?.rows) - 2);
   const { start, count } = slashMenuWindow(

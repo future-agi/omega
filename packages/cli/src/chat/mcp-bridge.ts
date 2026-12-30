@@ -254,6 +254,11 @@ export function resetMcpLiveGateForTests(): void {
   mcpReauthListener = undefined;
 }
 
+/** True for a tool name an MCP bridge registered in this process. */
+export function isBridgedMcpTool(name: string): boolean {
+  return liveMcpExecutors.has(name);
+}
+
 /**
  * Resolve the live bridge for each offer and call, including from a tool registered by an earlier bridge.
  * Keep the call-time refusals for a server disabled or a tool deselected after the offer.

@@ -4,7 +4,8 @@
  * INSERT mode is the regular composer. NORMAL mode deliberately implements the small set of Vim
  * primitives that matter most for editing prompts: counted motions, line motions, find/till, word
  * objects, charwise visual selection, a single register, and undo/redo. Unknown keys are swallowed
- * so they never accidentally type into a draft while NORMAL is active.
+ * so they never accidentally type into a draft while NORMAL is active. Arrows, Home/End and the
+ * composer's ⌃A ⌃E ⌃W ⌃K ⌃U ⌃D ⌃Z · ⌥B ⌥F ⌥⌫ work as in INSERT (they never type text); ⌫ moves left.
  */
 
 export type VimMode = "insert" | "normal";
@@ -37,6 +38,28 @@ interface VimKey {
   readonly ctrl: boolean;
   readonly meta: boolean;
   readonly shift?: boolean;
+  readonly upArrow?: boolean;
+  readonly downArrow?: boolean;
+  readonly leftArrow?: boolean;
+  readonly rightArrow?: boolean;
+  readonly backspace?: boolean;
+  readonly delete?: boolean;
+  readonly home?: boolean;
+  readonly end?: boolean;
+}
+
+/** Composer editing chords that never insert text, so NORMAL hands them to the composer. */
+const NORMAL_PASSTHROUGH_CTRL = new Set(["a", "e", "w", "k", "u", "d", "z"]);
+const NORMAL_PASSTHROUGH_META = new Set(["b", "f"]);
+
+/** Navigation/editing keys NORMAL leaves to the composer: none of them types text. */
+function isNormalPassthrough(input: string, key: VimKey): boolean {
+  if (key.upArrow || key.downArrow || key.leftArrow || key.rightArrow || key.home || key.end) {
+    return true;
+  }
+  if (key.ctrl && !key.meta) return NORMAL_PASSTHROUGH_CTRL.has(input);
+  if (key.meta && !key.ctrl) return NORMAL_PASSTHROUGH_META.has(input) || key.backspace === true || key.delete === true;
+  return false;
 }
 
 export interface VimEdit {
@@ -168,8 +191,9 @@ function moveToLine(v: string, line: number): number {
 function repeatMotion(v: string, c: number, input: string, count: number): number {
   let next = c;
   for (let i = 0; i < count; i += 1) {
+    // `h` stops at the line start: stepping onto the previous line's `\n` let `x` join the lines.
     next = input === "h"
-      ? graphemeBefore(v, next)
+      ? Math.max(lineStart(v, next), graphemeBefore(v, next))
       : input === "l"
         ? clampNormal(v, graphemeAfter(v, next))
         : input === "w"
@@ -294,6 +318,13 @@ export function applyVimKey(
   if (key.return) {
     if (key.shift || key.meta) return { kind: "swallow" };
     return { kind: "edit", vim: insertState(vim), edit: { value: "", cursor: 0, submit: value } };
+  }
+  if (vim.pendingOp === undefined && vim.pendingMotion === undefined && isNormalPassthrough(input, key)) {
+    return { kind: "passthrough" };
+  }
+  // Ink reports the physical Backspace key as `delete`, so both move left (vim's ⌫), never erase.
+  if ((key.backspace || key.delete) && !key.ctrl && !key.meta && vim.pendingOp === undefined && vim.pendingMotion === undefined) {
+    return { kind: "edit", vim, edit: { value, cursor: Math.max(lineStart(value, cursor), graphemeBefore(value, cursor)) } };
   }
   if (key.ctrl || key.meta || input.length === 0) {
     return { kind: "swallow" };
@@ -423,7 +454,8 @@ export function applyVimKey(
   }
 
   if (input === "x") {
-    if (cursor >= value.length) return { kind: "swallow" };
+    // Nothing under the cursor at the end of the draft or on a line break: `x` must not join two lines.
+    if (cursor >= value.length || value[cursor] === "\n") return { kind: "swallow" };
     const end = graphemeAfter(value, cursor);
     const register = value.slice(cursor, end);
     const next = value.slice(0, cursor) + value.slice(end);
@@ -438,7 +470,8 @@ export function applyVimKey(
   if (input === "d") return { kind: "state", vim: normalState(vim, { pendingOp: "d", operatorCount: count }) };
 
   if (input === "i") return { kind: "edit", vim: insertState(vim), edit: { value, cursor } };
-  if (input === "a") return { kind: "edit", vim: insertState(vim), edit: { value, cursor: Math.min(value.length, graphemeAfter(value, cursor)) } };
+  // On a line break (an empty line, or past the last char) `a` appends on this line, not the next.
+  if (input === "a") return { kind: "edit", vim: insertState(vim), edit: { value, cursor: value[cursor] === "\n" ? cursor : Math.min(value.length, graphemeAfter(value, cursor)) } };
   if (input === "I") return { kind: "edit", vim: insertState(vim), edit: { value, cursor: lineStart(value, cursor) } };
   if (input === "A") return { kind: "edit", vim: insertState(vim), edit: { value, cursor: lineEnd(value, cursor) } };
   if (input === "o") {

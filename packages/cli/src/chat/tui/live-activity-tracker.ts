@@ -26,6 +26,7 @@ import {
   type StepKind,
 } from "./step-words.js";
 import { reasoningStatusPhrase } from "./reasoning-status.js";
+import { isPendingToolState } from "./tool-result-status.js";
 import {
   appendedChars,
   commandFailureReason,
@@ -318,7 +319,7 @@ export function createLiveActivityTracker(now: number = Date.now()): LiveActivit
     tool(tool, at) {
       progressed(at);
       toolIds.add(tool.id);
-      if (tool.state === "running" || tool.state === "queued") {
+      if (tool.state === "running" || isPendingToolState(tool.state)) {
         if (!toolStarts.has(tool.id) && tool.state === "running") toolStarts.set(tool.id, at);
         if (tool.state === "running") begun.set(tool.id, { ...(tool.whole === undefined ? {} : { whole: tool.whole }), ...(tool.call === undefined ? {} : { call: tool.call }) });
       } else {

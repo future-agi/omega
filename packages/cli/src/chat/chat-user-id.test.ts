@@ -505,8 +505,10 @@ const BASE = {
   sessionMetadata: '{"chatSessionId":"s-base","transcript":[],"chatSessionProtocol":"omega-chat-session-transcript/v0","projectId":"acme"}',
   sessionInput: '{"input":"","sessionId":"s-base","workspaceId":"acme"}',
   lineRunInput: '{"input":"hello there","sessionId":"base-line","workspaceId":"acme"}',
+  lineSessionInput: '{"input":"","sessionId":"base-line","workspaceId":"acme"}',
   lineSessionKeys: "chatSessionId,chatSessionProtocol,projectId,transcript,workflowReceipt",
   tuiRunInput: '{"input":"hello there","sessionId":"base-tui","workspaceId":"acme"}',
+  tuiSessionInput: '{"input":"","sessionId":"base-tui","workspaceId":"acme"}',
   tuiPreSearch: '{"text":"hello there","scopes":["workspace"],"workspaceId":"acme"}',
   tuiRuntimeRecallPrefix: '{"text":"hello there","scopes":["session","workspace"],"workspaceId":"acme","agentId":"omega-chat","sessionId":"base-tui","retrieval":',
   tuiSessionKeys: "backgroundArtifacts,backgroundTasks,chatSessionId,chatSessionProtocol,executionCompositionAttestation,executionCompositionObservationHistory,projectId,transcript,workflowReceipt"
@@ -557,7 +559,7 @@ describe("(vi) without --user the chat builds what BASE built (byte-compare)", (
     expect(run.runInputs.map((input) => JSON.stringify(input))).toEqual([BASE.lineRunInput]);
     const sessions = await stores.sessionStore.list();
     expect(sessions.map((record) => Object.keys(record.metadata ?? {}).sort().join(","))).toEqual([BASE.lineSessionKeys]);
-    expect(sessions.map((record) => JSON.stringify(record.input))).toEqual([BASE.lineRunInput.replace("hello there", "")]);
+    expect(sessions.map((record) => JSON.stringify(record.input))).toEqual([BASE.lineSessionInput]);
   }, 60_000);
 
   it("(vi) TUI end to end: the turn's run input, the pre-search query, the runtime recall query and the session keys equal BASE", async () => {
@@ -570,7 +572,7 @@ describe("(vi) without --user the chat builds what BASE built (byte-compare)", (
     const sessions = await stores.sessionStore.list();
     // Read after the controller shut down (it saves its background state on shutdown).
     expect(sessions.map((record) => Object.keys(record.metadata ?? {}).sort().join(","))).toEqual([BASE.tuiSessionKeys]);
-    expect(sessions.map((record) => JSON.stringify(record.input))).toEqual([BASE.tuiRunInput.replace("hello there", "")]);
+    expect(sessions.map((record) => JSON.stringify(record.input))).toEqual([BASE.tuiSessionInput]);
   }, 60_000);
 });
 

@@ -67,10 +67,12 @@ export interface SocietyRunObserver {
  * the cap on narrated lines can never change the counts.
  */
 export function createSocietyRunObserver(): SocietyRunObserver {
+  // One member is one agent in one plan node, as the settled tree counts them. A member that ends more
+  // than once (a retry) is counted once, with its latest outcome.
+  const memberKey = (event: { readonly nodeId: string; readonly agentId: string }): string => `${event.nodeId}\u0000${event.agentId}`;
   const started = new Set<string>();
+  const ended = new Map<string, boolean>();
   let planned = false;
-  let agentsFinished = 0;
-  let agentsFailed = 0;
   let meshMessages = 0;
   let rollups = 0;
   return {
@@ -80,11 +82,10 @@ export function createSocietyRunObserver(): SocietyRunObserver {
           if (event.parentId === undefined) { planned = true; }
           return;
         case "agent.start":
-          started.add(event.agentId);
+          started.add(memberKey(event));
           return;
         case "agent.end":
-          agentsFinished += 1;
-          if (!event.ok) { agentsFailed += 1; }
+          ended.set(memberKey(event), event.ok);
           return;
         case "mesh":
           meshMessages += 1;
@@ -100,8 +101,8 @@ export function createSocietyRunObserver(): SocietyRunObserver {
       return {
         planned,
         agentsStarted: started.size,
-        agentsFinished,
-        agentsFailed,
+        agentsFinished: ended.size,
+        agentsFailed: [...ended.values()].filter((ok) => !ok).length,
         meshMessages,
         rollups,
       };
@@ -142,6 +143,29 @@ export function formatSocietyRunTruthLine(
     ? ` (the settled tree lists ${Math.max(0, Math.trunc(treeTotalAgents))} — the live stream showed ${agents})`
     : "";
   return `${head}${outcome}${mesh}${structural}`;
+}
+
+/**
+ * The note shown when a team turn did not deliver and the lead answers directly instead. It mentions the
+ * team's completed work only when at least one member actually finished.
+ */
+export function formatSocietyFallbackNote(input: {
+  /** A finalization gate (source diversity, answer contract, …) held the team's answer back. */
+  readonly gateHeldAnswer: boolean;
+  /** The team produced candidate text. */
+  readonly hasCandidate: boolean;
+  /** Members that finished ok. */
+  readonly completedAgents: number;
+}): string {
+  if (input.completedAgents === 0) {
+    return "The team stopped and no member finished its work — answering directly instead.";
+  }
+  if (input.gateHeldAnswer) {
+    return "The team stopped before an accepted integrated deliverable — answering directly from its completed work.";
+  }
+  return input.hasCandidate
+    ? "The team stopped before an accepted integrated deliverable (see the recap above) — synthesizing its completed work directly instead."
+    : "The society finished its members but didn't fold a single final answer (the run stopped at merge-pending — common in a non-git workspace). Synthesizing the completed work directly instead.";
 }
 
 /** The default hard cap on narrated lines per society turn. */

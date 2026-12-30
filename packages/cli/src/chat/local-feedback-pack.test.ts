@@ -40,6 +40,17 @@ describe("local feedback pack — redacted export", () => {
     return loadLocalDiagnostics(workspaceRoot, env);
   }
 
+  it("re-redacts a ledger entry written before a key shape was known", () => {
+    const key = "sk-" + "proj-" + "Zq8vT3xL".repeat(5); // gitleaks:allow -- fixture
+    const diagnostics = diagnosticsWith();
+    const legacy: LocalDiagnosticsSnapshot = {
+      ...diagnostics,
+      entries: diagnostics.entries.map((entry) => ({ ...entry, detail: `404 model not found for key ${key}` }))
+    };
+    const pack = buildFeedbackPack({ workspaceRoot, feedbackItems: [], diagnostics: legacy, now: at });
+    expect(JSON.stringify(pack)).not.toContain("Zq8vT3xL".repeat(3).slice(0, 20));
+  });
+
   it("redacts every free-text field and NO secret survives in the serialized pack", () => {
     const pack = buildFeedbackPack({
       workspaceRoot,

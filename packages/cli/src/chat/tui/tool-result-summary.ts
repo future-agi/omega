@@ -16,6 +16,7 @@ import { freeSearchGaveNoAnswer, NO_SEARCH_ANSWER } from "../free-search-notice.
 import { forgetCardSummary } from "../status-tool-card-summary.js"; import { isRefusedLookup } from "./tool-result-status.js";
 import { orchestrationScriptGateRefusal, orchestrationScriptOutcomeLines } from "../orchestration-script-outcome.js";
 import { releasedWorktreeContinuation } from "../background-continue-presentation.js";
+import { mcpTextContent } from "./tool-card-body.js";
 import { OUTSIDE_FILE } from "../outside-files.js";
 import { shortWithoutSecrets } from "../shown-secrets.js";
 
@@ -54,6 +55,9 @@ function numField(obj: Record<string, unknown>, keys: readonly string[]): number
   }
   return undefined;
 }
+
+/** Write / edit tools: a refused write (`ok: false`, e.g. the file changed since the approval) wrote nothing. */
+const WRITE_TOOL_RE = /(?:^|_)(?:file_write|write_file|write|edit|apply_patch|create_file)$/;
 
 /** Normalize a tool name for family matching (lowercase; strip a leading MCP `server__` / `server:` prefix). */
 function normalizeName(name: string): string {
@@ -179,7 +183,7 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
   }
 
   // Write / edit: the path written (a diff summary is handled separately by the card).
-  if (/(?:^|_)(?:file_write|write_file|write|edit|apply_patch|create_file)$/.test(n)) {
+  if (WRITE_TOOL_RE.test(n)) {
     if (isObj(content)) {
       if (content.ok === false) return "refused, nothing written";
       const path = typeof content.path === "string" ? content.path : typeof content.file === "string" ? content.file : undefined;
@@ -202,6 +206,8 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
     const begun = content.started === true && typeof content.agents === "number" ? `${count(content.agents, "agent")} ${content.agents === 1 ? "has" : "have"} begun` : undefined;
     const msg = begun !== undefined ? begun : typeof told === "string" ? told : typeof content.message === "string" ? content.message : typeof content.summary === "string" ? content.summary : typeof content.status === "string" ? content.status : undefined;
     if (msg !== undefined) return firstLine(msg, msg === told ? 200 : 60);
+    const mcpText = mcpTextContent(content);
+    if (mcpText !== undefined) return firstLine(mcpText, 60);
     return content.ok === false ? "failed" : "done"; // never the raw object
   }
   if (typeof content === "string") {

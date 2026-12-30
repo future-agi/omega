@@ -16,6 +16,8 @@ const SENSITIVE_QUERY_KEY_RE = /^(?:token|secret|api[_-]?key|apikey|access[_-]?t
 export interface WebFetchEgressTarget {
   readonly rawUrl: string;
   readonly host?: string;
+  /** The URL scheme with its colon (`https:`), as `URL.protocol` gives it. */
+  readonly protocol?: string;
   readonly pathname?: string;
   /** What stands behind the `#`. The browser that opens a page hands it to the page, and a reading service gets the whole address. */
   readonly fragment?: string;
@@ -95,6 +97,7 @@ function parseSingleWebFetchTarget(rawUrl: unknown, rawQuery: unknown): WebFetch
     return {
       rawUrl: rawUrl.trim(),
       host: parsed.hostname.toLowerCase(),
+      protocol: parsed.protocol,
       pathname: parsed.pathname,
       ...(parsed.hash.length > 1 ? { fragment: parsed.hash.slice(1) } : {}),
       queryEntries
@@ -127,6 +130,16 @@ export function extractWebFetchTargets(toolName: string, args: unknown): readonl
     return [parseSingleWebFetchTarget(ownField(args as Record<string, unknown>, "url"), undefined)];
   }
   return [];
+}
+
+/**
+ * Why Omega's own fetcher refuses this target whatever the operator answers (a non-http(s) scheme), or `undefined`.
+ * A host in the person's own network or on this computer is asked about (web-yes.ts); the fetcher decides it by its
+ * configured ranges. An injected `fetch` owns its own policy.
+ */
+export function webFetchTargetRefusal(target: WebFetchEgressTarget): string | undefined {
+  if (target.unparseable === true || target.protocol === undefined) return undefined;
+  return target.protocol !== "http:" && target.protocol !== "https:" ? "web_fetch requires an absolute http(s) URL." : undefined;
 }
 
 /** So long an address is asked about before each of its parts is looked at. */

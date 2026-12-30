@@ -7,8 +7,11 @@ import { join, resolve } from "node:path";
 const CLI = resolve(import.meta.dirname, "../../dist/index.js");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Real `omega chat --classic` process on a pipe; lines are written at the given delays (ms after the previous). */
-async function chat(dir: string, steps: readonly (readonly [number, string])[]): Promise<string> {
+/**
+ * Real `omega chat --classic` process on a pipe; lines are written at the given delays (ms after the previous). A step's
+ * optional third element is output to wait for before its delay starts, so a slow start cannot squeeze the delays together.
+ */
+async function chat(dir: string, steps: readonly (readonly [number, string, string?])[]): Promise<string> {
   // The workspace's `.omega/scheduled-tasks.json` is read and drained only in a trusted folder.
   const p = spawn(process.execPath, [CLI, "chat", "--backend", "echo", "--classic", "--workspace", dir, "--trust-directory", "trusted"], {
     cwd: dir,
@@ -19,7 +22,10 @@ async function chat(dir: string, steps: readonly (readonly [number, string])[]):
   p.stdout.on("data", (d) => (out += d));
   p.stderr.on("data", (d) => (out += d));
   const done = new Promise<void>((r) => p.on("close", () => r()));
-  for (const [delay, line] of steps) {
+  let closed = false;
+  void done.then(() => { closed = true; });
+  for (const [delay, line, after] of steps) {
+    while (after !== undefined && !out.includes(after) && !closed) await sleep(100);
     await sleep(delay);
     p.stdin.write(`${line}\n`);
   }
@@ -33,7 +39,7 @@ describe("line-mode chat can create scheduled tasks (12c), real process", () => 
     const dir = mkdtempSync(join(tmpdir(), "el-l03-chat-"));
     const out = await chat(dir, [
       [3_000, "/schedule in 2s say-scheduled-hello"],
-      [3_500, "tick-one"],
+      [3_500, "tick-one", "[pending]"], // the task is due 2 s after the chat read /schedule
       [2_500, "tick-two"],
       [1_500, "/exit"]
     ]);

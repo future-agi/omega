@@ -49,30 +49,114 @@ function asksShellForCommandLine(prompt: string, at: number): boolean {
   return QUOTED_COMMAND_FOR_SHELL.test(prompt);
 }
 
+const NEGATED_TOOLS = /(?:\b(?:not|never|without|no)|n['’]t)\s+(?:[\w-]+\s+){0,3}?tools?\b/giu;
+// "<word> tool" names a tool to run ("any tool"/"other tools" do not).
+const NAMED_TOOL =
+  /\b(?!(?:a|an|any|all|other|no|the|this|that|these|those|some|your|of)\b)`?[\w.-]+`?\s+(?:tool|server)\b/iu;
+// Plain words that are tool names on their own, with the tool names they stand for.
+const TOOL_WORDS: Readonly<Record<string, readonly string[]>> = {
+  browser: ["browser"],
+  shell: ["shell", "terminal", "bash"],
+  terminal: ["terminal", "shell", "bash"],
+  bash: ["bash", "shell", "terminal"],
+  grep: ["grep"],
+};
+const toolWord = (word: string): readonly string[] | undefined =>
+  Object.hasOwn(TOOL_WORDS, word) ? TOOL_WORDS[word] : undefined;
+const FENCE = /^[ \t]*(```|~~~)[^\n]*\n([\s\S]*?)^[ \t]*\1[ \t]*$/gmu;
+
+function toolText(content: unknown, out: string[] = []): string[] {
+  if (typeof content === "string") out.push(content);
+  else if (Array.isArray(content)) for (const item of content) toolText(item, out);
+  else if (typeof content === "object" && content !== null)
+    for (const value of Object.values(content)) toolText(value, out);
+  return out;
+}
+
+/** A fence whose every line (shell prompt lines aside) appears in a tool result quotes that output. */
+function quotesToolOutput(body: string, text: string): boolean {
+  const lines = body
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !/^[$>]\s/u.test(line));
+  return lines.length > 0 && lines.every((line) => text.includes(line));
+}
+
+/** {@link showsCode}, leaving out fences that only quote this turn's tool output. */
+function showsSuggestedCode(
+  answer: string,
+  results: readonly StructuredToolResultStatus[],
+): boolean {
+  if (!showsCode(answer)) return false;
+  // A call that did not run (declined, refused) has no output, only Omega's words, which can repeat its command.
+  const text = results.filter(({ ok }) => ok).flatMap(({ content }) => toolText(content)).join("\n");
+  return showsCode(answer.replace(FENCE, (fence: string, _marks: string, body: string) => (quotesToolOutput(body, text) ? "" : fence)));
+}
+
 /** Receipts come from this turn's runtime results, never tool-shaped text in a reply. */
-export function answerEvidence(prompt: string, answer: string, results: readonly EvidenceResult[], changed: readonly string[], mayHaveChanged = false): string {
+export function answerEvidence(
+  prompt: string,
+  answer: string,
+  results: readonly EvidenceResult[],
+  changed: readonly string[],
+  mayHaveChanged = false,
+  isMcpTool: (name: string) => boolean = () => false,
+): string {
   const notes: string[] = [];
-  const request = /\b(?:use|run|call|invoke)\s+(?:the\s+)?`?([\w.-]+)/iu.exec(prompt);
+  // Drop negated spans ("do not use any other tools") and judge the request on what remains.
+  const scan = prompt.replace(NEGATED_TOOLS, " ");
+  const negated = scan !== prompt;
+  const request =
+    /\b(?:use|run|call|invoke)\s+(?:the\s+)?`?([\w.-]+)(`?\s+(?:tool|server)\b)?/iu.exec(scan);
   const named = request?.[1]?.toLowerCase();
-  const mcp = /\bmcp\b/iu.test(prompt);
-  const explicit = /\b(?:tools?|mcp|web_fetch|web_search|shell|browser)\b/iu.test(prompt);
-  if ((request && (explicit || named?.includes("_") || named === "fetch")) || /\b(?:fetch|browse)\s+https?:/iu.test(prompt)) {
-    const specific = named && !/^(?:a|an|tools?|mcp|your)$/u.test(named) ? named : undefined;
+  const mcp = /\bmcp\b/iu.test(scan);
+  const explicit = /\b(?:tools?|mcp|web_fetch|web_search|shell|browser)\b/iu.test(scan);
+  const fetchUrl = /\b(?:fetch|browse)\s+https?:/iu.test(scan);
+  const toolLike =
+    named !== undefined &&
+    !/^(?:a|an|tools?|mcp|your)$/u.test(named) &&
+    (/[_.]/u.test(named) ||
+      named === "fetch" ||
+      Boolean(request?.[2]) ||
+      toolWord(named) !== undefined);
+  const requested =
+    ((request && (explicit || named?.includes("_") || named === "fetch")) || fetchUrl) &&
+    (!negated || toolLike || fetchUrl || NAMED_TOOL.test(scan));
+  if (requested) {
+    const matchesName = (tool: string, word: string) =>
+      (toolWord(word) ?? [word]).some(
+        (alias) =>
+          tool.split(/[.:/]/u).includes(alias) ||
+          tool.endsWith("_" + alias) ||
+          tool.startsWith(alias + "_"),
+      );
+    // The word after "run"/"use" is a tool name only when it looks like one or a result carries it ("run pwd" is a command).
+    // A word in backticks stays specific: QUOTED_COMMAND_FOR_SHELL alone decides when such a command line asks for the shell.
+    const quoted =
+      request !== null &&
+      request[0].slice(0, request[0].length - request[1]!.length - (request[2]?.length ?? 0)).endsWith("`");
+    const specific =
+      named &&
+      !/^(?:a|an|tools?|mcp|your)$/u.test(named) &&
+      (toolLike || quoted || results.some(({ name }) => matchesName(name.toLowerCase(), named)))
+        ? named
+        : undefined;
     const asked = results.filter(({ name }) => {
       const tool = name.toLowerCase();
-      if (specific === "fetch") return tool === "fetch" || tool === "web_fetch" || tool === "fetch_url";
-      if (specific) return tool.split(/[.:/]/u).includes(specific) || tool.endsWith("_" + specific) || tool.startsWith(specific + "_");
-      if (mcp) return tool.includes("mcp");
+      if (specific === "fetch")
+        return tool === "fetch" || tool === "web_fetch" || tool === "fetch_url";
+      if (specific) return matchesName(tool, specific);
+      if (mcp) return isMcpTool(name) || tool.includes("mcp");
       return explicit || /fetch|browser/iu.test(tool);
     });
     // A tool with the first word's name always wins; the shell counts only when that word names no result.
-    const relevant = asked.length === 0 && request !== null && asksShellForCommandLine(prompt, request.index) ? results.filter(({ name }) => name === "shell") : asked;
+    const relevant = asked.length === 0 && request !== null && asksShellForCommandLine(scan, request.index) ? results.filter(({ name }) => name === "shell") : asked;
     const ran = relevant.some((result) => deriveToolResultState(result) === "ok");
     const why = ran ? undefined : relevant.length === 0 ? "no tool result" : whyNoneRan(relevant);
     notes.push(ran ? "Tool ran · result received" : why !== undefined ? `Tool not run · ${why}` : "Tool ran but failed · no tool result");
   }
   // After a command nobody knows whether this code already stands in a file.
-  if (showsCode(answer) && (changed.length > 0 || !mayHaveChanged)) {
+  if (showsSuggestedCode(answer, results) && (changed.length > 0 || !mayHaveChanged)) {
     notes.push("Displayed code is a suggestion." + (changed.length ? ` Applied changes recorded in ${changed.length} file(s).` : " No applied edits recorded."));
   }
   return notes.join("\n");

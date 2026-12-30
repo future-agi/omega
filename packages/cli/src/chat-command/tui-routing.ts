@@ -8,6 +8,8 @@ import { CHAT_INITIATOR_FLAGS, chatInitiatorLaunchRefusal } from "../chat/run-in
 import { CHAT_TUI_HARNESS_VALUE_FLAGS, chatHarnessFlagsAllowed, chatLaunchFlagRedirect, chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
 import { chatPromptArgument, EMPTY_PROMPT, hasEmptyChatPromptArgument, noMessage, splitAtPromptText } from "./launch-args.js";
 import { loadWithProductionReact } from "../chat/tui/react-production-load.js";
+import { chatWorkspaceFlagProblem } from "../chat/workspace-dir-check.js";
+import { learningFlagProblem } from "../chat/learning-flag.js";
 
 export function shouldRouteToChatTui(
   args: readonly string[],
@@ -34,6 +36,13 @@ export function shouldRouteToChatTui(
     io.provider === undefined &&
     stdinIsTty
   );
+}
+
+/** The stderr line for `--fullscreen` on a launch that runs line mode instead of the TUI. */
+export function chatFullscreenIgnoredNotice(args: readonly string[]): string | undefined {
+  return hasFlag(args, "--fullscreen")
+    ? "omega chat: --fullscreen is ignored in line mode (--no-tui, --classic, --json or piped input).\n"
+    : undefined;
 }
 
 /** Whether this start opens a screen: not for one message (`-p`, or a prompt), but for a prompt that `--tui` sends in the chat. */
@@ -293,6 +302,8 @@ function otherChatLaunchRefusal(args: readonly string[], env?: NodeJS.ProcessEnv
   }
   const workspaceProblems = workspaceLaunchFlagProblems(args);
   if (workspaceProblems.length > 0) return formatWorkspaceLaunchRefusal(workspaceProblems);
+  const valueProblem = chatWorkspaceFlagProblem(args) ?? learningFlagProblem(args);
+  if (valueProblem !== undefined) return valueProblem;
   if (hasFlag(args, "--events") && hasFlag(args, "--json")) {
     const transport = workspaceLaunchTransport(args);
     if (hasFlag(args, "--tui") || hasFlag(args, "--workspace-remote") || hasFlag(args, "--managed-agent-tui") ||

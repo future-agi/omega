@@ -257,3 +257,32 @@ describe("DX9-B05 browser availability requires inventory evidence", () => {
     expect(receipts[1].safety.startsBrowser).toBe(false);
   });
 });
+
+describe("/browser arguments", () => {
+  it("refuses an unknown word instead of printing the status", async () => {
+    const out = capture();
+    const commands = createBrowserSlashCommands({ io: out.io, json: false });
+    await commands[0]!.run("/browser zzbogus", undefined);
+    expect(out.text()).toContain("Command not run: /browser");
+    expect(out.text()).toContain("Extra arguments: zzbogus");
+  });
+
+  it("names in its refusal every word it takes, the same as its JSON list", async () => {
+    const human = capture();
+    await createBrowserSlashCommands({ io: human.io, json: false })[0]!.run("/browser zzbogus", undefined);
+    const json = capture();
+    await createBrowserSlashCommands({ io: json.io, json: true })[0]!.run("/browser zzbogus", undefined);
+    const valid = (JSON.parse(json.text().trim()) as { commandError: { valid: string[] } }).commandError.valid;
+    expect(valid).toEqual(expect.arrayContaining(["show", "tools", "take", "profile save", "--json"]));
+    const accepts = /only accepts (.+)\.\n/u.exec(human.text())?.[1] ?? "";
+    expect(accepts.split(/, | and /u)).toEqual(valid);
+  });
+
+  it("keeps the bare, status and --json forms", async () => {
+    const out = capture();
+    const commands = createBrowserSlashCommands({ io: out.io, json: false });
+    await commands[0]!.run("/browser status --json", undefined);
+    expect(JSON.parse(out.text().trim())).toHaveProperty("browser");
+  });
+});
+

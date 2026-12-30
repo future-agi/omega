@@ -3,7 +3,7 @@ import { Box, Text, useStdout } from "ink";
 import type { TuiThinking, TuiTool, TuiToolCard, WithTheme } from "../types.js";
 import { MarkdownParts } from "./MarkdownParts.js";
 import { isOrchestrationChipRow } from "../../orchestration-script-chip.js";
-import { ActivityLane } from "./ActivityLane.js";
+import { ActivityLane, pendingToolRowLabel } from "./ActivityLane.js";
 import { Shimmer } from "./Shimmer.js";
 import { fileFinder, type FindFile } from "../answer-files.js";
 import { isMatchingFenceClose, parseFenceOpen, parseTableAt } from "../markdown-format.js";
@@ -255,7 +255,7 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
     ? planLiveBlock({
         maxRows,
         settledCount: visibleSettled.length,
-        toolRows: tools.map((tool) => isOrchestrationChipRow(tool) ? 1 : textRowCount(`${screenToolName(tool.name)} · queued${tool.detail !== undefined && tool.detail.length > 0 ? ` · ${tool.detail}` : ""}`, bodyWidth - TOOL_ROW_CHROME_CELLS)),
+        toolRows: tools.map((tool) => isOrchestrationChipRow(tool) ? 1 : textRowCount(`${screenToolName(tool.name)} · ${pendingToolRowLabel(tool)}${tool.detail !== undefined && tool.detail.length > 0 ? ` · ${tool.detail}` : ""}`, bodyWidth - TOOL_ROW_CHROME_CELLS)),
         thinking: showThinking,
         thinkingTextRows: thinkingTextRowCount,
         hasAnswer: streamingText.length > 0,
@@ -327,7 +327,9 @@ export const StreamingAssistant = memo(function StreamingAssistant({ theme, stre
           <Shimmer
             theme={theme}
             motion={motion}
-            {...(!thinkingVisible && toolsShown.length === 0 ? { label: settledShown.length > 0 ? "synthesizing…" : "thinking…" } : {})}
+            {...(!thinkingVisible && toolsShown.length === 0
+              ? { label: tools.some((tool) => tool.state === "awaiting-approval") ? "awaiting approval…" : settledShown.length > 0 ? "synthesizing…" : "thinking…" }
+              : {})}
           />
         ) : null}
 

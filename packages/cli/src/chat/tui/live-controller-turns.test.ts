@@ -1165,7 +1165,8 @@ describe("live TUI controller (real runtime turn)", () => {
       c.messages.some(
         (message) =>
           message.role === "system" &&
-          message.text.includes("synthesizing its completed work directly instead"),
+          // No member finished: the note does not claim completed work.
+          message.text.includes("no member finished its work — answering directly instead"),
       ),
     ).toBe(true);
     expect(provider.seen.join(" ")).toContain("[automatic continuation context]");

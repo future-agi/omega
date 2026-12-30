@@ -69,6 +69,7 @@ import { OmegaPart } from "./surface/OmegaRow.js";
 import { YouBlock } from "./surface/YouBlock.js";
 import { timeSaid } from "../who-speaks.js";
 import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
+import { expandTabs } from "../tab-expand.js";
 import type { JsonObject } from "@omega/core";
 import {
   ORCHESTRATION_NETWORK_DISABLED_MESSAGE,
@@ -737,7 +738,7 @@ export const MessageLine = memo(function MessageLine({
         <YouBlock
           theme={rest.theme}
           columns={columns}
-          text={message.text}
+          text={sanitizeExternalTerminalText(message.text)}
           time={timeSaid(message.at)}
           isLow={isLow}
           saysWho={saysWho}
@@ -1004,10 +1005,12 @@ function MessageBody({
           {...(columns !== undefined ? { columns } : {})}
         />
       );
-    const rawOutput = message.tool.output ?? "";
+    // Tabs are expanded before anything is painted: Ink counts a tab as 0 cells, the terminal draws up to 8,
+    // so tab-indented output (Makefiles, Go, `ps`/`ls` columns, diffs) would push the card border out.
+    const rawOutput = expandTabs(message.tool.output ?? "");
     // D — the FULL receipt when the controller condensed the body; the body itself otherwise (and for
     // every transcript written before `raw` existed, so resumed sessions render exactly as before).
-    const rawReceipt = message.tool.raw ?? rawOutput;
+    const rawReceipt = message.tool.raw !== undefined ? expandTabs(message.tool.raw) : rawOutput;
     const statusBoard = failed ? [] : statusToolBoardLines(message.tool.name, rawReceipt);
     // F28 — the edit card ("N files changed · • Edited <file>") is for a writer's own diff evidence and the
     // `/diff` view only. A shell that PRINTS a diff (`npm test && printf '--- final diff ---' && git diff`)
@@ -1119,7 +1122,7 @@ function MessageBody({
               {screenToolName(message.tool.name)}
             </Text>
             {message.tool.detail !== undefined && message.tool.detail.length > 0 ? (
-              <Text color={readInEveryWindow(theme.muted)}>{` · ${message.tool.detail}`}</Text>
+              <Text color={readInEveryWindow(theme.muted)}>{` · ${expandTabs(message.tool.detail)}`}</Text>
             ) : null}
             {message.tool.elapsedMs !== undefined ? (
               <Text color={theme.dim}>{`  ${fmtElapsed(message.tool.elapsedMs)}`}</Text>

@@ -4,7 +4,7 @@ import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
-  formatWorkflowCockpitSummary,
+  formatWorkflowCockpitRouteSummary,
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -150,7 +150,7 @@ function formatLastResponseReceipt(
     return [
       "",
       "  No assistant response yet. Ask a question first, then run /last.",
-      ...(workflow !== undefined ? [`  Workflow: ${formatWorkflowCockpitSummary(workflow)}`] : []),
+      ...(workflow !== undefined ? [`  Workflow: ${formatWorkflowCockpitRouteSummary(workflow)}`] : []),
       ""
     ].join("\n");
   }
@@ -158,7 +158,7 @@ function formatLastResponseReceipt(
   return [
     "",
     `  last assistant response (${turn}, ${latest.text.length} chars):`,
-    ...(workflow !== undefined ? [`  workflow ${formatWorkflowCockpitSummary(workflow)}`] : []),
+    ...(workflow !== undefined ? [`  workflow ${formatWorkflowCockpitRouteSummary(workflow)}`] : []),
     "",
     latest.text,
     "",

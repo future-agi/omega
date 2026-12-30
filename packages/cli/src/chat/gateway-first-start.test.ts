@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ChatCommandIo } from "../chat-command.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 import { saveGatewayAuth } from "../gateway-auth-store.js";
-import { resolveChatBackend } from "./backend-resolution.js";
+import { resolveChatBackend, resolveGatewayLaunchModel } from "./backend-resolution.js";
 import { askGatewayForFirst } from "./gateway-first-model.js";
 import { modelSaid } from "./model-name.js";
 
@@ -95,4 +95,9 @@ it("the first chat says once that it answers with another model, and that script
   ]);
   await start("person", [], {}, line);
   expect(said).toHaveLength(1);
+});
+
+it("the first frame of a signed-in chat names the model that chat starts on", async () => {
+  expect(await start("person")).toEqual({ model: FIRST, asked: ["/v1/models"] });
+  expect(resolveGatewayLaunchModel([], env)).toBe(FIRST);
 });

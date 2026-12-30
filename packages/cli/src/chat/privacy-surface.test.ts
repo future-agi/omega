@@ -126,3 +126,22 @@ describe("privacy surface", () => {
     expect(loadLocalDiagnostics(workspaceRoot, env).enabled).toBe(true);
   });
 });
+
+describe("/privacy arguments", () => {
+  it("refuses an unknown subcommand instead of printing the posture", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-priv-args-"));
+    try {
+      const io = { stdout: { write: () => true } };
+      const human = runPrivacyCommand({ io, json: false, workspaceRoot: root, env: { OMEGA_HOME: root } }, "/privacy zzbogus");
+      expect(human).toContain("Command not run: /privacy");
+      expect(human).toContain("Extra arguments: zzbogus");
+      const badValue = runPrivacyCommand({ io, json: false, workspaceRoot: root, env: { OMEGA_HOME: root } }, "/privacy diagnostics maybe");
+      expect(badValue).toContain("Command not run: /privacy");
+      expect(loadLocalDiagnostics(root, { OMEGA_HOME: root }).enabled).toBe(false);
+      expect(runPrivacyCommand({ io, json: false, workspaceRoot: root, env: { OMEGA_HOME: root } }, "/privacy diagnostics")).toContain("Local diagnostics: OFF");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+

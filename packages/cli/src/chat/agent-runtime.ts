@@ -1109,6 +1109,12 @@ export function resolveChatUserId(args: readonly string[]): string | undefined {
   return resolution.ok ? resolution.userId : undefined;
 }
 
+/** `spec` with the automatic conversation writes off; recall is unchanged. For runs whose input is not a user turn. */
+export function withoutAutomaticConversationWrites(spec: OmegaAgent["spec"]): OmegaAgent["spec"] {
+  if (spec.memory === undefined) return spec;
+  return { ...spec, memory: { ...spec.memory, writeUserMessages: false, writeAssistantMessages: false } };
+}
+
 /**
  * {@link CHAT_NOT_IN_MEMORY_INSTRUCTIONS} for a person at a terminal. The core contract says "reply exactly", and a model that reads both sentences
  * mostly followed that one, so this one names the words it takes back.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toolCardBody, isOmegaWireEnvelope, formatToolOutput } from "./tool-card-body.js";
+import { toolCardBody, toolResultBody, isOmegaWireEnvelope, formatToolOutput } from "./tool-card-body.js";
 
 describe("toolCardBody", () => {
   it("leaves non-JSON output exactly as it is (stdout / prose / diffs)", () => {
@@ -161,5 +161,25 @@ describe("toolCardBody", () => {
     expect(formatToolOutput('{"id":12345678901234567890}\n{"id":2}')).toBe('{"id":12345678901234567890}\n{"id":2}');
     // Digits inside strings are text, not numbers.
     expect(formatToolOutput('{"id":"12345678901234567890","n":2}')).toBe('{\n  "id": "12345678901234567890",\n  "n": 2\n}');
+  });
+});
+
+describe("toolResultBody for results that report their own failure or carry MCP text parts", () => {
+  it("shows the error of a content {ok:false, error} result instead of the summary", () => {
+    const error = "edit 1: oldString not found in math.js. Re-read the file and retry with the exact text.";
+    const body = toolResultBody("edit_file", { ok: false, path: "math.js", error }, "failed · edit 1: oldString not found");
+    expect(body.text).toBe(error);
+    expect(body.text).not.toBe("done");
+  });
+
+  it("shows the error from the string path too", () => {
+    const raw = JSON.stringify({ ok: false, error: "url must be an absolute http(s) URL" });
+    expect(toolCardBody(raw, "done").text).toBe("url must be an absolute http(s) URL");
+  });
+
+  it("shows the text parts of an MCP content array", () => {
+    const content = { content: [{ type: "text", text: "SUM=42 (adder-mcp)" }, { type: "image", data: "x" }, { type: "text", text: "second" }] };
+    expect(toolResultBody("adder__add", content, "SUM=42 (adder-mcp)").text).toBe("SUM=42 (adder-mcp)\nsecond");
+    expect(toolCardBody(JSON.stringify(content), "done").text).toBe("SUM=42 (adder-mcp)\nsecond");
   });
 });

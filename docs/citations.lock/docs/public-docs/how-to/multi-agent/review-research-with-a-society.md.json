@@ -6,7 +6,7 @@
       "packages/core/src/society-default-bidder.ts:68-81": [{ "text": "export function scoreCapabilityFit(role: { name: string; description?: string }, candidate: { id: string; name: string; capabilities: string }): CapabilityScore {", "sha": "7b65f79c363c" }],
       "packages/core/src/society-peer-review.ts:62-119": [{ "text": "export async function runSocietyPeerReview(input: {", "sha": "0072f333a906" }],
       "packages/core/src/society-runtime.ts:1697-1732": [{ "text": "/** Model provider used for formSociety bidding. Defaults to a model-backed bidder when `workerProvider` is set, else a role/capability scorer. */", "sha": "097d1fa554e3" }],
-      "packages/core/src/society-runtime.ts:2034-2069": [{ "text": "/**", "sha": "e7eb93bedba6" }],
+      "packages/core/src/society-runtime.ts:2034-2069": [{ "text": "/**", "sha": "9403db322b68" }],
       "packages/core/src/society-runtime.ts:2632-2664": [{ "text": "/**", "sha": "70184cc5924d" }],
       "packages/core/src/society-runtime.ts:3052-3057": [{ "text": "const maxPeerRounds = options.maxPeerRounds ?? 0;", "sha": "177027b10624" }],
       "packages/core/src/society-runtime.ts:3156-3160": [{ "text": "// The planner defaults to the worker model, as the bidder does: a society given a model plans with it.", "sha": "59bf136ede39" }],
@@ -14,10 +14,10 @@
       "packages/core/src/society-runtime.ts:3455-3517": [{ "text": "// The fallback emits exactly `minimumSubtasks` lanes (at most 3), each a materially different stage", "sha": "7d8a095afd2c" }],
       "packages/core/src/society-runtime.ts:3638-3702": [{ "text": "// Build owner map: subtaskId → actual society member agent id.", "sha": "a94135bba5c7" }],
       "packages/core/src/society-runtime.ts:4310-4471": [{ "text": "const memberHandle = memberHandles.get(toId);", "sha": "641bc3e0b4f3" }],
-      "packages/core/src/society-runtime.ts:4558-4584": [{ "text": "// Peer review inside the lane (maxPeerRounds, society-peer-review.ts): the draft goes to a peer with the", "sha": "0b037c98d4cd" }],
+      "packages/core/src/society-runtime.ts:4558-4584": [{ "text": "// Peer review inside the lane (maxPeerRounds, society-peer-review.ts): the draft goes to a peer with the", "sha": "21d8b2471f4b" }],
       "packages/core/src/society-runtime.ts:490-539": [{ "text": "/** Guards that stop a society run. Each field is optional and has its own default. */", "sha": "2cfe7833bc5a" }],
       "packages/core/src/society-runtime.ts:4909-4973": [{ "text": "/** One lane's peer review rounds over the owner's draft; returns the artifact to keep. */", "sha": "d9d2bb526272" }],
-      "packages/core/src/society-runtime.ts:7385-7399": [{ "text": "const status =", "sha": "065e615565c0" }],
+      "packages/core/src/society-runtime.ts:7386-7400": [{ "text": "const status =", "sha": "065e615565c0" }],
       "packages/core/src/tb-task-decomposition.ts:59-91": [{ "text": "export const SUBTASK_ROLES: readonly SubtaskRole[] = [", "sha": "8748c48aef90" }]
     }
   }

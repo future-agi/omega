@@ -17,7 +17,8 @@ import { createSocietyExecutorAskTools, runWithScopedTools, societyCannotAskNote
 import type { ElasticMemberRunner, ElasticMemberRunnerInput } from "./elastic-turn.js";
 import { MEMBER_SEARCH_QUERY_GUIDANCE } from "./society-turn.js"; import { countsAsReadOnlyTool, toolScopeHintsCount } from "../chat/approval-tool-source.js";
 import { createMemberToolIdentityTracker, type MemberToolIdentity, type MemberToolPlanContext, type MemberToolResultContext } from "./member-tool-identity.js";
-import { ownField } from "../own-fields.js";
+import { ownField } from "../own-fields.js"; import { askingForOwner } from "../chat/approval-owner-scope.js";
+import { roleOfMemberLabel } from "./roster.js";
 import { omegaWrote } from "../chat/request-lines.js";
 
 export interface ToolCapableMemberRuntime {
@@ -126,7 +127,7 @@ export interface FixedSocietyMemberRunnerInput {
    */
   /** Invocation-scoped observation for the owning society tree, separate from the host receipt sink. */
   readonly onToolResult?: (result: ToolResult) => Promise<void> | void;
-  readonly signal?: AbortSignal;
+  readonly signal?: AbortSignal; /** Pauses the member's timeout while it waits on an approval card (core's `workerExecutor` `pauseTimeout`). */ readonly pauseTimeout?: () => () => void;
   /** Told the usage of each of the member's model responses (the society usage ledger, SOC-S2). */
   readonly onUsage?: (
     usage: RunOutput["usage"],
@@ -442,7 +443,8 @@ export function createToolCapableElasticMemberRunner(
       noProgressStopped: () => noProgress.stopped(),
       budget: laneToolCallBudget,
       onRetry: () => tellRetry(options.watch, watched, 2),
-      runOnce: (attemptInput) => asHelper(watched, () => options.runtime.run(memberAgent, attemptInput, {
+      // An elastic member has no standing role: its card says only that a team member asks.
+      runOnce: (attemptInput) => asHelper(watched, () => askingForOwner({ label: ELASTIC_MEMBER_CARD_LABEL }, () => options.runtime.run(memberAgent, attemptInput, {
         ...(input.signal !== undefined ? { signal: input.signal } : {}),
         ...(laneToolCallBudget !== undefined ? { toolCallBudget: laneToolCallBudget } : {}),
         // A nested member may execute only the read-only schemas explicitly mounted on its agent.
@@ -484,7 +486,7 @@ export function createToolCapableElasticMemberRunner(
           // Scripts have no budget here: their helpers run as before.
           const stop = laneToolCallBudget === undefined ? undefined : noProgressStop(noProgress, context?.call, result, undefined, context?.runId); return stop ?? noProgressQuestion(noProgress);
         },
-      }), input.signal),
+      })), input.signal),
     });
     tellResult(options.watch, watched, contentToText(run.content));
     return {
@@ -492,6 +494,14 @@ export function createToolCapableElasticMemberRunner(
       toolResults: toolResults.length > 0 ? toolResults : run.toolResults,
     };
   };
+}
+
+/** The approval card's "from" line for an elastic member, which has no role to name. */
+export const ELASTIC_MEMBER_CARD_LABEL = "team member";
+
+/** The approval card's "from" line for a member: its role, never the engine's instance id. */
+export function societyMemberCardLabel(assignee: string): string {
+  return `team member ${roleOfMemberLabel(assignee) ?? assignee}`;
 }
 
 export function createToolCapableSocietyMemberRunner(
@@ -547,7 +557,8 @@ export function createToolCapableSocietyMemberRunner(
       noProgressStopped: () => noProgress.stopped(),
       budget: options.toolCallBudget,
       onRetry: () => tellRetry(options.watch, watched, 2),
-      runOnce: (attemptInput) => asHelper(watched, () => runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => options.runtime.run(agent, attemptInput, {
+      // The member's cards: withdrawn when it stops, its timeout paused while they wait.
+      runOnce: (attemptInput) => asHelper(watched, () => runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => askingForOwner({ ...(input.signal !== undefined ? { signal: input.signal } : {}), ...(input.pauseTimeout !== undefined ? { pauseTimeout: input.pauseTimeout } : {}), label: societyMemberCardLabel(input.assignee) }, () => options.runtime.run(agent, attemptInput, {
         ...(input.signal !== undefined ? { signal: input.signal } : {}),
         ...(options.toolCallBudget !== undefined ? { toolCallBudget: options.toolCallBudget } : {}),
         // A nested member may execute only the read-only schemas explicitly mounted on its agent.
@@ -608,7 +619,7 @@ export function createToolCapableSocietyMemberRunner(
           const steers = input.context.takeSteers?.(turnsBefore + (context?.turn ?? 0) + 2).map(saidToMember), stop = options.toolCallBudget === undefined ? undefined : noProgressStop(noProgress, context?.call, result, undefined, context?.runId), question = [...(boardOf(options)?.newsFor(input.subtaskId) ?? []), ...noProgressQuestion(noProgress)];
           return stop === undefined ? (question.length === 0 ? steers : [...(steers ?? []), ...question]) : { ...stop, messages: [...(steers ?? []), ...stop.messages] };
         },
-      })), input.signal, () => options.onAsks?.(input.subtaskId)),
+      }))), input.signal, () => options.onAsks?.(input.subtaskId)),
     });
     tellResult(options.watch, watched, contentToText(run.content)); options.onAnswer?.(input.subtaskId, contentToText(run.content));
     return contentToText(run.content);

@@ -8,6 +8,7 @@
     "--browser": "Force browser loopback PKCE S256 OAuth flow.",
     "--enterprise-url": "GitHub Enterprise Server URL or hostname for `github-copilot` (also read from `GH_HOST`).",
     "--account": "Snowflake Cortex account identifier (also read from `SNOWFLAKE_ACCOUNT`).",
+    "--client-id": "Override the public OAuth client ID.",
     "--resource": "Azure OpenAI resource name for `--azure --reuse` (also read from `AZURE_OPENAI_RESOURCE`).",
     "--gateway-url": "Future AGI AI Gateway base URL to sign in to instead of the default (also read from `OMEGA_GATEWAY_URL`).",
     "--accept-subscription-terms": "Acknowledge the selected vendor's subscription/OAuth terms non-interactively (`--yes` alone does not accept vendor terms).",

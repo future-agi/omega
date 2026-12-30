@@ -6,7 +6,7 @@ import { LocalSandbox, type ToolApprovalRequest } from "@omega/core";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { makeChatApproveTool, renderConfirmGate } from "./approval-gate.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
-import { isFolder } from "./folder-to-delete.js";
+import { folderOrNot } from "./folder-to-delete.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
 import type { ChatConfirmRequest } from "./types.js";
 
@@ -70,22 +70,30 @@ it("says that only an empty folder goes where the rest would stay", async () => 
   expect(card?.yes?.always).toBe("this deletes a folder when nothing is in it");
 });
 
-it("says of a file what it said", async () => {
-  for (const args of [{ path: "note.txt" }, { path: "photos/1.jpg", recursive: true }])
-    expect((await cardOf(args))?.yes?.title).toBe("delete a file");
+it("says of a file what it said, also with recursive", async () => {
+  for (const args of [{ path: "note.txt" }, { path: "photos/1.jpg", recursive: true }]) {
+    const card = await cardOf(args);
+    expect(card?.yes?.title).toBe("delete a file");
+    expect(card).toMatchObject({ command: `delete ${args.path}`, factor: "file_delete" });
+  }
 });
 
 it.skipIf(process.platform === "win32")("says of a link to a folder that a file goes", async () => {
   symlinkSync(path.join(root, "photos"), path.join(root, "link"));
-  expect((await cardOf({ path: "link", recursive: true }))?.yes?.title).toBe("delete a file");
+  const card = await cardOf({ path: "link", recursive: true });
+  expect(card?.yes?.title).toBe("delete a file");
+  expect(card).toMatchObject({ command: "delete link", factor: "file_delete" });
 });
 
 it("says nothing new where it cannot look", async () => {
-  expect(await isFolder({}, "photos")).toBe(false);
+  const seen = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
+  expect([await folderOrNot(seen, "photos"), await folderOrNot(seen, "note.txt")]).toEqual([true, false]);
+  expect(await folderOrNot({}, "photos")).toBeUndefined();
+  expect(await folderOrNot(new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" })), "missing")).toBeUndefined();
   expect(
-    await isFolder(
+    await folderOrNot(
       { listEntriesBounded: () => Promise.reject(new Error("no such folder")) },
       "photos",
     ),
-  ).toBe(false);
+  ).toBeUndefined();
 });

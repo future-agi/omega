@@ -3,6 +3,7 @@
  * failures each get one plain line of "what happened" plus the ONE fix action. Raw provider
  * details are withheld except for a short, redacted reason on entitlement failures.
  */
+import { claudeCodeTurnFailure } from "./claude-code-turn-error.js";
 import { stoppedAnswerLine } from "../connect/local-answer-end.js";
 import { managedRefusalAdvice } from "./managed-settings.js";
 import { isModelUnavailableError } from "./model-unavailable-error.js";
@@ -26,7 +27,11 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   reasoningRepetition: "Message failed: the provider stopped reasoning after detecting repeated text.",
   safety: "Message failed: blocked by the AI provider's safety policy.",
   stalled: "Message failed: the model stream stalled before finishing.",
-  network: "Message failed: couldn't reach the AI provider.", window: "Message failed: this chat is longer than the model can read at once.",
+  interrupted: "Message failed: the connection to the AI provider dropped before the answer finished.",
+  server: "Message failed: the AI provider had a server error.",
+  unreadable: "Message failed: the AI provider sent a response Omega could not read.",
+  claudeCode: "Message failed: Claude Code exited without an answer.",
+  network:"Message failed: couldn't reach the AI provider.", window: "Message failed: this chat is longer than the model can read at once.",
   tools: "Message failed: this model can't use tools, and Omega works with them.",
   toolsOff: "Message failed: the model server has tool calls turned off.",
   modelPrivacy: "Message failed: the privacy settings of your OpenRouter account block this model.",
@@ -46,8 +51,9 @@ export function classifiedTurnFailureHeadline(firstLine: string): ClassifiedTurn
 }
 
 /** True when `code` appears as a whole number, not inside a port or an id (`:52999` is not a 529). */
+/** Nor one that reports a JSON parse position, line or column. */
 export function hasStatusCode(message: string, code: string): boolean {
-  return new RegExp(`(^|[^0-9])${code}([^0-9]|$)`).test(withoutStreamCounts(message));
+  return new RegExp(`(?<!\\b(?:position|line|column)\\s*)(^|[^0-9])${code}([^0-9]|$)`, "iu").test(withoutStreamCounts(message));
 }
 
 /** True when a turn-error message looks like a provider AUTH failure (401 / invalid credentials). `tokenForm`: also a token of a kind the service does not take. */
@@ -283,6 +289,43 @@ export function isNetworkError(message: string): boolean {
     m.includes("network failure") ||
     m.includes("timed out")
   );
+}
+
+/** True when an open stream was cut before the provider finished (undici `terminated`, core's integrity check). */
+export function isStreamInterruptedError(message: string): boolean {
+  const m = message.trim().toLowerCase();
+  return (
+    m === "terminated" ||
+    m.endsWith(": terminated") ||
+    m.includes("stream ended before") ||
+    m.includes("stream interrupted after") ||
+    m.includes("other side closed") ||
+    m.includes("premature close")
+  );
+}
+
+/** True when the provider answered with a 5xx server error (500, 502, 504). 503/529 stay rate-limit. */
+export function isProviderServerError(message: string): boolean {
+  const m = message.toLowerCase();
+  return (
+    hasStatusCode(m, "500") ||
+    hasStatusCode(m, "502") ||
+    hasStatusCode(m, "504") ||
+    m.includes("internal server error") ||
+    m.includes("bad gateway") ||
+    m.includes("gateway timeout")
+  );
+}
+
+/** True when the response body or stream data was not valid JSON. */
+export function isUnreadableResponseError(message: string): boolean {
+  return /\bJSON at position\b|is not valid JSON|Unexpected end of JSON input|Expected property name/u.test(message);
+}
+
+/** Where the active credential comes from, when /login cannot replace it. */
+export interface TurnErrorContext {
+  /** The environment variable that holds the key the provider rejected (e.g. OMEGA_MODEL_API_KEY). */
+  readonly credentialEnv?: string;
 }
 
 const PROVIDER_REASON_KEYS = ["message", "detail", "reason", "description"] as const;
@@ -717,8 +760,15 @@ function withDetails(lines: readonly string[], message?: string, status?: Provid
  * and the withholding notice last. Unclassified errors keep the existing model-selection action.
  * A rejected or revoked credential shows none of the provider's text, which is in `reply` when `message` has words added.
  */
-function decoratedTurnError(message: string, metadata?: ProviderUsageStatus, reply: string = message): string {
+function decoratedTurnError(message: string, metadata?: ProviderUsageStatus, reply: string = message, context: TurnErrorContext = {}): string {
   const status = mergeProviderUsage(metadata, providerUsageStatusFromError(message));
+  const claudeCode = claudeCodeTurnFailure(message);
+  if (claudeCode === "auth") {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.auth,
+      "Fix: sign Claude Code in with `claude auth login --claudeai` (or `omega login --reuse`), then resend."
+    ]);
+  }
   const cut = repliesCutCause(message); if (cut !== undefined) return withDetails([`Message failed: ${cut}.`, `Fix: ${REPLIES_CUT_IN_CHAT}`], undefined, status);
   if (isContextWindowFullError(message)) return withDetails([CLASSIFIED_TURN_FAILURE_HEADLINES.window, `Fix: ${windowFullFix(message)}`], undefined, status);
   const managedAdvice = managedRefusalAdvice(message);
@@ -740,7 +790,9 @@ function decoratedTurnError(message: string, metadata?: ProviderUsageStatus, rep
   if (isAuthError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.auth,
-      "Fix: type /login to sign in again or choose an API key."
+      context.credentialEnv !== undefined
+        ? `Fix: check the key in ${context.credentialEnv}, then restart omega; /login does not replace it.`
+        : "Fix: type /login to sign in again or choose an API key."
     ], undefined, status);
   }
   if (isSafetyRefusalError(message)) {
@@ -815,6 +867,12 @@ function decoratedTurnError(message: string, metadata?: ProviderUsageStatus, rep
       "Fix: resend the request, or check your connection and provider status.", ...moreTimeLines(message)
     ], reply, status);
   }
+  if (isStreamInterruptedError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.interrupted,
+      "Fix: type /retry to try again."
+    ]);
+  }
   if (isNetworkError(message)) {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.network,
@@ -842,6 +900,25 @@ function decoratedTurnError(message: string, metadata?: ProviderUsageStatus, rep
       CLASSIFIED_TURN_FAILURE_HEADLINES.effort,
       "Fix: type /effort auto, or pick another model with /model, then resend."
     ], reply, status);
+  }
+  if (isProviderServerError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.server,
+      "Fix: wait a moment and type /retry, or switch models with /model if it keeps happening."
+    ]);
+  }
+  if (isUnreadableResponseError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.unreadable,
+      "Fix: type /retry; if it keeps happening, the endpoint may not speak the OpenAI streaming format."
+    ]);
+  }
+  // Last before the fallback: a provider fault Claude Code relayed (429, quota) keeps its own card above.
+  if (claudeCode === "exited") {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.claudeCode,
+      "Fix: run `claude` in a terminal to check it starts and is signed in, then resend."
+    ]);
   }
   return withDetails([
     "Message failed.",
@@ -963,12 +1040,14 @@ import { wordToCopy } from "../copy-line.js";
 /**
  * {@link decoratedTurnError}, whose second line names the person's proxy when a saved sign-in is refused or used up and there is one: signing in
  * again or waiting is then not the shortest way on. `wayOut` is found by the provider that the failure names.
+ * A key from the environment or Claude Code's own sign-in keeps its own fix: no proxy or /login replaces those.
  */
-export function decorateTurnError(message: string, metadata?: ProviderUsageStatus, reply: string = message, wayOut: ProxyWayOut | undefined = proxyWayOutOf(message)): string {
-  const text = decoratedTurnError(message, metadata, reply);
+export function decorateTurnError(message: string, metadata?: ProviderUsageStatus, reply: string = message, context: TurnErrorContext = {}, wayOut: ProxyWayOut | undefined = proxyWayOutOf(message)): string {
+  const text = decoratedTurnError(message, metadata, reply, context);
   const [headline = "", fix = "", ...rest] = text.split("\n");
   const { revoked, auth, usage, limit, quota, rate } = CLASSIFIED_TURN_FAILURE_HEADLINES;
   const isSignIn = headline === revoked || headline === auth;
+  if (isSignIn && (context.credentialEnv !== undefined || claudeCodeTurnFailure(message) === "auth")) return text;
   if (wayOut === undefined) return isSignIn && isClaudePlan(message) ? [headline, `Fix: ${CLAUDE_PLAN_STEP} (/login signs in again).`, ...rest].join("\n") : text;
   // A provider that is only busy (503, 529) is so for everybody: another way to it does not help.
   if (!isSignIn && headline !== usage && headline !== limit && headline !== quota && !(headline === rate && hasStatusCode(message, "429"))) return text;

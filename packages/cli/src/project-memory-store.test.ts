@@ -107,7 +107,8 @@ describe("a clear-text memory file that is only read", () => {
       .filter(([, { value }]) => /\bthis\.flush\(|\bwriteFileExclusively\(/u.test(String(value)))
       .map(([name]) => name);
     expect(writing).toContain("put");
-    expect(writing.filter((name) => !Object.hasOwn(own, name))).toEqual(["rewriteHeldTenantIds"]); // stops at `flush`
+    // Both stop at `flush`: rewriteHeldTenantIds calls it, and flushWithinDispatchTurn runs only inside it.
+    expect(writing.filter((name) => !Object.hasOwn(own, name))).toEqual(["flushWithinDispatchTurn", "rewriteHeldTenantIds"]);
     expect(Object.hasOwn(own, "flush")).toBe(true);
   });
 });

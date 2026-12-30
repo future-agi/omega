@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   createDeclinedWriteLedger,
+  DECLINED_WRITE_NEXT_STEP,
   DECLINED_WRITE_REFUSAL_PREFIX,
   approvalWriteTargets,
   liftDeclinedWritesForNewUserTurn,
@@ -276,6 +277,17 @@ describe("withDeclinedWriteEnforcement", () => {
     const redirect = await handler(request("shell", { command: "echo hi > hello.txt" }), undefined);
     expect(redirect.reason).toContain("the operator declined a write to hello.txt, so this call will not write it either");
     expect(seen).toHaveLength(4);
+  });
+
+  // A command whose effects are unknown may write nothing (`seq 1 1000`): its refusal leads with what is true,
+  // that Omega can't prove it leaves the declined path alone, and never says it would write that path.
+  it("an unproven command's refusal leads with 'can't prove that this command leaves <path> alone'", async () => {
+    const { handler } = gate({ approve: () => true, backing: ["/work/hello.txt"] });
+    const decision = await handler(request("shell", { command: "seq 1 1000" }), undefined);
+    expect(decision.approved).toBe(false);
+    expect(decision.reason).toMatch(/^Declined earlier in this turn: Omega can't prove that this command leaves hello\.txt alone\./u);
+    expect(decision.reason).not.toContain("will not write it either");
+    expect(decision.reason).toContain(DECLINED_WRITE_NEXT_STEP);
   });
 
   it("marks a command that writes no declined file as far as it can be read, and no other one", async () => {

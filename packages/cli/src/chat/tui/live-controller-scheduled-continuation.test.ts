@@ -164,8 +164,17 @@ describe("live controller — a scheduled task-tree continuation", () => {
       },
       schedule: () =>
         live.scheduleTask!({ prompt: CONTINUE, trigger: { kind: "event", event: "later" } }),
-      drives: () =>
-        tools.filter((tool) => tool.name === "drive_task_tree" && tool.state === "queued").length,
+      // One per call: a call held on a card is queued again once the card is answered, and that is no new call.
+      drives: () => {
+        const held = new Set<string>();
+        let calls = 0;
+        for (const tool of tools) {
+          if (tool.name !== "drive_task_tree") continue;
+          if (tool.state === "awaiting-approval") held.add(tool.id);
+          else if (tool.state === "queued" && !held.delete(tool.id)) calls += 1;
+        }
+        return calls;
+      },
       trees: () =>
         tools.filter((tool) => tool.name === "run_task_tree" && tool.state === "ok").length,
       notRun: () =>

@@ -13,7 +13,7 @@ import {
   UNKNOWN_MODEL_FIX,
 } from "../backend-resolution.js";
 import { DECLINED_WRITE_REFUSAL_PREFIX, ModelRequestTooLargeError } from "@omega/core";
-import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
+import { APPROVAL_CHOSE_DENY_MARK, APPROVAL_NO_ANSWER_MARK, SANDBOX_REFUSED_BEFORE_PROMPT, withoutScriptDeniedNextStep } from "../approval-decline-copy.js";
 import {
   CLASSIFIED_TURN_FAILURE_HEADLINES,
   decorateTurnError,
@@ -22,6 +22,7 @@ import {
   isTlsCertificateVerificationError, withoutQuotedText,
   providerTurnDiagnostic,
   providerUsageStatusFromError,
+  type TurnErrorContext,
 } from "../auth-error-hint.js";
 import { PLAN_MODE_REFUSAL_PREFIX } from "../operator-state.js";
 import { localServerNotRunning } from "../../model-network-error.js";
@@ -118,7 +119,7 @@ function isContextLengthError(error: unknown, message: string): boolean {
  * redacted details. Unclassified failures keep the line-mode decorator (auth,
  * quota, rate-limit, network) plus the TUI code.
  */
-export function formatTuiTurnError(error: unknown): string {
+export function formatTuiTurnError(error: unknown, context: TurnErrorContext = {}): string {
   if (isGatewayInsufficientCreditsError(error)) {
     return [
       `Insufficient Future AGI Gateway credits (balance: $${error.balanceUsd.toFixed(4)}, required: $${error.requiredUsd.toFixed(4)}).`,
@@ -187,7 +188,7 @@ export function formatTuiTurnError(error: unknown): string {
   }
   const unsendable = unsendableKeyLines(error);
   if (unsendable !== undefined) return [...unsendable, `[${TUI_TURN_CODE}]`].join("\n");
-  const known = decorateTurnError(`${withoutQuotedText(cause)} ${providerReason(error)}`, providerUsageStatusFromError(error), cause);
+  const known = decorateTurnError(`${withoutQuotedText(cause)} ${providerReason(error)}`, providerUsageStatusFromError(error), cause, context);
   if (known.startsWith("Message failed.\n") && isOwnFault(error)) return `${OWN_FAULT_TURN_HEADLINE}\n${OWN_FAULT_TURN_FIX}\n[${TUI_TURN_CODE}]`;
   return `${addDiagnostic(known)}\n[${TUI_TURN_CODE}]`; // the reason can stand late in a long reply
 }
@@ -371,6 +372,9 @@ function isStartupCredentialError(message: string): boolean {
 /** An operator decline, as `approval-gate.ts` writes it on a `ToolResult.error`. */
 const DECLINED_RE = /^Declined:\s/u;
 
+/** Arguments the runtime refused before the tool ran (core runtime.ts, tool-input-validation-error.ts). */
+const INVALID_INPUT_RE = /^Invalid input for [^\s:]+[:.]/u;
+
 /** A tool the RUNTIME chose not to run — budget exhausted, or a final-response turn. */
 const SKIPPED_RE = /^Tool call skipped:\s/u;
 
@@ -396,10 +400,11 @@ const TUI_TOOL_NO_ANSWER_CODE = "TUI-TOOL-006";
 const TUI_TOOL_PLAN_MODE_CODE = "TUI-TOOL-007";
 const TUI_TOOL_TRUST_WITHHELD_CODE = "TUI-TOOL-008";
 const TUI_TOOL_NOT_IN_SESSION_CODE = "TUI-TOOL-009";
+const TUI_TOOL_INVALID_INPUT_CODE = "TUI-TOOL-010";
 
 /**
- * The choice that allows a declined tool the next time its card shows. An orchestration-script card offers once or
- * deny only (one approval per script), so it names once alone; other cards offer once or session.
+ * The choice that allows a declined tool the next time its card shows. Every card offers once; session only
+ * where the gate can honour it (not in a reduced folder, not for a destructive tool), so the copy names once.
  */
 function declinedAllowChoice(toolName: string): string {
   return toolName === ORCHESTRATION_OUTCOME_TOOL_NAME ? "choose once (the script card offers once or deny)" : "choose yes";
@@ -502,6 +507,13 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
       `It did not run and nothing was changed. Ask again to bring the prompt back, then ${declinedAllowChoice(toolName)} to allow it.`
     ].join("\n");
   }
+  if (regExpTest(INVALID_INPUT_RE, error)) {
+    return [
+      `Tool ${toolName} did not run — the model sent arguments it could not accept. [${TUI_TOOL_INVALID_INPUT_CODE}]`,
+      detail,
+      "Nothing failed and nothing was changed. The model sees this error and can resend the call; ask again if it gives up."
+    ].join("\n");
+  }
   if (SKIPPED_RE.test(error)) {
     return [
       `Tool ${toolName} was not run — this turn had no tool call left to spend. [${TUI_TOOL_SKIPPED_CODE}]`,
@@ -523,8 +535,16 @@ export function formatTuiToolNotRun(toolName: string, error: string, content?: u
   if (/^Sandbox anti-leak policy.* \(the command ran\b/u.test(error)) return [`Tool ${toolName} ran, and a protected path changed while it ran. [${TUI_TOOL_SANDBOX_CODE}]`, detail, "What it printed is not shown here. Look at what it did before you run it again."].join("\n"); if (SANDBOX_DENIED_RE.test(error)) { const refusedGit = refusedGitSentence(error); if (refusedGit !== undefined) return [`Tool ${toolName} did not run. [${TUI_TOOL_SANDBOX_CODE}]`, safeTuiDetailText(refusedGit, Number.POSITIVE_INFINITY)].join("\n");
     if (refusesOwnFolder(error)) return [`Tool ${toolName} did not run: it names Omega's own folder, which is protected. [${TUI_TOOL_SANDBOX_CODE}]`, detail].join("\n");
     const readGrantHelps = SANDBOX_READ_OUTSIDE_RE.test(error) && !WRITING_OR_COMMAND_TOOL_RE.test(toolName);
+    // Only the approval gate's own pre-prompt refusal may say "you were not asked": a path the sandbox
+    // refuses at run time (outside the workspace) can follow an approved card.
+    const beforePrompt = error.includes(SANDBOX_REFUSED_BEFORE_PROMPT);
+    const outsideWorkspace = regExpTest(SANDBOX_READ_OUTSIDE_RE, error);
     return [
-      `Tool ${toolName} was blocked by the sandbox — a policy rule refused it before any approval prompt, so you were not asked and it did not run. [${TUI_TOOL_SANDBOX_CODE}]`,
+      beforePrompt
+        ? `Tool ${toolName} was blocked by the sandbox — a policy rule refused it before any approval prompt, so you were not asked and it did not run. [${TUI_TOOL_SANDBOX_CODE}]`
+        : outsideWorkspace
+          ? `Tool ${toolName} was blocked by the sandbox — the path is outside this workspace, so it did not run. [${TUI_TOOL_SANDBOX_CODE}]`
+          : `Tool ${toolName} was blocked by the sandbox, so it did not run. [${TUI_TOOL_SANDBOX_CODE}]`,
       detail,
       `Nothing failed and nothing was changed. Type /sandbox to see what this session may read, write and run${readGrantHelps ? ", or /sandbox-add-read-dir <path> to grant a directory it may read" : ""}.`
     ].join("\n");

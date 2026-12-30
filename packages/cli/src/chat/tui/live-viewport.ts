@@ -29,7 +29,7 @@ import { fileOfAddress } from "./answer-files.js";
 import { CODE_NAME_ROWS } from "./components/surface/AnswerParts.js";
 import { answerColumns } from "./page.js";
 import { receiptCellWidth } from "./receipt-layout.js";
-import { BOX_DRAWING_RE, codeBlockGaps, codeFile, codeHang, codeLanguageLabel, codeLinesWrap, codeWithoutTabs, fenceBareJson, isDiffFence, isMatchingFenceClose, isThematicBreak, layTable, numberedDiff, parseFenceOpen, parseListItem, parseTableAt, SET_IN, splitPictures, unwrapMarkdownFence, withEvenGaps, withoutCodeMarks, type LaidTable } from "./markdown-format.js"; import { pictureRow } from "./picture-row.js";
+import { BOX_DRAWING_RE, codeBlockGaps, codeFile, codeHang, codeLanguageLabel, codeLinesWrap, codeWithoutTabs, fenceBareJson, isDiffFence, isMatchingFenceClose, isThematicBreak, layTable, numberedDiff, parseFenceOpen, parseListItem, parseQuote, parseTableAt, resolveLinkReferences, SET_IN, splitPictures, unwrapMarkdownFence, withEvenGaps, withoutCodeMarks, type LaidTable } from "./markdown-format.js"; import { pictureRow } from "./picture-row.js";
 import { INLINE_MARKS_AND_LINKS, MARK_BEGINS } from "./inline-marks.js";
 import { hasInlineMath, parseBlockMathAt, splitInlineMath } from "./math-format.js";
 
@@ -184,7 +184,6 @@ export function tailWrappedRows(text: string, width: number, maxRows: number, su
 
 const INLINE_RE = INLINE_MARKS_AND_LINKS;
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*)$/;
-const QUOTE_RE = /^\s*>\s?(.*)$/;
 
 /** Whether the marker at a place can begin a match: a bracket only when it opens a link. */
 function inlineCheck(text: string): (start: number) => boolean {
@@ -361,11 +360,12 @@ export function markdownBlocks(lines: readonly string[], given: number, columns:
       continue;
     }
     const heading = line.match(HEADING_RE);
-    const quote = heading === null ? line.match(QUOTE_RE) : null;
+    const quote = heading === null ? parseQuote(line) : null;
     const item = heading === null && quote === null && !isThematicBreak(line) ? parseListItem(line) : null;
     const rows = (): number => {
       if (heading !== null) return lineRowCount(heading[2] ?? "", width, inlineMathPlain);
-      if (quote !== null) return lineRowCount(quote[1] ?? "", width - SET_IN, inlineMathPlain);
+      // Set in once per nesting level, as Markdown.tsx does.
+      if (quote !== null) return lineRowCount(quote.text, width - Math.min(SET_IN * quote.depth, Math.max(SET_IN, width - 8)), inlineMathPlain);
       if (isThematicBreak(line)) return 1;
       if (item !== null) return lineRowCount(item.text, width - item.indent - receiptCellWidth(item.marker), inlineMathPlain);
       return lineRowCount(line, width, inlineMathPlain);
@@ -376,9 +376,9 @@ export function markdownBlocks(lines: readonly string[], given: number, columns:
   return blocks;
 }
 
-/** The source lines `Markdown` actually lays out for `text` (bare JSON fenced, a ```md wrapper unwrapped, even gaps). */
+/** The source lines `Markdown` actually lays out for `text` (bare JSON fenced, a ```md wrapper unwrapped, reference links resolved, even gaps). */
 export function renderedSourceLines(text: string): string[] {
-  return text.length > 0 ? [...withEvenGaps(unwrapMarkdownFence(fenceBareJson(text)).split("\n"))] : [];
+  return text.length > 0 ? [...withEvenGaps(resolveLinkReferences(unwrapMarkdownFence(fenceBareJson(text)).split("\n")))] : [];
 }
 
 /** Screen rows `<Markdown text={text} columns={columns} />` paints inside a `width`-cell box. */

@@ -833,6 +833,47 @@ describe("@-mention completion → submit round-trip (anti-theater, I4)", () => 
   });
 });
 
+describe("@-mentions of paths with spaces, the capped list and line counts", () => {
+  const withRoot = async (run: (root: string, sandbox: LocalSandbox) => Promise<void>): Promise<void> => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-mention-edge-"));
+    try {
+      await run(root, new LocalSandbox(chatSandboxPolicy(root)));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  };
+
+  // The menu rows stay plain; the menu quotes the row it inserts (mentionInMessage).
+  it("reads a quoted path with a space, and the quoted mention is included on send", async () => {
+    await withRoot(async (root, sandbox) => {
+      mkdirSync(path.join(root, "my dir"));
+      writeFileSync(path.join(root, "my dir", "space file.txt"), "spaced-marker\n");
+      const inner = activeMentionToken('read @"my dir/sp')!;
+      expect(inner).toMatchObject({ token: '@"my dir/sp', path: "my dir/sp", quoted: true, completable: true });
+
+      const resolved = await resolveFileMentions('read @"my dir/space file.txt" please', sandbox);
+      expect(resolved.input).toContain('<file path="my dir/space file.txt">');
+      expect(resolved.input).toContain("spaced-marker");
+      expect(resolved.notices.some((n) => n.includes("included my dir/space file.txt"))).toBe(true);
+    });
+  });
+
+  it("does not call a file with a final newline truncated when it has exactly the line limit", async () => {
+    await withRoot(async (root, sandbox) => {
+      const body = Array.from({ length: 400 }, (_, i) => `line ${i + 1}`).join("\n");
+      writeFileSync(path.join(root, "exact.txt"), `${body}\n`);
+      writeFileSync(path.join(root, "over.txt"), `${body}\nline 401\n`);
+      const exact = await resolveFileMentions("@exact.txt", sandbox);
+      expect(exact.notices[0]).not.toContain("truncated");
+      const over = await resolveFileMentions("@over.txt", sandbox);
+      expect(over.notices[0]).toContain("truncated to first 400 lines");
+      const range = await resolveFileMentions("@exact.txt:399-500", sandbox);
+      expect(range.notices[0]).toContain("(lines 399-400)");
+    });
+  });
+
+});
+
 function readlineComplete(
   complete: ReturnType<typeof createReadlineCompleter>,
   input: string

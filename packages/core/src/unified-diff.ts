@@ -16,6 +16,12 @@ export interface UnifiedDiffOptions {
   readonly path?: string;
   /** Planner UTF-16 [beforeStart, beforeEnd, afterStart, afterEnd] ranges enable bounded LF-only fallback. */
   readonly editRanges?: readonly (readonly [number, number, number, number])[];
+  /**
+   * Past the size budget, and without `editRanges`: diff only the lines between those both texts begin and end with,
+   * instead of returning "". Still "" when that middle is past the budget too.
+   * @default false
+   */
+  readonly changedMiddle?: boolean;
 }
 
 /** Max LCS table cells (oldLines × newLines). ~1M ≈ a 1000×1000 file pair — beyond this we bail to "". */
@@ -55,6 +61,20 @@ function diffOps(a: readonly string[], b: readonly string[]): Op[] {
   return ops;
 }
 
+/** Past the table budget: the lines both files begin and end with are equal, and only the changed middle is diffed, when it fits. */
+function changedMiddleOps(a: readonly string[], b: readonly string[]): Op[] | undefined {
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start += 1;
+  let end = 0;
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end += 1;
+  if ((a.length - start - end) * (b.length - start - end) > MAX_LCS_CELLS) return undefined;
+  return [
+    ...a.slice(0, start).map((line): Op => ({ kind: "eq", line })),
+    ...diffOps(a.slice(start, a.length - end), b.slice(start, b.length - end)),
+    ...a.slice(a.length - end).map((line): Op => ({ kind: "eq", line })),
+  ];
+}
+
 /**
  * Build a git-style unified diff from `oldText`→`newText`. Returns "" when identical (or when the file pair is
  * too large to diff cheaply). New file ⇒ `new file mode` + `--- /dev/null`; deletion ⇒ `deleted file mode` +
@@ -66,7 +86,7 @@ export function unifiedDiff(filePath: string, oldText: string, newText: string, 
   const ctx = options.context ?? 3;
   const a = splitLines(oldText);
   const b = splitLines(newText);
-  let ops = a.length * b.length <= MAX_LCS_CELLS ? diffOps(a, b) : undefined;
+  let ops = a.length * b.length <= MAX_LCS_CELLS ? diffOps(a, b) : options.changedMiddle === true && !options.editRanges?.length ? changedMiddleOps(a, b) : undefined;
   if (ops === undefined) {
     const ranges = options.editRanges;
     if (!ranges?.length || ranges.length * (oldText.length + newText.length) * 4 > MAX_REVIEW_UNITS

@@ -5,7 +5,7 @@
     "docs/public-docs/reference/connector-catalog.md": {
       "packages/cli/src/chat/connectors.ts:192-203": [{ "text": "}", "sha": "815afe4b2e6e" }, { "text": "}", "sha": "815afe4b2e6e" }, { "text": "}", "sha": "815afe4b2e6e" }, { "text": "}", "sha": "815afe4b2e6e" }, { "text": "}", "sha": "815afe4b2e6e" }],
       "packages/cli/src/chat/connectors.ts:286-295": [{ "text": "export function withdrawnConnectorNote(connector: WithdrawnConnector): string {", "sha": "2d4e38308762" }],
-      "packages/cli/src/chat/tui/App.tsx:6989-6992": [{ "text": "dispatch({ type: \"system\", text: \"reconnecting MCP servers isn't available yet (still starting up).\" });", "sha": "b067d96e93ef" }],
+      "packages/cli/src/chat/tui/App.tsx:7020-7023": [{ "text": "dispatch({ type: \"system\", text: \"reconnecting MCP servers isn't available yet (still starting up).\" });", "sha": "b067d96e93ef" }],
       "packages/cli/src/chat/tui/components/OnboardingWizard.tsx:217-229": [{ "text": "// Connectors-step selection movement + add. Space adds the highlighted connector (stay on the", "sha": "474bf1966e93" }],
       "packages/cli/src/mcp-command.ts:200-278": [{ "text": "if (sub === \"add\") {", "sha": "ab4655d8fee3" }],
       "packages/cli/src/mcp-command.ts:833-836": [{ "text": "export function addMcpServer(entry: McpServerEntry, scope: Scope, io: McpCommandIo = {}): void {", "sha": "447f36e4d8c6" }],

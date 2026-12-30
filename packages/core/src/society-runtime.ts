@@ -2055,7 +2055,7 @@ export interface SocietyRuntimeOptions {
     readonly meshInbox: string;
     readonly context: SocietyWorkerExecutorContext;
     readonly signal?: AbortSignal; readonly onModelStreamEvent?: RuntimeModelStreamEventHandler;
-  }) => Promise<string>;
+    /** Stands this member's clock, as a question to a person does, until the returned function is called: call it while the member waits on a person, such as a tool approval card. Holds may overlap. */ readonly pauseTimeout?: () => () => void; }) => Promise<string>;
   /**
    * Trusted host boundary for criterion satisfaction. When present, non-empty worker output is advisory until
    * this verifier binds the exact declared success criterion to canonical tool evidence. Missing, malformed,
@@ -4098,7 +4098,7 @@ export async function runSociety(
   const memberExecutionControls = new Map<string, {
     readonly controller: AbortController;
     readonly signal: AbortSignal;
-    readonly timeoutMs: number; readonly clock: WorkClock;
+    readonly timeoutMs: number; readonly clock: WorkClock; readonly pauseTimeout: () => () => void;
     readonly executionSettled: Promise<void>;
     readonly markExecutionSettled: () => void;
   }>();
@@ -4489,7 +4489,7 @@ export async function runSociety(
             societyId, ...memberStreamInput(memberStream("subtask", memberId, subtaskId, memberId === toId)),
             meshInbox: withDebate(workerExecutorInbox),
             context: debate !== undefined ? { ...workerExecutorContext, debate } : workerExecutorContext,
-            ...(memberSignal !== undefined ? { signal: memberSignal } : {}),
+            ...(memberSignal !== undefined ? { signal: memberSignal } : {}), ...(memberExecutionControl !== undefined ? { pauseTimeout: memberExecutionControl.pauseTimeout } : {}),
           });
         }
         if (workerProvider !== undefined) {
@@ -4506,7 +4506,7 @@ export async function runSociety(
                 modelProviderWithMemberSteer(workerProvider, memberId === toId ? memberSteerLanes.get(subtaskId) : undefined),
                 memberSignal
               )],
-              ...memberApprovalRunOptions(options.memberApproval),
+              ...memberApprovalRunOptions(options.memberApproval, memberExecutionControl?.pauseTimeout),
               // Text deltas of the owner reach `onMemberEvent` as `member.delta`; every member call (the owner and any debater)
               // also forwards to an enclosing run that listens, tagged `member:<id>`. With neither listener nothing is passed,
               // so a run without a consumer streams nothing extra. Member text is never written to a trace, journal or receipt:
@@ -4571,7 +4571,7 @@ export async function runSociety(
           ? (review: SocietyPeerReviewContext, revisionSignal: AbortSignal): Promise<string> => workerExecutor({
               subtaskId, objective: subtaskObjective, assignee: toId, societyId,
               meshInbox: societyPeerReviewExecutorInbox(workerExecutorInbox, review),
-              context: { ...workerExecutorContext, peerReview: review }, signal: revisionSignal, ...memberStreamInput(memberStream("review", toId, subtaskId)),
+              context: { ...workerExecutorContext, peerReview: review }, signal: revisionSignal, ...memberStreamInput(memberStream("review", toId, subtaskId)), ...(memberExecutionControl !== undefined ? { pauseTimeout: memberExecutionControl.pauseTimeout } : {}),
             })
           : undefined;
       const reviewWithPeers = (draft: string): Promise<string> => maxPeerRounds === 0 || draft.trim().length === 0
@@ -6550,7 +6550,8 @@ export async function runSociety(
         memberExecutionControls.set(subtaskId, {
           controller: memberAbortController,
           signal: memberSignal,
-          timeoutMs: memberTimeoutMs, clock: memberClock,
+          // A hold (an approval card waiting on a person) is a question on the member's clock, so its time does not count.
+          timeoutMs: memberTimeoutMs, clock: memberClock, pauseTimeout: () => memberClock.asks(),
           executionSettled,
           markExecutionSettled,
         });
@@ -7757,11 +7758,11 @@ interface SocietyPeerTurn {
   readonly error?: string;
 }
 
-/** The member approval settings as `runAgent` options, for a model-backed member's ask tools. */
-function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, "approveTool" | "approvalRiskThreshold" | "approvalRequired"> {
-  if (approval === undefined) return {};
+/** The member approval settings as `runAgent` options, for a model-backed member's ask tools; with `pauseTimeout`, the member's budget pauses while `approveTool` decides. */
+function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined, pauseTimeout?: () => () => void): Pick<RunAgentOptions, "approveTool" | "approvalRiskThreshold" | "approvalRequired"> {
+  if (approval === undefined) return {}; const asked = approval.approveTool, approveTool: ToolApprovalHandler | undefined = asked === undefined || pauseTimeout === undefined ? asked : async (request, context) => { const resume = pauseTimeout(); try { return await asked(request, context); } finally { resume(); } };
   return {
-    ...(approval.approveTool !== undefined ? { approveTool: approval.approveTool } : {}),
+    ...(approveTool !== undefined ? { approveTool } : {}),
     ...(approval.approvalRiskThreshold !== undefined ? { approvalRiskThreshold: approval.approvalRiskThreshold } : {}),
     ...(approval.approvalRequired !== undefined ? { approvalRequired: approval.approvalRequired } : {}),
   };

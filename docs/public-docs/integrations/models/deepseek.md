@@ -32,7 +32,7 @@ Run agents on DeepSeek's models by writing `deepseek:<model>` as the agent's mod
 | Reasoning effort, extra headers | partial | Through `chatCompletionsModel`, not the prefix |
 | Content-filter stops | yes | Reported as `result.decline` |
 | Structured output | partial | The schema goes into the instructions and `runJson` checks the reply; no JSON mode is requested ([Structured output](../../components/structured-output.md#what-the-model-sees)) |
-| Reasoning text | no | The answer is `content` only. For DeepSeek's reasoner model a reply's `reasoning_content` is dropped; for other DeepSeek models it goes back as received on the assistant tool-call message (`replayReasoningContent: false` stops that) |
+| Reasoning text | no | The answer is `content` only. For DeepSeek's reasoner model a reply's `reasoning_content` is dropped; for other DeepSeek models it goes back as received on the assistant tool-call message (`replayReasoningContent: false` stops that). A stream yields it as `model.stream.reasoning` events |
 | Built-in price | no | A spend budget needs your price for the model |
 
 - **Model id:** `deepseek:<model>`, for example `deepseek:deepseek-flash`. Everything after the first colon is sent to DeepSeek as the model name.

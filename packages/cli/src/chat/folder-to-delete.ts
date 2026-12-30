@@ -7,15 +7,18 @@ import { ownField } from "../own-fields.js";
 const LOOK_FOR_MS = 200;
 const ENTRIES = 5_000;
 
-/** Whether the path is a folder of its own. A link to one is none: only the link goes. When it cannot be seen in time: no. */
-export async function isFolder(
+/**
+ * Whether the path is a folder of its own: `true`, `false` when it was seen to be something else (a file, or a link,
+ * of which only the link goes), `undefined` when it cannot be seen in time or is not there.
+ */
+export async function folderOrNot(
   sandbox: Partial<Pick<LocalSandbox, "listEntriesBounded">>,
   named: string,
-): Promise<boolean> {
+): Promise<boolean | undefined> {
   const whole = path.normalize(named);
   const name = path.basename(whole).normalize("NFC");
   if (name === "" || name === "." || name === ".." || sandbox.listEntriesBounded === undefined)
-    return false;
+    return undefined;
   try {
     const { entries } = await sandbox.listEntriesBounded(path.dirname(whole), {
       maxEntries: ENTRIES,
@@ -26,9 +29,9 @@ export async function isFolder(
       entries.find((entry) => entry.name.normalize("NFC") === name) ??
       // On a disk that takes both for one name.
       entries.find((entry) => entry.name.normalize("NFC").toLowerCase() === name.toLowerCase());
-    return found?.kind === "directory";
+    return found === undefined ? undefined : found.kind === "directory";
   } catch {
-    return false;
+    return undefined;
   }
 }
 

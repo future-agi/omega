@@ -191,3 +191,12 @@ describe("routing + wiring", () => {
     expect(buffer.join("")).toContain("Profiles (tenants)");
   });
 });
+
+describe("/profiles connection usage survives the TUI masker (sl-B5)", () => {
+  it("keeps the flag placeholders and the note readable", async () => {
+    const shown = safeTuiText(await run("/profiles connection"));
+    expect(shown).toContain("[--token-file <absolute-path>]");
+    expect(shown).toContain("[--control-plane-token-file <absolute-path>]");
+    expect(shown).not.toContain("[redacted]");
+  });
+});

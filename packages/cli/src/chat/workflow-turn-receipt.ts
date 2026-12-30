@@ -2,6 +2,7 @@ import type { JsonObject, RunOutput, ToolResult } from "@omega/core";
 import type { OrganismWorkflowChoice } from "./organism-workflow-choice.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
 import type { SocietyTree } from "../society/contract.js";
+import { countSocietyAgentOutcomes } from "../society/fold-tree.js";
 import type {
   SocietyCandidateReconciliationReceipt,
   SocietyCandidateResolutionReceipt,
@@ -200,6 +201,8 @@ export interface ChatWorkflowSocietyExecution {
   readonly totalAgents: number;
   readonly totalTools: number;
   readonly finalTextChars: number;
+  /** Members whose last run failed or timed out; absent when none did. */
+  readonly failedAgents?: number;
   readonly inputTokens?: number;
   readonly outputTokens?: number;
   /** The same tokens per participant and kind (SOC-S2): `planner`, each member, `synthesizer`. */
@@ -213,6 +216,8 @@ export function buildChatWorkflowTurnReceipt(input: {
   readonly run: Pick<RunOutput, "toolResults" | "outputTruncation">;
   readonly candidateReconciliation?: SocietyCandidateReconciliationReceipt;
   readonly candidateResolution?: SocietyCandidateResolutionReceipt;
+  /** The team that ran earlier in this turn, when this receipt is for the direct pass that followed it. */
+  readonly society?: ChatWorkflowSocietyExecution;
 }): ChatWorkflowTurnReceipt {
   const runControl = input.routeControl !== undefined
     ? parseChatWorkflowTurnRouteControl(input.routeControl.content)
@@ -247,6 +252,7 @@ export function buildChatWorkflowTurnReceipt(input: {
       ...(control !== undefined ? { suggestedTool: control.suggestedTool } : {}),
       ...(organismStatus !== undefined ? { organismStatus } : {}),
       taskTree,
+      ...(input.society !== undefined ? { society: input.society } : {}),
       ...(mergeReview !== undefined ? { mergeReview } : {}),
       ...(memberTools.length > 0 ? { memberTools } : {}),
       ...(input.candidateReconciliation !== undefined
@@ -274,6 +280,7 @@ export function buildChatWorkflowSocietyTurnReceipt(input: {
   readonly candidateResolution?: SocietyCandidateResolutionReceipt;
 }): ChatWorkflowTurnReceipt {
   const memberTools = memberToolEvidence(input.memberToolResults ?? []);
+  const failedAgents = countSocietyAgentOutcomes(input.tree).failed;
   return {
     protocol: CHAT_WORKFLOW_TURN_RECEIPT_PROTOCOL,
     routeMode: input.route.routeMode,
@@ -302,6 +309,7 @@ export function buildChatWorkflowSocietyTurnReceipt(input: {
         totalAgents: input.tree.totalAgents,
         totalTools: input.tree.totalTools,
         finalTextChars: input.text.length,
+        ...(failedAgents > 0 ? { failedAgents } : {}),
         ...(input.usage.inputTokens !== undefined ? { inputTokens: input.usage.inputTokens } : {}),
         ...(input.usage.outputTokens !== undefined ? { outputTokens: input.usage.outputTokens } : {}),
         ...(input.members !== undefined && input.members.length > 0 ? { members: input.members.map((entry) => ({ ...entry })) } : {}),

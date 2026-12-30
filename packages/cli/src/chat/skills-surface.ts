@@ -82,11 +82,6 @@ interface ParsedSkillsCommand {
   readonly json: boolean;
 }
 
-/** The lifecycle sub-commands `/skills` accepts after the bare status view. */
-export const SKILLS_LIFECYCLE_SUBCOMMANDS: ReadonlySet<string> = new Set([
-  "list", "sign", "add", "install", "activate", "on", "deactivate", "off", "remove", "uninstall", "rollback", "undo", "verify"
-]);
-
 export function parseSkillsCommand(line: string): ParsedSkillsCommand {
   const withoutJson = line.replace(/(^|\s)--json(\s|$)/g, " ").trim();
   const tokens = withoutJson.split(/\s+/).filter((token) => token.length > 0);

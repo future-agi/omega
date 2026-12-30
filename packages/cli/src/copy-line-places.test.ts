@@ -41,6 +41,7 @@ const OTHER_VALUES: Readonly<Record<string, string>> = {
   "chat-command/plain-names.ts": "1 own",
   "chat-command/startup.ts": "1 own",
   "chat/allowed-providers.ts": "1 own",
+  "chat/approval-file-move.ts": "1 text",
   "chat/approval-gate.ts": "2 text",
   "chat/approval-rules.ts": "1 own",
   "chat/approval-sanitize-test-support.ts": "1 text typed",

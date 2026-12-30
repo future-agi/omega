@@ -216,3 +216,67 @@ describe("closing the chat while a turn runs", () => {
     expect(sent).toContain("it may have run");
   }, 30_000);
 });
+
+/** A store whose transcript writes always fail. */
+class FailingTranscriptStore extends InMemoryDurableRunStore {
+  override async update(
+    ...args: Parameters<InMemoryDurableRunStore["update"]>
+  ): ReturnType<InMemoryDurableRunStore["update"]> {
+    const [, patch] = args;
+    if (patch.metadata !== undefined && Object.hasOwn(patch.metadata, CHAT_TRANSCRIPT_METADATA_KEY)) {
+      throw new Error("disk full");
+    }
+    return super.update(...args);
+  }
+}
+
+/** Streams a partial reply and then holds the turn open until it is aborted. */
+class HoldUntilAbort implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  private noteStarted!: () => void;
+  readonly started = new Promise<void>((resolve) => {
+    this.noteStarted = resolve;
+  });
+  async generate(): Promise<ModelResponse> {
+    return { content: "VERDICT: CORRECT" };
+  }
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    if (request.agent.id !== "omega-chat") {
+      yield { kind: "model.stream.completed", response: await this.generate() };
+      return;
+    }
+    yield { kind: "model.stream.delta", content: "partial" };
+    this.noteStarted();
+    await new Promise<void>((resolve) => {
+      const signal = request.signal;
+      if (signal === undefined || signal.aborted) return resolve();
+      signal.addEventListener("abort", () => resolve(), { once: true });
+    });
+  }
+}
+
+describe("closing the chat when its save fails", () => {
+  it("does not call the chat saved", async () => {
+    const nothing = (): void => {};
+    const provider = new HoldUntilAbort();
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), sessionStore: new FailingTranscriptStore(), workspace: process.cwd() },
+      args: ["--model", "fixture", "--session", "exit-write-fails", "--max-retries", "0", "--no-society-auto"],
+      workspaceRoot: process.cwd(),
+    });
+    await controller.start({
+      onMessage: nothing, onStreamDelta: nothing, onStreamEnd: nothing, onTool: nothing, onThinking: nothing,
+      onStatus: nothing, onApproval: nothing, onModelOptions: nothing, onSocietyTree: nothing, onExit: nothing,
+    } as TuiEventHandlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("ECHO question");
+    await provider.started;
+
+    controller.stop();
+    const save = controller.savedOnExit?.();
+    expect(save?.now).toBe(false);
+    expect(await save?.done).toBe(false);
+    await controller.shutdown!();
+  }, 30_000);
+});

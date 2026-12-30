@@ -5,7 +5,7 @@
     "docs/public-docs/integrations/models/groq.md": {
       "examples/docs/integrations/models/im2/capabilities.test.ts:1-130": [{ "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "86cdf3dc1ace" }, { "text": "// The \"At a glance\" matrix of the Groq, OpenRouter, xAI, DeepSeek and Mistral pages, one assertion per", "sha": "86cdf3dc1ace" }],
       "examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86": [{ "text": "// What each vendor page's model-parameters example puts on the wire: the spec's temperature, the", "sha": "bd48a147bc38" }],
-      "packages/cli/src/connect/backend.ts:2417-2436": [{ "text": "const chat = withLocalContextWindow(", "sha": "b3f6b7eb8feb" }],
+      "packages/cli/src/connect/backend.ts:1905-1916": [{ "text": "apiKeyEnv: \"\",", "sha": "64d9887a9214" }],
       "packages/cli/src/model-command.ts:977-1003": [{ "text": "if (providerKind === \"chat-completions\" || providerKind === \"chat-completions-compatible\") {", "sha": "137d8be20ef2" }],
       "packages/cli/src/model-smoke-exit-code.ts:18-40": [{ "text": "export function modelSmokeExitVerdict(input: {", "sha": "c450bae4e532" }],
       "packages/cli/src/providers/resolve-selection.ts:509-519": [{ "text": "return withLocalServerPatience(withLocalContextWindow(withVendorToolChoiceNoneRecovery(route.provider.id, new ChatCompletionsCompatibleProvider({", "sha": "3c924b7119a1" }],

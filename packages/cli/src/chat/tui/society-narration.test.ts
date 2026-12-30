@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createSocietyNarrator,
   createSocietyRunObserver,
+  formatSocietyFallbackNote,
   formatSocietyRunTruthLine,
   planHeadline,
   type SocietyNarrationLine,
@@ -130,5 +131,61 @@ describe("X-6 (d) society run truth", () => {
     ]), 2);
     expect(line).toContain("2 agents ran");
     expect(line).toContain("None reported back before the turn ended");
+  });
+});
+
+describe("the closing line counts members in one unit", () => {
+  function observe(events: readonly SocietyEvent[]): ReturnType<ReturnType<typeof createSocietyRunObserver>["truth"]> {
+    const observer = createSocietyRunObserver();
+    for (const event of events) observer.observe(event);
+    return observer.truth();
+  }
+
+  it("a member that runs in two plan steps is two members, as the settled tree counts it", () => {
+    const events: SocietyEvent[] = [
+      { kind: "plan", nodeId: "root", title: "team" },
+      { kind: "agent.start", nodeId: "n1", agentId: "manager", label: "manager", task: "plan" },
+      { kind: "agent.end", nodeId: "n1", agentId: "manager", ok: true },
+      { kind: "agent.start", nodeId: "n2", agentId: "manager", label: "manager", task: "review" },
+      { kind: "agent.end", nodeId: "n2", agentId: "manager", ok: true },
+    ];
+    expect(observe(events)).toMatchObject({ agentsStarted: 2, agentsFinished: 2, agentsFailed: 0 });
+    const line = formatSocietyRunTruthLine(observe(events), 2);
+    expect(line).toContain("2 agents ran. 2 reported back.");
+    expect(line).not.toContain("the settled tree lists");
+  });
+
+  it("a member that ends more than once in one step counts once, with its latest outcome", () => {
+    const truth = observe([
+      { kind: "agent.start", nodeId: "n1", agentId: "writer", label: "technical-writer", task: "draft" },
+      { kind: "agent.end", nodeId: "n1", agentId: "writer", ok: false },
+      { kind: "agent.end", nodeId: "n1", agentId: "writer", ok: false },
+      { kind: "agent.end", nodeId: "n1", agentId: "writer", ok: true },
+      { kind: "agent.start", nodeId: "n2", agentId: "editor", label: "editor", task: "edit" },
+      { kind: "agent.end", nodeId: "n2", agentId: "editor", ok: false },
+    ]);
+    expect(truth).toMatchObject({ agentsStarted: 2, agentsFinished: 2, agentsFailed: 1 });
+    expect(truth.agentsFinished).toBeLessThanOrEqual(truth.agentsStarted);
+  });
+});
+
+describe("the note when the team did not deliver", () => {
+  it("does not claim completed work when no member finished", () => {
+    for (const gateHeldAnswer of [true, false]) {
+      for (const hasCandidate of [true, false]) {
+        const note = formatSocietyFallbackNote({ gateHeldAnswer, hasCandidate, completedAgents: 0 });
+        expect(note).not.toMatch(/completed work|finished its members/);
+        expect(note).toContain("no member finished its work");
+      }
+    }
+  });
+
+  it("control: with a finished member the notes are unchanged", () => {
+    expect(formatSocietyFallbackNote({ gateHeldAnswer: true, hasCandidate: true, completedAgents: 1 }))
+      .toBe("The team stopped before an accepted integrated deliverable — answering directly from its completed work.");
+    expect(formatSocietyFallbackNote({ gateHeldAnswer: false, hasCandidate: true, completedAgents: 2 }))
+      .toContain("synthesizing its completed work directly instead");
+    expect(formatSocietyFallbackNote({ gateHeldAnswer: false, hasCandidate: false, completedAgents: 2 }))
+      .toContain("merge-pending");
   });
 });

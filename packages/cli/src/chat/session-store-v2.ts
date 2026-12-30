@@ -14,7 +14,7 @@
  * — never clobbers newer v2 state) and crash-safe (receipt LAST); the legacy file is never touched.
  */
 import { createHash } from "node:crypto";
-import { mkdirSync, statSync } from "node:fs"; import { chmod, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { constants as fsConstants, mkdirSync, statSync } from "node:fs"; import { access, chmod, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
@@ -34,6 +34,7 @@ import {
   type Message
 } from "@omega/core";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js"; import { mayClose } from "./omega-dir.js";
+import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { chatSessionStoreV2Root } from "./session-store-root.js";
 import { chatSessionFirstMessage, chatSessionLastMessage, chatSessionWasCutOff } from "./session-first-message.js";
 import { countTranscriptTurns, validCompactedTurns } from "./transcript-turns.js";
@@ -111,6 +112,16 @@ export interface ChatSessionSearchCandidates {
 /** Capability probe (used by session-controls): resolve a chat session id in O(session), not O(store). */
 export interface ChatSessionRecordLookup {
   findBySessionId(sessionId: string): Promise<DurableRunRecord | undefined>;
+}
+
+/**
+ * Capability probe (used by session-controls): a record held in memory until its first write, so a
+ * session that ends before any turn leaves nothing on disk. Throws when the store cannot be written.
+ */
+export interface ChatSessionDeferredCreate {
+  createDeferred(run: DurableRunCreate): Promise<DurableRunRecord>;
+  /** Whether `id` is a record from {@link createDeferred} that is not written yet. */
+  isUnwritten(id: string): boolean;
 }
 
 /** Capability probe for list/search surfaces: avoids loading every transcript file. */
@@ -242,6 +253,16 @@ export async function ownChatFiles(storePath: string): Promise<OwnChatFiles> {
   };
 }
 
+function userIdOf(record: DurableRunRecord): string | undefined {
+  const value = record.metadata === undefined ? undefined : ownField(record.metadata, CHAT_SESSION_USER_METADATA_KEY);
+  return typeof value === "string" ? value : undefined;
+}
+
+/** Unwritten records per store root, shared by every instance in this process that opens the same store. */
+const PENDING_RECORDS_BY_ROOT = new Map<string, Map<string, DurableRunRecord>>();
+/** Per store root: unwritten record id → the record already on disk for the same session that it merged into. */
+const ADOPTED_IDS_BY_ROOT = new Map<string, Map<string, string>>();
+
 function isLink(file: string): boolean {
   try {
     return lstatSync(file).isSymbolicLink();
@@ -276,7 +297,7 @@ const fileMarks = new WeakMap<DurableRunRecord, string | undefined>();
 export const fileMarkOf = (record: DurableRunRecord): string | undefined => fileMarks.get(record);
 const sumOf = (text: string): string => createHash("sha256").update(text).digest("hex");
 
-export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionIndexLookup {
+export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLookup, ChatSessionIndexLookup, ChatSessionDeferredCreate {
   private readonly legacyPath: string;
   private readonly root: string;
   private readonly recordsDir: string;
@@ -285,6 +306,9 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   private readonly migrationPath: string;
   private readonly notify: (line: string) => void;
   private ready = false;
+  /** Records from {@link createDeferred} not written yet: listed in this process, not on disk. */
+  private readonly pending: Map<string, DurableRunRecord>;
+  private readonly adopted: Map<string, string>;
   /** Retain earlier values and include credentials resolved after this store opened. */
   private secretValues: Promise<string[]> | undefined;
   /** Masked forms kept between writes, so a write scans the new strings, not the whole chat. The index has its own: the two alternate. */
@@ -301,10 +325,16 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     this.searchIndexPath = path.join(this.root, "search-index.json");
     this.migrationPath = path.join(this.root, "migration.json");
     this.notify = options.notify ?? ((line) => { process.stderr.write(`${line}\n`); });
+    const pending = PENDING_RECORDS_BY_ROOT.get(this.root) ?? new Map<string, DurableRunRecord>();
+    PENDING_RECORDS_BY_ROOT.set(this.root, pending);
+    this.pending = pending;
+    const adopted = ADOPTED_IDS_BY_ROOT.get(this.root) ?? new Map<string, string>();
+    ADOPTED_IDS_BY_ROOT.set(this.root, adopted);
+    this.adopted = adopted;
   }
 
   chatFile(id: string): ChatFileState {
-    return this.stateOf(path.join(this.recordsDir, chatSessionRecordFileName(id)));
+    return this.stateOf(path.join(this.recordsDir, chatSessionRecordFileName(this.storedId(id))));
   }
 
   private stateOf(filePath: string): ChatFileState {
@@ -336,10 +366,27 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     });
   }
 
+  async createDeferred(run: DurableRunCreate): Promise<DurableRunRecord> {
+    if (this.ready && this.whereabouts() === "gone") this.ready = false; // as in create
+    await this.ensureReady();
+    await access(this.recordsDir, fsConstants.W_OK);
+    const record = createDurableRunRecord(run);
+    this.pending.set(record.id, record);
+    return record;
+  }
+
+  isUnwritten(id: string): boolean {
+    return this.pending.has(id);
+  }
+
   /** O(1): the file name is derived from the id — no index read, no other records touched. */
   async get(id: string): Promise<DurableRunRecord | undefined> {
+    const pending = this.pending.get(id);
+    if (pending !== undefined) {
+      return pending;
+    }
     await this.ensureReady();
-    return this.readRecordFile(chatSessionRecordFileName(id), true);
+    return this.readRecordFile(chatSessionRecordFileName(this.storedId(id)), true);
   }
 
   /** O(store) by contract (returns full records) — reads record files directly, never trusts the index. */
@@ -351,6 +398,9 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       if (record !== undefined && (!status || record.status === status)) {
         records.push(record);
       }
+    }
+    for (const record of this.pending.values()) {
+      if ((!status || record.status === status) && !records.some((listed) => listed.id === record.id)) records.push(record);
     }
     return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
@@ -392,6 +442,9 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
       if (known.has(file) && known.get(file) !== sessionId) continue;
       const record = await this.readRecordFile(file);
       if (record?.metadata?.["chatSessionId"] === sessionId) records.push(record);
+    }
+    for (const record of this.pending.values()) {
+      if (record.metadata?.["chatSessionId"] === sessionId && !records.some((listed) => listed.id === record.id)) records.push(record);
     }
     return records.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
@@ -467,7 +520,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
    * a credential was learned, because that write masks the whole record again.
    */
   async holdsMetadata(id: string, metadata: JsonObject): Promise<boolean> {
-    const filePath = path.join(this.recordsDir, chatSessionRecordFileName(id));
+    const filePath = path.join(this.recordsDir, chatSessionRecordFileName(this.storedId(id)));
     const now = await this.currentSecretValues();
     const last = this.keptNow(filePath);
     // One that was only read can hold a value that nobody has masked yet.
@@ -488,6 +541,10 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
    * record files once and retries, so a stale index can never fork a session identity.
    */
   async findBySessionId(sessionId: string): Promise<DurableRunRecord | undefined> {
+    const pending = [...this.pending.values()].reverse().find((record) => record.metadata?.["chatSessionId"] === sessionId);
+    if (pending !== undefined) {
+      return pending;
+    }
     await this.ensureReady();
     const found = await this.lookupBySessionId(sessionId);
     if (found !== undefined) {
@@ -500,10 +557,52 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   private async mutateRecord(id: string, mutate: (current: DurableRunRecord) => DurableRunRecord): Promise<DurableRunRecord> {
     await this.ensureReady();
     return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
-      const current = await this.requireRecordLocked(id), updated = await this.markSave(current, mutate(current));
+      const { current, onDisk } = await this.recordToWriteLocked(id);
+      const updated = await this.markSave(onDisk, mutate(current));
       await this.writeRecordLocked(updated);
+      this.pending.delete(id);
       return updated;
     });
+  }
+
+  /**
+   * The record a write starts from, and what of it is on disk. An unwritten record ({@link createDeferred}) has nothing
+   * on disk yet, unless another process wrote the same session meanwhile: then that record is written instead.
+   */
+  private async recordToWriteLocked(id: string): Promise<{ readonly current: DurableRunRecord; readonly onDisk: DurableRunRecord | undefined }> {
+    const pending = this.pending.get(id);
+    if (pending === undefined) {
+      const current = await this.requireRecordLocked(id);
+      return { current, onDisk: current };
+    }
+    const existing = await this.adoptExistingLocked(pending);
+    if (existing !== undefined) this.adopted.set(id, existing.id);
+    return { current: existing ?? pending, onDisk: existing };
+  }
+
+  /**
+   * One chat session id has one record across processes: before an unwritten record's first write,
+   * the newest record on disk for the same session, project and user (written meanwhile by another
+   * process) is taken instead, as it would have been reopened had it existed at startup.
+   */
+  private async adoptExistingLocked(pending: DurableRunRecord): Promise<DurableRunRecord | undefined> {
+    const { chatSessionId, projectId } = chatSessionIndexEntry(pending);
+    if (chatSessionId === undefined) {
+      return undefined;
+    }
+    // Repair a stale index first (findBySessionId does on a miss), so an unindexed record still counts.
+    await this.reconcileIndexLocked();
+    const read = await this.readIndex();
+    const rows = (read.ok ? read.index.entries : [])
+      .filter((row) => row.chatSessionId === chatSessionId && row.projectId === projectId && row.id !== pending.id)
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    for (const row of rows) {
+      const existing = await this.readRecordFile(row.file);
+      if (existing !== undefined && sessionUserMatches(userIdOf(existing), userIdOf(pending))) {
+        return existing;
+      }
+    }
+    return undefined;
   }
 
   private async lookupBySessionId(sessionId: string): Promise<DurableRunRecord | undefined> {
@@ -626,8 +725,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
     await this.writeIndexLocked([...kept, entry]); return masked;
   }
 
-  private async requireRecordLocked(id: string): Promise<DurableRunRecord> {
-    const record = await this.readRecordFile(chatSessionRecordFileName(id)) ?? this.cleared.get(id);
+  private async requireRecordLocked(asked: string): Promise<DurableRunRecord> {
+    const id = this.storedId(asked), record = await this.readRecordFile(chatSessionRecordFileName(id)) ?? this.cleared.get(id);
     if (record === undefined) {
       throw new Error(`Durable run not found: ${id}`);
     }
@@ -934,8 +1033,8 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
    * the record, so nobody else can write here either. What is to go makes the room: the long outputs, the record, and the list with
    * its title and first words, which the next write makes again from the records. Returns what the record is from now on.
    */
-  async clearWithoutRoom(id: string, deletedAt: string): Promise<DurableRunRecord | undefined> {
-    const name = chatSessionRecordFileName(id), record = await this.readRecordFile(name) ?? this.cleared.get(id);
+  async clearWithoutRoom(asked: string, deletedAt: string): Promise<DurableRunRecord | undefined> {
+    const id = this.storedId(asked), name = chatSessionRecordFileName(id), record = await this.readRecordFile(name) ?? this.cleared.get(id);
     if (record === undefined) return undefined;
     await this.removeOutputFiles(record); // `/delete` looks at them once more, and says what stays
     const emptied = patchDurableRunRecord(record, { metadata: { transcript: [], unreadMessages: null, [CHAT_TOOL_OUTPUTS_METADATA_KEY]: [], deletedAt } });
@@ -977,17 +1076,19 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   async updateFrom(id: string, patch: (current: DurableRunRecord) => DurableRunPatch): Promise<DurableRunRecord> {
     await this.ensureReady();
     return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
-      const current = await this.requireRecordLocked(id);
-      const next = await this.markSave(current, patchDurableRunRecord(current, patch(current)));
+      const { current, onDisk: before } = await this.recordToWriteLocked(id);
+      const next = await this.markSave(before, patchDurableRunRecord(current, patch(current)));
       try {
         const written = await this.writeRecordLocked(next);
+        this.pending.delete(id);
         removeStepsLeft(this.toolOutputFolder(sessionNameOf(current)), current.metadata?.["transcript"], written.metadata?.["transcript"]);
         return written;
       } catch (error) {
         // The record file is written before its index row. Once the change is on disk it is saved: a caller that
         // retried it would add its rows twice. The next lookup repairs the index.
-        const onDisk = await this.readRecordFile(chatSessionRecordFileName(id));
+        const onDisk = await this.readRecordFile(chatSessionRecordFileName(current.id));
         if (onDisk === undefined || onDisk.updatedAt === current.updatedAt || onDisk.updatedAt !== next.updatedAt) throw error;
+        this.pending.delete(id);
         return onDisk;
       }
     });
@@ -996,17 +1097,17 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
   /** The empty record in the place of one that was erased (erased-chats.ts). Undefined when the record is there, or is missing for another reason. */
   async againAfterErase(made: DurableRunRecord): Promise<DurableRunRecord | undefined> {
     await this.ensureReady();
-    const file = path.join(this.recordsDir, chatSessionRecordFileName(made.id));
+    const id = this.storedId(made.id), file = path.join(this.recordsDir, chatSessionRecordFileName(id));
     if (await fileExists(file)) return undefined;
     return withFileStoreLock(this.indexPath, STORE_NAME, async () => {
-      const at = (await fileExists(file)) ? undefined : await erasedChatAt(this.root, made.id);
-      return at === undefined ? undefined : await this.writeRecordLocked(emptyRecordOf(made, at));
+      const at = (await fileExists(file)) ? undefined : await erasedChatAt(this.root, id);
+      return at === undefined ? undefined : await this.writeRecordLocked(emptyRecordOf({ ...made, id }, at));
     });
   }
 
   /** Of the file of a chat what changes with each write; "" when it is not there. Throws when the disk does not say. */
   async fileMark(id: string): Promise<string> {
-    const info = await stat(path.join(this.recordsDir, chatSessionRecordFileName(id))).catch((error: unknown) => {
+    const info = await stat(path.join(this.recordsDir, chatSessionRecordFileName(this.storedId(id)))).catch((error: unknown) => {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
       throw error;
     });
@@ -1015,7 +1116,7 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
 
   /** When `omega memory erase` took a chat away; undefined when it did not. */
   async erasedAt(id: string): Promise<string | undefined> {
-    return erasedChatAt(this.root, id);
+    return erasedChatAt(this.root, this.storedId(id));
   }
 
   /** How far memory is with the notes of chats that an earlier version had erased (erased-chats.ts). */
@@ -1048,6 +1149,11 @@ export class ChatSessionStoreV2 implements DurableRunStore, ChatSessionRecordLoo
         ...(older !== undefined ? { [OLDER_VERSION_SAVED_AT_METADATA_KEY]: older } : {})
       }
     };
+  }
+
+  /** The id a record is kept under: an unwritten record that merged into one on disk ({@link recordToWriteLocked}) is that one. */
+  private storedId(id: string): string {
+    return this.adopted.get(id) ?? id;
   }
 }
 

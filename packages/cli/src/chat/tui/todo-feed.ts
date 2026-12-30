@@ -165,6 +165,15 @@ export function sameTodoModel(a: TodoModel | undefined, b: TodoModel | undefined
   return true;
 }
 
+/** After an interrupt nothing is running any more: running steps become cancelled. */
+export function cancelRunningTodoSteps(model: TodoModel): TodoModel {
+  if (!model.steps.some((step) => step.state === "running")) return model;
+  return {
+    ...model,
+    steps: model.steps.map((step): TodoStep => (step.state === "running" ? { ...step, state: "cancelled" } : step)),
+  };
+}
+
 /** Mark structural additions and retargeted steps for exactly one render. */
 export function annotateTodoChanges(next: TodoModel, previous: TodoModel | undefined): TodoModel {
   if (previous === undefined) return next;

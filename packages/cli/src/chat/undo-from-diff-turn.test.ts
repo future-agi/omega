@@ -184,7 +184,8 @@ describe.each([
       "ignored.log": Buffer.from([0, 255, 13, 10]),
       "latin1.txt": LATIN1,
       "moved.txt": Buffer.from("moved\n"),
-      "over.txt": Buffer.from("over\n"),
+      // Binary and over 1 MiB: the card does not show it, and /undo still brings it back.
+      "over.txt": Buffer.concat([Buffer.from([0, 255]), Buffer.alloc(1_500_000, 7)]),
     };
     const { undo, redo, read, at, cards } = await chat(
       before,
@@ -226,6 +227,8 @@ describe.each([
     expect(card?.detail).toBe(
       flags.length > 0 ? undefined : "/undo can bring this file back while this chat is open",
     );
+    const move = cards.find((one) => one.command.startsWith("move "));
+    if (flags.length === 0) expect(move?.detail).toContain("/undo restores the source and over.txt.");
   }, 120_000);
 
   it("leaves alone, and names, a file somebody changed since; the others go back", async () => {

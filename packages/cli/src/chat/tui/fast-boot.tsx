@@ -520,6 +520,7 @@ function BootableChatRoot({
                   {},
                   {
                     alreadyInAltScreen: altScreen,
+                    framePainted: true,
                     leftAltScreen: () => cancelledRef.current,
                     skipOsc11Probe: true,
                     typedArgs: args,
@@ -971,6 +972,7 @@ export async function tryRunFastChatTui(
         },
         hooks: {
           alreadyInAltScreen: altScreen,
+          framePainted: true,
           leftAltScreen: () => abortedEarly,
           skipOsc11Probe: true,
         },

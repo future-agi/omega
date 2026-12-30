@@ -3136,6 +3136,37 @@ describe("what stays", () => {
     expect(close(many)).toBe("✓ Ran 5 commands · 1 step not run · Ctrl+O shows it");
   });
 
+  it("a call held on its approval card is no step until it is answered", () => {
+    const declined = {
+      id: "x",
+      name: "shell",
+      state: "failed",
+      detail: "rm -r build",
+      output: "Tool shell was declined — you chose deny on its approval card. [TUI-TOOL-002]",
+      summary: "failed",
+    } as const;
+    const held = chat();
+    start(held);
+    const rows = (tally: RunTally): number => tally.steps.page(0, 99, false).length;
+    const before = rows(held);
+    held.step({ id: "x", name: "shell", state: "queued", detail: "rm -r build" });
+    expect(held.step({ id: "x", name: "shell", state: "awaiting-approval", detail: "rm -r build" })).toBe(false);
+    expect(rows(held), "no row while the card waits").toBe(before);
+    held.step(declined);
+    expect(held.steps.failed()).toBe(0);
+    expect(rows(held), "one row once it is answered").toBe(before + 1);
+    expect(close(held)).toBe("– Not run: rm -r build (you said no)");
+
+    const approved = chat();
+    start(approved);
+    const first = rows(approved);
+    approved.step({ id: "y", name: "shell", state: "queued", detail: "echo hi" });
+    approved.step({ id: "y", name: "shell", state: "awaiting-approval", detail: "echo hi" });
+    approved.step({ id: "y", name: "shell", state: "queued", detail: "echo hi" });
+    run(approved, { ...shell("echo hi"), id: "y" });
+    expect(rows(approved), "an approved call is one step").toBe(first + 1);
+  });
+
   it("what helps after a refusal stays whole, also when Omega then stops by itself", () => {
     const sentence =
       "Omega did not run it: this git command needs a program of your own. You can type it in a terminal of your own.";
@@ -3730,7 +3761,8 @@ describe("which rows reach the chat", () => {
     sys-noboot- sys-noboot-err- sys-noboot-late- sys-noboot-refuse- sys-noboot-slow- sys-resume-empty-
     sys-resumed- sys-retry-fail- sys-retry-ok- sys-retry-start- sys-sanitize- sys-saved-session- sys-shared-session- sys-schedules-not-saved- sys-schedules-unreadable
     wrote-over- sys-shell-noboot- sys-start-drop- sys-start-err sys-start-fix- sys-stored-choice sys-unread- trust-applied- trust-outside- trust-withheld-
-    turn-progress- verified-answer-retry-unresolved- sleep-wake- goal-reopen- sys-goal-reopen- goal-continue-`.split(/\s+/u),
+    turn-progress- verified-answer-retry-unresolved- sleep-wake- goal-reopen- sys-goal-reopen- goal-continue-
+    memory-notice- sys-session-store- decline-`.split(/\s+/u),
   );
   /** Passes that run after an answer: their rows are `<id>-<turn>` and `<id>-failed-<turn>`. A running shell is no row, and `speech` is a line of /cost. */
   const passes = new Set(

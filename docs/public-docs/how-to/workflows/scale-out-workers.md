@@ -223,7 +223,7 @@ The built-in run stores live on one file system. For several machines, implement
 
 <details><summary>Source</summary>
 
-The CLI worker builds its controller with no lease store: `packages/cli/src/cli-main.ts:7610-7614`. `--watch` and `--idle-timeout-ms`: `packages/cli/src/cli-main.ts:7615-7618`, `packages/cli/src/cli-main.ts:7702-7711`, `packages/core/src/runs.ts:1603-1612`. The store interfaces: `packages/core/src/runs.ts:102-130`.
+The CLI worker builds its controller with no lease store: `packages/cli/src/cli-main.ts:7610-7614`. `--watch` and `--idle-timeout-ms`: `packages/cli/src/cli-main.ts:7615-7618`, `packages/cli/src/cli-main.ts:6213-6219`, `packages/core/src/runs.ts:1603-1612`. The store interfaces: `packages/core/src/runs.ts:102-130`.
 
 </details>
 

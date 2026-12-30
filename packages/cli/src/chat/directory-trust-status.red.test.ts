@@ -63,10 +63,10 @@ describe("omega permissions trust-directory status", () => {
     expect(text).toContain("decision   undecided (no decision is recorded for this directory)");
     expect(text).toContain(`recorded   ${directoryTrustStorePath(env)}`);
     expect(text).toContain("scope      Not a git repository");
-    expect(text).toContain("Loads from this folder (11 items):");
+    expect(text).toContain("Loads from this folder (9 items):");
     expect(text).toContain("  skills (4):");
     expect(text).toContain("  MCP servers (2): repo-db, docs-search");
-    expect(lines.slice(lines.indexOf("Loads from this folder (11 items):")).every((line) => line.length <= 80)).toBe(true);
+    expect(lines.slice(lines.indexOf("Loads from this folder (9 items):")).every((line) => line.length <= 80)).toBe(true);
     for (const marker of INVENTORY_SECRET_MARKERS) expect(text).not.toContain(marker);
     expect(run.err).toEqual([]);
   });

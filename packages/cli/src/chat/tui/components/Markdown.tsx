@@ -3,7 +3,8 @@ import { cellWidth, widthMayVary } from "../../cell-width.js";
 import { Fragment, memo, type ReactNode } from "react";
 import type { WithTheme } from "../types.js";
 import { answerColumns, codeWithoutMark, marginOf, windowAround, withoutLooseSpace, withoutMark } from "../page.js";
-import { BOX_DRAWING_RE, codeBlockGaps, codeHang, codeLanguageLabel, codeLinesWrap, codeFile, codeWithoutTabs, diffHeaderPath, fenceBareJson, isDiffFence, isMatchingFenceClose, isThematicBreak, layTable, numberedDiff, osc8Link, parseFenceOpen, parseListItem, parseTableAt, sanitizeLinkUrl, SET_IN, splitPictures, unwrapMarkdownFence, withEvenGaps, type DiffLineKind, type LaidRow } from "../markdown-format.js";
+import { BOX_DRAWING_RE, codeBlockGaps, codeHang, codeLanguageLabel, codeLinesWrap, codeFile, codeWithoutTabs, diffHeaderPath, fenceBareJson, isDiffFence, isMatchingFenceClose, isThematicBreak, layTable, numberedDiff, osc8Link, parseFenceOpen, parseListItem, parseQuote, parseTableAt, resolveLinkReferences, sanitizeLinkUrl, SET_IN, splitPictures, stripFenceIndent, unwrapMarkdownFence, withEvenGaps, type DiffLineKind, type LaidRow } from "../markdown-format.js";
+import { expandTabs } from "../tab-expand.js";
 import { linkCheck, matchesOf } from "../../../forward-match.js";
 import { guessLanguage, highlightLines, languageOfFile, type LanguageId, type SyntaxToken } from "../syntax-highlight.js";
 import { changedWords, type Span } from "./changed-words.js";
@@ -60,8 +61,11 @@ function unmarkedLines(lines: readonly string[]): readonly string[] {
   });
 }
 
-/** W2-14: a whole-message ```md wrapper renders as markdown, not one giant code block. */
-const keptLines = new Kept((text) => unmarkedLines(withEvenGaps(unwrapMarkdownFence(fenceBareJson(text)).split("\n"))));
+/**
+ * W2-14: a whole-message ```md wrapper renders as markdown, not one giant code block.
+ * Tabs are expanded up front (Ink measures a raw tab as 0 cells); reference-style links become inline ones.
+ */
+const keptLines = new Kept((text) => unmarkedLines(withEvenGaps(resolveLinkReferences(expandTabs(unwrapMarkdownFence(fenceBareJson(text))).split("\n")))));
 const keptTokens = new Kept<KeptTokens>((code, language) => highlightLines(code.split("\n"), language as LanguageId));
 
 /** What a click opens is blue, and nothing else in a sentence is. Without colours it is underlined. */
@@ -433,7 +437,6 @@ function TableRow({ ink: { theme, files }, row, cells }: { readonly ink: Ink; re
 }
 
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*)$/;
-const QUOTE_RE = /^\s*>\s?(.*)$/;
 
 /**
  * The empty rows above and below the lines of a block of code: none in any window, its surface tells it from the text. The rows of a running
@@ -472,7 +475,7 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files, wh
       const body: string[] = [];
       i += 1;
       while (i < lines.length && !isMatchingFenceClose(lines[i] ?? "", fenceOpen)) {
-        body.push(lines[i] ?? "");
+        body.push(stripFenceIndent(lines[i] ?? "", fenceOpen.indent));
         i += 1;
       }
       // Consume the closing fence if present.
@@ -543,12 +546,13 @@ export const Markdown = memo(function Markdown({ theme, text, columns, files, wh
       continue;
     }
 
-    // ── Blockquote: set in and quieter ─────────────────────────────────
-    const quote = line.match(QUOTE_RE);
+    // ── Blockquote: set in and quieter, once more for each level of nesting ──
+    const quote = parseQuote(line);
     if (quote) {
+      const setIn = Math.min(SET_IN * quote.depth, Math.max(SET_IN, page - 8));
       add((key) => (
-        <Box key={key} width={page} paddingLeft={SET_IN}>
-          {renderWithPictures(ink, quote[1] ?? "", page - SET_IN, (prose) => <Prose ink={ink} tone={ANSWER_TONES.quote}>{prose === "" ? " " : prose}</Prose>)}
+        <Box key={key} width={page} paddingLeft={setIn}>
+          {renderWithPictures(ink, quote.text, page - setIn, (prose) => <Prose ink={ink} tone={ANSWER_TONES.quote}>{prose === "" ? " " : prose}</Prose>)}
         </Box>
       ));
       i += 1;

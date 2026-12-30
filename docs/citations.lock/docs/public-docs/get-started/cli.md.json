@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/get-started/cli.md": {
       "packages/cli/src/auth-claude-routes.ts:113-165": [{ "text": "/**", "sha": "99ebee5bd87d" }],
-      "packages/cli/src/auth-claude-routes.ts:77-102": [{ "text": "export async function readAnthropicConsoleKey(", "sha": "72f398845ca3" }],
+      "packages/cli/src/auth-claude-routes.ts:75-97": [{ "text": "* Nothing is sent anywhere: the sign-in happens in the browser, on Anthropic's site.", "sha": "0980c9a9c79b" }],
       "packages/cli/src/auth-command.ts:2974-2978": [{ "text": "}", "sha": "2d7ceb459c47" }],
       "packages/cli/src/auth-command.ts:3004-3039": [{ "text": "async function ensureTosAcknowledged(", "sha": "d1461785f879" }],
       "packages/cli/src/cli-main.ts:1786-1821": [{ "text": "const { sandboxCommand } = await import(\"./sandbox-command.js\");", "sha": "5e5cff43ed8c" }],

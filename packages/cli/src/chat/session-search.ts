@@ -15,7 +15,7 @@ import { CHAT_WORKFLOW_TURN_RECEIPT_PROTOCOL } from "./workflow-turn-receipt.js"
 import { readableCompactSummary } from "./auto-compaction.js"; import { typedWords } from "./steer-delivery.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { isTooBroadQuery, queryTooBroadRefusal } from "./query-terms.js";
-import { countTranscriptTurns, isCompactionSummaryMessage, isNoteFromOmega, opensTranscriptTurn } from "./transcript-turns.js";
+import { countTranscriptTurns, isCompactionSummaryMessage, isNoteFromOmega, opensTranscriptTurn, transcriptRowTurns } from "./transcript-turns.js";
 
 export const SESSION_SEARCH_PROTOCOL = "omega-chat-session-search/v1" as const;
 
@@ -38,7 +38,7 @@ export interface SessionSearchMatch {
   readonly snippet: string;
   /** 1-based transcript message index (content matches only). */
   readonly messageIndex?: number;
-  /** 1-based turn (content matches only; user+assistant pair = one turn). */
+  /** 1-based turn (content matches only), numbered as /history numbers it; a summary row gives the first turn it folds. */
   readonly turn?: number;
   readonly role?: string;
   /** True when the match is in a `/compact` summary row; the snippet then reads its decoded text. */
@@ -164,6 +164,7 @@ function searchOneSession(
   const sessionId = metadataString(record, CHAT_SESSION_METADATA_KEY) ?? "";
   const title = restoreSessionTitle(record);
   const transcript = restoreTranscript(record);
+  const rowTurns = transcriptRowTurns(transcript);
   const matches: SessionSearchMatch[] = [];
   let totalMatches = 0;
   if (sessionId.toLowerCase().includes(normalizedQuery)) {
@@ -185,11 +186,14 @@ function searchOneSession(
     }
     totalMatches += 1;
     if (matches.length < maxMatches) {
+      // Counted as /history counts turns: a request with no reply, or a steering row, is not half a turn.
+      const rowTurn = rowTurns[index]!;
+      const turn = rowTurn.kind === "turn" ? rowTurn.turn : rowTurn.fromTurn;
       matches.push({
         field: "content",
         snippet: contentSnippet(text, normalizedQuery),
         messageIndex: index + 1,
-        turn: Math.floor(index / 2) + 1,
+        ...(turn !== undefined ? { turn } : {}),
         role: message.role,
         ...(readable !== undefined ? { summary: true as const } : {}),
         ...(isNoteFromOmega(message) ? { note: true as const } : {})

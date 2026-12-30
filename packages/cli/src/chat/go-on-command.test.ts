@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ModelProvider, ModelRequest, ModelResponse } from "@omega/core";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { chatCommand } from "../chat-command.js";
 import { CHAT_TUI_KNOWN_FLAGS, chatLaunchError } from "../chat-command/tui-routing.js";
 import {
@@ -58,6 +58,8 @@ describe("the list of start options", () => {
     expect(Object.keys(START_OPTIONS).filter((flag) => !known.includes(flag))).toEqual([]);
   });
 
+  const workFolder = mkdtempSync(path.join(tmpdir(), "omega my work "));
+  afterAll(() => rmSync(workFolder, { recursive: true, force: true }));
   const SAMPLE: Readonly<Record<string, string>> = {
     "--permission-profile": "readonly",
     "--sandbox-network": "off",
@@ -72,7 +74,8 @@ describe("the list of start options", () => {
     "--timeout": "5m",
     "--backend": "openai",
     "--model": "gpt-4.1",
-    "--workspace": "my work",
+    // An existing folder: the start refuses a --workspace that names none (workspace-dir-check.ts).
+    "--workspace": workFolder,
     "--context-window": "32000",
     "--effort": "low",
     "--reasoning-effort": "low",

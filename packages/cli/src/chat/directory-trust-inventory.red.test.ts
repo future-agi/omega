@@ -39,6 +39,7 @@ describe("trust inventory: what a folder brings", () => {
     expect([...(byKind.skills?.items ?? [])].sort()).toEqual(["deploy-check", "evil [31mred", "lint-fix", "release-notes"]);
     expect(byKind.mcpServers?.items).toEqual(["repo-db", "docs-search"]);
     expect(byKind.mcpServers?.note).toMatch(/user config/);
+    expect(byKind.mcpServers?.notLoaded).toBe(true);
     expect(byKind.hooks?.items).toEqual([]);
     expect(byKind.hooks?.note).toBe("no workspace hooks configured in .omega/hooks.json");
     expect(byKind.approvalSettings?.items).toEqual([".omega/approval-rules.json (1 rule)", ".omega/chat.config.json preactionDeny"]);
@@ -74,7 +75,7 @@ describe("trust inventory: what a folder brings", () => {
     const { workspace, env } = made(inventoryFixture());
     const inventory = await buildDirectoryTrustInventory({ workspaceRoot: workspace, env });
     const wide = directoryTrustInventoryLines(inventory);
-    expect(wide[0]).toBe("Loads from this folder (11 items):");
+    expect(wide[0]).toBe("Loads from this folder (9 items):");
     expect(wide).toContain("  instruction files (3): AGENTS.md, CLAUDE.md, .github/copilot-instructions.md");
     expect(wide).toContain("  hooks (0): none · no workspace hooks configured in .omega/hooks.json");
     expect(wide.find((line) => line.startsWith("  MCP servers (2): repo-db, docs-search"))).toBeDefined();

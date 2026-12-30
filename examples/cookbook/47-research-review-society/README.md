@@ -223,7 +223,7 @@ The result carries:
 
 <details><summary>Source</summary>
 
-Peer review rounds: `packages/core/src/society-runtime.ts:3052`, `packages/core/src/society-peer-review.ts:62-119`. Termination defaults: `packages/core/src/society-runtime.ts:531-538`. The merge: `packages/core/src/society-runtime.ts:476-483`, `packages/core/src/society-runtime.ts:6929-6934`. The status: `packages/core/src/society-runtime.ts:7374-7399`.
+Peer review rounds: `packages/core/src/society-runtime.ts:3052`, `packages/core/src/society-peer-review.ts:62-119`. Termination defaults: `packages/core/src/society-runtime.ts:531-538`. The merge: `packages/core/src/society-runtime.ts:476-483`, `packages/core/src/society-runtime.ts:6930-6935`. The status: `packages/core/src/society-runtime.ts:7375-7400`.
 
 </details>
 
@@ -270,7 +270,7 @@ Peer review rounds: `packages/core/src/society-runtime.ts:3052`, `packages/core/
 >
 <details><summary>Source</summary>
 
-The receipts: `packages/core/src/society-runtime.ts:7461-7474`. `workerExecutor` and `workerCriterionVerifier`: `packages/core/src/society-runtime.ts:2034-2069`. Member tools and approval: `packages/core/src/society-runtime.ts:4353-4366`, `packages/core/src/society-runtime.ts:4495-4509`. Host verification and the default literal check: `packages/core/src/society-runtime.ts:4638-4693`.
+The receipts: `packages/core/src/society-runtime.ts:7462-7475`. `workerExecutor` and `workerCriterionVerifier`: `packages/core/src/society-runtime.ts:2034-2069`. Member tools and approval: `packages/core/src/society-runtime.ts:4353-4366`, `packages/core/src/society-runtime.ts:4495-4509`. Host verification and the default literal check: `packages/core/src/society-runtime.ts:4638-4693`.
 
 </details>
 

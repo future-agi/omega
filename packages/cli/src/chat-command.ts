@@ -119,7 +119,7 @@ import {
   isHomeControlCenterCommand
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
-import { chatArgsWithResume, chatLaunchError, chatScreenOpens, launchRefusalSentence, maybeRunChatTui, shouldRouteToChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js"; import { limitsNotInForce } from "./chat-command/protecting-flag-values.js";
+import { chatArgsWithResume, chatFullscreenIgnoredNotice, chatLaunchError, chatScreenOpens, launchRefusalSentence, maybeRunChatTui, shouldRouteToChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js"; import { limitsNotInForce } from "./chat-command/protecting-flag-values.js";
 import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, withoutScriptTitle, asksForPipe, EMPTY_PROMPT, NO_MESSAGE, noMessage, withAskWord } from "./chat-command/launch-args.js"; import type { PipedMessage } from "./chat-command/piped-message.js"; import { PASSED_OVER_TOKEN, passedOverLines } from "./chat-command/joined-flags.js";
 import { buildChatAttachmentInput, type ChatAttachmentRef } from "./chat/attachment-input.js"; import { filesForModel } from "./chat/mentioned-files.js";
 import { CHAT_TIMEOUT_EXIT_CODE, formatChatTimeout, parseChatTimeout } from "./chat/chat-timeout.js";
@@ -153,6 +153,7 @@ import {
   handleQuickShell,
   resolveFileMentions, type ResolveFileMentionsResult
 } from "./chat/input-workflow.js";
+import { withoutGitIgnoredEntries } from "./chat/git-check-ignore.js";
 import { resolveEditorSelectionMention } from "./ide-command.js";
 import { filterBenchmarkIsolationTools } from "./chat/tool-runtime.js";
 import {
@@ -164,10 +165,10 @@ import {
   createChatBufferedLineQueueController,
   lineSource
 } from "./chat/input-source.js";
-import { createChatCompletionSource } from "./chat/input-completion.js";
+import { createChatCompletionSource, listMentionPathEntries } from "./chat/input-completion.js";
 import { assembleMultilineInputLines } from "./chat/input-buffer.js";
 import {
-  createChatSessionRuntime,
+  createChatSessionRuntime, chatSessionNotSavedNotice,
   renderChatSessionStart
 } from "./chat/session-runtime.js";
 import {
@@ -777,6 +778,7 @@ async function runChatCommand(
   if (tuiCode !== undefined) {
     return tuiCode;
   } await firstScreen()?.leave(); // the line chat needs the terminal
+  const fullscreenIgnored = chatFullscreenIgnoredNotice(args); if (fullscreenIgnored !== undefined) process.stderr.write(fullscreenIgnored); // line mode has no full screen
 
   // The trust question comes before the session reads anything from the directory (its config, instruction files,
   // agents and skills). `--trust-directory trusted|reduced` answers it in advance; otherwise a person at a terminal is
@@ -1972,7 +1974,7 @@ async function runChatCommand(
     restoredTurns: liveRestoredTurns, restoredTurnCount,
     restoredInputHistory
   } = sessionRuntime; const restoredTurns = liveRestoredTurns + restoredTurnCount.summarized + restoredTurnCount.uncountedSummaries; // a resumed fold counts its summary
-  instructionFileEvents.restore(sessionId, sessionRecord, sessionStore, workspaceRoot);
+  instructionFileEvents.restore(sessionId, sessionRecord, sessionStore, workspaceRoot); const notSavedNotice = json ? undefined : chatSessionNotSavedNotice(sessionRecord.id); if (notSavedNotice !== undefined) writeOut(io, `${notSavedNotice}\n`);
   activeElasticSessionId = sessionId;
   activeToolSessionId = sessionId;
   activeToolProjectId = projectId;
@@ -2392,7 +2394,7 @@ async function runChatCommand(
   };
   const completionSource = createChatCompletionSource({
     commandNames: completionNames,
-    listFiles: (relPath) => mentionSandbox.listFiles(relPath),
+    listPathEntries: async (dir) => withoutGitIgnoredEntries(workspaceRoot, dir, await listMentionPathEntries(dir, (rel) => mentionSandbox.listFiles(rel))),
     skillMentionNames: learnedSkills.entries
       .map((entry) => sanitizeSkillToken(entry.name))
       .filter((name): name is string => name !== undefined)
@@ -2786,16 +2788,25 @@ async function runChatCommand(
       // rendered inline, but NOT a model turn (no token cost, not added to history). `!`/`!help` explains.
       if (line.startsWith("!")) {
         homeShortcutArmed = false;
-        await handleQuickShell({
-          command: line.slice(1),
-          sandbox: mentionSandbox,
-          folder: typedFolder ??= createTypedFolder(workspaceRoot),
-          io,
-          json,
-          isTty,
-          escalation: quickShellEscalation, ...(settledLanes === undefined ? {} : { onPrinted: (typed: string, printed: string, _ends?: unknown, cwd = ".") => settledLanes.typed(typed, printed, liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, wordsOfChats.goesTo(), whatStaysHere(typed, workspaceRoot, cwd, printed)) }),
-          confirm: (request) => requestChatConfirmation(promptIo, isTty && !json, request)
-        });
+        // Ctrl-C stops the command, as it stops a running slash command, instead of ending the chat.
+        const quickShell = new AbortController();
+        liveSlashCommands.add(quickShell);
+        try {
+          // Run under the command's signal so its risk confirmation is cancelled by Ctrl-C too.
+          await slashSignals.run(quickShell.signal, () => handleQuickShell({
+            command: line.slice(1),
+            sandbox: mentionSandbox,
+            folder: typedFolder ??= createTypedFolder(workspaceRoot),
+            io,
+            json,
+            isTty,
+            escalation: quickShellEscalation, ...(settledLanes === undefined ? {} : { onPrinted: (typed: string, printed: string, _ends?: unknown, cwd = ".") => settledLanes.typed(typed, printed, liveChatSessionRef(sessionStore)?.sessionId ?? sessionId, wordsOfChats.goesTo(), whatStaysHere(typed, workspaceRoot, cwd, printed)) }),
+            confirm: (request) => requestChatConfirmation(promptIo, isTty && !json, request),
+            signal: quickShell.signal
+          }));
+        } finally {
+          liveSlashCommands.delete(quickShell);
+        }
         continue;
       }
 
@@ -3126,7 +3137,11 @@ async function runChatCommand(
         ...(turnToGoOn(history) !== undefined && !history.some((row) => turnAtWorkElsewhere([row]) !== undefined) && chatAtWorkElsewhere(liveSessionId, io.env ?? process.env) !== undefined ? [GOES_ON_ELSEWHERE] : [])],
       workspaceRoot,
     });
-    const runInput = front === "" ? workflowRun.runInput : { ...workflowRun.runInput, recallText: turnRecallQuery(textToSearchWith(asWritten), history) };
+    const runInput = {
+      ...workflowRun.runInput,
+      ...(front === "" ? {} : { recallText: turnRecallQuery(textToSearchWith(asWritten), history) }),
+      // memory stores the typed line, not this turn's file bodies or frames: typedInputOption at the run below
+    };
 
     // S5 Glass Mind — PER-RUN TRACE SINK (item 2): snapshot the shared trace event count BEFORE the
     // run. After the run completes, we slice from this index to produce a per-turn InMemoryTraceSink
@@ -3170,6 +3185,8 @@ async function runChatCommand(
     );
     let turnRuntime!: Awaited<ReturnType<typeof runChatCommandTurnRuntime>>; let unfinishedTurn: UnfinishedTurn | undefined; let workOfTurn: Parameters<UnfinishedTurn["note"]>[0] | undefined;
     const turnWorkTrace = createCommittedToolTrace((message) => message), turnWorkResults: ToolResult[] = []; // the steps as the model saw them, for a turn that is stopped
+    // The working tree before the turn's first step that can change files, so the verify receipt counts only this turn's changes.
+    const turnDiffBaseline = turnDiffBaselineOf(workspaceRoot, () => verifyTreeController.getMode() !== "off");
     const verifyGateSetting = oneShot ? chatVerifyGateSetting(args, config) : "off";
     const ownOutputLimit = outputLimit.tokens(outputLimitInUse());
     const oneShotPidController = oneShot
@@ -3256,7 +3273,7 @@ async function runChatCommand(
           // journal replays every tool that already succeeded instead of firing it a second time.
           journal: { store: turnToolJournal, runId: durableTurnRunId({ sessionId: liveSessionId, turn }) },
           ...chatPromptCacheOptions(liveSessionId), ...turnPrompt.run,
-          rawStringToolResults: true,
+          rawStringToolResults: true, ...typedInputOption(currentRunInput.input, prompt),
           // Core performs the deterministic claimed-file check in every posture, including --lean.
           // No declared outputs are needed: the contract inspects files the final answer names.
           ...(headlessContractVerifier.contractVerifier === undefined
@@ -3271,7 +3288,7 @@ async function runChatCommand(
             lastCallContextTokens = contextTokensAfter(response);
           },
           onModelStreamEvent: hooks.onModelStreamEvent, ...(refusedAnswers !== undefined && !json && eventsOutput === undefined ? { ...SHOWN_BEFORE_CHECK, ...refusedAnswers.goOnAfterCut } : {}),
-          onToolExecutionStarted: async (call) => { if (workOfTurn !== undefined && !agent.tools.some((tool) => tool.name === call.name && countsAsReadOnlyTool(tool))) await unfinishedTurn?.begins(workOfTurn); }, // it stands on the disk before it runs
+          onToolExecutionStarted: async (call) => { if (agent.tools.some((tool) => tool.name === call.name && countsAsReadOnlyTool(tool))) return; await turnDiffBaseline.before(); if (workOfTurn !== undefined) await unfinishedTurn?.begins(workOfTurn); }, // it stands on the disk before it runs
           onToolExecutionSettled: (result, { call }) => instructionFileEvents.record(liveSessionId, result, call),
           onTurnCommitted: ({ messages }) => { turnWorkTrace.update(messages, turnWorkResults); },
           onToolResult: (result, { call }) => {
@@ -3779,7 +3796,8 @@ async function runChatCommand(
           goal: line,
           assistantText: content,
           filesChanged: turnFilesChanged,
-          toolResults: run.toolResults
+          toolResults: run.toolResults,
+          ...(await turnDiffBaseline.taken().then((diffBaseline) => (diffBaseline !== undefined ? { diffBaseline } : {})))
         }).catch(() => undefined)
       : undefined;
     const trajectDroppedBefore = trajectDbBridge.getStatus().droppedRemoteRecords;
@@ -4313,7 +4331,7 @@ async function resolveContinueWord(
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { chatContinueWord, chatContinueWordIndex, formatContinueWordRefusal, resolveContinueWordAsTitle, withoutLaterContinueWords } from "./chat/session-switch.js";
 import { maskEchoedSpan, maskEchoedField } from "./environment-variable-name.js";
-import { changedFilesRow } from "./chat/undo-plan.js"; import { FilesReadInWindow } from "./chat/files-read.js"; import { didBefore } from "./chat/finished-steps.js"; import { textToSearchWith } from "./chat/recalled-facts.js"; import { turnRecallQuery } from "./chat/turn-recall-query.js"; import { PassedMessages } from "./chat/passed-messages.js"; import { beginReply, undoKeepsDeletedFile } from "./chat/edit-history-recorder.js"; import { mergedEdits } from "./chat/background-merge-receipt.js";
+import { changedFilesRow } from "./chat/undo-plan.js"; import { typedInputOption } from "./chat/typed-input.js"; import { FilesReadInWindow } from "./chat/files-read.js"; import { didBefore } from "./chat/finished-steps.js"; import { textToSearchWith } from "./chat/recalled-facts.js"; import { turnRecallQuery } from "./chat/turn-recall-query.js"; import { PassedMessages } from "./chat/passed-messages.js"; import { beginReply, undoKeepsDeletedFile } from "./chat/edit-history-recorder.js"; import { mergedEdits } from "./chat/background-merge-receipt.js";
 // (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
 import { withChatMemoryBlockSection } from "./chat/memory-block-send.js"; import { standingSectionReader } from "./chat/standing-section.js"; import { putFactsPlace, withPutFacts } from "./chat/put-facts.js"; import { fewFacts, openingOf, withoutFactsInBlock } from "./chat/few-facts.js"; import { chatRules } from "./chat/rules.js";  import { resolveChatMemoryBlockSend } from "./chat/memory-block-flag.js";
 import { chatHeadlessVerifyGateOption, chatVerifyGateLaunchError, chatVerifyGateSetting } from "./chat/headless-verify-gate.js"; // appended so no line above moves
@@ -4338,6 +4356,7 @@ import { ownField } from "./own-fields.js";
 import { normalizeChatEffortMode } from "./chat/operator-effort.js";
 import {
   CHAT_VERIFY_TREE_ENV,
+  turnDiffBaseline as turnDiffBaselineOf,
   createVerifyTreeController,
   extractChangedFilesFromToolResults,
   parseVerifyTreeLaunchArgs,

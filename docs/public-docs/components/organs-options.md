@@ -466,7 +466,7 @@ These three run inside other organs, and only their unit tests exercise them dir
 
 Two organs turn failures into lessons. Nothing in the runtime calls them, and only their unit tests exercise them:
 
-- `failureMemoryFromToolResult(result, context)` turns one tool result into a lesson in the shape `EmbodiedMemoryLoop.remember` accepts. A failed call becomes an `AVOID:` lesson with importance 0.9, and a successful one an `OK:` lesson with 0.55, so a failure outlasts a success as memory decays. An empty result, or a call an approval refused, gives no lesson. `lessonsFromToolResults(results, context)` does the same for a list.
+- `failureMemoryFromToolResult(result, context)` turns one tool result into a lesson in the shape `EmbodiedMemoryLoop.remember` accepts. A failed call becomes an `AVOID:` lesson with importance 0.9, and a successful one an `OK:` lesson with 0.55, so a failure outlasts a success as memory decays. An empty result, a call an approval refused, a call whose arguments the tool refused (`Invalid input for …`), or a call the sandbox refused gives no lesson. `lessonsFromToolResults(results, context)` does the same for a list.
 - `distillFailures(outcomes, sink, options)` turns failed benchmark task outcomes into seed lessons and writes them to the `EmbodiedLearningSink` you pass, so the next run starts knowing how earlier runs failed. It does nothing unless `enabled` is `true`. It skips passed tasks, and drops a lesson that `generalize` empties or `isRedacted` rejects. It returns one decision per outcome, and each seed is marked for review, not applied on its own in any case.
 
 <details><summary>Source</summary>

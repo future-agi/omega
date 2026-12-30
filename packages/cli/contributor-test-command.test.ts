@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -62,29 +62,39 @@ describe("the contributor test command", () => {
     expect(existsSync(fileURLToPath(new URL("./src/society/liveproof.live.test.ts", import.meta.url)))).toBe(true);
   });
 
-  function runShard(file: string, shard: string) {
+  // Asynchronous: a nested vitest run takes up to a minute on a slow machine, and a worker whose event loop is blocked that
+  // long misses the answer to its own report to vitest ("Timeout calling onTaskUpdate"), which fails the whole run.
+  function runShard(file: string, shard: string): Promise<{ status: number | null; stdout: string; stderr: string }> {
     const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:VITEST|TINYPOOL)/.test(name)));
     const vitest = fileURLToPath(new URL("../../node_modules/vitest/vitest.mjs", import.meta.url));
-    return spawnSync(process.execPath, [vitest, "run", file, `--shard=${shard}`, "--reporter=json"], {
-      cwd: fileURLToPath(new URL(".", import.meta.url)),
-      encoding: "utf8",
-      env,
-      timeout: 60_000,
+    return new Promise((resolve, reject) => {
+      const child = spawn(process.execPath, [vitest, "run", file, `--shard=${shard}`, "--reporter=json"], {
+        cwd: fileURLToPath(new URL(".", import.meta.url)),
+        env,
+        timeout: 60_000,
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.setEncoding("utf8").on("data", (chunk: string) => (stdout += chunk));
+      child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, stdout, stderr }));
     });
   }
 
-  it("runs a one-at-a-time file in exactly one of more shards than there are such files", () => {
-    const passed = ["1/6", "6/6"].map((shard) => {
-      const result = runShard("src/chat/tui/components/ApiKeyOverlay.test.tsx", shard);
+  it("runs a one-at-a-time file in exactly one of more shards than there are such files", async () => {
+    const passed: number[] = [];
+    for (const shard of ["1/6", "6/6"]) {
+      const result = await runShard("src/chat/tui/components/ApiKeyOverlay.test.tsx", shard);
       expect(result.status, result.stderr).toBe(0);
-      return JSON.parse(result.stdout.slice(result.stdout.indexOf("{"))).numPassedTests as number;
-    });
+      passed.push(JSON.parse(result.stdout.slice(result.stdout.indexOf("{"))).numPassedTests as number);
+    }
     expect(passed[0]).toBeGreaterThan(0);
     expect(passed[1]).toBe(0);
   }, 130_000);
 
-  it("fails every shard when the file filter matches nothing", () => {
-    for (const shard of ["1/6", "6/6"]) expect(runShard("src/no-such-file.test.ts", shard).status).toBe(1);
+  it("fails every shard when the file filter matches nothing", async () => {
+    for (const shard of ["1/6", "6/6"]) expect((await runShard("src/no-such-file.test.ts", shard)).status).toBe(1);
   }, 130_000);
 
   it("retains explicit live discovery and the existing keyless setup guards", () => {

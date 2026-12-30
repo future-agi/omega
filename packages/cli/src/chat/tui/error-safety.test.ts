@@ -280,3 +280,18 @@ describe("a row of JSON in an answer that is being written", () => {
     }
   });
 });
+
+describe("slash command output keeps the ~/ paths its help names (lz-5)", () => {
+  const help = "Model catalog  full-screen chat launch, when ~/.omega/models-dev.json is over an hour old; protected: ~/.config/gcloud, ~/.aws";
+
+  it("a slash command's message keeps its ~/ paths on screen and still hides secrets", () => {
+    const key = "sk-" + "ant-" + "y".repeat(24);
+    const onMessage = vi.fn();
+    const safe = safeTuiHandlers({ onMessage } as unknown as TuiEventHandlers);
+    safe.onMessage({ id: "cmd-1", role: "system", text: `${help}\n${key}` });
+    const text = (onMessage.mock.calls[0]?.[0] as { text: string }).text;
+    expect(text).toContain("~/.omega/models-dev.json is over an hour old");
+    expect(text).toContain("protected: ~/.config/gcloud, ~/.aws");
+    expect(text).not.toContain(key);
+  });
+});

@@ -343,6 +343,7 @@ export function persistTerminalBackgroundProfile(
  * tty would echo an answer that arrives after the bounded wait (`^[]11;rgb:...` on the screen) when
  * Ink takes stdin late, as on a slow start; raw, the answer waits for Ink, whose input guard drops
  * it. Ink restores the mode when it unmounts, and the TUI's exit path restores it on every exit.
+ * Text typed during the query is put back on stdin (`unshift`), where Ink reads it first.
  */
 export function nodeTerminalBackgroundIo(
   stdin: NodeJS.ReadStream = process.stdin,

@@ -93,9 +93,7 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: the steps of a chat are written down a quarter of a second later, and old copies are looked for two seconds after the
   // start. Both must go on with motion off too, or the last steps are missing on another day.
   "kept-steps.ts",
-  // Non-animation, both moved out of live-controller.ts: the end of a git question that does not answer, and the sentence
-  // that says what the chat waits for.
-  "controller-parts.ts",
+  // Non-animation, moved out of live-controller.ts: the sentence that says what the chat waits for.
   "controller-parts-start.ts",
   "live-controller.ts",
   // Non-animation: one event-loop turn between two parts of the app's load, so waiting keys are read and drawn.

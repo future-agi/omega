@@ -524,9 +524,22 @@ function insideCommand(before: string, after: string): boolean {
  * `$20,000 and $30,000` and other currency literal. `\$` is always a literal dollar. Never throws.
  */
 export function splitInlineMath(line: string): MathSegment[] {
-  const segments: MathSegment[] = [];
+  return scanInlineMath(line).map(({ kind, value }) => ({ kind, value }));
+}
+
+/** A {@link MathSegment} plus the exact source slice it came from (`$…$` delimiters and `\$` escapes kept). */
+export interface MathSourceSegment extends MathSegment {
+  readonly source: string;
+}
+
+/** {@link splitInlineMath} that also keeps each segment's source, so a caller can re-emit it verbatim. */
+export function scanInlineMath(line: string): MathSourceSegment[] {
+  const segments: MathSourceSegment[] = [];
   let text = "";
-  const flush = (): void => { if (text.length > 0) { segments.push({ kind: "text", value: text }); text = ""; } };
+  let start = 0;
+  const flush = (end: number): void => {
+    if (text.length > 0) { segments.push({ kind: "text", value: text, source: line.slice(start, end) }); text = ""; }
+  };
   let i = 0;
   const n = line.length;
   /** The last place each closing mark was looked for and not found: it is not looked for again. */
@@ -537,11 +550,13 @@ export function splitInlineMath(line: string): MathSegment[] {
     if (at === -1) missing.add(mark);
     return at;
   };
-  const addFormula = (inner: string, source: string): void => {
+  /** `at`: where `source` begins in the line. */
+  const addFormula = (inner: string, source: string, at: number): void => {
     const lines = formulaLines(inner);
     if (lines === null) { text += source; return; }
-    flush();
-    segments.push({ kind: "math", value: lines.join("; ") });
+    flush(at);
+    segments.push({ kind: "math", value: lines.join("; "), source });
+    start = at + source.length;
   };
   while (i < n) {
     const ch = line[i]!;
@@ -561,7 +576,7 @@ export function splitInlineMath(line: string): MathSegment[] {
         const source = line.slice(i, end + 2);
         const after = line.slice(end + 2, end + 5);
         const command = insideCommand(line.slice(Math.max(0, i - 1), i), after) || after.trimStart().startsWith("\\*") || holdsCommand(inner);
-        if (!command && isBracketFormula(open, inner)) addFormula(inner, source);
+        if (!command && isBracketFormula(open, inner)) addFormula(inner, source, i);
         else text += source;
         i = end + 2;
         continue;
@@ -578,7 +593,7 @@ export function splitInlineMath(line: string): MathSegment[] {
         // What stands right behind it can be the next price or variable (`$SRC/$DST`), but not an ending, as in `$n$th`.
         const opensNext = /^[A-Za-z0-9_{]/u.test(line.slice(j + 1, j + 2)) && !/^(?:th|st|nd|rd|s)(?![A-Za-z0-9_])/u.test(line.slice(j + 1, j + 4));
         if (j < n && line[j] === "$" && !isSpace(line[j - 1]) && !opensNext) {
-          addFormula(line.slice(i + 1, j), line.slice(i, j + 1));
+          addFormula(line.slice(i + 1, j), line.slice(i, j + 1), i);
           i = j + 1;
           continue;
         }
@@ -588,8 +603,8 @@ export function splitInlineMath(line: string): MathSegment[] {
     text += ch;
     i += 1;
   }
-  flush();
-  return segments.length > 1 && tearsEmphasis(segments) ? [{ kind: "text", value: segments.map((segment) => segment.value).join("") }] : segments;
+  flush(n);
+  return segments.length > 1 && tearsEmphasis(segments) ? [{ kind: "text", value: segments.map((segment) => segment.value).join(""), source: line }] : segments;
 }
 
 /** Whether a formula stands inside emphasis, as in `**\(5\)**`: read apart, the parts around it would show their stars. */

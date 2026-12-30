@@ -35,7 +35,7 @@ export interface PermissionProfile {
 const BUILTIN_PROFILES: readonly PermissionProfile[] = Object.freeze([
   {
     name: "readonly",
-    description: "Plan-only read inspection with network off; blocks writes and shell mutations.",
+    description: "Plan mode: reads and proposes, refuses edits and shell changes; the shell has no network (web fetches still ask).",
     source: "builtin",
     mode: "plan",
     sandboxNetwork: "none",
@@ -63,7 +63,7 @@ const BUILTIN_PROFILES: readonly PermissionProfile[] = Object.freeze([
   },
   {
     name: "ci-strict",
-    description: "Offline network-none posture with explicit approval for every mutating tool.",
+    description: "Asks before every mutating tool; the shell has no network (web fetches still ask).",
     source: "builtin",
     mode: "default",
     sandboxNetwork: "none",

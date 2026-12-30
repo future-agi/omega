@@ -93,7 +93,7 @@ import { ProcessPanel, type ProcessPanelKeyAction } from "./components/ProcessPa
 import { workflowReceiptSettledLine } from "./workflow-receipt-chip.js";
 import { useBottomRunning } from "./use-bottom-running.js";
 import { TodoPanel } from "./components/TodoPanel.js";
-import { annotateTodoChanges, formatTodoArchiveLine, liveJobsProgressKey, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, sameTodoModel, syncTodoModelWithJobs, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
+import { annotateTodoChanges, cancelRunningTodoSteps, formatTodoArchiveLine, liveJobsProgressKey, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, sameTodoModel, syncTodoModelWithJobs, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
 import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, reuseMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
 import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../managed-settings.js";
 import { CONNECT_OAUTH_PROVIDERS, configuredOAuthProviderLabel } from "../../connect/providers.js";
@@ -367,6 +367,9 @@ export interface ChatAppProps {
   /** R3 — full-screen app mode: a contained alt-screen layout (fixed header, bounded auto-scroll transcript,
    *  pinned composer + status) instead of native scrollback (message-box.ts says when). */
   readonly fullscreen?: boolean; readonly plain?: boolean; /** It was asked for with `--fullscreen`. */ readonly fullscreenByFlag?: boolean;
+  /** The host turned bracketed paste and enhanced keyboard on before the first frame (entry.tsx), so the
+   *  mount must not write them again mid-frame. The unmount still turns them off. */
+  readonly inputModesEnabled?: boolean;
   readonly workspaceRoot?: string;
   readonly env?: NodeJS.ProcessEnv;
   /** Speech provider flags shared with `omega serve`; output remains opt-in via OMEGA_SPEECH_OUTPUT=1. */
@@ -427,6 +430,9 @@ interface AppBridgeTicket {
   readonly controller: AbortController;
   readonly claimsBusy: boolean;
 }
+
+/** Appended to a new schedule's receipt in a folder that is not trusted: nothing is saved past this session. */
+const SCHEDULE_SESSION_ONLY_NOTE = " · this session only: the folder is not trusted, so it is not saved (/trust saves it)";
 
 /** A one-line human summary of a scheduled task (Phase V) — trigger + next-fire/condition + the prompt. */
 function describeScheduledTask(task: ScheduledTask): string {
@@ -718,7 +724,7 @@ const EMPTY_LIVE_LAYOUT_SNAPSHOT = { streaming: "", thinking: undefined, statusL
 /** The name of every chat until its session has an id. */
 const STARTING_SESSION_ID = "tui-session";
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, fromTerminal = false, modelListEnv, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, stepsOpen = false, fullscreen: startedAtBottom = false, fullscreenByFlag = false, plain = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, keptDraft, initialCursor, composerDraftStore, version, news = NO_NEWS, show, namesLastChat = false, keysWereTaken = false, folderBegun, linesKept = false, initialSubmits, initialPasted, opensChatList = false, firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, fromTerminal = false, modelListEnv, autoOpenLoginMenu = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, stepsOpen = false, fullscreen: startedAtBottom = false, fullscreenByFlag = false, plain = false, inputModesEnabled = false, workspaceRoot, env, speechArgs, speechFetch, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = () => readSystemClipboard({ env: env ?? process.env }), detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, initialDraft, keptDraft, initialCursor, composerDraftStore, version, news = NO_NEWS, show, namesLastChat = false, keysWereTaken = false, folderBegun, linesKept = false, initialSubmits, initialPasted, opensChatList = false, firstCtrlCAt, motionOverride, onRenderCrash }: ChatAppProps) {
   // The message box stays at the bottom: the chat is on the terminal's second screen and scrolls itself. `/message-box`
   // changes it at once, and what was printed on the first screen stays there as it is.
   const [atBottom, setAtBottom] = useState(startedAtBottom);
@@ -2504,7 +2510,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => {
     const out = process.stdout;
     if (out.isTTY !== true) return;
-    writeTtyControlSequence(out, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(out);
+    // Fast boot leaves these to the mount while its frame may still be queued on the stream: they go through
+    // that stream (no fd, so no direct TTY write), after the frame. The output mask releases a held tail on the next write.
+    if (!inputModesEnabled) { out.write(BRACKETED_PASTE_ENABLE); enableKeyboardEnhance({ isTTY: true, write: (value) => out.write(value) }); }
     return () => { disableKeyboardEnhance(out); writeTtyControlSequence(out, BRACKETED_PASTE_DISABLE); };
   }, []);
 
@@ -2728,7 +2736,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // The steps of an agent stand on its page: of sixteen agents they would push the chat away in seconds.
         const isOnItsPage = fullscreenRef.current && /^(?:society|elastic):/u.test(tool.name);
         const isRow = tally.step(tool) || (verboseRef.current && !isOnItsPage) || drawn.has(tool.id);
-        if (tool.state !== "queued" && tool.state !== "running") drawn.delete(tool.id);
+        if (!isPendingToolState(tool.state) && tool.state !== "running") drawn.delete(tool.id);
         else if (isRow) drawn.add(tool.id);
         if (!isRow) return;
         // Of an agent: these come from many at the same time, and none of them belongs to a place in Omega's own answer.
@@ -2781,6 +2789,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         const stateChange = changesTheState(status);
         if (stateChange || typeof status.statusLabel === "string") flushStream();
+        if (status.interrupted === true) {
+          // A foreground plan step the interrupt stopped must not keep its running glyph.
+          const live = liveTodoModel();
+          if (live !== undefined && live.source === "live" && live.background !== true) setTodoModel(cancelRunningTodoSteps(live));
+        }
         if (typeof status.statusLabel === "string") {
           liveStreamStore.setStatusLabel(status.statusLabel);
         }
@@ -3230,7 +3243,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Phase V — when a scheduled task fires, run its prompt as a real turn (or queue it if a turn is in flight),
   // reusing the same queue a typed task uses. Registered once; busyRef keeps the decision current.
   useEffect(() => {
-    controller.onScheduledFire?.((prompt, _origin, workflow?: ScheduledWorkflowTarget) => {
+    controller.onScheduledFire?.((prompt, _origin, taskId, workflow?: ScheduledWorkflowTarget) => {
       if (workflow !== undefined) {
         const command = `${workflow.command}${workflow.args.length > 0 ? ` ${workflow.args}` : ""}`;
         dispatch({ type: "system", text: `⏰ scheduled workflow starting: ${command}` });
@@ -3246,9 +3259,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // Settle lane — a recurring schedule shorter than the turn it waits behind used to add one
         // queued copy per fire, then drain them back-to-back. One pending
         // copy per prompt is all a schedule can mean: a fire that finds its prompt still queued is
-        // coalesced into it — silently, since the first fire already announced it.
-        if (turnQueue.snapshot().items.some((item) => item.input === prompt.trim())) { return; }
-        const queued = turnQueue.add(prompt);
+        // coalesced into it — silently, since the first fire already announced it. The copy records
+        // this task too, so cancelling another task that shares the prompt leaves it queued.
+        if (turnQueue.mergeScheduled(prompt, taskId)) { return; }
+        // Tagged with its task, so `/schedule cancel` (or `k` in /processes) takes this copy back out.
+        const queued = turnQueue.add(prompt, undefined, { scheduledTaskId: taskId });
         dispatch({ type: "system", text: queued.accepted
           ? `⏰ scheduled task queued — runs after the current turn: ${prompt}`
           : formatTuiTurnQueueAddRefusal(queued) });
@@ -4476,14 +4491,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return;
     }
     // R3 — full-screen transcript scroll (no native scrollback in the alt-screen). PageUp pages toward older
-    // history, PageDown back toward the newest; clamped. (Scrollback mode uses the terminal's own scroll.)
-    // Enter in an empty box does it too: a message that is sent is seen at the end.
+    // history, PageDown back toward the newest; clamped. Shift (or Alt) jumps to the first or the newest line.
+    // (Scrollback mode uses the terminal's own scroll.) Ctrl+Down, and Enter in an empty box, go to the newest
+    // line too: a message that is sent is seen at the end.
     if (fullscreen && (key.end || ((key.ctrl || key.meta) && key.downArrow && !fsTranscript.atEnd()) || (key.return && !fsTranscript.atEnd() && !composerDraft.hasNonWhitespace()))) {
       fsTranscript.toLatest();
       return;
     }
     if (fullscreen && (key.pageUp || key.pageDown)) {
-      fsTranscript.page(key.pageUp ? "up" : "down");
+      if (key.shift || key.meta) {
+        if (key.pageUp) fsTranscript.toOldest();
+        else fsTranscript.toLatest();
+      } else {
+        fsTranscript.page(key.pageUp ? "up" : "down");
+      }
       return;
     }
     if (key.ctrl && _input === "f" && findKey) { if (fullscreen) setBottomPage({ kind: "find" }); else openTranscriptPager(undefined, true); return; }
@@ -4506,13 +4527,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       team.openBoard();
       return;
     }
-    // Ctrl-D (EOF) on an empty idle composer exits cleanly, matching `--help` ("End with /exit, /quit or EOF.").
-    if (key.ctrl && _input === "d" && !isAtWork) {
-      if (liveInput().length === 0) {
-        leave();
-        return;
-      }
-    }
+    // Ctrl-D (EOF) is decided by the Composer (`onEndOfInput`): it alone sees the draft before the key.
     if (key.ctrl && _input === "c") {
       // A message that waits for the start comes back into the box, as from any wait.
       if (isAtWork || (isStarting && queuedCount > 0)) {
@@ -4548,6 +4563,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (draft.length > 0) {
           lastIdleCtrlCRef.current = 0;
           inputGuard.disarmCtrlCExit();
+          clearTimeout(ctrlCExitHintTimerRef.current);
+          setCtrlCExitHint(false);
           // Undoable too: the Composer records the replaced draft, so ⌃⇧Z brings it back.
           wasCleared(expandPastePlaceholders(draft, composerDraft.pastes()).text);
           clearComposerDraft();
@@ -5389,10 +5406,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // a 300-line paste never floods the scrollback or the composer. Ledger lifetime = the draft's:
     // submit empties the composer, so the entries are done whether or not their tokens survived
     // editing (a line remembered in token form keeps its own copy for recall).
-    const pasted = [...pastedRef.current, ...composerDraft.pastes().map(({ payload }) => payload)]; pastedRef.current = [];
+    const submitPastes = composerDraft.pastes();
+    const pasted = [...pastedRef.current, ...submitPastes.map(({ payload }) => payload)]; pastedRef.current = [];
     const full = rememberInputLine(line);
     const routed = line.startsWith("/") ? full.trim() : line; // a command reads its arguments, not a paste token
     composerDraft.retainCurrentPastes();
+    /** Part of `line` (a slash command's message tail) with its paste tokens swapped for their payloads, like `full`. */
+    const expandedPart = (part: string): string => expandPastePlaceholders(part, submitPastes).text;
     const pastedStart = pastedStartRef.current; pastedStartRef.current = undefined;
     if (pastedStart !== undefined && pastedStart !== "" && full.trimStart().startsWith(pastedStart)) controller.beginsWithPaste?.(full);
     const again = pastedEarlierRef.current.filter((one) => isStillIn(full, one)); pastedEarlierRef.current = [...pastedEarlierRef.current, ...pasted].slice(-200);
@@ -5471,7 +5491,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return;
     }
     // `!cmd` quick-shell (Gemini CLI / Claude Code parity): run through the governed sandbox.
-    if (line.startsWith("!") && line.length > 1) {
+    // A bare `!` runs nothing and shows the quick-shell help, as in line mode; it is never a model turn.
+    if (line.startsWith("!")) {
       const cmd = full.slice(1).trim();
       dispatch({ type: "localEcho", text: line });
       if (controller.runShell !== undefined) {
@@ -6141,7 +6162,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           : prefsSaved && notifySaved
             ? " (saved)"
             : " (couldn't save — session only)";
-        dispatch({ type: "system", text: accessProfileReceipt(on, suffix) });
+        dispatch({ type: "system", text: accessProfileReceipt(on, suffix, restored !== undefined) });
       },
       accessStatus: () => {
         dispatch({ type: "localEcho", text: line });
@@ -6226,8 +6247,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           text: renderSocietyModeSetReceipt(next ? "on" : "off")
         });
       },
-      talk: (target) => {
+      talk: (target, message) => {
         const clearWords = new Set(["all", "off", "none", "everyone", "clear"]);
+        // `message` reads the expanded line; the echo keeps the typed tail, so a paste shows as its short token.
+        const typedTail = line.trim().replace(/^\/\S+\s+\S+\s*/u, "");
+        const sendTalk = (text: string): void => sendAsMessage(expandedPart(typedTail).trim() === text.trim() ? typedTail : text, text);
         // `/talk` with no target → list the addressable solvers + the current one.
         if (target === undefined || target.trim().length === 0) {
           const cur = addressee !== undefined ? `\ncurrently talking to: ${addressee}` : "\ncurrently: the whole society";
@@ -6239,6 +6263,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           setAddresseeState(undefined);
           controller.setAddressee?.(undefined);
           dispatch({ type: "system", text: "↩ addressing the whole society again (1 input, 1 answer)." });
+          if (message !== undefined) sendTalk(message);
+          return;
+        }
+        if (message !== undefined && !SOCIETY_ROLES.includes(t)) {
+          // A sentence after an unknown name is most likely a question typed after /talk: send nothing.
+          dispatch({ type: "system", text: `"${t}" isn't a team role, so nothing was sent. Use /talk <role> <message> with one of: ${SOCIETY_ROLES.join(", ")}.` });
           return;
         }
         if (controller.setAddressee === undefined || controller.setSocietyMode === undefined) {
@@ -6263,6 +6293,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           note += `\nnote: "${t}" isn't a standing role (${SOCIETY_ROLES.join(", ")}) — it'll be used as a hint.`;
         }
         dispatch({ type: "system", text: note });
+        if (message !== undefined) sendTalk(message);
       },
       team: (job, word) => {
         if (job === undefined) { team.typed(word); return; }
@@ -7027,11 +7058,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         setChatSecretOverlay(true);
         setMcpSecretEnvVar(envVar);
       },
-      schedule: (argv) => sayWhatFailed((text) => dispatch({ type: "system", text }), () => {
+      schedule: (argv, rawArgs) => sayWhatFailed((text) => dispatch({ type: "system", text }), () => {
         // Phase V — `/schedule …`: parse, then create/list/cancel via the controller. Firing is wired separately
         // (controller.onScheduledFire → the queue). Human-initiated only (slash dispatch is keystroke-only).
-        dispatch({ type: "localEcho", text: `/schedule ${argv.join(" ")}` });
-        const cmd = parseScheduleCommand(argv, Date.now());
+        dispatch({ type: "localEcho", text: `/schedule ${rawArgs ?? argv.join(" ")}` });
+        const cmd = parseScheduleCommand(argv, Date.now(), rawArgs);
         if (cmd.kind === "error") {
           const text = argv.length === 0
             ? `${cmd.message}\nServer-side schedules (run after this session ends): omega fleet schedule create --mode studio`
@@ -7060,7 +7091,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // A command monitor is inspected (and, when it must be, confirmed on the approval card) before
         // it exists; a refusal is reported instead of a "scheduled" line.
         void controller.scheduleTask({ prompt: cmd.prompt, ...(cmd.workflow !== undefined ? { workflow: cmd.workflow } : {}), trigger: cmd.trigger })
-          .then((created) => { dispatch({ type: "system", text: `⏰ scheduled ${created.id}: ${describeScheduledTask(created)}` }); })
+          .then((created) => {
+            const sessionOnly = controller.schedulesSessionOnly?.() === true ? SCHEDULE_SESSION_ONLY_NOTE : "";
+            dispatch({ type: "system", text: `⏰ scheduled ${created.id}: ${describeScheduledTask(created)}${sessionOnly}` });
+          })
           .catch((error: unknown) => { dispatch({ type: "system", text: `⚠ ${error instanceof Error ? error.message : String(error)}` }); });
       }),
       importConfig: (tool) => {
@@ -7316,6 +7350,13 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   submitQuestionRef.current = submitSlashAnswer;
   const addPasteRef = useRef(addPaste);
   addPasteRef.current = addPaste;
+  // Ctrl-D (EOF) on an empty idle composer exits cleanly, matching `--help` ("End with /exit, /quit or EOF.").
+  const endOfInputRef = useRef<() => void>(() => undefined);
+  endOfInputRef.current = () => {
+    if (isAtWork || overlayActive || searchActiveRef.current || liveSlashAnswer() !== undefined) return;
+    leave();
+  };
+  const stableEndOfInput = useCallback(() => endOfInputRef.current(), []);
   const slashQuestionIdRef = useRef(slashQuestion?.id);
   slashQuestionIdRef.current = slashQuestion?.id;
 
@@ -9142,6 +9183,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onChange={stableComposerChange}
           onSubmit={slashQuestion === undefined ? stableComposerSubmit : stableQuestionSubmit} holdsEnter={holdsEnter}
           onHistorySearchActive={stableHistorySearchActive}
+          onEndOfInput={stableEndOfInput}
           onMenuActiveChange={stableMenuActive}
           onEscapeConsumed={stableEscapeConsumed} {...(remoteIdentity === undefined ? { onBelow: accessQuestion?.inBox !== undefined && !accessTried ? () => setWaysShown(true) : openBelowBox } : {})} {...(lastChats.marked === undefined && agentRows.marked === undefined ? {} : { isAside: true })} isForRows={agentRows.ownsKey} {...(stopWords === undefined ? {} : { isAsked: true })}
           onSuspend={suspendToShell}
@@ -9395,6 +9437,7 @@ function mayHoldKey({ text, held = "", pastes }: ComposerDraft): boolean {
 import { accessProfileIsOn } from "./access-profile.js";
 import { describeLiveActivity } from "./live-activity.js"; import { createToolHearing } from "./live-activity-tracker.js";
 import { createRunTally, type RunTally, type RunTallyOptions } from "./run-status.js";
+import { isPendingToolState } from "./tool-result-status.js";
 import { RunStatus } from "./components/RunStatus.js";
 import { VIM_KEYS } from "./vim-mode.js";
 import { StepsView, stepsRequest, type StepsRequest } from "./components/StepsView.js";

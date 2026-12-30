@@ -536,7 +536,7 @@ export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState 
     case "status": {
       // A settle frame BUMPS the completion counter (the drain trigger) instead of parking a sticky
       // flag in `status` — later partial frames must not read as fresh completions.
-      const { settledTurn, sessionReady, ...statusPatch } = event.status;
+      const { settledTurn, sessionReady, interrupted: _interrupted, ...statusPatch } = event.status;
       const turnEnded = settledTurn === true || sessionReady === true || statusPatch.busy === false;
       let nextMessages = state.messages;
       let rewroteOnSettle = false;

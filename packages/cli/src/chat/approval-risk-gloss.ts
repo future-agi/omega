@@ -66,6 +66,10 @@ export function describeApprovalFactor(factor: string): string | undefined {
       return "a file edit — review the diff before it lands";
     case "file_delete":
       return "deletes it from the disk";
+    case "file_delete_recursive":
+      return "deletes this folder and every file under it; irreversible";
+    case "file_move_overwrite":
+      return "replaces an existing file; its current content is lost unless /undo can restore it";
     case "orchestration":
       // Deliberately NOT "each lane asks": what a lane's gated call does depends on how that lane's
       // approval handler is wired (see the shell lane's background-runtime hazard). What is true on every

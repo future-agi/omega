@@ -195,7 +195,7 @@ Each queued run carries the schedule's due state in its metadata, including `nex
 
 <details><summary>Source</summary>
 
-The one-shot worker: `packages/cli/src/cli-main.ts:7615-7637`, `packages/cli/src/cli-main.ts:7702-7711`. The exit codes: `packages/cli/src/worker-exit-code.ts:14-19`. The due state in the run's metadata: `packages/core/src/runs.ts:2186-2213`.
+The one-shot worker: `packages/cli/src/cli-main.ts:7615-7637`, `packages/cli/src/cli-main.ts:6213-6219`. The exit codes: `packages/cli/src/worker-exit-code.ts:14-19`. The due state in the run's metadata: `packages/core/src/runs.ts:2186-2213`.
 
 </details>
 

@@ -13590,39 +13590,46 @@ import { RUN_INPUT_CONTINUATIONS, askedOfRun, isMarkedAsSaid, noteSaidMeanwhile,
 const MAX_FRESH_START_CONVERSATION_CHARS = 32_000;
 const MIN_CLIPPED_TURN_CHARS = 64;
 
+/** `text` whole when it fits in `budget`, else clipped head and tail; undefined when too little room is left. */
+function fitConversationTurn(text: string, budget: number): string | undefined {
+  if (text.length <= budget) return text;
+  if (budget < MIN_CLIPPED_TURN_CHARS) return undefined;
+  const clipped = projectSemanticGoal(text, budget);
+  return clipped.trim().length > 0 ? clipped : undefined;
+}
+
 /**
  * What a fresh start keeps of a multi-turn conversation before the brief: the user turns of the
  * history and the run's own input (also one the program wrote), text only and in order, bounded to 32,000 characters total.
- * The first turn is kept first; older subsequent turns drop first; a single oversized turn clips
- * head and tail via projectSemanticGoal. Empty for a single-shot run.
+ * The last turn (the current request) is kept first, then the first turn, then the turns between,
+ * newest first; an oversized turn clips head and tail via projectSemanticGoal. Empty for a
+ * single-shot run.
  */
 function freshStartConversationTurns(messages: readonly Message[]): Message[] {
   const turns = requestTurns(messages);
   if (turns.length < 2) return [];
   const said = turns.filter(({ content }) => conversationTurnText(content).trim().length > 0), texts = said.map(({ content }) => conversationTurnText(content));
   if (texts.length === 0) return [];
-  const firstRaw = texts[0]!;
-  const first = firstRaw.length <= MAX_FRESH_START_CONVERSATION_CHARS
-    ? firstRaw
-    : projectSemanticGoal(firstRaw, MAX_FRESH_START_CONVERSATION_CHARS);
-  let remaining = MAX_FRESH_START_CONVERSATION_CHARS - first.length;
-  const tail: string[] = [];
-  for (let index = texts.length - 1; index >= 1 && remaining > 0; index -= 1) {
-    const text = texts[index]!;
-    if (text.length <= remaining) {
-      tail.push(text);
-      remaining -= text.length;
-    } else if (tail.length === 0 && remaining >= MIN_CLIPPED_TURN_CHARS) {
-      const clipped = projectSemanticGoal(text, remaining);
-      if (clipped.trim().length > 0) tail.push(clipped);
-      break;
-    } else {
-      break;
-    }
+  const row = (index: number, content: string): Message => ({ role: "user", content, ...marksOfTurn(said[index]!, content) });
+  const lastIndex = texts.length - 1;
+  const last = fitConversationTurn(texts[lastIndex]!, MAX_FRESH_START_CONVERSATION_CHARS);
+  if (last === undefined) return [];
+  if (texts.length === 1) return [row(0, last)];
+  let remaining = MAX_FRESH_START_CONVERSATION_CHARS - last.length;
+  const first = fitConversationTurn(texts[0]!, remaining);
+  if (first !== undefined) remaining -= first.length;
+  const middle: Message[] = [];
+  for (let index = texts.length - 2; index >= 1; index -= 1) {
+    const whole = texts[index]!;
+    if (whole.length > remaining && middle.length > 0) break;
+    const text = fitConversationTurn(whole, remaining);
+    if (text === undefined) break;
+    middle.push(row(index, text));
+    remaining -= text.length;
+    if (text !== whole) break;
   }
-  tail.reverse();
-  const kept = [said[0]!, ...said.slice(said.length - tail.length)]; // the first turn and the newest ones
-  return [first, ...tail].map((content, index) => ({ role: "user" as const, content, ...marksOfTurn(kept[index]!, content) }));
+  middle.reverse();
+  return [...(first === undefined ? [] : [row(0, first)]), ...middle, row(lastIndex, last)];
 }
 
 function freshStartReseedMessages(messages: readonly Message[], freshStartMessages: readonly Message[]): Message[] {

@@ -5,6 +5,7 @@ import {
   compactUnifiedDiff,
   editApprovalPreview,
   editRequestsFromArguments,
+  isUnreviewableApprovalPreview,
   writeApprovalPreview,
   writeApprovalPreviewWithCount
 } from "./approval-edit-preview.js";
@@ -119,6 +120,12 @@ describe("approval edit previews", () => {
 
   it("an identical write says there is no change", () => {
     expect(writeApprovalPreview("a", "same\n", "same\n")).toBe("@@ no change — the content is identical to the file @@");
+  });
+
+  it("previews a new file of 200K characters on one line", () => {
+    const preview = writeApprovalPreview("big.txt", undefined, `${"x".repeat(200_000)}\n`, Number.POSITIVE_INFINITY);
+    expect(preview).toBe(`@@ new file · 1 line @@\n+${"x".repeat(200_000)}`);
+    expect(isUnreviewableApprovalPreview(preview)).toBe(false);
   });
 
   it("counts masked secret spans on new-file previews while leaving ordinary code and paths unmasked", () => {

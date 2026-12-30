@@ -36,8 +36,12 @@ const note = (sessionId: string, content: string, more: Partial<MemoryRecord> = 
   });
 const left = async (): Promise<string[]> =>
   (await new FileMemoryStore(memory).list()).map(({ content }) => content).sort();
-const saveChat = (sessionId: string, projectId: string, userId?: string) =>
-  resolveSessionRecord(new ChatSessionStoreV2(sessions), AGENT, sessionId, projectId, userId);
+/** A chat is saved with its first write, not when it opens. */
+async function saveChat(sessionId: string, projectId: string, userId?: string): Promise<void> {
+  const store = new ChatSessionStoreV2(sessions);
+  const record = await resolveSessionRecord(store, AGENT, sessionId, projectId, userId);
+  await store.update(record.id, {});
+}
 
 /** Two chats of the project shop with a fact, and one of another project that has the same name. */
 async function shop(): Promise<void> {

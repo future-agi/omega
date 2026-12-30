@@ -164,7 +164,7 @@ Send each delta to the browser as a server-sent event instead of writing it to t
 <!-- tab: Another vendor -->
 The handlers work with every provider that has a `stream()` method: `openai:`, `anthropic:`, `google:` and the other Chat Completions routes, and local servers. The table in [Which providers stream](../../components/streaming.md#which-providers-stream) lists them. On Vertex AI, use `createVertexGeminiStreamingProvider` for text as it is written.
 <!-- tab: Thinking summaries -->
-`createVertexGeminiStreamingProvider` also sends Gemini's thinking summaries as `model.stream.reasoning` events, kept apart from the answer. Add a branch for that kind to show them in another style. No other built-in provider emits them.
+`createVertexGeminiStreamingProvider` also sends Gemini's thinking summaries as `model.stream.reasoning` events, kept apart from the answer. Add a branch for that kind to show them in another style. The Chat Completions routes send a `reasoning_content` or `reasoning` delta the same way.
 <!-- tab: One model call in a loop -->
 To read one model call in a `for await` loop, without an agent run, iterate `streamModelResponse(provider, request)`. It yields the same events, starting with `model.stream.started`. See [Stream without an agent](../../components/streaming.md#stream-without-an-agent).
 <!-- /tabs -->

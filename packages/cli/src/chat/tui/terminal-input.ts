@@ -29,7 +29,7 @@
  * what the user meant:
  *
  *   - inside a bracketed paste          → newlines are content, never a submit
- *   - single line + one trailing break  → the text, then a submit
+ *   - single line + one trailing break  → the text, then a submit (more LFs are ⌃J: newlines)
  *   - interior line breaks              → an unbracketed multi-line paste, never a submit
  *
  * Everything that is not text, a paste, or a submit is emitted as `raw` and handled by the existing
@@ -190,6 +190,19 @@ export function carriesPasteMarker(text: string): boolean {
 }
 
 /**
+ * Whether the LAST bracketed-paste marker in this chunk opens or closes a paste (undefined: no marker). A prompt
+ * that keeps the paste state needs the direction: every event between the two markers is clipboard content.
+ */
+export function pasteMarkerEdge(text: string): "start" | "end" | undefined {
+  const start = text.lastIndexOf("[200~");
+  const end = text.lastIndexOf("[201~");
+  if (start < 0 && end < 0) {
+    return undefined;
+  }
+  return start > end ? "start" : "end";
+}
+
+/**
  * Decode a run of input that is NOT inside a bracketed paste.
  *
  * `nextToMarker` is true when this run shares its chunk with a bracketed-paste marker — on EITHER
@@ -224,6 +237,8 @@ function decodePlainRun(run: string, nextToMarker: boolean): readonly TerminalIn
   if (isComposerNewlineSequence(run) || isComposerNewlineSequence(normalizeNewlines(run))) {
     return [{ kind: "newline" }];
   }
+  // ⌃J typed fast: one newline per LF. One line and one LF stays a line and its submit; the composer owns that case.
+  const typedNewlines = lineFeedBurst(run); if (typedNewlines !== undefined) { return typedNewlines; }
   const normalized = normalizeNewlines(run);
   if (!normalized.includes("\n")) {
     // No line break: ordinary typing (or a control chord). The existing reducer already handles
@@ -245,9 +260,7 @@ function decodePlainRun(run: string, nextToMarker: boolean): readonly TerminalIn
   // Exactly one line followed by one break: the user typed a line and pressed Enter, and the
   // terminal coalesced both into one chunk. Send it.
   const head = body[0] ?? "";
-  return head.length > 0
-    ? [...textEvent(head), { kind: "submit" }]
-    : [{ kind: "submit" }];
+  return [...textEvent(head), { kind: "submit" }];
 }
 
 /**
@@ -755,6 +768,21 @@ export function isKittyKeyReleaseSequence(chunk: string): boolean {
   return chunk.length > 0 && regExpTest(KITTY_KEY_RELEASE_CSI, chunk);
 }
 
+const LINE_FEED_BURST = /^([^\r\n]*)(\n+)$/;
+
+/**
+ * A run of text followed only by LFs (no CR): the text, then one newline per LF. Not a whole line and one LF:
+ * a program drives the chat like that, and the composer reads it as ⌃J only into a draft being written.
+ */
+function lineFeedBurst(run: string): readonly TerminalInputEvent[] | undefined {
+  const match = regExpExec(LINE_FEED_BURST, run);
+  if (match === null || (match[1]!.length > 0 && match[2]!.length === 1)) {
+    return undefined;
+  }
+  const newlines = Array.from({ length: match[2]!.length }, (): TerminalInputEvent => ({ kind: "newline" }));
+  return [...textEvent(match[1]!), ...newlines];
+}
+
 /**
  * Ctrl+Enter as a CSI report (kitty `13;5u`, xterm modifyOtherKeys `27;5;13~`, legacy `13;5~`), with or
  * without the ESC Ink strips. Lock keys are ignored; any other modifier makes it a different chord.
@@ -1144,4 +1172,4 @@ export function withoutAnswers(event: string, giveLater: (key: string) => void):
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { writeSync } from "node:fs";
 import { isatty } from "node:tty";
-import { regExpTest } from "../../own-fields.js";
+import { regExpExec, regExpTest } from "../../own-fields.js";

@@ -2,10 +2,13 @@ import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { saveGatewayAuth } from "../../gateway-auth-store.js";
+import { GATEWAY_DEFAULT_MODEL, GATEWAY_FALLBACK_MODEL } from "../gateway-billed-cost.js";
 import {
   createManagedTuiClientForHealthyEndpoint,
   createTerminalBenchReleaseLifecycleObserver,
   createTuiSimulationLifecycleObserver,
+  enterTuiTerminalModes,
   hasManagedTuiDaemonConfiguration,
   installTuiLifecycleCleanup,
   installTuiUnhandledRejectionHandler,
@@ -16,6 +19,7 @@ import {
   resolveManagedTuiDaemon,
   shouldOnboard,
   resolveTuiWorkspaceRoot,
+  resolveFirstFrameModel,
   resolveTuiGitContext,
   TUI_INPUT_MODES_RESTORE,
   TUI_TERMINAL_BENCH_STARTUP_DIAGNOSTIC_KIND,
@@ -168,6 +172,71 @@ describe("TUI simulation lifecycle diagnostics", () => {
     expect(createTuiSimulationLifecycleObserver({
       TUI_SIM_LIFECYCLE_DIAGNOSTIC_PATH: "relative.json",
     })).toBeUndefined();
+  });
+});
+
+describe("resolveFirstFrameModel", () => {
+  const oneKey = (): string => "sk-" + "agentcc-" + "x".repeat(24);
+  const withHome = (run: (home: string) => void, defaultModel?: string, signedIn = false): void => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-first-frame-"));
+    try {
+      if (signedIn) {
+        saveGatewayAuth({
+          gatewayUrl: "https://gateway.example.test",
+          authMode: "api_key",
+          accessToken: "test-access-token",
+          user: { id: "u1", email: "user@example.com", name: "User" },
+          org: { id: "o1", name: "Org", plan: "developer" },
+          ...(defaultModel !== undefined ? { defaultModel } : {}),
+        }, { OMEGA_HOME: home });
+      }
+      run(home);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  };
+
+  it("names the model a --backend gateway launch sends, omega-default when nothing names one", () => {
+    withHome((home) => {
+      expect(resolveFirstFrameModel(["--backend", "gateway"], { OMEGA_HOME: home, OMEGA_MODEL: " stub-model " })).toBe("stub-model");
+      expect(resolveFirstFrameModel(["--backend", "gateway"], { OMEGA_HOME: home })).toBe(GATEWAY_DEFAULT_MODEL);
+      expect(resolveFirstFrameModel(["--backend", "gateway", "--model", "typed"], { OMEGA_HOME: home, OMEGA_MODEL: "env-model" })).toBe("typed");
+      expect(resolveFirstFrameModel(["--backend", "gateway", "--model", "futureagi:openai/gpt-5"], { OMEGA_HOME: home })).toBe("openai/gpt-5");
+    });
+  });
+
+  it("other backends keep --model, else echo", () => {
+    withHome((home) => {
+      expect(resolveFirstFrameModel(["--backend", "anthropic"], { OMEGA_HOME: home, OMEGA_MODEL: "env-model" })).toBe("echo");
+      expect(resolveFirstFrameModel(["--backend", "anthropic", "--model", "typed"], { OMEGA_HOME: home })).toBe("typed");
+      expect(resolveFirstFrameModel([], { OMEGA_HOME: home })).toBe("echo");
+    });
+  });
+
+  it("a signed-in launch with no --backend shows the auto-routed gateway model", () => {
+    withHome((home) => {
+      expect(resolveFirstFrameModel([], { OMEGA_HOME: home })).toBe("stored-default");
+      expect(resolveFirstFrameModel(["--model", "typed"], { OMEGA_HOME: home })).toBe("typed");
+    }, "stored-default", true);
+    withHome((home) => {
+      expect(resolveFirstFrameModel([], { OMEGA_HOME: home, OMEGA_MODEL: "env-model" })).toBe("env-model");
+      expect(resolveFirstFrameModel([], { OMEGA_HOME: home })).toBe("openai/gpt-5-mini");
+    }, undefined, true);
+  });
+
+  it("--backend gateway with stored auth uses the stored default unless OMEGA_MODEL is set", () => {
+    withHome((home) => {
+      expect(resolveFirstFrameModel(["--backend", "gateway"], { OMEGA_HOME: home })).toBe("stored-default");
+      expect(resolveFirstFrameModel(["--backend", "gateway"], { OMEGA_HOME: home, OMEGA_MODEL: "env-model" })).toBe("env-model");
+    }, "stored-default", true);
+  });
+
+  it("the one-key gateway shows its default and strips the futureagi: prefix", () => {
+    withHome((home) => {
+      // The one-key address is the vendor's own, so the chat starts on the small default (resolveGatewayDefault).
+      expect(resolveFirstFrameModel(["--backend", "gateway"], { OMEGA_HOME: home, AGENTCC_API_KEY: oneKey() })).toBe(GATEWAY_FALLBACK_MODEL);
+      expect(resolveFirstFrameModel(["--model", "futureagi:anthropic/claude-x"], { OMEGA_HOME: home, AGENTCC_API_KEY: oneKey() })).toBe("anthropic/claude-x");
+    });
   });
 });
 
@@ -359,6 +428,29 @@ describe("managed TUI transport selection", () => {
     ).resolves.toBeUndefined();
     expect(fetchImpl).toHaveBeenCalledOnce();
     expect(createClient).not.toHaveBeenCalled();
+  });
+});
+
+describe("enterTuiTerminalModes (terminal modes before the first frame)", () => {
+  it("turns on alt screen, bracketed paste and enhanced keyboard in order, before any frame, and says so", () => {
+    consumeKeyboardEnhanceRestore();
+    const writes: string[] = [];
+    const output = { isTTY: true, write: (value: string) => { writes.push(value); return true; } };
+    try {
+      expect(enterTuiTerminalModes(output, true)).toBe(true);
+      expect(writes.join("")).toBe("\x1b[?1049h\x1b[H\x1b[?2004h\x1b[>4;1m\x1b[>1u");
+      expect(isKeyboardEnhanceActive()).toBe(true);
+    } finally {
+      disableKeyboardEnhance(output);
+    }
+  });
+
+  it("off a terminal it writes no input modes, so the App does not count on them", () => {
+    consumeKeyboardEnhanceRestore();
+    const writes: string[] = [];
+    expect(enterTuiTerminalModes({ isTTY: false, write: (value: string) => { writes.push(value); return true; } }, false)).toBe(false);
+    expect(writes).toEqual([]);
+    expect(isKeyboardEnhanceActive()).toBe(false);
   });
 });
 

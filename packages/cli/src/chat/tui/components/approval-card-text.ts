@@ -520,7 +520,8 @@ export function fitApprovalDiff(
     return window.rows.reduce((count, row) => count + wrapApprovalPaint(row.text || " ", width).length, 0)
       + (disclosure === undefined ? 0 : wrapApprovalPaint(disclosure, width).length) <= room;
   };
-  // Distance (in lines, inside one hunk) from each line to the nearest change.
+  // Distance (in lines, inside one hunk) from each line to the nearest change: one pass each way, since a
+  // scan out from every change is quadratic on a long all-added file.
   const distance = lines.map(() => Number.POSITIVE_INFINITY);
   const indexes = [...lines.keys()];
   for (const direction of [indexes, [...indexes].reverse()]) {

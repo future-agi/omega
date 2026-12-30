@@ -25,8 +25,8 @@ describe("/goal status reads the goal — it never becomes the goal", () => {
     const { controller, provider, c } = await startPressureController(false);
 
     controller.dispatchSlash!("/goal status");
-    await vi.waitFor(() => expect(systemText(c.messages)).toMatch(/goal: goal=none/), { timeout: 10_000 });
-    expect(systemText(c.messages)).not.toMatch(/goal=status/);
+    await vi.waitFor(() => expect(systemText(c.messages)).toMatch(/goal: none/), { timeout: 10_000 });
+    expect(systemText(c.messages)).not.toMatch(/goal: status/);
 
     await settleTurn(controller, c, "hello there");
     const turn = provider.requests.find((request) => lastUserText(request).includes("hello there"));
@@ -38,11 +38,11 @@ describe("/goal status reads the goal — it never becomes the goal", () => {
     const { controller, c } = await startPressureController(false);
 
     controller.dispatchSlash!("/goal ship the parser fix");
-    await vi.waitFor(() => expect(systemText(c.messages)).toMatch(/goal=ship the parser fix/), { timeout: 10_000 });
+    await vi.waitFor(() => expect(systemText(c.messages)).toMatch(/goal: ship the parser fix/), { timeout: 10_000 });
     const before = c.messages.length;
     controller.dispatchSlash!("/goal show");
-    await vi.waitFor(() => expect(systemText(c.messages.slice(before))).toMatch(/goal=ship the parser fix/), { timeout: 10_000 });
-    expect(systemText(c.messages)).not.toMatch(/goal=show/);
+    await vi.waitFor(() => expect(systemText(c.messages.slice(before))).toMatch(/goal: ship the parser fix/), { timeout: 10_000 });
+    expect(systemText(c.messages)).not.toMatch(/goal: show/);
   }, 60_000);
 
   it("with a loop running: reports the loop, and leaves the session goal alone", async () => {
@@ -53,7 +53,7 @@ describe("/goal status reads the goal — it never becomes the goal", () => {
     await vi.waitFor(() => expect(systemText(c.messages)).toMatch(/goal loop started/), { timeout: 10_000 });
     controller.dispatchSlash!("/goal status");
     await vi.waitFor(() => expect(systemText(c.messages)).toMatch(/goal loop running — "polish the widget"/), { timeout: 10_000 });
-    expect(systemText(c.messages)).not.toMatch(/goal=status/);
+    expect(systemText(c.messages)).not.toMatch(/goal: status/);
 
     releaseTurn();
     controller.dispatchSlash!("/goal stop");

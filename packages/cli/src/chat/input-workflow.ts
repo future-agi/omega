@@ -23,6 +23,7 @@ import { createChatActivityIndicator } from "./activity-indicator.js"; import { 
 import { writeOut } from "./utils.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { withoutPasted } from "./hidden-keys.js";
 import { attachmentKind, attachmentOnDisk } from "./image-input.js"; import { MENTIONED_FILE_READ_BYTES, mentionedFile, type MentionedFile } from "./mentioned-files.js";
 import { maskEchoedValue } from "../environment-variable-name.js";
+import { quickShellDisplayText } from "./quick-shell-output.js";
 import {
   buildK1Display, createK1Identity, k1OriginalRedactions,
   type K1ByteDomain, type K1FieldInput, type K1Part, type K1Requirement, type K1Section
@@ -211,7 +212,8 @@ export async function resolveFileMentions(
         continue;
       }
       const raw = await sandbox.readFile(relPath);
-      const lines = raw.split("\n");
+      // A final newline ends the last line; it does not start another one.
+      const lines = (raw.endsWith("\n") ? raw.slice(0, -1) : raw).split("\n");
       if (range !== undefined) {
         const end = Math.min(range.end, lines.length, range.start + FILE_MENTION_MAX_LINES - 1);
         const region = lines.slice(range.start - 1, end);
@@ -549,7 +551,8 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
     }
     const ends = await input.endsOf?.({ stdout: result.stdout ?? "", stderr: result.stderr ?? "" }, line, cwd);
     writeOut(input.io, `\n  \u250c\u2500 !${cwd === "." ? "" : ` ${cwd}`} $ ${withoutPasted(cmd, "••••••")}\n`);
-    const shown = (text: string | undefined): string => withoutPasted(sanitizeExternalTerminalText(text ?? "").replace(/\n$/, ""), "••••••");
+    // Bounded, with progress frames resolved, before the terminal text is made safe.
+    const shown = (text: string | undefined): string => withoutPasted(sanitizeExternalTerminalText(quickShellDisplayText((text ?? "").replace(/\n$/, ""))), "••••••");
     const byOthers = (text: string): string => input.isTty === true ? notThePerson(input.io, text) : text;
     const out = ends === undefined ? shown(result.stdout) : withoutPasted([...ends.top, ends.gap, ...ends.end].join("\n"), "••••••");
     const err = ends === undefined ? shown(result.stderr) : "";

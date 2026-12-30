@@ -1,6 +1,7 @@
 import { defineConfig } from "vitest/config";
+import { withWorkspaceDist } from "../../scripts/lib/vitest-workspace-deps.mjs";
 
-export default defineConfig({
+export default withWorkspaceDist(import.meta.url, defineConfig({
   test: {
     // Keyless: core's setup removes the Future AGI variables before any test file loads.
     setupFiles: ["../core/vitest.setup.ts"],
@@ -8,4 +9,4 @@ export default defineConfig({
     include: ["src/**/*.test.ts"],
     testTimeout: 30_000
   }
-});
+}));

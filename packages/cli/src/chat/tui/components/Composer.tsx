@@ -70,6 +70,7 @@ import type { ChatInputCostPreview } from "../../input-cost-preview.js"; import 
 import {
   collapsePasteAtCursor,
   expandPasteAtCursor,
+  expandPastePlaceholders,
   pasteInsert,
   pastePlaceholderSpans,
   pastesIn,
@@ -651,6 +652,11 @@ export interface ComposerProps extends WithTheme {
    */
   readonly settleDueEscape?: () => boolean; /** ↑ in an empty box: take the last message that waits back out, to change it. */ readonly takeWaiting?: () => string | undefined;
   /**
+   * Ctrl-D on an EMPTY draft (EOF). The composer decides on the draft as it was before the key, so a
+   * Ctrl-D that deletes the last character never also ends the session. Absent ⇒ Ctrl-D is inert there.
+   */
+  readonly onEndOfInput?: () => void;
+  /**
    * F2 — a line App put back into the composer because the command registry did not know its first
    * token (`/fix the bug`). While the draft is still exactly this text, the footer offers ⏎ to send
    * it as a message and Enter does that.
@@ -781,6 +787,17 @@ function cursorOneRowDown(v: string, c: number, width: number): number | undefin
   if (end >= v.length) return c < end && wrapCellWidth(rows[row]!) >= width ? end : undefined; // behind a full row the end has its own
   const below = wrapByDisplayWidth(v.slice(end + 1, lineEnd(v, end + 1)), width);
   return c === end && below.length === 1 ? lineEnd(v, end + 1) : end + 1 + placeInRow(below[0]!, column, below.length > 1);
+}
+
+/**
+ * W1-13 — a vertical move never leaves the caret inside a paste token (typing there would break the token,
+ * and its payload would not be swapped back at submit): ↑ snaps to the token's start, ↓ to its end, so the
+ * caret still moves the way it was going.
+ */
+function snapOutOfToken(v: string, c: number, dir: -1 | 1): number {
+  const span = placeholderSpanAfter(v, c);
+  if (span === undefined || span.start === c) return c;
+  return dir < 0 ? span.start : span.end;
 }
 
 function hasNonAscii(input: string): boolean {
@@ -1085,6 +1102,12 @@ function applyComposerKeyStep(
     const next: ComposerKeyResult = { value: value.slice(0, cursor) + value.slice(le), historyIndex: 0, cursor };
     return killed.length > 0 ? { ...next, killed } : next;
   }
+  // Ctrl+D deletes the grapheme (or paste token) under the cursor. On an empty draft the component reports EOF.
+  if (key.ctrl && !key.meta && input === "d") {
+    if (cursor >= value.length) { return keep; }
+    const end = placeholderSpanAfter(value, cursor)?.end ?? graphemeSpanAt(value, cursor).end;
+    return { value: value.slice(0, cursor) + value.slice(end), historyIndex: 0, cursor };
+  }
 
   // Ctrl+U: delete from line-start to the cursor (clears the line when the cursor is at the end).
   if (key.ctrl && (input === "u" || input === "")) {
@@ -1174,8 +1197,10 @@ function applyComposerKeyStep(
   // has several rows without a line break in it: ↑ on its last row used to put an older message in its place.
   if (key.upArrow) {
     const above = cursorOneRowUp(value, cursor, rowWidth);
-    if (above !== undefined) { return { value, historyIndex, cursor: above }; }
+    if (above !== undefined) { return { value, historyIndex, cursor: snapOutOfToken(value, above, -1) }; }
     if (history.length === 0) { return keep; }
+    // Already on the oldest entry: nothing older to load, so the cursor stays where it is.
+    if (historyIndex >= history.length) { return keep; }
     const nextIndex = Math.min(historyIndex + 1, history.length);
     const entry = history[history.length - nextIndex] ?? value;
     // W5-01 — the FIRST ↑ parks the live draft; later ↑s carry the one already parked.
@@ -1189,7 +1214,7 @@ function applyComposerKeyStep(
   }
   if (key.downArrow) {
     const below = cursorOneRowDown(value, cursor, rowWidth);
-    if (below !== undefined) { return { value, historyIndex, cursor: below }; }
+    if (below !== undefined) { return { value, historyIndex, cursor: snapOutOfToken(value, below, 1) }; }
     if (historyIndex <= 0) { return { value, historyIndex: 0, cursor }; }
     const nextIndex = historyIndex - 1;
     if (nextIndex === 0) {
@@ -1289,6 +1314,7 @@ export const Composer = memo(function Composer({
   onSuspend,
   sendWaitingEnter,
   settleDueEscape, takeWaiting,
+  onEndOfInput,
   messageDraft,
   messageDraftNote,
   onMessageDraftReplaced,
@@ -1364,6 +1390,9 @@ export const Composer = memo(function Composer({
   const [footerNotice, setFooterNotice] = useState<string | undefined>(undefined);
   // I7 — reverse history search; `undefined` = inactive. While set, the search owns the keyboard.
   const [historySearch, setHistorySearch, liveHistorySearch] = useLiveState<HistorySearchState | undefined>(undefined);
+  // A line that holds a paste token is searched by the paste's text too.
+  const historySearchText = (entry: string, at: number): string =>
+    historyPastes === undefined ? entry : expandPastePlaceholders(entry, historyPastes(at)).text;
   const searchActive = historySearch !== undefined;
   useEffect(() => { onHistorySearchActive?.(searchActive); }, [searchActive, onHistorySearchActive]);
   // K2 — vim modal state (INSERT behaves exactly like the non-vim composer).
@@ -1808,10 +1837,11 @@ export const Composer = memo(function Composer({
         : `⌃V — ${content.kind === "empty" ? clipboardEmptyMessage(content) : "nothing to paste (the clipboard is empty or unreadable here)"}`);
       return;
     }
+    // W1-13 — the payload reaches App's ledger BEFORE the token lands in the draft (as for a terminal paste).
+    if (collapsed !== undefined) { onPasteCollapsed?.(collapsed); }
     const next = value.slice(0, curCursor) + insert + value.slice(curCursor);
     emitChange(next);
     setCursor(curCursor + insert.length);
-    if (collapsed !== undefined) { onPasteCollapsed?.(collapsed); }
     if (clipText !== undefined) { onPasted?.(clipText, curCursor === 0); }
   };
 
@@ -1930,7 +1960,7 @@ export const Composer = memo(function Composer({
     // I7 — reverse history search owns ALL keys while active (opened with Ctrl-R below). Accepting
     // loads the match into the composer for further editing; it never auto-submits.
     if (historySearch !== undefined) {
-      const action = historySearchAction(historySearch, input, key, history);
+      const action = historySearchAction(historySearch, input, key, history, { stepBinding: historySearchBinding, searchText: historySearchText });
       if (action.kind === "update") { setHistorySearch(action.state); }
       else if (action.kind === "cancel") { setHistorySearch(undefined); }
       else if (action.kind === "accept") {
@@ -1939,6 +1969,10 @@ export const Composer = memo(function Composer({
         emitChange(action.value);
         setCursor(action.value.length);
       }
+      return;
+    }
+    if (key.ctrl && !key.meta && input === "d" && value.length === 0 && !forcePaste) {
+      onEndOfInput?.();
       return;
     }
     // In Vim NORMAL, Ctrl-R is redo; INSERT keeps the composer's reverse-history search binding.
@@ -2748,7 +2782,7 @@ export const Composer = memo(function Composer({
     <Box flexDirection="column" marginTop={1}>
       {hardwareCursor && !isAside && cursorRowLine !== undefined ? <HardwareCursor anchor={wordsRef} column={cursorColumn} row={historySearch !== undefined ? 0 : cursorRow - shownRows.start + (shownRows.start > 0 ? 1 : 0)} shownRef={cursorInInputRef} /> : null}
       {historySearch !== undefined ? (
-        <HistoryMenu theme={theme} history={history} search={historySearch} {...(effectiveColumns !== undefined ? { columns: effectiveColumns } : {})} />
+        <HistoryMenu theme={theme} history={history} search={historySearch} searchText={historySearchText} {...(effectiveColumns !== undefined ? { columns: effectiveColumns } : {})} />
       ) : slashOpen ? (
         <SlashMenu
           theme={theme}

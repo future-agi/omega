@@ -1027,6 +1027,20 @@ const CLASSIFIED: readonly (readonly [string, string, string, number, readonly s
 ]
 ],
 [
+"help-no-write.test-helper.ts",
+"? createHash(\"sha256\").update(readFileSync(full)).digest(\"hex\").slice(0, 16)",
+"not-display",
+1,
+[]
+],
+[
+"help-no-write.test-helper.ts",
+"args.slice(0, args.findIndex((arg) => arg.startsWith(\"-\")) >>> 0);",
+"not-display",
+1,
+[]
+],
+[
 "help-public.ts",
 "const usage = gap === null ? body : body.slice(0, gap.index);",
 "not-display",

@@ -34,6 +34,7 @@ import {
 } from "../directory-trust.js";
 import { applyDirectoryTrustArgv, trustCeremonyNeededAfterArgv } from "../directory-trust-argv.js"; import { chatBegins } from "../far-start.js"; import { staysUnasked } from "../left-open-folder.js";
 import { ciEnvironment } from "../directory-trust-line-card.js";
+import { resolveGatewayLaunchModel } from "../backend-resolution.js";
 import { requestIdeBridgeApproval } from "../../ide-command.js";
 import { vendorForBackend } from "../../connect/backend.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js"; import { keptLevelAtOnce } from "../kept-level.js"; import { hasManagedSettingsPresent } from "./fast-boot-start.js";
@@ -46,7 +47,7 @@ import {
 } from "./terminal-background.js";
 import { DEFAULT_TUI_THEME_NAME, goByGroundOf, resolveTuiTheme, setAutoThemeBackground, setTuiColourDepth, terminalHasSaid, withGround } from "./theme.js"; import { drawnColourDepth } from "./drawn-colour-depth.js";
 import { configureInstalledThemes } from "./themes.js";
-import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE, writeBehindQueue } from "./terminal-input.js";
+import { consumeKeyboardEnhanceRestore, enableKeyboardEnhance, KEYBOARD_ENHANCE_DISABLE, writeBehindQueue, writeTtyControlSequence, type TtyControlStream } from "./terminal-input.js";
 import { loadTuiLaunchPrerequisites } from "./startup-prerequisites.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "../types.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
@@ -277,6 +278,22 @@ interface TuiLifecycleProcess {
  * React cleanups do not run there.
  */
 export const TUI_INPUT_MODES_RESTORE = `\x1b[?1006l\x1b[?1000l${KEYBOARD_ENHANCE_DISABLE}\x1b[?2004l`;
+
+/** Bracketed paste on (DECSET 2004); the App's unmount turns it off. */
+export const TUI_BRACKETED_PASTE_ENABLE = "\x1b[?2004h";
+
+/**
+ * Turn the terminal modes on before Ink's first frame, while stdout is still blocking and holds no
+ * frame. Written from the App's mount effect they went to the descriptor while part of that frame was
+ * still queued, and landed inside an SGR sequence (`;246m│  try` on the welcome box).
+ */
+export function enterTuiTerminalModes(output: TtyControlStream & { readonly isTTY?: boolean }, alternateScreen: boolean): boolean {
+  if (alternateScreen) writeTtyControlSequence(output, "\x1b[?1049h\x1b[H"); // enter alt-screen + cursor home
+  if (output.isTTY !== true) return false;
+  writeTtyControlSequence(output, TUI_BRACKETED_PASTE_ENABLE);
+  enableKeyboardEnhance(output);
+  return true;
+}
 
 interface TuiLifecycleOutput {
   write(value: string): unknown;
@@ -548,6 +565,14 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
 }
 
 /**
+ * The model the first status frame shows before the live controller is ready: on a gateway launch (explicit or
+ * auto-routed) the id that route sends (backend-resolution.ts `resolveGatewayLaunchModel`), else `--model`, else `echo`.
+ */
+export function resolveFirstFrameModel(args: readonly string[], env: NodeJS.ProcessEnv): string {
+  return resolveGatewayLaunchModel(args, env) ?? valueAfter(args, "--model") ?? "echo";
+}
+
+/**
  * Resolve the TUI's workspace root the SAME way line-mode does: an explicit `io.workspace`, else the
  * `--workspace <dir>` CLI arg, else the process cwd. Pure + exported so the flag wiring is tested without
  * mounting Ink. (Before this, the TUI ignored `--workspace` and silently used cwd — QA-confirmed.)
@@ -587,6 +612,8 @@ export interface PreparedChatTuiLaunch {
 
 export interface PrepareChatTuiHooks {
   readonly alreadyInAltScreen?: boolean;
+  /** Ink is already drawing a frame (fast boot), so the terminal modes are left to the App's mount. */
+  readonly framePainted?: boolean;
   /** The caller left that screen itself. Leaving it twice moves the cursor back over what was printed since. */
   readonly leftAltScreen?: () => boolean;
   readonly existingUnmount?: () => void;
@@ -651,7 +678,7 @@ export async function prepareChatTuiLaunch(
   if (config !== undefined) io = withConfiguredChatStateDirectory(io, workspaceRoot, config.stateDir);
   const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(startedWithArgs(argsWithNamedProvider(args, config.backend, io.env !== undefined ? { env: io.env } : {})), config)] : [...args]; const payerLine = config !== undefined ? savedSignInLine(args, config.backend, { env: io.env ?? process.env }) : undefined;
   const ofWorkspace = demo || !attachesToWorkspaceServer(args, io.env ?? process.env) ? undefined : await import("./workspace-controller.js"); const remoteWorkspace = ofWorkspace?.resolveWorkspaceTuiControllerSelection(args, io.env ?? process.env, io.fetch);
-  let model = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--model") ?? "echo";
+  let model = remoteWorkspace !== undefined ? "workspace" : resolveFirstFrameModel(cfgArgs, io.env ?? process.env);
   let backend = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--backend");
   const managedEnv = io.env ?? process.env;
   const managedDaemonConfigured = !demo && remoteWorkspace === undefined && hasManagedTuiDaemonConfiguration(args, managedEnv);
@@ -882,10 +909,16 @@ export async function prepareChatTuiLaunch(
   const out = process.stdout;
   const altScreen = fullscreen && out.isTTY === true;
   forgetChatScreen();
+  // Fast boot (fast-boot.tsx) already has Ink drawing, so a direct TTY write now could land inside a queued
+  // frame; there the App's mount turns the input modes on, as before. Otherwise they go on before the first frame.
+  const framePainted = hooks?.framePainted === true;
+  // GATE-CT-004 — erase the startup indicator before any mode write: those go to the TTY past its stdout guard.
+  stopStartupProgress();
   if (altScreen && !hooks?.alreadyInAltScreen) { // enter alt-screen, with the ground of the look, + cursor home
     wearGround(withGround(launchTheme, savedThemeName ?? DEFAULT_TUI_THEME_NAME, true).ground);
     out.write(`${enterScreen()}\x1b[H`);
   }
+  const inputModesEnabled = !framePainted && enterTuiTerminalModes(out, false);
   setTuiStdoutNonBlocking(out);
   // The window/tab title: "omega · <task>" instead of "node" (terminal-title.ts). Off without a terminal, in CI, on
   // TERM=dumb and with OMEGA_NO_TERMINAL_TITLE set, and then notifications write no title either.
@@ -988,6 +1021,7 @@ export async function prepareChatTuiLaunch(
       ...(io.fetch !== undefined ? { speechFetch: io.fetch } : {}),
       ...(fullscreen ? { fullscreen: true, ...(args.includes("--fullscreen") ? { fullscreenByFlag: true } : {}) } : {}),
       ...(plain ? { plain: true } : {}),
+      ...(inputModesEnabled ? { inputModesEnabled: true } : {}),
       ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true),
       onRenderCrash: exitOnCrash,
     },

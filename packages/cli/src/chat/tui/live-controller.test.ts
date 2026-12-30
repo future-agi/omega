@@ -1388,6 +1388,19 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(detail).not.toContain("/Users/alice");
   });
 
+  it("redacts a dashed key escaped inside a prefixed JSON provider body in lifecycle detail", () => {
+    const key = "sk-" + "proj-" + "Zq8vT3xL".repeat(5); // gitleaks:allow -- fixture
+    const body = JSON.stringify({ error: { message: `Invalid API key:\n${key}` } });
+    const detail = safeTuiLifecycleErrorDetail(new Error(`Model provider gateway failed: 404 ${body}`));
+    expect(detail).not.toContain("Zq8vT3xL".repeat(3).slice(0, 20));
+  });
+
+  it("feeds the /debug failure ring only redacted details", async () => {
+    const controllerSource = await readFile(new URL("./live-controller.ts", import.meta.url), "utf8");
+    expect(controllerSource).toContain('emitLifecycle("memory.lesson.error", safeTuiLifecycleErrorDetail(error))');
+    expect(controllerSource).toContain('detail !== undefined ? redactSensitiveText(detail) : "no cause reported"');
+  });
+
   it("runs a real turn through app.controller.run and streams the reply", async () => {
     const controllerSource = await readFile(
       new URL("./live-controller.ts", import.meta.url),
@@ -3304,6 +3317,34 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(JSON.stringify(await memory.list())).not.toContain("HIGH_RISK_PROVISIONAL_CANARY");
   }, 30000);
 
+  it("discards a provisional high-risk stream from the durable transcript on /exit", async () => {
+    const provider = new HighRiskMarkerUntilAbortProvider();
+    const sessionStore = new InMemoryDurableRunStore();
+    const sessionId = "candidate-resolution-exit-private-buffer";
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), sessionStore, workspace: workspaceRoot },
+      args: ["--model", "fixture", "--session", sessionId, "--max-retries", "0", "--no-society-auto"],
+      workspaceRoot,
+    });
+    await controller.start(c.handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit(
+      "According to the publisher's displayed chart, report the unadjusted threshold crossing.",
+    );
+    await provider.streamStarted;
+    await tick(50);
+
+    controller.stop();
+    await controller.shutdown!();
+
+    const durableText = JSON.stringify(await sessionStore.list());
+    expect(durableText).toContain("unadjusted threshold crossing");
+    expect(durableText).not.toContain("HIGH_RISK_PROVISIONAL_CANARY");
+    expect(durableText).not.toContain("HIGH_RISK_PRIVATE_MARKER_CANARY");
+    expect(durableText).not.toContain("OMEGA_CANDIDATE_RESOLUTION");
+  }, 30000);
+
   it("preserves a high-risk runtime handoff without treating it as an unsupported answer", async () => {
     const provider = new HighRiskHandoffProvider();
     const c = collector();
@@ -4337,5 +4378,40 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(c.messages.map(({ text }) => text).join("\n")).not.toContain(
       "OMEGA_CANDIDATE_RESOLUTION",
     );
+  }, 30000);
+});
+
+describe("live TUI controller — society mode, an addressed member", () => {
+  let brainDir: string;
+  let omegaHome: string;
+  beforeEach(async () => {
+    brainDir = await mkdtemp(path.join(tmpdir(), "omega-lc-brain-"));
+    omegaHome = await mkdtemp(path.join(tmpdir(), "omega-lc-home-"));
+    vi.stubEnv("OMEGA_HOME", omegaHome);
+    vi.stubEnv("OMEGA_BRAIN_DIR", brainDir);
+  });
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await rm(brainDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+    await rm(omegaHome, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  });
+
+  it("an ADDRESSED short question reaches the team instead of being answered directly", async () => {
+    const capture = new CapturingProvider();
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider: capture, memory: new InMemoryMemoryStore(), workspace: process.cwd() },
+      args: ["--model", "fixture", "--brain-dir", brainDir],
+      workspaceRoot: process.cwd()
+    });
+    await controller.start(c.handlers);
+    controller.setSocietyMode?.(true);
+    controller.setAddressee?.("researcher");
+    controller.submit("what is a bloom filter, explain briefly");
+    await vi.waitFor(() => {
+      expect(capture.seen.join(" ")).toContain("addressing the researcher");
+    }, { timeout: 5_000 });
+    expect(c.messages.map((m) => m.text).join(" ")).not.toContain("answered directly");
+    await (controller.shutdown?.() ?? Promise.resolve(controller.stop()));
   }, 30000);
 });

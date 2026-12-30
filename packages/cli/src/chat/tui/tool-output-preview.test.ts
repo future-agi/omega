@@ -531,8 +531,9 @@ describe("a tool that did not run", () => {
     expect(text).toContain("[TUI-TOOL-002]");
     // The reason the gate quoted is kept.
     expect(text).toContain("high-risk tool request not confirmed");
-    // One next step that exists in this product.
+    // One next step that exists on every card: a reduced folder or a destructive tool offers no session.
     expect(text).toContain("choose yes");
+    expect(text).not.toContain("session");
     // And none of the advice for a failure that did not happen.
     expect(text).not.toContain("TUI-TOOL-001");
     expect(text).not.toContain("Check the connection and configuration");
@@ -560,6 +561,14 @@ describe("a tool that did not run", () => {
       expect(text).not.toContain("TUI-TOOL-001");
     });
 
+    it("a write the operator approved, then refused by the sandbox at run time, never says 'you were not asked'", () => {
+      const text = output("file_write", "Sandbox path escapes root: ../escape.txt");
+      expect(text).toContain("Tool file_write was blocked by the sandbox — the path is outside this workspace, so it did not run. [TUI-TOOL-004]");
+      expect(text).not.toMatch(/not asked|before any approval prompt/u);
+      expect(text).toContain("Type /sandbox to see what this session may read, write and run");
+      expect(output("file_write", "Sandbox path escapes root through symlink: lnk/escape2.txt")).not.toMatch(/not asked/u);
+    });
+
     it("sandbox policy refused before any prompt → the sandbox, and 'you were not asked'", () => {
       const text = output("shell", sandboxPolicyRefusalReason("Sandbox command is denied by policy: rm (find -delete)"));
       expect(text).toContain("was blocked by the sandbox — a policy rule refused it before any approval prompt, so you were not asked");
@@ -568,6 +577,17 @@ describe("a tool that did not run", () => {
       expect(text).not.toContain("[TUI-TOOL-002]");
       expect(text).not.toContain("declined");
     });
+  });
+
+  it.each([
+    "Invalid input for file_read: arguments are not valid JSON (Unexpected token). Re-send the call with its arguments as one JSON object.",
+    "Invalid input for file_read: input.startLine is not an allowed property. Fix the arguments and call the tool again."
+  ])("renders arguments the runtime refused as the model's mistake, not a connection problem: %s", (error) => {
+    const text = output("file_read", error);
+    expect(text.split("\n")[0]).toBe("Tool file_read did not run — the model sent arguments it could not accept. [TUI-TOOL-010]");
+    expect(text).toContain("The model sees this error and can resend the call");
+    expect(text).not.toContain("Check the connection and configuration");
+    expect(text).not.toContain("TUI-TOOL-001");
   });
 
   // Sweep flow f0021 — the gate's plan-mode refusal of `ls`, verbatim.
@@ -651,6 +671,7 @@ describe("a tool that did not run", () => {
     // Neither the fresh-decline card nor "closed for the conversation": both would be false here.
     expect(text).not.toContain("[TUI-TOOL-002]");
     expect(text).not.toContain("choose yes");
+    expect(text).not.toContain("choose once");
     expect(text).not.toContain("in this conversation");
     expect(text).not.toContain("Check the connection and configuration");
     // What IS true.

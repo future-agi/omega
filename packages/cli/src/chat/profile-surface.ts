@@ -147,7 +147,7 @@ export async function runProfilesCommand(
 }
 
 const CONNECTION_SET = "/profiles connection set [name] [--studio-server <url>] [--control-plane <url>] [--token-file <absolute-path>] [--control-plane-token-file <absolute-path>]";
-const CONNECTION_NOTE = "tokenFile is the Studio bearer path (datasets, experiment, evaluators); controlPlaneTokenFile is the deploy management bearer path.";
+const CONNECTION_NOTE = "tokenFile is the file holding the Studio token (datasets, experiment, evaluators); controlPlaneTokenFile holds the deploy management token.";
 const CONNECTION_REPLACEMENT = "connection set replaces the whole connection. To keep Studio when adding deploy, repeat studioServer and tokenFile.";
 const CONNECTION_EXAMPLE = "/profiles connection set staging --studio-server https://studio.example.test --token-file /secure/studio.token --control-plane https://deploy.example.test --control-plane-token-file /secure/deploy.token";
 const CONNECTION_USAGE = `usage: ${CONNECTION_SET} [--json]; connection show [name] [--json]; connection clear [name] [--json]. Omit name for this session's profile (unchanged by /profiles use). ${CONNECTION_NOTE} ${CONNECTION_REPLACEMENT} Example: ${CONNECTION_EXAMPLE}`;

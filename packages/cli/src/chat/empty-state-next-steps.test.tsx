@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InMemoryMemoryStore } from "@omega/core";
+import { InMemoryDurableRunStore, InMemoryMemoryStore } from "@omega/core";
 import { ChatApp } from "./tui/App.js";
 import { createTrackedInkRenderer } from "./tui/ink-test-renderer.test-helper.js";
 import { createLiveTuiController } from "./tui/live-controller.js";
@@ -101,6 +101,63 @@ describe("GATE-RW-205 — empty-state control receipts give a next step", () => 
       rmSync(workspaceRoot, { recursive: true, force: true });
     }
   }, 60_000);
+
+  // The undo stacks live in the process: after a resume, say the earlier edits are not tracked.
+  it("/undo in a resumed session (startup or /resume) says edits from before the resume are not tracked", async () => {
+    const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-empty-state-"));
+    // A chat's start writes Omega's home: a temporary one, not the person's.
+    vi.stubEnv("OMEGA_HOME", path.join(workspaceRoot, ".omega-home"));
+    vi.stubEnv("OMEGA_BRAIN_DIR", path.join(workspaceRoot, ".omega-brain"));
+    const sessionStore = new InMemoryDurableRunStore();
+    const args = ["--backend", "echo", "--session", "undo-after-resume"];
+    const first = messageCollector();
+    const settled: boolean[] = [];
+    const firstController = createLiveTuiController({
+      io: { memory: new InMemoryMemoryStore(), sessionStore, workspace: workspaceRoot },
+      args,
+      workspaceRoot
+    });
+    const resumed = messageCollector();
+    const resumedController = createLiveTuiController({
+      io: { memory: new InMemoryMemoryStore(), sessionStore, workspace: workspaceRoot },
+      args,
+      workspaceRoot
+    });
+    try {
+      await firstController.start({ ...first.handlers, onStatus: (s) => { if (s.settledTurn === true) settled.push(true); } });
+      firstController.undoEdits?.();
+      const plain = first.messages.find((m) => m.text.includes("Nothing to undo"));
+      expect(plain?.text).toBeDefined();
+      expect(plain?.text).not.toContain("resumed");
+      firstController.submit("hello before the resume");
+      await vi.waitFor(() => expect(settled.length).toBeGreaterThanOrEqual(1), { timeout: 30_000 });
+      await firstController.shutdown?.();
+
+      await resumedController.start(resumed.handlers);
+      resumedController.undoEdits?.();
+      const undo = resumed.messages.find((m) => m.text.includes("Nothing to undo"));
+      expect(undo?.text).toContain("Edits made before this chat was resumed are not tracked by /undo; git can bring them back.");
+      // After /new the live session is a fresh one: the plain receipt again.
+      resumedController.dispatchSlash?.("/new");
+      await vi.waitFor(() => {
+        resumedController.undoEdits?.();
+        const last = resumed.messages.filter((m) => m.text.includes("Nothing to undo")).at(-1);
+        expect(last?.text).toBeDefined();
+        expect(last?.text).not.toContain("resumed");
+      }, { timeout: 20_000 });
+      // A mid-session /resume restores the saved session: its earlier edits are untracked again.
+      resumedController.dispatchSlash?.("/resume undo-after-resume");
+      await vi.waitFor(() => {
+        resumedController.undoEdits?.();
+        const last = resumed.messages.filter((m) => m.text.includes("Nothing to undo")).at(-1);
+        expect(last?.text).toContain("Edits made before this chat was resumed are not tracked by /undo");
+      }, { timeout: 20_000 });
+    } finally {
+      await resumedController.shutdown?.();
+      vi.unstubAllEnvs();
+      rmSync(workspaceRoot, { recursive: true, force: true });
+    }
+  }, 90_000);
 
   it("/side points somewhere when no side-channel notes are active (plain path)", () => {
     const receipt = handleSideNoteCommand("", createDefaultChatOperatorState(), false);

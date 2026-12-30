@@ -79,6 +79,10 @@ function gaps(name, commands) {
       "test:tui-serial",
     ],
     studio: ["test --project studio", "test --project studio-serial"],
+    "agent-harness": [
+      "test --exclude src/agents/memory-fault-matrix.test.ts",
+      "test src/agents/memory-fault-matrix.test.ts",
+    ],
   };
   if ([...groups.keys()].sort().join() !== (whole[name] ?? ["test"]).join()) {
     problems.push(`${name}: runs ${[...groups.keys()].sort()}`);
@@ -164,7 +168,6 @@ test("studio has the two vitest projects its commands name, and no third", () =>
   const names = [...config.matchAll(/\bname: "([^"]+)"/g)].map((match) => match[1]);
   assert.deepEqual(names.sort(), ["studio", "studio-serial"]);
 });
-
 test("the parts of a file's tests together run each of them once", () => {
   const file = { type: "suite", name: "a.test.ts" };
   const cases = (...names) => names.map((name) => ({ type: "test", name, file }));

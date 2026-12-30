@@ -72,6 +72,11 @@ const CORPUS: readonly string[] = [
   "```a``` is code in a sentence\n\nnext"
 ];
 
+const INLINE_CORPUS: readonly string[] = [
+  "~~gone~~ and \\*kept\\* and 2 * 3 * 4 with ***both*** and a [ref][r1] that resolves to a long address\n\n[r1]: https://example.com/a/rather/long/path\n[Note]: important",
+  "| Name | Notes |\n|---|---|\n| **TypeScript** | a **very important** note about `Retry-After` things that wrap around and around |\n| **日本語テスト** | ~~old~~ new |"
+];
+
 /** Long code lines with wide characters: `count` of them, each on several rows of a narrow terminal. */
 const longCode = (count: number): string[] => Array.from({ length: count }, (_, i) =>
   `  const total${i} = await computeInvoiceTotal(customer, orders.filter((o) => o.region === "地域-${i}"), { currency: "EUR", rounding: "half-even" });`);
@@ -89,6 +94,15 @@ describe("live-viewport: row estimates match what Ink paints", () => {
       }
     });
   }
+
+  it("inline markdown bodies (strike, escapes, reference links, wrapped styled tables)", () => {
+    for (const columns of [40, 60, 80, 100, 120]) {
+      for (const text of INLINE_CORPUS) {
+        expect({ columns, text: text.slice(0, 40), rows: estimateMarkdownRows(text, columns, columns) })
+          .toEqual({ columns, text: text.slice(0, 40), rows: paintedRows(text, columns) });
+      }
+    }
+  });
 
   it("a body cut in a window wider than the lines of an answer takes the rows that were counted", () => {
     const columns = insideMargins(200);

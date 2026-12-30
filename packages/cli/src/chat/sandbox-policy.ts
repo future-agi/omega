@@ -576,6 +576,22 @@ function resolveEffectiveChatNetworkFields(
 
 import { ownField, regExpTest } from "../own-fields.js"; import { isSecretForGit } from "./looking-commands.js"; import { LEFT_OUT_OF_SEARCHES, searchesLeaveOut } from "./searches-leave-out.js"; import { readWithoutAsking } from "./read-without-asking.js";
 
+/** `entry` with the user's home written as `~` (`$HOME/.aws` → `~/.aws`) for display; any other path unchanged. */
+export function homeRelativeDisplayPath(entry: string): string {
+  const home = os.homedir();
+  if (home === "" || (entry !== home && !entry.startsWith(`${home}${path.sep}`))) return entry;
+  return `~${entry.slice(home.length)}`;
+}
+
+/** A kernel-rules line (`no read or write: a, b; no write: c`) with each home path written as `~/…`. */
+export function homeRelativeRuleList(text: string): string {
+  return text.split("; ").map((segment) => {
+    const colon = segment.indexOf(": ");
+    if (colon < 0) return segment;
+    return `${segment.slice(0, colon + 2)}${segment.slice(colon + 2).split(", ").map(homeRelativeDisplayPath).join(", ")}`;
+  }).join("; ");
+}
+
 /** Read by core's `LocalSandbox` alone (`sandbox.ts`, the look at the protected paths before a command). */
 const PROTECTED_LOOK_MS: symbol = Symbol.for("omega.sandbox.protected-look-ms"), GIT_WORK: symbol = Symbol.for("omega.sandbox.git-work"), GIT_READS: symbol = Symbol.for("omega.sandbox.git-reads");
 /** A command of the chat starts at once in any folder: in the home folder the protected paths can hold a million files. */

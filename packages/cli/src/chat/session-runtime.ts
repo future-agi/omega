@@ -21,7 +21,8 @@ import {
   resolveSessionRecord,
   restoreSessionGoalState,
   restoreSessionTitle,
-  adoptSavedTranscript, restoreTranscript, withKeptSteps,
+  restoreModelHistory,
+  adoptSavedTranscript, withKeptSteps,
   restoreChatUsageAccounting,
   restoreTuiTurnQueue,
   type ChatUsageAccounting
@@ -74,6 +75,8 @@ export interface ChatSessionRuntimeOptions {
   readonly io: ChatCommandIo;
   readonly agent: AgentSpec;
   readonly rsiEnabled: boolean;
+  /** Receives the session store's notices (a quarantined record, a rebuilt index). Default: stderr. */
+  readonly storeNotify?: (line: string) => void;
 }
 
 export interface ChatSessionRuntime {
@@ -128,9 +131,9 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
   const projectId = resolveProjectId(options.args, options.workspaceRoot);
   const userId = resolveChatUserId(options.args);
   const sessionStore: DurableRunStore = options.io.sessionStore
-    ?? openChatSessionStore(options.args, options.workspaceRoot, {}, options.io.env ?? process.env);
+    ?? openChatSessionStore(options.args, options.workspaceRoot, options.storeNotify !== undefined ? { notify: options.storeNotify } : {}, options.io.env ?? process.env);
   const sessionRecord = await resolveSessionRecord(sessionStore, options.agent, sessionId, projectId, userId);
-  const restored = restoreTranscript(sessionRecord); adoptSavedTranscript(sessionStore, sessionRecord, restored);
+  const restored = restoreModelHistory(sessionRecord); adoptSavedTranscript(sessionStore, sessionRecord, restored);
   const history: Message[] = withKeptSteps(sessionStore, sessionRecord, restored);
   const restoredInputHistory = restored
     .filter((message): message is Message & { content: string } => message.role === "user" && typeof message.content === "string")
@@ -158,6 +161,13 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
     restoredTuiTurnQueue: restoreTuiTurnQueue(sessionRecord),
     ...(restoredGoalState !== undefined ? { restoredGoalState } : {})
   };
+}
+
+/** The startup line for a session whose store could not be written (a read-only folder): its turns are not saved. */
+export function chatSessionNotSavedNotice(sessionRecordId: string): string | undefined {
+  return sessionRecordId.startsWith("chat-ephemeral-")
+    ? "▲ This session will not be saved: the session store could not be written (is the folder read-only?)."
+    : undefined;
 }
 
 /** Append a live dispatch observation to durable history and refresh the compatibility latest key. */

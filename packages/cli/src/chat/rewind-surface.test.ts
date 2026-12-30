@@ -371,3 +371,93 @@ describe("rewind slash surface file-checkpoint modes", () => {
     expect(parsed.commandError).toMatchObject({ reason: "invalid-arguments", token: "/rewind" });
   });
 });
+
+describe("rewind slash surface with controller rows stored as user messages", () => {
+  const gate = "[implementation completion gate]\nThe first successful workspace mutation followed 3 completed tool results.";
+  const guard = "[tool convergence guard]\nStop repeating this exact call.";
+
+  function rewindCommand(history: Message[], out: ReturnType<typeof capture>, rewinds: RewindResult[]) {
+    return createRewindSlashCommand<void>({
+      io: { stdout: out.stdout },
+      json: false,
+      getHistory: () => history,
+      afterRewind: async (result) => {
+        rewinds.push(result);
+      }
+    });
+  }
+
+  it("removes the real prompt of a turn that holds a tagged completion gate", async () => {
+    const history: Message[] = [
+      { role: "user", content: "first" },
+      { role: "assistant", content: "one" },
+      { role: "user", content: "Create rw.txt with ZEBRA" },
+      { role: "user", content: gate, metadata: { omegaSyntheticTurn: "steering" } },
+      { role: "assistant", content: "created rw.txt" }
+    ];
+    const rewinds: RewindResult[] = [];
+    await rewindCommand(history, capture(), rewinds).run("/rewind 1 --json", undefined as never);
+
+    expect(history.map((message) => message.content)).toEqual(["first", "one"]);
+    expect(rewinds).toEqual([{ removedTurns: 1, removedMessages: 3, remainingMessages: 2 }]);
+  });
+
+  it("recognises an untagged guard row saved by an older build by its header", async () => {
+    const history: Message[] = [
+      { role: "user", content: "first" },
+      { role: "assistant", content: "one" },
+      { role: "user", content: "edit the file" },
+      { role: "user", content: gate },
+      { role: "assistant", content: "edited" }
+    ];
+    const rewinds: RewindResult[] = [];
+    await rewindCommand(history, capture(), rewinds).run("/rewind 1 --json", undefined as never);
+
+    expect(history.map((message) => message.content)).toEqual(["first", "one"]);
+    expect(rewinds[0]).toEqual({ removedTurns: 1, removedMessages: 3, remainingMessages: 2 });
+  });
+
+  it("rewinds a failed turn whose guard rows have no assistant reply as one turn", async () => {
+    const history: Message[] = [
+      { role: "user", content: "first" },
+      { role: "assistant", content: "one" },
+      { role: "user", content: "loop forever" },
+      { role: "user", content: guard, metadata: { omegaSyntheticTurn: "steering" } },
+      { role: "user", content: guard, metadata: { omegaSyntheticTurn: "steering" } }
+    ];
+    const rewinds: RewindResult[] = [];
+    await rewindCommand(history, capture(), rewinds).run("/rewind 1 --json", undefined as never);
+
+    expect(history.map((message) => message.content)).toEqual(["first", "one"]);
+    expect(rewinds[0]).toEqual({ removedTurns: 1, removedMessages: 3, remainingMessages: 2 });
+  });
+
+  it("previews the same turn boundary with --dry-run", async () => {
+    const history: Message[] = [
+      { role: "user", content: "first" },
+      { role: "assistant", content: "one" },
+      { role: "user", content: "Create rw.txt with ZEBRA" },
+      { role: "user", content: gate, metadata: { omegaSyntheticTurn: "steering" } },
+      { role: "assistant", content: "created rw.txt" }
+    ];
+    const out = capture();
+    await rewindCommand(history, out, []).run("/rewind 1 --dry-run --json", undefined as never);
+
+    expect(history).toHaveLength(5);
+    const parsed = JSON.parse(out.text()) as { rewind: RewindResult & { dryRun: boolean } };
+    expect(parsed.rewind).toMatchObject({ dryRun: true, removedTurns: 1, removedMessages: 3, remainingMessages: 2 });
+  });
+
+  it("keeps a /compact summary row, which is not a turn", async () => {
+    const history: Message[] = [
+      { role: "user", content: "[compacted]", metadata: { omegaSyntheticTurn: "compact-summary" } },
+      { role: "user", content: "next" },
+      { role: "assistant", content: "two" }
+    ];
+    const rewinds: RewindResult[] = [];
+    await rewindCommand(history, capture(), rewinds).run("/rewind 99 --json", undefined as never);
+
+    expect(history.map((message) => message.content)).toEqual(["[compacted]"]);
+    expect(rewinds[0]).toEqual({ removedTurns: 1, removedMessages: 2, remainingMessages: 1 });
+  });
+});

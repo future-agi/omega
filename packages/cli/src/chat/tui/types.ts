@@ -163,7 +163,8 @@ export interface TuiMessage {
   readonly trouble?: Trouble;
 }
 
-export type TuiToolState = "queued" | "running" | "ok" | "failed";
+/** `awaiting-approval`: the call is held on an approval card the operator has not answered yet. */
+export type TuiToolState = "queued" | "awaiting-approval" | "running" | "ok" | "failed";
 
 export interface TuiTool {
   readonly id: string;
@@ -341,6 +342,8 @@ export interface TuiStatus {
    * unrelated turn settles. Kept apart from `settledTurn` because startup is not a turn.
    */
   readonly sessionReady?: boolean;
+  /** Marks the frame Esc/Ctrl-C emits after stopping the turn; one-shot like `settledTurn`. */
+  readonly interrupted?: boolean;
   /**
    * TRANSIENT, on the frame that ends the busy period of a `!` line, `/test`, `/lint` or `/run` that ran and did not end well: `exit 7`,
    * `timed out`, `killed by SIGKILL`, `stopped`. The status line says that instead of "done".
@@ -857,8 +860,10 @@ export interface ChatTuiController {
   scheduleTask?(spec: { readonly prompt: string; readonly workflow?: ScheduledWorkflowTarget; readonly trigger: ScheduleTrigger }): Promise<ScheduledTask>;
   /** Phase V — list scheduled tasks (for `/schedule list` + the process panel). */
   listScheduledTasks?(): readonly ScheduledTask[];
-  /** Phase V — cancel a scheduled task by id. */
+  /** Phase V — cancel a scheduled task by id (and drop a fire of it still waiting in the turn queue). */
   cancelScheduledTask?(id: string): boolean;
+  /** True when schedules live only in this session's memory (the folder is not trusted). */
+  schedulesSessionOnly?(): boolean;
   /** The person closes the chat: the running scheduled task is over, not cut off. One that asks or waits its turn is left to the next window. */
   endScheduledRuns?(): void;
   /** Cancel a specific BACKGROUND task by id (R23, `/processes` per-process kill). `onlyWhatIsLeft`: the team board says that it stopped, so the chat says only what is left of it. */
@@ -871,7 +876,7 @@ export interface ChatTuiController {
   fireSchedulerEvent?(name: string): readonly ScheduledTask[];
   /** Phase V — register the handler that runs a fired task's prompt (the App enqueues it as a turn). */
   /** `origin` is "scheduled" for every fired prompt: the host fired it, and it is not the operator's turn. */
-  onScheduledFire?(cb: (prompt: string, origin: "scheduled", workflow?: ScheduledWorkflowTarget) => void): void;
+  onScheduledFire?(cb: (prompt: string, origin: "scheduled", taskId: string, workflow?: ScheduledWorkflowTarget) => void): void;
   /** List this project's persisted sessions (for the resume picker, SE1). */
   listSessions?(): Promise<readonly ChatSessionSummary[]>;
   /** The chats of this folder in which these words were said, by id, each with a piece of that text. */

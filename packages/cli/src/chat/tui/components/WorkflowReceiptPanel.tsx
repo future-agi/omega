@@ -135,6 +135,7 @@ function societyLine(receipt: ChatWorkflowTurnReceipt): WorkflowReceiptPanelLine
   const parts = [
     society.route === "elastic" ? "auto team" : "fixed team",
     `${society.totalAgents} agents`,
+    ...(society.failedAgents !== undefined && society.failedAgents > 0 ? [`${society.failedAgents} failed`] : []),
     `${society.totalTools} tools`,
     `${society.finalTextChars} chars`,
   ];
@@ -144,7 +145,7 @@ function societyLine(receipt: ChatWorkflowTurnReceipt): WorkflowReceiptPanelLine
   return {
     label: "agents",
     value: parts.join(" · "),
-    tone: "highlight",
+    tone: (society.failedAgents ?? 0) > 0 ? "warn" : "highlight",
   };
 }
 

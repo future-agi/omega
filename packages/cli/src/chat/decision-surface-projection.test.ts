@@ -546,6 +546,17 @@ describe("K1 decision-surface projection contract", () => {
   });
 });
 
+describe("large fields", () => {
+  // Each scalar is one atom: spreading them into push() overflowed the call stack past ~125K.
+  it("projects a field of 200K scalars, with and without a redaction", () => {
+    const original = "x".repeat(200_000);
+    expect(projectRedactedDecisionField("f", original, () => []).tokens).toHaveLength(200_000);
+    const redacted = projectRedactedDecisionField("f", original, () => [{ start: 100_000, end: 100_010, replacement: "#" }]);
+    expect(redacted.tokens).toHaveLength(200_000 - 10 + 1);
+    expect(layoutDecisionProjection(redacted).text).toBe(`${"x".repeat(100_000)}#${"x".repeat(99_990)}`);
+  });
+});
+
 describe("the text of a preview without its map", () => {
   const pieces = ["a", "word ", "\\", "\t", "\n", "\u0000", "\u200b", "\u202e", "\u00ad", "\ud800", "\udc00", "\u{1f469}\u200d\u{1f467}", "\u{e0041}", "\u4e16", "\u{1d173}"];
   it("is the same as with it", () => {

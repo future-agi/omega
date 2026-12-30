@@ -11282,7 +11282,7 @@ describe("chatCommand (X7 /init + command palette)", () => {
     });
 
     const text = out.text();
-    expect(text).toContain("statusline: statusline=off");
+    expect(text).toContain("statusline: off");
     expect(text).not.toContain("\n  status: turn=");
     expect(provider.lastUserInput).toBe("hello");
   });
@@ -11327,9 +11327,9 @@ describe("chatCommand (X7 /init + command palette)", () => {
       expect(text).toContain("verboseMode=on");
       expect(text).toContain("Fast is on. fixture-capture has one speed only, so nothing changes on it.");
     expect(text).toContain("fixture-capture has no effort levels, so there is nothing to choose. medium counts again on a model that has them.");
-    expect(text).toContain("title: title=Roadmap Sync");
-    expect(text).toContain("theme: theme=plain");
-    expect(text).toContain("statusline: statusline=off");
+    expect(text).toContain("title: Roadmap Sync");
+    expect(text).toContain("theme: plain");
+    expect(text).toContain("statusline: off");
     // OT-FIX-TUI-2: line mode refuses /keymap vim and /vim off (no vim editing) and changes nothing.
     expect(text).toContain("Command not run: /keymap vim \u2014 line mode has no vim editing.");
     expect(text).toContain("Command not run: /vim off \u2014 line mode has no vim editing.");

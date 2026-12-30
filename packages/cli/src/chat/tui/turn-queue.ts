@@ -42,6 +42,8 @@ export type TuiTurnQueueCommand = "slash" | "shell";
 
 export interface TuiTurnQueueAddOptions {
   readonly echoOnDrain?: boolean;
+  /** The scheduled task whose fire this item is, so cancelling the task can take it back out. */
+  readonly scheduledTaskId?: string;
   readonly echoId?: string;
   /** Queue a command, not a message. The text keeps its leading `/` or `!`. */
   readonly run?: TuiTurnQueueCommand;
@@ -153,6 +155,17 @@ export interface TuiTurnQueue {
   readonly move: (id: number, position: number) => ChatActiveTurnQueueMutationReceipt;
   readonly clear: () => ChatActiveTurnQueueMutationReceipt;
   /**
+   * Coalesce a fire of scheduled task `taskId` into a queued item with the same prompt. A scheduled
+   * item records the task, so cancelling one of several tasks sharing it keeps the item for the rest.
+   * Returns false when no item has this prompt (the caller queues it with `add`).
+   */
+  readonly mergeScheduled: (prompt: string, taskId: string) => boolean;
+  /**
+   * Detach scheduled task `taskId` from the queue; an item no other live task still holds is removed.
+   * Returns the removed items.
+   */
+  readonly removeScheduled: (taskId: string) => readonly ChatActiveTurnQueueItem[];
+  /**
    * Return only the durable queue state; payloads are local prompts, never model output. Commands are
    * left out: one can carry a key, and one from an earlier start is not wanted later. With `heldOnly`,
    * only the items held from an earlier session.
@@ -184,6 +197,8 @@ export function createTuiTurnQueue(): TuiTurnQueue {
   // the items so the /queue snapshot shape stays byte-identical to the line-mode contract.
   const displays = new Map<number, string>();
   const suppressDrainEcho = new Set<number>();
+  // Every scheduled task whose fire an item stands for (several when fires of one prompt coalesced).
+  const scheduledTasksOf = new Map<number, Set<string>>();
   const echoIds = new Map<number, string>();
   const drainedIds = new Set<number>();
   const removedIds = new Set<number>();
@@ -217,6 +232,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
     commands.delete(id);
     firsts.delete(id);
     choices.delete(id);
+    scheduledTasksOf.delete(id);
   };
 
   const take = (wanted: (item: ChatActiveTurnQueueItem) => boolean): readonly TuiTurnQueueWaitingItem[] => {
@@ -311,6 +327,9 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       }
       if (options?.echoOnDrain === false) {
         suppressDrainEcho.add(item.id);
+      }
+      if (options?.scheduledTaskId !== undefined) {
+        scheduledTasksOf.set(item.id, new Set([options.scheduledTaskId]));
       }
       if (options?.echoId !== undefined && options.echoId.length > 0) {
         echoIds.set(item.id, options.echoId);
@@ -494,6 +513,7 @@ export function createTuiTurnQueue(): TuiTurnQueue {
       queuedPayloadBytes = 0;
       displays.clear();
       suppressDrainEcho.clear();
+      scheduledTasksOf.clear();
       echoIds.clear();
       held.clear();
       commands.clear();
@@ -504,6 +524,38 @@ export function createTuiTurnQueue(): TuiTurnQueue {
         notify();
       }
       return out;
+    },
+    mergeScheduled(prompt, taskId) {
+      const input = prompt.trim();
+      const same = items.filter((item) => item.input === input);
+      if (same.length === 0) {
+        return false;
+      }
+      // Prefer a scheduled copy; an operator's own line with this text stays untagged, so a cancel never takes it.
+      const scheduled = same.find((item) => scheduledTasksOf.has(item.id));
+      if (scheduled !== undefined) {
+        scheduledTasksOf.get(scheduled.id)?.add(taskId);
+      }
+      return true;
+    },
+    removeScheduled(taskId) {
+      const removed: ChatActiveTurnQueueItem[] = [];
+      for (const item of items) {
+        const tasks = scheduledTasksOf.get(item.id);
+        if (tasks === undefined || !tasks.delete(taskId)) continue;
+        if (tasks.size === 0) removed.push(item);
+      }
+      if (removed.length === 0) {
+        return [];
+      }
+      for (const item of removed) {
+        items.splice(items.indexOf(item), 1);
+        queuedPayloadBytes -= utf8ByteLength(item.input);
+        rememberExit(removedIds, item.id);
+        forget(item.id);
+      }
+      notify();
+      return removed;
     },
     persistedState(options) {
       // One restore can put saved items and new ones together over the limits, and a record over the

@@ -550,6 +550,8 @@ describe("what a chat ends with", () => {
 
   it("a script gets no 'session saved' when there is nothing to resume, and the reason on stderr once", async () => {
     const store = new ChatSessionStoreV2(file);
+    // The chat starts its record with createDeferred; a later save makes it with create. Both fail.
+    vi.spyOn(store, "createDeferred").mockRejectedValue(error("ENOSPC"));
     vi.spyOn(store, "create").mockRejectedValue(error("ENOSPC"));
     const { stdout, stderr } = await script(store);
     expect(stdout).toContain("Echo: second");

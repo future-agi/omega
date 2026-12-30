@@ -59,7 +59,7 @@ import {
   type BrainMemoryOptions,
   type BrainMemoryState
 } from "./brain-memory.js";
-import type { CollectiveEvidenceGate } from "./collective-knowledge.js"; import { fencedJsonString } from "@omega/memory/stores";
+import type { CollectiveEvidenceGate } from "./collective-knowledge.js"; import { fencedJsonString } from "@omega/memory/stores"; import { boundedRecallEntry } from "./embodied-recall-entry.js";
 import type { MemoryBackendItem, MemoryScoreBreakdown } from "@omega/memory/machinery";
 
 // ---------------------------------------------------------------------------
@@ -410,7 +410,7 @@ function renderRecall(hits: readonly LayeredMemoryHit[]): string {
     const hit = hits[rank]!;
     const why = scoreWhy(hit.breakdown, rank);
     lines.push(
-      `• [${rank + 1}/${hits.length} | ${hit.sourceScope} | ${why}] ${fencedJsonString(hit.content)}`
+      `• [${rank + 1}/${hits.length} | ${hit.sourceScope} | ${why}] ${fencedJsonString(boundedRecallEntry(hit.content))}`
     );
   }
   lines.push("[END MEMORY CONTEXT]");
