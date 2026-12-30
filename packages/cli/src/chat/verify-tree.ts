@@ -200,7 +200,7 @@ export interface VerifyTreeReceipt {
   readonly findings: readonly VerifyTreeFinding[];
   readonly checksPassed: number;
   readonly checksTotal: number;
-  readonly checks: readonly VerifyTreeCheckOutcome[];
+  readonly checks: readonly VerifyTreeCheckOutcome[]; /** Each of the project's own checks with its result, also those that did not run. Absent when none was due. */ readonly projectChecks?: readonly ProjectCheckOutcome[];
   readonly rounds: readonly VerifyTreeRoundRecord[];
   readonly rollbacksPerformed: number;
   readonly bestCheckpointId?: string;
@@ -232,7 +232,7 @@ export interface RunFastVerifyGateInput {
   /** Each touched file's text from before the turn (`null` = did not exist), for the stat outside Git. */
   readonly baselines?: ReadonlyMap<string, string | null>;
   readonly budget?: VerifyTreeDiffBudget;
-  readonly mode?: VerifyTreeMode;
+  readonly mode?: VerifyTreeMode; /** The project's own checks that ran before the answer ({@link createProjectCheckMiddleware}). */ readonly projectChecks?: readonly ProjectCheckOutcome[];
 }
 
 export interface RunDeepVerifyTreeInput extends RunFastVerifyGateInput {
@@ -1062,6 +1062,16 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
     }
   }
 
+  // Check 5: the project's own checks. Each one counts by itself: a linter that passes last hides no failed test.
+  for (const { id: checkId, command, status, exitCode, detail, durationMs } of input.projectChecks ?? []) {
+    if (status === "not run") continue;
+    checks.push({ id: checkId, description: `the project's check ${command}`, passed: status === "pass", status, durationMs,
+      ...(exitCode !== undefined ? { exitCode } : {}), ...(detail !== undefined ? { detail } : {}) });
+    if (status === "pass") continue;
+    findings.push({ code: "verification-command-failed", severity: status === "fail" ? "fail" : "warn",
+      message: status === "fail" ? `The project's check failed: ${command}.` : `The project's check took too long and was stopped: ${command}.` });
+  }
+
   const hasFail = findings.some((f) => f.severity === "fail");
   const hasWarn = findings.some((f) => f.severity === "warn");
   const verdict: VerifyTreeVerdict = hasFail ? "fail" : hasWarn ? "warn" : "pass";
@@ -1081,6 +1091,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
     diff,
     findings,
     checks,
+    ...(input.projectChecks !== undefined && input.projectChecks.length > 0 ? { projectChecks: input.projectChecks } : {}),
     rounds: [],
     rollbacksPerformed: 0
   });
@@ -1399,7 +1410,7 @@ export async function runDeepVerifyTree(input: RunDeepVerifyTreeInput): Promise<
         : `hygiene gate (${fastBaseline.verdict}); no executable acceptance suite configured`,
       startedAt,
       securityRefusalShortCircuit: false,
-      ...(fastBaseline.diff !== undefined ? { diff: fastBaseline.diff } : {}),
+      ...(fastBaseline.diff !== undefined ? { diff: fastBaseline.diff } : {}), ...(fastBaseline.projectChecks !== undefined ? { projectChecks: fastBaseline.projectChecks } : {}),
       findings,
       checks: fastBaseline.checks,
       rounds: [],
@@ -1536,7 +1547,7 @@ export async function runDeepVerifyTree(input: RunDeepVerifyTreeInput): Promise<
     reason,
     startedAt,
     securityRefusalShortCircuit: false,
-    ...(fastBaseline.diff !== undefined ? { diff: fastBaseline.diff } : {}),
+    ...(fastBaseline.diff !== undefined ? { diff: fastBaseline.diff } : {}), ...(fastBaseline.projectChecks !== undefined ? { projectChecks: fastBaseline.projectChecks } : {}),
     findings,
     checks: [...fastBaseline.checks, ...bestOutcomes],
     rounds,
@@ -1555,6 +1566,7 @@ function finalizeReceipt(input: {
   readonly diff?: VerifyTreeDiffSummary;
   readonly findings: readonly VerifyTreeFinding[];
   readonly checks: readonly VerifyTreeCheckOutcome[];
+  readonly projectChecks?: readonly ProjectCheckOutcome[];
   readonly rounds: readonly VerifyTreeRoundRecord[];
   readonly rollbacksPerformed: number;
   readonly bestCheckpointId?: string;
@@ -1575,7 +1587,7 @@ function finalizeReceipt(input: {
     findings: input.findings,
     checksPassed,
     checksTotal,
-    checks: input.checks,
+    checks: input.checks, ...(input.projectChecks !== undefined ? { projectChecks: input.projectChecks } : {}),
     rounds: input.rounds,
     rollbacksPerformed: input.rollbacksPerformed,
     ...(input.bestCheckpointId !== undefined ? { bestCheckpointId: input.bestCheckpointId } : {})
@@ -1630,6 +1642,8 @@ export function formatVerifyTreeStatus(input: {
   ];
   if (input.lastReceipt !== undefined) {
     lines.push(`  last check       : ${input.lastReceipt.summaryLine}`);
+    const own = formatProjectChecks(input.lastReceipt.projectChecks);
+    if (own !== undefined) lines.push(`    ${own}`);
     for (const finding of input.lastReceipt.findings.slice(0, 4)) {
       lines.push(`    [${finding.severity}] ${finding.code}: ${finding.message}`);
     }
@@ -1733,3 +1747,267 @@ export function turnDiffBaseline(workspaceRoot: string, isOn: () => boolean): Tu
     taken: () => snapshot ?? Promise.resolve(undefined),
   };
 }
+/** One command that a project uses to check itself. */
+export interface ProjectCheck {
+  readonly id: string;
+  readonly command: string;
+  /** From the top of the workspace; absent for the workspace itself. */
+  readonly cwd?: string;
+}
+
+export interface ProjectCheckOutcome extends ProjectCheck {
+  /** "not run": the chat may not run it without a question, the person said no, or its program is not there. */
+  readonly status: VerifyTreeCheckStatus | "not run";
+  readonly exitCode?: number;
+  readonly detail?: string;
+  readonly durationMs: number;
+}
+
+/** A script that waits for changes and never ends, changes the files that it looks at, or sends something out. */
+const NO_CHECK =
+  /no test specified|--watch(?:All)?\b(?!=false)|\bwatch\b|\bnodemon\b|\breact-scripts test\b(?!.*--watchAll=false)|\bng test\b|--fix\b|--write\b|(?:^|\s)-u\b|--update(?:-?snapshots?)?\b|\b(?:publish|deploy)\b|\b(?:git|docker)\s+push\b/iu;
+const LOCKS = [["pnpm-lock.yaml", "pnpm"], ["yarn.lock", "yarn"], ["bun.lock", "bun"], ["bun.lockb", "bun"], ["package-lock.json", "npm"]] as const;
+
+/**
+ * The checks of the project that the changed files belong to: the tests, then the types or the build, then the linter, at most
+ * one of each. They are those of the nearest folder above all the files that has any, so in a repository of many packages only
+ * the changed one is checked. A command is one of a fixed few; of the project's own words only the name of a script stands in it.
+ */
+export function discoverProjectChecks(workspaceRoot: string, filesChanged: readonly string[]): readonly ProjectCheck[] {
+  const folders = filesChanged.map((file) => path.posix.dirname(path.posix.normalize(file.replace(/\\/gu, "/"))));
+  if (folders.length === 0 || folders.some((folder) => folder.startsWith("..") || path.posix.isAbsolute(folder))) return [];
+  let folder = folders[0]!;
+  while (folder !== "." && !folders.every((other) => other === folder || other.startsWith(`${folder}/`))) folder = path.posix.dirname(folder);
+  for (;;) {
+    const commands = checksOfFolder(workspaceRoot, folder);
+    if (commands.length > 0)
+      return commands.map((command) => ({ id: `project:${folder === "." ? "" : `${folder}: `}${command}`, command, ...(folder === "." ? {} : { cwd: folder }) }));
+    if (folder === ".") return [];
+    folder = path.posix.dirname(folder);
+  }
+}
+
+function checksOfFolder(workspaceRoot: string, folder: string): readonly string[] {
+  const at = (name: string): string => path.join(workspaceRoot, folder, name);
+  const textOf = (name: string): string | undefined => {
+    try {
+      return statSync(at(name)).size > BASELINE_MAX_BYTES ? undefined : readFileSync(at(name), "utf8");
+    } catch {
+      return undefined;
+    }
+  };
+  const firstOf = (names: readonly string[], has: (name: string) => boolean): string[] => names.filter(has).slice(0, 1);
+
+  const scripts = scriptsOf(at("package.json"));
+  const isCheck = (name: string): boolean => {
+    const own = scripts[name];
+    return own !== undefined && own.trim() !== "" && ![own, scripts[`pre${name}`], scripts[`post${name}`]].some((body) => body !== undefined && regExpTest(NO_CHECK, body));
+  };
+  const named = [["test"], ["typecheck", "type-check", "build"], ["lint", "check"]].flatMap((names) => firstOf(names, isCheck));
+  if (named.length > 0) {
+    const manager = packageManagerOf(workspaceRoot, folder);
+    return named.map((name) => (name === "test" && manager !== "bun" ? `${manager} test` : `${manager} run ${name}`));
+  }
+
+  const python = textOf("pyproject.toml");
+  if (python !== undefined) {
+    const found = [
+      ...(/^\[tool\.pytest\b|["']pytest\b/mu.test(python) ? ["python -m pytest -q"] : []),
+      ...(/^\[tool\.mypy\b/mu.test(python) ? ["python -m mypy ."] : []),
+      ...(/^\[tool\.ruff\b/mu.test(python) ? ["ruff check ."] : [])
+    ];
+    if (found.length > 0) return found;
+  }
+  if (existsSync(at("Cargo.toml"))) return ["cargo test", "cargo check"];
+  if (existsSync(at("go.mod"))) return ["go test ./...", "go vet ./..."];
+
+  const targets = new Map((textOf("Makefile") ?? "").split(/^(?=[^\s#])/mu).flatMap((rule) => {
+    const name = /^([A-Za-z][\w-]*)\s*:(?!=)/u.exec(rule)?.[1];
+    return name === undefined ? [] : [[name, rule] as const];
+  }));
+  return [["test", "check"], ["typecheck", "build"], ["lint"]]
+    .flatMap((names) => firstOf(names, (name) => targets.has(name) && !regExpTest(NO_CHECK, targets.get(name)!)))
+    .map((name) => `make ${name}`);
+}
+
+function scriptsOf(file: string): Readonly<Record<string, string | undefined>> {
+  try {
+    const manifest = existsSync(file) ? readJsonFileSync(file) : undefined;
+    const scripts = manifest !== null && typeof manifest === "object" ? ownField(manifest as Record<string, unknown>, "scripts") : undefined;
+    if (scripts === null || typeof scripts !== "object" || Array.isArray(scripts)) return Object.create(null) as Record<string, string>;
+    return Object.assign(Object.create(null) as Record<string, string>, Object.fromEntries(Object.entries(scripts).filter(([, body]) => typeof body === "string")));
+  } catch {
+    return Object.create(null) as Record<string, string>;
+  }
+}
+
+/** By the lock file, which in a repository of many packages lies above the package. */
+function packageManagerOf(workspaceRoot: string, folder: string): string {
+  for (let at = folder; ; at = path.posix.dirname(at)) {
+    const lock = LOCKS.find(([name]) => existsSync(path.join(workspaceRoot, at, name)));
+    if (lock !== undefined) return lock[1];
+    if (at === ".") return "npm";
+  }
+}
+
+export interface ProjectCheckMiddlewareOptions {
+  readonly workspaceRoot: string;
+  /** Whether this agent's answers are checked now: `/verify off` ends it. On when left out. */
+  readonly isOn?: ((agentId: string) => boolean) | undefined;
+  /** Whether the chat runs this command without a question now. One that would ask is only named in the result. Without this, nothing runs. */
+  readonly mayRun?: ((command: string, cwd: string | undefined) => boolean) | undefined;
+  /** For the checks of one round together. */
+  readonly budgetMs?: number;
+  readonly maxChecks?: number;
+  /** So often the model may repair and be checked again. */
+  readonly maxRepairs?: number;
+}
+
+export const PROJECT_CHECKS_BUDGET_MS = 120_000;
+const PROJECT_CHECKS_NAME = "project-checks";
+const CHECKS_FAILED =
+  "Those were the project's own checks, run after your change. If your change broke one, repair your change. If a check failed before your change too, or needs something that is not here, leave it and say so in your answer.";
+
+interface ProjectCheckRun {
+  readonly changed: Set<string>;
+  /** Code was changed, and nothing has checked it since. */
+  isDue: boolean;
+  rounds: number;
+  /** The commands of this round that have no result yet, by the id of their call. */
+  readonly running: Map<string, ProjectCheck>;
+  answer: ModelResponse["content"];
+  /** The checks have passed: the next call of the model is answered with `answer`, and the run ends as every other. */
+  isAnswered: boolean;
+  /** Whether the request that is out may end in a command: on the last turn of a run a call would cost the answer. */
+  mayCall: boolean;
+  outcomes: ProjectCheckOutcome[];
+  startedAt: number;
+}
+
+/**
+ * Before an answer that follows a change of code, runs the project's own checks. They are asked for as calls of the `shell` tool,
+ * in the place of the answer: so they pass the approval, the sandbox and the record of the chat like every command of the model.
+ * When none fails, the answer stands as it was and costs no further call of the model. When one fails, the model sees what it
+ * printed, and can repair its change; that is checked again, a few times at most.
+ */
+export function createProjectCheckMiddleware(options: ProjectCheckMiddlewareOptions): {
+  readonly middleware: RuntimeMiddleware;
+  /** The last results of a run, once. */
+  readonly takeOutcomes: (runId: string) => readonly ProjectCheckOutcome[];
+} {
+  const { workspaceRoot, mayRun, budgetMs = PROJECT_CHECKS_BUDGET_MS, maxChecks = 3, maxRepairs = 2 } = options;
+  const settled = new Map<string, readonly ProjectCheckOutcome[]>();
+  const runOf = (state: Map<string, unknown>): ProjectCheckRun => {
+    const known = state.get(PROJECT_CHECKS_NAME) as ProjectCheckRun | undefined;
+    if (known !== undefined) return known;
+    const made: ProjectCheckRun = { changed: new Set(), isDue: false, rounds: 0, running: new Map(), answer: "", isAnswered: false, mayCall: false, outcomes: [], startedAt: 0 };
+    state.set(PROJECT_CHECKS_NAME, made);
+    return made;
+  };
+  const note = (runId: string, run: ProjectCheckRun): void => {
+    if (settled.size > 50) settled.delete(settled.keys().next().value!);
+    settled.set(runId, [...run.outcomes]);
+  };
+  const middleware: RuntimeMiddleware = {
+    name: PROJECT_CHECKS_NAME,
+    afterTool(result, { call, state }) {
+      const run = runOf(state);
+      const check = run.running.get(call.id);
+      if (check !== undefined) {
+        run.running.delete(call.id);
+        const now = Date.now();
+        run.outcomes.push({ ...check, ...resultOfCheck(result), durationMs: Math.max(0, now - run.startedAt) });
+        run.startedAt = now;
+        return;
+      }
+      const content = result.content !== null && typeof result.content === "object" && !Array.isArray(result.content) ? result.content : {};
+      const command = ownField(call.arguments, "command");
+      if (SHELL_WRITING_TOOL_NAMES.has(call.name) && typeof command === "string" && regExpTest(VERIFICATION_COMMAND_RE, command)) {
+        run.isDue = false; // the model has seen how it ended
+        return;
+      }
+      if (!result.ok || ownField(content, "ok") === false) return;
+      const code = [...plannedWritePathsForToolCall(call.name, call.arguments, workspaceRoot), ...extractChangedFilesFromToolResults([result], workspaceRoot)]
+        .filter((file) => regExpTest(CODE_FILE_EXT_RE, file));
+      if (code.length === 0) return;
+      for (const file of code) run.changed.add(file);
+      run.isDue = true;
+    },
+    afterModel(response, { state, runId, agent }) {
+      const run = runOf(state);
+      if ((response.toolCalls?.length ?? 0) > 0 || response.handoff !== undefined || response.decline !== undefined || !run.isDue || !run.mayCall || mayRun === undefined) return;
+      if (run.rounds > maxRepairs || options.isOn?.(agent.id) === false) return;
+      const found = discoverProjectChecks(workspaceRoot, [...run.changed]).slice(0, Math.max(0, maxChecks));
+      if (found.length === 0) return;
+      run.isDue = false;
+      run.rounds += 1;
+      const allowed = found.filter(({ command, cwd }) => mayRun(command, cwd));
+      run.outcomes = found.filter((check) => !allowed.includes(check)).map((check) => ({ ...check, status: "not run", durationMs: 0 }));
+      note(runId, run);
+      if (allowed.length === 0) return;
+      run.answer = response.content;
+      run.startedAt = Date.now();
+      // The first, the tests, may take twice as long as each of the others.
+      const part = Math.floor(budgetMs / (allowed.length + 1));
+      const toolCalls = allowed.map((check, index) => {
+        const id = `${PROJECT_CHECKS_NAME}-${randomUUID()}`;
+        run.running.set(id, check);
+        return {
+          id, name: "shell",
+          arguments: { command: check.command, timeoutMs: Math.max(1, index === 0 ? part * 2 : part), ...(check.cwd !== undefined ? { cwd: check.cwd } : {}) }
+        };
+      });
+      return { ...response, toolCalls };
+    },
+    beforeModel(request, { state, runId }) {
+      const run = runOf(state);
+      run.mayCall = request.toolChoice !== "none" && request.tools.some((tool) => tool.name === "shell");
+      if (run.startedAt === 0) return;
+      run.startedAt = 0;
+      // A call that was refused has no result here.
+      const refused = [...run.running.values()];
+      run.running.clear();
+      const order = (check: ProjectCheck): number => ["test", "type", "build"].findIndex((word) => check.command.includes(word)) + 1 || 4;
+      run.outcomes = [...run.outcomes, ...refused.map((check) => ({ ...check, status: "not run" as const, durationMs: 0 }))].sort((a, b) => order(a) - order(b));
+      note(runId, run);
+      if (refused.length > 0) run.rounds = maxRepairs + 1; // nobody is asked for them again in this run
+      if (run.outcomes.some((one) => one.status === "fail")) return { ...request, messages: [...request.messages, { role: "user", content: CHECKS_FAILED }] };
+      run.isAnswered = run.answer.length > 0;
+      return undefined;
+    },
+    async wrapModelCall(request, next, { state }) {
+      const run = runOf(state);
+      if (!run.isAnswered) return next(request);
+      run.isAnswered = false;
+      return { content: run.answer, usage: { inputTokens: 0, outputTokens: 0 } };
+    }
+  };
+  return {
+    middleware,
+    takeOutcomes(runId) {
+      const outcomes = settled.get(runId) ?? [];
+      settled.delete(runId);
+      return outcomes;
+    }
+  };
+}
+
+function resultOfCheck(result: ToolResult): Pick<ProjectCheckOutcome, "status" | "exitCode" | "detail"> {
+  const content = result.content !== null && typeof result.content === "object" && !Array.isArray(result.content) ? result.content : {};
+  const exitCode = ownField(content, "exitCode");
+  if (typeof exitCode !== "number") return { status: "not run" };
+  if (ownField(content, "timedOut") === true || exitCode === 124) return { status: "timeout", exitCode };
+  if (exitCode === 0) return { status: "pass", exitCode };
+  if (exitCode === 126 || exitCode === 127) return { status: "not run", exitCode }; // its program is not there
+  const said = [ownField(content, "stdout"), ownField(content, "stderr")].filter((text) => typeof text === "string").join("\n").trim();
+  return { status: "fail", exitCode, ...(said === "" ? {} : { detail: redactSensitiveText(said).slice(-240) }) };
+}
+
+/** One line for a person: each check with its result. Undefined when there was none. */
+export function formatProjectChecks(checks: readonly ProjectCheckOutcome[] | undefined): string | undefined {
+  if (checks === undefined || checks.length === 0) return undefined;
+  const said = { pass: "passed", fail: "failed", timeout: "took too long", "not run": "not run" } as const;
+  return `Checks: ${checks.map(({ command, status, durationMs }) =>
+    `${command} ${said[status]}${status === "not run" ? "" : ` (${(durationMs / 1000).toFixed(1)} s)`}`).join(" · ")}`;
+}
+import type { ModelResponse, RuntimeMiddleware } from "@omega/core";
