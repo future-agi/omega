@@ -237,7 +237,7 @@ export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): Bat
 
   async function request(texts: readonly string[], kind: MemoryEmbeddingKind | undefined, call?: EmbedCallOptions): Promise<number[][]> {
     const at = await region();
-    const base = (options.endpoint ?? await once(resolvedEndpoint, () => resolveAwsEndpoint("bedrock_runtime", environment), (value) => (resolvedEndpoint = value)) ?? `https://bedrock-runtime.${at}.amazonaws.com${at.startsWith("cn-") ? ".cn" : ""}`).replace(/\/+$/, "");
+    const base = withoutTrailingSlashes(options.endpoint ?? await once(resolvedEndpoint, () => resolveAwsEndpoint("bedrock_runtime", environment), (value) => (resolvedEndpoint = value)) ?? `https://bedrock-runtime.${at}.amazonaws.com${at.startsWith("cn-") ? ".cn" : ""}`);
     const url = `${base}/model/${modelSegment}/invoke`;
     const signer = await auth();
     if (cohere) return embedCohere(texts, kind, url, at, signer, call);
@@ -258,7 +258,7 @@ export function createBedrockEmbedder(options: BedrockEmbedderOptions = {}): Bat
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { sendEmbeddingRequest, isEmbeddingSendRefusal, type EmbedCallOptions } from "./embedder-pre-send-gate.js";
-import { pathSegment } from "./path-segment.js"; import { ownField } from "./own-fields.js";
+import { pathSegment, withoutTrailingSlashes } from "./path-segment.js"; import { ownField } from "./own-fields.js";
 
 /** A fast provider failure must not hide a later refusal from another Titan invocation in the chunk. */
 function collectBedrockEmbeddings(requests: readonly Promise<number[]>[], call: EmbedCallOptions | undefined): Promise<number[][]> {
