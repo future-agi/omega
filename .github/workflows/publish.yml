@@ -766,9 +766,57 @@ jobs:
               printf '%s\n' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'
             done
           done
+          # Buildx with --provenance=true --sbom=true pushes a per-arch OCI image index wrapping both the
+          # linux/<arch> image manifest and its attestation manifest; `imagetools create` flattens both
+          # into the multi-arch index while preserving attestations. Resolve each source ref to its inner
+          # linux/<arch> image manifest digest (or keep the digest directly for a non-index manifest).
+          expected_manifest_digest() {
+            local ref="$1" arch="$2"
+            local digest="${ref##*@}"
+            local src_raw resolved attempt
+            src_raw=$(mktemp "$RUNNER_TEMP/ghcr-source.XXXXXX")
+            for attempt in 1 2 3 4 5; do
+              if docker buildx imagetools inspect "$ref" --raw >"$src_raw" 2>"$src_raw.err"; then break; fi
+              if [ "$attempt" -eq 5 ]; then
+                cat "$src_raw.err" >&2
+                rm -f "$src_raw" "$src_raw.err"
+                return 1
+              fi
+              sleep 2
+            done
+            if [ ! -s "$src_raw" ]; then
+              rm -f "$src_raw" "$src_raw.err"
+              return 1
+            fi
+            if ! resolved=$(jq -er --arg arch "$arch" --arg fallback "$digest" '
+              if type != "object" then
+                error("expected JSON object from imagetools inspect")
+              elif has("manifests") then
+                if (.manifests | type) != "array" then
+                  error("expected manifests array from imagetools inspect")
+                else
+                  ([.manifests[] | select((.platform | type == "object") and .platform.os == "linux" and .platform.architecture == $arch and ((.annotations | type != "object") or .annotations["vnd.docker.reference.type"] != "attestation-manifest")) | .digest]) as $found
+                  | if ($found | length) == 1 and ($found[0] | type == "string") then $found[0] else error("expected exactly 1 linux/\($arch) manifest") end
+                end
+              else
+                $fallback
+              end
+            ' "$src_raw"); then
+              rm -f "$src_raw" "$src_raw.err"
+              return 1
+            fi
+            rm -f "$src_raw" "$src_raw.err"
+            if [[ ! "$resolved" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::resolved $arch manifest digest for $ref is invalid: $resolved" >&2
+              return 1
+            fi
+            printf '%s\n' "$resolved"
+          }
           for name in "${IMAGES[@]}"; do
             amd64=$(cat "$RUNNER_TEMP/digests/amd64/$name")
             arm64=$(cat "$RUNNER_TEMP/digests/arm64/$name")
+            expected_amd64=$(expected_manifest_digest "$REGISTRY/$name@$amd64" amd64)
+            expected_arm64=$(expected_manifest_digest "$REGISTRY/$name@$arm64" arm64)
             docker buildx imagetools create --tag "$REGISTRY/$name:$VERSION" "$REGISTRY/$name@$amd64" "$REGISTRY/$name@$arm64"
             raw="$RUNNER_TEMP/$name-index.json"
             for attempt in 1 2 3 4 5; do
@@ -777,8 +825,8 @@ jobs:
               sleep 2
             done
             test -s "$raw"
-            jq -e --arg expected "$amd64" '([.manifests[]? | select(.platform.os == "linux" and .platform.architecture == "amd64") | .digest] as $found | ($found | length) == 1 and $found[0] == $expected)' "$raw"
-            jq -e --arg expected "$arm64" '([.manifests[]? | select(.platform.os == "linux" and .platform.architecture == "arm64") | .digest] as $found | ($found | length) == 1 and $found[0] == $expected)' "$raw"
+            jq -e --arg expected "$expected_amd64" '(.manifests | type == "array") and ([.manifests[] | select((.platform | type == "object") and .platform.os == "linux" and .platform.architecture == "amd64" and ((.annotations | type != "object") or .annotations["vnd.docker.reference.type"] != "attestation-manifest")) | .digest] as $found | ($found | length) == 1 and $found[0] == $expected)' "$raw"
+            jq -e --arg expected "$expected_arm64" '(.manifests | type == "array") and ([.manifests[] | select((.platform | type == "object") and .platform.os == "linux" and .platform.architecture == "arm64" and ((.annotations | type != "object") or .annotations["vnd.docker.reference.type"] != "attestation-manifest")) | .digest] as $found | ($found | length) == 1 and $found[0] == $expected)' "$raw"
           done
           if [[ "$VERSION" != *-* ]]; then
             for name in "${IMAGES[@]}"; do
