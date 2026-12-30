@@ -21,6 +21,9 @@ export const CUTS = [
   "cli/dist/chat/clth-fusion-runner.js",
   "cli/dist/chat/tui/accepted-turn-memory.js",
   "cli/dist/chat/tui/live-controller.js",
+  "cli/dist/chat/saved-workflows.js",
+  "cli/dist/chat/saved-workflow-lane.js",
+  "cli/dist/chat/tui/app-parts/core-workflow.js",
   "core/dist/model-http-fetch.js", // starts Node's network code: 20 ms by itself
   "core/dist/bedrock-provider.js",
   "core/dist/default-context-versions.js",
