@@ -785,16 +785,16 @@ describe("omega gateway on SIGTERM, SIGINT and SIGHUP", () => {
     },
   );
 
-  it("sends a reply again when the connection closes, and says when it cannot deliver one", {
+  it("says that a reply may be missing when the connection closes on it, sends it no second time, and says when it cannot deliver one", {
     timeout: 120_000,
   }, async () => {
     const w = (world = await startWorld());
     w.model.answers = true;
-    w.failSends.push("close", "close");
+    w.failSends.push("close");
     w.message(1, "one");
     let bot = await w.start();
     await w.until("the first message settled", () => w.pending.length === 0);
-    expect(w.sent).toEqual(["re:one"]);
+    expect(w.sent).toEqual([expect.stringContaining("My answer may not have arrived")]);
     expect(bot.output().match(/replied to 42/g)).toHaveLength(1);
 
     w.failSends.push("refuse");
@@ -810,7 +810,7 @@ describe("omega gateway on SIGTERM, SIGINT and SIGHUP", () => {
     w.message(2, "two"); // as when the bot is killed before it confirms the message
     bot = await w.start();
     await w.until("the second message settled again", () => w.pending.length === 0);
-    expect(w.sent).toEqual(["re:one"]);
+    expect(w.sent).toEqual([expect.stringContaining("My answer may not have arrived")]);
     expect(w.asked).toHaveLength(2);
     bot.kill("SIGTERM");
     expect(await bot.exit()).toEqual({ code: 0, signal: null });
