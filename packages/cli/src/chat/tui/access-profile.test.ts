@@ -62,6 +62,7 @@ describe("access-profile (W2-12)", () => {
   it("the receipt names the knobs and carries the caller's durability suffix verbatim", () => {
     const on = accessProfileReceipt(true, " (saved)");
     expect(on).toContain("accessibility on");
+    expect(on).toContain("/access off brings the colors and the rest back");
     expect(on).toContain("motion off");
     expect(on).toContain("focus-only");
     expect(on.endsWith(" (saved)")).toBe(true);

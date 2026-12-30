@@ -6,37 +6,63 @@ import {
   workflowModeUiRoutingState,
 } from "./workflow-mode-action.js";
 
+const MODES = ["elastic", "auto", "direct", "organism", "society"] as const;
+const ALL = [
+  renderWorkflowModeInspect(undefined), renderWorkflowModeInspect("auto", true),
+  ...MODES.flatMap((mode) => [renderWorkflowModeInspect(mode), renderWorkflowModeSetReceipt(mode), renderWorkflowModeSetReceipt(mode, true)]),
+];
+
 describe("workflow mode TUI action helpers", () => {
-  it("renders inspect and set receipts", () => {
-    expect(renderWorkflowModeInspect("auto")).toContain("current: auto");
-    expect(renderWorkflowModeInspect("auto")).toContain("options: elastic (elastic society) · auto (smart default) · direct (direct answer) · organism (full Omega task tree) · society (fixed society)");
-    // The guide says what `auto` does: the explicit-only default, same as its route description.
-    expect(renderWorkflowModeInspect("auto")).toContain("default: answers directly; the model starts agents when you ask for them or the work needs them");
-    expect(renderWorkflowModeInspect("auto")).toContain("say \"use the task tree\" or \"use the team\"");
-    expect(renderWorkflowModeInspect("auto")).not.toMatch(/complex work uses (?:run_task_tree|task-tree distribution)/);
-    expect(renderWorkflowModeSetReceipt("auto")).toContain("workflow -> auto - answers directly");
-    expect(renderWorkflowModeSetReceipt("auto")).not.toMatch(/elastic society unless/);
-    expect(renderWorkflowModeInspect(undefined)).toContain("current: auto (default)"); // honest default, not "unavailable"
-    expect(renderWorkflowModeInspect("organism")).toContain("* organism full Omega task tree");
-    expect(renderWorkflowModeInspect("organism")).toContain("continue parked work: /task-tree drive --route elastic");
-    expect(renderWorkflowModeSetReceipt("organism")).toContain("selected: /workflow organism (full Omega task tree)");
-    expect(renderWorkflowModeSetReceipt("organism")).toContain("next task: run_task_tree first");
-    expect(renderWorkflowModeSetReceipt("elastic")).toContain("selected: /workflow elastic (elastic society)");
-    expect(renderWorkflowModeSetReceipt("elastic")).toContain("next task: run_task_tree with elastic society routing");
-    expect(renderWorkflowModeSetReceipt("elastic")).toContain("parked work: /task-tree drive --route elastic");
+  it("names the mode in use, and marks only that one", () => {
+    expect(renderWorkflowModeInspect(undefined)).toContain("How your next messages run: auto (default)"); // honest default, not "unavailable"
+    for (const mode of MODES) {
+      const text = renderWorkflowModeInspect(mode);
+      expect(text).toContain(`How your next messages run: ${mode} (`);
+      expect(text.match(/^● .*$/gmu)).toEqual([expect.stringMatching(new RegExp(`^● ${mode} `, "u"))]);
+    }
+  });
+
+  it("says what each mode does, and that auto answers directly", () => {
+    const auto = renderWorkflowModeInspect("auto").replace(/\s+/gu, " ");
+    expect(auto).toContain('Omega answers directly. It starts agents when you say "use the task tree" or "use the team", or when the work needs them.');
+    expect(renderWorkflowModeSetReceipt("elastic").replace(/\s+/gu, " ")).toContain("✓ Your next messages run with elastic (team that grows with the work). Omega starts as many agents as the work has parts");
+    expect(renderWorkflowModeSetReceipt("elastic")).toContain("/workflow auto goes back to the default.");
+    expect(renderWorkflowModeSetReceipt("auto")).not.toContain("goes back");
+  });
+
+  it("says how parked work goes on, where agents can start", () => {
+    const parked = "/task-tree drive --route elastic goes on with work that was parked.";
+    for (const text of [renderWorkflowModeInspect("auto"), renderWorkflowModeSetReceipt("organism"), renderWorkflowModeSetReceipt("society"), renderWorkflowModeSetReceipt("elastic")]) expect(text).toContain(parked);
+    for (const text of [renderWorkflowModeInspect("auto", true), renderWorkflowModeSetReceipt("elastic", true), renderWorkflowModeSetReceipt("direct")]) expect(text).not.toContain(parked);
+  });
+
+  it("fits a window of 80 columns and 34 rows, with words under words", () => {
+    for (const text of ALL) {
+      const lines = text.split("\n");
+      expect(Math.max(...lines.map((line) => line.length)), text).toBeLessThanOrEqual(76);
+      expect(lines.length).toBeLessThanOrEqual(30);
+    }
+    const body = renderWorkflowModeInspect("auto").split("\n").filter((line) => line.startsWith("  "));
+    expect(new Set(body.map((line) => line.search(/\S/u)))).toEqual(new Set([11]));
+  });
+
+  it("has no names from inside the program", () => {
+    for (const text of ALL) expect(text).not.toMatch(/OMEGA_[A-Z]|[a-z]_[a-z]|--json|launchable|\blanes?\b|governed|coordinator|fan-out/u);
+  });
+
+  it("says that no agents start where Omega only chats", () => {
+    const said = "With Claude Code as the provider Omega only chats, so no mode starts agents.";
+    expect(renderWorkflowModeInspect("elastic", true).replace(/\s+/gu, " ")).toContain(said);
+    expect(renderWorkflowModeSetReceipt("elastic", true).replace(/\s+/gu, " ")).toContain(said);
+    expect(renderWorkflowModeSetReceipt("elastic", true)).not.toContain("as many agents");
+    expect(renderWorkflowModeInspect("elastic")).not.toContain("only chats");
   });
 
   it("keeps every workflow guide mode actionable", () => {
-    expect(workflowModeGuideItems().map((item) => item.mode)).toEqual([
-      "elastic",
-      "auto",
-      "direct",
-      "organism",
-      "society",
-    ]);
+    expect(workflowModeGuideItems().map((item) => item.mode)).toEqual([...MODES]);
     for (const item of workflowModeGuideItems()) {
       expect(item.command).toBe(`/workflow ${item.mode}`);
-      expect(item.useWhen.length).toBeGreaterThan(20);
+      expect(item.useWhen.length).toBeGreaterThan(8);
       expect(item.runs.length).toBeGreaterThan(20);
       expect(item.inspect).toMatch(/^\/| · \//);
     }
