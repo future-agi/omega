@@ -55,7 +55,7 @@
       "packages/cli/src/chat/tui/preferences.ts:194-239": [{ "text": "/** The real store: a small owner-only JSON file. Missing/corrupt file → defaults, never an error. */", "sha": "138e403d5128" }],
       "packages/cli/src/chat/tui/preferences.ts:20-33": [{ "text": "import { loadPersistedThemeFromConfig } from \"./themes.js\"; import { savePersistedThemeToConfig } from \"./theme-config-write.js\";", "sha": "6886714dba01" }],
       "packages/cli/src/chat/tui/preferences.ts:35-86": [{ "text": "", "sha": "e55d7dc7bf0d" }],
-      "packages/cli/src/chat/tui/readable-palette.ts:424-516": [{ "text": "export function readablePalette(", "sha": "0a406cb56db5" }],
+      "packages/cli/src/chat/tui/readable-palette.ts:509-601": [{ "text": "export function readablePalette(", "sha": "0a406cb56db5" }],
       "packages/cli/src/chat/tui/skin.ts:46-53": [{ "text": "{", "sha": "a5b6b5d2e811" }],
       "packages/cli/src/chat/tui/skin.ts:76": [{ "text": "export const SKIN_NAMES: readonly string[] = TUI_SKINS.map((s) => s.name);", "sha": "168a56cefb91" }],
       "packages/cli/src/chat/tui/slash.ts:157-169": [{ "text": "{ name: \"/verbose\", summary: \"show more or less detail in replies (also /details)\", aliases: [\"/details\", \"/verbosity\"] },", "sha": "c3a6d38db24c" }],
