@@ -24,7 +24,12 @@ export function omegaHomeResiduals(input: {
     const attachments = path.join(workspace, ".omega", "handoff-attachments");
     if (containsFactsInTree(attachments, facts)) out.add(".omega/handoff-attachments");
   }
-  const replies = path.join(input.env.OMEGA_HOME?.trim() ? path.resolve(input.env.OMEGA_HOME) : path.join(homedir(), ".omega"), "gateway-replies.json");
+  const replies = path.join(
+    input.env.OMEGA_HOME?.trim()
+      ? path.resolve(input.env.OMEGA_HOME)
+      : path.join(homedir(), ".omega"),
+    "gateway-replies.json",
+  );
   if (containsFactsInFile(replies, facts)) out.add("OMEGA_HOME/gateway-replies.json");
   return [...out];
 }
@@ -43,7 +48,9 @@ function containsFactsInTree(root: string, facts: readonly string[]): boolean {
 function visit(file: string, facts: readonly string[], seen: { count: number }): boolean {
   if (seen.count >= MAX_FILES) return true;
   let stat;
-  try { stat = lstatSync(file); } catch (error) {
+  try {
+    stat = lstatSync(file);
+  } catch (error) {
     return (error as NodeJS.ErrnoException).code !== "ENOENT";
   }
   if (stat.isSymbolicLink()) return true;
@@ -53,7 +60,11 @@ function visit(file: string, facts: readonly string[], seen: { count: number }):
   }
   if (!stat.isDirectory()) return false;
   let entries;
-  try { entries = readdirSync(file, { withFileTypes: true }); } catch { return true; }
+  try {
+    entries = readdirSync(file, { withFileTypes: true });
+  } catch {
+    return true;
+  }
   for (const entry of entries) {
     if (visit(path.join(file, entry.name), facts, seen)) return true;
   }
@@ -63,7 +74,9 @@ function visit(file: string, facts: readonly string[], seen: { count: number }):
 /** `true` means a match or an uncertainty; missing files are clear. */
 function containsFactsInFile(file: string, facts: readonly string[]): boolean {
   let stat;
-  try { stat = lstatSync(file); } catch (error) {
+  try {
+    stat = lstatSync(file);
+  } catch (error) {
     return (error as NodeJS.ErrnoException).code !== "ENOENT";
   }
   if (stat.isSymbolicLink() || !stat.isFile() || stat.size > MAX_BYTES) return true;

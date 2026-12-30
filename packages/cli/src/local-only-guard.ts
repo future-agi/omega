@@ -14,7 +14,13 @@ function loopback(baseUrl: string | undefined): boolean {
   try {
     const address = /^[a-z][a-z0-9+.-]*:/iu.test(baseUrl) ? baseUrl : `http://${baseUrl}`;
     const host = new URL(address).hostname.toLowerCase();
-    return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]" || host.endsWith(".localhost");
+    return (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "::1" ||
+      host === "[::1]" ||
+      host.endsWith(".localhost")
+    );
   } catch {
     return false;
   }
@@ -29,8 +35,18 @@ export function localOnlyRemoteRefusal(input: {
   if (!enabled(input.env)) return undefined;
   const provider = input.provider?.trim().toLowerCase();
   if (provider === "echo") return undefined;
-  const defaultLocalAddress = provider === "ollama" ? (input.env.OLLAMA_HOST ?? "http://localhost:11434") : provider === "lmstudio" ? "http://localhost:1234" : undefined;
-  if (provider !== undefined && LOCAL_PROVIDERS.has(provider) && loopback(input.baseUrl ?? defaultLocalAddress)) return undefined;
+  const defaultLocalAddress =
+    provider === "ollama"
+      ? (input.env.OLLAMA_HOST ?? "http://localhost:11434")
+      : provider === "lmstudio"
+        ? "http://localhost:1234"
+        : undefined;
+  if (
+    provider !== undefined &&
+    LOCAL_PROVIDERS.has(provider) &&
+    loopback(input.baseUrl ?? defaultLocalAddress)
+  )
+    return undefined;
   if (loopback(input.baseUrl)) return undefined;
   return OMEGA_LOCAL_ONLY_REFUSAL;
 }
