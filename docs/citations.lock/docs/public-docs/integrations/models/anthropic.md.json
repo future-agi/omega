@@ -7,7 +7,7 @@
       "packages/cli/src/auth-claude-routes.ts:77-210": [{ "text": "export async function readAnthropicConsoleKey(", "sha": "78685a29ed63" }],
       "packages/cli/src/auth-command.ts:1011-1035": [{ "text": "if (explicitVendor === \"anthropic\" && explicitMethod === undefined) {", "sha": "b45fd13e989f" }],
       "packages/cli/src/auth-command.ts:1108-1244": [{ "text": "/** The seams the Claude routes need, from an auth io. A prompt is passed only when someone can answer. */", "sha": "6d282bb1b868" }],
-      "packages/cli/src/auth-command.ts:1299-1329": [{ "text": "function loginHelp(): string {", "sha": "2fc907d69181" }],
+      "packages/cli/src/auth-command.ts:1299-1329": [{ "text": "function loginHelp(): string {", "sha": "d0263ac23132" }],
       "packages/cli/src/auth-command.ts:1400-1463": [{ "text": "for (const vendor of VENDORS) {", "sha": "11a6e3634b46" }],
       "packages/cli/src/auth-command.ts:2618-2628": [{ "text": "// `--reuse` imports the selected vendor's existing CLI login read-only. Keep the historical", "sha": "a082f8c3eed9" }],
       "packages/cli/src/auth-command.ts:2710-2771": [{ "text": "// Accept a key via --key-stdin (piped or hidden TTY prompt), inline (--key <v>), or interactive hidden prompt.", "sha": "64a88bc7a2c5" }],
