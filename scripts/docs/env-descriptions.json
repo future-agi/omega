@@ -387,6 +387,14 @@
       "group": "Model endpoints",
       "description": "`off`, `0` or `false` stops OpenRouter providers sending the app attribution headers `HTTP-Referer` and `X-Title` (Omega's documentation URL and `Omega` by default) to `https://openrouter.ai/api/v1`. An `openRouter.appAttribution` option wins over the variable."
     },
+    "OMEGA_LOCAL_ONLY": {
+      "group": "Network and updates",
+      "description": "`1` keeps your messages on this computer and in its private network: `omega chat`, `omega run`, `omega code-worker` and the other commands that ask a model refuse one that runs elsewhere, before anything is sent. A model of Ollama or LM Studio, or a server of your own at a local address, still answers. Every value but `0`, `false`, `no` and `off` turns it on."
+    },
+    "OMEGA_REMOTE_UPLOAD": {
+      "group": "Network and updates",
+      "description": "`0`, `false`, `no` or `off` keeps the files that a message names on this computer in a chat with a remote workspace and in `/offload`: only their names go, as with `--no-upload`."
+    },
     "OMEGA_OFFLINE": {
       "group": "Network and updates",
       "description": "`1` stops the CLI fetching its model list over the network (the models.dev catalog and each connected provider's own model list), and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set."
