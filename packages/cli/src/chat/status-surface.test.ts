@@ -60,6 +60,18 @@ function parseJsonOutput(out: { readonly text: () => string }): unknown {
   return JSON.parse(line!);
 }
 
+it("keeps the session turn count separate from outcomes recorded since resume", () => {
+  const outcomes = { submitted: 2, completed: 1, interrupted: 1, failed: 0 };
+  const status = statusFixture({
+    turns: 6,
+    cost: { outcomes, inputTokens: 120, outputTokens: 45, usd: 0, priced: false }
+  });
+  const human = formatStatusSurface(status, false);
+  expect(human).toContain("turns this session: 6");
+  expect(human).toContain("Turns: 2 submitted · 1 completed · 1 interrupted · 0 failed");
+  expect(JSON.parse(formatStatusSurface(status, true)).status).toMatchObject({ turns: 6, outcomes });
+});
+
 it("shows a credential override notice in human and JSON status", () => {
   const human = formatStatusSurface(statusFixture({
     credentialNotice: "using OPENAI_API_KEY from the environment; your saved default account is not used"
