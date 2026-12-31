@@ -1418,9 +1418,18 @@ async function autoStartVendor(
 ): Promise<ConnectVendor | undefined> {
   const added = (allowed?: ReadonlySet<string>) =>
     CONNECT_VENDORS.find((vendor) => own.saved.has(vendor) && allowed?.has(vendor) !== false);
-  const usual = (await firstStoredVendor(env)) ?? added();
-  if (loadManagedSettings(env).settings.auth === undefined)
-    return usual ?? firstEnvKeyVendor(env, own.refused);
+  const localAllowed = new Set(
+    CONNECT_VENDORS.filter((vendor) => localOnlyRemoteRefusal({ env, provider: vendor }) === undefined),
+  );
+  const localUsual = (await firstStoredVendor(env, localAllowed)) ?? added(localAllowed);
+  const usual = localUsual ?? (await firstStoredVendor(env)) ?? added();
+  if (loadManagedSettings(env).settings.auth === undefined) {
+    const localEnv = firstEnvKeyVendor(
+      env,
+      new Set([...own.refused, ...CONNECT_VENDORS.filter((vendor) => !localAllowed.has(vendor))]),
+    );
+    return localUsual ?? localEnv ?? usual ?? firstEnvKeyVendor(env, own.refused);
+  }
   // The start of the chat checks the organization and says which one it wants. This question is only about the provider.
   const asked = withPermittedOrg(env);
   const permitted = (

@@ -682,6 +682,10 @@ export function createChatSlashComposition(
         ...(io.env !== undefined ? { env: io.env } : {}), ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env), onKeyInsteadOfSignIn: () => undefined, // said when the chat started
       }), io.env ?? process.env, input.chatVendor ?? "bedrock", target);
       if (!switched.ok) {
+        if (switched.reason === OMEGA_LOCAL_ONLY_REFUSAL) {
+          const chatRefusal = "Remote chat is disabled by local-only mode (OMEGA_LOCAL_ONLY=1). Choose Ollama/LM Studio or unset OMEGA_LOCAL_ONLY.";
+          return { ok: false, reason: `${chatRefusal} The chat stays on ${before}.` };
+        }
         return { ok: false, reason: switched.reason };
       } const leavesHere = localOnlyProviderRefusal(switched.provider, vendor ?? "bedrock", io.env ?? process.env); if (leavesHere !== undefined) return { ok: false, reason: `${leavesHere} The chat stays on ${before}.` };
       // The id that was sent, not `openrouter/openai/gpt-4o` as typed at the start: a way back is looked for by the id.
@@ -3208,3 +3212,5 @@ import { swarmWorktreeNow } from "./config.js";
 import type { ChatReloadResult } from "./capability-surface.js";
 import type { ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 import { localOnlyProviderRefusal } from "./durable-turn.js";
+
+import { OMEGA_LOCAL_ONLY_REFUSAL } from "../local-only-guard.js";

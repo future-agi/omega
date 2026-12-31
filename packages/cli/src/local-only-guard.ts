@@ -29,7 +29,17 @@ export function localOnlyRemoteRefusal(input: {
   const provider = rawProvider.length === 0 ? "" : chatProviderBackendId(rawProvider, rawProvider);
   if (provider === "echo") return undefined;
   const own = Object.hasOwn(OWN_ADDRESS, provider) ? OWN_ADDRESS[provider] : undefined;
-  const address = input.baseUrl ?? (provider === "ollama" ? (input.env.OLLAMA_HOST ?? own) : own);
+  const envAddress =
+    provider === "ollama"
+      ? (input.env.OLLAMA_HOST ?? own)
+      : provider === "openai"
+        ? (input.env.OPENAI_BASE_URL?.trim() || undefined)
+        : provider === "anthropic"
+          ? (input.env.ANTHROPIC_BASE_URL?.trim() || undefined)
+          : provider === "azure"
+            ? (input.env.AZURE_OPENAI_ENDPOINT?.trim() || undefined)
+            : own;
+  const address = input.baseUrl ?? envAddress;
   if (address === undefined || address.trim() === "") return LOCAL_ONLY_REFUSAL;
   const url = /^[a-z][a-z0-9+.-]*:\/\//iu.test(address.trim())
     ? address

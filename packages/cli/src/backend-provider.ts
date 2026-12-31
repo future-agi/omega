@@ -41,7 +41,11 @@ export async function resolveBackendProvider(
   const early = localOnly?.localOnlyBackendRefusal(backend, env); // before a sign-in is renewed or a server asked
   if (early !== undefined) return { ok: false, message: early, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
   const resolution = await resolveUncapped(args, env, options);
-  if (!resolution.ok) return resolution;
+  if (!resolution.ok) {
+    return resolution.message === LOCAL_ONLY_REFUSAL && resolution.exitCode === undefined
+      ? { ...resolution, exitCode: UNKNOWN_PROVIDER_EXIT_CODE }
+      : resolution;
+  }
   const leavesHere = localOnly?.localOnlyResolvedRefusal(resolution.provider, backend, env);
   if (leavesHere !== undefined) return { ok: false, message: leavesHere, exitCode: UNKNOWN_PROVIDER_EXIT_CODE };
   const refusal = namedBackendRefusal(env, resolution, { backend: valueAfter(args, "--backend"), model: valueAfter(args, "--model") });
@@ -129,4 +133,4 @@ function withCoreVendorKey(provider: ModelProvider, backend: string | undefined,
 }
 
 import { withProviderCredential } from "./connect/provider-credential.js";
-import { localOnlyModeOn } from "./local-only.js";
+import { LOCAL_ONLY_REFUSAL, localOnlyModeOn } from "./local-only.js";

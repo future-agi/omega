@@ -18154,6 +18154,7 @@ describe("chatCommand (line-mode notification hooks)", () => {
     const code = await chatCommand(["--model", "fixture-tools", "--session", "line-notification"], {
       stdout: out.stdout,
       isTty: false,
+      env: { ...process.env, HOME: workspace },
       provider: new ScriptedToolProvider([{ id: "read-notification-fixture", name: "file_read", arguments: { path: "README.md" } }], "done"),
       workspace,
       memory: new InMemoryMemoryStore(),
