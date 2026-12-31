@@ -16,7 +16,7 @@ npm install @future-agi/omega-agent-server@1.9.0
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/agent-server` | packages/agent-server: the production `omega serve` (a Studio project behind a bearer token, health and graceful shutdown) and the pieces behind `omega deploy` (a deterministic project bundle, the local Docker deployer and the control-plane client with its wire contract). | `packages/agent-server/src/index.ts` | `packages/agent-server/dist/index.js` | 229 |
+| `@omega/agent-server` | packages/agent-server: the production `omega serve` (a Studio project behind a bearer token, health and graceful shutdown) and the pieces behind `omega deploy` (a deterministic project bundle, the local Docker deployer and the control-plane client with its wire contract). | `packages/agent-server/src/index.ts` | `packages/agent-server/dist/index.js` | 240 |
 | `@omega/agent-server/deploy-client` | A typed client for a control plane that speaks `omega-deploy/1`: one concern, the calls under {base}/workspace/deployments and what they answer. | `packages/agent-server/src/deploy/client.ts` | `packages/agent-server/dist/deploy/client.js` | 18 |
 | `@omega/agent-server/acp` | Omega Agent Client Protocol (ACP) Server — JSON-RPC 2.0 over stdio. | `packages/agent-server/src/acp-server.ts` | `packages/agent-server/dist/acp-server.js` | 13 |
 
@@ -112,6 +112,8 @@ npm install @future-agi/omega-agent-server@1.9.0
 | `SUPPORTED_NODE_MAJORS` | const | The Node.js majors a deployment image can run: Omega's packages need Node 22.18 or later, on an LTS line. | `packages/agent-server/src/deploy/build-config.ts` |
 | `ServeOriginPolicy` | class | — | `packages/agent-server/src/serve/origin-policy.ts` |
 | `ServeTokenError` | class | — | `packages/agent-server/src/serve/token.ts` |
+| `SwarmIdentityError` | class | A worker request the hub refused, with a stable `code` and the HTTP `status` to answer with. | `packages/agent-server/src/serve/mounts/swarm-b3/identity.ts` |
+| `SwarmScopePausedError` | class | A pause holds this request: the worker keeps its place and asks again after `retryAfterMs`. | `packages/agent-server/src/serve/mounts/swarm-b3/kill-switch.ts` |
 | `TELEGRAM_APPROVALS_ALLOWED_UPDATES` | const | The update kinds this mount needs from Telegram: pass them as setWebhook's `allowed_updates`. | `packages/agent-server/src/serve/mounts/channels-telegram.ts` |
 | `TarError` | class | — | `packages/agent-server/src/deploy/tar.ts` |
 | `applyBuildOverrides` | function | The config with the run's overrides in place of its install and command (the rest is kept). | `packages/agent-server/src/deploy/build-config.ts` |
@@ -124,10 +126,17 @@ npm install @future-agi/omega-agent-server@1.9.0
 | `checkDeployProject` | function | `buildOverrides` replace the project's build.install and build.command for this check only (they are validated with the config's rules and never written back to omega.studio.json). | `packages/agent-server/src/deploy/project-check.ts` |
 | `clearLocalDeploySecrets` | function | Removes a deployment's kept secret values, if any. | `packages/agent-server/src/deploy/local-deploy-secrets.ts` |
 | `controlPlaneBase` | function | The control plane's base URL: https, or plain http only to this machine (a local control plane). | `packages/agent-server/src/deploy/protocol.ts` |
+| `createMemorySwarmIdentityStore` | function | For one process: every identity ends with it. | `packages/agent-server/src/serve/mounts/swarm-b3/identity.ts` |
+| `createMemorySwarmSpendLedger` | function | For one process: what was spent is forgotten with it. | `packages/agent-server/src/serve/mounts/swarm-b3/model-relay.ts` |
+| `createMemorySwarmStopStore` | function | For one process: a stop ends with it. | `packages/agent-server/src/serve/mounts/swarm-b3/kill-switch.ts` |
+| `createPostgresSwarmIdentityStore` | function | For several hubs on one database. The caller owns the client and picks the schema with its `search_path`. | `packages/agent-server/src/serve/mounts/swarm-b3/identity.ts` |
+| `createPostgresSwarmStopStore` | function | For several hubs on one database. The caller owns the client and picks the schema with its `search_path`. | `packages/agent-server/src/serve/mounts/swarm-b3/kill-switch.ts` |
 | `createServeMemoryDreaming` | function | Resolve and prepare the `DreamScheduler` for an agent server instance, returning `undefined` when dreaming is explicitly disabled, running inside a check container, or no memory store / saved dream schedule is configured for this project. | `packages/agent-server/src/serve/memory-dreaming.ts` |
 | `createServeOverloadGate` | function | Create a synchronous O(1) bounded in-flight concurrency gate for `omega serve` run starts. | `packages/agent-server/src/serve/overload-gate.ts` |
 | `createSlackChannelHandler` | function | Creates a Slack channel handler. A reply with one file and one caption-sized chunk replaces its preview with a single final post. | `packages/agent-server/src/channels/slack-handler.ts` |
 | `createSwarmHub` | function | Creates a hub. With a `databasePath` it goes on with the swarms an earlier hub left there. | `packages/agent-server/src/serve/mounts/swarm.ts` |
+| `createSwarmPostgresStore` | function | The shared store of servers on one PostgreSQL database. | `packages/agent-server/src/serve/mounts/swarm.ts` |
+| `createSwarmSecurity` | function | Makes the guards of a swarm hub. Pass it as `security`: from then on the worker routes take signed requests only. | `packages/agent-server/src/serve/mounts/swarm-b3/security.ts` |
 | `defaultRuntimeProvidesPublishedCore` | function | True when the running omega is in an Omega checkout (whose staged runtime links published core names). | `packages/agent-server/src/deploy/deps/install-plan.ts` |
 | `dependencyImage` | function | — | `packages/agent-server/src/deploy/stages/generator.ts` |
 | `dependencyImageKey` | function | — | `packages/agent-server/src/deploy/stages/generator.ts` |
@@ -241,8 +250,10 @@ npm install @future-agi/omega-agent-server@1.9.0
 | `startLoopbackSwarmHub` | function | Start an embedded `/swarm/v1` hub on loopback. | `packages/agent-server/src/serve/swarm-loopback.ts` |
 | `startsRun` | function | — | `packages/agent-server/src/serve/front-server.ts` |
 | `stopLocalDocker` | const | — | `packages/agent-server/src/deploy/local-docker.ts` |
+| `swarmSpendBoardMetadata` | function | The spend fields of an `agent.task.progress` event for the society board. | `packages/agent-server/src/serve/mounts/swarm-b3/model-relay.ts` |
 | `teardownLocalDocker` | function | — | `packages/agent-server/src/deploy/local-docker-ops.ts` |
 | `tokenFileOf` | function | — | `packages/agent-server/src/deploy/local-record.ts` |
+| `verifySwarmStopReceipts` | function | Whether these receipts are one unbroken, unchanged piece of a chain. | `packages/agent-server/src/serve/mounts/swarm-b3/kill-switch.ts` |
 | `waitForHealth` | function | — | `packages/agent-server/src/deploy/health-wait.ts` |
 | `withBundleAllowedSecretFiles` | function | Runs `operation` with the given project-relative paths explicitly allowed past bundle content secret scanning. | `packages/agent-server/src/deploy/bundle-secret-files.ts` |
 | `withBundleSecretFiles` | function | Runs `operation` with the given credential files left out of every project check and bundle it performs. | `packages/agent-server/src/deploy/bundle-secret-files.ts` |

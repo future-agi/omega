@@ -4,11 +4,17 @@ import type { JsonObject } from "./types.js";
 import {
   createSwarmDispatchExecutor,
   createSwarmHubDispatchClient,
+  createSwarmRelayExchange,
+  createSwarmRelayPort,
+  parseSwarmRelayAnswer,
+  parseSwarmRelayAsk,
   type SwarmDispatchExecutorInput,
   type SwarmDispatchHubClient,
   type SwarmDispatchRequest,
   type SwarmHubPort,
   type SwarmHubResult,
+  type SwarmMemberRelay,
+  type SwarmRelayAnswer,
 } from "./swarm-dispatch-executor.js";
 
 function contextFor(
@@ -360,5 +366,255 @@ describe("createSwarmHubDispatchClient", () => {
     await expect(
       client.relay("s/node/a", { kind: "ask", memberId: "critic", question: "late" }),
     ).rejects.toThrow("No running swarm subtask has this key.");
+  });
+});
+
+const askOf = (extra: Partial<SwarmMemberRelay> = {}): SwarmMemberRelay => ({
+  taskId: "s/node/a",
+  relayId: "ask-1",
+  kind: "ask",
+  memberId: "critic",
+  question: "why?",
+  ...extra,
+});
+
+describe("asks of remote members over the hub", () => {
+  /** The fake hub with the real exchange behind its relay calls. */
+  function relayHub() {
+    const hub = fakeHub();
+    const exchange = createSwarmRelayExchange();
+    let reads = 0;
+    const port: SwarmHubPort = {
+      ...hub.port,
+      relays: (swarmId) => {
+        reads += 1;
+        return exchange.open(swarmId);
+      },
+      answerRelay: (swarmId, relay, answer) => exchange.answer(swarmId, relay, answer),
+    };
+    return { ...hub, port, exchange, reads: () => reads };
+  }
+  const asking = (asked: string[]) =>
+    contextFor("a", {
+      askMember: async (memberId, question, context) => {
+        asked.push(`ask ${memberId}: ${question} (${context ?? ""})`);
+        if (asked.length > 2) throw new Error("Ask limit reached: 2 per subtask.");
+        return { memberId, reply: "because" };
+      },
+      delegateToMember: async (memberId, question) => {
+        asked.push(`delegate ${memberId}: ${question}`);
+        return { memberId, reply: "done it" };
+      },
+    });
+
+  it("answers an ask and a delegation from the planner's runtime, and hands a refusal back as one", async () => {
+    const hub = relayHub();
+    const asked: string[] = [];
+    const execute = createSwarmDispatchExecutor(
+      createSwarmHubDispatchClient(hub.port, { pollMs: 1 }),
+      { swarmId: "s" },
+    );
+    const a = execute(inputFor("a", { context: asking(asked) }));
+    await tick();
+    expect(hub.items.get("s/node/a")?.payload).toMatchObject({
+      relay: { ask: true, delegate: true, hub: true },
+    });
+    const wait = { waitMs: 5_000 };
+
+    await expect(hub.exchange.ask("s", askOf({ context: "stuck" }), wait)).resolves.toEqual({
+      ok: true,
+      memberId: "critic",
+      reply: "because",
+    });
+    await expect(
+      hub.exchange.ask("s", askOf({ relayId: "ask-2", kind: "delegate", question: "test" }), wait),
+    ).resolves.toEqual({ ok: true, memberId: "critic", reply: "done it" });
+    await expect(hub.exchange.ask("s", askOf({ relayId: "ask-3" }), wait)).resolves.toEqual({
+      ok: false,
+      error: "Ask limit reached: 2 per subtask.",
+    });
+    expect(asked).toEqual([
+      "ask critic: why? (stuck)",
+      "delegate critic: test",
+      "ask critic: why? ()",
+    ]);
+    hub.settle("s/node/a", "done", "A");
+    await expect(a).resolves.toBe("A");
+  });
+
+  it("asks once when the hub loses the first answer, and sends the same answer again", async () => {
+    const hub = relayHub();
+    const asked: string[] = [];
+    let sent = 0;
+    const port: SwarmHubPort = {
+      ...hub.port,
+      answerRelay: async (swarmId, relay, answer) => {
+        sent += 1;
+        if (sent === 1) throw new Error("the hub restarts");
+        return hub.port.answerRelay!(swarmId, relay, answer);
+      },
+    };
+    const execute = createSwarmDispatchExecutor(createSwarmHubDispatchClient(port, { pollMs: 1 }), {
+      swarmId: "s",
+    });
+    const a = execute(inputFor("a", { context: asking(asked) }));
+    await tick();
+    await expect(hub.exchange.ask("s", askOf(), { waitMs: 5_000 })).resolves.toMatchObject({
+      reply: "because",
+    });
+    // Its worker did not get that answer, so it repeats the ask, which the hub no longer has.
+    await expect(hub.exchange.ask("s", askOf(), { waitMs: 5_000 })).resolves.toMatchObject({
+      reply: "because",
+    });
+    expect(asked).toHaveLength(1);
+    expect(sent).toBe(3);
+    hub.settle("s/node/a", "done", "A");
+    await a;
+  });
+
+  it("reads asks only while a member that may ask is out, and goes on after a failed read", async () => {
+    const hub = relayHub();
+    let failures = 2;
+    const port: SwarmHubPort = {
+      ...hub.port,
+      relays: async (swarmId) => {
+        if (failures-- > 0) throw new Error("away");
+        return hub.port.relays!(swarmId);
+      },
+    };
+    const execute = createSwarmDispatchExecutor(createSwarmHubDispatchClient(port, { pollMs: 1 }), {
+      swarmId: "s",
+    });
+    const silent = execute(inputFor("b"));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(failures).toBe(2);
+    const a = execute(inputFor("a", { context: asking([]) }));
+    await expect(hub.exchange.ask("s", askOf(), { waitMs: 5_000 })).resolves.toMatchObject({
+      ok: true,
+    });
+    hub.settle("s/node/a", "done", "A");
+    await a;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const reads = hub.reads();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(hub.reads()).toBe(reads);
+    hub.settle("s/node/b", "done", "B");
+    await silent;
+  });
+
+  it("leaves the asks of another planner's members alone", async () => {
+    const hub = relayHub();
+    const asked: string[] = [];
+    const execute = createSwarmDispatchExecutor(
+      createSwarmHubDispatchClient(hub.port, { pollMs: 1 }),
+      { swarmId: "s" },
+    );
+    const a = execute(inputFor("a", { context: asking(asked) }));
+    await expect(
+      hub.exchange.ask("s", askOf({ taskId: "s/node/other" }), { waitMs: 30 }),
+    ).resolves.toBeUndefined();
+    expect(asked).toEqual([]);
+    hub.settle("s/node/a", "done", "A");
+    await a;
+  });
+
+  it("does not tell members they can ask when the hub carries no asks", async () => {
+    const hub = fakeHub();
+    const execute = createSwarmDispatchExecutor(
+      createSwarmHubDispatchClient(hub.port, { pollMs: 1 }),
+      { swarmId: "s" },
+    );
+    const a = execute(inputFor("a", { context: asking([]) }));
+    await tick();
+    expect(hub.items.get("s/node/a")).toMatchObject({ payload: { relay: { ask: true } } });
+    expect(hub.items.get("s/node/a")).not.toHaveProperty("payload.relay.hub");
+    hub.settle("s/node/a", "done", "A");
+    await a;
+  });
+});
+
+describe("createSwarmRelayExchange", () => {
+  const answer: SwarmRelayAnswer = { ok: true, memberId: "critic", reply: "yes" };
+
+  it("lets a worker wait again for the same ask, which the planner sees once", async () => {
+    const exchange = createSwarmRelayExchange();
+    await expect(exchange.ask("s", askOf(), { waitMs: 0 })).resolves.toBeUndefined();
+    const again = exchange.ask("s", askOf(), { waitMs: 5_000 });
+    expect(exchange.open("s")).toEqual([askOf()]);
+    expect(exchange.open("other")).toEqual([]);
+    expect(exchange.answer("other", askOf(), answer)).toBe(false);
+    expect(exchange.answer("s", askOf(), answer)).toBe(true);
+    await expect(again).resolves.toEqual(answer);
+    expect(exchange.open("s")).toEqual([]);
+    expect(exchange.answer("s", askOf(), answer)).toBe(false);
+  });
+
+  it("keeps an answer whose worker hung up for that worker's next request", async () => {
+    const exchange = createSwarmRelayExchange();
+    const gone = new AbortController();
+    const first = exchange.ask("s", askOf(), { waitMs: 5_000, signal: gone.signal });
+    gone.abort();
+    await expect(first).resolves.toBeUndefined();
+    exchange.answer("s", askOf(), answer);
+    await expect(exchange.ask("s", askOf(), { waitMs: 0 })).resolves.toEqual(answer);
+  });
+
+  it("drops an ask nobody waits for after a minute, and bounds the open asks of one member", async () => {
+    let now = 0;
+    const exchange = createSwarmRelayExchange({ now: () => now });
+    for (let index = 0; index < 16; index += 1)
+      await exchange.ask("s", askOf({ relayId: `ask-${index}` }), { waitMs: 0 });
+    await expect(exchange.ask("s", askOf({ relayId: "one more" }), { waitMs: 0 })).resolves.toEqual(
+      { ok: false, error: "This member has 16 open asks already." },
+    );
+    await expect(
+      exchange.ask("s", askOf({ taskId: "s/node/b" }), { waitMs: 0 }),
+    ).resolves.toBeUndefined();
+    now = 60_000;
+    expect(exchange.open("s")).toEqual([]);
+  });
+});
+
+describe("the relay's wire format", () => {
+  it("reads the open asks and posts an answer below the swarm's path", async () => {
+    const sent: unknown[] = [];
+    const port = createSwarmRelayPort(async (...call) => {
+      sent.push(call);
+      return { relays: [askOf(), { ...askOf(), kind: "order" }, { relayId: "x" }, null] };
+    });
+    await expect(port.relays("s")).resolves.toEqual([askOf()]);
+    await port.answerRelay("s", askOf(), { ok: false, error: "no" });
+    expect(sent).toEqual([
+      ["s", "/relays"],
+      [
+        "s",
+        "/relays",
+        { taskId: "s/node/a", relayId: "ask-1", answer: { ok: false, error: "no" } },
+      ],
+    ]);
+    await expect(createSwarmRelayPort(async () => ({})).relays("s")).rejects.toThrow("no list");
+  });
+
+  it("takes only whole asks and answers", () => {
+    const { taskId: _taskId, ...ask } = askOf({ context: "c" });
+    expect(parseSwarmRelayAsk({ ...ask, leaseId: "l" })).toEqual(ask);
+    for (const wrong of [
+      null,
+      [],
+      { ...ask, kind: "order" },
+      { ...ask, question: " " },
+      { ...ask, memberId: 7 },
+      { ...ask, relayId: "x".repeat(257) },
+      { ...ask, context: {} },
+    ])
+      expect(parseSwarmRelayAsk(wrong)).toBeUndefined();
+    expect(parseSwarmRelayAnswer({ ok: true, memberId: "m", reply: "", more: 1 })).toEqual({
+      ok: true,
+      memberId: "m",
+      reply: "",
+    });
+    expect(parseSwarmRelayAnswer({ ok: false, error: "no" })).toEqual({ ok: false, error: "no" });
+    for (const wrong of [undefined, { ok: true, memberId: "m" }, { ok: false }, { reply: "r" }])
+      expect(parseSwarmRelayAnswer(wrong)).toBeUndefined();
   });
 });

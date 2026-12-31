@@ -42,7 +42,7 @@ import { assertManagedSocietyMemberRoute, currentManagedMemberTaskPin, ManagedSo
 import { createId } from "./id.js";
 import type { SocietyControlVerb } from "./harness-os/society/collaboration.js";
 import { steerRun, type RunSteerOutcome } from "./run-steer.js";
-import { ownField } from "./own-fields.js";
+import { ownField } from "./own-fields.js"; import { removeSocietyDurableQueueFile } from "./society-durable-queue-file.js";
 import {
   runSociety,
   createMockDecompositionProvider,
@@ -58,7 +58,7 @@ import type { SocietyCandidate, SocietyRole } from "./society-emergence.js";
 import { admittedSpecialistRoles, planGrownSpecialist, seatedMemberIds } from "./society-tree-grown-specialist.js";
 
 import { createSocietyMeshBus, meshBusLogToJson } from "./society-mesh-bus.js";
-import type { SocietySeatedMeshBus, MeshRestriction } from "./society-mesh-bus.js";
+import type { SocietySeatedMeshBus, MeshRestriction } from "./society-mesh-bus.js"; import type { SwarmChannelPolicy } from "./swarm-channel-policy.js";
 import { emptySocietyTreeNodeUsage, helperTokenBudget, isSocietyTokenBudgetStop, societyTreeNodeBudget, type SocietyTreeNodeUsage } from "./society-tree-budget.js";
 import {
   coverFailedChildren, failedChildrenCharterNote, failedDelegatedChildren, partialTerminationReason, resolveSocietyTreeChildPolicy,
@@ -948,9 +948,9 @@ export interface RunSocietyTreeOptions {
    * OPEN-MESH cross-node communication. When `enabled`, ONE shared bus is created and injected into every node: after
    * each subtask, while the run's message cap allows, its member posts its result to one member seated in another node
    * whose lane has not started, and that lane's input begins with it; a subtask that timed out, or one with no such member,
-   * sends nothing. `restrict` is an optional lease-as-FILTER that BLOCKS a (from→to) channel by returning a reason (open by default). Off ⇒ no bus.
+   * sends nothing. `restrict` is an optional lease-as-FILTER that BLOCKS a (from→to) channel by returning a reason (open by default); `channelPolicy`, the compiled rules of a swarm plan, denies what the plan does not allow. Off ⇒ no bus.
    */
-  readonly mesh?: { readonly enabled?: boolean; readonly restrict?: MeshRestriction };
+  readonly mesh?: { readonly enabled?: boolean; readonly restrict?: MeshRestriction; readonly channelPolicy?: SwarmChannelPolicy };
   /**
    * Trace sink: each expand/contract/escalate event is pushed here for
    * deterministic verification in tests.
@@ -2665,7 +2665,7 @@ async function runSocietyTreeImpl(
     let meshCounter = 0;
     meshBus = createSocietyMeshBus({
       roster: candidates.map((c) => c.id),
-      ...(options.mesh.restrict !== undefined ? { restrict: options.mesh.restrict } : {}),
+      ...(options.mesh.restrict !== undefined ? { restrict: options.mesh.restrict } : {}), ...(options.mesh.channelPolicy !== undefined ? { channelPolicy: options.mesh.channelPolicy } : {}),
       nowIso: nowIsoFn,
       idGen: () => `mesh-${(meshCounter += 1)}`,
       onDelivered: (message) => {
@@ -2853,7 +2853,16 @@ async function runSocietyTreeImpl(
   if (deliberationSession !== undefined) {
     recordSocietyDeliberationTelemetry(treeResult, deliberationSession.telemetry());
   }
+  removeFinishedPlan(rootResult, options);
   return treeResult;
+}
+
+/** A helper can finish what the root left open. A tree that succeeded has nothing to resume, so its root's plan holds no later run. */
+function removeFinishedPlan({ succeeded, runResult }: NodeResult, options: RunSocietyTreeOptions): void {
+  const dispatch = ownField(options.runtimeOptions ?? {}, "durableDispatch");
+  const receipt = runResult.durableDispatch;
+  if (!succeeded || typeof dispatch !== "object" || dispatch.queueFilePath !== undefined) return;
+  if (receipt?.planHash !== undefined && receipt.queueFilePath !== undefined) removeSocietyDurableQueueFile(receipt.queueFilePath);
 }
 
 /** The reason runSocietyTree's run signal carries when it stops the calls still running once its result is final. */

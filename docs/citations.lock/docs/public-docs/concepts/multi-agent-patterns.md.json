@@ -21,7 +21,7 @@
       "packages/core/src/runtime.ts:2386-2387": [{ "text": "readonly toolSkill: RuntimeToolSkill | undefined;", "sha": "957c902f723b" }],
       "packages/core/src/runtime.ts:4852-4861": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
       "packages/core/src/society-member-ask.ts:273-290": [{ "text": "* The member's tools for one subtask run: `ask_member`, and `delegate_to_member` when `delegate` is set.", "sha": "de6d6923f67f" }],
-      "packages/core/src/society-mesh-bus.ts:154": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "55519c689177" }],
+      "packages/core/src/society-mesh-bus.ts:155": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "55519c689177" }],
       "packages/core/src/society-peer-review.ts:62-119": [{ "text": "export async function runSocietyPeerReview(input: {", "sha": "0072f333a906" }],
       "packages/core/src/society-runtime.ts:1796-1802": [{ "text": "/**", "sha": "ae7e80b9764c" }],
       "packages/core/src/society-runtime.ts:1917-1933": [{ "text": "/**", "sha": "12edcfee8895" }],

@@ -11,22 +11,28 @@ import {
   createMockDecompositionProvider,
   createSwarmDispatchExecutor,
   createSwarmHubDispatchClient,
+  createSwarmRelayExchange,
+  createSwarmRelayPort,
   createWorkQueue,
   InMemoryMemoryStore,
   InMemoryTraceSink,
   ModelProviderHttpError,
   OmegaRuntime,
   parseAgentSpec,
+  parseSwarmRelayAnswer,
+  parseSwarmRelayAsk,
   ProviderRegistry,
   registerKnownSecretValuesSource,
   runSociety,
   ToolRegistry,
+  type JsonObject,
   type ModelRequest,
 } from "@omega/core";
 import { createMockEmergenceProvider, functionModel } from "@omega/core/testing";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createSwarmHubClient } from "./omega-server-client.js";
 import {
+  createSwarmRelayClient,
   runSwarmHarnessMember,
   runSwarmWorker,
   swarmMemberInput,
@@ -891,6 +897,288 @@ describe("omega worker --swarm against a local hub", () => {
     expect(result).toMatchObject({ stoppedReason: "stopped", runs: [{ status: "released" }] });
     const retried = await local.hub.lease({ swarmId: "alpha", workerId: "worker-b", waitMs: 0 });
     expect(retried?.item).toMatchObject({ subtaskId: "member-1", attempts: 1 });
+  });
+});
+
+describe("a member that asks another through the hub", () => {
+  const OPERATOR = "serve-token-for-tests";
+
+  /** The relay routes over HTTP on `local`: a worker needs its live lease, the planner the serve credential. */
+  async function relayRoutes(local: LoopbackSwarmHub) {
+    const exchange = createSwarmRelayExchange();
+    const posts: JsonObject[] = [];
+    const answer = async (path: string, token: string, body: JsonObject): Promise<unknown> => {
+      if (path === "/swarm/v1/swarms/alpha/relays") {
+        if (token !== OPERATOR) return undefined;
+        const { taskId, relayId } = body as { taskId?: string; relayId?: string };
+        if (taskId === undefined || relayId === undefined)
+          return { relays: exchange.open("alpha") };
+        const parsed = parseSwarmRelayAnswer(body.answer)!;
+        return { taken: exchange.answer("alpha", { taskId, relayId }, parsed) };
+      }
+      if (path !== "/swarm/v1/relay" || !local.hub.authorize(String(body.swarmId), token))
+        return undefined;
+      posts.push(body);
+      const lease = { leaseId: String(body.leaseId), fence: Number(body.fence) };
+      const { idempotencyKey } = local.hub.renew({ swarmId: "alpha", ...lease });
+      const relay = { ...parseSwarmRelayAsk(body)!, taskId: idempotencyKey };
+      const waitMs = Math.min(200, Number(body.waitMs)); // short, so that a worker has to ask again
+      return { answer: (await exchange.ask("alpha", relay, { waitMs })) ?? null };
+    };
+    const server = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") as JsonObject;
+      const token = String(req.headers.authorization).replace("Bearer ", "");
+      const value = await answer(String(req.url), token, body).catch(() => undefined);
+      res.writeHead(value === undefined ? 401 : 200, { "content-type": "application/json" });
+      res.end(JSON.stringify(value ?? { error: { code: "unauthorized", message: "No." } }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    cleanups.push(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const send = async (swarmId: string, path: string, body?: JsonObject): Promise<unknown> => {
+      const response = await fetch(`${url}/swarm/v1/swarms/${swarmId}${path}`, {
+        method: body === undefined ? "GET" : "POST",
+        headers: { authorization: `Bearer ${OPERATOR}` },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return response.json();
+    };
+    return { url, posts, port: createSwarmRelayPort(send) };
+  }
+
+  const toolTexts = (request: ModelRequest): string[] =>
+    request.messages
+      .filter((message) => message.role === "tool")
+      .map((message) => JSON.stringify(message.content));
+
+  /** A worker whose member makes `calls` one after the other, then answers with all the results it got. */
+  function askingWorker(
+    hub: Parameters<typeof runSwarmWorker>[0]["hub"],
+    calls: readonly { readonly name: string; readonly arguments: JsonObject }[],
+    tools?: readonly string[],
+  ) {
+    const requests: ModelRequest[] = [];
+    const model = functionModel({
+      id: "scripted",
+      respond: (request) => {
+        requests.push(request);
+        const done = toolTexts(request).length;
+        const call = calls[done];
+        return call === undefined
+          ? `RESULT ${toolTexts(request).join(" | ")}`
+          : { content: "", toolCalls: [{ id: `call-${done}`, ...call }] };
+      },
+    });
+    const stop = new AbortController();
+    const worker = runSwarmWorker({
+      hub,
+      workerId: "worker-a",
+      slots: 1,
+      watch: true,
+      signal: stop.signal,
+      runMember: (...held) => {
+        const trace = new InMemoryTraceSink();
+        const look = {
+          name: "look",
+          description: "Look.",
+          inputSchema: { type: "object", properties: {} },
+          execute: async () => ({ ok: true }),
+        };
+        const runtime = new OmegaRuntime({
+          providers: new ProviderRegistry().register(model),
+          memory: new InMemoryMemoryStore(),
+          tools: new ToolRegistry().register(look),
+          trace,
+        });
+        const agent = parseAgentSpec({
+          id: "member",
+          name: "member",
+          instructions: "Work.",
+          model: "scripted",
+          ...(tools === undefined ? {} : { tools: [...tools] }),
+        });
+        return runSwarmHarnessMember(runtime, agent, trace, ...held);
+      },
+    });
+    cleanups.push(async () => (stop.abort(), void (await worker)));
+    return { requests, stop: () => (stop.abort(), worker) };
+  }
+  const instructionsOf = (request: ModelRequest | undefined): string =>
+    JSON.stringify(request?.messages.filter((message) => message.role === "system"));
+
+  it.each([
+    ["names its tools", ["look"]],
+    ["offers every tool", undefined],
+  ] as const)(
+    "gets the other member's answers from the planner, with an agent that %s",
+    async (_name, tools) => {
+      const local = await localHub();
+      const routes = await relayRoutes(local);
+      const target = { swarmId: "alpha", token: TOKEN };
+      const worker = askingWorker(
+        {
+          ...createSwarmHubClient({ serverUrl: local.url, ...target }),
+          ...createSwarmRelayClient({ serverUrl: routes.url, ...target }),
+        },
+        [
+          {
+            name: "ask_member",
+            arguments: {
+              memberId: "cy",
+              question: "Which codeword?",
+              context: "I write the intro",
+            },
+          },
+          { name: "delegate_to_member", arguments: { memberId: "cy", task: "Count the parsers" } },
+          { name: "ask_member", arguments: { memberId: "cy", question: "One more?" } },
+        ],
+        tools,
+      );
+      const answered: string[] = [];
+      const colleague = functionModel({
+        id: "colleague",
+        respond: async (request) => {
+          const input = String(request.messages.at(-1)?.content);
+          answered.push(input);
+          await sleep(500); // longer than one request of the worker waits
+          return input.startsWith("TASK") ? "SEVEN PARSERS" : "PELICAN-7";
+        },
+      });
+      const hub = local.hub;
+      const client = createSwarmHubDispatchClient(
+        {
+          enqueue: (input) => hub.enqueue(input),
+          results: (swarmId, after) => hub.results(swarmId, after),
+          ...routes.port,
+        },
+        { pollMs: 25 },
+      );
+      const society = await runSociety(
+        "Ship the parser",
+        [
+          { id: "ana", name: "Ana", capabilities: "research explore planning" },
+          { id: "cy", name: "Cy", capabilities: "test verify validate critic review" },
+        ],
+        { societyId: "alpha" },
+        {
+          roles: [
+            { name: "researcher", description: "research planning", required: true },
+            { name: "critic", description: "test verify validate", required: true },
+          ],
+          emergenceProvider: createMockEmergenceProvider(),
+          decompositionProvider: createMockDecompositionProvider([
+            {
+              id: "first",
+              objective: "Write the intro",
+              role: "explore",
+              dependsOn: [],
+              successCriterion: "names the codeword",
+            },
+          ]),
+          decompositionAuthority: "fixed",
+          askMember: { delegate: true, maxAsksPerSubtask: 2 },
+          workerProvider: colleague,
+          workerExecutor: createSwarmDispatchExecutor(client, {
+            swarmId: "alpha",
+            requires: () => ({}),
+          }),
+        },
+      );
+      await worker.stop();
+
+      const [entry] = hub.results("alpha");
+      expect(entry).toMatchObject({ status: "done" });
+      const artifact = String(entry!.result!.artifact);
+      expect(artifact).toMatch(/PELICAN-7.*SEVEN PARSERS.*Ask limit reached: 2 per subtask/u);
+      expect(JSON.stringify(society)).toContain("PELICAN-7");
+      expect(answered).toHaveLength(2); // each question once, however often the worker repeated its request
+      expect(answered[0]).toContain("Which codeword?");
+      expect(answered[0]).toContain("I write the intro");
+      expect(answered[1]).toContain("Count the parsers");
+      expect(routes.posts.length).toBeGreaterThan(3);
+      expect(new Set(routes.posts.map((post) => post.relayId)).size).toBe(3);
+      const [first] = worker.requests;
+      expect(first?.tools?.map((tool) => tool.name).sort()).toEqual([
+        "ask_member",
+        "delegate_to_member",
+        "look",
+      ]);
+      expect(instructionsOf(first)).toContain("call ask_member or delegate_to_member");
+      const exchanged = society.trace.events.flatMap((event) => {
+        const kind = event.message?.metadata?.["kind"];
+        return kind === "ask_member" || kind === "delegate_to_member" ? [kind] : [];
+      });
+      // The society records each question and its reply, as it does for a member in its own process.
+      expect(exchanged).toEqual([
+        "ask_member",
+        "ask_member",
+        "delegate_to_member",
+        "delegate_to_member",
+      ]);
+    },
+    30_000,
+  );
+
+  it.each([
+    ["the society's reason", { ask: false, delegate: false, hub: true }, "askMember is off"],
+    ["a planner that takes no asks", { ask: true, delegate: true }, "takes no questions"],
+    ["a worker that passes on none", { ask: true, delegate: true, hub: true }, "cannot pass on"],
+  ])("offers no ask tool and tells the member why: %s", async (_name, relay, why) => {
+    const local = await localHub();
+    local.hub.enqueue({
+      swarmId: "alpha",
+      nodeId: "node-1",
+      subtaskId: "member-1",
+      kind: "society.subtask",
+      payload: {
+        objective: "task 1",
+        relay,
+        askMemberPeers: [{ id: "cy", role: "critic" }],
+        ...(relay.ask ? {} : { askMemberUnavailable: "askMember is off" }),
+      },
+    });
+    const hub = createSwarmHubClient({ serverUrl: local.url, swarmId: "alpha", token: TOKEN });
+    const worker = askingWorker(hub, []);
+    await until(() => (local.hub.results("alpha").length === 1 ? true : undefined));
+    expect(worker.requests[0]?.tools?.map((tool) => tool.name)).toEqual(["look"]);
+    expect(instructionsOf(worker.requests[0])).toContain(
+      "You cannot ask other members in this run",
+    );
+    expect(instructionsOf(worker.requests[0])).toContain(why);
+  });
+
+  it("goes on with a failed tool result when the hub refuses the ask", async () => {
+    const local = await localHub();
+    local.hub.enqueue({
+      swarmId: "alpha",
+      nodeId: "node-1",
+      subtaskId: "member-1",
+      kind: "society.subtask",
+      payload: {
+        objective: "task 1",
+        relay: { ask: true, delegate: false, hub: true },
+        askMemberPeers: [{ id: "cy", role: "critic" }],
+      },
+    });
+    const target = { serverUrl: local.url, swarmId: "alpha" };
+    const routes = await relayRoutes(local);
+    const worker = askingWorker(
+      {
+        ...createSwarmHubClient({ ...target, token: TOKEN }),
+        ...createSwarmRelayClient({ ...target, serverUrl: routes.url, token: "not-the-token" }),
+      },
+      [{ name: "ask_member", arguments: { memberId: "cy", question: "Why?" } }],
+    );
+    const entry = await until(() => local.hub.results("alpha")[0]);
+    expect(entry).toMatchObject({ status: "done" });
+    expect(String(entry.result?.artifact)).toContain("The swarm hub did not pass on the question");
+    expect(worker.requests[0]?.tools?.map((tool) => tool.name).sort()).toEqual([
+      "ask_member",
+      "look",
+    ]);
   });
 });
 

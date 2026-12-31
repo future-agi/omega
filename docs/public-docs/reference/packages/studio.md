@@ -16,7 +16,7 @@ npm install @future-agi/omega-studio@1.9.0
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/studio` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 134 |
+| `@omega/studio` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 141 |
 | `@omega/studio/testing` | Internal Studio building blocks for workspace integration tests (agent-server's serve tests), imported as `@omega/studio/testing` instead of reaching into packages/studio/src by relative path. | `packages/studio/src/testing.ts` | `packages/studio/dist/testing.js` | 12 |
 | `@omega/studio/module-scope` | Where the code omega runs may come from: one concern, and the one place in the published CLI that loads a module, or starts JavaScript in another thread or process, by a name or path computed at run time. scripts/release/load-sites.mjs reads the built release and refuses any such site outside this module, so a new caller cannot bypass it; the bundle's guard (packages/cli/scripts/held-name-guard.cjs) refuses, at run time, any bare name a file of omega's package would resolve outside that package. | `packages/studio/src/module-scope.ts` | `packages/studio/dist/module-scope.js` | 42 |
 
@@ -53,6 +53,9 @@ npm install @future-agi/omega-studio@1.9.0
 | `STUDIO_TOOL_JOURNAL_REQUIRED_ENV` | const | `"1"` when a tool node or an agent's tool call with no journal must be refused (a deployment). | `packages/studio/src/worker/tool-journal-env.ts` |
 | `STUDIO_TOOL_JOURNAL_STORE_ENV` | const | The absolute path of the run store file the worker keeps its tool journal in. | `packages/studio/src/worker/tool-journal-env.ts` |
 | `STUDIO_TRUSTED_RUN_BODY_HEADER` | const | Set by omega serve's own channel clients on a run-create request to its private Studio port (the front removes it from every outside request). | `packages/studio/src/http/body.ts` |
+| `SWARM_ACCESS_POLICY` | const | The roles a deployment gets unless it passes its own policy. | `packages/studio/src/routes/swarm-rbac.ts` |
+| `SWARM_RBAC_EXEMPT_ROUTES` | const | Routes this policy asks no role for, each with why. | `packages/studio/src/routes/swarm-rbac.ts` |
+| `SWARM_ROUTE_RULES` | const | Every mutating route this policy puts a role on. | `packages/studio/src/routes/swarm-rbac.ts` |
 | `StudioCronError` | class | A refusal of a cron request: its code, its HTTP status and one plain sentence that never repeats the value. | `packages/studio-protocol/src/crons.ts` |
 | `StudioCronScheduler` | class | The loop that fires a store's crons. One per server; `stop` before the store closes. | `packages/studio/src/runs/crons.ts` |
 | `StudioCronStore` | class | SQLite-backed storage for cron schedules and firing records, with atomic claims of scheduled firings. | `packages/studio/src/runs/crons.ts` |
@@ -66,6 +69,9 @@ npm install @future-agi/omega-studio@1.9.0
 | `StudioSessionKeys` | class | Which model providers have a credential, read from an environment by variable name (never a value), and the keys given for one session (omega dev only). omega serve passes the environment its worker runs with. | `packages/studio/src/keys/session-keys.ts` |
 | `StudioWorkerExited` | class | The worker executing an attempt exited (it crashed, was killed, or was restarted for a reload). | `packages/studio/src/worker/dev-control.ts` |
 | `StudioWorkerHost` | class | — | `packages/studio/src/worker/host.ts` |
+| `SwarmApprovalError` | class | A request or a decision the inbox refused, with a stable `code` and the HTTP `status` to answer with. | `packages/studio/src/approvals/swarm-inbox.ts` |
+| `SwarmApprovalInbox` | class | The approvals that a swarm's workers ask for, indexed by swarm, worker, status and expiry. | `packages/studio/src/approvals/swarm-inbox.ts` |
+| `authorizeSwarmRouteRequest` | function | Decides one request. Reads (GET, HEAD, OPTIONS) and the exempt routes need a signed-in caller of the owner's tenant and organization, and a worker reads only what WORKER_READS names; a route with a rule needs that and every grant the rule names; anything else is denied. | `packages/studio/src/routes/swarm-rbac.ts` |
 | `becomeInstalledCommand` | function | End this process and become `command`, the `omega` command of the install this process runs from: what the person's next `omega` would start. | `packages/studio/src/module-scope.ts` |
 | `cancelAdmissionTicket` | function | Cancels a pending ticket on request; false unless it was pending. | `packages/studio/src/store/revision-tickets.ts` |
 | `checkStudioRunStoreUrl` | function | Throws a value-free StudioRunStoreUrlError unless `url` is a postgres:// or postgresql:// URL that names host, port, user, database and sslmode (postgresClientConfig), so a bad URL is refused at start, before anything connects. | `packages/studio/src/runs/run-store-url.ts` |
@@ -76,6 +82,7 @@ npm install @future-agi/omega-studio@1.9.0
 | `completeRevisionBarrier` | function | One switch's barrier completion: ready once no ticket is pending. | `packages/studio/src/store/revision-tickets.ts` |
 | `confinedScriptNodeCommand` | function | The command that runs one script with this Node, for a sandbox to run in the folder that holds the script. | `packages/studio/src/module-scope.ts` |
 | `confinedSourceNodeCommand` | function | The command that runs source held in a string (`-e`) with this Node, for a sandbox to run. | `packages/studio/src/module-scope.ts` |
+| `createLockedPermissionProfile` | function | Makes the locked permission profile of a swarm. | `packages/studio/src/approvals/swarm-inbox.ts` |
 | `currentProcessCommand` | function | The command that runs again the program this process was started as (`process.argv[1]`, which omega's launcher points at its own entry): a detached refresh, or the command a service file it writes runs. | `packages/studio/src/module-scope.ts` |
 | `declareRevisionSidecars` | function | Declares, once per incarnation, the sidecars a runtime holding a live lease uses. | `packages/studio/src/store/revision-drain.ts` |
 | `defaultEntryOf` | function | The default entry (a stateless run without `entry` runs it): the first ready entry that can run here. | `packages/studio/src/project/types.ts` |

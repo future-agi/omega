@@ -179,7 +179,7 @@ If the config refusal leaves no runnable graph, `/health` returns HTTP 503 with 
 
 - Config validation and per-entry refusals: `packages/studio/src/langgraph/config.ts:267-285`; `packages/studio/src/project/foreign-sources.ts:364-417`.
 - Docker preflight: `packages/agent-server/src/deploy/project-check.ts:109-119`; `packages/agent-server/src/deploy/project-check.ts:146`.
-- Token options and required startup authentication: `packages/cli/src/serve-command.ts:80-81`; `packages/cli/src/serve-command.ts:213-221`; `packages/agent-server/src/serve/token.ts:75-99`.
+- Token options and required startup authentication: `packages/cli/src/serve-command.ts:80-81`; `packages/cli/src/serve-command.ts:214-222`; `packages/agent-server/src/serve/token.ts:75-99`.
 - Serve refusal assertion and unauthenticated health: `packages/cli/src/serve-command.langgraph-refusal.test.ts:49-62`; `packages/agent-server/src/serve/front-server.ts:501-506`; `packages/agent-server/src/serve/health.ts:79-104`.
 
 </details>

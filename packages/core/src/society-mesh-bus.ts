@@ -24,6 +24,7 @@
  * AND blocked) is retained for trace/proof — this is how a live run proves cross-branch traffic.
  */
 
+import { evaluateChannelMessage, SWARM_CHANNEL_DM, type SwarmChannelPolicy } from "./swarm-channel-policy.js";
 import type { JsonObject } from "./types.js";
 
 /** Protocol id of the mesh bus and its log snapshots. */
@@ -147,8 +148,8 @@ export interface SocietySeatedMeshBus extends SocietyMeshBus {
  * into every node.
  *
  * @param input - The initial roster, an optional agent-to-node map (to mark cross-node messages), an
- * optional `restrict` filter that blocks a channel by returning a reason, and injectable clock, id
- * generator and delivery hook.
+ * optional `restrict` filter that blocks a channel by returning a reason, an optional swarm `channelPolicy` that
+ * denies whatever its plan does not allow, and injectable clock, id generator and delivery hook.
  * @returns The bus. `send` never throws: a blocked message is logged with its reason and not delivered.
  */
 export function createSocietyMeshBus(input: {
@@ -156,6 +157,12 @@ export function createSocietyMeshBus(input: {
   /** Maps an agent id → its society node id, so cross-node delivery can be detected. Optional. */
   readonly nodeOf?: (agentId: string) => string | undefined;
   readonly restrict?: MeshRestriction;
+  /**
+   * The compiled rules of a swarm plan (`compileSwarmChannelPolicy`), after `restrict`. With them the mesh is closed by
+   * default: a message the plan does not allow is blocked with the policy's reason, and a delivered text has its secrets
+   * redacted. Without them the mesh stays open.
+   */
+  readonly channelPolicy?: SwarmChannelPolicy;
   readonly nowIso?: () => string;
   readonly idGen?: () => string;
   /** Fired synchronously for each delivered message, never for a blocked one. */
@@ -168,6 +175,7 @@ export function createSocietyMeshBus(input: {
   const inboxByAgent = new Map<string, MeshMessage[]>();
   const known = new Set<string>(input.roster ?? []);
   const nodeOf = input.nodeOf;
+  const channelPolicy = Object.hasOwn(input, "channelPolicy") ? input.channelPolicy : undefined;
   const seats = new Map<string, readonly MeshPendingLane[]>();
   const readBy = new Map<string, { readonly nodeId?: string; readonly subtaskId: string }>();
   let deliveredCount = 0;
@@ -184,7 +192,13 @@ export function createSocietyMeshBus(input: {
     send(from, to, content, ctx) {
       known.add(from);
       known.add(to);
-      const blockedReason = input.restrict?.(from, to);
+      const checkedAt = channelPolicy === undefined ? undefined : nowIso();
+      const restricted = input.restrict?.(from, to);
+      const decision = restricted !== undefined || channelPolicy === undefined || checkedAt === undefined
+        ? undefined
+        : evaluateChannelMessage(channelPolicy, { ...channelPolicy.scope, from, to, channel: SWARM_CHANNEL_DM, kind: "event", content }, { nowMs: Date.parse(checkedAt) });
+      const blockedReason = restricted ?? (decision?.allowed === false ? decision.reason ?? "authorization_denied" : undefined);
+      const text = decision?.allowed === true ? String(decision.envelope?.content ?? "") : content;
       const nodeFrom = ctx?.nodeFrom ?? nodeOf?.(from);
       const nodeTo = ctx?.nodeTo ?? nodeOf?.(to);
       // crossNode is counted by the recipient's node: with both nodes known they decide it; otherwise the
@@ -194,13 +208,13 @@ export function createSocietyMeshBus(input: {
         id: idGen(),
         from,
         to,
-        content,
+        content: text,
         ...(nodeFrom !== undefined ? { nodeFrom } : {}),
         ...(ctx?.nodeTo !== undefined ? { nodeTo: ctx.nodeTo } : {}),
         blocked: blockedReason !== undefined,
         ...(blockedReason !== undefined ? { blockedReason } : {}),
         crossNode,
-        at: nowIso(),
+        at: checkedAt ?? nowIso(),
       };
       messages.push(msg);
       if (msg.blocked) {

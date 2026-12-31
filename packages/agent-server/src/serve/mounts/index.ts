@@ -34,4 +34,9 @@ export function serveMountFor(request: ServeMountRequest, mounts: readonly Serve
   return mount;
 }
 
+export { createSwarmMount, createSwarmPostgresStore } from "./swarm.js";
+export { createMemorySwarmIdentityStore, createPostgresSwarmIdentityStore, createSqliteSwarmIdentityStore, SwarmIdentityError } from "./swarm-b3/identity.js";
+export { createMemorySwarmStopStore, createPostgresSwarmStopStore, createSqliteSwarmStopStore, SwarmScopePausedError, verifySwarmStopReceipts } from "./swarm-b3/kill-switch.js";
+export { createMemorySwarmSpendLedger, createSqliteSwarmSpendLedger, swarmSpendBoardMetadata } from "./swarm-b3/model-relay.js";
+export { createSwarmSecurity } from "./swarm-b3/security.js";
 export type { ServeMount, ServeMountAccess, ServeMountContext, ServeMountRequest } from "./types.js";

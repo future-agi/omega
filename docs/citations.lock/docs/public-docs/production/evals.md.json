@@ -9,7 +9,7 @@
       "packages/cli/src/cli-main.ts:2245-2273": [{ "text": "// Project-local capabilities: a spec may name tools/skills the PROJECT owns. Declared ones are", "sha": "887144e9b47e" }],
       "packages/cli/src/cli-main.ts:2341-2347": [{ "text": "}", "sha": "763d39ef2c32" }],
       "packages/cli/src/cli-main.ts:2353": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/cli/src/cli-main.ts:6147-6337": [{ "text": "// A zero timeout is how a one-shot worker stops at its first empty poll; report that as \"idle\",", "sha": "fe0f2f1872bf" }],
+      "packages/cli/src/cli-main.ts:6147-6337": [{ "text": "// A zero timeout is how a one-shot worker stops at its first empty poll; report that as \"idle\",", "sha": "bd040d3d0ee2" }],
       "packages/cli/src/cli-main.ts:6339-6434": [{ "text": "workerId,", "sha": "bbde3827ef92" }],
       "packages/cli/src/cli-main.ts:6376": [{ "text": "const completed = await completeRemoteRun(normalizedServerUrl, auth, claimed.id, output, {", "sha": "246c7ef6c613" }],
       "packages/cli/src/cli-main.ts:6382": [{ "text": "const failed = await failRemoteRun(normalizedServerUrl, auth, claimed.id, error instanceof Error ? error.message : String(error), {", "sha": "c1a5ed4c18b4" }],

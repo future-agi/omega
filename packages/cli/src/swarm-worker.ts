@@ -4,21 +4,33 @@
 // members are leased again by another worker.
 import { randomUUID } from "node:crypto";
 import {
+  createSocietyExecutorAskTools,
   knownSecretValuesNow,
   maskKnownCredentialValues,
   modelErrorHttpStatus,
   modelRequestDispatchState,
+  parseSwarmRelayAnswer,
   redactSecretsInText,
+  runWithScopedTools,
   secretValueSpellings,
+  societyExecutorAskNote,
   societySteerMessage,
+  SWARM_RELAY_PATH,
+  SWARM_RELAY_WAIT_MS,
   transientModelErrorClass,
   type AgentSpec,
   type JsonObject,
   type Message,
   type OmegaRuntime,
+  type SocietyExecutorAskContext,
+  type SocietyExecutorAskMember,
+  type SocietyMemberAskPeer,
   type SwarmMemberText,
   type SwarmMemberUsage,
+  type SwarmRelayAnswer,
+  type SwarmRelayAsk,
   type TraceEvent,
+  type ToolDefinition,
   type TraceSink,
   type TransientModelErrorClass,
   LocalOnlyError,
@@ -26,13 +38,16 @@ import {
 import {
   OMEGA_SWARM_LONG_POLL_MS,
   OmegaServerHttpError,
+  postServerJson,
+  swarmHubTarget,
   type SwarmHubClient,
   type SwarmModelAway,
   type SwarmProgressUpdate,
   type SwarmSteerNote,
   type SwarmWorkLease,
 } from "./omega-server-client.js";
-import { regExpTest } from "./own-fields.js";
+import { ownField, regExpTest } from "./own-fields.js";
+import { localOnlyFetch } from "./same-host-fetch.js";
 
 /** A remote worker sends at most one progress update per member per second. */
 export const SWARM_PROGRESS_INTERVAL_MS = 1_000;
@@ -48,6 +63,52 @@ const MODEL_AWAY_STATUS: ReadonlySet<number> = new Set([502, 503, 529]);
 const MODEL_REFUSES_STATUS: ReadonlySet<number> = new Set([401, 402, 404]);
 /** About the lease's length, a second apart: after that another worker has the member. */
 const HUB_TRIES = 30;
+/** The planner limits an ask itself and says so. This ends the wait of a member whose planner is gone. */
+const RELAY_LIMIT_MS = 10 * 60_000;
+
+/** The worker's side of the relay: a member's questions go through the hub to the planner, which has them answered. */
+export interface SwarmRelayClient {
+  /** Post one ask and wait at most `waitMs` on the hub. Undefined when there is no answer yet: post the same ask again. */
+  relay(
+    workerId: string,
+    lease: SwarmWorkLease,
+    ask: SwarmRelayAsk,
+    waitMs: number,
+    signal: AbortSignal,
+  ): Promise<SwarmRelayAnswer | undefined>;
+}
+
+/** The relay client for `omega worker --swarm`, with the same hub and token as its {@link SwarmHubClient}. */
+export function createSwarmRelayClient(input: {
+  readonly serverUrl: string;
+  readonly swarmId: string;
+  readonly token: string;
+  readonly fetchImpl?: typeof fetch;
+}): SwarmRelayClient {
+  const { serverUrl } = swarmHubTarget("omega worker --swarm", input.serverUrl, input.swarmId);
+  const auth = { enabled: true, headers: { authorization: `Bearer ${input.token}` } };
+  const fetchImpl = localOnlyFetch(input.fetchImpl ?? fetch, "A remote Omega server");
+  return {
+    async relay(workerId, { leaseId, fence }, ask, waitMs, signal) {
+      const { answer } = await postServerJson(
+        serverUrl,
+        SWARM_RELAY_PATH,
+        { swarmId: input.swarmId, workerId, leaseId, fence, waitMs, ...ask },
+        auth,
+        (target, init) => fetchImpl(target, { ...init, signal }),
+      );
+      if (answer === null) return undefined;
+      const parsed = parseSwarmRelayAnswer(answer);
+      if (parsed === undefined) throw new Error("The swarm hub returned an invalid answer.");
+      return parsed;
+    },
+  };
+}
+
+/** A lease as its runner gets it: the member's input whole, and how it can ask other members of its society. */
+export interface SwarmMemberLease extends SwarmWorkLease {
+  readonly ask: SocietyExecutorAskContext;
+}
 
 export interface SwarmMemberOutput {
   /** The member's answer: the hub hands it back to the society as the member's artifact. */
@@ -64,14 +125,15 @@ export interface SwarmMemberOutput {
  * acknowledges it to the hub, so a runner takes only what it delivers.
  */
 export type SwarmMemberRunner = (
-  lease: SwarmWorkLease,
+  lease: SwarmMemberLease,
   signal: AbortSignal,
   report: (progress: Omit<SwarmProgressUpdate, "status">) => void,
   takeSteers: () => readonly string[],
 ) => Promise<SwarmMemberOutput>;
 
 export interface SwarmWorkerOptions {
-  readonly hub: SwarmHubClient;
+  /** With `relay` ({@link createSwarmRelayClient}), members may ask each other. Without it they are told that they cannot. */
+  readonly hub: SwarmHubClient & Partial<SwarmRelayClient>;
   readonly workerId: string;
   readonly slots: number;
   readonly labels?: Readonly<Record<string, string>>;
@@ -330,7 +392,7 @@ async function runLease(
         withAnswers(hub, workerId, lease, member.signal).then((whole) => {
           asked = true;
           return options.runMember(
-            whole,
+            { ...whole, ask: askContextOf(hub, workerId, lease, member.signal) },
             member.signal,
             (update) => {
               if (update.tokens !== undefined) model.answered(trying);
@@ -544,6 +606,62 @@ async function withAnswers(
   return { ...lease, item: { ...lease.item, payload: { ...lease.item.payload, meshInbox } } };
 }
 
+/** How a member asks the others: what the society allows it, as far as its planner and this worker can carry it. */
+function askContextOf(
+  hub: SwarmWorkerOptions["hub"],
+  workerId: string,
+  lease: SwarmWorkLease,
+  signal: AbortSignal,
+): SocietyExecutorAskContext {
+  const { payload } = lease.item;
+  const allowed = ownField(payload, "relay");
+  if (ownField(allowed ?? {}, "ask") !== true) {
+    const why = ownField(payload, "askMemberUnavailable");
+    return typeof why === "string" ? { askMemberUnavailable: shortLine(why, LAST_LINE_CHARS) } : {};
+  }
+  if (ownField(allowed, "hub") !== true)
+    return { askMemberUnavailable: "the planner of this swarm takes no questions from workers" };
+  const { relay } = hub;
+  if (relay === undefined)
+    return { askMemberUnavailable: "the worker you run on cannot pass on a question" };
+  const askAs =
+    (kind: SwarmRelayAsk["kind"]): SocietyExecutorAskMember =>
+    async (memberId, question, context) => {
+      const ask: SwarmRelayAsk = {
+        relayId: randomUUID(), // the same for every repeat, so the question is asked once
+        kind,
+        memberId,
+        question,
+        ...(context === undefined ? {} : { context }),
+      };
+      const deadline = Date.now() + RELAY_LIMIT_MS;
+      while (Date.now() < deadline) {
+        const answer = await askHub(signal, () =>
+          relay(workerId, lease, ask, SWARM_RELAY_WAIT_MS, signal),
+        ).catch((error: unknown) => {
+          throw new Error(`The swarm hub did not pass on the question: ${messageOf(error)}`);
+        });
+        if (answer?.ok === true) return { memberId: answer.memberId, reply: answer.reply };
+        if (answer !== undefined) throw new Error(answer.error);
+      }
+      throw new Error(`${memberId} did not answer: the planner of this swarm does not respond.`);
+    };
+  return {
+    askMember: askAs("ask"),
+    askMemberPeers: peersOf(ownField(payload, "askMemberPeers")),
+    ...(ownField(allowed, "delegate") === true ? { delegateToMember: askAs("delegate") } : {}),
+  };
+}
+
+function peersOf(value: unknown): readonly SocietyMemberAskPeer[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((peer: unknown) => {
+    const id = ownField(peer ?? {}, "id");
+    const role = ownField(peer ?? {}, "role");
+    return typeof id === "string" && typeof role === "string" ? [{ id, role }] : [];
+  });
+}
+
 /**
  * Hand in a finished member: its work is paid for. Returns why when the hub refuses the result itself (too large, say):
  * running the member again would not help.
@@ -619,16 +737,35 @@ export function swarmMemberInput(lease: SwarmWorkLease, steers: readonly string[
   return [objective, ...(context === "" ? [] : [block]), ...steers].join("\n\n");
 }
 
-/** Runs a member through the harness runtime. A note that arrives while it works joins the model call after its next tool turn. */
+/** `agent` with the ask tools named, where it names its tools at all, and told whether it can ask. */
+function askingAgent(
+  agent: AgentSpec,
+  ask: SocietyExecutorAskContext,
+  tools: readonly ToolDefinition[],
+): AgentSpec {
+  if (ask.askMember === undefined && ask.askMemberUnavailable === undefined) return agent;
+  const named = agent.tools ?? []; // none named: the runtime offers every tool, and the ask tools with them
+  return {
+    ...agent,
+    instructions: `${agent.instructions} ${societyExecutorAskNote(ask, tools.length > 0)}`,
+    ...(named.length > 0 && tools.length > 0
+      ? { tools: [...new Set([...named, ...tools.map((tool) => tool.name)])] }
+      : {}),
+  };
+}
+
+/** Runs a member through the harness runtime, with `ask_member` and `delegate_to_member` where its society allows them. A note that arrives while it works joins the model call after its next tool turn. */
 export async function runSwarmHarnessMember(
   runtime: OmegaRuntime,
   agent: AgentSpec,
   trace: { readonly events: readonly TraceEvent[]; readonly usage?: SwarmMemberUsage },
   ...[lease, signal, report, takeSteers]: Parameters<SwarmMemberRunner>
 ): Promise<SwarmMemberOutput> {
-  const output = await runtime
-    .run(
-      agent,
+  const askTools = createSocietyExecutorAskTools(lease.ask);
+  // On the registry for this run only: the members on the other slots share it and have asks of their own.
+  const output = await runWithScopedTools(runtime.tools, askTools, () =>
+    runtime.run(
+      askingAgent(agent, lease.ask, askTools),
       {
         input: swarmMemberInput(lease, takeSteers()),
         signal,
@@ -637,11 +774,11 @@ export async function runSwarmHarnessMember(
       {
         onToolResult: () => takeSteers().map((content): Message => ({ role: "user", content })),
       },
-    )
-    .catch((error: unknown) => {
-      if (error instanceof Error && lastCallMayBeRead(trace.events)) mayBeRead.add(error);
-      throw error;
-    });
+    ),
+  ).catch((error: unknown) => {
+    if (error instanceof Error && lastCallMayBeRead(trace.events)) mayBeRead.add(error);
+    throw error;
+  });
   const text =
     typeof output.content === "string"
       ? output.content

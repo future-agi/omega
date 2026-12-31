@@ -37,6 +37,76 @@ async function call(
   return answer;
 }
 
+interface StreamAnswer {
+  readonly status: number;
+  readonly frames: () => string;
+  close(): void;
+}
+
+async function stream(
+  mount: ReturnType<typeof createSwarmMount>["mount"],
+  pathname: string,
+  principal: ServeMountContext["principal"],
+  lastEventId?: number,
+): Promise<StreamAnswer> {
+  const req = Readable.from([]) as unknown as ServeMountContext["req"];
+  Object.assign(req, {
+    headers: lastEventId === undefined ? {} : { "last-event-id": String(lastEventId) },
+  });
+  let status = 0;
+  let frames = "";
+  let onClose: (() => void) | undefined;
+  const res = {
+    headersSent: false,
+    writableLength: 0,
+    writeHead(next: number) {
+      status = next;
+      this.headersSent = true;
+    },
+    write(text: string) {
+      frames += text;
+      return true;
+    },
+    end() {
+      onClose?.();
+    },
+    once(event: string, listener: () => void) {
+      if (event === "close") onClose = listener;
+    },
+  };
+  await mount.handle({
+    method: "GET",
+    pathname,
+    req,
+    res,
+    cors: {},
+    principal,
+    sendJson: (next: number) => {
+      status = next;
+    },
+    sendError: (next: number) => {
+      status = next;
+    },
+  } as unknown as ServeMountContext);
+  return {
+    status,
+    frames: () => frames,
+    close: () => {
+      onClose?.();
+      onClose = undefined;
+      res.end();
+    },
+  };
+}
+
+async function waitFor(predicate: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (predicate()) return;
+    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("Timed out waiting for a mailbox SSE event.");
+}
+
 describe.skipIf(CONNECTION.length === 0)("swarm mailbox routes on a real PostgreSQL log", () => {
   afterAll(() => {
     execFileSync(PSQL, [
@@ -93,6 +163,69 @@ describe.skipIf(CONNECTION.length === 0)("swarm mailbox routes on a real Postgre
         }
       expect(claimed).toHaveLength(4);
       expect(new Set(claimed).size).toBe(4);
+    } finally {
+      for (const replica of replicas) replica.close();
+    }
+  });
+
+  it("fans out live events across replicas and resumes after reconnect", async () => {
+    const postgres = { connectionString: CONNECTION, schema: SCHEMA, psqlCommand: PSQL };
+    const replicas = ["replica-a", "replica-b"].map((ownerId) =>
+      createSwarmMount({ ownerId, mailbox: { postgres } }),
+    );
+    try {
+      const [a, b] = replicas as [(typeof replicas)[number], (typeof replicas)[number]];
+      expect(
+        await call(
+          a.mount,
+          "/agent-mailboxes",
+          { kind: "token" },
+          {
+            id: "pg-live-session",
+            objective: "route live work",
+            participants: [
+              { endpoint: { id: "sender", kind: "agent" }, role: "main" },
+              { endpoint: { id: "worker", kind: "subagent" }, role: "worker" },
+            ],
+          },
+        ),
+      ).toMatchObject({ status: 201 });
+      const first = await stream(b.mount, "/agent-mailboxes/pg-live-session/events", {
+        kind: "user",
+        id: "worker",
+      });
+      expect(first.status).toBe(200);
+      expect(
+        await call(
+          a.mount,
+          "/agent-mailboxes/pg-live-session/deliveries",
+          { kind: "user", id: "sender" },
+          { to: "worker", content: "cross-server-live" },
+        ),
+      ).toMatchObject({ status: 201 });
+      await waitFor(() => first.frames().includes("cross-server-live"));
+      expect(first.frames()).toContain("id: 1\nevent: delivery");
+      first.close();
+
+      expect(
+        await call(
+          a.mount,
+          "/agent-mailboxes/pg-live-session/deliveries",
+          { kind: "user", id: "sender" },
+          { to: "worker", content: "after-reconnect" },
+        ),
+      ).toMatchObject({ status: 201 });
+      const resumed = await stream(
+        b.mount,
+        "/agent-mailboxes/pg-live-session/events",
+        { kind: "user", id: "worker" },
+        1,
+      );
+      expect(resumed.status).toBe(200);
+      expect(resumed.frames()).toContain("id: 2\nevent: delivery");
+      expect(resumed.frames()).not.toContain("id: 1\nevent: delivery");
+      expect(resumed.frames()).toContain("after-reconnect");
+      resumed.close();
     } finally {
       for (const replica of replicas) replica.close();
     }

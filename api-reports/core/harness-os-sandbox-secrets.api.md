@@ -8,6 +8,9 @@
 export function createSecretBroker(options: SecretBrokerOptions): SecretBroker;
 
 // @public
+export function createSwarmSecretBroker(options: SwarmSecretBrokerOptions): SwarmSecretBroker;
+
+// @public
 export const OMEGA_SECRET_BROKER_PROTOCOL: "omega-secret-broker/v0";
 
 // @public
@@ -25,6 +28,14 @@ export interface RecordedGrant {
     readonly scope: SecretScope;
     // (undocumented)
     readonly ttlMs?: number;
+}
+
+// @public
+interface SandboxSensitiveEnvironmentVariable {
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly value: string;
 }
 
 // @public
@@ -148,6 +159,225 @@ export interface SecretWorkspaceRef {
     readonly id: string;
     // (undocumented)
     readonly label?: string;
+}
+
+// @public
+export interface SwarmExecSecrets {
+    readonly expiresAtMs: number;
+    // (undocumented)
+    readonly names: readonly string[];
+    readonly signal: AbortSignal;
+    take(): Promise<readonly SandboxSensitiveEnvironmentVariable[]>;
+}
+
+// @public
+export interface SwarmSecretAccess extends SwarmSecretWorkerRef {
+    // (undocumented)
+    readonly enrollmentId: string;
+    // (undocumented)
+    readonly fence: number;
+    // (undocumented)
+    readonly leaseId: string;
+}
+
+// @public
+export interface SwarmSecretAuditEntry {
+    // (undocumented)
+    readonly at: string;
+    // (undocumented)
+    readonly execId?: string;
+    // (undocumented)
+    readonly grantId?: string;
+    // (undocumented)
+    readonly key: string;
+    // (undocumented)
+    readonly kind: "grant" | "revoke" | "release" | "deny";
+    // (undocumented)
+    readonly leaseId?: string;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly role?: string;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly workerId?: string;
+}
+
+// @public
+export interface SwarmSecretAuthority {
+    readEnrollment(worker: SwarmSecretWorkerRef): SwarmSecretEnrollment | undefined | Promise<SwarmSecretEnrollment | undefined>;
+    readLease(lease: SwarmSecretLeaseRef): SwarmSecretLease | undefined | Promise<SwarmSecretLease | undefined>;
+    readStopEpoch(target: SwarmSecretStopTarget): number | Promise<number>;
+}
+
+// @public
+export interface SwarmSecretBroker extends SwarmSecretCheck {
+    audit(): readonly SwarmSecretAuditEntry[];
+    grant(grant: SwarmSecretGrant): Promise<SwarmSecretRecordedGrant>;
+    listGrants(): readonly SwarmSecretRecordedGrant[];
+    revalidate(): Promise<SwarmSecretRevalidation>;
+    revoke(grantId: string): boolean;
+    revokeLease(lease: SwarmSecretLeaseRef): void;
+    revokeWorker(worker: SwarmSecretWorkerRef): Promise<void>;
+    withExecSecrets<T>(access: SwarmSecretAccess, request: SwarmSecretExecRequest, run: (secrets: SwarmExecSecrets) => Promise<T> | T): Promise<T>;
+}
+
+// @public
+export class SwarmSecretBrokerError extends Error {
+    constructor(code: SwarmSecretBrokerErrorCode, message: string, denials?: readonly SwarmSecretDenial[]);
+    // (undocumented)
+    readonly code: SwarmSecretBrokerErrorCode;
+    readonly denials: readonly SwarmSecretDenial[];
+}
+
+// @public
+export type SwarmSecretBrokerErrorCode = "invalid_options" | "invalid_grant" | "invalid_request" | "denied" | "secrets_closed" | "exec_failed" | "audit_unavailable";
+
+// @public
+export interface SwarmSecretBrokerOptions {
+    readonly auditSink?: (entry: SwarmSecretAuditEntry) => void;
+    // (undocumented)
+    readonly authority: SwarmSecretAuthority;
+    readonly clock?: () => number;
+    // (undocumented)
+    readonly idFactory?: () => string;
+    // (undocumented)
+    readonly source: SecretSource;
+}
+
+// @public
+export interface SwarmSecretCheck {
+    // (undocumented)
+    checkSecret(access: SwarmSecretAccess, key: string): Promise<SwarmSecretDecision>;
+}
+
+// @public
+export type SwarmSecretDecision = {
+    readonly allowed: true;
+    readonly grantId: string;
+    readonly scopeKind: SwarmSecretScope["kind"];
+    readonly expiresAtMs: number;
+} | {
+    readonly allowed: false;
+    readonly reason: SwarmSecretDenyReason;
+};
+
+// @public
+export interface SwarmSecretDenial {
+    // (undocumented)
+    readonly key: string;
+    // (undocumented)
+    readonly reason: SwarmSecretDenyReason;
+}
+
+// @public
+export type SwarmSecretDenyReason = "invalid_request" | "authority_unavailable" | "not_enrolled" | "worker_revoked" | "epoch_changed" | "lease_not_held" | "lease_lost" | "lease_expired" | "not_granted" | "expired" | "revoked" | "exec_replayed" | "no_value" | "source_error";
+
+// @public
+export interface SwarmSecretEnrollment extends SwarmSecretWorkerRef {
+    readonly enrollmentId: string;
+    readonly epoch: number;
+    // (undocumented)
+    readonly role: string;
+}
+
+// @public
+export interface SwarmSecretExecRequest {
+    readonly execId: string;
+    // (undocumented)
+    readonly keys: readonly string[];
+}
+
+// @public
+export type SwarmSecretGrant = SwarmSecretGrantTerms & ({
+    readonly scope: Extract<SwarmSecretScope, {
+        kind: "worker";
+    }>;
+    readonly lease: SwarmSecretLeaseRef;
+} | {
+    readonly scope: Extract<SwarmSecretScope, {
+        kind: "role";
+    }>;
+});
+
+// @public
+export interface SwarmSecretGrantTerms {
+    readonly key: string;
+    readonly reason: string;
+    readonly ttlMs?: number;
+}
+
+// @public
+export interface SwarmSecretLease extends SwarmSecretLeaseRef {
+    // (undocumented)
+    readonly expiresAtMs: number;
+    // (undocumented)
+    readonly fence: number;
+    // (undocumented)
+    readonly workerId: string;
+}
+
+// @public
+export interface SwarmSecretLeaseRef {
+    // (undocumented)
+    readonly leaseId: string;
+    // (undocumented)
+    readonly swarmId: string;
+}
+
+// @public
+export interface SwarmSecretRecordedGrant {
+    readonly epoch: number;
+    // (undocumented)
+    readonly grantedAtMs: number;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly key: string;
+    readonly leaseId?: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly scope: SwarmSecretScope;
+    // (undocumented)
+    readonly swarmId: string;
+    readonly ttlExpiresAtMs?: number;
+}
+
+// @public
+export interface SwarmSecretRevalidation {
+    // (undocumented)
+    readonly abortedExecs: number;
+    // (undocumented)
+    readonly revokedGrants: number;
+    readonly unchecked: number;
+}
+
+// @public
+export type SwarmSecretScope = {
+    readonly kind: "worker";
+    readonly workerId: string;
+} | {
+    readonly kind: "role";
+    readonly swarmId: string;
+    readonly role: string;
+};
+
+// @public
+export interface SwarmSecretStopTarget {
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly workerId?: string;
+}
+
+// @public
+export interface SwarmSecretWorkerRef {
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly workerId: string;
 }
 
 // (No @packageDocumentation comment for this package)

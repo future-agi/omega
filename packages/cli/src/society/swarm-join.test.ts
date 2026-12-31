@@ -10,7 +10,10 @@ import {
 } from "@omega/core";
 import { createMockEmergenceProvider } from "@omega/core/testing";
 import { startLoopbackSwarmHub } from "@omega/agent-server";
-import { afterEach, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createSwarmHubClient } from "../omega-server-client.js";
 import { runSwarmWorker, swarmMemberInput } from "../swarm-worker.js";
 import { runSociety } from "./run-society.js";
@@ -19,6 +22,17 @@ import { connectSwarmHub } from "./swarm-hub.js";
 const OPERATOR = "serve-token-for-tests";
 const SWARM_TOKEN = "swarm-token-for-tests";
 const closing: (() => unknown)[] = [];
+// A swarm that did not finish leaves its plan in the working directory, and a later run of the same swarm id goes on with
+// it: each test has a directory of its own.
+beforeEach(() => {
+  const home = process.cwd();
+  const dir = mkdtempSync(path.join(tmpdir(), "omega-swarm-join-"));
+  process.chdir(dir);
+  closing.push(() => {
+    process.chdir(home);
+    rmSync(dir, { recursive: true, force: true });
+  });
+});
 afterEach(async () => {
   for (const close of closing.splice(0)) await close();
 });
@@ -192,5 +206,58 @@ describe("a part that joins very many others", { timeout: 120_000 }, () => {
     expect(result.stoppedEarly).toContain("the swarm hub refused subtask-0: HTTP 413 too large");
     for (let part = 1; part <= 20; part += 1)
       expect(result.text).toContain(`the answer of subtask-${part}`);
+  });
+});
+
+describe("the same swarm id again", { timeout: 60_000 }, () => {
+  const parts = (city: string) =>
+    createMockDecompositionProvider(
+      ["one", "two"].map((id) => ({
+        id,
+        objective: `write ${id} ${city}`,
+        role: "researcher",
+        dependsOn: [],
+        successCriterion: id,
+      })),
+    );
+
+  it("with --replan runs every part whose work changed, also one that was finished", async () => {
+    const { swarmHub, seen } = await swarm(200);
+    const lost: SwarmDispatchHubClient = {
+      ...swarmHub.client,
+      waitForResult: async (request) => {
+        const result = await swarmHub.client.waitForResult(request);
+        if (request.subtaskId === "two") throw new Error("the planner lost it");
+        return result;
+      },
+    };
+    const first = { ...swarmHub, client: lost };
+    await society(0, { swarmHub: first, depth: 0, decompositionProvider: parts("paris") });
+    const next = { swarmHub, depth: 0, decompositionProvider: parts("london") };
+    await expect(society(0, next)).rejects.toThrow("add --replan");
+    const result = await society(0, { ...next, replan: true });
+    expect(seen.asked).toEqual(expect.arrayContaining(["write one london", "write two london"]));
+    expect(result.text).toContain("write one london");
+    expect(result.text).not.toContain("paris");
+  });
+
+  it("starts anew after a run that a helper team finished", async () => {
+    let failed = false;
+    const client: SwarmDispatchHubClient = {
+      enqueue: () => undefined,
+      waitForResult: async ({ subtaskId, nodeId }) => {
+        if (nodeId === "alpha" && subtaskId === "two" && !failed) {
+          failed = true;
+          throw new Error("worker lost");
+        }
+        return { artifact: `the answer of ${subtaskId}` };
+      },
+    };
+    const swarmHub = { client, swarmId: "alpha" };
+    const first = await society(0, { swarmHub, depth: 2, decompositionProvider: parts("paris") });
+    expect(failed).toBe(true);
+    expect(first.stoppedEarly).toBeUndefined();
+    const second = await society(0, { swarmHub, depth: 2, decompositionProvider: parts("rome") });
+    expect(second.stoppedEarly).toBeUndefined();
   });
 });

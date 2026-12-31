@@ -29,7 +29,7 @@
       "packages/core/src/runtime.ts:8437-8485": [{ "text": "// P-14 Syscall boundary (DEFAULT-OFF). Authorize the tool's declared capability requirements", "sha": "1a1ad12aab05" }],
       "packages/core/src/runtime.ts:9441-9454": [{ "text": "// After the model called forge_tool, the engine has adopted a real callable tool (one that", "sha": "e43709d5d0df" }],
       "packages/core/src/society-member-ask.ts:159-255": [{ "text": "/** The room payload of an ask: on it, `askId` marks the delivery as a member ask. */", "sha": "8f7962f690d6" }],
-      "packages/core/src/society-mesh-bus.ts:154": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "55519c689177" }],
+      "packages/core/src/society-mesh-bus.ts:155": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "55519c689177" }],
       "packages/core/src/society-peer-review.ts:62-119": [{ "text": "export async function runSocietyPeerReview(input: {", "sha": "0072f333a906" }],
       "packages/core/src/society-peer-review.ts:83-118": [{ "text": "for (let r = 0; r < input.rounds; r++) {", "sha": "5d2d13295b47" }],
       "packages/core/src/society-runtime.ts:2946-2956": [{ "text": "}", "sha": "649fe652ee54" }],

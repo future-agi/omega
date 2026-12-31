@@ -35,7 +35,7 @@ import { startFrontServer, type FrontServer } from "./front-server.js";
 import { SERVE_MOUNTS } from "./mounts/index.js";
 import { threadPruneMount } from "./thread-prune.js"; import { presetDeleteMount } from "./preset-delete.js"; import { createLocalDeploymentsMount } from "./local-deployments.js";
 import { createCustomMount } from "./mounts/custom.js";
-import { createSwarmMount } from "./mounts/swarm.js";
+import { createSwarmMount, createSwarmPostgresStore } from "./mounts/swarm.js";
 import { createSlackChannelMount, resolveSlackChannel, type SlackChannelConfig } from "./mounts/channels-slack.js";
 import { createGmailChannelMount, resolveGmailChannel, type GmailChannelConfig } from "./mounts/channels-gmail.js";
 import { createTeamsChannelMount, resolveTeamsChannel, type TeamsChannelConfig } from "./mounts/channels-teams.js";
@@ -99,7 +99,8 @@ export interface AgentServerOptions {
   /**
    * A postgres:// run store URL (`omega serve --run-store-url`, OMEGA_STUDIO_RUN_STORE_URL): the run path (run index,
    * events, threads, idempotency keys, notices, core's run records) is on Postgres; datasets, experiments, evaluators,
-   * lineage, run graph and policies stay on `storePath` and its sidecar folders. Managed revisions refuse it. The URL is
+   * lineage, run graph and policies stay on `storePath` and its sidecar folders. The swarms are on Postgres too, so the
+   * servers on one URL share them and one goes on when another is gone. Managed revisions refuse it. The URL is
    * used to connect only: no error, log line or health output names any part of it.
    */
   readonly runStoreUrl?: string;
@@ -140,6 +141,11 @@ export interface AgentServerOptions {
   readonly whatsapp?: WhatsAppChannelConfig | readonly WhatsAppChannelConfig[];
   /** Optional request authentication; when installed, replaces deployment-token admission without fallback. */
   readonly authenticate?: ServeAuthenticate;
+  /**
+   * Ids of signed-in users (as `authenticate`, or the project's own auth, names them) who may control the swarms of this
+   * server and read their receipts, besides the holder of the serve token.
+   */
+  readonly swarmApprovers?: readonly string[];
   /** Optional payload-aware store policy, bounded by the authenticated user's storeNamespacePrefix. */
   readonly storePolicy?: ServeStorePolicy;
   /**
@@ -228,6 +234,14 @@ function authUserEmailOn(options: AgentServerOptions, env: NodeJS.ProcessEnv): b
   return !(typeof setting === "string" && ["off", "false", "0", "no"].includes(setting.trim().toLowerCase()));
 }
 
+/** The users who may control swarms. A list that names nobody it could mean refuses to start, not at the first control. */
+function swarmApproversOf(options: AgentServerOptions): readonly string[] {
+  const approvers: unknown = Object.hasOwn(options, "swarmApprovers") ? options.swarmApprovers : undefined;
+  if (approvers === undefined) return [];
+  if (!Array.isArray(approvers) || !approvers.every((id) => typeof id === "string" && id.trim() !== "")) throw new Error("swarmApprovers must be a list of user ids");
+  return [...approvers] as string[];
+}
+
 export async function startAgentServer(options: AgentServerOptions): Promise<AgentServerHandle> {
   const startEnv = Object.hasOwn(options, "env") ? options.env ?? process.env : process.env;
   const bindDispatch = configureDispatch(startEnv);
@@ -242,6 +256,7 @@ export async function startAgentServer(options: AgentServerOptions): Promise<Age
   if (stopped !== undefined && stopped !== "" && stopped !== "1" && stopped !== "true") throw new Error("OMEGA_DEPLOYMENT_STOPPED must be 1 or true, or empty/unset");
   const noStudio = Object.hasOwn(startEnv, "OMEGA_SERVE_NO_STUDIO") ? startEnv.OMEGA_SERVE_NO_STUDIO : undefined;
   if (noStudio !== undefined && noStudio !== "" && noStudio !== "1" && noStudio !== "true") throw new Error("OMEGA_SERVE_NO_STUDIO must be 1 or true, or empty/unset");
+  swarmApproversOf(options);
   const projectPath = path.resolve(options.projectPath);
   if (options.memoryStore !== undefined && "storePolicy" in options.memoryStore) {
     throw new Error("Invalid project auth configuration");
@@ -496,7 +511,9 @@ async function startWithProjectAuth(
     swarm = createSwarmMount({
       databasePath: `${path.resolve(options.storePath)}.swarm.sqlite`,
       ownerId: `omega-serve-${process.pid}-${randomBytes(8).toString("hex")}`,
-      ...(runStoreUrl === undefined ? {} : { mailbox: { postgres: { connectionString: runStoreUrl } } }),
+      ...(runStoreUrl === undefined ? {} : { shared: createSwarmPostgresStore({ connectionString: runStoreUrl }), mailbox: { postgres: { connectionString: runStoreUrl } } }),
+      approvers: swarmApproversOf(options),
+      ...(authenticate === undefined ? {} : { authenticate }),
       ...(isServeTokenDigest(options.token) ? {} : { operatorToken: options.token }),
       publicOrigin: () => front?.publicOrigin
     }, (line) => { process.stderr.write(`omega serve: ${line}\n`); });

@@ -102,7 +102,7 @@ The `Location` header names the run's URL. `studio-receipt-id` names the receipt
 
 - Wait or not: `packages/studio/src/threads/run-start.ts:55-67` (`Prefer` is matched case-insensitively as one comma-separated token).
 - 200 or 202 with `Location`: `packages/studio/src/threads/run-start.ts:552-563`.
-- Receipt header: `packages/studio/src/receipts/write-receipts.ts:204` and `packages/studio/src/receipts/write-receipts.ts:274`; header name `packages/studio-protocol/src/receipt.ts:21`.
+- Receipt header: `packages/studio/src/receipts/write-receipts.ts:206` and `packages/studio/src/receipts/write-receipts.ts:282`; header name `packages/studio-protocol/src/receipt.ts:21`.
 - Record fields: `packages/studio-protocol/src/run.ts:122-151` and `packages/studio-protocol/src/thread.ts:308-340`.
 
 </details>

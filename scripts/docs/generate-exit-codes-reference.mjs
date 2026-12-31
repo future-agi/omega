@@ -73,7 +73,7 @@ export const SECTIONS = [
         says: "omega serve needs a bearer token",
         note: "`omega serve` serves a Studio project and never starts without a token from `--token-file` or `OMEGA_SERVE_TOKEN` (`packages/agent-server/src/serve/token.ts:82`)."
       },
-      { args: ["serve", "--help"], expect: 0, says: "Serve a Studio project over /studio/v1", note: "Its own help, printed before it reads a token or binds a port (`packages/cli/src/serve-command.ts:209-211`)." },
+      { args: ["serve", "--help"], expect: 0, says: "Serve a Studio project over /studio/v1", note: "Its own help, printed before it reads a token or binds a port (`packages/cli/src/serve-command.ts:210-212`)." },
       {
         args: ["deploy"],
         expect: 1,

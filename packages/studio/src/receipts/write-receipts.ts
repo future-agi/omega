@@ -33,6 +33,8 @@ import { studioRunCommandOf } from "../runs/run-command.js";
 import { WRITE_KEY_HEARTBEAT_MS, WRITE_KEY_LEASE_MS } from "../runs/postgres-run-keys.js";
 import { reviewerNotesForRun } from "../content-lane/reviewer-notes.js";
 
+import { isSwarmApproval, swarmApprovalOf } from "../approvals/swarm-approvals.js";
+
 const WRITES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 /** Routes that write their own receipts (a fork: none for its dry run), or write nothing. */
 const SELF = new Set(["createRunBatch", "cancelRuns", "steerRun", "controlSociety", "controlSocietyMember", "pruneThreads", "resolveInterrupt", "resolveInterrupts", "decideApproval", "verifyReceipts", "countThreads", "searchPresets", "countPresets", "forkRun", "updateThreadState", "stopDeployment", "resumeDeployment", "awaitScriptApproval", "letRunsFinish"]);
@@ -49,9 +51,9 @@ const textOf = (value: unknown): string | null => (typeof value === "string" ? v
 /** The route table with every write wrapped. */
 export function withStudioWriteReceipts(routes: readonly StudioRoute[]): StudioRoute[] {
   return routes.map((route) => route.group !== "api" || !WRITES.has(route.method) ? route
-    // A Console decide on a chat script record (osa- id) is receipted here; an interrupt's decide writes its own receipt.
+    // A Console decide on a chat script record (osa- id) or a swarm worker's approval is receipted here; an interrupt's decide writes its own receipt.
     : route.operationId === "decideApproval" ? { ...route, handle: (context: StudioRouteContext) =>
-      isScriptApprovalId(context.params.interruptId ?? "") ? receipted(route, context) : route.handle(context) }
+      isScriptApprovalId(context.params.interruptId ?? "") || swarmApprovalOf(context) !== undefined ? receipted(route, context) : route.handle(context) }
     : SELF.has(route.operationId ?? "") ? route
     : { ...route, handle: (context: StudioRouteContext) => receipted(route, context) });
 }
@@ -226,6 +228,12 @@ async function receiptedIn(route: StudioRoute, context: StudioRouteContext, afte
       // An answer with no body changed nothing (a claim with nothing to take): no receipt, but a keyed replay still answers it.
       if (reservation !== undefined) await completeKey(state, keysOnUrl, reservation, 204, "null", null);
       context.reply.json(204, null, answer.headers);
+      return;
+    }
+    if (operationId === "decideApproval" && isSwarmApproval(answer.value) && isObject(answer.value) && answer.value.duplicate === true) {
+      // The same decision was taken before: nothing changed, so no receipt names this caller as the one who decided.
+      if (reservation !== undefined) await completeKey(state, keysOnUrl, reservation, answer.status, JSON.stringify(storedAnswer(operationId, answer.value)), null);
+      context.reply.json(answer.status, answer.value, answer.headers);
       return;
     }
     if ((operationId === "updatePreset" || operationId === "createPromptVersion") && typeof answer.value === "object" && answer.value !== null && UNCHANGED_UPDATES.has(answer.value)) {
@@ -434,6 +442,12 @@ export function describeWrite(
       action: "run.start", operationId, summary: `Started a turn of ${entry}`, runId: textOf(body.id), threadId: textOf(body.threadId),
       detail: { entryId: textOf(body.entryId), status }
     };
+  }
+  if (operationId === "decideApproval" && isSwarmApproval(value)) {
+    const { id, runId, subject, resolution } = value.approval;
+    const decision = resolution?.decision ?? null;
+    return { action: "write", operationId, summary: decision === "approve" ? "Approved a swarm worker's tool call" : "Denied a swarm worker's tool call", runId: null, threadId: null,
+      detail: { approvalId: id, swarmId: runId, tool: subject.tool ?? null, decision } };
   }
   switch (operationId) {
     case "cancelRun": return run("run.cancel", "Cancelled the turn", { status, ...runControlOf(body) });

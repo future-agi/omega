@@ -24,6 +24,7 @@ import { approvalPathOf, checkStepApprovers } from "./approvers.js";
 import { studioApprovalReader } from "./records.js";
 import { decideScriptApprovalAsConsole, scriptApprovalInScope, scriptApprovalsInScope, scriptApprovalRecordFor } from "./script-approval-routes.js";
 import { studioScriptApprovals } from "./script-approvals.js";
+import { decideSwarmApproval, swarmApprovalOf, swarmApprovalRecord, swarmApprovalsInScope } from "./swarm-approvals.js";
 
 const LIST_PARAMS = new Set(["status", "runId", "threadId", "kind", "limit", "cursor"]);
 const LIST_STATUSES: readonly string[] = [...APPROVAL_STATUSES, "all"];
@@ -71,7 +72,8 @@ async function listApprovals(context: StudioRouteContext): Promise<void> {
   const now = state.devStore.clock().toISOString();
   // Chat script records (script-approvals.ts) are read as the caller sees them and ordered with the interrupt rows.
   const scripts = (await scriptApprovalsInScope(context)).map((entry) => ({ interrupt: undefined, plain: scriptApprovalRecordFor(context, entry) }));
-  const rows = [...interrupts.map((interrupt) => ({ interrupt: interrupt as StudioInterrupt | undefined, plain: toApprovalRecord({ studio: interrupt }, { now }) })), ...scripts]
+  const swarms = swarmApprovalsInScope(context).map((plain) => ({ interrupt: undefined, plain }));
+  const rows = [...interrupts.map((interrupt) => ({ interrupt: interrupt as StudioInterrupt | undefined, plain: toApprovalRecord({ studio: interrupt }, { now }) })), ...scripts, ...swarms]
     .sort((a, b) => order(a.plain, [b.plain.times.requestedAt, b.plain.id]));
   const matching = rows.filter(({ plain }) => (status === "all" || plain.status === status) && (kind === null || plain.kind === kind) &&
     (runId === null || plain.runId === runId) && (threadId === null || plain.threadId === threadId));
@@ -117,6 +119,8 @@ async function getApproval(context: StudioRouteContext): Promise<void> {
     context.reply.json(200, scriptApprovalRecordFor(context, entry));
     return;
   }
+  const swarm = swarmApprovalOf(context);
+  if (swarm !== undefined) { context.reply.json(200, swarmApprovalRecord(context, swarm)); return; }
   const interrupt = await approvalInScope(context, id);
   context.reply.json(200, await studioApprovalReader(context.state).record(interrupt));
 }
@@ -187,6 +191,7 @@ export const approvalRoutes: readonly StudioRoute[] = [
   { method: "GET", path: "/studio/v1/approvals/{interruptId}", group: "api", operationId: "getApproval", handle: getApproval },
   { method: "POST", path: "/studio/v1/approvals/{interruptId}/decide", group: "api", operationId: "decideApproval", handle: (context) => {
     const id = approvalIdOf(context);
+    const swarm = swarmApprovalOf(context); if (swarm !== undefined) return decideSwarmApproval(context, swarm);
     return isScriptApprovalId(id) ? decideScriptApprovalAsConsole(context, id) : resolveInterruptAs(context, decideRoute);
   } }
 ];

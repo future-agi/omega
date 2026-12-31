@@ -136,7 +136,7 @@ function closestFlag(flag: string, known: readonly string[]): string | undefined
 }
 
 export const SOCIETY_RUN_USAGE =
-  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>] [--swarm <hub-url>] [--swarm-id <id>]";
+  "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>] [--swarm <hub-url>] [--swarm-id <id>] [--replan]";
 
 const RUN_SECTION = [
   SOCIETY_RUN_USAGE,
@@ -161,6 +161,8 @@ const RUN_SECTION = [
   "                            hub's serve token, and OMEGA_SWARM_TOKEN the swarm's own token, which its workers join with. 256 members work",
   "                            at once unless --max-concurrent-subtasks says otherwise. A member's time limit includes its wait for a worker,",
   "                            and its tokens count when its worker reports them, as it finishes. Not with --member-copies or --cost-budget-usd.",
+  "  --replan                  With --swarm: a run that stopped goes on when it is started again with the same swarm id, and only its unfinished",
+  "                            parts run. When its plan has changed, as when a model words it differently, it is refused; --replan takes the new plan.",
   "  --max-depth <n>           How deep the society tree nests teams on fixed and tree: any whole number, or unlimited (default 2).",
   "  --max-seconds <n>         The whole run's time limit in seconds, 1 to 2147483, on every route (default: 1800; on elastic it grows with the plan).", "  --member-timeout <n>      Fixed and tree: how long one member may work, in seconds, any whole number (default --max-seconds, else 60).",
   "  --token-budget <n>        Stops the run once its model calls have used n tokens (input, output and reasoning), on every route.",

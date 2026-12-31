@@ -42,7 +42,7 @@ import { bindStudioDeploymentStop, closeStudioStopReconciler, reconcileStudioSto
 import { cancelStudioRunWith } from "../runs/cancel.js";
 import { withStudioWriteReceipts } from "../receipts/write-receipts.js";
 import { admitServeKey } from "../threads/idempotency.js";
-import { STUDIO_ROUTES } from "../routes/index.js";
+import { refuseStudioSwarmAccess, STUDIO_ROUTES, type StudioSwarmAccess } from "../routes/index.js"; import type { SwarmApprovalInbox } from "../approvals/swarm-inbox.js";
 import { STUDIO_SERVER_VERSION } from "../routes/info.js";
 import { compileStudioRoutes, matchStudioRoute, switchedOffWords, type StudioLegacyView, type StudioRouteGroup, type StudioServerState } from "../routes/route.js";
 import { recoverInterruptedRuns, registerLiveStudioServer } from "../runs/interrupted-recovery.js";
@@ -155,6 +155,13 @@ export interface StudioServerOptions {
   readonly heartbeatMs?: number;
   /** Chat script approvals: `crossUserApprove: true` lets a permitted caller other than the chat's owner approve a script (default false: they may only deny). */
   readonly scriptApprovals?: { readonly crossUserApprove?: boolean };
+  /**
+   * Role checks (`authorizeSwarmRouteRequest`) on every request that needs the token, before any other route code. Omitted:
+   * none, as before. They cover this Studio server's own routes, and the other checks stay.
+   */
+  readonly swarmAccess?: StudioSwarmAccess;
+  /** Approvals that swarm workers asked for: listed, read and decided with the others, by a person only. The caller closes it. */
+  readonly swarmInbox?: SwarmApprovalInbox;
   /** How often retention runs while the server is up (default hourly; it also runs at start). A whole number of ms. */
   readonly retentionIntervalMs?: number;
   /** Told about periodic or continuation failures; a failure may follow committed deletions. Later timer ticks retry unless stopped. */
@@ -589,6 +596,8 @@ function serverState(
     identity, societyApprovers, defaultMultitaskStrategy: options.defaultMultitaskStrategy,
     privateAskPrincipal: Object.hasOwn(options, "privateAskPrincipal") && options.privateAskPrincipal === true,
     ...(options.scriptApprovals === undefined ? {} : { scriptApprovals: { crossUserApprove: options.scriptApprovals.crossUserApprove === true } }),
+    ...(Object.hasOwn(options, "swarmAccess") && options.swarmAccess !== undefined ? { swarmAccess: options.swarmAccess } : {}),
+    ...(Object.hasOwn(options, "swarmInbox") && options.swarmInbox !== undefined ? { swarmInbox: options.swarmInbox } : {}),
     launchEnvironment: captureHostLaunchEnvironment()
   };
 }
@@ -668,6 +677,7 @@ async function handleRequest(
     try { if (servingVisitor()) assertOpenToVisitors(req.method ?? "", url, url === undefined ? undefined : matchStudioRoute(COMPILED_ROUTES, req.method ?? "", url.pathname, state.disabled)?.route); if (gate.check(req, res, url?.pathname ?? "") === "answered") return; }
     catch (error) { req.resume(); reply.error(error); return; }
     if (url === undefined) { req.resume(); reply.error(new StudioProtocolError("invalid_request", "request URL is invalid")); return; }
+    if (state.swarmAccess !== undefined && gate.tokenAccepted(req) && await refuseStudioSwarmAccess(state, req, url, reply)) return;
     if (beforeRoutes !== undefined && await beforeRoutes(req, res, url.pathname, (value) => redactStudioValue(JSON.parse(JSON.stringify(value)), redact))) return; if (await telemetry.handleRequest(req, res, url.pathname, reply)) return;
     const found = matchStudioRoute(COMPILED_ROUTES, req.method ?? "", url.pathname, state.disabled);
     // With share links switched off their routes answer 404 share_disabled (the public read gives its own one 404).

@@ -820,7 +820,7 @@ With `mesh: { enabled: true }`, `runSocietyTree` builds one bus for the whole tr
 
 <details><summary>Source</summary>
 
-`createSocietyMeshBus` and `renderMeshInbox` (`packages/core/src/society-mesh-bus.ts:154-249`). The tree builds and injects the bus (`packages/core/src/society-tree.ts:2664-2695`).
+`createSocietyMeshBus` and `renderMeshInbox` (`packages/core/src/society-mesh-bus.ts:155-263`). The tree builds and injects the bus (`packages/core/src/society-tree.ts:2664-2695`).
 
 </details>
 

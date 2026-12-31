@@ -6,6 +6,7 @@
 
 import { AgentMailboxPostgresStoreOptions } from '@omega/core';
 import { AgentMailboxStore } from '@omega/core';
+import { AgentReference } from '@omega/core';
 import { ArtifactFS } from '@omega/core';
 import { BigIntStats } from 'node:fs';
 import { ContentPart } from '@omega/core';
@@ -17,16 +18,23 @@ import { DreamTickResult } from '@omega/core';
 import { ElectionRequest } from '@omega/studio';
 import { FileNotSent } from '@omega/gateway';
 import type { FloorAnchor } from '@omega/studio';
-import type { IncomingHttpHeaders } from 'node:http';
+import { IncomingHttpHeaders } from 'node:http';
 import type { IncomingMessage } from 'node:http';
 import { JsonObject } from '@omega/core';
+import { JsonObject as JsonObject_2 } from '@omega/studio-protocol';
+import { KeyObject } from 'node:crypto';
 import { MemoryEmbedder } from '@omega/core';
 import { MemoryStore } from '@omega/core';
+import { ModelProvider } from '@omega/core';
+import { ModelStreamEvent } from '@omega/core';
+import { OmegaModelPrice } from '@omega/core';
+import { OmegaSpendAttemptSettlement } from '@omega/core';
 import { OssTelemetryConfigOptions } from '@omega/core/oss-telemetry';
 import { OssTelemetryFetch } from '@omega/core/oss-telemetry';
 import { OutboundFile } from '@omega/gateway';
 import { RevisionDrainState } from '@omega/studio';
 import { RunControlRecord } from '@omega/studio-protocol';
+import { SecretSource } from '@omega/core';
 import type { ServerResponse } from 'node:http';
 import { ShardWorkQueue } from '@omega/core';
 import { SocietyBoardMember } from '@omega/studio-protocol';
@@ -41,14 +49,33 @@ import type { StudioEntryLoadError } from '@omega/studio-protocol';
 import type { StudioLangGraphCors } from '@omega/studio';
 import { StudioModelRefusal } from '@omega/studio';
 import { StudioProject } from '@omega/studio';
+import type { StudioRunCandidateFilter } from '@omega/studio';
+import type { StudioRunCandidatePage } from '@omega/studio';
 import type { StudioRunControl } from '@omega/studio-protocol';
 import { StudioRunEventsOptions } from '@omega/studio';
 import { StudioStoreExclusion } from '@omega/studio';
 import { StudioWorkerHost } from '@omega/studio';
 import type { StudioWorkerInfo } from '@omega/studio-protocol';
+import { SwarmSecretAuditEntry } from '@omega/core';
+import { SwarmSecretBroker } from '@omega/core';
 import { TenantLeaseStore } from '@omega/core';
+import { WorkPressurePort } from '@omega/core';
+import { WorkPressureSignal } from '@omega/core';
+import { WorkQueueEventStore } from '@omega/core';
 import { WorkQueueItem } from '@omega/core';
 import { WorkQueueItemPriority } from '@omega/core';
+
+// @public
+interface A2aExtension {
+    // (undocumented)
+    readonly description?: string;
+    // (undocumented)
+    readonly params?: Record<string, unknown>;
+    // (undocumented)
+    readonly required?: boolean;
+    // (undocumented)
+    readonly uri: string;
+}
 
 // @public (undocumented)
 interface ActivationReceipt extends Omit<ActivationRequest, "expectedAdmissionGeneration"> {
@@ -158,6 +185,7 @@ export interface AgentServerOptions {
     readonly storePolicy?: ServeStorePolicy;
     readonly studio?: boolean;
     readonly suppressRelativeA2aWarning?: boolean;
+    readonly swarmApprovers?: readonly string[];
     readonly teams?: TeamsChannelConfig | readonly TeamsChannelConfig[];
     readonly telegram?: TelegramChannelConfig | readonly TelegramChannelConfig[];
     readonly threadTtl?: ThreadTtlTiming;
@@ -469,6 +497,39 @@ interface ControlRuntime {
 }
 
 // @public
+function createMcpContinuationStore(options: {
+    capacity: number;
+    pausedTtlMs?: number;
+    completedTtlMs?: number;
+    path?: string;
+    key?: Uint8Array;
+    now?: () => number;
+    predecessors?: readonly string[];
+    ttlMs?: number;
+}): {
+    mint(input: McpContinuationBinding): string;
+    resolve(token: string, input: Omit<McpContinuationBinding, "runId" | "checkpointId" | "form" | "questions" | "approvalBinding" | "legacyApprovalDigest">): McpContinuationBinding;
+    attempt(token: string, input: McpContinuationBinding, answers: unknown, authorizeAndRevalidate: (binding: McpContinuationBinding, phase: "execute" | "replay") => boolean | Promise<boolean>, resume: (binding: McpContinuationBinding, answers: unknown) => unknown | Promise<unknown>): Promise<unknown>;
+    earlier(token: string): boolean;
+    close(): void;
+};
+
+// @public
+export function createMemorySwarmIdentityStore(): SwarmIdentityStore;
+
+// @public
+export function createMemorySwarmSpendLedger(): SwarmSpendLedger;
+
+// @public
+export function createMemorySwarmStopStore(): SwarmStopStore;
+
+// @public
+export function createPostgresSwarmIdentityStore(client: SwarmPostgresClient): SwarmIdentityStore;
+
+// @public
+export function createPostgresSwarmStopStore(client: SwarmPostgresClient): SwarmStopStore;
+
+// @public
 function createRevisionRuntime(stamp: {
     readonly name: string;
     readonly revision: number;
@@ -506,6 +567,37 @@ function createRevisionRuntime(stamp: {
     revoke(): void;
 }>;
 
+// @public (undocumented)
+function createRuntimeMetrics(options?: RuntimeMetricsOptions): {
+    exportFailed(): void;
+    observe(req: IncomingMessage, res: ServerResponse): void;
+    snapshot(): {
+        omega_instance_info: {
+            instance: string;
+        };
+        omega_container_memory_limit_bytes?: number;
+        omega_container_memory_usage_bytes?: number;
+        omega_container_cpu_quota_cores?: number;
+        omega_container_cpu_usage_seconds_total?: number;
+        omega_container_cpu_throttled_seconds_total?: number;
+        omega_worker_up?: number;
+        omega_worker_starts_total?: number;
+        omega_worker_runs_in_flight?: number;
+        omega_metrics_export_failures_total?: number;
+        omega_process_cpu_user_seconds_total: number;
+        omega_process_cpu_system_seconds_total: number;
+        omega_process_resident_memory_bytes: number;
+        omega_process_heap_used_bytes: number;
+        omega_process_heap_total_bytes: number;
+        omega_http_response_duration_seconds_count: number;
+        omega_http_response_duration_seconds_sum: number;
+        omega_http_responses_aborted_total: number;
+        omega_http_responses_success_total: number;
+        omega_http_responses_error_total: number;
+        omega_http_responses_other_total: number;
+    };
+};
+
 // @public
 export function createServeMemoryDreaming(input: CreateServeMemoryDreamingInput): Promise<ServeMemoryDreaming | undefined>;
 
@@ -535,6 +627,12 @@ export function createSlackChannelHandler(options: SlackChannelHandlerOptions): 
 
 // @public
 export function createSwarmHub(options?: SwarmHubOptions): SwarmHub;
+
+// @public
+export function createSwarmPostgresStore(options: SwarmPostgresOptions): SwarmSharedStore;
+
+// @public
+export function createSwarmSecurity(host: SwarmSecurityHost, options: SwarmSecurityOptions): SwarmSecurity;
 
 // @public
 export const DEFAULT_BASE_IMAGE = "node:22-bookworm-slim";
@@ -2007,6 +2105,32 @@ export interface HealthWaitOptions {
     readonly timeoutMs?: number;
 }
 
+// @public
+const HELD_BY_PAUSE: {
+    readonly claim: true;
+    readonly model: true;
+    readonly message: false;
+    readonly secret: false;
+    readonly settle: false;
+    readonly renew: false;
+};
+
+// @public (undocumented)
+interface HumanResumeActor {
+    // (undocumented)
+    readonly actorId?: string;
+    // (undocumented)
+    readonly actorType?: string;
+    // (undocumented)
+    readonly id?: string;
+    // (undocumented)
+    readonly kind?: string;
+    // (undocumented)
+    readonly principal?: string;
+    // (undocumented)
+    readonly type?: string;
+}
+
 // @public (undocumented)
 export const IMAGE_STAGES: readonly ImageStage[];
 
@@ -3146,8 +3270,119 @@ interface ManagedRuntimeOptions {
 // @public
 export function maskRevisionOutput(text: string, secretValues: readonly string[]): string;
 
+// @public (undocumented)
+interface McpContinuationBinding {
+    readonly approvalBinding?: string;
+    // (undocumented)
+    readonly arguments: unknown;
+    readonly caller: string;
+    // (undocumented)
+    readonly checkpointId: string;
+    // (undocumented)
+    readonly context: unknown;
+    readonly form?: McpFormQuestion;
+    readonly legacyApprovalDigest?: string;
+    readonly questions?: readonly McpRoundQuestion[];
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly tool: string;
+}
+
+// @public
+interface McpFormQuestion {
+    readonly checkpointId?: string;
+    // (undocumented)
+    readonly interruptId: string;
+    // (undocumented)
+    readonly message: string;
+    // (undocumented)
+    readonly nodeId: string;
+    // (undocumented)
+    readonly requestedSchema: JsonObject_2;
+    // (undocumented)
+    readonly scalar: boolean;
+    readonly toolSchema?: JsonObject_2 | null;
+}
+
+// @public (undocumented)
+interface McpRoundQuestion {
+    // (undocumented)
+    readonly form: McpFormQuestion;
+    // (undocumented)
+    readonly interruptIds: string[];
+    // (undocumented)
+    readonly key: string;
+    readonly relayKey?: string;
+}
+
 // @public
 export function mintServeToken(): string;
+
+// @public
+export interface NeedsYouCard {
+    // (undocumented)
+    readonly at: number;
+    // (undocumented)
+    readonly context: {
+        readonly orgId: string;
+        readonly swarmId: string;
+        readonly workerId: string;
+        readonly squadId?: string;
+        readonly role?: string;
+        readonly sessionId?: string;
+    };
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: TripwireKind;
+    // (undocumented)
+    readonly measured: number;
+    // (undocumented)
+    readonly measuredValue: number;
+    // (undocumented)
+    readonly orgId: string;
+    // (undocumented)
+    readonly paused: true;
+    // (undocumented)
+    readonly payload: {
+        readonly kind: TripwireKind;
+        readonly measuredValue: number;
+        readonly threshold: number;
+        readonly timestamp: string;
+        readonly workerId: string;
+        readonly swarmId: string;
+        readonly orgId: string;
+    };
+    // (undocumented)
+    readonly reason: TripwireKind;
+    // (undocumented)
+    readonly role?: string;
+    // (undocumented)
+    readonly sessionId?: string;
+    // (undocumented)
+    readonly squadId?: string;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly threshold: number;
+    // (undocumented)
+    readonly timestamp: string;
+    // (undocumented)
+    readonly timestampMs: number;
+    // (undocumented)
+    readonly trigger: TripwireKind;
+    // (undocumented)
+    readonly triggerKind: TripwireKind;
+    // (undocumented)
+    readonly type: "needs-you";
+    // (undocumented)
+    readonly value: number;
+    // (undocumented)
+    readonly worker: Readonly<SwarmTripwireWorker>;
+    // (undocumented)
+    readonly workerId: string;
+}
 
 // @public
 export function normalizeDeploymentHostname(value: string): string;
@@ -3607,6 +3842,9 @@ export function rollbackTargetsSentence(record: {
 // @public
 export function rotateLocalDockerToken(options: LocalRotateTokenOptions): Promise<LocalRotateToken>;
 
+// @public (undocumented)
+type Row = Record<string, unknown>;
+
 // @public
 export function runArgs(plan: RunPlan): string[];
 
@@ -3722,6 +3960,24 @@ export interface RuntimeImageState {
 
 // @public
 export function runtimeImageState(docker: DockerRunner, image: string, minimumContract?: string): Promise<RuntimeImageState>;
+
+// @public (undocumented)
+interface RuntimeMetricsOptions {
+    readonly cgroupMount?: string;
+    readonly cgroupRoot?: string;
+    readonly cgroupSelfFile?: string;
+    // (undocumented)
+    readonly env?: Readonly<NodeJS.ProcessEnv>;
+    // (undocumented)
+    readonly worker?: () => {
+        readonly state: string;
+        readonly generation: number;
+        readonly inFlight: number;
+    };
+}
+
+// @public (undocumented)
+type RuntimeMetricsSnapshot = ReturnType<ReturnType<typeof createRuntimeMetrics>["snapshot"]>;
 
 // @public (undocumented)
 export type RuntimeSource =
@@ -4023,6 +4279,107 @@ export interface ServeMemoryStoreOptions extends ServeMemoryStoreEmbeddingCacheS
 }
 
 // @public (undocumented)
+interface ServeMount {
+    // (undocumented)
+    access(request: ServeMountRequest): ServeMountAccess;
+    // (undocumented)
+    handle(context: ServeMountContext): void | Promise<void>;
+    matches(request: ServeMountRequest): boolean;
+    readonly name: string;
+    wrapBuiltin?(context: ServeMountContext, next: () => void | Promise<void>): Promise<void>;
+}
+
+// @public (undocumented)
+type ServeMountAccess = "public" | "open" | "token";
+
+// @public
+interface ServeMountContext extends ServeMountRequest {
+    readonly a2aExtensions?: readonly A2aExtension[] | undefined;
+    // (undocumented)
+    readonly a2aTaskCursorKey?: Uint8Array | undefined;
+    readonly a2aTaskInScope?: ((runId: string, scope: Readonly<Record<string, string>>) => boolean | Promise<boolean>) | undefined;
+    readonly a2aTaskQuery?: ((query: StudioRunCandidateFilter) => Promise<StudioRunCandidatePage>) | undefined;
+    readonly authHandlers?: boolean;
+    authorize(method: string, pathname: string): Promise<403 | 404 | undefined>;
+    // (undocumented)
+    authorizeAction(request: {
+        readonly operationId: string;
+        readonly resource: ServeResource;
+        readonly action: ServeAction;
+    }): Promise<403 | 404 | undefined>;
+    authorizeScoped?(method: string, pathname: string): Promise<{
+        readonly refused?: 403 | 404 | undefined;
+        readonly scope?: Readonly<Record<string, string>> | null | undefined;
+    }>;
+    readonly body?: Buffer;
+    readonly checkpointRead?: "allowed" | 403 | 404 | undefined;
+    readonly commandRuns?: readonly string[] | undefined;
+    readonly cors: Readonly<Record<string, string>>;
+    decisionFilter?(request: {
+        readonly operationId: string;
+        readonly resource: ServeResource;
+        readonly action: ServeAction;
+        readonly method: string;
+        readonly pathname: string;
+    }): Promise<{
+        readonly refused?: 403 | 404 | undefined;
+        readonly filtered: boolean;
+        readonly stampSatisfies?: boolean | undefined;
+    }>;
+    // (undocumented)
+    readonly draining: () => boolean;
+    readonly finishOnDisconnect?: boolean;
+    readonly finishUntil?: Promise<void>;
+    readonly health: (request?: {
+        readonly activity?: boolean;
+    }) => {
+        readonly status: number;
+        readonly body: ServeHealthBody;
+    };
+    // (undocumented)
+    readonly mcpContinuation?: ReturnType<typeof createMcpContinuationStore> | undefined;
+    readonly mounts?: readonly ServeMount[] | undefined;
+    readonly onUpstreamResponse?: ((status: number, headers: IncomingHttpHeaders) => void) | undefined;
+    readonly presetDecision?: string | undefined;
+    readonly presetDecisionFor?: ((method: string, pathname: string, body: string | Uint8Array | undefined) => Promise<string | undefined>) | undefined;
+    readonly presetMove?: string | undefined;
+    readonly presetReadable?: ((presetId: string) => Promise<boolean>) | undefined;
+    readonly presetTarget?: boolean | undefined;
+    readonly principal?: ServePrincipal | undefined;
+    readonly projectScope?: Readonly<Record<string, string>> | undefined;
+    readonly publicOrigin?: string | undefined;
+    readonly relativeCardHint?: (() => void) | undefined;
+    // (undocumented)
+    readonly req: IncomingMessage;
+    // (undocumented)
+    readonly res: ServerResponse;
+    // (undocumented)
+    readonly runtimeMetrics?: (() => RuntimeMetricsSnapshot) | undefined;
+    // (undocumented)
+    sendError(status: number, code: string, message: string, headers?: Record<string, string>): void;
+    // (undocumented)
+    sendJson(status: number, value: unknown, headOnly?: boolean, headers?: Record<string, string>, mediaType?: string): void;
+    readonly threadCreate?: boolean;
+    readonly threadScope?: Readonly<Record<string, string>> | undefined;
+    readonly threadStamp?: Readonly<Record<string, string>> | undefined;
+    readonly tokenAccepted: boolean;
+    // (undocumented)
+    readonly upstream: ServeUpstream & {
+        readonly token: string;
+    };
+}
+
+// @public
+interface ServeMountRequest {
+    // (undocumented)
+    readonly method: string;
+    // (undocumented)
+    readonly pathname: string;
+    readonly search?: string;
+    readonly studioPage: boolean;
+}
+
+// @public (undocumented)
 interface ServeOperationAction {
     // (undocumented)
     readonly action: ServeAction;
@@ -4072,6 +4429,9 @@ export interface ServeOverloadSnapshot {
     // (undocumented)
     readonly retryAfterSeconds: number;
 }
+
+// @public
+type ServePresetDecider = (auth: ServeAuthHandlers | undefined, principal: ServePrincipal | undefined, method: string, pathname: string, body: string | Uint8Array | undefined) => Promise<string | undefined>;
 
 // @public
 type ServePrincipal = {
@@ -4171,6 +4531,16 @@ type ServeTokenSource = "file" | "env" | "created";
 
 // @public
 type ServeToolJournalSource = "explicit" | "default" | "run-store" | "none";
+
+// @public (undocumented)
+interface ServeUpstream {
+    // (undocumented)
+    readonly host: string;
+    readonly path?: string;
+    // (undocumented)
+    readonly port: number;
+    readonly presetDecision?: ServePresetDecider;
+}
 
 // @public
 interface ServeUserPrincipal {
@@ -4485,6 +4855,23 @@ export const STORE_IN_IMAGE = "/data/studio.sqlite";
 // @public
 export const SUPPORTED_NODE_MAJORS: readonly [22, 24];
 
+// @public (undocumented)
+const SWARM_SPEND_SCOPES: readonly ["org", "swarm", "squad", "worker"];
+
+// @public
+interface SwarmBackpressure {
+    // (undocumented)
+    readonly reason: "concurrency" | "rate" | "provider_limit" | "budget_held" | "budget_spent";
+    readonly retryable: boolean;
+    // (undocumented)
+    readonly retryAfterMs: number;
+    // (undocumented)
+    readonly route: string;
+    readonly scope?: SwarmSpendScope;
+    // (undocumented)
+    readonly status: 429 | 503;
+}
+
 // @public
 interface SwarmBoardFrame {
     // (undocumented)
@@ -4564,6 +4951,61 @@ type SwarmBoardView = {
 };
 
 // @public (undocumented)
+interface SwarmChannelDecision {
+    // (undocumented)
+    readonly allowed: boolean;
+    // (undocumented)
+    readonly at?: number;
+    // (undocumented)
+    readonly atMs?: number;
+    // (undocumented)
+    readonly denial?: SwarmChannelDenial;
+    // (undocumented)
+    readonly denialReason?: SwarmChannelDenial;
+    // (undocumented)
+    readonly metrics?: {
+        readonly senderId?: string;
+        readonly senderMessagesInWindow?: number;
+        readonly rateLimit?: number;
+        readonly rateWindowMs?: number;
+        readonly denied?: boolean;
+        readonly denialCode?: string;
+    };
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly timestamp?: string | number;
+}
+
+// @public (undocumented)
+type SwarmChannelDecisionInput = SwarmChannelDecision;
+
+// @public (undocumented)
+interface SwarmChannelDenial {
+    // (undocumented)
+    readonly at?: number;
+    // (undocumented)
+    readonly atMs?: number;
+    // (undocumented)
+    readonly channel?: string;
+    // (undocumented)
+    readonly code?: string;
+    // (undocumented)
+    readonly detail?: string;
+    // (undocumented)
+    readonly messageKind?: string;
+    // (undocumented)
+    readonly recipientIds?: readonly string[];
+    // (undocumented)
+    readonly senderId?: string;
+    // (undocumented)
+    readonly timestamp?: string | number;
+}
+
+// @public (undocumented)
+type SwarmChannelDenialInput = SwarmChannelDenial;
+
+// @public (undocumented)
 type SwarmControlAction = SocietyControlVerb;
 
 // @public
@@ -4584,6 +5026,15 @@ interface SwarmControlInput {
     readonly swarmId: string;
     // (undocumented)
     readonly targetId?: string;
+}
+
+// @public (undocumented)
+interface SwarmControlInput_2 {
+    readonly by: AgentReference;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly scope: SwarmStopScope;
 }
 
 // @public (undocumented)
@@ -4674,6 +5125,55 @@ export interface SwarmDispatchInput {
     readonly subtaskId: string;
     // (undocumented)
     readonly swarmId: string;
+    readonly work?: string;
+}
+
+// @public
+interface SwarmEnforcement {
+    // (undocumented)
+    readonly destroyed: number;
+    // (undocumented)
+    readonly failures: readonly SwarmStopFailure[];
+    readonly fenced: number;
+    // (undocumented)
+    readonly revokedSessions: number;
+}
+
+// @public (undocumented)
+interface SwarmEnrollment {
+    // (undocumented)
+    readonly expiresAt: number;
+    // (undocumented)
+    readonly sessionId: string;
+    // (undocumented)
+    readonly worker: SwarmWorkerSubject;
+}
+
+// @public
+interface SwarmEnrollmentInput {
+    // (undocumented)
+    readonly joinToken: unknown;
+    // (undocumented)
+    readonly nonce: unknown;
+    // (undocumented)
+    readonly publicKey: unknown;
+    // (undocumented)
+    readonly signature: unknown;
+    // (undocumented)
+    readonly timestamp: unknown;
+}
+
+// @public
+interface SwarmGrantRevoker {
+    // (undocumented)
+    revalidate(): Promise<{
+        readonly unchecked: number;
+    }>;
+    // (undocumented)
+    revokeWorker(worker: {
+        readonly swarmId: string;
+        readonly workerId: string;
+    }): Promise<void>;
 }
 
 // @public (undocumented)
@@ -4694,6 +5194,18 @@ export interface SwarmHeldLease {
     readonly leaseId: string;
     // (undocumented)
     readonly swarmId: string;
+    // (undocumented)
+    readonly workerId: string;
+}
+
+// @public
+export interface SwarmHeldMember {
+    // (undocumented)
+    readonly expiresAt: number;
+    // (undocumented)
+    readonly fence: number;
+    // (undocumented)
+    readonly taskId: string;
     // (undocumented)
     readonly workerId: string;
 }
@@ -4746,6 +5258,7 @@ export interface SwarmHub {
         readonly notRun?: boolean;
         readonly otherWorker?: boolean;
         readonly unanswered?: boolean;
+        readonly takenBack?: boolean;
     }): WorkQueueItem;
     // (undocumented)
     heartbeat(input: {
@@ -4756,6 +5269,7 @@ export interface SwarmHub {
             readonly fence: number;
             readonly ack?: readonly number[];
         }[];
+        readonly onlyOwn?: boolean;
     }): SwarmHeartbeat;
     knowsToken(token: string | undefined): boolean;
     // (undocumented)
@@ -4772,6 +5286,7 @@ export interface SwarmHub {
     progressOf(swarmId: string): readonly SwarmProgress[];
     // (undocumented)
     queryMembers(swarmId: string, query?: SwarmBoardMemberQuery): SwarmBoardMemberPage;
+    readLease(swarmId: string, leaseId: string): SwarmHeldMember | undefined;
     readTranscript(swarmId: string, artifactId: string): Promise<string | undefined>;
     // (undocumented)
     receipts(swarmId: string): readonly SwarmControlReceipt[];
@@ -4818,6 +5333,121 @@ export interface SwarmHubOptions {
     readonly queue?: ShardWorkQueue;
     // (undocumented)
     readonly shardCount?: number;
+    readonly shared?: SwarmSharedStore;
+}
+
+// @public
+export class SwarmIdentityError extends Error {
+    constructor(code: string, status: number, message: string);
+    // (undocumented)
+    readonly code: string;
+    // (undocumented)
+    readonly status: number;
+}
+
+// @public (undocumented)
+interface SwarmIdentityRoutes {
+    authenticate(context: ServeMountContext, options?: {
+        readonly swarmId?: string;
+        readonly maxBytes?: number;
+    }): Promise<SwarmVerifiedRequest>;
+    handle(context: ServeMountContext): Promise<void>;
+    // (undocumented)
+    matches(pathname: string): boolean;
+}
+
+// @public (undocumented)
+interface SwarmIdentityService {
+    assertCurrent(identity: SwarmWorkerIdentity): Promise<void>;
+    // (undocumented)
+    authenticate(request: SwarmSignedRequest): Promise<SwarmVerifiedRequest>;
+    enroll(expected: Required<SwarmRequestTarget>, input: SwarmEnrollmentInput): Promise<SwarmEnrollment>;
+    // (undocumented)
+    issueJoinToken(input: SwarmJoinTokenInput): Promise<SwarmJoinToken>;
+    renew(identity: SwarmWorkerIdentity): Promise<{
+        readonly expiresAt: number;
+    }>;
+    // (undocumented)
+    revoke(worker: WorkerKey): Promise<boolean>;
+}
+
+// @public
+export interface SwarmIdentityStore {
+    advance(sessionId: string, lane: number, counter: number, now: number): Promise<boolean>;
+    current(worker: WorkerKey): Promise<SwarmWorkerSession | undefined>;
+    enroll(session: Omit<SwarmWorkerSession, "revoked">, jti: string, now: number): Promise<boolean>;
+    offer(worker: WorkerKey, jti: string, expiresAt: number, now: number): Promise<void>;
+    // (undocumented)
+    renew(sessionId: string, expiresAt: number, now: number): Promise<boolean>;
+    revoke(worker: WorkerKey, now: number): Promise<boolean>;
+    // (undocumented)
+    session(sessionId: string): Promise<SwarmWorkerSession | undefined>;
+}
+
+// @public
+interface SwarmJoinKeyring {
+    // (undocumented)
+    publicJwks(): readonly Record<string, unknown>[];
+    // (undocumented)
+    signingKey(): {
+        readonly privateKey: KeyObject;
+        readonly kid: string;
+    };
+}
+
+// @public (undocumented)
+interface SwarmJoinToken {
+    // (undocumented)
+    readonly expiresAt: number;
+    // (undocumented)
+    readonly joinToken: string;
+}
+
+// @public (undocumented)
+interface SwarmJoinTokenInput extends SwarmWorkerSubject {
+    readonly sandboxRef: string;
+    readonly ttlMs?: number;
+}
+
+// @public
+export interface SwarmKillSwitch {
+    assertAllowed(worker: SwarmScopePath & {
+        readonly epoch: number;
+    }, kind: SwarmRequestKind): Promise<void>;
+    check(path: SwarmScopePath): Promise<SwarmScopeState>;
+    enforce(scope: SwarmStopScope): Promise<SwarmEnforcement>;
+    pause(input: SwarmControlInput_2): Promise<SwarmScopeStatus>;
+    receipts(orgId: string, seq?: number): Promise<readonly SwarmStopReceipt[]>;
+    resume(input: SwarmResumeInput): Promise<SwarmScopeStatus>;
+    // (undocumented)
+    sandboxStops(orgId: string): Promise<readonly SwarmSandboxStop[]>;
+    settled(): Promise<void>;
+    // (undocumented)
+    status(scope: SwarmStopScope): Promise<SwarmScopeStatus>;
+    stop(input: SwarmStopInput): Promise<SwarmStopped>;
+    stopEpochReader(orgId: string, squadOf: (worker: {
+        readonly swarmId: string;
+        readonly workerId: string;
+    }) => string | undefined | Promise<string | undefined>): (target: {
+        readonly swarmId: string;
+        readonly workerId?: string;
+    }) => Promise<number>;
+}
+
+// @public
+interface SwarmKillSwitchOptions {
+    // (undocumented)
+    readonly destroyTimeoutMs?: number;
+    // (undocumented)
+    readonly now?: () => number;
+    readonly onDestroySandbox: (worker: SwarmPlacedWorker, signal: AbortSignal) => void | Promise<void>;
+    readonly revokeSession: SwarmIdentityService["revoke"];
+    // (undocumented)
+    readonly revokeTimeoutMs?: number;
+    readonly secrets: (orgId: string) => SwarmGrantRevoker | undefined;
+    // (undocumented)
+    readonly store: SwarmStopStore;
+    readonly workersIn: (scope: SwarmStopScope) => readonly SwarmPlacedWorker[] | Promise<readonly SwarmPlacedWorker[]>;
 }
 
 // @public
@@ -4853,12 +5483,91 @@ export interface SwarmLeaseRequest {
 }
 
 // @public
+type SwarmModelEvent = Pick<ModelStreamEvent, "kind" | "content" | "toolCall" | "toolCallDelta" | "handoff" | "response">;
+
+// @public
+export interface SwarmModelRelay {
+    call(request: SwarmVerifiedRequest, signal?: AbortSignal): AsyncGenerator<SwarmModelEvent, void>;
+    close(): Promise<void>;
+    pressureOf(place: SwarmRelayPlace): WorkPressureSignal;
+    queuePressure(placeOf: (item: Parameters<WorkPressurePort>[0]) => SwarmRelayPlace | undefined): WorkPressurePort;
+}
+
+// @public (undocumented)
+interface SwarmModelRelayOptions {
+    readonly capsOf: (path: SwarmScopePath) => SwarmSpendCaps | Promise<SwarmSpendCaps>;
+    readonly enrollmentIdOf?: (identity: SwarmWorkerIdentity) => string;
+    // (undocumented)
+    readonly identity: Pick<SwarmIdentityService, "assertCurrent">;
+    // (undocumented)
+    readonly ledger: SwarmSpendLedger;
+    readonly log?: (line: string) => void;
+    // (undocumented)
+    readonly maxCallMs?: number;
+    // (undocumented)
+    readonly maxInFlightPerWorker?: number;
+    // (undocumented)
+    readonly now?: () => number;
+    readonly onOverrun?: (overrun: SwarmSpendOverrun) => void;
+    // (undocumented)
+    readonly onSpend?: (event: SwarmSpendEvent) => void;
+    readonly providerSecrets: () => readonly string[];
+    readonly recheckMs?: number;
+    // (undocumented)
+    readonly routes: Readonly<Record<string, SwarmModelRoute>>;
+    // (undocumented)
+    readonly secrets: SwarmRelaySecretCheck;
+}
+
+// @public
+export interface SwarmModelRoute {
+    // (undocumented)
+    readonly maxInFlight?: number;
+    readonly maxOutputTokens?: number;
+    readonly priceTable?: Readonly<Record<string, OmegaModelPrice>>;
+    readonly provider: ModelProvider;
+    readonly rate?: {
+        readonly perSecond: number;
+        readonly burst: number;
+    };
+    readonly secretKey: string;
+}
+
+// @public
 export interface SwarmMountOptions extends SwarmHubOptions {
     readonly approvers?: readonly string[];
+    readonly authenticate?: ServeAuthenticate;
     readonly mailbox?: AgentMailboxRoutesOptions;
     // (undocumented)
     readonly operatorToken?: string;
     readonly publicOrigin?: () => string | undefined;
+    readonly security?: (host: SwarmSecurityHost) => SwarmSecurity;
+}
+
+// @public
+export interface SwarmPlacedWorker extends SwarmScopePath {
+    // (undocumented)
+    readonly epoch: number;
+    // (undocumented)
+    readonly sandboxRef: string;
+}
+
+// @public
+export interface SwarmPostgresClient {
+    // (undocumented)
+    query(text: string, values: unknown[]): Promise<{
+        readonly rows: Row[];
+        readonly rowCount: number | null;
+    }>;
+}
+
+// @public
+export interface SwarmPostgresOptions {
+    // (undocumented)
+    readonly connectionString: string;
+    // (undocumented)
+    readonly psqlCommand?: string;
+    readonly schema?: string;
 }
 
 // @public
@@ -4885,6 +5594,40 @@ export interface SwarmProgress {
 }
 
 // @public
+interface SwarmRelayPlace extends Partial<SwarmScopePath> {
+    // (undocumented)
+    readonly route?: string;
+}
+
+// @public
+interface SwarmRelaySecretCheck {
+    // (undocumented)
+    checkSecret(access: {
+        readonly swarmId: string;
+        readonly workerId: string;
+        readonly enrollmentId: string;
+        readonly leaseId: string;
+        readonly fence: number;
+    }, key: string): Promise<{
+        readonly allowed: true;
+        readonly scopeKind: "worker" | "role";
+    } | {
+        readonly allowed: false;
+        readonly reason: string;
+    }>;
+}
+
+// @public (undocumented)
+type SwarmRequestKind = keyof typeof HELD_BY_PAUSE;
+
+// @public
+interface SwarmRequestTarget {
+    // (undocumented)
+    readonly orgId: string;
+    readonly swarmId?: string;
+}
+
+// @public
 export interface SwarmResult {
     // (undocumented)
     readonly at: number;
@@ -4902,6 +5645,259 @@ export interface SwarmResult {
     readonly taskId: string;
 }
 
+// @public (undocumented)
+interface SwarmResumeInput extends SwarmControlInput_2 {
+    readonly confirmed?: boolean;
+    readonly version: number;
+}
+
+// @public
+interface SwarmSandboxStop {
+    // (undocumented)
+    readonly attempts: number;
+    // (undocumented)
+    readonly state: "running" | "destroyed" | "failed";
+    readonly stopEpoch: number;
+    // (undocumented)
+    readonly updatedAt: number;
+    // (undocumented)
+    readonly worker: SwarmPlacedWorker;
+}
+
+// @public (undocumented)
+type SwarmScopeMode = "running" | "paused" | "stopped";
+
+// @public
+interface SwarmScopePath {
+    // (undocumented)
+    readonly orgId: string;
+    // (undocumented)
+    readonly squadId: string;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly workerId: string;
+}
+
+// @public
+export class SwarmScopePausedError extends SwarmIdentityError {
+    constructor(retryAfterMs: number);
+    // (undocumented)
+    readonly retryAfterMs: number;
+}
+
+// @public
+interface SwarmScopeState {
+    // (undocumented)
+    readonly epoch: number;
+    // (undocumented)
+    readonly stopped: boolean;
+}
+
+// @public
+interface SwarmScopeStatus {
+    // (undocumented)
+    readonly epoch: number;
+    readonly last?: SwarmStopReceipt;
+    // (undocumented)
+    readonly mode: SwarmScopeMode;
+    // (undocumented)
+    readonly scope: SwarmStopScope;
+    readonly version: number;
+}
+
+// @public
+export interface SwarmSecurity {
+    admit(worker: SwarmWorkerIdentity, kind: SwarmRequestKind): Promise<void>;
+    readonly authenticate: SwarmIdentityRoutes["authenticate"];
+    close(): Promise<void>;
+    handle(context: ServeMountContext): Promise<void>;
+    // (undocumented)
+    readonly identity: SwarmIdentityService;
+    // (undocumented)
+    readonly kill: SwarmKillSwitch;
+    // (undocumented)
+    matches(pathname: string): boolean;
+    // (undocumented)
+    observe(worker: SwarmWorkerIdentity, activity: SwarmWorkerActivity): void;
+    // (undocumented)
+    readonly relay?: SwarmModelRelay;
+    // (undocumented)
+    readonly secrets: SwarmSecretBroker;
+    // (undocumented)
+    readonly tripwires: SwarmTripwireManager;
+}
+
+// @public
+export interface SwarmSecurityHost {
+    // (undocumented)
+    isOperator(context: ServeMountContext): boolean;
+    // (undocumented)
+    isSecure(context: ServeMountContext): boolean;
+    // (undocumented)
+    readLease(swarmId: string, leaseId: string): SwarmHeldMember | undefined;
+}
+
+// @public
+export interface SwarmSecurityOptions extends Pick<SwarmKillSwitchOptions, "workersIn" | "onDestroySandbox" | "revokeTimeoutMs" | "destroyTimeoutMs"> {
+    // (undocumented)
+    readonly enforceEveryMs?: number;
+    // (undocumented)
+    readonly identityStore: SwarmIdentityStore;
+    // (undocumented)
+    readonly keyring?: SwarmJoinKeyring;
+    readonly model?: Omit<SwarmModelRelayOptions, "identity" | "secrets" | "enrollmentIdOf" | "now">;
+    // (undocumented)
+    readonly now?: () => number;
+    readonly orgId: string;
+    // (undocumented)
+    readonly secretAudit?: (entry: SwarmSecretAuditEntry) => void;
+    readonly secretSource?: SecretSource;
+    // (undocumented)
+    readonly sessionTtlMs?: number;
+    // (undocumented)
+    readonly stopStore: SwarmStopStore;
+    // (undocumented)
+    readonly tripwires?: Omit<SwarmTripwireOptions, "now">;
+}
+
+// @public
+export interface SwarmSharedStore {
+    // (undocumented)
+    readonly leases: () => TenantLeaseStore;
+    // (undocumented)
+    readonly log: (streamId: string) => WorkQueueEventStore;
+}
+
+// @public (undocumented)
+interface SwarmSignedRequest extends SwarmRequestTarget {
+    // (undocumented)
+    readonly method: string;
+    // (undocumented)
+    readonly proof: unknown;
+    readonly readBody: () => Promise<Uint8Array>;
+    readonly target: string;
+}
+
+// @public (undocumented)
+interface SwarmSpendBalance {
+    // (undocumented)
+    readonly committedMicroUsd: number;
+    readonly reservedMicroUsd: number;
+}
+
+// @public (undocumented)
+type SwarmSpendBalances = Readonly<Record<SwarmSpendScope, SwarmSpendBalance>>;
+
+// @public
+export function swarmSpendBoardMetadata(event: SwarmSpendEvent): JsonObject | undefined;
+
+// @public
+export type SwarmSpendCaps = {
+    readonly [Scope in SwarmSpendScope]?: number;
+};
+
+// @public
+export type SwarmSpendEvent = (SwarmSpendPlace & {
+    readonly kind: "reserved";
+    readonly reservationId: string;
+    readonly reservedMicroUsd: number;
+    readonly directBilled: boolean;
+    readonly balances: SwarmSpendBalances;
+}) | SwarmSpendSettledEvent | (SwarmSpendPlace & {
+    readonly kind: "refused";
+    readonly backpressure: SwarmBackpressure;
+});
+
+// @public
+interface SwarmSpendHold extends SwarmScopePath {
+    // (undocumented)
+    readonly amountMicroUsd: number;
+    // (undocumented)
+    readonly directBilled: boolean;
+    readonly expiresAt: number;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly leaseId: string;
+    // (undocumented)
+    readonly route: string;
+}
+
+// @public
+export interface SwarmSpendLedger {
+    // (undocumented)
+    balances(path: SwarmScopePath): Promise<SwarmSpendBalances>;
+    expire(now: number): Promise<readonly SwarmSpendSettlement[]>;
+    // (undocumented)
+    reserve(hold: SwarmSpendHold, caps: SwarmSpendCaps): Promise<SwarmSpendReservation>;
+    settle(holdId: string, chargedMicroUsd: number): Promise<SwarmSpendSettlement | undefined>;
+}
+
+// @public
+interface SwarmSpendOverrun {
+    // (undocumented)
+    readonly event: SwarmSpendSettledEvent;
+    // (undocumented)
+    readonly overByMicroUsd: number;
+    readonly overCap: readonly SwarmSpendScope[];
+}
+
+// @public (undocumented)
+interface SwarmSpendPlace extends SwarmScopePath {
+    // (undocumented)
+    readonly at: number;
+    // (undocumented)
+    readonly leaseId: string;
+    // (undocumented)
+    readonly route: string;
+}
+
+// @public (undocumented)
+type SwarmSpendReservation = {
+    readonly granted: true;
+    readonly balances: SwarmSpendBalances;
+} | {
+    readonly granted: false;
+    readonly reason: "budget_held" | "budget_spent";
+    readonly scope: SwarmSpendScope;
+};
+
+// @public (undocumented)
+type SwarmSpendScope = (typeof SWARM_SPEND_SCOPES)[number];
+
+// @public (undocumented)
+interface SwarmSpendSettledEvent extends SwarmSpendPlace {
+    // (undocumented)
+    readonly balances: SwarmSpendBalances;
+    // (undocumented)
+    readonly chargedMicroUsd: number;
+    readonly directBilled: boolean;
+    readonly estimated: boolean;
+    // (undocumented)
+    readonly inputTokens: number;
+    // (undocumented)
+    readonly kind: "settled";
+    // (undocumented)
+    readonly outcome: OmegaSpendAttemptSettlement["outcome"] | "expired";
+    // (undocumented)
+    readonly outputTokens: number;
+    // (undocumented)
+    readonly reservationId: string;
+    // (undocumented)
+    readonly reservedMicroUsd: number;
+}
+
+// @public (undocumented)
+interface SwarmSpendSettlement {
+    // (undocumented)
+    readonly balances: SwarmSpendBalances;
+    // (undocumented)
+    readonly chargedMicroUsd: number;
+    // (undocumented)
+    readonly hold: SwarmSpendHold;
+}
+
 // @public
 interface SwarmSteerNote {
     // (undocumented)
@@ -4910,6 +5906,291 @@ interface SwarmSteerNote {
     readonly id: number;
     // (undocumented)
     readonly note: string;
+}
+
+// @public (undocumented)
+type SwarmStopAction = "stop" | "pause" | "resume";
+
+// @public (undocumented)
+interface SwarmStopFailure {
+    readonly error: unknown;
+    // (undocumented)
+    readonly step: "list-workers" | "revoke-grants" | "revoke-session" | "destroy-sandbox";
+    // (undocumented)
+    readonly worker?: SwarmPlacedWorker;
+}
+
+// @public (undocumented)
+interface SwarmStopInput extends SwarmControlInput_2 {
+    readonly confirmed?: boolean;
+}
+
+// @public (undocumented)
+interface SwarmStopped extends SwarmScopeStatus {
+    readonly enforcement: Promise<SwarmEnforcement>;
+}
+
+// @public
+export interface SwarmStopReceipt {
+    // (undocumented)
+    readonly action: SwarmStopAction;
+    // (undocumented)
+    readonly actor: string;
+    // (undocumented)
+    readonly at: string;
+    readonly epoch: number;
+    // (undocumented)
+    readonly hash: string;
+    // (undocumented)
+    readonly previousHash: string | null;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly scope: SwarmStopScope;
+    readonly seq: number;
+}
+
+// @public
+export type SwarmStopScope = {
+    readonly level: "org";
+    readonly orgId: string;
+} | {
+    readonly level: "swarm";
+    readonly orgId: string;
+    readonly swarmId: string;
+} | {
+    readonly level: "squad";
+    readonly orgId: string;
+    readonly swarmId: string;
+    readonly squadId: string;
+} | {
+    readonly level: "worker";
+    readonly orgId: string;
+    readonly swarmId: string;
+    readonly workerId: string;
+};
+
+// @public
+export interface SwarmStopStore {
+    append(receipt: SwarmStopReceipt): Promise<boolean>;
+    claimSandbox(worker: SwarmPlacedWorker, stopEpoch: number, now: number, until: number): Promise<boolean>;
+    head(orgId: string): Promise<SwarmStopReceipt | undefined>;
+    latest(scopes: readonly SwarmStopScope[]): Promise<readonly SwarmStopReceipt[]>;
+    latestOfAll(orgId: string): Promise<readonly SwarmStopReceipt[]>;
+    receipts(orgId: string, seq: number): Promise<readonly SwarmStopReceipt[]>;
+    sandboxStops(orgId: string): Promise<readonly SwarmSandboxStop[]>;
+    settleSandbox(worker: SwarmPlacedWorker, state: "destroyed" | "failed", now: number): Promise<void>;
+    stoppedByOther(scope: SwarmStopScope, actor: string): Promise<boolean>;
+}
+
+// @public
+export class SwarmTripwireManager {
+    constructor(options?: SwarmTripwireOptions | SwarmTripwireThresholdMap);
+    // (undocumented)
+    addSpend(worker: SwarmTripwireWorker, amount: number, at?: number): TripwireObservation;
+    // (undocumented)
+    cards(): readonly NeedsYouCard[];
+    // (undocumented)
+    checkStalledLease(worker: SwarmTripwireWorker, progressOrAt?: number, observedAt?: number): TripwireObservation;
+    // (undocumented)
+    getState(worker: SwarmTripwireWorker): TripwireState;
+    // (undocumented)
+    heartbeat: (worker: SwarmTripwireWorker, at?: number) => TripwireObservation;
+    // (undocumented)
+    ingestDenial: (worker: SwarmTripwireWorker, denial?: SwarmChannelDenialInput | SwarmChannelDecisionInput | {
+        readonly denied?: boolean;
+        readonly at?: number;
+    } | string | number, at?: number) => TripwireObservation;
+    // (undocumented)
+    ingestLease: (worker: SwarmTripwireWorker, progress: number | {
+        readonly lastProgressAt?: number;
+        readonly progressAt?: number;
+        readonly lastHeartbeatAt?: number;
+        readonly heartbeatAt?: number;
+        readonly lastActivityAt?: number;
+        readonly at?: number;
+    }, at?: number) => TripwireObservation;
+    // (undocumented)
+    ingestMessage: (worker: SwarmTripwireWorker, event?: number | TripwireMessageEvent) => TripwireObservation;
+    // (undocumented)
+    ingestSpend: (worker: SwarmTripwireWorker, spendOrEvent: number | {
+        readonly spend?: number;
+        readonly cost?: number;
+        readonly amount?: number;
+        readonly at?: number;
+    }, at?: number) => TripwireObservation;
+    // (undocumented)
+    isPaused(worker: SwarmTripwireWorker): boolean;
+    // (undocumented)
+    needsYou(worker: SwarmTripwireWorker): NeedsYouCard | undefined;
+    // (undocumented)
+    needsYouCards(): readonly NeedsYouCard[];
+    // (undocumented)
+    observeDenial(worker: SwarmTripwireWorker, denial?: SwarmChannelDenialInput | SwarmChannelDecisionInput | {
+        readonly denied?: boolean;
+        readonly at?: number;
+    } | string | number, at?: number): TripwireObservation;
+    // (undocumented)
+    observeLease(worker: SwarmTripwireWorker, progress: number | {
+        readonly lastProgressAt?: number;
+        readonly progressAt?: number;
+        readonly lastHeartbeatAt?: number;
+        readonly heartbeatAt?: number;
+        readonly lastActivityAt?: number;
+        readonly at?: number;
+    }, at?: number): TripwireObservation;
+    // (undocumented)
+    observeMessage(worker: SwarmTripwireWorker, event?: number | TripwireMessageEvent): TripwireObservation;
+    // (undocumented)
+    observeSpend(worker: SwarmTripwireWorker, spendOrEvent: number | {
+        readonly spend?: number;
+        readonly cost?: number;
+        readonly amount?: number;
+        readonly at?: number;
+    }, at?: number): TripwireObservation;
+    // (undocumented)
+    observeStalledLease: (worker: SwarmTripwireWorker, progressOrAt?: number, observedAt?: number) => TripwireObservation;
+    // (undocumented)
+    paused(worker: SwarmTripwireWorker): boolean;
+    // (undocumented)
+    receipts(worker?: Pick<SwarmTripwireWorker, "orgId" | "swarmId" | "workerId">): readonly TripwirePauseReceipt[];
+    // (undocumented)
+    recordDenial: (worker: SwarmTripwireWorker, denial?: SwarmChannelDenialInput | SwarmChannelDecisionInput | {
+        readonly denied?: boolean;
+        readonly at?: number;
+    } | string | number, at?: number) => TripwireObservation;
+    // (undocumented)
+    recordLease: (worker: SwarmTripwireWorker, progress: number | {
+        readonly lastProgressAt?: number;
+        readonly progressAt?: number;
+        readonly lastHeartbeatAt?: number;
+        readonly heartbeatAt?: number;
+        readonly lastActivityAt?: number;
+        readonly at?: number;
+    }, at?: number) => TripwireObservation;
+    // (undocumented)
+    recordLeaseProgress(worker: SwarmTripwireWorker, progressAt?: number): TripwireObservation;
+    // (undocumented)
+    recordMessage: (worker: SwarmTripwireWorker, event?: number | TripwireMessageEvent) => TripwireObservation;
+    // (undocumented)
+    recordSpend: (worker: SwarmTripwireWorker, spendOrEvent: number | {
+        readonly spend?: number;
+        readonly cost?: number;
+        readonly amount?: number;
+        readonly at?: number;
+    }, at?: number) => TripwireObservation;
+    // (undocumented)
+    recordSpendAmount: (worker: SwarmTripwireWorker, amount: number, at?: number) => TripwireObservation;
+    // (undocumented)
+    resumeWorker(worker: SwarmTripwireWorker, actor: HumanResumeActor | null | undefined): TripwirePauseReceipt;
+    // (undocumented)
+    state(worker: SwarmTripwireWorker): TripwireState;
+}
+
+// @public
+export interface SwarmTripwireOptions {
+    // (undocumented)
+    readonly defaultThresholds?: SwarmTripwireThresholds;
+    // (undocumented)
+    readonly now?: () => number;
+    // (undocumented)
+    readonly onPause?: (card: NeedsYouCard, receipt: TripwirePauseReceipt) => void;
+    // (undocumented)
+    readonly swarmId?: string;
+    // (undocumented)
+    readonly swarmThresholds?: SwarmTripwireThresholdMap;
+    // (undocumented)
+    readonly thresholds?: SwarmTripwireThresholdMap | SwarmTripwireThresholds;
+    // (undocumented)
+    readonly thresholdsBySwarm?: SwarmTripwireThresholdMap;
+}
+
+// @public (undocumented)
+type SwarmTripwireThresholdMap = Readonly<Record<string, SwarmTripwireThresholds>>;
+
+// @public (undocumented)
+interface SwarmTripwireThresholds {
+    // (undocumented)
+    readonly denialWindow?: number;
+    // (undocumented)
+    readonly denialWindowMs?: number;
+    // (undocumented)
+    readonly message_spike?: number | TripwireThresholdRule;
+    // (undocumented)
+    readonly messageSpike?: number | TripwireThresholdRule;
+    // (undocumented)
+    readonly messageWindow?: number;
+    // (undocumented)
+    readonly messageWindowMs?: number;
+    // (undocumented)
+    readonly repeated_denials?: number | TripwireThresholdRule;
+    // (undocumented)
+    readonly repeatedDenials?: number | TripwireThresholdRule;
+    // (undocumented)
+    readonly spend_overrun?: number | TripwireThresholdRule;
+    // (undocumented)
+    readonly spendOverrun?: number | TripwireThresholdRule;
+    // (undocumented)
+    readonly stalled_lease?: number | TripwireThresholdRule;
+    // (undocumented)
+    readonly stalledLease?: number | TripwireThresholdRule;
+    // (undocumented)
+    readonly windowMs?: number;
+}
+
+// @public (undocumented)
+interface SwarmTripwireWorker extends Partial<Pick<SwarmWorkerIdentity, "orgId" | "swarmId" | "squadId" | "role" | "tenantId" | "principal" | "sandboxRef" | "epoch" | "sessionId">> {
+    // (undocumented)
+    readonly orgId: string;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly workerId: string;
+}
+
+// @public (undocumented)
+interface SwarmVerifiedRequest {
+    // (undocumented)
+    readonly body: Buffer;
+    // (undocumented)
+    readonly identity: SwarmWorkerIdentity;
+}
+
+// @public
+export type SwarmWorkerActivity = "leased" | "progress" | "heartbeat" | "message";
+
+// @public
+export interface SwarmWorkerIdentity extends SwarmWorkerSubject {
+    readonly epoch: number;
+    // (undocumented)
+    readonly principal: string;
+    // (undocumented)
+    readonly sandboxRef: string;
+    // (undocumented)
+    readonly sessionId: string;
+    readonly tenantId: string;
+}
+
+// @public
+interface SwarmWorkerSession extends SwarmWorkerSubject {
+    // (undocumented)
+    readonly epoch: number;
+    // (undocumented)
+    readonly expiresAt: number;
+    // (undocumented)
+    readonly publicKey: string;
+    // (undocumented)
+    readonly revoked: boolean;
+    // (undocumented)
+    readonly sandboxRef: string;
+    // (undocumented)
+    readonly sessionId: string;
+}
+
+// @public
+interface SwarmWorkerSubject extends SwarmScopePath {
+    // (undocumented)
+    readonly role: string;
 }
 
 // @public
@@ -5057,6 +6338,114 @@ interface ThreadTtlTiming {
 export function tokenFileOf(projectRoot: string, name: string): string;
 
 // @public (undocumented)
+type TripwireKind = "spend_overrun" | "message_spike" | "repeated_denials" | "stalled_lease";
+
+// @public (undocumented)
+interface TripwireMessageEvent {
+    // (undocumented)
+    readonly at?: number;
+    // (undocumented)
+    readonly atMs?: number;
+    // (undocumented)
+    readonly timestamp?: string | number;
+}
+
+// @public (undocumented)
+interface TripwireObservation {
+    // (undocumented)
+    readonly card?: NeedsYouCard | undefined;
+    // (undocumented)
+    readonly measuredValue: number;
+    // (undocumented)
+    readonly paused: boolean;
+    // (undocumented)
+    readonly receipt?: TripwirePauseReceipt;
+    // (undocumented)
+    readonly threshold: number;
+    // (undocumented)
+    readonly triggered: boolean;
+}
+
+// @public (undocumented)
+interface TripwirePauseReceipt {
+    // (undocumented)
+    readonly action: "pause" | "resume";
+    // (undocumented)
+    readonly actor: string;
+    // (undocumented)
+    readonly actorType: "system" | "human";
+    // (undocumented)
+    readonly at: number;
+    // (undocumented)
+    readonly card?: NeedsYouCard | undefined;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind?: TripwireKind;
+    // (undocumented)
+    readonly orgId: string;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly timestamp: string;
+    // (undocumented)
+    readonly workerId: string;
+}
+
+// @public (undocumented)
+interface TripwireState {
+    // (undocumented)
+    readonly card?: NeedsYouCard | undefined;
+    // (undocumented)
+    readonly denialTimestamps: readonly number[];
+    // (undocumented)
+    readonly epoch: number | undefined;
+    // (undocumented)
+    readonly lastProgressAt?: number;
+    // (undocumented)
+    readonly messageTimestamps: readonly number[];
+    // (undocumented)
+    readonly paused: boolean;
+    // (undocumented)
+    readonly spendBaseline: number;
+    // (undocumented)
+    readonly worker: Readonly<SwarmTripwireWorker>;
+}
+
+// @public (undocumented)
+interface TripwireThresholdRule {
+    // (undocumented)
+    readonly amount?: number;
+    // (undocumented)
+    readonly count?: number;
+    // (undocumented)
+    readonly durationMs?: number;
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly max?: number;
+    // (undocumented)
+    readonly maxDenials?: number;
+    // (undocumented)
+    readonly maxMessages?: number;
+    // (undocumented)
+    readonly ratePerSecond?: number;
+    // (undocumented)
+    readonly threshold?: number;
+    // (undocumented)
+    readonly value?: number;
+    // (undocumented)
+    readonly window?: number;
+    // (undocumented)
+    readonly windowMs?: number;
+    // (undocumented)
+    readonly windowSeconds?: number;
+}
+
+// @public
+export function verifySwarmStopReceipts(receipts: readonly SwarmStopReceipt[], after?: SwarmStopReceipt): boolean;
+
+// @public (undocumented)
 export function waitForHealth(baseUrl: string, options?: HealthWaitOptions): Promise<ServeHealthBody>;
 
 // @public
@@ -5100,6 +6489,9 @@ export function withReleaseBinding<T extends LocalRevision>(entry: T, command: s
 
 // @public
 export function withSecretsMac<T extends LocalRevision>(entry: T, projectRoot: string, name: string, warn?: (line: string) => void, env?: Env): T;
+
+// @public (undocumented)
+type WorkerKey = Pick<SwarmWorkerSubject, "orgId" | "swarmId" | "workerId">;
 
 // @public
 export function writeLocalDeploySecrets(options: LocalDeploySecretsOptions, secrets: Readonly<Record<string, string>>): void;

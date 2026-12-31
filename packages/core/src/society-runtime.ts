@@ -1615,7 +1615,7 @@ export interface SocietyDurableDispatchRuntimeOptions {
   /**
    * Hold a resume to the plan of the run it continues. `false`: the plan is recorded in the queue file, and a resume
    * whose plan differs from the recorded one throws before any member runs. `true`: the new plan is recorded in its
-   * place. Unset (the default): no plan is recorded or compared, and a changed plan runs as `resume` describes.
+   * place. Unset (the default): no plan is recorded or compared, and a changed plan runs as `resume` describes. When set, a run whose parts are all done also removes its default file.
    */
   readonly replan?: boolean;
   /** Worker id that holds the lease while a subtask executes. Defaults to `sr-worker:{societyId}`. */
@@ -7624,9 +7624,9 @@ export async function runSociety(
       resumedSubtaskIds: [...durableResumedSubtaskIds],
       rerunSubtasks: [...durableReruns],
     };
-    // The default queue file is kept only while a resume can use it: a completed run has nothing to resume, and a run
-    // without a declared societyId can never be named by one.
-    if (durableDefaultQueueFile && durableQueueFilePath !== undefined && (status === "completed" || declaredSocietyId === undefined)) {
+    // The default queue file is kept only while a resume can use it: a completed run has nothing to resume, a run without a declared
+    // societyId can never be named by one, and a run held to its plan (`replan` set) that ended with every part done would only hold the next one to it.
+    if (durableDefaultQueueFile && durableQueueFilePath !== undefined && (status === "completed" || declaredSocietyId === undefined || (durablePlanHash !== undefined && abortFailure === undefined && terminatedBy === undefined && doneCount === totalCount))) {
       removeSocietyDurableQueueFile(durableQueueFilePath);
     } else if (durableDefaultQueueFile && durableQueueFilePath !== undefined) {
       releaseSocietyDurableQueueFile(durableQueueFilePath);

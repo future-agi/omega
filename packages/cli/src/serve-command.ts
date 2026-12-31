@@ -32,12 +32,12 @@ export interface ServeArgs extends ServeChannelsConfig {
   readonly publicOrigin?: string;
   /** `--memory-store`: the FileMemoryStore file `omega chat --memory-store` writes, served by the project memory routes. */
   readonly memoryStorePath?: string;
-  readonly graceMs: number; /** Promoted context repair policies the project's runs consult, and the context records they prefer. */ readonly contextRepairPolicyRecordStore?: string; readonly contextStore?: string;
+  /** `--swarm-approvers`: signed-in users who may control swarms (agent-server swarmApprovers). */ readonly swarmApprovers?: readonly string[]; readonly graceMs: number; /** Promoted context repair policies the project's runs consult, and the context records they prefer. */ readonly contextRepairPolicyRecordStore?: string; readonly contextStore?: string;
 }
 
 interface ServeDraft {
   project?: string; host: string; port: number; store?: string; tokenFile?: string; createTokenFile: boolean; studio?: boolean;
-  origins: string[]; graceMs: number; contextRepairPolicyRecordStore?: string; contextStore?: string; channelsConfig?: string; publicOrigin?: string;
+  origins: string[]; graceMs: number; contextRepairPolicyRecordStore?: string; contextStore?: string; channelsConfig?: string; publicOrigin?: string; swarmApprovers?: string[];
   revisionMode?: "bootstrap" | "candidate"; revisionControlPort?: number; revisionAdmissionGeneration?: number; runStoreUrl?: string; memoryStore?: string;
 }
 
@@ -86,7 +86,8 @@ export const SERVE_FLAGS: readonly ServeFlag[] = [
   { names: ["--grace-ms"], value: "<n>", help: `on SIGTERM, how long in-flight runs may finish (default ${DEFAULT_SERVE_GRACE_MS})`,
     apply: (d, v) => { d.graceMs = parseInteger(v, "--grace-ms", 0, 600_000); } }, { names: ["--context-repair-policy-record-store"], value: "<path>", help: "apply the promoted context repair policies in this file (.json, or SQLite .sqlite/.sqlite3/.db) to the project's runs", apply: (d, v) => { d.contextRepairPolicyRecordStore = v; } }, { names: ["--context-store"], value: "<path>", help: "with --context-repair-policy-record-store: the context records the policies prefer (default .omega/contexts.json in the project)", apply: (d, v) => { d.contextStore = v; } },
   { names: ["--channels-config"], value: "<path>", help: 'channel config JSON, { "gmail": [ ... ], "slack": [ ... ], "teams": [ ... ], "telegram": [ ... ], "whatsapp": [ ... ] }: the channels the server answers (credentials as env variable names, never values)',
-    apply: (d, v) => { d.channelsConfig = v; } }
+    apply: (d, v) => { d.channelsConfig = v; } }, { names: ["--swarm-approvers"], value: "<id,…>", help: "signed-in users, by the id the project's auth gives them, who may pause, stop and steer the swarms of this server and read their receipts, besides the holder of the token (repeatable)",
+    apply: (d, v) => { const ids = v.split(",").map((id) => id.trim()); if (ids.includes("")) throw new Error("--swarm-approvers needs user ids, separated by commas"); d.swarmApprovers = [...(d.swarmApprovers ?? []), ...ids]; } }
 ];
 
 export function parseServeArgs(args: readonly string[], cwd = currentDirectory(), env: NodeJS.ProcessEnv = process.env): ServeArgs {
@@ -129,7 +130,7 @@ export function parseServeArgs(args: readonly string[], cwd = currentDirectory()
     projectPath, host: draft.host.trim(), port: draft.port,
     storePath: draft.store === undefined ? path.resolve(root, DEFAULT_SERVE_STORE_PATH) : path.resolve(cwd, draft.store),
     ...(draft.tokenFile === undefined ? {} : { tokenFile: path.resolve(cwd, draft.tokenFile) }),
-    ...(draft.memoryStore === undefined ? {} : { memoryStorePath: path.resolve(cwd, draft.memoryStore) }),
+    ...(draft.memoryStore === undefined ? {} : { memoryStorePath: path.resolve(cwd, draft.memoryStore) }), ...(draft.swarmApprovers === undefined ? {} : { swarmApprovers: [...new Set(draft.swarmApprovers)] }),
     createTokenFile: draft.createTokenFile, ...(Object.hasOwn(draft, "studio") ? { studio: draft.studio! } : {}), allowOrigins: [...new Set(draft.origins)], ...(draft.publicOrigin === undefined ? {} : { publicOrigin: draft.publicOrigin }), graceMs: draft.graceMs, ...serveContextRepairPolicyArgs(draft, root, cwd),
     ...(draft.channelsConfig === undefined ? {} : readServeChannelsConfig(path.resolve(cwd, draft.channelsConfig), env))
   };
@@ -189,7 +190,7 @@ function channelOptions(parsed: ServeArgs): ServeChannelsConfig {
 
 function serveUsage(): string {
   return "omega serve [--project <dir|omega.studio.json>] [--host <address>] [--port <n>] [--store <path>] " +
-    "[--token-file <path> [--create-token-file]] [--memory-store <path>] [--no-studio] [--allow-origin <origin>]... [--public-origin <origin>] [--grace-ms <n>] [--context-repair-policy-record-store <path> [--context-store <path>]] [--channels-config <path>]";
+    "[--token-file <path> [--create-token-file]] [--memory-store <path>] [--no-studio] [--allow-origin <origin>]... [--public-origin <origin>] [--grace-ms <n>] [--context-repair-policy-record-store <path> [--context-store <path>]] [--channels-config <path>] [--swarm-approvers <id,…>]";
 }
 
 export interface ServeCommandIo {
@@ -223,7 +224,7 @@ async function serveCommand(args: readonly string[], io: ServeCommandIo = DEFAUL
     modelRefusal: servedModelRefusal(process.env, (line) => io.printError(`omega serve: ${line}`), (line) => io.printError(`omega serve: ${line}`)),
     projectPath: parsed.projectPath, host: parsed.host, port: parsed.port, token: token.token ?? token.digest, storePath: parsed.storePath,
     ...serveTokenSourceOption(token),
-    ...(parsed.runStoreUrl === undefined ? {} : { runStoreUrl: parsed.runStoreUrl }),
+    ...(parsed.runStoreUrl === undefined ? {} : { runStoreUrl: parsed.runStoreUrl }), ...(parsed.swarmApprovers === undefined ? {} : { swarmApprovers: parsed.swarmApprovers }),
     ...(parsed.memoryStorePath === undefined ? {} : { projectMemoryStorePath: parsed.memoryStorePath }), ...(await serveMemory(parsed.projectPath, parsed.memoryStorePath)),
     ...(Object.hasOwn(parsed, "studio") ? { studio: parsed.studio! } : {}), allowOrigins: parsed.allowOrigins, ...(parsed.publicOrigin === undefined ? {} : { publicOrigin: parsed.publicOrigin }), graceMs: parsed.graceMs, ...channelOptions(parsed),
     ...(parsed.contextRepairPolicyRecordStore === undefined ? {} : { contextRepairPolicies: { recordStore: parsed.contextRepairPolicyRecordStore, ...(parsed.contextStore === undefined ? {} : { contextStore: parsed.contextStore }) } })

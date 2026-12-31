@@ -663,6 +663,33 @@ export * from "./society-tree.js";
 export * from "./society-tree-specialist-admission.js";
 export * from "./society-mesh-bus.js";
 export {
+  compileSwarmChannelPolicy,
+  createSwarmChannelPolicyRestriction,
+  evaluateChannelMessage,
+  getSwarmChannelPolicyMetrics,
+  SWARM_CHANNEL_POLICY_PROTOCOL,
+} from "./swarm-channel-policy.js";
+export type {
+  SwarmChannelAuthorizationScope,
+  SwarmChannelDecision,
+  SwarmChannelDenial,
+  SwarmChannelDenialCode,
+  SwarmChannelEdge,
+  SwarmChannelEnvelope,
+  SwarmChannelMember,
+  SwarmChannelMemberInput,
+  SwarmChannelMemberKind,
+  SwarmChannelMessage,
+  SwarmChannelMessageKind,
+  SwarmChannelMetrics,
+  SwarmChannelPlan,
+  SwarmChannelPolicy,
+  SwarmChannelPolicyEdge,
+  SwarmChannelPolicyMember,
+  SwarmChannelPolicyMetrics,
+  SwarmChannelPolicyOptions,
+} from "./swarm-channel-policy.js";
+export {
   DEFAULT_SOCIETY_ASK_REPLY_TIMEOUT_MS,
   DEFAULT_SOCIETY_MAX_ASKS_PER_SUBTASK,
   OMEGA_SOCIETY_MEMBER_ASK_PROTOCOL,

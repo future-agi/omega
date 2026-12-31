@@ -25,6 +25,9 @@
  * - `./types.js`  - the protocol constant, grant/scope/source/decision shapes, the
  *                   {@link SecretBroker} contract, {@link SecretBrokerError}, and the ledger union.
  * - `./broker.js` - {@link createSecretBroker} + the default-deny resolver and durable ledger.
+ * - `./swarm-secret-broker.js` - {@link createSwarmSecretBroker}: grants for one swarm worker's lease or a role,
+ *                   released to one exec at a time.
  */
 export * from "./types.js";
 export * from "./broker.js";
+export * from "./swarm-secret-broker.js";

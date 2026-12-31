@@ -44,6 +44,7 @@ export type {
 export { startsRun } from "./serve/front-server.js";
 export {
   createSwarmHub,
+  createSwarmPostgresStore,
   type SwarmDispatchInput,
   type SwarmHeldLease,
   type SwarmHub,
@@ -51,10 +52,53 @@ export {
   type SwarmLease,
   type SwarmLeaseRequest,
   type SwarmMountOptions,
+  type SwarmPostgresOptions,
   type SwarmProgress,
   type SwarmResult,
+  type SwarmSharedStore,
   type SwarmWorkItem,
 } from "./serve/mounts/swarm.js";
+export {
+  createMemorySwarmIdentityStore,
+  createPostgresSwarmIdentityStore,
+  SwarmIdentityError,
+  type SwarmIdentityStore,
+  type SwarmPostgresClient,
+  type SwarmWorkerIdentity,
+} from "./serve/mounts/swarm-b3/identity.js";
+export {
+  createMemorySwarmStopStore,
+  createPostgresSwarmStopStore,
+  SwarmScopePausedError,
+  type SwarmKillSwitch,
+  type SwarmPlacedWorker,
+  type SwarmStopReceipt,
+  type SwarmStopScope,
+  type SwarmStopStore,
+  verifySwarmStopReceipts,
+} from "./serve/mounts/swarm-b3/kill-switch.js";
+export {
+  createMemorySwarmSpendLedger,
+  type SwarmModelRelay,
+  type SwarmModelRoute,
+  type SwarmSpendCaps,
+  type SwarmSpendEvent,
+  type SwarmSpendLedger,
+  swarmSpendBoardMetadata,
+} from "./serve/mounts/swarm-b3/model-relay.js";
+export {
+  createSwarmSecurity,
+  type SwarmHeldMember,
+  type SwarmSecurity,
+  type SwarmSecurityHost,
+  type SwarmSecurityOptions,
+  type SwarmWorkerActivity,
+} from "./serve/mounts/swarm-b3/security.js";
+export {
+  type NeedsYouCard,
+  type SwarmTripwireManager,
+  type SwarmTripwireOptions,
+} from "./serve/mounts/swarm-b3/tripwires.js";
 export { startLoopbackSwarmHub, type LoopbackSwarmHub } from "./serve/swarm-loopback.js";
 export { DEV_RUN_EVENTS, startDevRunEvents } from "./serve/run-events/dev.js";
 export {

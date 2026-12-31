@@ -888,6 +888,7 @@ describe("request paths in the source", () => {
     ],
     "swarm-control-client.ts": [
       '${swarm}/members/${pathSegment(request.memberId, "memberId")}/${request.action}',
+      '${swarm}/squads/${pathSegment(squadId, "squadId")}/${request.action}',
     ],
     "vertex-anthropic-chat.ts": [
       "${target.root}/projects/${project}${tail}",

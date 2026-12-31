@@ -853,6 +853,10 @@ describe("request paths in the source", () => {
       '${regExpReplace(baseUrl.pathname, /\\/+$/, "")}/workspace/sandboxes/${encodeURIComponent(id)}/channel',
     ],
     "studio-read-remote.ts": ["encodeURIComponent(id)"],
+    // `swarmHubTarget` refuses an empty swarm id, "." and ".."; `action` is one of the words join-tokens, enroll and renew.
+    "swarm/join-token.ts": [
+      "/swarm/v1/swarms/${encodeURIComponent(hub.swarmId)}/workers/${action}",
+    ],
     "threads-admin.ts": [
       "/threads/${encoded}",
       "/threads/${encoded}/copy",

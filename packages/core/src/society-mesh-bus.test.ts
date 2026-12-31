@@ -5,6 +5,7 @@ import {
   meshBusLogToJson,
   OMEGA_SOCIETY_MESH_BUS_PROTOCOL,
 } from "./society-mesh-bus.js";
+import { compileSwarmChannelPolicy } from "./swarm-channel-policy.js";
 
 // Deterministic ports for every test (no Date.now / Math.random).
 function det() {
@@ -120,5 +121,47 @@ describe("society mesh bus — roster + rendering + determinism", () => {
       return JSON.stringify(bus.log());
     };
     expect(run()).toEqual(run());
+  });
+});
+
+describe("a mesh bus with the channel policy of a swarm plan", () => {
+  const plan = {
+    tenantId: "org",
+    swarmId: "swarm",
+    members: [{ id: "lead", role: "coordinator" }, { id: "a" }, { id: "b" }, { id: "c" }],
+    allowedWorkerEdges: [{ fromId: "a", toId: "b" }],
+  };
+
+  it("blocks what the plan does not allow, logs why, and delivers the rest with its secrets redacted", () => {
+    const delivered: string[] = [];
+    const bus = createSocietyMeshBus({
+      channelPolicy: compileSwarmChannelPolicy(plan),
+      onDelivered: (message) => void delivered.push(message.content),
+      ...det(),
+    });
+    expect(bus.send("a", "b", "token=hunter2 is set")).toMatchObject({ blocked: false });
+    expect(bus.send("lead", "c", "go on")).toMatchObject({ blocked: false });
+    expect(bus.send("b", "a", "hi")).toMatchObject({ blocked: true, blockedReason: "edge_not_allowed" });
+    expect(bus.send("a", "stranger", "hi")).toMatchObject({ blocked: true, blockedReason: "unknown_recipient" });
+    expect(bus.send("a", "b", "x".repeat(70_000))).toMatchObject({ blocked: true, blockedReason: "payload_too_large" });
+    expect(delivered).toEqual(["token=[REDACTED_SECRET] is set", "go on"]);
+    expect(bus.stats()).toMatchObject({ delivered: 2, blocked: 3 });
+  });
+
+  it("counts each sender's messages by the bus's own clock", () => {
+    let at = Date.parse("2026-01-01T00:00:00.000Z");
+    const bus = createSocietyMeshBus({
+      channelPolicy: compileSwarmChannelPolicy(plan, { maxMessagesPerWindow: 1, windowMs: 1_000 }),
+      nowIso: () => new Date(at).toISOString(),
+    });
+    expect(bus.send("a", "b", "one").blocked).toBe(false);
+    expect(bus.send("a", "b", "two").blockedReason).toBe("rate_limit_exceeded");
+    at += 1_000;
+    expect(bus.send("a", "b", "three").blocked).toBe(false);
+  });
+
+  it("asks a restriction first", () => {
+    const bus = createSocietyMeshBus({ channelPolicy: compileSwarmChannelPolicy(plan), restrict: () => "lease", ...det() });
+    expect(bus.send("a", "b", "hi").blockedReason).toBe("lease");
   });
 });

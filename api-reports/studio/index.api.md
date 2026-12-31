@@ -28,6 +28,8 @@ import type { JsonValue as JsonValue_2 } from '@omega/core';
 import { MemoryStore } from '@omega/core';
 import { ModelProvider } from '@omega/core';
 import { normalizeStudioOrigin } from '@omega/studio-protocol';
+import { OmegaAccessPolicy } from '@omega/core';
+import { OmegaOperationAuthorization } from '@omega/core';
 import { OmegaWorkflowLike } from '@omega/core';
 import { OmegaWorkflowResumeOptions } from '@omega/core';
 import { OmegaWorkflowRunOptions } from '@omega/core';
@@ -185,6 +187,16 @@ interface AdoptedRevisionWork {
 }
 
 // @public
+export interface AuthorizeSwarmRouteOptions {
+    // (undocumented)
+    readonly at?: string;
+    readonly policy?: OmegaAccessPolicy;
+}
+
+// @public
+export function authorizeSwarmRouteRequest(request: SwarmRouteRequest, options?: AuthorizeSwarmRouteOptions): SwarmAuthorizationResult;
+
+// @public
 export function becomeInstalledCommand(command: string, args: readonly string[], options: {
     readonly env: NodeJS.ProcessEnv;
     readonly cwd: string;
@@ -296,6 +308,9 @@ interface CoreRecordFacts {
     // (undocumented)
     readonly workflow: unknown;
 }
+
+// @public
+export function createLockedPermissionProfile(swarmId: string, profile?: Partial<LockedSwarmPermissionProfile>): LockedSwarmPermissionProfile;
 
 // @public
 export function currentProcessCommand(args: readonly string[]): ProcessCommand;
@@ -569,6 +584,32 @@ export interface LoadedStudioProject {
 
 // @public (undocumented)
 export function loadStudioProject(source: StudioProjectSource, options?: StudioProjectLoadOptions): Promise<LoadedStudioProject>;
+
+// @public
+export interface LockedSwarmPermissionProfile {
+    // (undocumented)
+    readonly allowedTools?: readonly string[];
+    // (undocumented)
+    readonly allowsBypass: false;
+    // (undocumented)
+    readonly allowsTurbo: false;
+    // (undocumented)
+    readonly capabilities: readonly string[];
+    // (undocumented)
+    readonly deniedTools: readonly string[];
+    // (undocumented)
+    readonly locked: true;
+    // (undocumented)
+    readonly managed: true;
+    // (undocumented)
+    readonly mode: "managed";
+    // (undocumented)
+    readonly name: string;
+    // (undocumented)
+    readonly protocol: "omega-swarm-permission-profile/v1";
+    // (undocumented)
+    readonly swarmId: string;
+}
 
 // @public
 export function looksLikeCredential(text: string): boolean;
@@ -3306,6 +3347,9 @@ interface StudioRevisionGates {
 export type StudioRouteGroup = "api" | "meta" | "ui";
 
 // @public (undocumented)
+type StudioRouteMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+
+// @public (undocumented)
 interface StudioRunAttachment {
     // (undocumented)
     readonly breakpoints?: WorkflowBreakpoints;
@@ -3986,6 +4030,8 @@ export interface StudioServerOptions {
     // (undocumented)
     readonly startStopped?: boolean;
     readonly store?: WorkflowRunStore;
+    readonly swarmAccess?: StudioSwarmAccess;
+    readonly swarmInbox?: SwarmApprovalInbox;
     // (undocumented)
     readonly telemetry?: StudioTelemetryOptions;
     readonly token?: string;
@@ -4171,6 +4217,21 @@ export interface StudioStoreVolume {
     readonly dev: number;
     // (undocumented)
     readonly ino: number;
+}
+
+// @public
+export interface StudioSwarmAccess {
+    readonly owner: SwarmResourceOwner;
+    readonly policy?: OmegaAccessPolicy;
+    readonly principalOf: (caller: StudioSwarmCaller) => SwarmPrincipal | undefined | Promise<SwarmPrincipal | undefined>;
+}
+
+// @public
+export interface StudioSwarmCaller {
+    // (undocumented)
+    readonly actor: string;
+    // (undocumented)
+    readonly user?: ServeAuthUser;
 }
 
 // @public (undocumented)
@@ -4592,6 +4653,531 @@ type StudioWriteReservation = {
     readonly createdAt: string;
     readonly fence?: number;
 };
+
+// @public
+export const SWARM_ACCESS_POLICY: OmegaAccessPolicy;
+
+// @public
+export const SWARM_RBAC_EXEMPT_ROUTES: readonly SwarmExemptRoute[];
+
+// @public
+export const SWARM_ROUTE_RULES: readonly SwarmRouteRule[];
+
+// @public
+export interface SwarmApprovalActor {
+    // (undocumented)
+    readonly claimedKind?: string;
+    // (undocumented)
+    readonly display?: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: SwarmApprovalActorKind;
+    // (undocumented)
+    readonly origin?: string;
+    // (undocumented)
+    readonly provenance?: string;
+    // (undocumented)
+    readonly source?: string;
+}
+
+// @public (undocumented)
+type SwarmApprovalActorKind = "human" | "user" | "worker" | "agent" | "bot" | "coordinator" | "system";
+
+// @public (undocumented)
+interface SwarmApprovalAuditEntry {
+    // (undocumented)
+    readonly actor?: SwarmApprovalActor;
+    // (undocumented)
+    readonly approvalIds: readonly string[];
+    // (undocumented)
+    readonly at: string;
+    // (undocumented)
+    readonly decision?: SwarmApprovalDecision;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly kind: "requested" | "decided" | "expired" | "batch_decided" | "rule_promoted";
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly ruleId?: string;
+    // (undocumented)
+    readonly swarmId: string;
+}
+
+// @public (undocumented)
+interface SwarmApprovalBatchResult {
+    // (undocumented)
+    readonly approvalIds: readonly string[];
+    // (undocumented)
+    readonly approvals: readonly SwarmApprovalRecord[];
+    // (undocumented)
+    readonly audit: readonly SwarmApprovalAuditEntry[];
+    // (undocumented)
+    readonly records: readonly SwarmApprovalRecord[];
+    // (undocumented)
+    readonly rule?: SwarmApprovalRule;
+}
+
+// @public (undocumented)
+type SwarmApprovalDecision = "approve" | "deny";
+
+// @public (undocumented)
+interface SwarmApprovalDecisionOptions {
+    // (undocumented)
+    readonly promoteRule?: boolean;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly ruleExpiresAt?: string | number | Date;
+    // (undocumented)
+    readonly ruleTtlMs?: number;
+    // (undocumented)
+    readonly ttlMs?: number;
+}
+
+// @public (undocumented)
+interface SwarmApprovalDecisionResult extends SwarmApprovalRecord {
+    // (undocumented)
+    readonly audit: readonly SwarmApprovalAuditEntry[];
+    // (undocumented)
+    readonly record: SwarmApprovalRecord;
+    // (undocumented)
+    readonly rule?: SwarmApprovalRule;
+}
+
+// @public
+export class SwarmApprovalError extends Error {
+    constructor(code: string, message: string, status?: number, details?: Readonly<Record<string, unknown>>);
+    // (undocumented)
+    readonly code: string;
+    // (undocumented)
+    readonly details?: Readonly<Record<string, unknown>>;
+    // (undocumented)
+    readonly status: number;
+}
+
+// @public (undocumented)
+interface SwarmApprovalGroup {
+    // (undocumented)
+    readonly approvalIds: readonly string[];
+    // (undocumented)
+    readonly count: number;
+    // (undocumented)
+    readonly fingerprint: string;
+    // (undocumented)
+    readonly groupKey: string;
+    // (undocumented)
+    readonly pending: number;
+    // (undocumented)
+    readonly records: readonly SwarmApprovalRecord[];
+    // (undocumented)
+    readonly roles: readonly string[];
+    // (undocumented)
+    readonly status: "pending" | "approved" | "denied" | "mixed";
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly tool: string;
+    // (undocumented)
+    readonly workerIds: readonly string[];
+}
+
+// @public
+export class SwarmApprovalInbox {
+    constructor(options?: SwarmApprovalInboxOptions);
+    // (undocumented)
+    add(input: SwarmApprovalRequest): SwarmApprovalRecord;
+    // (undocumented)
+    approve(id: string, actor: SwarmApprovalActor, options?: SwarmApprovalDecisionOptions): SwarmApprovalDecisionResult;
+    // (undocumented)
+    audit(query?: {
+        readonly swarmId?: string;
+        readonly approvalId?: string;
+    }): readonly SwarmApprovalAuditEntry[];
+    // (undocumented)
+    batchDecide(groupOrIds: string | readonly string[], decision: SwarmApprovalDecision, actor: SwarmApprovalActor, options?: SwarmApprovalDecisionOptions & {
+        readonly swarmId?: string;
+    }): SwarmApprovalBatchResult;
+    // (undocumented)
+    batchDecide(request: {
+        readonly groupKey?: string;
+        readonly approvalIds?: readonly string[];
+        readonly ids?: readonly string[];
+        readonly swarmId?: string;
+        readonly decision: SwarmApprovalDecision;
+        readonly actor: SwarmApprovalActor;
+        readonly reason?: string;
+        readonly promoteRule?: boolean;
+        readonly ruleTtlMs?: number;
+        readonly ttlMs?: number;
+        readonly ruleExpiresAt?: string | number | Date;
+    }): SwarmApprovalBatchResult;
+    // (undocumented)
+    close(): void;
+    // (undocumented)
+    decide(id: string, decision: SwarmApprovalDecision, actor: SwarmApprovalActor, options?: SwarmApprovalDecisionOptions): SwarmApprovalDecisionResult;
+    // (undocumented)
+    decide(id: string, request: {
+        readonly decision: SwarmApprovalDecision;
+        readonly actor: SwarmApprovalActor;
+        readonly reason?: string;
+        readonly promoteRule?: boolean;
+        readonly ruleTtlMs?: number;
+        readonly ttlMs?: number;
+        readonly ruleExpiresAt?: string | number | Date;
+    }): SwarmApprovalDecisionResult;
+    // (undocumented)
+    decideApprovals(groupOrIds: string | readonly string[], decision: SwarmApprovalDecision, actor: SwarmApprovalActor, options?: SwarmApprovalDecisionOptions & {
+        readonly swarmId?: string;
+    }): SwarmApprovalBatchResult;
+    // (undocumented)
+    decideGroup(groupKey: string, decision: SwarmApprovalDecision, actor: SwarmApprovalActor, options?: SwarmApprovalDecisionOptions & {
+        readonly swarmId?: string;
+    }): SwarmApprovalBatchResult;
+    // (undocumented)
+    deny(id: string, actor: SwarmApprovalActor, options?: SwarmApprovalDecisionOptions): SwarmApprovalDecisionResult;
+    // (undocumented)
+    dispose(): void;
+    // (undocumented)
+    get(id: string): SwarmApprovalRecord | undefined;
+    // (undocumented)
+    getApproval(id: string): SwarmApprovalRecord | undefined;
+    // (undocumented)
+    getAudit(query?: {
+        readonly swarmId?: string;
+        readonly approvalId?: string;
+    }): readonly SwarmApprovalAuditEntry[];
+    // (undocumented)
+    getGroup(swarmId: string, groupKey: string): SwarmApprovalGroup | undefined;
+    // (undocumented)
+    getRules(swarmId?: string): readonly SwarmApprovalRule[];
+    // (undocumented)
+    groups(query?: SwarmApprovalQuery): readonly SwarmApprovalGroup[];
+    // (undocumented)
+    list(query?: SwarmApprovalQuery): readonly SwarmApprovalRecord[];
+    // (undocumented)
+    listApprovals(query?: SwarmApprovalQuery): readonly SwarmApprovalRecord[];
+    // (undocumented)
+    listGroups(query?: SwarmApprovalQuery): readonly SwarmApprovalGroup[];
+    // (undocumented)
+    page(query?: SwarmApprovalQuery, limit?: number, cursor?: string): SwarmApprovalPage;
+    // (undocumented)
+    query(query?: SwarmApprovalQuery): readonly SwarmApprovalRecord[];
+    // (undocumented)
+    request(input: SwarmApprovalRequest): SwarmApprovalRecord;
+    // (undocumented)
+    requestApproval(input: SwarmApprovalRequest): SwarmApprovalRecord;
+    // (undocumented)
+    rules(swarmId?: string): readonly SwarmApprovalRule[];
+    // (undocumented)
+    sweepExpired(at?: number): readonly SwarmApprovalRecord[];
+    // (undocumented)
+    verifyRuleChain(swarmId: string): boolean;
+}
+
+// @public
+export interface SwarmApprovalInboxOptions {
+    // (undocumented)
+    readonly clock?: () => number | Date;
+    // (undocumented)
+    readonly defaultTtlMs?: number;
+    // (undocumented)
+    readonly expirySweepMs?: number;
+    // (undocumented)
+    readonly hmacKey?: string | Uint8Array;
+    // (undocumented)
+    readonly profile?: Partial<LockedSwarmPermissionProfile>;
+    // (undocumented)
+    readonly startExpiryTimer?: boolean;
+}
+
+// @public (undocumented)
+interface SwarmApprovalPage {
+    // (undocumented)
+    readonly approvals: readonly SwarmApprovalRecord[];
+    // (undocumented)
+    readonly hasMore: boolean;
+    // (undocumented)
+    readonly nextCursor?: string;
+    // (undocumented)
+    readonly records: readonly SwarmApprovalRecord[];
+    // (undocumented)
+    readonly total: number;
+}
+
+// @public (undocumented)
+interface SwarmApprovalQuery {
+    // (undocumented)
+    readonly expiresAfter?: string | number | Date;
+    // (undocumented)
+    readonly expiresAt?: string | number | Date;
+    // (undocumented)
+    readonly expiresBefore?: string | number | Date;
+    // (undocumented)
+    readonly fingerprint?: string;
+    // (undocumented)
+    readonly groupKey?: string;
+    // (undocumented)
+    readonly limit?: number;
+    // (undocumented)
+    readonly status?: SwarmApprovalStatus | readonly SwarmApprovalStatus[];
+    // (undocumented)
+    readonly swarm?: string;
+    // (undocumented)
+    readonly swarmId?: string;
+    // (undocumented)
+    readonly worker?: string;
+    // (undocumented)
+    readonly workerId?: string;
+}
+
+// @public
+export interface SwarmApprovalRecord {
+    // (undocumented)
+    readonly expiresAt: string;
+    // (undocumented)
+    readonly fingerprint: string;
+    // (undocumented)
+    readonly groupKey: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly permissionProfile: LockedSwarmPermissionProfile;
+    // (undocumented)
+    readonly requested: unknown;
+    // (undocumented)
+    readonly requestedAt: string;
+    // (undocumented)
+    readonly resolution?: SwarmApprovalResolution;
+    // (undocumented)
+    readonly role: string;
+    // (undocumented)
+    readonly status: SwarmApprovalStatus;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly tool: string;
+    // (undocumented)
+    readonly workerId: string;
+}
+
+// @public
+export interface SwarmApprovalRequest {
+    // (undocumented)
+    readonly [key: string]: unknown;
+    // (undocumented)
+    readonly actor?: SwarmApprovalActor | Record<string, unknown>;
+    // (undocumented)
+    readonly actorKind?: SwarmApprovalActorKind;
+    // (undocumented)
+    readonly args?: unknown;
+    // (undocumented)
+    readonly arguments?: unknown;
+    // (undocumented)
+    readonly bypass?: boolean;
+    // (undocumented)
+    readonly capabilities?: readonly string[];
+    // (undocumented)
+    readonly expiresAt?: string | number | Date;
+    // (undocumented)
+    readonly fingerprint?: string;
+    // (undocumented)
+    readonly groupKey?: string;
+    // (undocumented)
+    readonly id?: string;
+    // (undocumented)
+    readonly input?: unknown;
+    // (undocumented)
+    readonly permissionProfile?: unknown;
+    // (undocumented)
+    readonly profile?: unknown;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly remote?: boolean;
+    // (undocumented)
+    readonly request?: unknown;
+    // (undocumented)
+    readonly requestedAt?: string | number | Date;
+    // (undocumented)
+    readonly requestedCapabilities?: readonly string[];
+    // (undocumented)
+    readonly requestedTools?: readonly string[];
+    // (undocumented)
+    readonly role?: string;
+    // (undocumented)
+    readonly swarm?: string;
+    // (undocumented)
+    readonly swarmId?: string;
+    // (undocumented)
+    readonly tool?: string;
+    // (undocumented)
+    readonly toolName?: string;
+    // (undocumented)
+    readonly tools?: readonly string[];
+    // (undocumented)
+    readonly ttlMs?: number;
+    // (undocumented)
+    readonly turbo?: boolean;
+    // (undocumented)
+    readonly worker?: string;
+    // (undocumented)
+    readonly workerId?: string;
+}
+
+// @public (undocumented)
+interface SwarmApprovalResolution {
+    // (undocumented)
+    readonly actor: SwarmApprovalActor;
+    // (undocumented)
+    readonly at: string;
+    // (undocumented)
+    readonly decision: SwarmApprovalDecision;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly ruleId?: string;
+}
+
+// @public (undocumented)
+interface SwarmApprovalRule {
+    // (undocumented)
+    readonly createdAt: string;
+    // (undocumented)
+    readonly decision: SwarmApprovalDecision;
+    // (undocumented)
+    readonly expiresAt: string;
+    // (undocumented)
+    readonly fingerprint: string;
+    // (undocumented)
+    readonly groupKey: string;
+    // (undocumented)
+    readonly hash: string;
+    // (undocumented)
+    readonly mac: string;
+    // (undocumented)
+    readonly prevHash: string;
+    // (undocumented)
+    readonly previousMac: string;
+    // (undocumented)
+    readonly protocol: "omega-swarm-approval-rules/v1";
+    // (undocumented)
+    readonly ruleId: string;
+    // (undocumented)
+    readonly swarmId: string;
+}
+
+// @public (undocumented)
+type SwarmApprovalStatus = "pending" | "approved" | "denied";
+
+// @public
+export type SwarmAuthorizationResult = {
+    readonly allowed: true;
+    readonly status: 200;
+    readonly code: "granted" | "read" | "exempt";
+    readonly rule?: SwarmRouteRule;
+    readonly authorizations: readonly OmegaOperationAuthorization[];
+} | {
+    readonly allowed: false;
+    readonly status: 401 | 403;
+    readonly code: SwarmDenialCode;
+    readonly headers: Readonly<Record<string, string>>;
+    readonly body: {
+        readonly error: {
+            readonly code: SwarmDenialCode;
+            readonly message: string;
+        };
+    };
+    readonly rule?: SwarmRouteRule;
+    readonly authorizations: readonly OmegaOperationAuthorization[];
+};
+
+// @public
+export type SwarmDenialCode = "unauthenticated" | "tenant_mismatch" | "route_not_listed" | "human_required" | "principal_kind_not_allowed" | "missing_grant" | "missing_scope" | "invalid_request";
+
+// @public (undocumented)
+interface SwarmExemptRoute {
+    // (undocumented)
+    readonly method: StudioRouteMethod;
+    // (undocumented)
+    readonly path: string;
+    // (undocumented)
+    readonly reason: string;
+    // (undocumented)
+    readonly surface: SwarmRouteSurface;
+}
+
+// @public
+export interface SwarmPrincipal {
+    // (undocumented)
+    readonly id: string;
+    readonly kind: SwarmPrincipalKind;
+    // (undocumented)
+    readonly orgId?: string;
+    // (undocumented)
+    readonly roles: readonly string[];
+    readonly scopes?: readonly string[];
+    // (undocumented)
+    readonly tenantId: string;
+}
+
+// @public
+export type SwarmPrincipalKind = "user" | "token" | "service" | "channel" | "dispatch" | "worker";
+
+// @public (undocumented)
+interface SwarmRequirement {
+    // (undocumented)
+    readonly action: string;
+    // (undocumented)
+    readonly resource: string;
+}
+
+// @public
+export interface SwarmResourceOwner {
+    // (undocumented)
+    readonly orgId?: string;
+    // (undocumented)
+    readonly tenantId: string;
+}
+
+// @public
+export interface SwarmRouteRequest {
+    readonly carriesDecision?: boolean;
+    // (undocumented)
+    readonly method: string;
+    // (undocumented)
+    readonly owner?: SwarmResourceOwner | undefined;
+    readonly pathname: string;
+    // (undocumented)
+    readonly principal?: SwarmPrincipal | undefined;
+    readonly rpcMethod?: string;
+    // (undocumented)
+    readonly search?: string;
+}
+
+// @public
+export interface SwarmRouteRule {
+    readonly deletesThreads?: true;
+    readonly human?: "always" | "when-deciding";
+    readonly idParam?: string;
+    // (undocumented)
+    readonly method: StudioRouteMethod;
+    readonly operationId?: string;
+    // (undocumented)
+    readonly path: string;
+    readonly requires: readonly SwarmRequirement[];
+    readonly roles: readonly string[];
+    // (undocumented)
+    readonly rpc?: "a2a" | "mcp";
+    readonly scopes: readonly string[];
+    // (undocumented)
+    readonly surface: SwarmRouteSurface;
+}
+
+// @public (undocumented)
+type SwarmRouteSurface = "studio" | "serve-cron" | "serve-control" | "serve-swarm" | "serve-mailbox" | "serve-other" | "langgraph" | "a2a" | "mcp" | "channel";
 
 // @public
 interface ThreadAdmissionInput {

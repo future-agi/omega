@@ -59,6 +59,8 @@ import { threadsRoutes } from "./threads.js";
 import { uiAssetRoutes } from "./ui-assets.js";
 import { societyControlRoutes } from "../society/control.js";
 
+export { refuseStudioSwarmAccess, type StudioSwarmAccess } from "./swarm-access.js";
+
 export const STUDIO_ROUTES: readonly StudioRoute[] = [
   ...infoRoutes,
   ...entriesRoutes,

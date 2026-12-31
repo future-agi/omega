@@ -7,8 +7,8 @@ import { startLoopbackSwarmHub, type LoopbackSwarmHub } from "@omega/agent-serve
 import type { SwarmDispatchRequest } from "@omega/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createSwarmHubClient } from "../omega-server-client.js";
-import { runSwarmWorker, type SwarmMemberRunner } from "../swarm-worker.js";
-import { connectSwarmHub } from "./swarm-hub.js";
+import { createSwarmRelayClient, runSwarmWorker, type SwarmMemberRunner } from "../swarm-worker.js";
+import { connectSwarmHub, createSwarmHubController } from "./swarm-hub.js";
 
 const OPERATOR = "serve-token-for-tests";
 const SWARM_TOKEN = "swarm-token-for-tests";
@@ -154,6 +154,122 @@ describe("the planner's swarm hub client", () => {
     expect(hub.hub.results("alpha")).toMatchObject([
       { status: "failed", error: "stopped_by_operator" },
     ]);
+  });
+
+  it("passes a member's question from its worker through the hub to the planner, and the answer back", async () => {
+    const client = await connect();
+    expect(client.relaysOverHub).toBe(true);
+    const asked = request("a");
+    const stop = client.serveRelay!(asked.idempotencyKey, async ({ memberId, question }) => ({
+      memberId,
+      reply: `${question} PELICAN`,
+    }));
+    const relay = { ask: true, delegate: false, hub: true };
+    const payload = { ...asked.payload, relay, askMemberPeers: [{ id: "cy", role: "critic" }] };
+    await client.enqueue({ ...asked, payload });
+    const answer = client.waitForResult(asked);
+    const target = { serverUrl: hub.url, swarmId: "alpha", token: SWARM_TOKEN };
+    await runSwarmWorker({
+      hub: { ...createSwarmHubClient(target), ...createSwarmRelayClient(target) },
+      workerId: "w",
+      slots: 1,
+      watch: true,
+      maxRuns: 1,
+      runMember: async ({ ask }) => ({
+        output: JSON.stringify(await ask.askMember!("cy", "Which codeword?")),
+        transcript: "",
+      }),
+    });
+    expect(JSON.stringify(await answer)).toContain("Which codeword? PELICAN");
+    stop();
+  });
+
+  it("exposes the remote control adapter and records member, squad and swarm receipts", async () => {
+    const client = await connect();
+    await client.enqueue(request("member-a"));
+    await client.enqueue({ ...request("member-b"), requires: { squad: "red" } });
+    const paused = await client.control.pause("member-a", {
+      nodeId: "node one",
+      reason: "inspect before continuing",
+    });
+    expect(paused.status).toBe("delivered");
+    expect(paused.receipt).toMatchObject({
+      action: "pause",
+      scope: "member",
+      targetId: "member-a",
+      actor: "operator",
+    });
+    expect(client.controller).toBe(client.control);
+    expect(client.swarmControl).toBe(client.control);
+    expect(typeof client.controller.pause).toBe("function");
+    expect(typeof client.controller.resume).toBe("function");
+    expect(typeof client.controller.stop).toBe("function");
+    expect(typeof client.controller.steer).toBe("function");
+
+    await client.control.resume("member-a", { nodeId: "node one" });
+    expect((await client.control.pauseSquad("red")).status).toBe("delivered");
+    await client.enqueue(request("member-c"));
+    const steered = await client.control.steer("member-c", "check the next input", {
+      nodeId: "node one",
+    });
+    expect(steered.status).toBe("queued");
+    const stopped = await client.control.stop("member-c", { nodeId: "node one", reason: "done" });
+    expect(stopped.status).toBe("delivered");
+    await client.control.hold("maintenance");
+    await client.control.release("maintenance complete");
+    await client.control.hold("maintenance");
+    const receipts = await client.control.receipts();
+    expect(receipts.map((receipt) => receipt.action)).toEqual([
+      "pause",
+      "resume",
+      "pause",
+      "steer",
+      "stop",
+      "hold",
+      "release",
+      "hold",
+    ]);
+    expect(receipts.every((receipt) => receipt.hash.startsWith("sha256:"))).toBe(true);
+
+    const unauthorized = createSwarmHubController({
+      serverUrl: hub.url,
+      swarmId: "alpha",
+      operatorToken: "wrong-token",
+      swarmToken: SWARM_TOKEN,
+    });
+    await expect(unauthorized.pause("missing-member")).rejects.toThrow("HTTP 401");
+  });
+
+  it("keeps the chain of control receipts when the mounted hub restarts", async () => {
+    const client = await connect();
+    await client.enqueue(request("member-a"));
+    await client.control.pause("member-a", { nodeId: "node one", reason: "restart check" });
+    await hub.close();
+    await open();
+
+    const receipts = await client.control.receipts();
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0]).toMatchObject({
+      action: "pause",
+      targetId: "member-a",
+      reason: "restart check",
+    });
+    const restartedControl = createSwarmHubController({
+      serverUrl: hub.url,
+      swarmId: "alpha",
+      operatorToken: OPERATOR,
+      swarmToken: SWARM_TOKEN,
+    });
+    await expect(
+      restartedControl.controlWithReceipt({
+        scope: "member",
+        action: "pause",
+        memberId: "member-a",
+        nodeId: "node one",
+        reason: "restart check",
+      }),
+    ).resolves.toMatchObject({ receipt: { previousHash: receipts[0]!.hash } });
+    expect(await restartedControl.receipts()).toHaveLength(2);
   });
 
   it("stops retrying an enqueue when the run ends, and says at once why a hub cannot be used", async () => {

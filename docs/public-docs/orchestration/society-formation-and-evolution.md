@@ -120,7 +120,7 @@ Without `parallelSubtasks`, no role gets a second member. `maxSeats` stops the e
 
 <details><summary>Source</summary>
 
-`formSociety` and its rules (`packages/core/src/society-emergence.ts:267-460`); a role is required unless `required` is `false` (`packages/core/src/society-emergence.ts:383`); only a required role whose bids all fail blocks the plan (`packages/core/src/society-emergence.ts:380-388`); the capability scorer (`packages/core/src/society-default-bidder.ts:97-112`), which `omega society form` uses without `--model` (`packages/cli/src/society-command.ts:523-535`); `formSocietyWithModel` (`packages/core/src/society-llm-emergence.ts:243-279`).
+`formSociety` and its rules (`packages/core/src/society-emergence.ts:267-460`); a role is required unless `required` is `false` (`packages/core/src/society-emergence.ts:383`); only a required role whose bids all fail blocks the plan (`packages/core/src/society-emergence.ts:380-388`); the capability scorer (`packages/core/src/society-default-bidder.ts:97-112`), which `omega society form` uses without `--model` (`packages/cli/src/society-command.ts:525-537`); `formSocietyWithModel` (`packages/core/src/society-llm-emergence.ts:243-279`).
 
 </details>
 
