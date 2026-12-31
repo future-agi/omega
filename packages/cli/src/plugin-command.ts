@@ -260,7 +260,7 @@ function contributedServerNames(plugin: InstalledOmegaPlugin): string[] {
 
 /** Prompt command names are declarative; they never execute plugin code. */
 function contributedCommandNames(plugin: InstalledOmegaPlugin): string[] {
-  return plugin.manifest.contributes.commands.map((command) => `/plugin:${plugin.id}:${command.name}`);
+  return allContributedCommands(plugin.id, plugin.root, plugin.manifest).map((command) => `/plugin:${plugin.id}:${command.name}`);
 }
 
 
@@ -615,13 +615,13 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
       const hasHooks = readImportedPluginHooks(root).count > 0; // the record says of hooks that they are not loaded, and is part of the fingerprint
       for (const item of manifest.compatibility.notLoaded) if (item.contribution !== "hooks" || !hasHooks) say(`  Not loaded: ${consentText(item.path)} — ${consentText(item.reason)}\n`);
     }
-    const notLoaded = withoutRunningHooks(manifest.unsupportedContributions, root);
+    const notLoaded = withoutLoadedImportedContributions(manifest.unsupportedContributions, root, manifest.compatibility !== undefined);
     if (notLoaded.length > 0) {
       say(`\n  Declared, NOT loaded by ${"omega-plugin/v1"}: ${consentText(notLoaded.join(", "))}\n`);
     }
-    if (manifest.contributes.commands.length > 0) {
+    if (allContributedCommands(manifest.id, root, manifest).length > 0) {
       say("\n  Prompt commands queue a normal model turn (plugin code is never loaded):\n");
-      for (const command of manifest.contributes.commands) {
+      for (const command of allContributedCommands(manifest.id, root, manifest)) {
         say(`    ${consentText(`/plugin:${manifest.id}:${command.name}`, CONSENT_NAME_MAX)}:  ${consentText(command.summary)}\n`);
       }
     }
@@ -704,7 +704,7 @@ async function addPlugin(args: readonly string[], io: PluginCommandIo, out: (t: 
       servers: contributedServerNames(record),
       commands: contributedCommandNames(record),
       config: manifest.config.map((c) => ({ name: c.name, required: c.required, secret: c.secret })),
-      unsupportedContributions: manifest.unsupportedContributions,
+      unsupportedContributions: withoutLoadedImportedContributions(manifest.unsupportedContributions, root, manifest.compatibility !== undefined),
       ...(manifest.compatibility !== undefined ? { compatibility: manifest.compatibility } : {})
     })}\n`);
     return 0;
@@ -931,9 +931,9 @@ async function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: 
     }
   }
   for (const skip of resolution.skipped) out(`    (not starting) ${consentText(skip.note, 1000)}\n`);
-  if (plugin.manifest.contributes.commands.length > 0) {
+  if (allContributedCommands(plugin.id, plugin.root, plugin.manifest).length > 0) {
     out("\n  Prompt commands available in chat:\n");
-    for (const command of plugin.manifest.contributes.commands) {
+    for (const command of allContributedCommands(plugin.id, plugin.root, plugin.manifest)) {
       out(`    ${printableName(`/plugin:${plugin.id}:${command.name}`)}:  ${consentText(command.summary)}\n`);
     }
   }
@@ -947,7 +947,7 @@ async function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: 
       for (const item of hooks.notLoaded) out(`      ${consentText(item.path)}: ${consentText(item.reason)}\n`);
     }
   }
-  const notLoaded = withoutRunningHooks(plugin.manifest.unsupportedContributions, plugin.root);
+  const notLoaded = withoutLoadedImportedContributions(plugin.manifest.unsupportedContributions, plugin.root, plugin.manifest.compatibility !== undefined);
   if (notLoaded.length > 0) {
     out(`\n  Declared, NOT loaded: ${consentText(notLoaded.join(", "))}\n`);
   }
@@ -1194,7 +1194,7 @@ import { CONSENT_ANSWERS, CONSENT_NAME_MAX, consentCommandLine, consentText, mar
 import { askOnTerminal } from "./consent-question.js";
 import { quotedToCopy, wordToCopy } from "./copy-line.js";
 
-import { parseMarketplaceReference, fetchMarketplacePlugin, readImportedPluginHooks, truthfulPluginCompatibility, withoutRunningHooks, type MarketplaceReference } from "./plugin-import.js";
+import { parseMarketplaceReference, fetchMarketplacePlugin, readImportedPluginCommands, readImportedPluginHooks, truthfulPluginCompatibility, withoutLoadedImportedContributions, type MarketplaceReference } from "./plugin-import.js";
 import { approvePluginHooks, pluginHookLines, pluginHooksAreApproved } from "./plugin-hooks.js";
 import { connectHomeDir } from "./connect/store.js";
 import { rmSync } from "node:fs";
@@ -1244,7 +1244,7 @@ function listedPluginCompatibilityAndHooks(plugin: InstalledOmegaPlugin, env: No
   const compatibility = truthfulPluginCompatibility(plugin.manifest.compatibility, plugin.root);
   const hooks = compatibility !== undefined ? readImportedPluginHooks(plugin.root) : undefined;
   return {
-    unsupportedContributions: withoutRunningHooks(plugin.manifest.unsupportedContributions, plugin.root),
+    unsupportedContributions: withoutLoadedImportedContributions(plugin.manifest.unsupportedContributions, plugin.root, plugin.manifest.compatibility !== undefined),
     ...(compatibility !== undefined ? { compatibility } : {}),
     ...(hooks !== undefined && hooks.count > 0 ? {
       hooks: {
@@ -1264,4 +1264,18 @@ function printListedPluginHooks(row: { readonly id: string; readonly hooks?: Lis
   if (row.hooks.notLoaded !== undefined && row.hooks.notLoaded.length > 0) {
     out(`    hooks not loaded: ${consentText(row.hooks.notLoaded.map((item) => `${item.path} (${item.reason})`).join(", "))}\n`);
   }
+}
+
+function allContributedCommands(
+  id: string,
+  root: string,
+  manifest: InstalledOmegaPlugin["manifest"],
+): readonly { readonly name: string; readonly summary: string }[] {
+  const native = manifest.contributes.commands;
+  if (manifest.compatibility === undefined) return native;
+  const seen = new Set(native.map((command) => command.name));
+  const imported = readImportedPluginCommands(root)
+    .filter((command) => !seen.has(command.name))
+    .map((command) => ({ name: command.name, summary: `Imported ${id} command: ${command.name}` }));
+  return [...native, ...imported];
 }

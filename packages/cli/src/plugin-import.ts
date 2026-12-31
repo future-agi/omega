@@ -345,9 +345,61 @@ export interface ImportedPluginHook {
   readonly timeoutMs?: number;
 }
 
+/** One markdown prompt command discovered from an imported plugin's `commands/*.md` directory. */
+export interface ImportedPluginCommand {
+  readonly name: string;
+  readonly summary: string;
+}
+
+/** Read prompt commands from an imported plugin's `commands/*.md` directory using the same naming rules as chat startup. */
+export function readImportedPluginCommands(root: string): readonly ImportedPluginCommand[] {
+  const dir = path.join(root, "commands");
+  let files: string[];
+  try {
+    files = readdirSync(dir)
+      .filter((name) => name.toLowerCase().endsWith(".md"))
+      .sort();
+  } catch {
+    return [];
+  }
+  const commands: ImportedPluginCommand[] = [];
+  const seen = new Set<string>();
+  for (const file of files) {
+    let prompt: string;
+    try {
+      prompt = readFileSync(path.join(dir, file), "utf8").trim();
+    } catch {
+      continue;
+    }
+    if (!prompt) continue;
+    const rawName = path
+      .basename(file, path.extname(file))
+      .toLowerCase()
+      .replace(/[^a-z0-9-]/gu, "-")
+      .replace(/^-+|-+$/gu, "");
+    if (!rawName || seen.has(rawName)) continue;
+    seen.add(rawName);
+    commands.push({ name: rawName, summary: `Imported command: ${rawName}` });
+  }
+  return commands;
+}
+
 /** Hooks that Omega can run are told about on their own, with their commands. */
 export function withoutRunningHooks(contributions: readonly string[], root: string): readonly string[] {
   return contributions.filter((one) => one !== "hooks" || readImportedPluginHooks(root).count === 0);
+}
+
+/** Filter out imported contribution points that Omega actually loads (running hooks and imported markdown commands). */
+export function withoutLoadedImportedContributions(
+  contributions: readonly string[],
+  root: string,
+  isImported: boolean,
+): readonly string[] {
+  return contributions.filter((one) => {
+    if (one === "hooks") return readImportedPluginHooks(root).count === 0;
+    if (one === "commands" && isImported) return readImportedPluginCommands(root).length === 0;
+    return true;
+  });
 }
 
 /**

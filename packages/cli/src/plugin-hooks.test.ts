@@ -191,7 +191,9 @@ describe.skipIf(process.platform === "win32")("the hooks of an installed plugin"
   it("truthfully reports loaded hooks in plugins list, list --json, inspect --json, and --help", async () => {
     const { root, env, omega, said } = setup();
     expect(await omega("--help")).toBe(0);
-    expect(said()).not.toContain("Contribution points other than mcpServers and commands are not implemented");
+    expect(said()).not.toContain(
+      "Contribution points other than mcpServers and commands are not implemented",
+    );
     expect(said()).toContain("lifecycle hooks");
     expect(said()).toContain("full access");
     expect(said()).toContain("trusted folders");
@@ -210,7 +212,10 @@ describe.skipIf(process.platform === "win32")("the hooks of an installed plugin"
     const listed = JSON.parse(said()) as {
       plugins: Array<{
         unsupportedContributions: string[];
-        compatibility?: { imported: string[]; notLoaded: Array<{ contribution: string; reason: string }> };
+        compatibility?: {
+          imported: string[];
+          notLoaded: Array<{ contribution: string; reason: string }>;
+        };
         hooks?: { count: number; approved: boolean };
       }>;
     };
@@ -236,16 +241,21 @@ describe.skipIf(process.platform === "win32")("the hooks of an installed plugin"
         manifest: {
           ...p.manifest,
           unsupportedContributions: ["hooks"],
-          ...(p.manifest.compatibility !== undefined ? {
-            compatibility: {
-              ...p.manifest.compatibility,
-              notLoaded: [{
-                contribution: "hooks",
-                path: "hooks/hooks.json",
-                reason: "Omega does not execute imported lifecycle hooks until their trust adapter is available",
-              }],
-            },
-          } : {}),
+          ...(p.manifest.compatibility !== undefined
+            ? {
+                compatibility: {
+                  ...p.manifest.compatibility,
+                  notLoaded: [
+                    {
+                      contribution: "hooks",
+                      path: "hooks/hooks.json",
+                      reason:
+                        "Omega does not execute imported lifecycle hooks until their trust adapter is available",
+                    },
+                  ],
+                },
+              }
+            : {}),
         },
       })),
     };
@@ -255,5 +265,66 @@ describe.skipIf(process.platform === "win32")("the hooks of an installed plugin"
     expect(said()).not.toContain("NOT loaded: hooks");
     expect(await omega("list", "--json")).toBe(0);
     expect(said()).not.toContain("until their trust adapter is available");
+  });
+
+  it("reports imported markdown commands truthfully across add, list, list --json, and inspect", async () => {
+    const { root, env, put, omega, said } = setup();
+    put("market/guard/commands/hi.md", "Say hello to the user.");
+
+    expect(await omega("add", root, "--yes")).toBe(0);
+    expect(said()).toContain("Loaded through Omega adapters: mcpServers, commands, hooks");
+    expect(said()).toContain("/plugin:claude.guard:hi");
+    expect(said()).not.toContain("NOT loaded by omega-plugin/v1: commands");
+
+    expect(await omega("add", root, "--yes", "--json")).toBe(0);
+    const added = JSON.parse(said()) as {
+      commands: string[];
+      unsupportedContributions: string[];
+    };
+    expect(added.commands).toEqual(["/plugin:claude.guard:hi"]);
+    expect(added.unsupportedContributions).toEqual([]);
+
+    expect(await omega("list")).toBe(0);
+    expect(said()).toContain("commands: /plugin:claude.guard:hi");
+    expect(said()).not.toContain("declared, NOT loaded: commands");
+
+    expect(await omega("list", "--json")).toBe(0);
+    const listed = JSON.parse(said()) as {
+      plugins: Array<{ commands: string[]; unsupportedContributions: string[] }>;
+    };
+    expect(listed.plugins[0]?.commands).toEqual(["/plugin:claude.guard:hi"]);
+    expect(listed.plugins[0]?.unsupportedContributions).toEqual([]);
+
+    expect(await omega("inspect", "claude.guard")).toBe(0);
+    expect(said()).toContain("/plugin:claude.guard:hi");
+    expect(said()).not.toContain("Declared, NOT loaded: commands");
+
+    expect(await omega("inspect", "claude.guard", "--json")).toBe(0);
+    const inspected = JSON.parse(said()) as {
+      declaredCommands: string[];
+      unsupportedContributions: string[];
+    };
+    expect(inspected.declaredCommands).toEqual(["/plugin:claude.guard:hi"]);
+    expect(inspected.unsupportedContributions).toEqual([]);
+
+    // Legacy stored records that listed commands as unsupported still report truthfully.
+    const stored = readPluginRegistry(env);
+    writePluginRegistry(
+      {
+        ...stored,
+        plugins: stored.plugins.map((plugin) => ({
+          ...plugin,
+          manifest: {
+            ...plugin.manifest,
+            unsupportedContributions: ["commands", "hooks"],
+          },
+        })),
+      },
+      env,
+    );
+    expect(installedPluginRows(env)[0]?.unsupportedContributions).toEqual([]);
+    expect(await omega("list")).toBe(0);
+    expect(said()).toContain("commands: /plugin:claude.guard:hi");
+    expect(said()).not.toContain("declared, NOT loaded: commands");
   });
 });

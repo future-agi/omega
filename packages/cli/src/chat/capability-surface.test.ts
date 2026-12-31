@@ -1937,7 +1937,8 @@ describe("the plugins of a person, from the chat", () => {
     writeFileSync(path.join(root, "hooks", "hooks.json"), "{}");
     await add();
     const text = await run("/plugins");
-    expect(text).toContain("      brings: commands\n");
+    expect(text).toContain("      brings: /plugin:claude.commits:commit\n");
+    expect(text).not.toContain("not loaded: commands");
     expect(text).toContain("      not loaded: hooks\n");
   });
 

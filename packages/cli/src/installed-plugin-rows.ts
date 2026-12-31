@@ -4,7 +4,7 @@ import {
   type InstalledOmegaPlugin,
   type OmegaPluginAvailability,
 } from "@omega/core";
-import { withoutRunningHooks } from "./plugin-import.js";
+import { withoutLoadedImportedContributions } from "./plugin-import.js";
 import { omegaCliVersion, pluginIntegrityCheck, readPluginRegistry } from "./plugin-store.js";
 
 export interface InstalledPluginRow {
@@ -38,6 +38,6 @@ export function installedPluginRows(
       integrityOf: options.integrityOf ?? pluginIntegrityCheck,
     }),
     servers: plugin.manifest.contributes.mcpServers.map((server) => `${plugin.id}.${server.name}`),
-    unsupportedContributions: withoutRunningHooks(plugin.manifest.unsupportedContributions, plugin.root),
+    unsupportedContributions: withoutLoadedImportedContributions(plugin.manifest.unsupportedContributions, plugin.root, plugin.manifest.compatibility !== undefined),
   }));
 }

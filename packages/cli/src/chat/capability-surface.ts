@@ -2093,7 +2093,7 @@ function formatInstalledPlugins({ plugins, problem }: InstalledPlugins, input: C
     const { status } = plugin.availability;
     const brings = [
       ...plugin.servers.map((server) => `server ${server}`),
-      ...(plugin.compatibility?.imported ?? []).filter((one) => one !== "mcpServers"),
+      ...(plugin.compatibility?.imported ?? []).filter((one) => one !== "mcpServers" && !(one === "commands" && plugin.commands.length > 0)),
       ...plugin.commands
     ];
     // The skills, commands and agents of a plugin for another tool stand as "unsupported" in its record too, though Omega loads them.
