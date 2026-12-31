@@ -147,8 +147,8 @@ test("the scan fails on a refused lock, on a file only OSV-Scanner's discovery r
 });
 
 const OWNERS = { nik13: "the repository owner" };
-const exclusion = { tool: "osv-scanner", pattern: "**/fixtures/**", kinds: ["pip"], reason: "fixture requirement files, never installed by a product", owner: "nik13", accepted: "2026-11-30", expires: "2026-12-30" };
-const scopeOf = (entry, today = "2026-11-30") => scopeExclusions({ schemaVersion: 1, exclusions: [entry] }, { tool: "osv-scanner", today, owners: OWNERS });
+const exclusion = { tool: "osv-scanner", pattern: "**/fixtures/**", kinds: ["pip"], reason: "fixture requirement files, never installed by a product", owner: "nik13", accepted: "2026-12-31", expires: "2027-01-30" };
+const scopeOf = (entry, today = "2026-12-31") => scopeExclusions({ schemaVersion: 1, exclusions: [entry] }, { tool: "osv-scanner", today, owners: OWNERS });
 
 test("scan scope: one glob leaves fixture pip files out, and never the kit's own files, other kinds or product locks", () => {
   assert.equal(globToRegExp("**/fixtures/**").test("a/b/fixtures/c/requirements.txt"), true);
@@ -168,9 +168,9 @@ test("scan scope: one glob leaves fixture pip files out, and never the kit's own
 });
 
 test("scan scope fails closed: expired, over 30 days, accepted in the future, no owner or reason, bad kinds, a malformed file", () => {
-  assert.equal(scopeOf(exclusion, "2026-12-30").length, 1, "valid through its expiry day");
-  assert.throws(() => scopeOf(exclusion, "2026-12-31"), /expired on 2026-12-30/);
-  assert.throws(() => scopeOf({ ...exclusion, expires: "2026-12-31" }), /more than 30 days/);
+  assert.equal(scopeOf(exclusion, "2027-01-30").length, 1, "valid through its expiry day");
+  assert.throws(() => scopeOf(exclusion, "2027-01-31"), /expired on 2027-01-30/);
+  assert.throws(() => scopeOf({ ...exclusion, expires: "2027-02-01" }), /more than 30 days/);
   assert.throws(() => scopeOf({ ...exclusion, owner: "someone" }), /not a person listed/);
   assert.throws(() => scopeOf({ ...exclusion, reason: "" }), /needs a reason/);
   assert.throws(() => scopeOf({ ...exclusion, expires: undefined }), /dates/);
@@ -178,15 +178,15 @@ test("scan scope fails closed: expired, over 30 days, accepted in the future, no
   assert.throws(() => scopeOf({ ...exclusion, accepted: "2099-01-01", expires: "2099-01-30" }), /after today/, "a future accepted date cannot stretch the 30 days");
   assert.throws(() => scopeOf({ ...exclusion, kinds: "pip" }), /kinds must be a non-empty list/, "a string would match kinds by substring");
   assert.throws(() => scopeOf({ ...exclusion, kinds: [] }), /kinds must be a non-empty list/);
-  assert.throws(() => scopeExclusions({ exclusions: [] }, { tool: "osv-scanner", today: "2026-11-30", owners: OWNERS }), /schemaVersion 1/);
-  assert.equal(scopeExclusions({ schemaVersion: 1, exclusions: [{ ...exclusion, tool: "semgrep" }] }, { tool: "osv-scanner", today: "2026-11-30", owners: OWNERS }).length, 0, "an entry for another tool does not apply");
+  assert.throws(() => scopeExclusions({ exclusions: [] }, { tool: "osv-scanner", today: "2026-12-31", owners: OWNERS }), /schemaVersion 1/);
+  assert.equal(scopeExclusions({ schemaVersion: 1, exclusions: [{ ...exclusion, tool: "semgrep" }] }, { tool: "osv-scanner", today: "2026-12-31", owners: OWNERS }).length, 0, "an entry for another tool does not apply");
 });
 
 test("the committed scan-scope.json is valid today, has one exclusion, and names a baseline owner", () => {
   const config = JSON.parse(readFileSync(join(REPO_ROOT, "scripts/ci/security/scan-scope.json"), "utf8"));
   assert.equal(config.exclusions.length, 1, "one pattern, not file by file");
   assert.equal(loadScope("osv-scanner", config.exclusions[0].accepted).length, 1);
-  assert.throws(() => loadScope("osv-scanner", "2027-01-01"), /expired/);
+  assert.throws(() => loadScope("osv-scanner", "2027-02-01"), /expired/);
 });
 
 test("an excluded lockfile is not scanned, is listed in the result, and OSV-Scanner's discovery reading it is not a miss", () => {
