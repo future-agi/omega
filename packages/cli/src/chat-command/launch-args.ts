@@ -141,6 +141,14 @@ export const NO_MESSAGE = 'No message. Try: omega chat -p "your question"';
 export const EMPTY_PROMPT = "omega chat did not start: prompt must not be empty.";
 export const noMessage = (): string => (process.stderr.isTTY === true ? NO_MESSAGE : EMPTY_PROMPT);
 
+/** `-c` and `-c=<title>`, as `omega -c` accepts them, are `--continue` and `--continue=<title>`. */
+export function withContinueFlag(args: readonly string[]): readonly string[] {
+  const { flags, promptText } = splitAtPromptText(args);
+  const asContinue = (token: string): string =>
+    token === "-c" ? "--continue" : token.startsWith("-c=") ? `--continue=${token.slice(3)}` : token;
+  return [...flags.map(asContinue), ...promptText];
+}
+
 /** `--print` and `--prompt`, as other command-line chats spell it, are `-p`. */
 export function withAskWord(args: readonly string[]): readonly string[] {
   const { flags, promptText } = splitAtPromptText(args);

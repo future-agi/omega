@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   OMEGA_PLUGIN_MANIFEST_PROTOCOL,
   parseOmegaPluginManifest,
+  type OmegaPluginManifest,
   type OmegaPluginManifestParse,
   type OmegaPluginMcpServerContribution,
 } from "@omega/core";
@@ -241,6 +242,7 @@ function unsupportedContributions(
   root: string,
   source: ExternalPluginSource,
   paths: ReturnType<typeof contributionPaths>,
+  importedHooks: ImportedPluginHooks,
 ): Array<{ contribution: string; path: string; reason: string }> {
   const entries: Array<{ contribution: string; path: string; reason: string }> = [];
   const seen = new Set<string>();
@@ -249,12 +251,13 @@ function unsupportedContributions(
     seen.add(contribution);
     entries.push({ contribution, path: relativePath, reason });
   };
-  if (paths.hooks || source.raw.hooks !== undefined)
-    add(
-      "hooks",
-      "hooks/hooks.json",
-      "Omega does not execute imported lifecycle hooks until their trust adapter is available",
-    );
+  if (paths.hooks || source.raw.hooks !== undefined) {
+    if (importedHooks.count > 0 || importedHooks.notLoaded.length > 0) {
+      for (const entry of importedHooks.notLoaded) entries.push({ ...entry });
+    } else {
+      add("hooks", "hooks/hooks.json", "No supported imported lifecycle hooks were found");
+    }
+  }
   if (paths.context)
     add(
       "context",
@@ -289,13 +292,15 @@ export function adaptExternalPlugin(
   const id = `${source.format === "claude-code" ? "claude" : source.format === "gemini-cli" ? "gemini" : "codex"}.${token}`;
   const paths = contributionPaths(root, source);
   const mcp = adaptMcpServers(source, root);
+  const importedHooks = readImportedPluginHooks(root);
   const imported = [
     "mcpServers",
     ...(paths.skills ? ["skills"] : []),
     ...(paths.commands ? ["commands"] : []),
     ...(paths.agents ? ["agents"] : []),
+    ...(importedHooks.count > 0 ? ["hooks"] : []),
   ];
-  const notLoaded = unsupportedContributions(root, source, paths);
+  const notLoaded = unsupportedContributions(root, source, paths, importedHooks);
   const compatibility = {
     source: source.format,
     grade: notLoaded.length === 0 ? ("full" as const) : ("partial" as const),
@@ -338,6 +343,37 @@ export interface ImportedPluginHook {
   readonly type: "command";
   readonly command: string | readonly string[];
   readonly timeoutMs?: number;
+}
+
+/** Hooks that Omega can run are told about on their own, with their commands. */
+export function withoutRunningHooks(contributions: readonly string[], root: string): readonly string[] {
+  return contributions.filter((one) => one !== "hooks" || readImportedPluginHooks(root).count === 0);
+}
+
+/**
+ * Re-evaluate a stored external plugin's compatibility summary against the live hook importer so
+ * plugins installed before hook execution shipped do not keep reporting hooks as unimplemented.
+ */
+export function truthfulPluginCompatibility(
+  compatibility: OmegaPluginManifest["compatibility"] | undefined,
+  root: string,
+): OmegaPluginManifest["compatibility"] | undefined {
+  if (compatibility === undefined) return undefined;
+  const hooks = readImportedPluginHooks(root);
+  if (hooks.count === 0) return compatibility;
+  const imported = compatibility.imported.includes("hooks")
+    ? compatibility.imported
+    : [...compatibility.imported, "hooks"];
+  const notLoaded = [
+    ...compatibility.notLoaded.filter((item) => item.contribution !== "hooks"),
+    ...hooks.notLoaded,
+  ];
+  return {
+    ...compatibility,
+    grade: notLoaded.length === 0 ? "full" : "partial",
+    imported,
+    notLoaded,
+  };
 }
 
 export interface ImportedPluginHooks {

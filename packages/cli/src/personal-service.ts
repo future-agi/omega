@@ -310,7 +310,7 @@ ${environmentBlock}  <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>
   <false/>
-${input.logPath ? `  <key>StandardOutPath</key>\n  <string>${xmlText(input.logPath)}</string>\n` : ""}${input.errorLogPath ? `  <key>StandardErrorPath</key>\n  <string>${xmlText(input.errorLogPath)}</string>\n` : ""}${environmentBlock}</dict>
+${input.logPath ? `  <key>StandardOutPath</key>\n  <string>${xmlText(input.logPath)}</string>\n` : ""}${input.errorLogPath ? `  <key>StandardErrorPath</key>\n  <string>${xmlText(input.errorLogPath)}</string>\n` : ""}</dict>
 </plist>
 `;
 }
@@ -334,7 +334,7 @@ Type=simple
 WorkingDirectory=${systemdQuote(input.workingDirectory)}
 ${environment}ExecStart=${[input.command, ...input.args].map(systemdQuote).join(" ")}
 Restart=no
-${environment}${input.logPath ? `StandardOutput=append:${input.logPath}\n` : ""}${input.errorLogPath ? `StandardError=append:${input.errorLogPath}\n` : ""}
+${input.logPath ? `StandardOutput=append:${input.logPath}\n` : ""}${input.errorLogPath ? `StandardError=append:${input.errorLogPath}\n` : ""}
 [Install]
 WantedBy=default.target
 `;

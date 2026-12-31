@@ -166,6 +166,7 @@ describe("personal service helpers", () => {
       );
       expect(read).toEqual(limits);
       expect(plan.content).toContain("100%%");
+      expect([...plan.content.matchAll(/^Environment=/gmu)]).toHaveLength(Object.keys(limits).length);
     });
 
     it("stand in the launchd agent", () => {
@@ -177,6 +178,7 @@ describe("personal service helpers", () => {
         [...dict.matchAll(/<key>(.+)<\/key>\n\s*<string>(.*)<\/string>/gu)].map(([, name, value]) => [name, plain(value!)])
       );
       expect(read).toEqual(limits);
+      expect([...content.matchAll(/<key>EnvironmentVariables<\/key>/gu)]).toHaveLength(1);
     });
 
     it("are set by the Windows task before it starts the same command", () => {

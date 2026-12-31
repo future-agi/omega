@@ -120,7 +120,7 @@ import {
 } from "./chat-command/commands.js";
 import { resolveChatCommandStartup } from "./chat-command/startup.js";
 import { chatArgsWithResume, chatFullscreenIgnoredNotice, chatLaunchError, chatScreenOpens, launchRefusalSentence, maybeRunChatTui, shouldRouteToChatTui, unknownChatTuiFlags } from "./chat-command/tui-routing.js"; import { limitsNotInForce } from "./chat-command/protecting-flag-values.js";
-import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, withoutScriptTitle, asksForPipe, EMPTY_PROMPT, NO_MESSAGE, noMessage, withAskWord } from "./chat-command/launch-args.js"; import type { PipedMessage } from "./chat-command/piped-message.js"; import { PASSED_OVER_TOKEN, passedOverLines } from "./chat-command/joined-flags.js";
+import { chatAttachmentArguments, chatPromptArgument, expandBackendModelArgument, pluginDirectoriesFromChatArgs, separateFlagValues, singleTurnInput, splitAtPromptText, withoutScriptTitle, asksForPipe, EMPTY_PROMPT, NO_MESSAGE, noMessage, withAskWord, withContinueFlag } from "./chat-command/launch-args.js"; import type { PipedMessage } from "./chat-command/piped-message.js"; import { PASSED_OVER_TOKEN, passedOverLines } from "./chat-command/joined-flags.js";
 import { buildChatAttachmentInput, type ChatAttachmentRef } from "./chat/attachment-input.js"; import { filesForModel } from "./chat/mentioned-files.js";
 import { CHAT_TIMEOUT_EXIT_CODE, formatChatTimeout, parseChatTimeout } from "./chat/chat-timeout.js";
 import { formatUnsupportedChatSpendFlagError, unsupportedChatSpendFlags } from "./chat/spend-cap-guard.js";
@@ -519,7 +519,7 @@ export async function chatCommand(
     return chatSendCommand(args.slice(1), io);
   }
   makeRoomForExitListeners(); if (process.stdin.isTTY && process.stdout.isTTY) keepProgramWarnings(); // a script reads them on stderr
-  args = withAskWord(args); const typedFlags = splitAtPromptText(args).flags; const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
+  args = withAskWord(withContinueFlag(args)); const typedFlags = splitAtPromptText(args).flags; const { flags, promptText } = splitAtPromptText(separateFlagValues(args)); args = flags;
   const names = withPlainNames(args, io.env ?? process.env); args = names.args; rememberLaunch(args, names.env);
   if (names.env !== (io.env ?? process.env)) io = { ...io, env: names.env }; chatBegins(io.env); if (process.platform === "win32" && !await (await import("./chat/far-folder.js")).chatMayOpen(args, promptText, io)) return 1; // before anything of the folder is read
   if ((io.stdinIsTty ?? process.stdin.isTTY === true) && (io.isTty ?? process.stdout.isTTY === true) && chatScreenOpens([...args, ...promptText], io)) keepBeforeChat();

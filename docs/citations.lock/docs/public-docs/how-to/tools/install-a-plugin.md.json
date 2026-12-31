@@ -8,7 +8,7 @@
       "packages/cli/src/chat/plugin-mcp-servers.ts:181-206": [{ "text": "const registry = (options.readRegistry ?? readPluginRegistry)(env, reportRegistryFailure);", "sha": "6d5538a3633b" }],
       "packages/cli/src/plugin-command.ts:1068-1180": [{ "text": "async function togglePlugin(enable: boolean, args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {", "sha": "a1d555eca94c" }],
       "packages/cli/src/plugin-command.ts:1118": [{ "text": "out(`No plugin named '${maskEchoedSpan(id)}' is installed.\\n`);", "sha": "1bd956e63d23" }],
-      "packages/cli/src/plugin-command.ts:338-720": [{ "text": "async function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {", "sha": "ece47d47122b" }],
+      "packages/cli/src/plugin-command.ts:338-720": [{ "text": "async function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t: string) => void): Promise<number> {", "sha": "3bfe4fe0f51d" }],
       "packages/cli/src/plugin-command.ts:480-486": [{ "text": "export function nestedPluginManifestHint(", "sha": "e1691048296e" }],
       "packages/cli/src/plugin-command.ts:536-537": [{ "text": "out(`Nothing was installed — ${OMEGA_PLUGIN_MANIFEST_FILE} is not valid:\\n`);", "sha": "c892eb973863" }],
       "packages/cli/src/plugin-command.ts:746-766": [{ "text": "async function askConfirm(io: PluginCommandIo, preview: string, question: string): Promise<boolean> {", "sha": "347c82b82e8a" }],

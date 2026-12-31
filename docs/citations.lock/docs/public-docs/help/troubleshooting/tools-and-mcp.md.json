@@ -45,7 +45,7 @@
       "packages/cli/src/mcp-command.ts:569-607": [{ "text": "// W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →", "sha": "11d63b754e6c" }],
       "packages/cli/src/mcp-command.ts:584-591": [{ "text": "const entry = mcpServerNamed(readServers(file), name);", "sha": "d8ffe2b0773f" }],
       "packages/cli/src/mcp-command.ts:584-606": [{ "text": "const entry = mcpServerNamed(readServers(file), name);", "sha": "86b3ccffcb53" }],
-      "packages/cli/src/plugin-command.ts:347-368": [{ "text": "const rows = await Promise.all(registry.plugins.map(async (plugin) => ({", "sha": "e7ed09636829" }],
+      "packages/cli/src/plugin-command.ts:347-368": [{ "text": "const rows = await Promise.all(registry.plugins.map(async (plugin) => ({", "sha": "d0d560b39285" }],
       "packages/cli/src/plugin-command.ts:998-1003": [{ "text": "for (const result of results) out(`  ${result.status === \"ok\" ? \"ok      \" : `${result.status.padEnd(8)}`} ${printableName(result.id)}  ${consentText(result.detail, 1000)}\\n`);", "sha": "f3974e59f81a" }],
       "packages/cli/src/trace-command.ts:39-44": [{ "text": "if (command === \"list\" || command === \"get\" || command === \"export\") {", "sha": "d866bd1ca684" }],
       "packages/cli/src/trace-command.ts:411-448": [{ "text": "async function traceInspect(command: \"list\" | \"get\" | \"export\", args: readonly string[], io: TraceCommandIo): Promise<number> {", "sha": "3127e3ae559f" }],

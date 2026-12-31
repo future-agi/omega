@@ -8,7 +8,8 @@ import { setManagedSettingsSystemPathForTests } from "./chat/managed-settings.js
 import { trustFolderAsItIs } from "./chat/trusted-folder.test-helper.js";
 import type { ProcessEntry } from "./chat/tool-call-ancestry.js";
 import { pluginCommand } from "./plugin-command.js";
-import { readPluginRegistry } from "./plugin-store.js";
+import { readPluginRegistry, writePluginRegistry } from "./plugin-store.js";
+import { installedPluginRows } from "./installed-plugin-rows.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -185,5 +186,74 @@ describe.skipIf(process.platform === "win32")("the hooks of an installed plugin"
     expect(await isBlocked()).toBe(true);
     expect(await omega("add", "./market:nobody", "--yes")).toBe(1);
     expect(said()).toContain("no plugin named nobody");
+  });
+
+  it("truthfully reports loaded hooks in plugins list, list --json, inspect --json, and --help", async () => {
+    const { root, env, omega, said } = setup();
+    expect(await omega("--help")).toBe(0);
+    expect(said()).not.toContain("Contribution points other than mcpServers and commands are not implemented");
+    expect(said()).toContain("lifecycle hooks");
+    expect(said()).toContain("full access");
+    expect(said()).toContain("trusted folders");
+
+    expect(await omega("add", root, "--yes", "--json")).toBe(0);
+    expect(await omega("list")).toBe(0);
+    expect(said()).toContain("hooks: 1 (waiting for approval");
+    expect(said()).not.toContain("NOT loaded: hooks");
+
+    expect(await omega("add", root, "--yes")).toBe(0);
+    expect(await omega("list")).toBe(0);
+    expect(said()).toContain("hooks: 1 (run with your full access in trusted folders)");
+    expect(said()).not.toContain("NOT loaded: hooks");
+
+    expect(await omega("list", "--json")).toBe(0);
+    const listed = JSON.parse(said()) as {
+      plugins: Array<{
+        unsupportedContributions: string[];
+        compatibility?: { imported: string[]; notLoaded: Array<{ contribution: string; reason: string }> };
+        hooks?: { count: number; approved: boolean };
+      }>;
+    };
+    expect(listed.plugins[0]?.unsupportedContributions).toEqual([]);
+    expect(listed.plugins[0]?.compatibility?.imported).toContain("hooks");
+    expect(JSON.stringify(listed)).not.toContain("until their trust adapter is available");
+    expect(listed.plugins[0]?.hooks).toMatchObject({ count: 1, approved: true });
+
+    expect(await omega("inspect", "claude.guard", "--json")).toBe(0);
+    const inspected = JSON.parse(said()) as {
+      unsupportedContributions: string[];
+      hooks?: { count: number; approved: boolean };
+    };
+    expect(inspected.unsupportedContributions).toEqual([]);
+    expect(inspected.hooks).toMatchObject({ count: 1, approved: true });
+
+    // Even if a stored registry entry predated this fix, list and installedPluginRows filter hooks out.
+    const stored = readPluginRegistry(env);
+    const legacy = {
+      ...stored,
+      plugins: stored.plugins.map((p) => ({
+        ...p,
+        manifest: {
+          ...p.manifest,
+          unsupportedContributions: ["hooks"],
+          ...(p.manifest.compatibility !== undefined ? {
+            compatibility: {
+              ...p.manifest.compatibility,
+              notLoaded: [{
+                contribution: "hooks",
+                path: "hooks/hooks.json",
+                reason: "Omega does not execute imported lifecycle hooks until their trust adapter is available",
+              }],
+            },
+          } : {}),
+        },
+      })),
+    };
+    writePluginRegistry(legacy, env);
+    expect(installedPluginRows(env)[0]?.unsupportedContributions).toEqual([]);
+    expect(await omega("list")).toBe(0);
+    expect(said()).not.toContain("NOT loaded: hooks");
+    expect(await omega("list", "--json")).toBe(0);
+    expect(said()).not.toContain("until their trust adapter is available");
   });
 });

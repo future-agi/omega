@@ -81,7 +81,7 @@ import {
   type ToolResult,
   type ToolRepetitionNotice,
   type TraceEvent,
-  createSocietyTreeControl,
+  createSocietyTreeControl, isOneKeyFailoverForbidden,
   type SocietyTreeControl,
   type SocietyTreeStreamEvent,
   withModelProviderOperationDeadline
@@ -106,7 +106,7 @@ import { priceModelCalls } from "../model-call-cost.js";
 import { createModelCallMeter, type ModelCallMeterOptions } from "../model-call-meter.js";
 import { routeBilling } from "../../providers/resolve-selection.js";
 import { createChatOmegaRuntime, type ChatRuntimeCapabilityManifest } from "../omega-runtime.js";
-import { chatPromptCacheOptions } from "../prompt-cache-options.js";
+import { chatPromptCacheOptions, FOLDED_CHAT_NOTICE, foldedHistory, mayFoldAndAskAgain } from "../prompt-cache-options.js";
 import { updateMcpToolDeferral, type ChatToolSurface } from "../tool-surface.js";
 import { chatOrganAwarenessFromManifest } from "../organ-awareness.js";
 import {
@@ -1374,7 +1374,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // review (the turn's reproducer, red→green and diff) answers only for these: a delegated member or
   // elastic lane shares the turn's abort signal, never its RunInput. Replaced with the guard at each
   // submission, so a stale turn's runs never match.
-  let foregroundTurnRunInputs = new WeakSet<RunInput>(); const typedTextOfTurn = new WeakMap<RunInput, string>(); // what the person typed for a turn's first pass (typedInputOption)
+  let foregroundTurnRunInputs = new WeakSet<RunInput>(); const typedTextOfTurn = new WeakMap<RunInput, string>(); const foldedRunInputs = new WeakSet<RunInput>(); // what the person typed for a turn's first pass (typedInputOption)
   // Whether the skeptic's turn review for the CURRENT turn carried a real workspace diff. False when
   // git could not produce one (no work tree, a failed or timed-out diff): then red→green must not
   // waive the fresh-context critic, because the skeptic judged from transcript excerpts alone.
@@ -8306,8 +8306,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             : activeTurnAgentSpec;
           const effectiveMemoryProfile = resolveChatMemoryProfile(ownField(options.io.env ?? process.env, "OMEGA_CHAT_MEMORY_PROFILE"));
           const baseDispatchAgent = dispatchMemoryForTurn(unguardedDispatchAgent, {
-            trivialTurn: isTrivialChatPrompt(turnInquiryText, { hasPriorAssistantTurn: turn > 0 }),
-            defaultProfileOff: effectiveMemoryProfile === "off",
+            trivialTurn: isTrivialChatPrompt(turnInquiryText, { hasPriorAssistantTurn: turn > 0 }) || foldedRunInputs.has(input),
+            defaultProfileOff: effectiveMemoryProfile === "off" || foldedRunInputs.has(input),
             disableAutoWrites: suppressAutomaticConversationWrites,
           });
           const dispatchToolNames = dispatchToolNamesForPass({
@@ -11235,35 +11235,35 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             : undefined;
           emitLifecycle("runtime.run.start");
           try {
-            out = await runProviderPass(
+            out = await runPassWithContextOverflowFold({
               runInput,
-              plainWorkingLabelForRoute(workflowRouteMode, workflowChoice.route),
-              0,
-              0,
-              directContinuationNoTools,
-              directContinuationAllowedToolNames,
-              directContinuationInitialToolChoice,
-              initialEvidenceToolCallBudget,
-              activeAutomaticTurnEffort,
-            );
+              runPass: (passInput) => runProviderPass(
+                passInput,
+                plainWorkingLabelForRoute(workflowRouteMode, workflowChoice.route),
+                0,
+                0,
+                directContinuationNoTools,
+                directContinuationAllowedToolNames,
+                directContinuationInitialToolChoice,
+                initialEvidenceToolCallBudget,
+                activeAutomaticTurnEffort,
+              ),
+              canFold: (error, folded) =>
+                turnMaxRetries !== 0 && ownsTurn() && !isOneKeyFailoverForbidden(error) &&
+                mayFoldAndAskAgain({ message: error instanceof Error ? error.message : String(error), folded, begun: turnAcc.length > 0 || turnToolCalls > 0 || turnToolTraceResults.length > 0, stopped: signal.aborted }),
+              onFold: (nextInput) => { if (candidateResolutionStreamBoundaryActive) { candidateResolutionStreamTail = ""; candidateResolutionStreamHidden = false; }
+                h.onMessage({ id: `folded-chat-${turn}-${createIdentifierSuffix()}`, role: "system", text: FOLDED_CHAT_NOTICE });
+                h.onStatus({ statusLabel: "retrying with shorter chat history" });
+                typedTextOfTurn.set(nextInput, typedTurnText); foldedRunInputs.add(nextInput);
+              },
+            });
           } catch (error) {
-            if (candidateResolutionStreamBoundaryActive) {
-              candidateResolutionStreamTail = "";
-              candidateResolutionStreamHidden = false;
-            }
+            if (candidateResolutionStreamBoundaryActive) { candidateResolutionStreamTail = ""; candidateResolutionStreamHidden = false; }
             const deadlineRecovery = canRecoverModelProviderOperationDeadline({
-              error,
-              toolsStarted: turnToolCalls,
-              toolsSettled: turnToolTraceResults.length,
-              activeEpoch: ownsTurn(),
-              userAborted: signal.aborted,
+              error, toolsStarted: turnToolCalls, toolsSettled: turnToolTraceResults.length, activeEpoch: ownsTurn(), userAborted: signal.aborted,
             });
             const settledToolRecovery = canContinueFromSettledToolCheckpoint({
-              error,
-              toolsStarted: turnToolCalls,
-              toolsSettled: turnToolTraceResults.length,
-              activeEpoch: ownsTurn(),
-              userAborted: signal.aborted,
+              error, toolsStarted: turnToolCalls, toolsSettled: turnToolTraceResults.length, activeEpoch: ownsTurn(), userAborted: signal.aborted,
             });
             if (turnMaxRetries === 0 || (!deadlineRecovery && !settledToolRecovery)) throw error; // `--max-retries 0`: nothing is asked again
             if (deadlineRecovery) suppressAutomaticContinuations = true;
@@ -16256,3 +16256,25 @@ import { installedPluginRoots } from "../../plugin-runtime-roots.js";
 /** The plugins that are on and have the files that were approved, with or without all their settings. */
 const intactPlugins = (env: NodeJS.ProcessEnv): ReadonlySet<string> => new Set(installedPluginRoots(env, { includeNeedsConfig: true }).map(({ id }) => id));
 import { redactSecretsInText } from "@omega/core";
+
+async function runPassWithContextOverflowFold<T>(options: {
+  readonly runInput: RunInput;
+  readonly runPass: (passInput: RunInput) => Promise<T>;
+  readonly canFold: (error: unknown, folded: boolean) => boolean;
+  readonly onFold: (nextInput: RunInput) => void;
+}): Promise<T> {
+  let currentRunInput = options.runInput;
+  let folded = false;
+  for (;;) {
+    try {
+      return await options.runPass(currentRunInput);
+    } catch (error) {
+      const refusal = error instanceof Error ? error.message : String(error);
+      const shorter = options.canFold(error, folded) ? foldedHistory(currentRunInput.history ?? [], refusal) : undefined;
+      if (shorter === undefined) throw error;
+      folded = true;
+      currentRunInput = { ...currentRunInput, history: shorter };
+      options.onFold(currentRunInput);
+    }
+  }
+}

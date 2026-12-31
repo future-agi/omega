@@ -283,9 +283,9 @@ function usage(): string {
     "  omega plugins list [--json]               installed plugins and whether each can run right now",
     "  omega plugins search <words> [--registry url] [--json]  find reviewed community plugins",
     "  omega plugins add <dir|hub:publisher/name> [--registry url] [--yes] [--confine|--unconfined] [--json]  install a local (native, Claude Code, Codex or Gemini) or reviewed plugin;",
-    "  omega plugins add <owner/repo[#ref]:plugin>  install a plugin of a marketplace on GitHub; ./folder:plugin for one on this computer",
     "                                            --yes in a script (no terminal, or CI is set) lets its servers run",
     "                                            without limits unless you add --confine",
+    "  omega plugins add <owner/repo[#ref]:plugin>  install a plugin of a marketplace on GitHub; ./folder:plugin for one on this computer",
     "  omega plugins new <publisher.name> [dir]  scaffold a manifest, example MCP server and skill",
     "  omega plugins validate <dir> [--json]     parse and lint a plugin without installing it",
     "  omega plugins inspect <id> [--json]       the exact servers, tools-prefix, config and unsupported claims",
@@ -297,10 +297,10 @@ function usage(): string {
     "                                            takes that back, and the next chat asks again",
     "  omega plugins remove <id>                 uninstall",
     "",
-    "A plugin can contribute tools through an MCP server, or safe prompt commands.",
+    "A plugin can contribute tools through an MCP server, prompt commands, skills, agents, or imported lifecycle hooks.",
     "MCP servers run as SEPARATE processes behind Omega's existing supervisor and approval gates.",
-    "Prompt commands only queue a normal model turn; plugin code is never loaded into Omega.",
-    "Contribution points other than mcpServers and commands are not implemented; `inspect` reports them.",
+    "Prompt commands only queue a normal model turn; approved hooks run with full access in trusted folders.",
+    "Other unimplemented contribution points are NOT loaded; `list` and `inspect` report them.",
     "",
     "Installing records a sha256 fingerprint of the plugin tree, its installed dependencies included.",
     "Every chat startup re-digests it: a",
@@ -353,8 +353,7 @@ async function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t
     availability: sharedRows.find((row) => row.id === plugin.id)?.availability ?? availabilityOf(plugin, io),
     servers: contributedServerNames(plugin),
     commands: contributedCommandNames(plugin),
-    unsupportedContributions: plugin.manifest.unsupportedContributions,
-    ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {}),
+    ...listedPluginCompatibilityAndHooks(plugin, env),
     ...(await withoutLimitsNote(plugin, env).then((line) => (line === undefined ? {} : { withoutSandbox: line })))
   })));
   if (args.includes("--json")) {
@@ -381,6 +380,7 @@ async function listPlugins(args: readonly string[], io: PluginCommandIo, out: (t
     if (row.compatibility !== undefined) {
       out(`    imported from ${row.compatibility.source}; compatibility: ${row.compatibility.grade}\n`);
     }
+    printListedPluginHooks(row, out);
     if (row.unsupportedContributions.length > 0) {
       out(`    declared, NOT loaded: ${consentText(row.unsupportedContributions.join(", "))}\n`);
     }
@@ -897,8 +897,8 @@ async function inspectPlugin(args: readonly string[], io: PluginCommandIo, out: 
       declaredCommands: contributedCommandNames(plugin),
       resolvedServers: servers,
       skipped: resolution.skipped,
-      unsupportedContributions: plugin.manifest.unsupportedContributions,
-      ...(plugin.manifest.compatibility !== undefined ? { compatibility: plugin.manifest.compatibility } : {}),
+      // Truthful hooks/compatibility summary shared with listPlugins.
+      ...listedPluginCompatibilityAndHooks(plugin, env),
       integrity: { algorithm: plugin.integrity.algorithm, fingerprint: plugin.integrity.fingerprint, files: plugin.integrity.files.length }
     })}\n`);
     return 0;
@@ -1194,7 +1194,7 @@ import { CONSENT_ANSWERS, CONSENT_NAME_MAX, consentCommandLine, consentText, mar
 import { askOnTerminal } from "./consent-question.js";
 import { quotedToCopy, wordToCopy } from "./copy-line.js";
 
-import { parseMarketplaceReference, fetchMarketplacePlugin, readImportedPluginHooks, type MarketplaceReference } from "./plugin-import.js";
+import { parseMarketplaceReference, fetchMarketplacePlugin, readImportedPluginHooks, truthfulPluginCompatibility, withoutRunningHooks, type MarketplaceReference } from "./plugin-import.js";
 import { approvePluginHooks, pluginHookLines, pluginHooksAreApproved } from "./plugin-hooks.js";
 import { connectHomeDir } from "./connect/store.js";
 import { rmSync } from "node:fs";
@@ -1228,6 +1228,40 @@ function savedHookApproval(plugin: InstalledOmegaPlugin, env: NodeJS.ProcessEnv,
   }
 }
 
-/** Hooks that Omega can run are told about on their own, with their commands. */
-const withoutRunningHooks = (contributions: readonly string[], root: string): readonly string[] =>
-  contributions.filter((one) => one !== "hooks" || readImportedPluginHooks(root).count === 0);
+
+
+type ListedPluginHooks = {
+  readonly count: number;
+  readonly approved: boolean;
+  readonly notLoaded?: readonly { readonly contribution: string; readonly path: string; readonly reason: string }[];
+};
+
+function listedPluginCompatibilityAndHooks(plugin: InstalledOmegaPlugin, env: NodeJS.ProcessEnv): {
+  readonly unsupportedContributions: readonly string[];
+  readonly compatibility?: InstalledOmegaPlugin["manifest"]["compatibility"];
+  readonly hooks?: ListedPluginHooks;
+} {
+  const compatibility = truthfulPluginCompatibility(plugin.manifest.compatibility, plugin.root);
+  const hooks = compatibility !== undefined ? readImportedPluginHooks(plugin.root) : undefined;
+  return {
+    unsupportedContributions: withoutRunningHooks(plugin.manifest.unsupportedContributions, plugin.root),
+    ...(compatibility !== undefined ? { compatibility } : {}),
+    ...(hooks !== undefined && hooks.count > 0 ? {
+      hooks: {
+        count: hooks.count,
+        approved: pluginHooksAreApproved(plugin, env),
+        ...(hooks.notLoaded.length > 0 ? { notLoaded: hooks.notLoaded } : {}),
+      },
+    } : {}),
+  };
+}
+
+function printListedPluginHooks(row: { readonly id: string; readonly hooks?: ListedPluginHooks }, out: (t: string) => void): void {
+  if (row.hooks === undefined) return;
+  out(row.hooks.approved
+    ? `    hooks: ${row.hooks.count} (run with your full access in trusted folders)\n`
+    : `    hooks: ${row.hooks.count} (waiting for approval — review with: omega plugins inspect ${printableName(row.id)})\n`);
+  if (row.hooks.notLoaded !== undefined && row.hooks.notLoaded.length > 0) {
+    out(`    hooks not loaded: ${consentText(row.hooks.notLoaded.map((item) => `${item.path} (${item.reason})`).join(", "))}\n`);
+  }
+}
