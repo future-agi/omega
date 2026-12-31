@@ -275,3 +275,173 @@ describe("the Society panel's member controls", () => {
     expect(status()).toBe("Nothing was done: this work is over, or the run has ended.");
   });
 });
+
+/** One member with a task in each of two teams, as `[team, task number]`; each team has its own node. */
+const inTeam = (
+  frame: number,
+  kind: string,
+  team: "kokken" | "gryta",
+  metadata: Record<string, unknown> = {},
+): StudioSocietyFrame => ({
+  ...base,
+  frame,
+  after: frame - 3,
+  type: "event",
+  runId: "tree",
+  sequence: frame - 2,
+  timestamp: `2026-12-26T03:16:${String(frame).padStart(2, "0")}.000Z`,
+  kind,
+  nodeId: team,
+  metadata: {
+    memberId: "cy",
+    subtaskId: "part-1",
+    taskId: `${team}:member-task:1`,
+    ...metadata,
+  } as never,
+});
+const TWO_TEAMS: StudioSocietyFrame[] = [
+  FRAMES[0]!,
+  inTeam(2, "agent.task.delegated", "kokken", { objective: "Ask Kokken for a quote" }),
+  inTeam(3, "agent.control", "kokken", { action: "paused", scope: "member", reason: "" }),
+  inTeam(4, "agent.task.completed", "kokken", { ok: true, summary: "Kokken: 900" }),
+  inTeam(5, "agent.task.delegated", "gryta", { objective: "Ask Gryta for a quote" }),
+  inTeam(6, "agent.task.completed", "gryta", { ok: true, summary: "Gryta: 800" }),
+];
+const swarm = (frame: number, action: string): StudioSocietyFrame => ({
+  ...base,
+  frame,
+  after: frame - 3,
+  type: "event",
+  runId: "tree",
+  sequence: frame - 2,
+  timestamp: `2026-12-26T03:16:${String(frame).padStart(2, "0")}.000Z`,
+  kind: "agent.control",
+  nodeId: "root",
+  metadata: { action, scope: "swarm", actor: "studio", reason: "" },
+});
+const rows = () =>
+  [...host.querySelectorAll<HTMLElement>('[data-testid="society-task"]')].map((row) => [
+    row.dataset.taskId,
+    row.dataset.state,
+    row.dataset.paused,
+  ]);
+const clickIn = (team: string, id: string) =>
+  act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        `[data-testid="society-team-controls"][data-node-id="${team}"] [data-testid="society-${id}"]`,
+      )!
+      .click(),
+  );
+const statusWords = () =>
+  host.querySelector('[data-testid="society-control-status"]')?.textContent ?? "";
+
+describe("a member who works in two teams", () => {
+  it("lists each task with its team and state, the paused one first", async () => {
+    await show("cy", TWO_TEAMS);
+    expect(rows()).toEqual([
+      ["kokken:member-task:1", "done", "true"],
+      ["gryta:member-task:1", "done", "false"],
+    ]);
+    const list = host.querySelector('[aria-label="Tasks of this member"]')!.textContent;
+    expect(list).toContain("Ask Kokken for a quote · in kokken · Done, paused");
+    expect(list).toContain("Ask Gryta for a quote · in gryta · Done");
+  });
+
+  it("sends Resume to the paused task, not to the latest one", async () => {
+    await show("cy", TWO_TEAMS);
+    await clickIn("kokken", "resume");
+    await click("task-resume");
+    const sent = ["run-1", "kokken:member-task:1", { action: "resume", society: "s1" }];
+    expect(api.societyMemberControl.mock.calls).toEqual([sent, sent]);
+    expect(statusWords()).toBe("Goes on in kokken.");
+  });
+
+  it("sends a steer note to the task the reader chose, and says which one that is", async () => {
+    await show("cy", TWO_TEAMS);
+    expect(button("control-target").textContent).toContain("Ask Kokken for a quote");
+    await act(async () => {
+      host.querySelectorAll<HTMLButtonElement>('[data-testid="society-task-choose"]')[1]!.click();
+    });
+    expect(button("control-target").textContent).toContain("Ask Gryta for a quote");
+    await writeNote("Ask for the terms");
+    await click("steer");
+    expect(api.societyMemberControl.mock.calls).toEqual([
+      [
+        "run-1",
+        "gryta:member-task:1",
+        { action: "steer", note: "Ask for the terms", society: "s1" },
+      ],
+    ]);
+    expect(statusWords()).toBe("The member has the note in gryta.");
+  });
+
+  it("sends Pause and Stop to the team they stand beside, whichever task is chosen", async () => {
+    await show("cy", TWO_TEAMS);
+    await clickIn("gryta", "pause");
+    await clickIn("kokken", "stop");
+    expect(api.societyMemberControl.mock.calls).toEqual([
+      ["run-1", "gryta:member-task:1", { action: "pause", society: "s1" }],
+      ["run-1", "kokken:member-task:1", { action: "stop", society: "s1" }],
+    ]);
+  });
+
+  it("offers no Resume of its own on a task that is not paused, also once a pause has ended", async () => {
+    const resumed = inTeam(7, "agent.control", "kokken", { action: "resumed", scope: "member" });
+    await show("cy", [...TWO_TEAMS, resumed]);
+    expect(button("task-resume")).toBeNull();
+    expect(rows().map((row) => row[2])).toEqual(["false", "false"]);
+  });
+
+  it("shows the tasks without any button once the society has ended", async () => {
+    const end: StudioSocietyFrame = {
+      ...base,
+      frame: 7,
+      after: 4,
+      type: "end",
+      succeeded: true,
+      reason: null,
+      events: 5,
+    };
+    await show("cy", [...TWO_TEAMS, end]);
+    expect(rows()).toHaveLength(2);
+    expect(host.querySelector('[data-testid="society-controls"] button')).toBeNull();
+  });
+});
+
+describe("what the panel says a control did", () => {
+  it("says the society is held until a release, and that a Resume under it still waits", async () => {
+    await show("cy", [...TWO_TEAMS, swarm(7, "held")]);
+    expect(button("held-note").textContent).toContain("nobody gets a new task until Release");
+    await clickIn("kokken", "resume");
+    expect(statusWords()).toBe("Goes on in kokken after Release swarm: the society is held.");
+    await show("cy", [...TWO_TEAMS, swarm(7, "held"), swarm(8, "released")]);
+    expect(button("held-note")).toBeNull();
+  });
+
+  it("says that nothing was resumed when the run answers not_running", async () => {
+    api.societyMemberControl.mockResolvedValueOnce({ status: "not_running" });
+    await show("cy", TWO_TEAMS);
+    await click("resume");
+    expect(statusWords()).toContain("Not resumed: this work is not paused");
+  });
+
+  it.each([
+    ["pause", "delivered", "Paused in gryta: no new step there until Resume."],
+    ["stop", "not_running", "Nothing was done: this work is over, or the run has ended."],
+    ["hold", "delivered", "Held: nobody starts a new task until Release swarm."],
+    ["hold", "not_running", "Nothing was done: no society of this run is running."],
+    [
+      "release",
+      "delivered",
+      "Released: the society goes on. This member stays paused until Resume.",
+    ],
+  ])("words %s answered %s", async (action, status, words) => {
+    const answer =
+      action === "hold" || action === "release" ? "societyControl" : "societyMemberControl";
+    api[answer].mockResolvedValueOnce({ status });
+    await show("cy", TWO_TEAMS);
+    await click(action);
+    expect(statusWords()).toContain(words);
+  });
+});

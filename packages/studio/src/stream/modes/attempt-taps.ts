@@ -18,7 +18,9 @@ import { tapStudioRunSteers } from "../../runs/steer-tap.js";
 
 const MAX_CUSTOM_NAME = 200;
 
-interface CustomTarget { emit(name: string, data: JsonValue): boolean; studio?(kind: string, metadata: JsonObject): boolean; readonly contentLane?: boolean }
+/** The step a Studio event belongs to: the run totals and the trace tree place a model call by it. */
+export interface StudioEventStep { readonly nodeId: string; readonly nodeKind: string }
+interface CustomTarget { emit(name: string, data: JsonValue): boolean; studio?(kind: string, metadata: JsonObject, step?: StudioEventStep): boolean; readonly contentLane?: boolean }
 const customTargets = new AsyncLocalStorage<CustomTarget>();
 installStudioCustomHook((name, data) => customTargets.getStore()?.emit(name, data) ?? false);
 
@@ -26,8 +28,8 @@ installStudioCustomHook((name, data) => customTargets.getStore()?.emit(name, dat
  * Stores one of Studio's own events (`studio.*`, its metadata a JSON object) in the log of the attempt executing this
  * code, in order with the runner's; it shows in the `events` and `debug` modes. False outside an attempt.
  */
-export function emitStudioRunEvent(kind: string, metadata: JsonObject): boolean {
-  return customTargets.getStore()?.studio?.(kind, metadata) ?? false;
+export function emitStudioRunEvent(kind: string, metadata: JsonObject, step?: StudioEventStep): boolean {
+  return customTargets.getStore()?.studio?.(kind, metadata, step) ?? false;
 }
 
 /** Whether the attempt executing this code keeps model content with its events (the content lane); on outside one. */
@@ -92,11 +94,11 @@ export async function runWithStudioTaps<T>(options: StudioAttemptTapOptions, bod
       void inOrder(event).catch(() => undefined);
       return true;
     },
-    studio: (kind, metadata) => {
+    studio: (kind, metadata, step) => {
       if (!kind.startsWith("studio.")) return false;
       const event = studioEvent(kind, metadata);
       if (event === undefined) return false;
-      void inOrder(event).catch(() => undefined);
+      void inOrder(step === undefined ? event : { ...event, ...step } as AgentWorkflowStreamEvent).catch(() => undefined);
       return true;
     }
   };

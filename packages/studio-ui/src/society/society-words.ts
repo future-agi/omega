@@ -2,9 +2,10 @@
 // member's state, in words; internal event names never reach a label.
 
 import type {
-  SocietyBoardMember, StudioSocietyBid, StudioSocietyControlAction, StudioSocietyFold, StudioSocietyFrame, StudioSocietyMemberFold, StudioSocietyMessage, StudioSocietyNodeFold
+  SocietyBoardMember, StudioSocietyBid, StudioSocietyControlAction, StudioSocietyControlStatus, StudioSocietyFold, StudioSocietyFrame, StudioSocietyMemberFold, StudioSocietyMessage, StudioSocietyNodeFold
 } from "@omega/studio-protocol/client";
 import type { MemberTeam } from "./society-controls.js";
+import type { SocietyCountedSpend } from "./society-model.js";
 
 /** A role's name as a lane title ("researcher" -> "Researcher"). */
 export function roleWord(role: string): string {
@@ -67,21 +68,37 @@ export function boardMemberWord(
  * nothing told is not nothing spent.
  */
 export function spendWords({ usd, tokens }: { readonly usd: number; readonly tokens: number }): string {
-  if (usd <= 0 && tokens <= 0) return "Spend not reported";
-  const counted = `${tokens.toLocaleString("en-US")} tok`;
-  return usd <= 0 ? `${counted} · cost not reported` : tokens <= 0 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(4)} · ${counted}`;
+  return countedSpendWords({ usd: usd > 0 ? usd : null, tokens: tokens > 0 ? tokens : null, partial: false });
 }
 
-/** What a control did, once the run has taken it. */
-export function controlWords(action: StudioSocietyControlAction, status: string, where: string): string {
-  if (status === "not_running") return "Nothing was done: this work is over, or the run has ended.";
+/** A spend whose figures are null when no event told them, so a zero that was told is shown as one. */
+export function countedSpendWords({ usd, tokens, partial }: SocietyCountedSpend): string {
+  if (usd === null && tokens === null) return "Spend not reported";
+  return [
+    ...(usd === null ? [] : [usd > 0 && usd < 0.0001 ? "<$0.0001" : `$${usd.toFixed(4)}`]),
+    ...(tokens === null ? [] : [`${tokens.toLocaleString("en-US")} tok`]),
+    ...(usd === null ? ["cost not reported"] : []),
+    ...(partial ? ["part not reported"] : [])
+  ].join(" · ");
+}
+
+/** What a control did, once the run has taken it. `held` and `paused` say what else keeps the member waiting. */
+export function controlWords(
+  action: StudioSocietyControlAction, status: StudioSocietyControlStatus, where: string,
+  { held = false, paused = false }: { readonly held?: boolean; readonly paused?: boolean } = {}
+): string {
+  if (status === "not_running") {
+    if (action === "hold" || action === "release") return "Nothing was done: no society of this run is running.";
+    if (action === "resume") return "Not resumed: this work is not paused, or it is over.";
+    return "Nothing was done: this work is over, or the run has ended.";
+  }
   switch (action) {
     case "pause": return `Paused in ${where}: no new step there until Resume. A model call that runs now is finished first.`;
-    case "resume": return `Goes on in ${where}.`;
+    case "resume": return held || status === "queued" ? `Goes on in ${where} after Release swarm: the society is held.` : `Goes on in ${where}.`;
     case "stop": return `Stopped in ${where}.`;
-    case "steer": return `The note goes to the member with its next step in ${where}.`;
+    case "steer": return status === "queued" ? `The note goes to the member with its next step in ${where}.` : `The member has the note in ${where}.`;
     case "hold": return "Held: nobody starts a new task until Release swarm.";
-    case "release": return "Released: the society goes on.";
+    case "release": return paused ? "Released: the society goes on. This member stays paused until Resume." : "Released: the society goes on.";
   }
 }
 

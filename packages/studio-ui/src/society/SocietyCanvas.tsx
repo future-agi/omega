@@ -3,9 +3,10 @@
 
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 import type { SocietyBoardMember, SocietyBoardView, StudioSocietyFold, StudioSocietyMemberFold, StudioSocietyNodeFold } from "@omega/studio-protocol/client";
-import { boardMemberWord, memberStateWord, neverHadTask, noRoleWord, nodeStatusWord, roleWord, spendWords } from "./society-words.js";
+import { boardMemberWord, countedSpendWords, memberStateWord, neverHadTask, noRoleWord, nodeStatusWord, roleWord, spendWords } from "./society-words.js";
 import type { MemberTeam, SocietyControlState } from "./society-controls.js";
 import { SocietyMemberTable } from "./SocietyMemberTable.js";
+import { societyMemberDetail } from "./society-model.js";
 import { SocietyReviewQueue } from "./SocietyReviewQueue.js";
 
 export interface SocietyCanvasProps {
@@ -48,7 +49,7 @@ export function SocietyCanvas({ fold, board, boardMembers, controls, selectedMem
                 <span className="society-board-kicker">Swarm board</span>
                 <strong data-testid="society-board-summary">{board.totals.members} {board.totals.members === 1 ? "member" : "members"} · {board.totals.done} done · {board.totals.failed} failed</strong>
               </div>
-              <span className="society-board-spend" data-testid="society-board-spend">{boardSpendWords(board)}</span>
+              <span className="society-board-spend" data-testid="society-board-spend">{boardSpendWords(board, allMembers[0])}</span>
             </header>
             {controls?.held === true && !fold.ended && <p className="society-held" role="status" data-testid="society-held">Held: nobody starts a new task until somebody opens a member and presses Release swarm.</p>}
             <div className="society-board-columns">
@@ -146,9 +147,11 @@ function NodeChip({ node, root }: { readonly node: StudioSocietyNodeFold; readon
   );
 }
 
-function boardSpendWords(board: SocietyBoardView): string {
+/** The whole society's spend, as the member table counts it; without a member's detail the board's zero is "nobody said". */
+function boardSpendWords(board: SocietyBoardView, member: SocietyBoardMember | undefined): string {
   const cap = board.totals.spendCapUsd === null ? "no cap" : `$${board.totals.spendCapUsd.toFixed(2)} cap`;
-  return `${spendWords(board.totals)} · ${cap}`;
+  const counted = member === undefined ? undefined : societyMemberDetail(member)?.societySpend;
+  return `${counted === undefined ? spendWords(board.totals) : countedSpendWords(counted)} · ${cap}`;
 }
 
 export function memberAccessibility(member: StudioSocietyMemberFold, ended: boolean): string {

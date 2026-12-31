@@ -331,3 +331,72 @@ describe("SocietyCanvas, members without a task", () => {
     expect(rows()[1]).toEqual(["Ben", "running", "critic"]);
   });
 });
+
+describe("the board header's spend", () => {
+  const task = (
+    frame: number,
+    kind: string,
+    memberId: string,
+    spent: object = {},
+  ): StudioSocietyFrame => ({
+    protocol: STUDIO_SOCIETY_PROTOCOL,
+    society: "s1",
+    type: "event",
+    frame,
+    after: frame - 2,
+    runId: "run",
+    sequence: frame - 1,
+    timestamp: new Date(frame * 1_000).toISOString(),
+    kind,
+    nodeId: "root",
+    metadata: { memberId, taskId: `${memberId}-task`, objective: "Build", ...spent },
+  });
+  const finished = (memberId: string, frame: number, spent: object = {}) => [
+    task(frame, "agent.task.delegated", memberId),
+    task(frame + 1, "agent.task.completed", memberId, { ok: true, ...spent }),
+  ];
+  /** Draws the canvas from the frames given so far; each call rerenders the same canvas. */
+  const header = (frames: StudioSocietyFrame[]): (() => Promise<string | null | undefined>) => {
+    const model = new SocietyScreenModel({ clock: () => NOW });
+    return async () => {
+      const state = model.setItems([...frames]).at(frames.length);
+      const element = (
+        <SocietyCanvas
+          {...state}
+          selectedMemberId={undefined}
+          onSelect={() => undefined}
+          empty=""
+        />
+      );
+      await (root === undefined ? render(element) : rerender(element));
+      return host!.querySelector('[data-testid="society-board-spend"]')?.textContent;
+    };
+  };
+
+  it("adds up what the members reported, and follows later frames", async () => {
+    const frames = finished("ada", 1, { tokens: 800, costUsd: 0.004 });
+    const read = header(frames);
+    expect(await read()).toBe("$0.0040 · 800 tok · no cap");
+    frames.push(...finished("ben", 3, { tokens: 200, costUsd: 0.001 }));
+    expect(await read()).toBe("$0.0050 · 1,000 tok · no cap");
+  });
+
+  it("says the spend was not reported when nobody reported one, never $0.0000", async () => {
+    expect(await header(finished("ada", 1))()).toBe("Spend not reported · no cap");
+  });
+
+  it("says part is missing when one finished task reported nothing", async () => {
+    const read = header([
+      ...finished("ada", 1, { tokens: 800, costUsd: 0.004 }),
+      ...finished("ben", 3),
+    ]);
+    expect(await read()).toBe("$0.0040 · 800 tok · part not reported · no cap");
+  });
+
+  it("reads a board with no member details by its totals, with a zero as not reported", async () => {
+    await render(canvas(swarm(), "swarm", 1));
+    expect(host!.querySelector('[data-testid="society-board-spend"]')?.textContent).toBe(
+      "Spend not reported · no cap",
+    );
+  });
+});

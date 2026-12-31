@@ -12,6 +12,10 @@ import type { SocietyCandidate } from "./society-emergence.js";
 import type { SocietyRuntimeOptions, SubtaskProgress } from "./society-runtime.js";
 import { REDACTED_PLACEHOLDER, redactSecretsInText } from "./secret-redaction.js";
 
+/** What every member that joins a named team's parts is told. */
+export const TEAM_JOIN_PRESERVATION_RULE =
+  "Keep every finding of every part in your answer. Your own decision stays the answer: no part takes its place.";
+
 export const SOCIETY_TEAM_JOIN: unique symbol = Symbol("omega.societyTeamJoin");
 
 /** What a named team tells its society about joining. */

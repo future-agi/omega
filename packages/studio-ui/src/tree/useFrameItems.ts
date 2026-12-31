@@ -71,23 +71,61 @@ export function useFrameItems<T>({ runId, mode, read, same, key, follow = 0, ena
     setRead({ runId, items: [], state: "reading" });
     const controller = new AbortController();
     const accumulator = new FrameItemAccumulator(same, key);
+    let publishTimer: ReturnType<typeof setTimeout> | undefined;
+    let disposed = false;
+    let publishedLength = 0;
+    const publish = () => {
+      publishTimer = undefined;
+      if (disposed) return;
+      if (accumulator.items.length === publishedLength) return;
+      publishedLength = accumulator.items.length;
+      const snapshot = [...accumulator.items];
+      setRead((current) => current.runId !== runId ? current : { ...current, items: snapshot });
+    };
+    const schedulePublish = () => {
+      if (publishTimer !== undefined) return;
+      // A replay can deliver thousands of frames in one turn. Publish one immutable
+      // snapshot per turn so consumers keep their identity contract without copying
+      // the complete replay for every frame.
+      publishTimer = setTimeout(publish, 0);
+    };
+    const publishBeforeState = () => {
+      if (publishTimer !== undefined) {
+        clearTimeout(publishTimer);
+        publishTimer = undefined;
+      }
+      publish();
+    };
     const stream = connection.api.streamRunModes(runId, [mode], {
       lastEventId: "0",
       signal: controller.signal,
       onFrame: (frame) => {
-        if (frame.event === "studio.replayed") { setRead((current) => ({ ...current, state: "live" })); return; }
-        if (frame.event === "studio.end") { setRead((current) => ({ ...current, state: "ended" })); return; }
+        if (frame.event === "studio.replayed") {
+          publishBeforeState();
+          setRead((current) => ({ ...current, state: "live" }));
+          return;
+        }
+        if (frame.event === "studio.end") {
+          publishBeforeState();
+          setRead((current) => ({ ...current, state: "ended" }));
+          return;
+        }
         if (frame.event !== mode) return;
         let parsed: StudioModeFrame;
         try { parsed = JSON.parse(frame.data) as StudioModeFrame; } catch { return; }
         const item = read(parsed);
         if (item === undefined || !accumulator.add(item)) return;
-        setRead((current) => current.runId !== runId ? current : { ...current, items: [...accumulator.items] });
+        schedulePublish();
       },
       onReconnect: (_attempt, error) => { if (error !== undefined) connection.report(error); }
     });
     stream.done.catch(() => { if (!controller.signal.aborted) setRead((current) => ({ ...current, state: "failed" })); });
-    return () => controller.abort();
+    return () => {
+      disposed = true;
+      if (publishTimer !== undefined) clearTimeout(publishTimer);
+      publishTimer = undefined;
+      controller.abort();
+    };
   // `read` and `same` stay the same pair for a screen's life, so they are not dependencies.
   }, [connection, runId, epoch, ready, follow, mode]);
   return got.runId === runId && enabled ? { items: got.items, state: got.state } : { items: [], state: runId === undefined ? "idle" : "reading" };

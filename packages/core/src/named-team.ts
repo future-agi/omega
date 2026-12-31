@@ -3,7 +3,7 @@ import { createId } from "./id.js";
 import { clipArtifactWithMarker, getAbortedSocietyRunResult, runSociety, SOCIETY_FAILURE_ARTIFACT_MARKERS, type SocietyIntegrationInput, type SocietyRunResult, type SocietyRuntimeOptions } from "./society-runtime.js";
 import type { SocietyCandidate } from "./society-emergence.js";
 import { deriveRosterRolesFromCandidates } from "./society-roster-roles.js";
-import { credentialFreeText, messageOfThrown, namedTeamLead, plainTeamText, plainTimeout, SOCIETY_TEAM_JOIN, textOfValue, wordsOfThrown, type SocietyTeamJoin, type TeamTrouble } from "./named-team-lead.js";
+import { credentialFreeText, messageOfThrown, namedTeamLead, plainTeamText, plainTimeout, SOCIETY_TEAM_JOIN, TEAM_JOIN_PRESERVATION_RULE, textOfValue, wordsOfThrown, type SocietyTeamJoin, type TeamTrouble } from "./named-team-lead.js";
 import type { RuntimeModelStreamEventHandler, ToolApprovalHandler } from "./runtime.js";
 import type { JsonObject, ToolApprovalDecision, ToolRiskLevel } from "./types.js";
 
@@ -357,7 +357,7 @@ export async function runNamedTeam(teamId: string, task: string, options: NamedT
     integrate: (input) => {
       return execute(input.memberId, {
         kind: "integration", subtaskId: "$integration", societyId: input.societyId,
-        objective: namedTeamJoinObjective(plan, input, leadId),
+        objective: `${namedTeamJoinObjective(plan, input, leadId)}\n\n${TEAM_JOIN_PRESERVATION_RULE}`,
         integration: { ...input, joinedArtifact: namedTeamJoinedArtifact(plan, input) }, signal: input.signal,
       });
     },

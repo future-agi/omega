@@ -42,6 +42,20 @@ const modulePath = "./named-team.js";
 const api = (): Promise<typeof import("./named-team.js")> => import(/* @vite-ignore */ modulePath);
 
 describe("runNamedTeam", () => {
+  it("tells the lead to keep every finding, and gives the lead's own answer as it is", async () => {
+    const { runNamedTeam } = await api();
+    const f = fixture();
+    const decision = "NO-GO: order 5522 was not scanned, and it belongs to account A-17.";
+    f.executeMember.mockImplementation(async (_memberId, input) => {
+      if (input.kind === "integration") return decision;
+      return input.subtaskId === "subtask-1" ? "Order 5522 was never scanned." : "Order 5522 is of account A-17.";
+    });
+    const result = await runNamedTeam(f.team.id, TASK, f.options);
+    const joining = f.executeMember.mock.calls.find(([, input]) => input.kind === "integration")?.[1];
+    expect(result).toMatchObject({ status: "completed", output: decision });
+    expect(joining?.objective).toContain("Keep every finding of every part");
+  });
+
   it("loads the requested team exactly once and maps its members into society candidates", async () => {
     const { runNamedTeam } = await api();
     const f = fixture();
