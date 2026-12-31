@@ -314,6 +314,7 @@ const STUDIO_RULES: readonly SwarmRouteRule[] = [
   ),
 
   studio("POST", "/deploy", "startDeploy", "deployment:manage"),
+  studio("POST", "/dev/reload/wait", "letRunsFinish", "deployment:manage"),
   studio("POST", "/deployment/stop", "stopDeployment", "deployment:stop", PERSON),
   studio("POST", "/deployment/resume", "resumeDeployment", "deployment:resume", PERSON),
   studio("DELETE", "/deployments/{deploymentId}/data", "eraseDeploymentData", "deployment:manage", {
