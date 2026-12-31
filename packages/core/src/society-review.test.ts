@@ -362,6 +362,8 @@ interface Turn {
   readonly edit: Edit;
   /** Works in its own copy, beside the other members of the turn. */
   readonly copy?: true;
+  /** What it did in its copy is saved beside the staged folder, and not brought into it. */
+  readonly conflict?: true;
   readonly fails?: true;
 }
 
@@ -409,7 +411,8 @@ async function played(
           .catch(() => undefined);
       }),
     );
-    for (const { edit, copy } of beside) if (copy === true) change(staged, edit);
+    for (const { edit, copy, conflict } of beside)
+      if (copy === true && conflict !== true) change(staged, edit);
   }
   change(staged, after);
   const failed = new Set(all.filter((turn) => turn.fails).map((turn) => turn.id));
@@ -419,8 +422,13 @@ async function played(
   const review = writeSocietyReview({
     runDirectory,
     runId: RUN,
-    entries: [...new Map(all.map((turn) => [turn.id, turn])).values()].map(({ id, copy, edit }) =>
-      result(id, failed.has(id) ? "failed" : "unverified", copy === true ? Object.keys(edit) : []),
+    entries: [...new Map(all.map((turn) => [turn.id, turn])).values()].map(
+      ({ id, copy, conflict, edit }) =>
+        result(
+          id,
+          failed.has(id) ? "failed" : "unverified",
+          copy === true && conflict !== true ? Object.keys(edit) : [],
+        ),
     ),
     recorded: {
       steps: recorded.steps.filter((step) => !step.by.some((id) => lost.has(id))),
@@ -650,6 +658,70 @@ describe("content that is at another path later", () => {
     ]);
     await run.decide({ reject: ["b"], accept: ["a", "d"] });
     expect([run.read("x.ts"), run.read("y.ts")]).toEqual([undefined, undefined]);
+  });
+});
+
+describe("content of a version that never reached the staged copy", () => {
+  /** A and C change `auth.ts` differently at once, so neither version is merged. Then D takes C's. */
+  const settled = (edit: Record<string, string | null>) =>
+    played({ "auth.ts": "original" }, [
+      [
+        { id: "a", copy: true, conflict: true, edit: { "auth.ts": "A" } },
+        { id: "c", copy: true, conflict: true, edit: { "auth.ts": "C" } },
+      ],
+      { id: "d", edit },
+    ]);
+
+  it("still belongs to its maker when a later member settles the conflict with it", async () => {
+    const run = await settled({ "auth.ts": "C", "d.ts": "D" });
+    const outcome = await run.decide({ reject: ["c"], accept: ["a", "d"] });
+    expect(outcome.withheld).toContain("auth.ts");
+    expect([run.read("auth.ts"), run.read("d.ts")]).toEqual(["original", "D"]);
+  });
+
+  it("still belongs to its maker at a new path", async () => {
+    const run = await settled({ "src/auth.ts": "C" });
+    const outcome = await run.decide({ reject: ["c"], accept: ["a", "d"] });
+    expect(outcome.withheld).toContain("src/auth.ts");
+    expect(run.read("src/auth.ts")).toBeUndefined();
+  });
+
+  it("still belongs to its maker when the record of the member that moved it is missing", async () => {
+    const run = await played(
+      { "auth.ts": "original" },
+      [
+        { id: "c", edit: { "auth.ts": "C" } },
+        { id: "d", edit: { "auth.ts": null, "src/auth.ts": "C" } },
+      ],
+      {},
+      { members: ["d"] },
+    );
+    const outcome = await run.decide({
+      reject: ["c"],
+      accept: ["d", SOCIETY_REVIEW_SHARED_ENTRY],
+    });
+    expect(outcome.withheld).toContain("src/auth.ts");
+    expect(run.read("src/auth.ts")).toBeUndefined();
+  });
+
+  it("belongs to everybody who made it side by side", async () => {
+    const sides = ["a", "b", "c"].map(
+      (id): Turn => ({
+        id,
+        copy: true,
+        conflict: true,
+        edit: { "x.ts": id === "b" ? "B" : "same" },
+      }),
+    );
+    const run = await played({}, [sides, { id: "d", edit: { "y.ts": "same" } }]);
+    for (const id of ["a", "c"])
+      expect(run.changesOf(id)?.map((change) => change.path)).toEqual(["y.ts"]);
+  });
+
+  it("does not hold back the other side of the conflict", async () => {
+    const run = await settled({ "auth.ts": "A" });
+    await run.decide({ reject: ["c"], accept: ["a", "d"] });
+    expect(run.read("auth.ts")).toBe("A");
   });
 });
 

@@ -15,12 +15,13 @@
  *   - a path that changed in the workspace since the run keeps what the workspace has.
  *
  * What is never applied, whatever is decided: a path whose name can stand for `.git` or `.omega`, and a symbolic link that
- * leads into one of them or out of the workspace. The other changes of the same member are. The record is a file that
- * anything on this computer can write, so this is checked at each decision, and nothing is written through a link.
+ * leads into one of them or out of the workspace, by itself or through other links. The other changes of the same member
+ * are. The record is a file that anything on this computer can write, so this is checked at each decision, and nothing is
+ * written through a link.
  *
  * @module society-review
  */
-import { readdirSync } from "node:fs";
+import { lstatSync, readdirSync, readlinkSync, realpathSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink } from "node:fs/promises";
 import { join, resolve as resolvePath } from "node:path";
 import { stripVTControlCharacters } from "node:util";
@@ -269,9 +270,11 @@ function versionsOf(input: {
   /** Results whose copy was merged with this path. */
   readonly merged: readonly string[];
   readonly unfinished: readonly string[];
+  /** Who first made what the staged copy holds here, at any path. */
+  readonly makers: readonly string[];
 }): readonly PathVersion[] {
-  const { before, left, steps, unfinished } = input;
-  const others = [...unfinished, SOCIETY_REVIEW_SHARED_ENTRY];
+  const { before, left, steps, unfinished, makers } = input;
+  const others = [...new Set([...unfinished, SOCIETY_REVIEW_SHARED_ENTRY, ...makers])];
   const explained = new Set(steps.flatMap((step) => step.by));
   const strays = input.merged.filter((id) => !explained.has(id));
   const known: (SocietyWorkDirectorySnapshotEntry | null)[] = [before];
@@ -371,11 +374,14 @@ export function writeSocietyReview(input: {
   const atStart = new Set([...input.before.values()].map(contentOf));
   /** Who first made each content that the run did not start with. */
   const makers = new Map<string, readonly string[]>();
+  /** By path, the contents that never reached the staged copy. */
+  const leftOut = new Map<string, Set<string>>();
   for (const step of input.recorded.steps) {
     let by = named(step.by);
-    // The copy of a stopped member, or one side of a conflict, never reached the staged copy.
-    if (step.copy === true && !by.some((id) => merged.get(step.path)?.includes(id) === true))
-      continue;
+    // The copy of a stopped member, or one side of a conflict, never reached the staged copy. A later member may still
+    // have taken its content from where it is saved, so its maker counts.
+    const arrived =
+      step.copy !== true || by.some((id) => merged.get(step.path)?.includes(id) === true);
     const earlier = steps.get(step.path) ?? [];
     const content = contentOf(step.after);
     // A file that a member moved or copied still belongs to whoever made it, also when that member's record is missing.
@@ -386,10 +392,16 @@ export function writeSocietyReview(input: {
           ? named([...input.recorded.unfinished, SOCIETY_REVIEW_SHARED_ENTRY])
           : []);
       // Members that made the same change to one path side by side all made it.
-      const together = first.length === 0 || contentOf(earlier.at(-1)?.after) === content;
+      const together =
+        first.length === 0 ||
+        contentOf(earlier.at(-1)?.after) === content ||
+        (step.copy === true && leftOut.get(step.path)?.has(content) === true);
       makers.set(content, together ? [...new Set([...first, ...by])] : first);
       by = [...new Set([...by, ...first])];
+      if (!arrived)
+        leftOut.set(step.path, (leftOut.get(step.path) ?? new Set<string>()).add(content));
     }
+    if (!arrived) continue;
     steps.set(step.path, [...earlier, { ...step, by }]);
   }
   const kept = keptVersions(input.runDirectory);
@@ -406,6 +418,7 @@ export function writeSocietyReview(input: {
         steps: made,
         merged: merged.get(path) ?? [],
         unfinished: named(input.recorded.unfinished),
+        makers: makers.get(contentOf(left) ?? "") ?? [],
       }).map((version) =>
         version.after?.kind !== "file" ||
         kept.has(version.after.sha256) ||
@@ -594,6 +607,162 @@ function linkStaysInside(path: string, target: string): boolean {
   return true;
 }
 
+/** How many links a path may lead through, as on Linux. */
+const LINK_HOPS = 40;
+/** How many turns the search below takes at most, whatever a record holds. */
+const LINK_TURNS = 1_000;
+
+/** The accepted versions, by a form of their path that is the same for names a file system may take for one. */
+type Planned = ReadonlyMap<string, readonly { readonly path: string; readonly target: Target }[]>;
+const foldedPath = (path: string): string => path.normalize("NFC").toLowerCase();
+
+function plannedOf(accepted: ReadonlyMap<string, Target>): Planned {
+  const planned = new Map<string, { readonly path: string; readonly target: Target }[]>();
+  for (const [path, target] of accepted) {
+    const key = foldedPath(path);
+    planned.set(key, [...(planned.get(key) ?? []), { path, target }]);
+  }
+  return planned;
+}
+
+/**
+ * Follows a symbolic link at `path` through every link after it, name by name. The merge may still hold back any planned
+ * version, so where one is planned, both it and what the workspace has now are followed.
+ *
+ * @returns undefined when every way stays in the workspace, away from `.git` and `.omega`. Otherwise, or when that cannot
+ * be told (a circle, too many links, a folder that cannot be read), the planned links on the way that does not.
+ */
+function strayWay(
+  workspaceRoot: string,
+  planned: Planned,
+  path: string,
+  target: string,
+): readonly string[] | undefined {
+  const roots = [workspaceRoot, realpathSync(workspaceRoot)];
+  /** The turns taken; true while one is being followed, so that meeting it again is a circle. */
+  const turns = new Map<string, boolean>();
+
+  const follow = (
+    folder: readonly string[],
+    to: string,
+    rest: readonly string[],
+    passed: readonly string[],
+    hops: number,
+  ): readonly string[] | undefined => {
+    let from = folder;
+    let way = to;
+    if (way.startsWith("/")) {
+      const root = roots.find((item) => way === item || way.startsWith(`${item}/`));
+      if (root === undefined) return passed;
+      from = [];
+      way = way.slice(root.length);
+    }
+    if (to === "" || hops > LINK_HOPS || regExpTest(/[\\\0]|^[a-z]:/iu, way)) return passed;
+    const parts = [...way.split("/"), ...rest].filter((part) => part !== "" && part !== ".");
+    const turn = `${from.join("/")}\0${parts.join("/")}`;
+    const taken = turns.get(turn);
+    if (taken !== undefined) return taken ? passed : undefined;
+    if (turns.size >= LINK_TURNS) return passed;
+    turns.set(turn, true);
+    const stray = walk(from, parts, passed, hops);
+    turns.set(turn, false);
+    return stray;
+  };
+
+  const walk = (
+    from: readonly string[],
+    parts: readonly string[],
+    passed: readonly string[],
+    hops: number,
+  ): readonly string[] | undefined => {
+    let folder = from;
+    /** Whether the way so far is made of folders that are there. */
+    let real = true;
+    for (const [index, part] of parts.entries()) {
+      if (part === "..") {
+        if (!real || folder.length === 0) return passed;
+        folder = folder.slice(0, -1);
+        continue;
+      }
+      if (isClosedName(part)) return passed;
+      const at = [...folder, part].join("/");
+      const rest = parts.slice(index + 1);
+      let plans = planned.get(foldedPath(at)) ?? [];
+      let isLink: boolean, isFolder: boolean;
+      try {
+        const there = lstatSync(join(workspaceRoot, at), { throwIfNoEntry: false });
+        // A name in other letter case is another file when both are there, or when this one is planned by itself.
+        if (there !== undefined || plans.some((plan) => plan.path === at))
+          plans = plans.filter((plan) => {
+            if (plan.path === at) return true;
+            const other = lstatSync(join(workspaceRoot, plan.path), { throwIfNoEntry: false });
+            return there !== undefined && other?.ino === there.ino && other.dev === there.dev;
+          });
+        for (const plan of plans) {
+          if (plan.target?.kind !== "symlink") continue;
+          const stray = follow(folder, plan.target.target, rest, [...passed, plan.path], hops + 1);
+          if (stray !== undefined) return stray;
+        }
+        isLink = there?.isSymbolicLink() === true;
+        isFolder = there?.isDirectory() === true;
+        if (isLink) {
+          const next = readlinkSync(join(workspaceRoot, at));
+          const stray = follow(folder, next, rest, passed, hops + 1);
+          if (stray !== undefined) return stray;
+        }
+      } catch {
+        return passed;
+      }
+      // Past a link, only a folder that is planned in its place leads on.
+      if (isLink && !plans.some(({ target }) => target?.kind === "directory")) return undefined;
+      real &&= isFolder;
+      folder = [...folder, part];
+    }
+    return undefined;
+  };
+
+  return follow(path.split("/").slice(0, -1), target, [], [], 1);
+}
+
+/** Where the symbolic link at `path` leads; undefined when there is none. */
+function linkAt(path: string): string | undefined {
+  try {
+    return readlinkSync(path);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The links of `ready` that may not be made, although each reads well by itself: one that leads out of the workspace, or
+ * to a closed name, through other links, and one through which a link of an earlier decision would.
+ */
+function strayLinks(
+  workspaceRoot: string,
+  record: ReviewRecord,
+  ready: ReadonlyMap<string, Target>,
+  /** `ready`, and the accepted versions that are refused by themselves: a link to one of these is not made either. */
+  accepted: ReadonlyMap<string, Target>,
+): ReadonlySet<string> {
+  const planned = plannedOf(accepted);
+  const stray = new Set<string>();
+  const befores = new Map(record.paths.map(({ path, before }) => [path, before]));
+  for (const [path, target] of ready)
+    if (
+      target?.kind === "symlink" &&
+      !same(befores.get(path) ?? null, target) &&
+      strayWay(workspaceRoot, planned, path, target.target) !== undefined
+    )
+      stray.add(path);
+  for (const path of record.applied) {
+    const target = isInside(path) ? linkAt(join(workspaceRoot, path)) : undefined;
+    if (target === undefined) continue;
+    for (const passed of strayWay(workspaceRoot, planned, path, target) ?? [])
+      if (ready.has(passed)) stray.add(passed);
+  }
+  return stray;
+}
+
 /** Why a version is never applied, whoever is accepted; undefined when it may be. */
 function refusalOf(
   { path, before }: Pick<ReviewedPath, "path" | "before">,
@@ -728,14 +897,19 @@ function foldersAbove(path: string): string[] {
 }
 
 /** Sorts the paths that are not applied yet by what the decisions say about their versions. */
-function sortPaths(record: ReviewRecord, entries: readonly SocietyReviewEntry[]): SortedPaths {
+function sortPaths(
+  record: ReviewRecord,
+  entries: readonly SocietyReviewEntry[],
+  workspaceRoot: string,
+): SortedPaths {
   const decisions = new Map(entries.map((entry) => [entry.id, entry.decision]));
   const decisionOf = ({ by }: PathVersion): SocietyReviewDecision => {
     const all = by.map((id) => decisions.get(id) ?? "pending");
     return all.includes("rejected") ? "rejected" : all.includes("pending") ? "pending" : "accepted";
   };
   const applied = new Set(record.applied);
-  const ready = new Map<string, Target>();
+  const ready = new Map<string, Target>(),
+    accepted = new Map<string, Target>();
   const waiting = new Set<string>(),
     withheld = new Set<string>(),
     refused = new Map<string, string>();
@@ -754,10 +928,18 @@ function sortPaths(record: ReviewRecord, entries: readonly SocietyReviewEntry[])
       if (holdsAccepted(0)) waiting.add(path);
     } else if (upTo > 0) {
       const version = versions[upTo - 1]!;
+      accepted.set(path, version.after);
       const reason = refusalOf(item, version);
       if (reason === undefined) ready.set(path, version.after);
       else refused.set(path, reason);
     }
+  }
+  for (const path of strayLinks(workspaceRoot, record, ready, accepted)) {
+    ready.delete(path);
+    refused.set(
+      path,
+      "it is a symbolic link that leads out of the workspace, to .git or .omega, or in a circle, together with other links",
+    );
   }
   const byPath = new Map(record.paths.map((item) => [item.path, item]));
   const folders = new Set(record.paths.flatMap(({ path }) => foldersAbove(path)));
@@ -849,12 +1031,13 @@ export async function decideSocietyReview(
     async () => {
       const record = await readRecord(runDirectory, runId);
       const entries = decided(record, decisions);
-      const { ready, waiting, withheld, refused } = sortPaths(record, entries);
+      const workspaceRoot = resolvePath(location.workspaceRoot);
+      const { ready, waiting, withheld, refused } = sortPaths(record, entries, workspaceRoot);
       const view = await buildView(runDirectory, record, ready);
       try {
         const accepted: ReviewRecord = { ...record, entries };
         writeRecord(runDirectory, accepted);
-        const merge = await applyView(resolvePath(location.workspaceRoot), record, view);
+        const merge = await applyView(workspaceRoot, record, view);
         const next: ReviewRecord = {
           ...accepted,
           applied: [...new Set([...record.applied, ...merge.applied])].sort(),

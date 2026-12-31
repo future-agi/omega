@@ -5,10 +5,12 @@ import { spawn, type ChildProcess } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   realpathSync,
   renameSync,
   rmSync,
@@ -67,7 +69,7 @@ type Work = (directory: string) => void | Promise<void>;
 /** A and B at once in copies, then C alone, then D alone, over a workspace with `files` and an empty `.git/hooks`. */
 async function denied(
   files: Readonly<Record<string, string>>,
-  work: Record<"a" | "c" | "d", Work>,
+  work: Record<"a" | "c" | "d", Work> & { readonly b?: Work },
 ) {
   const workspace = folder("society-review-safety-");
   mkdirSync(join(workspace, ".git/hooks"), { recursive: true });
@@ -99,8 +101,9 @@ async function denied(
       maxConcurrentSubtasks: 2,
       workerExecutor: async ({ subtaskId, context }) => {
         const directory = context.workDirectory!;
-        if (subtaskId === "b") writeFileSync(join(directory, "b.txt"), "B");
-        else await work[subtaskId as "a" | "c" | "d"](directory);
+        const own = work[subtaskId as "a" | "b" | "c" | "d"];
+        if (own === undefined) writeFileSync(join(directory, "b.txt"), "B");
+        else await own(directory);
         return `finished ${subtaskId}`;
       },
       memberCopies: true,
@@ -357,6 +360,27 @@ describe("a member that moves or copies a rejected member's file", { timeout: 90
   });
 });
 
+describe("a rejected member whose version lost a merge conflict", { timeout: 90_000 }, () => {
+  it("does not get it applied when a later member settles the conflict with it", async () => {
+    const run = await denied(
+      { "auth.ts": "original" },
+      {
+        a: (directory) => writeFileSync(join(directory, "auth.ts"), "A"),
+        b: (directory) => writeFileSync(join(directory, "auth.ts"), "B-REJECTED"),
+        c: () => {},
+        d: (directory) => {
+          expect(readFileSync(join(directory, "auth.ts"), "utf8")).toBe("original");
+          writeFileSync(join(directory, "auth.ts"), "B-REJECTED");
+        },
+      },
+    );
+    const { outcome } = await run.decide(["a", "c", "d"], ["b"]);
+    expect(run.read("auth.ts")).toBe("original");
+    expect(outcome!.withheld).toEqual(["auth.ts"]);
+    expect((await run.entry("b")).changes.map((change) => change.path)).toEqual(["auth.ts"]);
+  });
+});
+
 describe("a member that puts something in place of a folder that is not applied", {
   timeout: 90_000,
 }, () => {
@@ -484,6 +508,140 @@ describe("a review record that something else on this computer wrote", { timeout
       expect(out, target).toContain("Not applied: link (");
       expect(readdirSync(run.workspace).sort(), target).toEqual([".git", ".omega"]);
     }
+  });
+
+  /** Puts links into the workspace, stages others, accepts everything, and answers with what is there afterwards. */
+  async function linked(
+    there: Readonly<Record<string, string>>,
+    staged: Readonly<Record<string, string>>,
+    prepare: (workspace: string) => void = () => {},
+  ) {
+    const run = forged(
+      Object.entries(staged).map(([path, target]) => [path, null, { kind: "symlink", target }]),
+    );
+    prepare(run.workspace);
+    for (const [path, target] of Object.entries(there))
+      symlinkSync(target, join(run.workspace, path));
+    const { code, out } = await run.command("--accept-verified");
+    const made = Object.keys(staged).filter(
+      (path) => lstatSync(join(run.workspace, path), { throwIfNoEntry: false }) !== undefined,
+    );
+    return { run, code, out, made };
+  }
+
+  it("gets no link that leads there through a link the workspace has", async () => {
+    const outside = folder("society-review-outside-");
+    for (const target of [
+      ".git",
+      ".git/hooks",
+      "./.git",
+      ".omega",
+      "../outside",
+      "..",
+      outside,
+      "docs/../../x",
+      "docs/../.git",
+    ]) {
+      const { code, out, made } = await linked({ safe: target }, { link: "safe" }, (workspace) =>
+        mkdirSync(join(workspace, "docs")),
+      );
+      expect(made, target).toEqual([]);
+      expect(code, target).toBe(1);
+      expect(out, target).toContain("Not applied: link (it is a symbolic link");
+    }
+    const below = await linked({ "docs/up": ".." }, { link: "docs/up/.git" }, (workspace) =>
+      mkdirSync(join(workspace, "docs")),
+    );
+    expect(below.made).toEqual([]);
+    const through = await linked(
+      { "docs/git": "../.git" },
+      { link: "docs/git/hooks" },
+      (workspace) => mkdirSync(join(workspace, "docs")),
+    );
+    expect(through.made).toEqual([]);
+  });
+
+  it("gets no link that leads there after several links, whoever made them", async () => {
+    const chain = { a: "b", b: "c", c: ".git" };
+    for (const names of [["a"], ["b"], ["a", "b"], ["a", "c"], ["a", "b", "c"]]) {
+      const all = Object.entries(chain);
+      const { code, made } = await linked(
+        Object.fromEntries(all.filter(([name]) => !names.includes(name))),
+        Object.fromEntries(all.filter(([name]) => names.includes(name))),
+      );
+      expect(made, names.join()).toEqual([]);
+      expect(code, names.join()).toBe(1);
+    }
+    const longer = Object.fromEntries(
+      Array.from({ length: 45 }, (_, index) => [`l${index}`, `l${index + 1}`]),
+    );
+    expect((await linked(longer, { link: "l0" })).made).toEqual([]);
+  });
+
+  it("gets no link that leads in a circle", async () => {
+    expect((await linked({}, { a: "b", b: "a" })).made).toEqual([]);
+    expect((await linked({ b: "a" }, { a: "b" })).made).toEqual([]);
+    expect((await linked({}, { a: "a" })).made).toEqual([]);
+    expect((await linked({ a: "a/x" }, { b: "a" })).made).toEqual([]);
+  });
+
+  it("gets no link to a name that only seems to be replaced", async () => {
+    // The workspace has a link where the record says that there was nothing, so the file is held back.
+    const run = forged([
+      ["link", null, { kind: "symlink", target: "safe" }],
+      ["safe", null, file],
+    ]);
+    symlinkSync(".git", join(run.workspace, "safe"));
+    expect((await run.command("--accept-verified")).code).toBe(1);
+    expect(readdirSync(run.workspace).sort()).toEqual([".git", ".omega", "safe"]);
+    expect(readlinkSync(join(run.workspace, "safe"))).toBe(".git");
+  });
+
+  it("gets no link that a later decision would turn there", async () => {
+    const run = forged([
+      ["link", null, { kind: "symlink", target: "x/y" }],
+      ["x", null, { kind: "symlink", target: "sub" }],
+    ]);
+    mkdirSync(join(run.workspace, "sub"));
+    symlinkSync("../.git", join(run.workspace, "sub/y"));
+    const record = join(run.workspace, ".omega/society-copies/run-1/review.json");
+    const value = JSON.parse(readFileSync(record, "utf8"));
+    value.entries.push({ ...value.entries[0], id: "team/b", changes: [] });
+    value.paths[1].versions[0].by = ["team/b"];
+    writeFileSync(record, JSON.stringify(value));
+    const first = await run.decide(["a"], []);
+    expect(first.outcome!.applied).toEqual(["link"]);
+    const second = await run.decide(["b"], []);
+    expect(second.outcome!.applied).toEqual([]);
+    expect(second.outcome!.notApplied.map((failure) => failure.path)).toEqual(["x"]);
+  });
+
+  it("gets a link to something in the workspace, also through other links", async () => {
+    const docs = (workspace: string): void => {
+      mkdirSync(join(workspace, "docs"));
+      writeFileSync(join(workspace, "docs/readme.md"), "read me");
+    };
+    const direct = await linked({}, { link: "docs/readme.md" }, docs);
+    expect(direct).toMatchObject({ code: 0, made: ["link"] });
+    expect(direct.run.read("link")).toBe("read me");
+    const { run, code, made } = await linked(
+      { manual: "docs", "docs/up": "../docs" },
+      { link: "manual/up/readme.md", "docs/again": "../link" },
+      docs,
+    );
+    expect({ code, made }).toEqual({ code: 0, made: ["link", "docs/again"] });
+    expect(run.read("docs/again")).toBe("read me");
+    const whole = await linked({}, { link: "whole/readme.md" }, (workspace) => {
+      docs(workspace);
+      symlinkSync(join(workspace, "docs"), join(workspace, "whole"));
+    });
+    expect(whole).toMatchObject({ code: 0, made: ["link"] });
+    // Where letter case tells files apart, a link may lead to the same name in other case.
+    if (process.platform === "linux")
+      expect(await linked({}, { "docs/README.md": "readme.md" }, docs)).toMatchObject({
+        code: 0,
+        made: ["docs/README.md"],
+      });
   });
 
   it("does not write where a folder of the workspace is a link by now", async () => {
