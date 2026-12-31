@@ -778,8 +778,8 @@
       "reason": "true, in a test-only image: the ROS 2 robot that src/ros2-rosbridge.docker.test.ts talks to sets no USER, so its rosbridge and rclpy node run as root in the container. It is never published or deployed; a developer builds and runs it by hand (the file's own command binds port 9090 to 127.0.0.1 and caps memory at 1 GB), and it holds no secret. Fix: create a non-root user after the apt step and switch to it before CMD (the ros base image has none)",
       "owner": "nik13",
       "tracking": "the robotics-ros2-provider package's live conformance test image (packages/robotics-ros2-provider/test/rosbridge)",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: re-read; still a test-only image that is never published or deployed, accepted again until the expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: re-read; still a test-only image that is never published or deployed, accepted again until the expiry"
     },
     {
       "tool": "semgrep",
@@ -821,8 +821,8 @@
       "reason": "test-only: a plaintext request to a loopback server the test starts itself (127.0.0.1) or to a reserved .test name served by the offline fixture; not browser code talking to a remote host",
       "owner": "nik13",
       "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -834,8 +834,8 @@
       "reason": "test-only: a plaintext request to a loopback server the test starts itself (127.0.0.1) or to a reserved .test name served by the offline fixture; not browser code talking to a remote host",
       "owner": "nik13",
       "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -847,8 +847,8 @@
       "reason": "test-only: a plaintext request to a loopback server the test starts itself (127.0.0.1) or to a reserved .test name served by the offline fixture; not browser code talking to a remote host",
       "owner": "nik13",
       "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -860,8 +860,8 @@
       "reason": "test-only: a test or TUI end-to-end PTY driver executes the command and environment its own test fixture builds (the interpreter itself, a fixture driver or a scenario argv), never input from outside the test",
       "owner": "nik13",
       "tracking": "the test drivers under packages/cli/scripts/tui-e2e and sdks/python/omega_bridge fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -873,8 +873,8 @@
       "reason": "test-only: a test or TUI end-to-end PTY driver executes the command and environment its own test fixture builds (the interpreter itself, a fixture driver or a scenario argv), never input from outside the test",
       "owner": "nik13",
       "tracking": "the test drivers under packages/cli/scripts/tui-e2e and sdks/python/omega_bridge fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -886,8 +886,8 @@
       "reason": "test-only: a test or TUI end-to-end PTY driver executes the command and environment its own test fixture builds (the interpreter itself, a fixture driver or a scenario argv), never input from outside the test",
       "owner": "nik13",
       "tracking": "the test drivers under packages/cli/scripts/tui-e2e and sdks/python/omega_bridge fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -899,8 +899,8 @@
       "reason": "test-only: a plaintext request to a loopback server the test starts itself (127.0.0.1) or to a reserved .test name served by the offline fixture; not browser code talking to a remote host",
       "owner": "nik13",
       "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -912,8 +912,8 @@
       "reason": "test-only: a plaintext request to a loopback server the test starts itself (127.0.0.1) or to a reserved .test name served by the offline fixture; not browser code talking to a remote host",
       "owner": "nik13",
       "tracking": "move these tests' requests behind a shared loopback helper the rule can recognise, or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -925,8 +925,8 @@
       "reason": "true, in a test-only image: the crewai bridge proof environment (its header: PROOF ENVIRONMENT only; not a deployed Omega image) sets no USER before its ENTRYPOINT; it is never published and its wrapper runs it with --network none",
       "owner": "nik13",
       "tracking": "the omega_bridge crewai proof fixture: add a non-root USER before the ENTRYPOINT",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -938,8 +938,8 @@
       "reason": "test-only: the crewai proof harness parses the JUnit XML report that its own pytest run just wrote in the proof container; no outside XML reaches it",
       "owner": "nik13",
       "tracking": "the omega_bridge crewai proof fixture: parse the report with defusedxml or read pytest's result another way",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -951,8 +951,8 @@
       "reason": "test-only: subprocess.run of the test's own interpreter (sys.executable -I -B -S -c) with a fixed code string and the fixture's dist path; no outside input reaches the command",
       "owner": "nik13",
       "tracking": "the omega_bridge Python test fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -964,8 +964,8 @@
       "reason": "test-only: subprocess.Popen of the fixture's own child_driver.py under the test's interpreter, with os.environ filtered of PYTHON*, FI_* and OMEGA_* variables plus the fixture's local bridge settings; no outside input chooses the command",
       "owner": "nik13",
       "tracking": "the omega_bridge Python test fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "semgrep",
@@ -977,8 +977,8 @@
       "reason": "test-only: subprocess.run of the oracle Python with a fixed validation script and the test's own JSON config as an argument; no outside input chooses the command",
       "owner": "nik13",
       "tracking": "the omega_bridge Python test fixtures: pass a fixed allowlisted environment or confirm them as reviewed false positives",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: test-only code, read in its file; it blocks again on expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: test-only code, read in its file; it blocks again on expiry"
     },
     {
       "tool": "gitleaks",

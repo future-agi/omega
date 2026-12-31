@@ -154,6 +154,8 @@ You can also call these components from your own loop. [Context engineering opti
 
 `skipUnreadMetacognition` (default `false`): Skip consulting the model-backed `metacognition` port when no monitor threshold consumes feeling-of-knowing (`thresholds.lowConfidence === undefined`), keeping proxy FOK with zero extra model calls. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
+`windowBudget` (default `false`): Also compact against the room left after the route's reply reserve and safety margin. Enable it for long or tool-heavy runs when that route-aware budget should trigger compaction; leave it unset for threshold-only behavior. Near the end of the available room it forces compaction, and if `transcriptSummarizer` is missing, throws or returns empty, it keeps a bounded state capsule containing the goal, changed files, checks and unresolved errors in place of older turns.
+
 One manager instance counts fresh starts used and consecutive compactions that changed nothing, and through `goalStack` holds open subgoals. Without a relevance judge it also remembers where its view of each transcript starts, with the `[EARLIER IN THIS TASK]` digest of what that view leaves out ([The working set](#the-working-set-keeprecent-admittokenfraction-engagemintokens)).
 
 Passed to `createOmega`, one manager serves every run of the app: parallel workflow steps, `evaluate` cases run with `concurrency`, and runs of a `DurableRunController` built on `app.runtime`. They share its counts and subgoals, but each transcript keeps its own view start and digest. So give each run its own manager, in its own app or `runAgent` call, unless the runs continue one conversation, such as a chat.
