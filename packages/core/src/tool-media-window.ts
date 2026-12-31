@@ -174,9 +174,10 @@ export function createRunToolMediaWindow(
 }
 
 /**
- * The runtime's `toolMediaBudget` option with its defaults filled in: 16 parts and 16 MiB, and
- * one-at-a-time eviction unless `evictToParts` is set. Each limit must be a whole number of 0 or more;
- * 0 parts lets no tool media reach the model. `evictToParts` must also be at most `maxParts`.
+ * The runtime's `toolMediaBudget` option with its defaults filled in: 16 parts and 16 MiB. An
+ * `evictToParts` that is not set stays out, for {@link runToolMediaLimits} to decide in each run. Each
+ * limit must be a whole number of 0 or more; 0 parts lets no tool media reach the model.
+ * `evictToParts` must also be at most `maxParts`.
  *
  * @throws Error naming the bad field when a limit is not a non-negative safe integer, or when
  * `evictToParts` is over `maxParts`.
@@ -199,4 +200,15 @@ export function resolveToolMediaBudget(option: Partial<ToolMediaAdmissionLimits>
     throw new Error(`toolMediaBudget.evictToParts must be at most maxParts (${maxParts}), got ${evictToParts}.`);
   }
   return { maxParts, maxEncodedBytes, evictToParts };
+}
+
+/**
+ * The limits of one run's media budget. `evictToParts` is what the option says. When it says nothing and the run's
+ * route caches the conversation, it is half of `maxParts`: taking media out rewrites an early message, so one part at a
+ * time would lose the cached prefix on every request once the view is full, and a batch loses it once. Without such a
+ * cache there is nothing to save, and eviction stays one at a time so the model sees as much media as fits.
+ */
+export function runToolMediaLimits(limits: ToolMediaAdmissionLimits, cachesConversation: boolean): ToolMediaAdmissionLimits {
+  if (!cachesConversation || limits.evictToParts !== undefined) return limits;
+  return { ...limits, evictToParts: Math.min(limits.maxParts, Math.max(1, Math.floor(limits.maxParts / 2))) };
 }

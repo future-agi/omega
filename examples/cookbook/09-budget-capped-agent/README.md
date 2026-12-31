@@ -154,7 +154,7 @@ When no output token fits, step 1 fails. The ledger records `model.spend_budget.
 
 <details><summary>Source</summary>
 
-The policy fields and defaults: `packages/core/src/spend-budget.ts:150-178`. The runtime wraps the provider and traces each ledger event: `packages/core/src/runtime.ts:3943-4037`. Reserve, and the USD refusal: `packages/core/src/spend-budget.ts:915-974`. The allowance: `packages/core/src/spend-budget.ts:1598-1622`, `packages/core/src/model-output-reserve.ts:72-78`. The cap goes on the request: `packages/core/src/spend-budget.ts:1383`. Settle, the no-usage charge and the over-cap stop: `packages/core/src/spend-budget.ts:979-1046`, `packages/core/src/spend-usage.ts:67-70`, `packages/core/src/spend-budget.ts:594-602`. The error's fields: `packages/core/src/spend-budget.ts:1723-1741`. The charged cost on the response: `packages/core/src/spend-budget.ts:1537-1551`.
+The policy fields and defaults: `packages/core/src/spend-budget.ts:150-178`. The runtime wraps the provider and traces each ledger event: `packages/core/src/runtime.ts:3995-4090`. Reserve, and the USD refusal: `packages/core/src/spend-budget.ts:915-974`. The allowance: `packages/core/src/spend-budget.ts:1598-1622`, `packages/core/src/model-output-reserve.ts:72-78`. The cap goes on the request: `packages/core/src/spend-budget.ts:1383`. Settle, the no-usage charge and the over-cap stop: `packages/core/src/spend-budget.ts:979-1046`, `packages/core/src/spend-usage.ts:67-70`, `packages/core/src/spend-budget.ts:594-602`. The error's fields: `packages/core/src/spend-budget.ts:1723-1741`. The charged cost on the response: `packages/core/src/spend-budget.ts:1537-1551`.
 
 </details>
 

@@ -188,7 +188,7 @@ import {
   createExecutedAdversarialVerifier
 } from "./spec-grounded-verify.js";
 import { ToolRegistry, annotationsToJson, type ToolErrorPolicy, type ToolMediaAdmissionLimits, type ToolRetryOptions } from "./tools.js";
-import { createRunToolMediaWindow, resolveToolMediaBudget } from "./tool-media-window.js";
+import { createRunToolMediaWindow, resolveToolMediaBudget, runToolMediaLimits } from "./tool-media-window.js";
 import { InMemoryTraceSink, traceEvent } from "./tracing.js";
 import { resolveDefaultTraceSink } from "./default-trace-sink.js";
 import { attachFutureAgiTracing } from "./futureagi-tracing.js";
@@ -1762,8 +1762,8 @@ export interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRe
    * parts and `maxEncodedBytes` bytes of them as JSON, counted across the whole run, since every later
    * request resends them. Media from a tool whose `resultMediaRetention` is `"recent"` (the computer
    * tools) makes room for newer media by leaving the model's context oldest first, so such a tool can
-   * be called any number of times; other media past the budget is refused. A field left out keeps its
-   * default. Each limit is a whole number of 0 or more.
+   * be called any number of times; other media past the budget is refused. On a route that caches the conversation (`ModelProvider.keepsTurnHints`)
+   * the older media leaves in batches, down to half of `maxParts`, unless `evictToParts` is set. A field left out keeps its default. Each limit is a whole number of 0 or more.
    *
    * @default { maxParts: 16, maxEncodedBytes: 16 MiB }
    */
@@ -3933,8 +3933,8 @@ export class OmegaRuntime {
       // per-turn reset would still allow retained/provider payload to grow without bound. Media of a
       // `resultMediaRetention: "recent"` tool is evicted to make room instead; the window takes each
       // evicted part out of `messages` before the next checkpoint and the next model request.
-      const toolMediaWindow = createRunToolMediaWindow(this.toolMediaBudget, (name) => mediaWindowAnnotations(this.tools.get(name)));
-      const toolMediaAdmission = toolMediaWindow.admission; // the run's budget, with the window's eviction callback
+      // `toolMediaWindow` is created below, once the run's provider is known: on a route that caches the
+      // conversation the media leaves in batches (`runToolMediaLimits`).
       const executedCompletionToolEvidence: ExecutedCompletionToolEvidence[] = [];
       // Draft and output outcomes only: an opt-in parallel input lane settles into inputGuard later, so input outcomes are
       // read when the output is assembled (blocking input, then parallel input, then draft, then output; review #4095).
@@ -3985,7 +3985,7 @@ export class OmegaRuntime {
 
       const effectiveProviderId = await this.resolveRoutedProviderId(agent, traceId, runId, inputTrace, runSignal);
       throwIfRuntimeAborted(runSignal);
-      const registeredProvider = this.providers.get(effectiveProviderId);
+      const registeredProvider = this.providers.get(effectiveProviderId); const toolMediaWindow = createRunToolMediaWindow(runToolMediaLimits(this.toolMediaBudget, routeCachesConversation(registeredProvider, agent)), (name) => mediaWindowAnnotations(this.tools.get(name))); const toolMediaAdmission = toolMediaWindow.admission; // the run's budget, with the window's eviction callback
       let hardSpendLedger: OmegaSpendBudgetLedger | undefined; const admitModelDispatch = firstModelDispatchAdmission(options);
       let runSpendLedger: OmegaSpendBudgetLedger | undefined;
       let runProvider = registeredProvider;
@@ -5255,7 +5255,7 @@ export class OmegaRuntime {
         }
         // ── /Tool-skill: recall ─────────────────────────────────────────────
 
-        if (!finalizationOnly) { if (apexPruner !== undefined && turn >= apexFlags.prunerMinTurn) { const pruned = apexPruner.prune(turnMessages); turnMessages = pruned.messages; if (pruned.stepped && cutBefore === undefined) turnMessages = [...turnMessages, { role: "system" as const, content: buildEpisodicInvariantLedger({ goal: conversationAnchorGoal(messages) ?? semanticGoal, modifiedFiles: epistemicLedger !== undefined ? epistemicLedger.snapshot().modifiedFiles : [] }) }]; } if (apexStagnationTracker !== undefined && cutBefore === undefined) { const pivotDirective = apexStagnationTracker.observe(messages, turn); if (pivotDirective !== undefined) { await inputTrace.record(traceEvent(traceId, runId, "runtime.tool_guidance", { turn, reason: "apex_stagnation_pivot" })); turnMessages = [...turnMessages, { role: "user" as const, content: pivotDirective }]; } } const nudge = cutBefore === undefined ? deadlineRun?.takeNudge() : undefined; if (nudge !== undefined) turnMessages = [...turnMessages, { role: "system" as const, content: nudge }]; } if (finalizationOnly) {
+        if (!finalizationOnly) { if (apexPruner !== undefined && turn >= apexFlags.prunerMinTurn) { const pruned = apexPruner.prune(turnMessages); turnMessages = pruned.messages; if (pruned.stepped && cutBefore === undefined) { const noted = withTrimNote({ provider, agent, messages, turnMessages, baseLength: cmTurnBaseLen, sent: resumedToolTurn === undefined }, buildEpisodicInvariantLedger({ goal: conversationAnchorGoal(messages) ?? semanticGoal, modifiedFiles: epistemicLedger !== undefined ? epistemicLedger.snapshot().modifiedFiles : [] })); turnMessages = noted.turnMessages; cmTurnBaseLen = noted.baseLength; } } if (apexStagnationTracker !== undefined && cutBefore === undefined) { const pivotDirective = apexStagnationTracker.observe(messages, turn); if (pivotDirective !== undefined) { await inputTrace.record(traceEvent(traceId, runId, "runtime.tool_guidance", { turn, reason: "apex_stagnation_pivot" })); turnMessages = [...turnMessages, { role: "user" as const, content: pivotDirective }]; } } const nudge = cutBefore === undefined ? deadlineRun?.takeNudge() : undefined; if (nudge !== undefined) turnMessages = [...turnMessages, { role: "system" as const, content: nudge }]; } if (finalizationOnly) {
           turnMessages = [...turnMessages, {
             role: "system" as const,
             content: structuredTool ? "Call final_answer alone with the answer from the existing evidence. Do not call ordinary tools." : cutBefore !== undefined ? CUT_ANSWER_LAST_NUDGE : OMEGA_FINALIZATION_INSTRUCTION
@@ -14867,4 +14867,35 @@ async function storedMemoryRecords(memory: MemoryStore, ids: readonly string[]):
   } catch {
     return new Map();
   }
+}
+
+/** Whether the run's route caches the conversation and keeps this agent's turn hints in it: the condition `keepTurnHints` reads. */
+function routeCachesConversation(provider: ModelProvider, agent: AgentSpec): boolean {
+  return ownField(provider, "keepsTurnHints") === true && ownField(agent, "promptCaching") !== false;
+}
+
+/**
+ * Adds the note that follows a trim of old tool results, and keeps it where it was shown. The trim itself makes the
+ * provider read the history again from the first result it changed. A note that only this request carried would change
+ * the next request as well, and a provider that lifts system messages into its system prompt would lose the whole
+ * cached prefix a second time. A route that keeps turn hints writes this turn's tail into the transcript anyway
+ * (`keepTurnHints`), so there the note joins the tail. On any other route it is written into the transcript here, marked
+ * as a turn hint, behind the last message and in front of this turn's other hints, which stay transient.
+ *
+ * A request that is not `sent` (a resumed tool turn) and an agent with `promptCaching: false` keep the note transient.
+ * Returns the request's messages and where its transient tail starts.
+ */
+function withTrimNote(
+  turn: { readonly provider: ModelProvider; readonly agent: AgentSpec; readonly messages: Message[]; readonly turnMessages: Message[]; readonly baseLength: number; readonly sent: boolean },
+  content: string
+): { readonly turnMessages: Message[]; readonly baseLength: number } {
+  const { provider, agent, messages, turnMessages, baseLength, sent } = turn;
+  if (!sent || ownField(agent, "promptCaching") === false || routeCachesConversation(provider, agent)) {
+    return { turnMessages: [...turnMessages, { role: "system", content }], baseLength };
+  }
+  const note: Message = { role: "system", content: turnHintContent(content), metadata: { omegaTurnHint: true } };
+  messages.push(note);
+  const shown = [...turnMessages];
+  shown.splice(baseLength, 0, note);
+  return { turnMessages: shown, baseLength: baseLength + 1 };
 }
