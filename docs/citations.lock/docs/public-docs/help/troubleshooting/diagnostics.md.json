@@ -38,7 +38,7 @@
       "packages/cli/src/providers/providers-command.ts:686-780": [{ "text": "async function check(input: {", "sha": "02fd37fb978c" }],
       "packages/cli/src/providers/resolve-selection.ts:68": [{ "text": "readonly credentialSource: \"account\" | \"env\" | \"key-file\" | \"keyless\";", "sha": "491505204366" }],
       "packages/cli/src/run-spec-file.ts:141-162": [{ "text": "* error ends with the command that works here. Empty otherwise, and for the default spec itself, which is then missing.", "sha": "b21dd79351e6" }],
-      "packages/cli/src/startup-fast-path.ts:572-619": [{ "text": "export function formatFastAuthStatus(report: FastAuthStatusReport, foundNotUsedYet: readonly string[] = []): string {", "sha": "7b3f9368b839" }],
+      "packages/cli/src/startup-fast-path.ts:573-620": [{ "text": "export function formatFastAuthStatus(report: FastAuthStatusReport, foundNotUsedYet: readonly string[] = []): string {", "sha": "7b3f9368b839" }],
       "packages/cli/src/web-command.ts:172-207": [{ "text": "async function resolveWebProvider(", "sha": "2e85d9041b96" }],
       "packages/cli/src/web-command.ts:1880-1937": [{ "text": "if (backendIndex >= 0 && backend === undefined) {", "sha": "8b049a1be45d" }],
       "packages/cli/src/web-command.ts:366-405": [{ "text": "export function webRequestForbiddenReason(input: {", "sha": "fe80cf698d97" }],

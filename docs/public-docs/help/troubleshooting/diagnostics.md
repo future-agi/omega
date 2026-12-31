@@ -191,7 +191,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/startup-fast-path.ts:572-619`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1337-1544`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7246-7247`).
+The listing is `packages/cli/src/startup-fast-path.ts:573-620`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1337-1544`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7246-7247`).
 
 </details>
 
