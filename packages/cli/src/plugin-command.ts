@@ -1260,7 +1260,7 @@ function printListedPluginHooks(row: { readonly id: string; readonly hooks?: Lis
   if (row.hooks === undefined) return;
   out(row.hooks.approved
     ? `    hooks: ${row.hooks.count} (run with your full access in trusted folders)\n`
-    : `    hooks: ${row.hooks.count} (waiting for approval — review with: omega plugins inspect ${printableName(row.id)})\n`);
+    : `    hooks: ${row.hooks.count} (waiting for approval — review with: omega plugins inspect ${wordToCopy(row.id, "ID")})\n`);
   if (row.hooks.notLoaded !== undefined && row.hooks.notLoaded.length > 0) {
     out(`    hooks not loaded: ${consentText(row.hooks.notLoaded.map((item) => `${item.path} (${item.reason})`).join(", "))}\n`);
   }
