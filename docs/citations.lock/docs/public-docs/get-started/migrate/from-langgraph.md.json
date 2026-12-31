@@ -35,7 +35,7 @@
       "packages/core/src/society-runtime.ts:4378-4408": [{ "text": "// ask_member / delegate_to_member for a model-backed member (not in a debate, not an executor).", "sha": "318dcef4f2ff" }],
       "packages/core/src/society-runtime.ts:4523-4537": [{ "text": "if (workerProvider !== undefined) {", "sha": "63776c39f16d" }],
       "packages/core/src/society-runtime.ts:4655-4683": [{ "text": "let criterionReceipt: SocietyCriterionVerificationReceipt | undefined;", "sha": "a1b27f60bdd0" }],
-      "packages/core/src/society-runtime.ts:4684-4710": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }],
+      "packages/core/src/society-runtime.ts:4684-4710": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "8a61b32ddb5d" }],
       "packages/core/src/society-runtime.ts:6785-6801": [{ "text": "// Peer review (maxPeerRounds) runs inside the lane, before it settles: see reviewWithPeers in onDeliver.", "sha": "0243910c6061" }],
       "packages/core/src/society-runtime.ts:7898-7905": [{ "text": "function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, \"approveTool\" | \"approvalRiskThreshold\" | \"approvalRequired\"> {", "sha": "b9e2ecac20df" }],
       "packages/core/src/society-tree.ts:2662-2694": [{ "text": "// Mesh delivery is part of the same canonical tree stream as lifecycle events.", "sha": "64db44ba8f7e" }],

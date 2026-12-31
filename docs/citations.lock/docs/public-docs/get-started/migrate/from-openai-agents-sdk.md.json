@@ -31,7 +31,7 @@
       "packages/core/src/society-runtime.ts:4380-4408": [{ "text": "const adoptedToolsFor = (memberId: string, hostTools: readonly ToolDefinition[] = []): ToolDefinition[] =>", "sha": "2290625d4b55" }],
       "packages/core/src/society-runtime.ts:4523-4537": [{ "text": "if (workerProvider !== undefined) {", "sha": "63776c39f16d" }],
       "packages/core/src/society-runtime.ts:4656-4683": [{ "text": "if (options.workerCriterionVerifier !== undefined) {", "sha": "731ab27020a9" }],
-      "packages/core/src/society-runtime.ts:4684-4710": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }],
+      "packages/core/src/society-runtime.ts:4684-4710": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "8a61b32ddb5d" }],
       "packages/core/src/society-runtime.ts:6787-6812": [{ "text": "// OPEN MESH cross-node coordination: beyond same-room peer negotiation, this worker reaches a peer", "sha": "48d7603824f5" }],
       "packages/core/src/society-runtime.ts:7897-7905": [{ "text": "/** The member approval settings as `runAgent` options, for a model-backed member's ask tools. */", "sha": "b7462d5a71db" }],
       "packages/core/src/society-tree.ts:2662-2694": [{ "text": "// Mesh delivery is part of the same canonical tree stream as lifecycle events.", "sha": "64db44ba8f7e" }],

@@ -28085,6 +28085,9 @@ export interface DecideRollbackInput {
 }
 
 // @public
+export function decideSocietyReview(location: SocietyReviewLocation, runId: string, decisions: SocietyReviewDecisions): Promise<SocietyReviewOutcome>;
+
+// @public
 export function decideVersionRollback(target: PinnedAgentVersion, receipts: readonly VersionGateReceipt[], gateEnabledAtVersion: number | undefined): RollbackDecision;
 
 // @public (undocumented)
@@ -46734,6 +46737,9 @@ export interface ListProcessesFilter {
 
 // @public
 export function listRemoteSandboxProviders(): string[];
+
+// @public
+export function listSocietyReviews(location: SocietyReviewLocation): Promise<SocietyReview[]>;
 
 // @public
 export interface ListWorkFilter {
@@ -73095,6 +73101,11 @@ export interface OrderedSubtask {
     readonly successCriterion: string;
 }
 
+// @public
+export function orderSocietyReviewEntries<T extends {
+    readonly verdict: SocietyReviewVerdict;
+}>(entries: readonly T[]): T[];
+
 // @public (undocumented)
 export const ORG_KNOWLEDGE_PROTOCOL_VERSION: "omega.org-knowledge.v1";
 
@@ -79158,6 +79169,9 @@ export function readSocietyLedger(ledgerPath: string): readonly SocietyEvent[];
 
 // @public
 export function readSocietyLedgerFromStore(store: SocietyPersistenceStore, societyId: string): readonly SocietyEvent[];
+
+// @public
+export function readSocietyReview(location: SocietyReviewLocation, runId: string): Promise<SocietyReview>;
 
 // @public
 export function readSocietyWorkDirectoryPath(root: string, relative: string): Promise<SocietyWorkDirectorySnapshotEntry | undefined>;
@@ -92756,6 +92770,15 @@ export const SOCIETY_INTEGRATOR_MODE_DEFAULT: SocietyIntegratorMode;
 export const SOCIETY_PROGRESS_COALESCE_WINDOW_MS = 120;
 
 // @public
+export const SOCIETY_REVIEW_DIRECTORY = ".omega/society-copies";
+
+// @public
+export const SOCIETY_REVIEW_PROTOCOL: "omega-society-review/v1";
+
+// @public
+export const SOCIETY_REVIEW_SHARED_ENTRY = "$shared";
+
+// @public
 export const SOCIETY_SCHEDULER_SCHEMA_VERSION: 1;
 
 // @public
@@ -93335,6 +93358,9 @@ interface SocietyCriterionReceiptFields {
     // (undocumented)
     readonly successCriterion: string;
 }
+
+// @public
+export function societyCriterionTextClaims(successCriterion: string): readonly string[];
 
 // @public
 export interface SocietyCriterionToolEvidence {
@@ -94739,6 +94765,68 @@ export interface SocietyRemoteSteerOutcome {
 
 // @public
 export function societyRequiredOutputsVerifier(requiredOutputs: readonly string[]): SocietyIntegrationVerifier;
+
+// @public
+export interface SocietyReview {
+    readonly applied: readonly string[];
+    readonly createdAt: string;
+    readonly entries: readonly SocietyReviewEntry[];
+    readonly runId: string;
+}
+
+// @public
+export type SocietyReviewDecision = "pending" | "accepted" | "rejected";
+
+// @public
+export interface SocietyReviewDecisions {
+    // (undocumented)
+    readonly accept?: readonly string[];
+    readonly acceptVerified?: boolean;
+    // (undocumented)
+    readonly reject?: readonly string[];
+}
+
+// @public
+export function societyReviewEntriesOf(root: Pick<NodeResult, "runResult" | "subResults">, rootNodeId: string): SocietyReviewEntry[];
+
+// @public
+export interface SocietyReviewEntry {
+    readonly changes: readonly SocietyWorkDirectoryChange[];
+    readonly decision: SocietyReviewDecision;
+    readonly id: string;
+    readonly memberId: string;
+    readonly rollup: string;
+    readonly verdict: SocietyReviewVerdict;
+}
+
+// @public
+export class SocietyReviewError extends Error {
+    constructor(code: SocietyReviewErrorCode, message: string);
+    readonly code: SocietyReviewErrorCode;
+}
+
+// @public
+export type SocietyReviewErrorCode = "not_found" | "invalid_request" | "already_decided" | "staged_copy_changed";
+
+// @public
+export interface SocietyReviewLocation {
+    readonly copiesDirectory?: string;
+    // (undocumented)
+    readonly workspaceRoot: string;
+}
+
+// @public
+export interface SocietyReviewOutcome {
+    readonly applied: readonly string[];
+    readonly kept: boolean;
+    readonly notApplied: readonly SocietyWorkDirectoryMergeFailure[];
+    readonly review: SocietyReview;
+    readonly waiting: readonly string[];
+    readonly withheld: readonly string[];
+}
+
+// @public
+export type SocietyReviewVerdict = "failed" | "unverified" | "verified";
 
 // @public
 export interface SocietyRole {
@@ -105826,6 +105914,9 @@ export interface VerifiedResultRecord {
     readonly verifiedAt?: string;
 }
 
+// @public
+export function verifiedSocietyReviewIds(review: Pick<SocietyReview, "entries">): string[];
+
 // @public (undocumented)
 export interface VerifiedSocietySolverOptions {
     readonly certify: NodeCertifier;
@@ -110806,6 +110897,18 @@ export function writeJsonFileGuarded(filePath: string, value: unknown, indent?: 
 
 // @public
 export function writePendingTranscriptCheckpoint(workspaceRootDir: string, messages: readonly Message[], index: number, scope?: string, organActivation?: ManagedOrganActivationCheckpointState, reasoning?: string, receiptCarry?: SocietyReceiptCarry, memberModelAttribution?: ManagedMemberModelCheckpointState): void;
+
+// @public
+export function writeSocietyReview(input: {
+    readonly runDirectory: string;
+    readonly runId: string;
+    readonly entries: readonly SocietyReviewEntry[];
+    readonly before: ReadonlyMap<string, SocietyWorkDirectorySnapshotEntry>;
+    readonly after: ReadonlyMap<string, SocietyWorkDirectorySnapshotEntry>;
+    readonly options: ResolvedSocietyMemberWorkDirectoryOptions;
+    readonly holdsMore?: boolean;
+    readonly now?: () => Date;
+}): SocietyReview | undefined;
 
 // @public
 export function writeTranscriptCheckpoint(workspaceRootDir: string, messages: readonly Message[], turns: number, scope?: string, organActivation?: ManagedOrganActivationCheckpointState, receiptCarry?: SocietyReceiptCarry, memberModelAttribution?: ManagedMemberModelCheckpointState): void;

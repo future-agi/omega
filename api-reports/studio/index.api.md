@@ -3986,6 +3986,7 @@ export interface StudioServerOptions {
     // (undocumented)
     readonly startStopped?: boolean;
     readonly store?: WorkflowRunStore;
+    readonly swarmHub?: StudioSwarmHub;
     // (undocumented)
     readonly telemetry?: StudioTelemetryOptions;
     readonly token?: string;
@@ -4171,6 +4172,17 @@ export interface StudioStoreVolume {
     readonly dev: number;
     // (undocumented)
     readonly ino: number;
+}
+
+// @public
+export interface StudioSwarmHub {
+    // (undocumented)
+    readonly fetch?: typeof fetch;
+    readonly serverUrl: string;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly token: string;
 }
 
 // @public (undocumented)

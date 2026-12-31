@@ -175,7 +175,7 @@ const RUN_SECTION = [
   "  --member-copies           Opt-in, off by default, on fixed and tree: members change files and run commands, each in its own copy",
   "                            under .omega/society-copies/<run>; each write and command asks for approval as omega chat asks.",
   "                            At the end one card lists the changes against this directory and any conflicts: approve applies the",
-  "                            files here; deny changes nothing here and keeps the staged copy, which the status line names. Time limit: 1800 s by default.", "                            With no terminal, or with CI set, nobody is asked: what needs approval is refused, nothing here changes", "                            and the time limit is the route's own.", "                            Copies are reflinked (copy-on-write) where the file system can, else copied.", "  --copies-dir <path>       With --member-copies: where the copies go (default .omega/society-copies here, or Omega's home", "                            when this directory cannot be written). Outside this directory, or in its .omega folder.", "  --copies-max-files <n>    With --member-copies: the most files this directory may hold to be copied, or unlimited (default 20000).", "  --copies-max-mb <n>       With --member-copies: the most megabytes it may hold to be copied, or unlimited (default 256).",
+  "                            files here; deny changes nothing here and keeps the staged copy, for omega society review. Time limit: 1800 s by default.", "                            With no terminal, or with CI set, nobody is asked: what needs approval is refused, nothing here changes", "                            and the time limit is the route's own.", "                            Copies are reflinked (copy-on-write) where the file system can, else copied.", "  --copies-dir <path>       With --member-copies: where the copies go (default .omega/society-copies here, or Omega's home", "                            when this directory cannot be written). Outside this directory, or in its .omega folder.", "  --copies-max-files <n>    With --member-copies: the most files this directory may hold to be copied, or unlimited (default 20000).", "  --copies-max-mb <n>       With --member-copies: the most megabytes it may hold to be copied, or unlimited (default 256).",
   "  --max-concurrent-subtasks <n>  Members working at once across the whole run, every team and nested society included: any",
   "                            whole number of at least 1; the others wait their turn, in order (default 4; on elastic growing to 32 while the",
   "                            provider allows it; with --max-agents, that many up to 32, then min(32, 2 x CPU cores)). With --member-copies, 2 to 32.",
@@ -196,6 +196,7 @@ const HELP = [
   "",
   "Subcommands:",
   "  run       Run a society of agents on a goal, through the runners omega chat uses.",
+  "  review    Accept or reject what each member of a --member-copies run changed (omega society review --help).",
   "  optimize  Optimize agent-task fitness assignments and produce a reassignment proposal.",
   "  form      Form a society by emergent role bidding from a candidate roster.",
   "",
@@ -590,13 +591,24 @@ async function dispatchSociety(
     });
   }
 
+  if (sub === "review") {
+    const { runSocietyReviewSubcommand, SOCIETY_REVIEW_FLAGS, SOCIETY_REVIEW_HELP } = await import("./society-review-command.js");
+    if (hasFlag(args.slice(1), "--help") || hasFlag(args.slice(1), "-h")) {
+      out.write(SOCIETY_REVIEW_HELP + "\n");
+      return 0;
+    }
+    return runSocietyReviewSubcommand(strictSocietyArgs("omega society review", args.slice(1), SOCIETY_REVIEW_FLAGS), {
+      stdout: out, stderr: err, ...(io.isTty !== undefined ? { isTty: io.isTty } : {}), ...(io.workspaceRoot !== undefined ? { workspaceRoot: io.workspaceRoot } : {}),
+    });
+  }
+
   if (sub === "form") {
     return runFormSubcommand(args.slice(1), out, err, io);
   }
 
   if (sub !== "optimize") {
     const target = sub.toLowerCase();
-    const candidates = ["run", "form", "optimize", "help"] as const;
+    const candidates = ["run", "review", "form", "optimize", "help"] as const;
     let best: string | undefined;
     let bestDist = 3;
     for (const candidate of candidates) {

@@ -635,6 +635,10 @@
       "group": "Sandbox and skills",
       "description": "Signing key that `omega capability-packs` uses to verify a pack's `--provenance-attestation` when neither `--provenance-key` nor `--provenance-key-env` is passed."
     },
+    "OMEGA_SWARM_HUB_URL": {
+      "group": "Integrations",
+      "description": "The remote swarm whose board `omega dev` shows on the Society screen: `https://hub.example.com/swarm/v1/swarms/<id>`. `OMEGA_SWARM_TOKEN` must hold the swarm's token, or `omega dev` does not start; the page gets neither. Unset, no board of a remote swarm is shown (`packages/cli/src/dev/swarm-hub-setting.ts:10`)."
+    },
     "OMEGA_SERVER_URL": {
       "group": "Integrations",
       "description": "Omega server that `omega account` signs in to when `--server` and `--url` are not passed. The default is `http://127.0.0.1:8796`. With `OMEGA_ACCOUNT_TOKEN` it is also required, to bind the token to its server (`packages/cli/src/account-command.ts:62`, `:98`, `packages/cli/src/account/session-store.ts:233-234`)."

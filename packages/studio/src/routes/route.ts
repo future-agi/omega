@@ -75,6 +75,8 @@ export interface StudioServerState {
   readonly identity: StudioDocumentIdentity;
   /** Named principals allowed to control a society. Empty fails closed. */
   readonly societyApprovers: readonly string[];
+  /** The swarm hub whose board the Society screen shows; absent when this Studio is connected to none. */
+  readonly swarmHub?: import("../society/swarm-board-route.js").StudioSwarmHub;
   /** Use only the authenticated front's private ask-principal stamp. */
   readonly privateAskPrincipal?: boolean;
   /** The host's environment as it was when this server started: what a child the server starts for a deployment-wide step (the data erase) receives, never the live process.env that project code can change. */

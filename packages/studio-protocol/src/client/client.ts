@@ -30,6 +30,7 @@ import type { RunControlRecord as StudioDeploymentControlRecord } from "../run-c
 import type { StudioContinueRequest, StudioResumeRequest } from "../run.js";
 import type { StudioRunDrift } from "../drift.js"; import type { StudioReloadWaits } from "../dev.js";
 import type { StudioRunSteerResult } from "../run-steer.js";
+import type { StudioSocietyReviewDecision, StudioSocietyReviewList, StudioSocietyReviewOutcome } from "../society-review.js";
 import type { StudioSocietyControlRequest, StudioSocietyControlResult } from "../society-control.js";
 import type { StudioTeamAddResult } from "../team.js";
 import { parseStudioBulkCancelRequest, type StudioBulkCancelControlResult, type StudioBulkCancelResult, type StudioCancelAction, type StudioRunControlAnswer, type StudioRunPolicy, type StudioStreamMode } from "../stream-modes.js";
@@ -293,6 +294,20 @@ export class StudioClient {
   /** Hold or release a society's admissions. */
   societyControl(runId: string, request: StudioSocietyControlRequest): Promise<StudioSocietyControlResult> {
     return this.send("POST", `/studio/v1/runs/${enc(runId)}/society/control`, request);
+  }
+
+  /** The society runs of this project whose changes wait for a review. */
+  societyReviews(): Promise<StudioSocietyReviewList> { return this.get("/studio/v1/society/reviews"); }
+
+  /** Accept or reject results of a run; what the decision allows is applied to the project's folder. */
+  decideSocietyReview(reviewId: string, decision: StudioSocietyReviewDecision): Promise<StudioSocietyReviewOutcome> {
+    return this.send("POST", `/studio/v1/society/reviews/${enc(reviewId)}/decide`, decision);
+  }
+
+  /** Opens the board stream of the swarm hub this Studio is connected to (followSwarmBoard reads it). */
+  openSwarmBoard(lastEventId: string | undefined, signal: AbortSignal): Promise<Response> {
+    const headers = { accept: "text/event-stream", ...(lastEventId === undefined ? {} : { "last-event-id": lastEventId }) };
+    return this.doFetch(`${this.base}/studio/v1/society/swarm/events`, withStudioToken(this.options.token, { headers, signal }));
   }
 
   /** A run start's options with this client's own `startedIn` (a Studio page's client) when the call names none. */

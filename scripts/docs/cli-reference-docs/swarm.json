@@ -14,5 +14,13 @@
       "default": "5000"
     },
     "--once": "Make one pass and exit."
+  },
+  "subcommandFlags": {
+    "watch": {
+      "--swarm": "The hub's address; it may end in `/swarm/v1/swarms/<id>`.",
+      "--swarm-id": "The swarm to show, when the hub's address does not name it.",
+      "--once": "Print the board once and exit, or exit 1 when no hub answers within 15 seconds.",
+      "--json": "Print the board as JSON; without `--once`, one line each time its counts change."
+    }
   }
 }

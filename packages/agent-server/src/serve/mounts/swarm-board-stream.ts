@@ -22,6 +22,12 @@ export const SWARM_BOARD_RING_SIZE = 8_192;
 export const SWARM_BOARD_QUEUE_SIZE = 128;
 export const SWARM_BOARD_MEMBER_DELTA_MS = 1_000;
 export const SWARM_BOARD_SUMMARY_EVENTS_PER_SECOND = 20;
+/**
+ * How old the oldest frame that waits for a summary viewer may be when another event arrives. A swarm that keeps
+ * settling members faster than the pace leaves the viewer further behind with every frame; a fresh snapshot is newer.
+ * A burst that ends is still sent frame by frame.
+ */
+export const SWARM_BOARD_SUMMARY_MAX_AGE_MS = 1_500;
 /** A viewer that keeps overflowing gets at most one fresh snapshot per interval, not one per overflow. */
 export const SWARM_BOARD_RESYNC_INTERVAL_MS = 1_000;
 const TEXT_CAP = 1_024;
@@ -312,6 +318,8 @@ function snapshotFrames(
  */
 class BoardSubscriber implements SwarmBoardSubscription {
   private readonly queue: SwarmBoardFrame[] = [];
+  /** When each waiting frame of a summary viewer was queued. */
+  private readonly queuedAt = new WeakMap<SwarmBoardFrame, number>();
   private readonly queuedDelta = new Map<string, SwarmBoardFrame>();
   private pendingSnapshot: "open" | "resync" | undefined;
   private waiter: (() => void) | undefined;
@@ -351,13 +359,14 @@ class BoardSubscriber implements SwarmBoardSubscription {
         data = mergeProgress(queued.data as SocietyTreeStreamEvent, event);
       }
     }
-    if (this.queue.length >= this.maxQueue) {
+    if (this.queue.length >= this.maxQueue || this.isTooFarBehind()) {
       this.queue.length = 0;
       this.queuedDelta.clear();
       this.pendingSnapshot = "resync";
     } else {
       const frame = { id: eventId(event), event: event.kind, data };
       this.queue.push(frame);
+      this.queuedAt.set(frame, Date.now());
       if (coalesce) this.queuedDelta.set(memberId, frame);
     }
     this.wake();
@@ -398,6 +407,12 @@ class BoardSubscriber implements SwarmBoardSubscription {
     this.queuedDelta.clear();
     this.state.subscribers.delete(this);
     this.wake();
+  }
+
+  private isTooFarBehind(): boolean {
+    const oldest = this.view.kind === "summary" ? this.queue[0] : undefined;
+    const since = oldest === undefined ? undefined : this.queuedAt.get(oldest);
+    return since !== undefined && Date.now() - since > SWARM_BOARD_SUMMARY_MAX_AGE_MS;
   }
 
   private async pace(): Promise<void> {

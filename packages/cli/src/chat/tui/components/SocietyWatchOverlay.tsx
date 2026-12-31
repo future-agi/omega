@@ -21,6 +21,7 @@ import type {
   SocietyBoardMember,
   SocietyBoardRollup,
 } from "@omega/studio-protocol";
+import { societyBoardPlacement } from "@omega/studio-protocol";
 import type { TuiSocietyControl } from "../society-control.js";
 import { parseMouseEvent } from "../mouse.js";
 import { consentShortcutsArmed } from "../consent-gesture.js";
@@ -312,7 +313,7 @@ function BoardMemberRow({ theme, member, selected, expanded }: WithTheme & {
         <Text color={selected ? theme.accentBright : theme.text} bold={selected} wrap="truncate-end">
           {`${member.role ?? member.nodeId} · ${member.task ?? member.id}`}
         </Text>
-        <Text color={theme.dim}>{` · ${statusLabel(member.status)} · ${boardSpend(member.spend.usd)}`}</Text>
+        <Text color={theme.dim}>{` · ${statusLabel(member.status)} · ${boardSpend(member.spend.usd)}${member.placement === null && member.pool === null ? "" : ` · ${societyBoardPlacement(member)}`}`}</Text>
       </Box>
       {member.needsYouReasons.length > 0 ? <Text color={theme.warn}>{`    ⚑ ${member.needsYouReasons.join(", ")}`}</Text> : null}
       {lines.map((line, index) => <Text key={`${member.id}-${index}`} color={line.kind === "control" ? theme.accent : theme.dim} wrap="truncate-end">{`    · ${line.text}`}</Text>)}

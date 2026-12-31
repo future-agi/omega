@@ -25,7 +25,7 @@
       "packages/core/src/society-mesh-bus.ts:154-249": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "38bdfc6b613c" }],
       "packages/core/src/society-peer-review.ts:62-119": [{ "text": "export async function runSocietyPeerReview(input: {", "sha": "0072f333a906" }],
       "packages/core/src/society-run-outcome-events.ts:77-174": [{ "text": "export function societyRunProgressEvents(input: Pick<SocietyRunOutcomeEventsInput, \"plan\" | \"lanes\" | \"timestamp\">): AgentInteractionEvent[] {", "sha": "1125f34ac58e" }],
-      "packages/core/src/society-runtime.ts:1698-2169": [{ "text": "export interface SocietyRuntimeOptions {", "sha": "63d7f0c35746" }],
+      "packages/core/src/society-runtime.ts:1698-2169": [{ "text": "export interface SocietyRuntimeOptions {", "sha": "0e2ef11bdd13" }],
       "packages/core/src/society-runtime.ts:2697": [{ "text": "export function createMockDecompositionProvider(subtasks: readonly {", "sha": "72377a35fcdd" }],
       "packages/core/src/society-runtime.ts:3055": [{ "text": "export async function runSociety(", "sha": "76c10746484e" }],
       "packages/core/src/society-runtime.ts:3371-3375": [{ "text": "if (formedPlan.status === \"blocked\") {", "sha": "888ea7a206d2" }],

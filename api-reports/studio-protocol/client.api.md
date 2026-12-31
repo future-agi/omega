@@ -17,6 +17,8 @@ import type { RunRecordControl as RunRecordControl_2 } from '@omega/core/leaf-ut
 import { runSocietyTree } from '@omega/core';
 import type { RunSocietyTreeOptions } from '@omega/core';
 import type { SocietyCandidate } from '@omega/core';
+import type { SocietyReview } from '@omega/core';
+import type { SocietyReviewOutcome } from '@omega/core';
 import type { SocietyTreeResult } from '@omega/core';
 import type { SocietyTreeStreamEvent } from '@omega/core';
 import type { TreeResult } from '@omega/core';
@@ -26,6 +28,9 @@ import { workflowRunApprovalRequests } from '@omega/core/leaf-utilities';
 
 // @public
 export function applyStudioChangeFrame(state: StudioProjectState, frame: StudioChangeFrame): StudioProjectState;
+
+// @public
+export function applySwarmBoardFrame(model: SocietyBoardModel, event: string, data: unknown): void;
 
 // @public
 export const APPROVAL_ACTOR_KINDS: readonly ApprovalActorKind[];
@@ -514,6 +519,9 @@ export function foldStudioSociety(frames: Iterable<StudioSocietyFrame>): StudioS
 
 // @public
 export function foldStudioTree(events: Iterable<StudioTreeEvent>): StudioTreeFold;
+
+// @public
+export function followSwarmBoard(options: SwarmBoardFollowOptions): Promise<void>;
 
 // @public
 export function forgetModelKey(api: Pick<StudioClient, "send">, provider: string): Promise<StudioModelKeys>;
@@ -1097,6 +1105,9 @@ export function parseStudioSocietyControlRequest(value: unknown): StudioSocietyC
 export function parseStudioSocietyFrame(value: unknown): StudioSocietyFrame | undefined;
 
 // @public
+export function parseStudioSocietyReviewDecision(value: unknown): StudioSocietyReviewDecision;
+
+// @public
 export function parseStudioSourceSaveRequest(value: unknown): StudioSourceSaveRequest;
 
 // @public
@@ -1173,6 +1184,9 @@ export function parseThreadEventId(value: string): {
     readonly runId: string;
     readonly seq: number;
 } | undefined;
+
+// @public
+export function readSwarmBoardFrames(body: ReadableStream<Uint8Array>, onFrame: (frame: SwarmBoardStreamFrame) => void, onBytes?: () => void): Promise<void>;
 
 // @public
 interface RefusalEnvelope {
@@ -1507,9 +1521,11 @@ export function setPrice(api: Pick<StudioClient, "send">, model: string, rates: 
 export function setRunBreakpoints(api: StudioClient, runId: string, breakpoints: StudioBreakpoints): Promise<StudioRunBreakpoints>;
 
 // @public (undocumented)
-interface SnapshotMember extends Omit<SocietyBoardMember, "needsYouReasons"> {
+interface SnapshotMember extends Omit<SocietyBoardMember, "needsYouReasons" | "pool"> {
     // (undocumented)
     readonly needsYouReasons: readonly SocietyBoardNeed[];
+    // (undocumented)
+    readonly pool?: string | null;
 }
 
 // @public
@@ -1635,6 +1651,8 @@ export interface SocietyBoardEventMetadata extends JsonObject {
     // (undocumented)
     readonly placement?: string;
     // (undocumented)
+    readonly pool?: string | null;
+    // (undocumented)
     readonly reason?: string;
     // (undocumented)
     readonly role?: string;
@@ -1720,6 +1738,7 @@ export interface SocietyBoardMember {
     readonly nodeId: string;
     // (undocumented)
     readonly placement: string | null;
+    readonly pool: string | null;
     // (undocumented)
     readonly role: string | null;
     // (undocumented)
@@ -1791,6 +1810,9 @@ export interface SocietyBoardModelOptions {
 
 // @public
 export type SocietyBoardNeed = "failed" | "awaiting_approval" | "over_budget" | "stalled";
+
+// @public
+export function societyBoardPlacement(member: Pick<SocietyBoardMember, "placement" | "pool">): string;
 
 // @public
 export interface SocietyBoardRollup {
@@ -2621,6 +2643,9 @@ export const STUDIO_SOCIETY_FRAME_TYPES: readonly ["start", "event", "bid", "for
 
 // @public (undocumented)
 export const STUDIO_SOCIETY_PROTOCOL: "studio-society/1";
+
+// @public
+export const STUDIO_SOCIETY_REVIEW_MAX_IDS = 5000;
 
 // @public
 export const STUDIO_SOURCE_EDIT_CAPABILITY = "source-edit";
@@ -3695,6 +3720,7 @@ export class StudioClient {
     decideApproval(approvalId: string, request: ApprovalDecideRequest, options?: StudioResolveOptions): Promise<ApprovalDecided>;
     // (undocumented)
     decideScriptApproval(approvalId: string, request: ScriptApprovalDecideRequest): Promise<ScriptApprovalDecided>;
+    decideSocietyReview(reviewId: string, decision: StudioSocietyReviewDecision): Promise<StudioSocietyReviewOutcome>;
     // (undocumented)
     deleteDataset(name: string): Promise<StudioDatasetDeleted>;
     // (undocumented)
@@ -3813,6 +3839,7 @@ export class StudioClient {
     listThreadSubgraphCheckpoints(threadId: string, checkpointId: string): Promise<StudioSubgraphCheckpoints>;
     nodeSource(entryId: string, nodeId: string): Promise<StudioNodeSource>;
     openStream(path: string, handlers: StudioStreamHandlers, open?: boolean): StudioEventStream;
+    openSwarmBoard(lastEventId: string | undefined, signal: AbortSignal): Promise<Response>;
     pauseRun(runId: string, request?: {
         readonly reason?: string;
     }): Promise<StudioRunControlAnswer>;
@@ -3877,6 +3904,7 @@ export class StudioClient {
     };
     societyControl(runId: string, request: StudioSocietyControlRequest): Promise<StudioSocietyControlResult>;
     societyMemberControl(runId: string, taskId: string, request: StudioSocietyControlRequest): Promise<StudioSocietyControlResult>;
+    societyReviews(): Promise<StudioSocietyReviewList>;
     startExperiment(request: StudioExperimentCreateRequest): Promise<StudioExperiment>;
     steer(runId: string, message: string): Promise<StudioRunSteerResult>;
     stopDeployment(input?: StudioDeploymentStopInput): Promise<StudioDeploymentControlled>;
@@ -8551,6 +8579,24 @@ export interface StudioSocietyResult {
 }
 
 // @public
+export interface StudioSocietyReviewDecision {
+    // (undocumented)
+    readonly accept?: readonly string[];
+    readonly acceptVerified?: boolean;
+    // (undocumented)
+    readonly reject?: readonly string[];
+}
+
+// @public
+export interface StudioSocietyReviewList {
+    // (undocumented)
+    readonly reviews: readonly SocietyReview[];
+}
+
+// @public
+export type StudioSocietyReviewOutcome = SocietyReviewOutcome;
+
+// @public
 export interface StudioSocietyRunContext {
     runSociety(rootCharter: Charter, candidates: readonly SocietyCandidate[], policy?: Parameters<runSocietyTree>[2], options?: RunSocietyTreeOptions): Promise<SocietyTreeResult>;
     readonly signal: AbortSignal | undefined;
@@ -9869,6 +9915,48 @@ export type StudioWorkerState = "starting" | "ready" | "reloading" | "failed" | 
 
 // @public
 export function summarizeStudioCompareMetrics(rows: readonly Pick<StudioCompareRow, "baseline" | "candidate">[]): StudioCompareMetricsSummary;
+
+// @public
+export const SWARM_BOARD_IDLE_MS = 45000;
+
+// @public
+export const SWARM_BOARD_MAX_RETRY_MS = 10000;
+
+// @public
+export const SWARM_BOARD_RETRY_MS = 500;
+
+// @public
+export type SwarmBoardConnection = "connecting" | "live" | "reconnecting";
+
+// @public
+export interface SwarmBoardFollowOptions {
+    readonly connect: (lastEventId: string | undefined, signal: AbortSignal) => Promise<Response>;
+    // (undocumented)
+    readonly idleMs?: number;
+    readonly model: SocietyBoardModel;
+    readonly onChange: () => void;
+    // (undocumented)
+    readonly onConnection?: (connection: SwarmBoardConnection) => void;
+    // (undocumented)
+    readonly retryMs?: number;
+    readonly signal: AbortSignal;
+}
+
+// @public
+export class SwarmBoardRefusedError extends Error {
+    constructor(status: number);
+    readonly status: number;
+}
+
+// @public
+export interface SwarmBoardStreamFrame {
+    // (undocumented)
+    readonly data: unknown;
+    // (undocumented)
+    readonly event: string;
+    // (undocumented)
+    readonly id: string | undefined;
+}
 
 // @public (undocumented)
 export function threadEventId(runId: string, seq: number): string;

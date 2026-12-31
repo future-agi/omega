@@ -1,8 +1,9 @@
 import type { ReactElement } from "react";
-import type {
-  SocietyBoardMember,
-  SocietyBoardView,
-  StudioSocietyMemberFold,
+import {
+  societyBoardPlacement,
+  type SocietyBoardMember,
+  type SocietyBoardView,
+  type StudioSocietyMemberFold,
 } from "@omega/studio-protocol/client";
 import { lastBoardLine } from "./society-model.js";
 import type { MemberTeam } from "./society-controls.js";
@@ -139,7 +140,7 @@ function MemberRow({
       <td title={member.task ?? ""}>{member.task ?? "—"}</td>
       <td>{elapsed(member)}</td>
       <td>{spendWords(member.spend)}</td>
-      <td>{member.placement ?? "local"}</td>
+      <td data-testid="society-member-placement">{societyBoardPlacement(member)}</td>
       <td className="society-last-line" title={lastBoardLine(member)}>
         {lastBoardLine(member)}
       </td>

@@ -20,7 +20,7 @@ vi.mock("../connection/ConnectionProvider.js", () => {
     })
   };
   const connection = { api, call: <T,>(read: (client: typeof api) => Promise<T>) => read(api), subscribeIdentity: () => () => undefined };
-  return { useConnection: () => ({ connection, epoch: 0, gate: { kind: "checking" } }) };
+  return { useConnection: () => ({ connection, epoch: 0, gate: { kind: "checking" } }), useOptionalConnection: () => undefined };
 });
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

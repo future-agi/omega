@@ -697,7 +697,7 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
   try {
     outcome = await copies.settle({
       reports: tree !== undefined ? societyTreeWorkDirectoryReports(tree.rootResult) : [], stopped: (result.unfinished ?? []).filter((part) => part.stopped !== undefined),
-      ...(opts.confirmMemberCopies !== undefined ? { confirm: opts.confirmMemberCopies } : {}),
+      ...(opts.confirmMemberCopies !== undefined ? { confirm: opts.confirmMemberCopies } : {}), ...(tree !== undefined ? { results: societyReviewEntriesOf(tree.rootResult, tree.rootNode.id) } : {}),
     });
   } catch (error) {
     // The diff or the apply failed (the staged copy over core's copy limits, for example): nothing more is applied, and
@@ -853,3 +853,4 @@ export interface SocietyRunOptions {
   /** Tools every member built from `provider` gets (core `memberTools`), forwarded to every node's runtime. Not used with a `workerExecutor`. */
   readonly memberTools?: SocietyRuntimeOptions["memberTools"];
 }
+import { societyReviewEntriesOf } from "@omega/core";

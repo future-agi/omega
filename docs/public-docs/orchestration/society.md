@@ -461,7 +461,7 @@ eight -> OMEGA_SOCIETY_FAN_OUT_CONCURRENCY must be an integer between 1 and 32, 
 | Opt in | `omega society run --member-copies`. In chat, the society setting `memberCopies`: the launch flag `--society-member-copies` or `/society-config member-copies on|off`. |
 | Where members work | Each member's file tools are rooted in its own copy under `.omega/society-copies/<run>`, and a path that leaves the copy is refused. Its shell starts in the copy. The copies hold no git repository, so `git` in a copy stops with "not a git repository". |
 | Approvals | The shell keeps the session's sandbox and approval rules, so each write and command asks as it does in `omega chat`. Where the host has no shell confinement, a command can reach files outside the copy, as the session's own shell can: read each command card. |
-| At the end | One approval card shows the diff and any conflicts. Approve applies it; deny changes nothing. |
+| At the end | One approval card shows the diff and any conflicts. Approve applies it; deny changes nothing, and [`omega society review`](../reference/cli/society.md#omega-society-review) then accepts or rejects it member by member. |
 | Conflicts | Both versions are kept in the folder the status line names. Inspect it, then remove `.omega/society-copies/<run>`. |
 | Flag off | Members read and search the workspace and change nothing. |
 | Reference | [Member copies](../reference/cli/society.md#member-copies): flags, status line, `--json` field. |

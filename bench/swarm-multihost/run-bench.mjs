@@ -15,13 +15,18 @@
  * Pass --provision with --owner to create the names from --hub-host/--worker-hosts from --source-instance with the
  * required SPOT shapes, labelled owner=<owner>. Pass --provisioned when an external provisioning step created those names, so cleanup still deletes
  * them in finally. The hub's serve/TLS/Postgres bootstrap remains an explicit operator step on the source image.
+ *
+ * `--local` runs the same loop with every process on this computer (local-machine.mjs), for a build of this
+ * repository. Its report says `machines: 1`: it is not the multi-host proof.
  */
 
 import { execFile } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { promisify } from "node:util";
+import { localMachine } from "./local-machine.mjs";
 
 const execFileAsync = promisify(execFile);
 
@@ -44,6 +49,8 @@ const DEFAULTS = Object.freeze({
   failureRate: 0.05,
   killFraction: 0.02,
   pollMs: 500,
+  /** A run that settles nothing new for this long has lost items: it ends and says so. */
+  stallMs: 180_000,
   report: ".omega/bench/swarm-multihost/p2.json",
 });
 
@@ -134,6 +141,7 @@ export function evaluateGates(report, gates = P2_GATES) {
       ? null
       : Math.max(...rss.map((sample) => Math.abs(sample.rssBytes - rssBase) / rssBase));
   const checks = {
+    finished: report.stalled !== true,
     noLostItems: report.lostItems === 0,
     noDuplicateDoneEffects: report.duplicateDoneEffects === 0,
     noMissingDoneEffects: (report.missingDoneEffects ?? 0) === 0,
@@ -157,6 +165,7 @@ function parseArgs(argv) {
   const options = {
     ...DEFAULTS,
     live: false,
+    local: false,
     provision: false,
     provisioned: false,
     directSsh: false,
@@ -177,6 +186,13 @@ function parseArgs(argv) {
     const flag = argv[index];
     const value = argv[index + 1];
     if (flag === "--live") options.live = true;
+    else if (flag === "--local") options.local = true;
+    else if (flag === "--min-duration-ms")
+      (options.minDurationMs = integer(value, "minDurationMs", { min: 1 })), (index += 1);
+    else if (flag === "--max-duration-ms")
+      (options.maxDurationMs = integer(value, "maxDurationMs", { min: 1 })), (index += 1);
+    else if (flag === "--stall-ms")
+      (options.stallMs = integer(value, "stallMs", { min: 1_000 })), (index += 1);
     else if (flag === "--direct-ssh") options.directSsh = true;
     else if (flag === "--ssh-user") (options.sshUser = String(value)), (index += 1);
     else if (flag === "--ssh-key") (options.sshKey = String(value)), (index += 1);
@@ -220,6 +236,8 @@ function usage() {
     "  --project YOUR_PROJECT --zone us-central1-a --worker-count 20 --slots 100 --items 4000",
     "  --direct-ssh --ssh-user name uses the controller VM's OS Login key for instance IPs, avoiding a second gcloud control plane.",
     "  --provision --owner name --source-instance name creates SPOT e2-standard-8/e2-standard-4 instances labelled owner=<name> and deletes them in finally.",
+    "  --local runs one hub and --worker-count workers as processes of this computer, on this repository's build.",
+    "  --min-duration-ms 5000 --max-duration-ms 120000 --stall-ms 180000 set the items' length and when a run is given up.",
     "  --provisioned enables deletion of the named hub and workers in the cleanup guard.",
     "  Without --live, prints the deterministic work-item plan and exits without network or cloud calls.",
   ].join("\n");
@@ -252,8 +270,44 @@ async function postJson(url, body, token) {
     parsed = { text };
   }
   if (!response.ok)
-    throw new Error(`${response.status} from ${url}: ${JSON.stringify(parsed).slice(0, 500)}`);
+    throw Object.assign(
+      new Error(`${response.status} from ${url}: ${JSON.stringify(parsed).slice(0, 500)}`),
+      { status: response.status },
+    );
   return parsed;
+}
+
+/** Whether a call failed because the hub is away or still starting, which a run that kills its hub waits out. */
+function hubAway(error) {
+  return (
+    error?.status === undefined || error.status >= 500 || /shard_not_owned/u.test(error.message)
+  );
+}
+
+/**
+ * One call that may be made again: a pooled connection that the hub just closed drops a request before the hub reads it.
+ * Every call of the loop is safe to repeat (an item is queued once under its key). `onRetry` counts them for the report.
+ */
+async function again(call, onRetry, forMs = 30_000) {
+  const deadline = Date.now() + forMs;
+  for (;;) {
+    try {
+      return await call();
+    } catch (error) {
+      if (error?.status !== undefined || Date.now() > deadline) throw error;
+      onRetry(error);
+      await sleep(250);
+    }
+  }
+}
+
+async function waitForHub(baseUrl, forMs) {
+  const deadline = Date.now() + forMs;
+  while (!(await hubHealthy(baseUrl))) {
+    if (Date.now() > deadline)
+      throw new Error(`The hub at ${baseUrl} did not answer in ${forMs} ms.`);
+    await sleep(200);
+  }
 }
 
 async function gcloud(options, instance, command) {
@@ -385,19 +439,6 @@ async function killHub(options) {
   await gcloud(options, options.hubHost, 'pid=$(cat /tmp/swarm-p2/hub.pid); kill -9 "$pid"');
 }
 
-async function workerAlive(options, worker) {
-  try {
-    await gcloud(
-      options,
-      worker.host,
-      `pid=$(cat /tmp/swarm-p2/${worker.workerId}.pid); kill -0 "$pid"`,
-    );
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 async function hubHealthy(baseUrl) {
   try {
     const response = await fetch(`${baseUrl}/health`, { signal: AbortSignal.timeout(2_000) });
@@ -422,42 +463,76 @@ async function hubRss(options) {
   }
 }
 
-function sseCounter(url, token) {
+/** The most events in any span of `windowMs`, per second. */
+export function peakRate(times, windowMs = 5_000) {
+  let first = 0;
+  let most = 0;
+  for (let last = 0; last < times.length; last += 1) {
+    while (times[last] - times[first] >= windowMs) first += 1;
+    most = Math.max(most, last - first + 1);
+  }
+  return most / (windowMs / 1_000);
+}
+
+/**
+ * A viewer of the board, as the terminal and Studio follow it: it connects again from its last event, and notes when
+ * each frame came and how old the board's news was then.
+ */
+function boardViewer(url, token) {
   const controller = new AbortController();
-  const state = { events: 0, startedAt: Date.now(), maxEventsPerSecond: 0, controller };
-  (async () => {
-    try {
-      const response = await fetch(url, {
-        headers: { authorization: `Bearer ${token}`, accept: "text/event-stream" },
-        signal: controller.signal,
-      });
-      if (!response.ok || response.body === null)
-        throw new Error(`subscriber received ${response.status}`);
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = "";
-      while (true) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        buffer += decoder.decode(chunk.value, { stream: true });
-        const frames = buffer.split("\n\n");
-        buffer = frames.pop() ?? "";
-        for (const frame of frames) {
-          if (!frame.split("\n").some((line) => line.startsWith("event: "))) continue;
-          state.events += 1;
-          const elapsedSeconds = Math.max(0.001, (Date.now() - state.startedAt) / 1_000);
-          state.maxEventsPerSecond = Math.max(
-            state.maxEventsPerSecond,
-            state.events / elapsedSeconds,
-          );
-        }
+  const viewer = { times: [], lagMs: [], resyncs: 0, connections: 0, controller };
+  let lastEventId;
+  const read = async () => {
+    const response = await fetch(url, {
+      headers: {
+        authorization: `Bearer ${token}`,
+        accept: "text/event-stream",
+        ...(lastEventId === undefined ? {} : { "last-event-id": lastEventId }),
+      },
+      signal: controller.signal,
+    });
+    if (!response.ok || response.body === null)
+      throw new Error(`viewer received ${response.status}`);
+    viewer.connections += 1;
+    const decoder = new TextDecoder();
+    let buffer = "";
+    for await (const chunk of response.body) {
+      buffer += decoder.decode(chunk, { stream: true });
+      const frames = buffer.split("\n\n");
+      buffer = frames.pop() ?? "";
+      for (const frame of frames) {
+        const lines = frame.split("\n");
+        const event = lines.find((line) => line.startsWith("event: "))?.slice(7);
+        if (event === undefined) continue;
+        const id = lines.find((line) => line.startsWith("id: "))?.slice(4);
+        const now = Date.now();
+        viewer.times.push(now);
+        if (event === "resync") viewer.resyncs += 1;
+        const data = JSON.parse(lines.find((line) => line.startsWith("data: ")).slice(6));
+        // The first snapshot after connecting tells old news by design; every later frame has to be fresh.
+        const news =
+          event === "snapshot"
+            ? data.resync
+              ? data.snapshot.latestEventAt
+              : null
+            : data.timestamp;
+        if (typeof news === "string" && viewer.reconnected !== true)
+          viewer.lagMs.push(Math.max(0, now - Date.parse(news)));
+        viewer.reconnected = false;
+        if (id !== undefined) lastEventId = id;
       }
-    } catch (error) {
-      if (!controller.signal.aborted)
-        state.error = error instanceof Error ? error.message : String(error);
+    }
+  };
+  (async () => {
+    while (!controller.signal.aborted) {
+      viewer.reconnected = true;
+      await read().catch((error) => {
+        if (!controller.signal.aborted) viewer.error = error.message;
+      });
+      if (!controller.signal.aborted) await sleep(500);
     }
   })();
-  return state;
+  return viewer;
 }
 
 /** The flags a live run cannot guess: whose project it bills, who owns the VMs, which login it uses. */
@@ -476,43 +551,83 @@ export function missingLiveFlags(options) {
   ]);
 }
 
-async function runLive(options) {
+/** The proof's own machines, reached over SSH. */
+async function remoteMachines(options, swarmToken) {
   const missing = missingLiveFlags(options);
   if (missing.length > 0) throw new Error(`Live mode needs ${missing.join(", ")}.`);
-  let createdInstances = [];
+  let created = [];
   if (options.provision) {
     const provisioned = await provisionInstances(options);
     options.hubHost = provisioned.hubHost;
     options.workerHosts = provisioned.workerHosts;
-    createdInstances = provisioned.names;
+    created = provisioned.names;
   } else if (options.provisioned) {
-    createdInstances = [options.hubHost, ...options.workerHosts];
+    created = [options.hubHost, ...options.workerHosts];
   }
-  if (!options.hubUrl || options.workerHosts.length !== options.workerCount)
+  const close = () => (options.provisioned ? deleteInstances(options, created) : Promise.resolve());
+  if (!options.hubUrl || options.workerHosts.length !== options.workerCount) {
+    await close();
     throw new Error(
       `--hub-url and exactly ${options.workerCount} --worker-hosts are required in live mode.`,
     );
-  const operatorToken = await tokenOf(options, "operatorToken", "operatorTokenFile");
-  const swarmToken = await tokenOf(options, "swarmToken", "swarmTokenFile");
-  const baseUrl = options.hubUrl.replace(/\/$/u, "");
-  const items = syntheticItems({ count: options.itemCount, seed: options.seed });
+  }
+  const workers = new Map(
+    options.workerHosts.map((host, index) => [
+      `p2-worker-${String(index + 1).padStart(2, "0")}`,
+      { host, index },
+    ]),
+  );
+  return {
+    hubUrl: options.hubUrl.replace(/\/$/u, ""),
+    workerIds: [...workers.keys()],
+    startWorker: (workerId) => {
+      const { host, index } = workers.get(workerId);
+      return startWorker(options, host, index, swarmToken);
+    },
+    killWorker: (workerId) => killWorker(options, { host: workers.get(workerId).host, workerId }),
+    killHub: () => killHub(options),
+    hubRss: () => hubRss(options),
+    close,
+  };
+}
+
+async function runLive(options) {
+  const operatorToken = options.local
+    ? randomBytes(32).toString("hex")
+    : await tokenOf(options, "operatorToken", "operatorTokenFile");
+  const swarmToken = options.local
+    ? randomBytes(32).toString("hex")
+    : await tokenOf(options, "swarmToken", "swarmTokenFile");
+  const machines = options.local
+    ? await localMachine({ ...options, operatorToken, swarmToken })
+    : await remoteMachines(options, swarmToken);
+  const baseUrl = machines.hubUrl;
+  const swarm = `${baseUrl}/swarm/v1/swarms/p2`;
+  const items = syntheticItems({
+    count: options.itemCount,
+    seed: options.seed,
+    minDurationMs: options.minDurationMs,
+    maxDurationMs: options.maxDurationMs,
+  });
   const runStartedAt = Date.now();
   const report = {
-    proof: "P2",
+    proof: options.local ? "P2 loop on one machine (not the multi-host proof)" : "P2",
+    machines: options.local ? 1 : options.workerCount + 1,
     executor: "$0 deterministic fake executor",
     generatedAt: new Date().toISOString(),
     config: {
-      project: options.project,
-      zone: options.zone,
-      hub: options.hubHost,
+      ...(options.local
+        ? {}
+        : { project: options.project, zone: options.zone, hub: options.hubHost }),
       workers: options.workerCount,
       slots: options.slots,
       items: items.length,
-      durationMs: [DEFAULTS.minDurationMs, DEFAULTS.maxDurationMs],
+      durationMs: [options.minDurationMs, options.maxDurationMs],
       failureRate: DEFAULTS.failureRate,
       killFraction: DEFAULTS.killFraction,
     },
     workerCount: options.workerCount,
+    stalled: false,
     lostItems: 0,
     duplicateDoneEffects: 0,
     missingDoneEffects: 0,
@@ -521,137 +636,188 @@ async function runLive(options) {
     failoverMs: null,
     workersReattached: 0,
     subscriberMaxEventsPerSecond: null,
+    subscribers: [],
     hubRss: { samples: [] },
-    samples: { leaseMs: [], boardLagMs: [] },
     settled: { done: 0, failed: 0 },
+    /** Why items failed: the injected failures, and whatever else. */
+    injectedFailures: items.filter((item) => item.payload.syntheticFailure).length,
+    failures: {},
+    /** Calls made again after a dropped connection, before the hub was killed. */
+    droppedCalls: {},
     gates: null,
   };
-  const workers = [];
-  const subscribers = [
-    sseCounter(`${baseUrl}/swarm/v1/swarms/p2/events?view=summary`, swarmToken),
-    sseCounter(`${baseUrl}/swarm/v1/swarms/p2/events?view=summary`, swarmToken),
-  ];
-  let after = -1;
-  let killed = false;
-  let hubKilled = false;
-  let failoverStartedAt = null;
+  const leaseMs = [];
+  const viewers = [];
   const doneKeys = new Set();
   const resultKeys = new Set();
-  try {
+  const reattached = new Set();
+  let after = -1;
+  let killedAt = null;
+
+  const onRetry = (error) => {
+    const why = String(error?.cause?.code ?? error?.message ?? error);
+    report.droppedCalls[why] = (report.droppedCalls[why] ?? 0) + 1;
+  };
+
+  /** One pass over the hub. It throws while the hub is away. */
+  const pass = async () => {
+    const leaseProbeStart = performance.now();
     await postJson(
-      `${baseUrl}/swarm/v1/swarms`,
-      { swarmId: "p2", token: swarmToken },
-      operatorToken,
+      `${baseUrl}/swarm/v1/lease`,
+      { swarmId: "p2", workerId: "p2-probe", labels: { role: "none" }, waitMs: 0 },
+      swarmToken,
     );
-    for (let index = 0; index < options.workerHosts.length; index += 1)
-      workers.push(await startWorker(options, options.workerHosts[index], index, swarmToken));
-    for (const item of items) {
-      await postJson(
-        `${baseUrl}/swarm/v1/swarms/p2/enqueue`,
-        {
-          nodeId: item.nodeId,
-          subtaskId: item.subtaskId,
-          kind: item.kind,
-          payload: item.payload,
-          labels: { pool: "p2" },
-          maxAttempts: 3,
-        },
-        operatorToken,
+    leaseMs.push(performance.now() - leaseProbeStart);
+    if (killedAt !== null && report.failoverMs === null) report.failoverMs = Date.now() - killedAt;
+    for (;;) {
+      const text = await getText(`${swarm}/results?after=${after}`, operatorToken);
+      const results = [...text.matchAll(/^event: result\ndata: (.+)$/gmu)].map((match) =>
+        JSON.parse(match[1]),
       );
+      for (const result of results) {
+        after = Math.max(after, result.sequence);
+        countResult(result);
+      }
+      if (results.length === 0) break;
     }
-    const expectedSettled = items.length;
-    let lastRssSampleProgress = 0;
-    while (report.settled.done + report.settled.failed < expectedSettled) {
-      const leaseProbeStart = performance.now();
-      await postJson(
-        `${baseUrl}/swarm/v1/lease`,
-        { swarmId: "p2", workerId: "p2-probe", labels: { probe: "none" }, waitMs: 0 },
-        swarmToken,
-      );
-      report.samples.leaseMs.push(performance.now() - leaseProbeStart);
-      const resultResponse = await fetch(`${baseUrl}/swarm/v1/swarms/p2/results?after=${after}`, {
-        headers: { authorization: `Bearer ${swarmToken}` },
+    if (killedAt !== null && reattached.size < options.workerCount) {
+      const { busyWorkers } = JSON.parse(await getText(`${swarm}/demand`, swarmToken));
+      for (const workerId of busyWorkers)
+        if (machines.workerIds.includes(workerId)) reattached.add(workerId);
+    }
+  };
+  const countResult = (result) => {
+    const again = resultKeys.has(result.taskId);
+    resultKeys.add(result.taskId);
+    if (result.status !== "done") {
+      if (!again) {
+        report.settled.failed += 1;
+        const why = String(result.error ?? "no reason").slice(0, 120);
+        report.failures[why] = (report.failures[why] ?? 0) + 1;
+      }
+      return;
+    }
+    if (again) report.duplicateDoneEffects += 1;
+    else report.settled.done += 1;
+    const effectKey = effectKeyOf(result);
+    if (effectKey === undefined) report.missingDoneEffects += 1;
+    else if (doneKeys.has(effectKey) && !again) report.duplicateDoneEffects += 1;
+    doneKeys.add(effectKey);
+  };
+
+  try {
+    await waitForHub(baseUrl, 60_000);
+    await again(
+      () =>
+        postJson(`${baseUrl}/swarm/v1/swarms`, { swarmId: "p2", token: swarmToken }, operatorToken),
+      onRetry,
+    );
+    // Only now: a viewer that asks before the swarm exists is refused.
+    for (const name of ["terminal", "studio"])
+      viewers.push({
+        name,
+        ...{ viewer: boardViewer(`${swarm}/events?view=summary`, swarmToken) },
       });
-      if (!resultResponse.ok) throw new Error(`results returned ${resultResponse.status}`);
-      const text = await resultResponse.text();
-      for (const line of text.split("\n")) {
-        if (!line.startsWith("id: ")) continue;
-        const id = Number(line.slice(4));
-        if (Number.isSafeInteger(id)) after = Math.max(after, id);
+    await Promise.all(machines.workerIds.map((workerId) => machines.startWorker(workerId)));
+    for (let at = 0; at < items.length; at += 32)
+      await Promise.all(
+        items.slice(at, at + 32).map((item) =>
+          again(
+            () =>
+              postJson(
+                `${swarm}/enqueue`,
+                {
+                  nodeId: item.nodeId,
+                  subtaskId: item.subtaskId,
+                  kind: item.kind,
+                  payload: item.payload,
+                  labels: { pool: "p2" },
+                  maxAttempts: 3,
+                },
+                operatorToken,
+              ),
+            onRetry,
+          ),
+        ),
+      );
+    let sampledAt = 0;
+    let settledAt = Date.now();
+    while (resultKeys.size < items.length) {
+      const before = resultKeys.size;
+      try {
+        await (killedAt === null ? again(pass, onRetry) : pass());
+      } catch (error) {
+        if (killedAt === null || !hubAway(error)) throw error;
       }
-      for (const match of text.matchAll(/^data: (.+)$/gmu)) {
-        const result = JSON.parse(match[1]);
-        if (resultKeys.has(result.taskId))
-          report.duplicateDoneEffects += result.status === "done" ? 1 : 0;
-        resultKeys.add(result.taskId);
-        if (result.status === "done") {
-          report.settled.done += 1;
-          let effectKey = result.result?.effectKey;
-          if (typeof effectKey !== "string" && typeof result.result?.artifact === "string") {
-            try {
-              effectKey = JSON.parse(result.result.artifact).effectKey;
-            } catch {
-              /* malformed artifacts are counted as missing effects below */
-            }
-          }
-          if (typeof effectKey === "string") {
-            if (doneKeys.has(effectKey)) report.duplicateDoneEffects += 1;
-            doneKeys.add(effectKey);
-          } else {
-            report.missingDoneEffects = (report.missingDoneEffects ?? 0) + 1;
-          }
-        } else if (result.status === "failed" || result.status === "dead") {
-          report.settled.failed += 1;
-        }
-        if (typeof result.at === "number")
-          report.samples.boardLagMs.push(Math.max(0, Date.now() - result.at));
+      if (resultKeys.size > before) settledAt = Date.now();
+      else if (Date.now() - settledAt > options.stallMs) {
+        report.stalled = true;
+        break;
       }
-      const progress = (report.settled.done + report.settled.failed) / expectedSettled;
-      if (options.hubHost !== undefined && progress >= lastRssSampleProgress + 0.2 - 1e-9) {
-        const rssBytes = await hubRss(options);
-        if (rssBytes !== null) report.hubRss.samples.push({ progress, rssBytes, at: Date.now() });
-        lastRssSampleProgress = Math.floor(progress * 5) / 5;
+      const progress = resultKeys.size / items.length;
+      if (progress >= sampledAt + 0.1 || (progress === 1 && sampledAt < 1)) {
+        const rssBytes = await machines.hubRss().catch(() => null);
+        if (rssBytes !== null && rssBytes > 0)
+          report.hubRss.samples.push({ progress, rssBytes, at: Date.now() });
+        sampledAt = Math.floor(progress * 10) / 10;
       }
-      if (!killed && progress >= 0.5) {
+      if (killedAt === null && progress >= 0.5) {
         const killCount = Math.max(1, Math.ceil(options.workerCount * DEFAULTS.killFraction));
-        failoverStartedAt = Date.now();
-        for (const worker of workers.slice(0, killCount)) await killWorker(options, worker);
-        killed = true;
+        await Promise.all(
+          machines.workerIds.slice(0, killCount).map((id) => machines.killWorker(id)),
+        );
+        killedAt = Date.now();
+        await machines.killHub();
       }
-      if (!hubKilled && progress >= 0.5) {
-        failoverStartedAt ??= Date.now();
-        await killHub(options);
-        hubKilled = true;
-      }
-      if (
-        hubKilled &&
-        report.failoverMs === null &&
-        failoverStartedAt !== null &&
-        (await hubHealthy(baseUrl))
-      )
-        report.failoverMs = Date.now() - failoverStartedAt;
       await sleep(options.pollMs);
     }
-    report.lostItems = expectedSettled - resultKeys.size;
-    report.leaseP99Ms = percentile(report.samples.leaseMs, 99);
-    report.boardLagP99Ms = percentile(report.samples.boardLagMs, 99);
-    report.subscriberMaxEventsPerSecond = Math.max(
-      ...subscribers.map((subscriber) => subscriber.maxEventsPerSecond),
-    );
-    report.workersReattached = (
-      await Promise.all(workers.map((worker) => workerAlive(options, worker)))
-    ).filter(Boolean).length;
-    if (report.failoverMs === null && failoverStartedAt !== null && (await hubHealthy(baseUrl)))
-      report.failoverMs = Date.now() - failoverStartedAt;
+    report.lostItems = items.length - resultKeys.size;
+    report.leaseP99Ms = percentile(leaseMs, 99);
+    report.workersReattached = reattached.size;
+    report.subscribers = viewers.map(({ name, viewer }) => ({
+      name,
+      events: viewer.times.length,
+      connections: viewer.connections,
+      resyncs: viewer.resyncs,
+      peakEventsPerSecond: peakRate(viewer.times),
+      lagP99Ms: percentile(viewer.lagMs, 99),
+      ...(viewer.error === undefined ? {} : { lastError: viewer.error }),
+    }));
+    // A viewer that heard nothing measured nothing.
+    if (report.subscribers.every((viewer) => viewer.events > 0 && viewer.lagP99Ms !== null)) {
+      report.subscriberMaxEventsPerSecond = Math.max(
+        ...report.subscribers.map((viewer) => viewer.peakEventsPerSecond),
+      );
+      report.boardLagP99Ms = Math.max(...report.subscribers.map((viewer) => viewer.lagP99Ms));
+    }
     report.gates = evaluateGates(report);
     report.durationMs = Date.now() - runStartedAt;
     return report;
   } finally {
-    for (const subscriber of subscribers) subscriber.controller.abort();
-    if (options.provisioned)
-      await deleteInstances(options, createdInstances).catch((error) => {
-        report.cleanupError = error instanceof Error ? error.message : String(error);
-      });
+    for (const { viewer } of viewers) viewer.controller.abort();
+    await machines.close().catch((error) => {
+      report.cleanupError = error instanceof Error ? error.message : String(error);
+    });
+  }
+}
+
+async function getText(url, token) {
+  const response = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+  const text = await response.text();
+  if (!response.ok)
+    throw Object.assign(new Error(`${response.status} from ${url}: ${text.slice(0, 500)}`), {
+      status: response.status,
+    });
+  return text;
+}
+
+function effectKeyOf(result) {
+  if (typeof result.result?.effectKey === "string") return result.result.effectKey;
+  try {
+    const { effectKey } = JSON.parse(result.result?.artifact);
+    return typeof effectKey === "string" ? effectKey : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -661,7 +827,7 @@ async function main(argv = process.argv.slice(2)) {
     console.log(usage());
     return 0;
   }
-  if (!options.live) {
+  if (!options.live && !options.local) {
     const items = syntheticItems({ count: options.itemCount, seed: options.seed });
     const failures = items.filter((item) => item.payload.syntheticFailure).length;
     console.log(
@@ -694,7 +860,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     process.exitCode = await main();
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    const cause = error?.cause?.code ?? error?.cause?.message;
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(cause === undefined ? message : `${message} (${cause})`);
     process.exitCode = 2;
   }
 }

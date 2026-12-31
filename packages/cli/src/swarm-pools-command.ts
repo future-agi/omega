@@ -6,6 +6,8 @@
  * over. The swarm bearer comes from
  * `OMEGA_SWARM_TOKEN` (or `--token-env NAME`) and is only ever handed on by env name. A `byo` pool
  * starts nothing; its `omega worker --swarm` line is printed once for the operator to run anywhere.
+ *
+ * `omega swarm watch` shows the swarm's board (swarm-watch-command.ts).
  */
 import { readFile } from "node:fs/promises";
 import {
@@ -24,7 +26,8 @@ import { swarmHubTarget } from "./omega-server-client.js";
 import { pathSegment } from "./path-segment.js";
 
 const USAGE =
-  "Usage: omega swarm pools <spec.json> --swarm <hub-url> --swarm-id <id> [--token-env OMEGA_SWARM_TOKEN] [--interval-ms 5000] [--once] [--json]\n";
+  "Usage: omega swarm pools <spec.json> --swarm <hub-url> --swarm-id <id> [--token-env OMEGA_SWARM_TOKEN] [--interval-ms 5000] [--once] [--json]\n" +
+  "       omega swarm watch --swarm <hub-url> --swarm-id <id> [--token-env OMEGA_SWARM_TOKEN] [--once] [--json]\n";
 const DEFAULT_INTERVAL_MS = 5_000;
 
 export interface SwarmCommandDeps {
@@ -42,6 +45,8 @@ export async function swarmCommand(
   deps: SwarmCommandDeps = {},
 ): Promise<number> {
   const write = deps.write ?? ((text: string) => void process.stdout.write(text));
+  if (args[0] === "watch" && !args.includes("--help"))
+    return (await import("./swarm-watch-command.js")).swarmWatchCommand(args.slice(1), deps);
   if (args[0] !== "pools" || args.includes("--help") || args[1] === undefined) {
     write(USAGE);
     return args[0] === "help" || args.includes("--help") ? 0 : 2;

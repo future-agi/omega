@@ -1430,6 +1430,7 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
               taskId: lease.item.idempotencyKey,
               attempt: lease.item.attempts,
               placement: request.labels?.placement ?? "remote",
+              pool: request.labels?.pool ?? null,
               text: `leased by ${workerId}`,
             });
             return {

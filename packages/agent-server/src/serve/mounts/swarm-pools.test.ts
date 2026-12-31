@@ -200,6 +200,14 @@ describe.skipIf(process.platform === "win32")(
           .map((worker) => worker.workerId)
           .sort(),
       );
+      // The board says for each of the ten which pool runs it.
+      const running = swarm.hub
+        .queryMembers("smoke", { limit: 200 })
+        .members.filter((member) => member.placement !== null);
+      expect(running).toHaveLength(WORKERS);
+      expect(new Set(running.map(({ pool, placement }) => `${pool}/${placement}`))).toEqual(
+        new Set(["vm/remote"]),
+      );
       writeFileSync(goFile, "");
       await until(
         () =>

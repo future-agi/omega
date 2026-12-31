@@ -98,6 +98,7 @@ export interface SocietyBoardEventMetadata extends JsonObject {
   readonly action?: string;
   readonly control?: string;
   readonly placement?: string;
+  readonly pool?: string | null;
   readonly driver?: string;
   readonly host?: string;
   readonly steerId?: string;

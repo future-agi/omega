@@ -1180,6 +1180,7 @@ Keeps a swarm hub's worker pools sized to its queue, starting and stopping `omeg
 
 ```text
 omega swarm pools <spec.json> --swarm <hub-url> --swarm-id <id> [--token-env OMEGA_SWARM_TOKEN] [--interval-ms 5000] [--once] [--json]
+omega swarm watch --swarm <hub-url> --swarm-id <id> [--token-env OMEGA_SWARM_TOKEN] [--once] [--json]
 ```
 
 Source: `omega help --all`.

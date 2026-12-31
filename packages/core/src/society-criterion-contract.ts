@@ -69,6 +69,73 @@ export function societyCriterionExactClaims(successCriterion: string): readonly 
   return claims;
 }
 
+/** Words after which a quoted text is something to run, not something to write. */
+const RUN_WORD = "(?:run(?:s|ning)?|ran|execut(?:e|es|ed|ing)|invok(?:e|es|ed|ing)|commands?)";
+const FILLER =
+  "(?:[\\s:(]+(?:exactly|exact|verbatim|the|a|an|this|these|following|only|just|first|then|shell|terminal|commands?))*[\\s:(]*";
+const RUN_BEFORE = new RegExp(`\\b${RUN_WORD}${FILLER}$`, "iu");
+const RUN_AFTER = new RegExp(
+  "^[\\s,)]*(?:commands?\\s+)?(?:(?:is|was|are|were|has been|have been|gets?)\\s+)?(?:successfully\\s+)?(?:run|ran|executed|invoked)\\b",
+  "iu",
+);
+const WITH_BEFORE = new RegExp(`\\b(?:with|using|via|by|through)${FILLER}$`, "iu");
+/** A line that starts with a program people type in a terminal. */
+const SHELL_LINE =
+  /^(?:sudo\s+)?(?:rm|ls|mv|cp|cat|mkdir|rmdir|touch|chmod|echo|test|find|grep|sed|awk|curl|make|bash|sh|git|npm|npx|pnpm|yarn|node|python3?|pytest|docker|go|cargo)(?:\s|$)/u;
+const JOINS_COMMANDS = /^[\s,]*(?:(?:and|then|or|&&)[\s,]*)*(?:exactly\s+)?$/iu;
+
+/**
+ * The quoted claims of a criterion that a member's own text can show ({@link societyCriterionExactClaims} without the
+ * commands). `after running exactly "rm -f draft.md"` names a step: a member that ran it and answers "The draft is
+ * gone" met the criterion, and its text need not repeat the command. A quote counts as a command when the criterion
+ * says to run it, or when it is reached `with`, `using` or `by` a line that starts with a common terminal program;
+ * another quote joined to it by "and" or "then" is one too. `the answer contains exactly "npm test"` stays a claim.
+ */
+export function societyCriterionTextClaims(successCriterion: string): readonly string[] {
+  const claims = societyCriterionExactClaims(successCriterion);
+  if (claims.length === 0) return claims;
+  const commands = new Set<string>();
+  const written = new Set<string>();
+  let from = 0;
+  let afterCommand = false;
+  for (;;) {
+    const next = nextQuotedClaim(successCriterion, claims, from);
+    if (next === undefined) break;
+    const before = successCriterion.slice(from, next.start);
+    const isCommand: boolean =
+      RUN_BEFORE.test(before) ||
+      RUN_AFTER.test(successCriterion.slice(next.end)) ||
+      (WITH_BEFORE.test(before) && SHELL_LINE.test(next.claim)) ||
+      (afterCommand && JOINS_COMMANDS.test(before));
+    (isCommand ? commands : written).add(next.claim);
+    afterCommand = isCommand;
+    from = next.end;
+  }
+  return claims.filter((claim) => written.has(claim) || !commands.has(claim));
+}
+
+/** The first of `claims` that stands between quote marks at or after `from`; `start` and `end` include the marks. */
+function nextQuotedClaim(
+  criterion: string,
+  claims: readonly string[],
+  from: number,
+): { readonly claim: string; readonly start: number; readonly end: number } | undefined {
+  let first: { readonly claim: string; readonly start: number; readonly end: number } | undefined;
+  for (const claim of claims)
+    for (let at = criterion.indexOf(claim, from); at > 0; at = criterion.indexOf(claim, at + 1)) {
+      const open = criterion.slice(from, at).trimEnd();
+      const rest = criterion.slice(at + claim.length);
+      const close = rest.length - rest.trimStart().length;
+      const mark = open.at(-1);
+      if (mark === undefined || !"\"'`".includes(mark) || rest.trimStart()[0] !== mark) continue;
+      const start = from + open.length - 1;
+      if (first === undefined || start < first.start)
+        first = { claim, start, end: at + claim.length + close + 1 };
+      break;
+    }
+  return first;
+}
+
 /**
  * True when a declared success criterion names at least one literal string the verifier can look for in
  * the member's own successful tool output. Exactly two shapes qualify, because exactly two shapes are

@@ -643,6 +643,7 @@ export * from "./society-child-handoff.js";
 export * from "./society-runtime.js";
 export * from "./swarm-dispatch-executor.js";
 export * from "./swarm-control-client.js";
+export * from "./society-review.js";
 export * from "./named-team.js";
 export type {
   SocietyDebateAnswer,

@@ -1,6 +1,6 @@
 {
   "arguments": {
-    "subcommand": "`run`, `optimize` or `form`."
+    "subcommand": "`run`, `review`, `optimize` or `form`."
   },
   "subcommandFlags": {
     "run": {

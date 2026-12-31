@@ -136,7 +136,7 @@ export interface SocietyMemberCopiesRun {
    */
   settle(input: {
     readonly reports: readonly SocietyWorkDirectoryReport[]; readonly stopped?: readonly SocietyUnfinishedPart[];
-    readonly confirm?: (request: ChatConfirmRequest) => Promise<boolean>;
+    readonly confirm?: (request: ChatConfirmRequest) => Promise<boolean>; /** The members' results: a run that is not applied as a whole can then be reviewed member by member (`omega society review`). */ readonly results?: readonly SocietyReviewEntry[];
   }): Promise<SocietyMemberCopiesOutcome>;
   /** On an error: what stayed, in one status line. Nothing is applied. */
   abandon(error: unknown): Promise<SocietyMemberCopiesOutcome>;
@@ -459,7 +459,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       return { workDirectory: folder.path, memberWorkDirectories: { parentDirectory: folder.members, ...input.limits } };
     },
     stagedDiff,
-    settle: async ({ reports, confirm, stopped }) => {
+    settle: async ({ reports, confirm, stopped, results }) => {
       // A team the tree grew after the root's own turn settles before the run ends: its work comes back here.
       for (const [nodeId, folder] of folders) if (folder.path === stagingRoot) await mergeSettledTeamsInto(nodeId);
       await removeTeams();
@@ -499,6 +499,12 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
         return { runId, mergedCopies, diff, conflicts, asked: false, approved: false, applied: [], heldBack: [], ...(leftOut.length > 0 ? { leftOut } : {}),
           ...(keep ? { kept: runDirectory } : {}), status: `${mergeLine(mergedCopies, conflicts)} ${why}, so nothing was applied.${leftOutLine}${left}` };
       }
+      /** Keeps who changed what beside the staged copy, and says how to decide about it. */
+      const reviewLine = (entries: readonly SocietyReviewEntry[]): string => {
+        const written = writeSocietyReview({ runDirectory, runId, entries, before: startSnapshot.entries, after: staged.entries, options, holdsMore: conflicts.length > 0 || keptWork.length > 0 });
+        const where = input.copiesDirectory === undefined ? "" : ` --copies-dir ${shownName(path.dirname(runDirectory))}`;
+        return written === undefined ? "" : ` To accept or reject it member by member: omega society review ${runId}${where}`;
+      };
       const request = societyMemberCopiesApprovalRequest({ run, diff, conflicts, mergedCopies, blocked, leftOut, keptWork, ...(stopped !== undefined ? { stopped } : {}) });
       let approved = false;
       if (confirm !== undefined) {
@@ -510,7 +516,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
         const why = confirm === undefined ? "Not applied: nobody could answer the change card"
           : changed ? "Not applied: the staged copy changed while the change card was open" : "Not applied: the change card was not approved";
         return { runId, mergedCopies, diff, conflicts, asked: confirm !== undefined, approved: false, applied: [], heldBack: [], ...(leftOut.length > 0 ? { leftOut } : {}),
-          kept: runDirectory, stagingRoot, status: `${mergeLine(mergedCopies, conflicts)} ${keptLine(why)}${leftOutLine}` };
+          kept: runDirectory, stagingRoot, status: `${mergeLine(mergedCopies, conflicts)} ${keptLine(why)}${leftOutLine}${changed || results === undefined ? "" : reviewLine(results)}` };
       }
       // Core's merge of the staged copy into the user's tree: a path the user changed during the run is held back.
       const applied = await apply(false);
@@ -659,3 +665,4 @@ function stoppedLines(stopped: readonly SocietyUnfinishedPart[]): string[] {
 }
 // Imported last (imports are hoisted) so the lines above do not move.
 import type { SocietyUnfinishedPart } from "./unfinished-parts.js";
+import { writeSocietyReview, type SocietyReviewEntry } from "@omega/core";

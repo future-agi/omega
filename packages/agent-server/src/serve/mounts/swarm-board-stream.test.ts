@@ -114,6 +114,43 @@ describe("swarm board stream", () => {
     expect(viewer.view().totals).toMatchObject({ done: 1_999, failed: 1, tokens: 60_000 });
   });
 
+  it("keeps a summary viewer less than two seconds behind a swarm that settles faster than its pace", async () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const store = createSwarmBoardStore({ now: clock });
+    const subscription = store.subscribe("alpha", { kind: "summary" });
+    const behindMs: number[] = [];
+    const reading = (async () => {
+      for (;;) {
+        const frame = await subscription.next();
+        if (frame === undefined) return;
+        if (frame.event === "resync") continue;
+        const { timestamp, snapshot } = frame.data as {
+          readonly timestamp?: string;
+          readonly snapshot?: { readonly latestEventAt?: string | null };
+        };
+        const news = timestamp ?? snapshot?.latestEventAt;
+        if (typeof news === "string") behindMs.push(Date.now() - Date.parse(news));
+      }
+    })();
+    // Twenty seconds of 60 members a second, three times what the viewer is sent.
+    for (let member = 0; member < 1_200; member += 1) {
+      const event = store.createEvent({
+        swarmId: "alpha",
+        kind: "agent.task.completed",
+        nodeId: "squad-0",
+        metadata: { memberId: `member-${member}`, ok: true },
+      });
+      store.append("alpha", event);
+      await vi.advanceTimersByTimeAsync(member % 3 === 0 ? 16 : 17);
+    }
+    subscription.close();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await reading;
+    store.close();
+    expect(behindMs.length).toBeGreaterThan(200);
+    expect(Math.max(...behindMs)).toBeLessThan(2_000);
+  });
+
   it("resyncs a stalled viewer with a snapshot that folds to exactly the fresh model", async () => {
     const store = createSwarmBoardStore({ now: clock, queueSize: 16 });
     const events: SocietyTreeStreamEvent[] = [];

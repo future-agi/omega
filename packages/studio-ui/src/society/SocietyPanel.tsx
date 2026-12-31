@@ -3,7 +3,7 @@
 // society's events). It shows the member as of the scrubber's position, so dragging back shows what was known then.
 
 import { useState, type ReactElement } from "react";
-import type { SocietyBoardMember, SocietyBoardView, StudioSocietyControlAction, StudioSocietyFold, StudioSocietyMemberFold } from "@omega/studio-protocol/client";
+import { societyBoardPlacement, type SocietyBoardMember, type SocietyBoardView, type StudioSocietyControlAction, type StudioSocietyFold, type StudioSocietyMemberFold } from "@omega/studio-protocol/client";
 import type { PanelTab, SocietyPanelTab } from "../router/routes.js";
 import { PanelFrame } from "../run/PanelFrame.js";
 import { PanelTabs, type PanelTabItem } from "../state/PanelTabs.js";
@@ -183,7 +183,7 @@ function CostTab({ member, boardMember, teams, ended }: {
         {boardMember !== undefined && <>
           <dt>Status</dt><dd data-testid="society-member-status">{boardMemberWord(boardMember, member, ended, teams)}</dd>
           <dt>Spend</dt><dd data-testid="society-member-spend">{spendWords(boardMember.spend)}</dd>
-          <dt>Placement</dt><dd>{boardMember.placement ?? "local"}</dd>
+          <dt>Placement</dt><dd>{societyBoardPlacement(boardMember)}</dd>
         </>}
       </dl>
       <p className="muted" data-testid="society-spend-note">{boardMember === undefined || (boardMember.spend.usd <= 0 && boardMember.spend.tokens <= 0)
