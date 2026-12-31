@@ -143,7 +143,7 @@
       "packages/core/src/model-retry.ts:402-413": [{ "text": "options = options.isAdditionalReplaySafe === undefined && previous?.replaySafe !== undefined", "sha": "1685f91c41b0" }],
       "packages/core/src/model-retry.ts:538-540": [{ "text": "const retryingStream = async function* (request: ModelRequest): AsyncIterable<ModelStreamEvent> {", "sha": "8e3559f1aa98" }],
       "packages/core/src/output-byte-cap.ts:10-21": [{ "text": "const LIMIT_ERROR = \"outputTruncation must be a positive integer byte limit or false.\";", "sha": "57823a07cf43" }],
-      "packages/core/src/runtime.ts:1761-1770": [{ "text": "* How much tool media (screenshots, images) a run keeps in the model's view: at most `maxParts`", "sha": "d881e765153f" }],
+      "packages/core/src/runtime.ts:1813-1822": [{ "text": "/**", "sha": "b4070017b888" }],
       "packages/core/src/runtime.ts:2520-2522": [{ "text": "const callControls = resolveRuntimeCallControls(options, this.dualProcess !== undefined);", "sha": "3dbbc46c86f4" }],
       "packages/core/src/runtime.ts:7161-7209": [{ "text": "// Never publish a capped draft as the answer: fail before output checks and run.finished.", "sha": "b0c4d24e4453" }],
       "packages/core/src/runtime.ts:7765-7791": [{ "text": "readonly store: OmegaDurableTaskJournalStore;", "sha": "d66a502f3ca3" }],

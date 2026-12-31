@@ -640,7 +640,7 @@ export async function compact(
 ```
 
 <!-- annotations -->
-1. `estimateContextTokens` estimates 4 characters per token plus 4 per message. It is a heuristic, not the vendor's tokenizer, so keep a margin below the real window.
+1. `estimateContextTokens` estimates 4 characters per token plus 4 per message. An image counts as one token per 750 pixels, 4,784 at most, and as 1,600 when its size cannot be read. It is a heuristic, not the vendor's tokenizer, so keep a margin below the real window.
 2. `partitionForOrganizedCompaction` keeps the last 2 messages as `recent` and marks the older ones `toSummarize`. It does not split a tool call from its result, and it returns an earlier summary as `priorSummary`, so each compaction merges into one summary instead of stacking them.
 3. Your summarizer. In `main()` it runs a second agent through the same app.
 4. The compacted history: one summary message, then the recent turns ([`AssembleOrganizedContextInput`](#assembleorganizedcontextinput)).

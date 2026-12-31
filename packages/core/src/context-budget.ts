@@ -1,4 +1,4 @@
-import { imageDimensionsFromBase64, responsesImageTokenUpperBound } from "./image-token-bound.js";
+import { contextImageTokenEstimate, imageDimensionsFromBase64 } from "./image-token-bound.js";
 import type { ContentPart, Message } from "./types.js";
 import { replayedReasoningChars } from "./chat-completions-reasoning.js";
 
@@ -350,10 +350,12 @@ function contentPartChars(part: ContentPart, tokensPerChar = DEFAULT_TOKENS_PER_
     return part.content.reduce((total, block) => total + block.text.length, part.source.length + part.title.length);
   }
   if (part.type === "image") {
-    // Image bytes are not part of the provider's text prompt. Convert the provider-neutral visual
-    // token bound into the chars/4 estimate so images cannot masquerade as a 32-character URL.
+    // Image bytes are not part of the provider's text prompt. Convert the visual tokens an image is
+    // expected to take into the chars/4 estimate, so images cannot masquerade as a 32-character URL.
+    // The spend guards' worst case (up to 73,800 tokens an image) does not belong here: a few
+    // screenshots would trim the history while most of the window is still free.
     const inline = part.url?.startsWith("data:") === true ? part.url : part.data;
-    const visualTokens = responsesImageTokenUpperBound(
+    const visualTokens = contextImageTokenEstimate(
       inline === undefined ? undefined : imageDimensionsFromBase64(inline)
     );
     return visualTokens / tokensPerChar;

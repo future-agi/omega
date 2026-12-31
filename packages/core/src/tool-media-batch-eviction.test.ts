@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import { ProviderRegistry } from "./models.js";
 import { OmegaRuntime } from "./runtime.js";
 import { scriptedModel } from "./testing/scripted-model.js";
-import { OMEGA_TOOL_MEDIA_EVICTED_REASON, resolveToolMediaBudget } from "./tool-media-window.js";
+import {
+  OMEGA_TOOL_MEDIA_EVICTED_REASON,
+  resolveToolMediaBudget,
+  runToolMediaLimits,
+} from "./tool-media-window.js";
 import {
   OMEGA_TOOL_MEDIA_MAX_ENCODED_BYTES_PER_RUN,
   OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN,
@@ -11,7 +15,7 @@ import {
   createToolMediaAdmissionBudget,
   defineTool,
 } from "./tools.js";
-import type { ContentPart, Message, ToolDefinition } from "./types.js";
+import type { AgentSpec, ContentPart, Message, ModelProvider, ToolDefinition } from "./types.js";
 
 const MIB = 1024 * 1024;
 const image = (data: string): ContentPart => ({ type: "image", mimeType: "image/png", data });
@@ -295,7 +299,11 @@ function screenshotTool(): ToolDefinition {
   });
 }
 
-function screenshotRun(steps: number, options: ConstructorParameters<typeof OmegaRuntime>[0] = {}) {
+function screenshotRun(
+  steps: number,
+  options: ConstructorParameters<typeof OmegaRuntime>[0] = {},
+  route: { readonly provider?: Partial<ModelProvider>; readonly agent?: Partial<AgentSpec> } = {},
+) {
   const model = scriptedModel({
     id: "scripted-screens",
     supports: ["text", "image"],
@@ -307,6 +315,9 @@ function screenshotRun(steps: number, options: ConstructorParameters<typeof Omeg
       "checked them all",
     ],
   });
+  for (const [key, value] of Object.entries(route.provider ?? {})) {
+    Object.defineProperty(model, key, { value, enumerable: true, configurable: true });
+  }
   const registry = new ToolRegistry({ validateInput: true });
   registry.register(screenshotTool());
   const runtime = new OmegaRuntime({
@@ -323,6 +334,7 @@ function screenshotRun(steps: number, options: ConstructorParameters<typeof Omeg
     modalities: ["text", "image"] as ("text" | "image")[],
     tools: ["screenshot"],
     sandbox: { mode: "none" as const },
+    ...route.agent,
   };
   return { model, run: () => runtime.run(agent, { input: "Check each widget one by one." }) };
 }
@@ -418,5 +430,76 @@ describe("a 30-step screenshot run with evictToParts", () => {
     ).toEqual([15, 16, 9, 10, 11, 12, 13, 14, 15, 16, 9, 10]);
     expect(prefixBreaks(model.requests)).toEqual([17, 25]);
     expect(imagesIn(model.requests.at(-1)!.messages)).toEqual(shots(14, 17));
+  });
+});
+
+describe("a run that sets no evictToParts, on a route that caches the conversation", () => {
+  const caching = { provider: { keepsTurnHints: true } };
+  const everyRequestFrom17 = Array.from({ length: 14 }, (_, index) => index + 17);
+
+  it("fills in half of maxParts, and only where nothing is set and the conversation is cached", () => {
+    const at = (maxParts: number, evictToParts?: number) => ({
+      maxParts,
+      maxEncodedBytes: 16 * MIB,
+      ...(evictToParts === undefined ? {} : { evictToParts }),
+    });
+    for (const [maxParts, mark] of [
+      [16, 8],
+      [5, 2],
+      [2, 1],
+      [1, 1],
+      [0, 0],
+    ] as const) {
+      expect(runToolMediaLimits(at(maxParts), true)).toEqual(at(maxParts, mark));
+      expect(runToolMediaLimits(at(maxParts), false)).toEqual(at(maxParts));
+    }
+    for (const mark of [0, 3, 16]) {
+      expect(runToolMediaLimits(at(16, mark), true)).toEqual(at(16, mark));
+    }
+  });
+
+  it("changes the earlier messages twice in 30 screenshots, not on each of the last 14 requests", async () => {
+    const { model, run } = screenshotRun(30, {}, caching);
+    const output = await run();
+    expect(output.toolResults.every((result) => result.ok && result.media?.length === 1)).toBe(
+      true,
+    );
+    expect(prefixBreaks(model.requests)).toEqual([17, 25]);
+    // The model still sees every new screenshot, and at least the 8 before it.
+    for (const [index, request] of model.requests.entries()) {
+      const seen = imagesIn(request.messages);
+      expect(seen.at(-1)).toBe(index === 0 ? undefined : `shot-${index}`);
+      expect(seen.length).toBeGreaterThanOrEqual(Math.min(index, 9));
+      expect(seen.length).toBeLessThanOrEqual(16);
+    }
+  });
+
+  it("takes half of a maxParts that was set", async () => {
+    const { model, run } = screenshotRun(12, { toolMediaBudget: { maxParts: 4 } }, caching);
+    await run();
+    expect(model.requests.map((request) => imagesIn(request.messages).length)).toEqual([
+      0, 1, 2, 3, 4, 3, 4, 3, 4, 3, 4, 3, 4,
+    ]);
+  });
+
+  it("follows an evictToParts that was set, also one that evicts one at a time", async () => {
+    const one = screenshotRun(30, { toolMediaBudget: { evictToParts: 16 } }, caching);
+    await one.run();
+    expect(prefixBreaks(one.model.requests)).toEqual(everyRequestFrom17);
+    const twelve = screenshotRun(30, { toolMediaBudget: { evictToParts: 12 } }, caching);
+    await twelve.run();
+    expect(prefixBreaks(twelve.model.requests)).toEqual([17, 21, 25, 29]);
+  });
+
+  it("evicts one at a time where the conversation is not cached", async () => {
+    for (const route of [
+      { provider: { keepsTurnHints: false } },
+      { ...caching, agent: { promptCaching: false } },
+    ]) {
+      const { model, run } = screenshotRun(30, {}, route);
+      await run();
+      expect(prefixBreaks(model.requests)).toEqual(everyRequestFrom17);
+      expect(imagesIn(model.requests.at(-1)!.messages)).toEqual(shots(16, 15));
+    }
   });
 });

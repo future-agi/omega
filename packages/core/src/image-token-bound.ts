@@ -138,3 +138,32 @@ function webpDimensions(b: Uint8Array): ImageDimensions | undefined {
   if (chunk === "VP8 ") return { width: u16le(b, 26) & 0x3fff, height: u16le(b, 28) & 0x3fff };
   return undefined;
 }
+
+// Declared last so the lines above keep their numbers (the docs cite them).
+
+/** Pixels per visual token in {@link contextImageTokenEstimate}. */
+const CONTEXT_IMAGE_PIXELS_PER_TOKEN = 750;
+
+/**
+ * The most {@link contextImageTokenEstimate} counts for one image. Providers scale a large image down before the model
+ * reads it; 4,784 is the most visual tokens Claude gives one image (its high-resolution tier, Claude 4.7 and later).
+ */
+export const CONTEXT_IMAGE_TOKEN_CEILING = 4_784;
+
+/** What {@link contextImageTokenEstimate} counts for an image of unknown size: a URL, or bytes this parser cannot read. */
+export const CONTEXT_IMAGE_TOKEN_FALLBACK = 1_600;
+
+/**
+ * About how many tokens one image takes in a model's context window: one per 750 pixels, up to
+ * {@link CONTEXT_IMAGE_TOKEN_CEILING}. A 1280x800 screenshot counts as 1,366; by the vendors' own rules it is 1,334 on
+ * Claude (28-pixel patches) and 1,200 on current GPT models (32-pixel patches, 1.2 tokens each).
+ *
+ * It decides when history no longer fits. A count that is far too high is wrong there as well: history is cut while the
+ * window still has room, and every cut changes the prompt a provider has cached. It is an estimate and not a bound
+ * (gpt-4o-mini bills 36,835 tokens for that screenshot), so a spend guard uses {@link responsesImageTokenUpperBound}.
+ */
+export function contextImageTokenEstimate(dimensions: ImageDimensions | undefined): number {
+  if (dimensions === undefined) return CONTEXT_IMAGE_TOKEN_FALLBACK;
+  const tokens = Math.ceil((dimensions.width * dimensions.height) / CONTEXT_IMAGE_PIXELS_PER_TOKEN);
+  return Math.min(CONTEXT_IMAGE_TOKEN_CEILING, tokens);
+}
