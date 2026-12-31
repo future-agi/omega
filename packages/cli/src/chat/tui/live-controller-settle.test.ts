@@ -58,6 +58,7 @@ describe("settle lane — the post-turn context fold never strands busy", () => 
     // the size before and after in one plain clause ... No internal names ... event names (context.compacted)".
     expect(receipt).toMatch(/The first (?:message|\d+ messages) of this chat (?:is|are) summed up now/);
     expect(receipt).toMatch(/The conversation went from about \d+ to about \d+ tokens\./);
+    expect(receipt).not.toContain("too short for that");
     expect(receipt).not.toContain("compact now?");
   }, 90_000);
 

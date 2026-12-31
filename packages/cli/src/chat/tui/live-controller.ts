@@ -477,7 +477,7 @@ import {
   chatAutoCompactEnabled,
   type AutoCompactionAction,
 } from "../auto-compaction.js";
-import { canFoldDefaultHistory } from "../compact-surface.js";
+import { canFoldDefaultHistory, canRetryAutoCompactHistory } from "../compact-surface.js";
 // Settle lane — the settle frame first, then contained post-turn work (./post-turn-settle.ts).
 import {
   AUTO_COMPACT_BUSY_LABEL,
@@ -2293,7 +2293,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // releases the HUD from it and cancels its summary call (interrupt()), input arriving while a
   // released fold is still landing is held (submit()), and it always closes its busy period with
   // its own settle frame — landed, failed or stopped.
-  const overlayVendor = (): string | undefined => overlaySessionVendor(activeProvider, activeBackend); const autoCompaction = createAutoCompactionMonitor(() => canFoldDefaultHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor())), () => autoCompactionThresholdsFor(model, overlayVendor())); // the model registry overlay's thresholds for the live provider (read at each evaluation, so a /model switch or edit applies), else 70/90
+  const overlayVendor = (): string | undefined => overlaySessionVendor(activeProvider, activeBackend); const autoCompaction = createAutoCompactionMonitor(() => canFoldDefaultHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor())), () => autoCompactionThresholdsFor(model, overlayVendor()), () => canRetryAutoCompactHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor()))); // the model registry overlay's thresholds for the live provider (read at each evaluation, so a /model switch or edit applies), else 70/90
   const postTurnFold = createPostTurnFoldTracker();
   // Post-turn bookkeeping (merge receipt, transcript checkpoint, governed RSI) runs after the
   // settle frame; this lane keeps each turn's writes landing in order, behind the previous turn's,

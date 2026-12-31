@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildCompactPrompt,
   buildCompactReceipt,
+  canFoldDefaultHistory,
+  canRetryAutoCompactHistory,
   createCompactSlashCommand,
   formatCompactReceipt,
   formatCompactStaleHistoryError,
@@ -726,5 +728,30 @@ describe("the messages behind a summary", () => {
     const history = [msg("user", "a"), msg("assistant", "b")];
     expect(landCompactionOnLiveHistory(history, [...history], summary, history.slice(1), true)).toBe("no-savings");
     expect(compactedHistoryOf(summary)).toBeUndefined();
+  });
+});
+
+describe("canRetryAutoCompactHistory", () => {
+  const msg = (role: "user" | "assistant", content: string): Message => ({ role, content });
+
+  it("defers when a post-fold or short history has a foldable span below the S5 floor, and allows retry once above it", () => {
+    const postFoldShort = [
+      msg("user", "[Earlier conversation summary — reference only]\n\"ok\""),
+      msg("user", "two"), msg("assistant", "ok"),
+      msg("user", "three"), msg("assistant", "ok"),
+      msg("user", "four"), msg("assistant", "ok")
+    ];
+    expect(canFoldDefaultHistory(postFoldShort)).toBe(true);
+    expect(canRetryAutoCompactHistory(postFoldShort)).toBe(false);
+
+    const postFoldLong = [
+      msg("user", "[Earlier conversation summary — reference only]\n\"ok\""),
+      msg("user", "alpha ".repeat(256)), msg("assistant", "ok"),
+      msg("user", "three"), msg("assistant", "ok"),
+      msg("user", "four"), msg("assistant", "ok")
+    ];
+    expect(canRetryAutoCompactHistory(postFoldLong)).toBe(true);
+    expect(canRetryAutoCompactHistory(postFoldLong, 3)).toBe(false);
+    expect(canRetryAutoCompactHistory(postFoldLong, 2)).toBe(true);
   });
 });

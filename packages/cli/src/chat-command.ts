@@ -9,7 +9,7 @@ import {
   snapshotEgressHostEntries,
   type EgressHostSource
 } from "./chat/status-formatters.js";
-import { canFoldDefaultHistory } from "./chat/compact-surface.js"; import { debugReceiptLinesEnabled, onlyATestFailed, verifyTreeReceiptLineForChat, withDebugReceiptFilter } from "./chat/debug-receipt-lines.js"; import { failedTestOfTurn } from "./chat/tui/turn-progress-guard.js";
+import { canFoldDefaultHistory, canRetryAutoCompactHistory } from "./chat/compact-surface.js"; import { debugReceiptLinesEnabled, onlyATestFailed, verifyTreeReceiptLineForChat, withDebugReceiptFilter } from "./chat/debug-receipt-lines.js"; import { failedTestOfTurn } from "./chat/tui/turn-progress-guard.js";
 import { ensureChatPlanContext, saveChatPlanProposal } from "./chat/plan-file.js";
 import {
   autoCompactOptInFilePath, autoCompactSavedOptIn, autoCompactionThresholdsFor, chatAutoCompactEnabled, compactionKeepRecentTurnsFor, createAutoCompactionMonitor, formatAutoCompactAutoRunIntro,
@@ -2680,7 +2680,7 @@ async function runChatCommand(
       writeOut(io, `\n  ${budgetErr.message}\n`);
     }
   };
-  const overlayVendor = (): string | undefined => overlaySessionVendor(vendorInUse() ?? chatProviderBackendId(valueAfter(cfgArgs, "--backend"))); const compactionMonitor = createAutoCompactionMonitor(() => canFoldDefaultHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor())), () => autoCompactionThresholdsFor(model, overlayVendor())); // thresholds and kept turns: the model registry overlay for this session's provider (line mode never changes it), else 70/90
+  const overlayVendor = (): string | undefined => overlaySessionVendor(vendorInUse() ?? chatProviderBackendId(valueAfter(cfgArgs, "--backend"))); const compactionMonitor = createAutoCompactionMonitor(() => canFoldDefaultHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor())), () => autoCompactionThresholdsFor(model, overlayVendor()), () => canRetryAutoCompactHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor()))); // thresholds and kept turns: the model registry overlay for this session's provider (line mode never changes it), else 70/90
   let pendingLaunchAttachments: readonly ChatAttachmentRef[] = launchAttachments;
   for await (const { rawLine, origin } of chatTurnLines) {
     // Buffered stdin may still yield lines while the interrupted terminal write is draining.

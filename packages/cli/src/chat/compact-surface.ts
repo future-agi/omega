@@ -883,3 +883,16 @@ function keepFoldedMessages(before: readonly Message[], summary: Message, after:
   const kept = new Set(after);
   setCompactedHistory(summary, before.filter((row) => !kept.has(row)));
 }
+
+/**
+ * True when the default fold span is non-empty and at or above the S5 summary floor.
+ * Used when retrying an automatic fold under sustained high pressure so a just-folded or
+ * still-short transcript waits for enough new tokens instead of emitting repeated refusals.
+ */
+export function canRetryAutoCompactHistory(history: readonly Message[], keepRecentTurns?: number): boolean {
+  const keep = keepRecentTurns === undefined
+    ? autoCompactKeepRecentMessages(history)
+    : compactKeepRecentMessages(history, { keepRecent: keepRecentTurns, keepRecentUnit: "turns" });
+  const span = foldedSpan(history, keep);
+  return span.length > 0 && !compactSpanTooShort(estimateContextTokens(span));
+}
