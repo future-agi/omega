@@ -4,6 +4,7 @@ import { otherServerFor } from "../connect/other-server.js";
 import { discoverLocalToolProxies } from "../connect/proxy-discover.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import type { ConnectCredential, ConnectVendor } from "../connect/store.js";
+import { wordToCopy } from "../copy-line.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import { readChatModelMemory } from "./chat-model-memory.js";
 import { loadChatConfig } from "./config.js";
@@ -224,7 +225,9 @@ function hasCapturedRateLimits(rateLimits: UsageRateLimits): boolean {
 }
 
 function withCapturedLimitsNote(reason: string, rateLimits: UsageRateLimits): string {
-  const clean = reason.replace(/\.+$/u, "");
+  let end = reason.length;
+  while (end > 0 && reason.charCodeAt(end - 1) === 46) end -= 1;
+  const clean = reason.slice(0, end);
   return hasCapturedRateLimits(rateLimits)
     ? `${clean}; showing captured response-header limits instead.`
     : `${clean}.`;
@@ -949,7 +952,7 @@ export async function fetchAccountUsageLimits(
             ? `Proxy route (${discoveredProxyHost}) does not expose vendor OAuth quota windows`
             : envApiKeyPresent
               ? "API key authentication does not expose vendor OAuth quota windows"
-              : `No credentials configured for ${provider}. Run omega login ${provider}`,
+              : `No credentials configured for ${provider}. Run omega login ${wordToCopy(provider, "PROVIDER")}`,
           emptyRate,
         ),
       },

@@ -689,7 +689,7 @@ async function main() {
     const whatsNewMap = whatsNewMatch ? JSON.parse(whatsNewMatch[1].replace(/,(\s*[\]}])/g, '$1')) : {};
     const unreleasedAnchor = rootChangelog.indexOf('\n## Unreleased\n');
     const releaseBody = unreleasedAnchor >= 0 ? rootChangelog.slice(unreleasedAnchor) : rootChangelog;
-    const stripped = releaseBody.replace(/<!--[\s\S]*?-->/gu, '');
+    const stripped = stripHtmlComments(releaseBody);
     const rawSections = stripped.split(/\n(?=## v\d+\.\d+\.\d+ )/u).slice(1);
     const cleanSections = [];
     const seenVersions = new Set();
@@ -1023,6 +1023,27 @@ after the CLI and its workspace dependencies are built.
       `  neutralized bin self-exec guards: ${strippedBinSelfExec.length}${strippedBinSelfExec.length ? ' (' + strippedBinSelfExec.map((p) => path.basename(path.dirname(path.dirname(p))) + '/cli.js').join(', ') + ')' : ''}\n` +
       `  thin package.json + README written to ${outDir}\n`,
   );
+}
+
+function stripHtmlComments(text) {
+  let current = text;
+  while (current.includes('<!--')) {
+    let out = '';
+    let cursor = 0;
+    while (cursor < current.length) {
+      const start = current.indexOf('<!--', cursor);
+      if (start === -1) {
+        out += current.slice(cursor);
+        break;
+      }
+      out += current.slice(cursor, start);
+      const end = current.indexOf('-->', start + 4);
+      if (end === -1) break;
+      cursor = end + 3;
+    }
+    current = out;
+  }
+  return current;
 }
 
 main().catch(async (err) => {

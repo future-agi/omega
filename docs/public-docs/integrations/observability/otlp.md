@@ -401,7 +401,7 @@ every trace          10 of 10 runs exported, 0 events dropped
 ratio 0.5            5 of 10 runs exported, 10 events dropped
 ratio 0              0 of 10 runs exported, 20 events dropped
 ratio 1.5 (invalid)  10 of 10 runs exported, 0 events dropped
-resource: service.name=order-desk, service.version=1.17.2, telemetry.sdk.name=omega
+resource: service.name=order-desk, service.version=2.3.0, telemetry.sdk.name=omega
 ```
 
 ### OMEGA_OTEL_MAX_QUEUE, OMEGA_OTEL_FLUSH_MS and OMEGA_OTEL_BATCH_SIZE
