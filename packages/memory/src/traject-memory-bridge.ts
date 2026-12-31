@@ -36,6 +36,7 @@ import {
 import { RECORD_LINK_FIELDS, onlyDigitShapes } from "./guards/record-id-fields.js";
 import { ANY_KEY } from "./guards/secret-key-starts.js";
 import { redactFindings, scanSecretsAndPii } from "./guards/secret-scan.js";
+import { ownField } from "./internal/own-fields.js";
 import {
   registerRemoteMemoryMirror,
   type RemoteMemoryMirror,
@@ -1181,13 +1182,14 @@ export class TrajectMemoryBridge {
         );
 
       const est = this.creditEngine.getEstimate(rec.id);
+      const surface = ownField(m, "surface");
       out.push(
         Object.freeze({
           memoryId: rec.id,
           score: hit.score,
           trajectoryId: typeof m["trajectoryId"] === "string" ? m["trajectoryId"] : "",
           agentId: typeof m["agentId"] === "string" ? m["agentId"] : rec.agentId ?? "",
-          surface: typeof m["surface"] === "string" ? m["surface"] : "harness",
+          surface: typeof surface === "string" ? surface : "harness",
           summary: rec.content,
           actionSequence: Array.isArray(m["actionSequence"])
             ? m["actionSequence"].filter((a): a is string => typeof a === "string")
