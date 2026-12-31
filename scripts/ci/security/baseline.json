@@ -633,8 +633,8 @@
       "reason": "a development-only dependency reached through vitest (the workspace test runner); no published tarball or CLI bundle contains it. Every tinypool 1.x is affected (fixed in tinypool 2.1.x), and every vitest 3.x release, including 3.2.7 now in pnpm-lock.yaml, requires tinypool ^1.1.1, so the fix is the major move to vitest 4 across every package's tests, not a lockfile bump. Fix: upgrade the workspace to vitest 4.",
       "owner": "nik13",
       "tracking": "the workspace move to vitest 4 (OSS public gate, READINESS 3.13)",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
     },
     {
       "tool": "osv-scanner",
@@ -647,8 +647,8 @@
       "reason": "a development-only dependency reached through vitest (the workspace test runner); no published tarball or CLI bundle contains it. Every tinypool 1.x is affected (fixed in tinypool 2.1.x), and every vitest 3.x release, including 3.2.7 now in pnpm-lock.yaml, requires tinypool ^1.1.1, so the fix is the major move to vitest 4 across every package's tests, not a lockfile bump. Fix: upgrade the workspace to vitest 4.",
       "owner": "nik13",
       "tracking": "the workspace move to vitest 4 (OSS public gate, READINESS 3.13)",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
     },
     {
       "tool": "osv-scanner",
@@ -661,8 +661,8 @@
       "reason": "MCP Python SDK: unbounded session accumulation in the StreamableHTTP server transport, a resource-exhaustion denial of service (CVE-2026-59951). mcp 1.29.0 is pinned exactly by semgrep itself (Requires-Dist mcp==1.29.0 in every release from 1.178.0 through 1.187.0, including 1.185.0 now in this lock, 2026-11-30), so no Semgrep release fixes it yet. The transport is used only by 'semgrep mcp --transport streamable-http', which starts an HTTP server on port 8000; the sast job runs only 'semgrep scan' (adapters.mjs) in a short-lived runner and never starts that server, so nothing can open sessions against it. Fix: the first Semgrep release that lifts its mcp pin to 1.30.0 or later (mcp 1.30.0, 2026-09-07, fixes it), at least 14 days old",
       "owner": "nik13",
       "tracking": "watch Semgrep releases for an mcp pin of 1.30.0 or later; bump this lock and SEC-S0's together",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 re-review: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: the expired entry was re-read against the current lock; no safe bump exists yet, so it is accepted again until the expiry"
     },
     {
       "tool": "osv-scanner",
@@ -675,8 +675,8 @@
       "reason": "enters only via scripts/ci/security/python-requirements.lock:411 (semgrep 1.185.0 pins mcp==1.29.0); semgrep is not an OAuth MCP client; drop when semgrep pins mcp >= 1.30.0",
       "owner": "nik13",
       "tracking": "watch Semgrep releases for an mcp pin of 1.30.0 or later; bump this lock and SEC-S0's together",
-      "expires": "2026-12-30",
-      "accepted": "2026-11-30 triage: re-review 2026-12-30; no Semgrep release lifts the mcp==1.29.0 pin yet"
+      "expires": "2027-01-30",
+      "accepted": "2026-12-31 triage: re-read; no Semgrep release lifts the mcp==1.29.0 pin yet"
     },
     {
       "tool": "semgrep",
