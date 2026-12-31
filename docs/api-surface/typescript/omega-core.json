@@ -7726,7 +7726,7 @@
   {"id":"typescript:omega-core/index/SocietyReviewLocation","kind":"interface","signature":"7ef9436c8465340f","doc":"0400a25d23136e28","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/SocietyReviewOutcome","kind":"interface","signature":"2da29475129e9230","doc":"a135a88587bcf128","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/SocietyReviewRecorder","kind":"interface","signature":"dc656519e250da7b","doc":"152298aef74f898e","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
-  {"id":"typescript:omega-core/index/SocietyReviewStep","kind":"interface","signature":"29c6ab604ba05c33","doc":"ac1c864abcf2286b","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
+  {"id":"typescript:omega-core/index/SocietyReviewStep","kind":"interface","signature":"c77f0b99ee23bb3c","doc":"f123774aaeda3ddb","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/SocietyReviewSteps","kind":"interface","signature":"3b2e862310256362","doc":"4366b12c826b2565","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/SocietyReviewVerdict","kind":"type","signature":"de21843c3b08190d","doc":"65663f48cf5367ed","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},
   {"id":"typescript:omega-core/index/SocietyRole","kind":"interface","signature":"0e4303f9532eba32","doc":"7c9eb0fe40a8d4c9","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/core"]},

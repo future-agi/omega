@@ -36,6 +36,9 @@ const READINGS = 3;
 /** How many versions are copied at once. */
 const COPIES_AT_ONCE = 8;
 
+const contentKey = (entry: SocietyWorkDirectorySnapshotEntry): string =>
+  entry.kind === "file" ? entry.sha256 : entry.kind === "symlink" ? `link ${entry.target}` : "";
+
 /** One member's change to one path. */
 export interface SocietyReviewStep {
   /** The results it belongs to: one, or all that wrote into the same folder at the same time. */
@@ -46,6 +49,8 @@ export interface SocietyReviewStep {
   readonly before: SocietyWorkDirectorySnapshotEntry | null;
   /** What it left there; null when it deleted the path. */
   readonly after: SocietyWorkDirectorySnapshotEntry | null;
+  /** The folder already held a file or link with this content, perhaps at another path, when the member started. */
+  readonly found?: true;
   /** The member worked in its own copy, so the change counts only when the copy was merged. */
   readonly copy?: true;
 }
@@ -148,6 +153,7 @@ export function createSocietyReviewRecorder(input: {
     const changed = [...new Set([...before.entries.keys(), ...after.entries.keys()])].filter(
       (path) => !sameSocietyWorkDirectoryEntry(before.entries.get(path), after.entries.get(path)),
     );
+    const held = new Set([...before.entries.values()].map(contentKey));
     for (let at = 0; at < changed.length; at += COPIES_AT_ONCE) {
       const paths = changed.slice(at, at + COPIES_AT_ONCE);
       const kept = await Promise.all(
@@ -157,7 +163,15 @@ export function createSocietyReviewRecorder(input: {
         const was = before.entries.get(path);
         const is = kept[index];
         if (sameSocietyWorkDirectoryEntry(was, is)) continue; // changed back meanwhile
-        steps.push({ by, path, before: was ?? null, after: is ?? null, ...(copy ? { copy } : {}) });
+        const found = is !== undefined && is.kind !== "directory" && held.has(contentKey(is));
+        steps.push({
+          by,
+          path,
+          before: was ?? null,
+          after: is ?? null,
+          ...(found ? { found } : {}),
+          ...(copy ? { copy } : {}),
+        });
       }
     }
   };

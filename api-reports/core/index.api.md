@@ -94853,6 +94853,7 @@ export interface SocietyReviewStep {
     readonly before: SocietyWorkDirectorySnapshotEntry | null;
     readonly by: readonly string[];
     readonly copy?: true;
+    readonly found?: true;
     readonly path: string;
 }
 

@@ -3,12 +3,14 @@
 // the command are the real ones.
 import { spawn, type ChildProcess } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -280,6 +282,127 @@ describe("a member that puts a symbolic link where another member's file is", {
     const { code } = await run.decide(["a", "b", "c", "d"], []);
     expect(code).toBe(0);
     expect(run.read("tools")).toBe("shared");
+  });
+});
+
+describe("a member that moves or copies a rejected member's file", { timeout: 90_000 }, () => {
+  const editAuth = (directory: string): void =>
+    writeFileSync(join(directory, "auth.ts"), "C-REJECTED");
+  const moveAuth = (directory: string): void => {
+    mkdirSync(join(directory, "src"));
+    renameSync(join(directory, "auth.ts"), join(directory, "src/auth.ts"));
+    writeFileSync(join(directory, "d.txt"), "D");
+  };
+
+  it("does not get a moved file applied, and the file stays as the accepted member left it", async () => {
+    const run = await denied(
+      { "auth.ts": "original" },
+      {
+        a: (directory) => writeFileSync(join(directory, "auth.ts"), "A"),
+        c: editAuth,
+        d: moveAuth,
+      },
+    );
+    expect((await run.entry("c")).changes.map((change) => change.path)).toContain("src/auth.ts");
+    const { code, outcome } = await run.decide(["a", "d"], ["c"]);
+    expect(code).toBe(0);
+    expect(run.read("src/auth.ts")).toBeUndefined();
+    expect([run.read("auth.ts"), run.read("d.txt")]).toEqual(["A", "D"]);
+    expect(outcome!.withheld).toEqual(["auth.ts", "src/auth.ts"]);
+  });
+
+  it("gets it applied when everybody is accepted", async () => {
+    const run = await denied({ "auth.ts": "original" }, { a: () => {}, c: editAuth, d: moveAuth });
+    await run.decide(["a", "b", "c", "d"], []);
+    expect([run.read("auth.ts"), run.read("src/auth.ts")]).toEqual([undefined, "C-REJECTED"]);
+  });
+
+  it("does not get the files of a renamed folder applied", async () => {
+    const run = await denied(
+      {},
+      {
+        a: (directory) => writeFileSync(join(directory, "a.txt"), "A"),
+        c: (directory) => {
+          mkdirSync(join(directory, "c-dir"));
+          writeFileSync(join(directory, "c-dir/a.ts"), "C-REJECTED 1");
+          writeFileSync(join(directory, "c-dir/run.sh"), "C-REJECTED 2", { mode: 0o755 });
+          symlinkSync("a.ts", join(directory, "c-dir/link.ts"));
+        },
+        d: (directory) => {
+          renameSync(join(directory, "c-dir"), join(directory, "d-dir"));
+          writeFileSync(join(directory, "d-dir/own.ts"), "D");
+        },
+      },
+    );
+    const { outcome } = await run.decide(["a", "d"], ["c"]);
+    expect(existsSync(join(run.workspace, "c-dir"))).toBe(false);
+    expect(readdirSync(join(run.workspace, "d-dir"))).toEqual(["own.ts"]);
+    expect([run.read("a.txt"), run.read("d-dir/own.ts")]).toEqual(["A", "D"]);
+    expect(outcome!.withheld).toEqual(
+      expect.arrayContaining(["d-dir/a.ts", "d-dir/link.ts", "d-dir/run.sh"]),
+    );
+  });
+
+  it("does not get a copy applied", async () => {
+    const run = await denied(
+      {},
+      {
+        a: () => {},
+        c: (directory) => writeFileSync(join(directory, "x.ts"), "C-REJECTED"),
+        d: (directory) => copyFileSync(join(directory, "x.ts"), join(directory, "y.ts")),
+      },
+    );
+    await run.decide(["a", "d"], ["c"]);
+    expect([run.read("x.ts"), run.read("y.ts")]).toEqual([undefined, undefined]);
+  });
+});
+
+describe("a member that puts something in place of a folder that is not applied", {
+  timeout: 90_000,
+}, () => {
+  const replaced = (make: (directory: string) => void) =>
+    denied(
+      { "tools/pre-commit": "original", "tools/users-notes.txt": "mine", "tools/deep/x.txt": "x" },
+      {
+        a: (directory) => writeFileSync(join(directory, "tools/pre-commit"), "A"),
+        c: (directory) => rmSync(join(directory, "tools/pre-commit")),
+        d: (directory) => {
+          rmSync(join(directory, "tools"), { recursive: true });
+          make(directory);
+        },
+      },
+    );
+  const link = (directory: string): void => {
+    mkdirSync(join(directory, "other"));
+    symlinkSync("other", join(directory, "tools"));
+  };
+  const file = (directory: string): void => writeFileSync(join(directory, "tools"), "D");
+
+  it.each([
+    ["link", link],
+    ["file", file],
+  ])("keeps the other files when its %s is withheld", async (_, make) => {
+    const run = await replaced(make);
+    const { outcome } = await run.decide(["a", "d"], ["c"]);
+    expect(run.read("tools/users-notes.txt")).toBe("mine");
+    expect(run.read("tools/deep/x.txt")).toBe("x");
+    expect(run.read("tools/pre-commit")).toBe("A");
+    expect(outcome!.withheld).toEqual(expect.arrayContaining(["tools", "tools/users-notes.txt"]));
+  });
+
+  it.each([
+    ["link", link],
+    ["file", file],
+  ])("keeps them while its %s waits, and replaces the folder once it may", async (_, make) => {
+    const run = await replaced(make);
+    const { outcome } = await run.decide(["d"], []);
+    expect(run.read("tools/users-notes.txt")).toBe("mine");
+    expect(run.read("tools/deep/x.txt")).toBe("x");
+    expect(outcome!.waiting).toEqual(expect.arrayContaining(["tools", "tools/users-notes.txt"]));
+    expect((await run.decide(["a", "b", "c"], [])).code).toBe(0);
+    expect(run.read("tools/users-notes.txt")).toBeUndefined();
+    if (make === file) expect(run.read("tools")).toBe("D");
+    else expect(readdirSync(join(run.workspace, "tools"))).toEqual([]);
   });
 });
 

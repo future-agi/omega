@@ -596,6 +596,63 @@ describe("changes that the members' versions do not explain", () => {
   });
 });
 
+describe("content that is at another path later", () => {
+  it("still belongs to its maker when the maker's record is missing", async () => {
+    const run = await played(
+      { "auth.ts": "original" },
+      [
+        { id: "c", edit: { "auth.ts": "C" } },
+        { id: "d", edit: { "auth.ts": null, "src/auth.ts": "C", "d.ts": "D" } },
+      ],
+      {},
+      { members: ["c"] },
+    );
+    const outcome = await run.decide({ reject: ["c"], accept: ["d"] });
+    expect(outcome.withheld).toContain("src/auth.ts");
+    expect([run.read("auth.ts"), run.read("src/auth.ts"), run.read("d.ts")]).toEqual([
+      "original",
+      undefined,
+      "D",
+    ]);
+  });
+
+  it("belongs to the later member alone when the run started with it, or when it is empty", async () => {
+    const run = await played({ "old.ts": "mine" }, [
+      { id: "c", edit: { "copy.ts": "mine", "empty.ts": "" } },
+      { id: "d", edit: { "old.ts": null, "new.ts": "mine", "none.ts": "" } },
+    ]);
+    const outcome = await run.decide({ reject: ["c"], accept: ["d"] });
+    expect(outcome).toMatchObject({ applied: ["new.ts", "none.ts", "old.ts"], withheld: [] });
+    expect(run.read("new.ts")).toBe("mine");
+  });
+
+  it("belongs to who made it first, so rejecting a copy does not lose the accepted file", async () => {
+    const run = await played({ "p.ts": "original" }, [
+      { id: "a", edit: { "p.ts": "A" } },
+      { id: "c", edit: { "copy.ts": "A" } },
+      { id: "d", edit: { "p.ts": null, "q.ts": "A" } },
+    ]);
+    await run.decide({ reject: ["c"], accept: ["a", "d"] });
+    expect([run.read("p.ts"), run.read("q.ts"), run.read("copy.ts")]).toEqual([
+      undefined,
+      "A",
+      undefined,
+    ]);
+  });
+
+  it("belongs to everybody who made the same change side by side", async () => {
+    const run = await played({}, [
+      [
+        { id: "a", copy: true, edit: { "x.ts": "same" } },
+        { id: "b", copy: true, edit: { "x.ts": "same" } },
+      ],
+      { id: "d", edit: { "x.ts": null, "y.ts": "same" } },
+    ]);
+    await run.decide({ reject: ["b"], accept: ["a", "d"] });
+    expect([run.read("x.ts"), run.read("y.ts")]).toEqual([undefined, undefined]);
+  });
+});
+
 describe("a member whose record is not whole", () => {
   const before = { "auth.ts": "original", "d.ts": "original" };
   const turns: Turn[] = [

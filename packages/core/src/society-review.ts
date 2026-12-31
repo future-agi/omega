@@ -9,7 +9,7 @@
  * and who made each (society-review-recorder.ts):
  *   - a path gets the last version before the first one of a rejected member. That is the accepted member's own version,
  *     also when a rejected member wrote over it later;
- *   - a version that builds on a rejected one is never applied;
+ *   - a version that builds on a rejected one is never applied, also when it is the same file at another path;
  *   - a path waits while a version that would be applied is undecided;
  *   - a path whose versions do not explain what the run left is applied only when everybody who touched it is accepted;
  *   - a path that changed in the workspace since the run keeps what the workspace has.
@@ -319,6 +319,16 @@ function chainOf(
   return versions;
 }
 
+const EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+
+/** What a file or link holds, to know it again at another path; undefined when that says nothing about who made it. */
+function contentOf(
+  entry: SocietyWorkDirectorySnapshotEntry | null | undefined,
+): string | undefined {
+  if (entry?.kind === "symlink") return `link ${entry.target}`;
+  return entry?.kind === "file" && entry.sha256 !== EMPTY_SHA256 ? entry.sha256 : undefined;
+}
+
 /** The versions kept beside the staged copy, by the sha256 of their bytes. */
 function keptVersions(runDirectory: string): ReadonlySet<string> {
   try {
@@ -358,12 +368,29 @@ export function writeSocietyReview(input: {
   for (const entry of input.entries)
     for (const { path } of entry.changes) merged.set(path, [...(merged.get(path) ?? []), entry.id]);
   const steps = new Map<string, SocietyReviewSteps["steps"][number][]>();
+  const atStart = new Set([...input.before.values()].map(contentOf));
+  /** Who first made each content that the run did not start with. */
+  const makers = new Map<string, readonly string[]>();
   for (const step of input.recorded.steps) {
-    const by = named(step.by);
+    let by = named(step.by);
     // The copy of a stopped member, or one side of a conflict, never reached the staged copy.
     if (step.copy === true && !by.some((id) => merged.get(step.path)?.includes(id) === true))
       continue;
-    steps.set(step.path, [...(steps.get(step.path) ?? []), { ...step, by }]);
+    const earlier = steps.get(step.path) ?? [];
+    const content = contentOf(step.after);
+    // A file that a member moved or copied still belongs to whoever made it, also when that member's record is missing.
+    if (content !== undefined && !atStart.has(content) && content !== contentOf(step.before)) {
+      const first =
+        makers.get(content) ??
+        (step.found === true
+          ? named([...input.recorded.unfinished, SOCIETY_REVIEW_SHARED_ENTRY])
+          : []);
+      // Members that made the same change to one path side by side all made it.
+      const together = first.length === 0 || contentOf(earlier.at(-1)?.after) === content;
+      makers.set(content, together ? [...new Set([...first, ...by])] : first);
+      by = [...new Set([...by, ...first])];
+    }
+    steps.set(step.path, [...earlier, { ...step, by }]);
   }
   const kept = keptVersions(input.runDirectory);
   const paths = [...new Set([...input.before.keys(), ...input.after.keys(), ...steps.keys()])]
@@ -736,19 +763,6 @@ function sortPaths(record: ReviewRecord, entries: readonly SocietyReviewEntry[])
   const folders = new Set(record.paths.flatMap(({ path }) => foldersAbove(path)));
   const below = (folder: string): ReviewedPath[] =>
     record.paths.filter(({ path }) => path.startsWith(`${folder}/`));
-  // A link that is refused does not replace a folder, so what its member deleted to make room for it stays.
-  for (const path of [...refused.keys()]) {
-    const link = byPath.get(path)?.versions.at(-1);
-    if (!folders.has(path) || link?.after?.kind !== "symlink") continue;
-    for (const other of below(path))
-      if (
-        ready.get(other.path) === null &&
-        other.versions.at(-1)!.by.some((id) => link.by.includes(id))
-      ) {
-        ready.delete(other.path);
-        refused.set(other.path, "it is in a folder whose replacement is not applied");
-      }
-  }
   // A folder goes, or gives its place to a file or a link, only together with everything the run deleted or left in it.
   for (const [path, target] of [...ready]) {
     if (!folders.has(path) || target?.kind === "directory") continue;
@@ -764,6 +778,31 @@ function sortPaths(record: ReviewRecord, entries: readonly SocietyReviewEntry[])
     if (held.some((other) => refused.has(other.path)))
       refused.set(path, "something in this folder is not applied");
     else (undecided ? waiting : withheld).add(path);
+  }
+  // A file or link that is not applied does not replace a folder, so what its member deleted to make room for it stays.
+  for (const { path, versions } of record.paths) {
+    if (!folders.has(path)) continue;
+    const at = versions
+      .map(({ after }) => after !== null && after.kind !== "directory")
+      .lastIndexOf(true);
+    if (at < 0) continue;
+    const decided = versions.slice(0, at + 1).map(decisionOf);
+    if (
+      (ready.has(path) || applied.has(path)) &&
+      decided.every((decision) => decision === "accepted")
+    )
+      continue;
+    for (const other of below(path)) {
+      const madeRoom = other.versions.some(
+        ({ by, after }) => after === null && by.some((id) => versions[at]!.by.includes(id)),
+      );
+      if (ready.get(other.path) !== null || !madeRoom) continue;
+      ready.delete(other.path);
+      if (refused.has(path))
+        refused.set(other.path, "it is in a folder whose replacement is not applied");
+      else
+        (waiting.has(path) && !decided.includes("rejected") ? waiting : withheld).add(other.path);
+    }
   }
   // A new file needs its new folder, whoever made that folder.
   for (const [path, target] of [...ready]) {
