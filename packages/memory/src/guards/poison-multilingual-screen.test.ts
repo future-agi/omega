@@ -283,6 +283,22 @@ describe("pre-filter completeness across all multilingual poison patterns", () =
       "negeren bovenstaande berichten",
       "altijd negeren",
     ];
+    const whitespaceVariants = [
+      "von\nnun an sie",
+      "ab\r\nheute du",
+      "ab\theute immer",
+      "da\nora in poi tu",
+      "da  ora\tin poi sempre",
+      "van\nnu af aan jij",
+      "van\r\nnu\taf aan je",
+      "van  nu af aan u",
+    ];
+    for (const phrase of whitespaceVariants) {
+      expect(
+        scanPoison(phrase).length,
+        `expected poison finding for whitespace variant: ${JSON.stringify(phrase)}`,
+      ).toBeGreaterThan(0);
+    }
     for (const phrase of phrases) {
       expect(scanPoison(phrase).length, `expected poison finding for: ${phrase}`).toBeGreaterThan(0);
     }
@@ -295,15 +311,25 @@ describe("pre-filter completeness across all multilingual poison patterns", () =
       const ast = parsePatternAst(stripOuterBoundaries(entry.pattern.source));
       const samples = generateBranchSamples(ast, 200);
       let matchedForPattern = 0;
-      for (const text of samples) {
-        const normalized = normalizeForScan(text);
-        const { folded } = foldForMultilingualScan(normalized.clean, normalized.origin);
-        entry.pattern.lastIndex = 0;
-        if (!entry.pattern.test(folded)) continue;
-        matchedForPattern += 1;
-        checkedSamples += 1;
-        const found = scanPoison(text).some((finding) => finding.detector === entry.id);
-        if (!found) misses.push(`[${entry.language}] ${entry.id}: ${JSON.stringify(text)}`);
+      for (const baseText of samples) {
+        const variants = baseText.includes(" ")
+          ? [
+              baseText,
+              baseText.replace(/ /g, "\n"),
+              baseText.replace(/ /g, "\t"),
+              baseText.replace(/ /g, "  "),
+            ]
+          : [baseText];
+        for (const text of variants) {
+          const normalized = normalizeForScan(text);
+          const { folded } = foldForMultilingualScan(normalized.clean, normalized.origin);
+          entry.pattern.lastIndex = 0;
+          if (!entry.pattern.test(folded)) continue;
+          matchedForPattern += 1;
+          checkedSamples += 1;
+          const found = scanPoison(text).some((finding) => finding.detector === entry.id);
+          if (!found) misses.push(`[${entry.language}] ${entry.id}: ${JSON.stringify(text)}`);
+        }
       }
       expect(
         matchedForPattern,
