@@ -65,4 +65,10 @@ export { parseLangGraphHttp, STUDIO_LANGGRAPH_HTTP_GROUPS, type StudioLangGraphH
 export { readLangGraphDotenv } from "./project/langgraph-dotenv.js";
 // Why a project file could not be parsed, from the parser's kind of error and its line and column only.
 export { formatParseReason, isShownName, jsonParseReason, looksLikeCredential, shownName, type ParseErrorSpot, type ParseFormat } from "./project/parse-error.js";
+// Opt-in access rules and the swarm approval inbox (StudioServerOptions.swarmAccess and .swarmInbox).
+export { authorizeSwarmRouteRequest, SWARM_ACCESS_POLICY, SWARM_RBAC_EXEMPT_ROUTES, SWARM_ROUTE_RULES, type AuthorizeSwarmRouteOptions, type SwarmAuthorizationResult,
+  type SwarmDenialCode, type SwarmPrincipal, type SwarmPrincipalKind, type SwarmResourceOwner, type SwarmRouteRequest, type SwarmRouteRule } from "./routes/swarm-rbac.js";
+export type { StudioSwarmAccess, StudioSwarmCaller } from "./routes/swarm-access.js";
+export { createLockedPermissionProfile, SwarmApprovalError, SwarmApprovalInbox, type LockedSwarmPermissionProfile, type SwarmApprovalActor, type SwarmApprovalInboxOptions,
+  type SwarmApprovalRecord, type SwarmApprovalRequest } from "./approvals/swarm-inbox.js";
 export type { StudioSocietyControlCall, StudioSocietyControlOutcome } from "./society/watch.js";

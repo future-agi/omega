@@ -6,6 +6,7 @@ What the `/swarm/v1` hub of `omega serve` owns, and what it promises its planner
 
 - **Omega serves the whole swarm runtime.** `omega serve` exposes `/swarm/v1`: the queue, shard ownership, the board stream, the operator controls and the swarm-scoped bearer. It also serves `/agent-mailboxes`. `omega worker --swarm` is the worker, `omega swarm pools` sizes worker pools, and `omega society run --swarm` is the planner.
 - **`/studio/v1` stays the local surface** for society, run control and approvals. `/swarm/v1` is a mount of its own and depends on no hosted API.
+- **Studio can check roles and serve the workers' approvals.** It takes `swarmAccess` (role checks on its own routes) and `swarmInbox` (the workers' approvals beside the others) as options of its server. Both are off by default, and `omega serve` does not set them. The role checks do not cover the other mounts of `omega serve`. A route that can also carry an approval's answer asks for the approver's role, because the check does not read the body.
 - **Pools start only machines the operator owns**: a `command:<script>` provisioner, local Docker, or `byo`. Hosted sandbox drivers are named in the schema and refused, because no hub credential goes to a hosted sandbox.
 
 ## Hub guarantees

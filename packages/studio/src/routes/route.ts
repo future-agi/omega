@@ -89,6 +89,10 @@ export interface StudioServerState {
   readonly projectMemory?: import("@omega/core").MemoryStore;
   /** Chat script approvals (approvals/script-approvals.ts): `crossUserApprove` lets a caller other than the chat's owner approve; default off. */
   readonly scriptApprovals?: { readonly crossUserApprove?: boolean };
+  /** Role checks on every request that needs the token (routes/swarm-access.ts); absent: none. */
+  readonly swarmAccess?: import("./swarm-access.js").StudioSwarmAccess;
+  /** Approvals that swarm workers asked for, served with the others (approvals/swarm-approvals.ts); absent: none. */
+  readonly swarmInbox?: import("../approvals/swarm-inbox.js").SwarmApprovalInbox;
 }
 
 export interface StudioRouteContext {
