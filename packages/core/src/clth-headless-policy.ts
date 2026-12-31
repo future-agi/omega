@@ -439,7 +439,7 @@ export function extractTurnTelemetryForPid(
     if (SHELL_EXEC_TOOLS.has(item.call.name)) {
       const cmd = ownProp(item.call.arguments, "command");
       const cmdStr = typeof cmd === "string" ? cmd : "";
-      const isVerif = isSubstantiveVerificationCommand(cmdStr);
+      const isVerif = isSubstantiveVerificationCommand(cmdStr) && !hidesFailedCheck(cmdStr, item.result);
       if (isVerif) {
         sawVerificationAtIndex = i;
       }
@@ -600,3 +600,21 @@ export class HeadlessChildProcessReaper {
   }
 }
 import { textStart } from "./society-text-cut.js";
+
+/** A line in which a test runner, compiler or linter reports a failure. */
+const REPORTED_FAILURE = /(?:^|[\s(|])[1-9]\d* (?:failed|failing|failures?|errors?)\b|^(?:FAILED|FAIL)(?=[\s:]|$)|^not ok \d|^test result: FAILED|\berror TS\d+|^error(?:\[E\d+\])?:/mu;
+
+/**
+ * Whether the line exited 0 although a check in it failed: `pytest | tail -5` ends as `tail` does. True only when the line
+ * can end with 0 whatever the check does (shell-line-status.ts) and the output reports a failure.
+ */
+function hidesFailedCheck(command: string, result: ToolResult): boolean {
+  const output = [ownProp(result.content, "stdout"), ownProp(result.content, "stderr")].filter((text) => typeof text === "string").join("\n");
+  if (!REPORTED_FAILURE.test(output)) return false;
+  const reading = readShellLineStatus(command);
+  if (reading === undefined) return false;
+  const evidence = { stdout: output, mayChangeFiles: () => false };
+  return reading.commands.some((part) => VERIFICATION_COMMAND_RE.test(part.words.filter((word) => word !== undefined).join(" ")) && !reading.outcome(part, evidence).succeeded);
+}
+
+import { readShellLineStatus } from "./shell-line-status.js";

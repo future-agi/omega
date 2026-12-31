@@ -458,6 +458,7 @@ The runtime passes the arguments with `callId` (`packages/core/src/runtime.ts:76
 | `signal` | `AbortSignal` | No | — | The run's cancellation signal (`RunInput.signal`), when the caller supplied one. It is absent when the run cannot be cancelled from outside. |
 | `deadlineAtMs` | `number` | No | — | Finite caller-owned absolute Unix epoch-ms deadline for command caps; never inferred from signal. |
 | `commandTimeoutReserveMs` | `number` | No | — | Finite nonnegative command headroom; defaults to 120_000ms only with deadlineAtMs. Invalid timing fields reject the command. |
+| `minToolTimeoutMs` | `number` | No | — | — |
 | `redactToolResultSecrets` | `boolean` | No | — | `true` when the runtime screens this tool's result for secrets before the model reads it (`redactToolResultSecrets`). A tool that saves output for the model to read later screens that copy too. |
 | `runContext` | `object` | No | — | The `runContext` run option, by reference: live objects such as clients or services. Absent when the run was not given one (also on a resume that omits it); cast it to your own type with `context.runContext as RunDeps`. |
 | `toolCallId` | `string` | No | — | The model's id for this call. A nested call gets its own `<outer>.<n>` id; absent for a registry call made without one. |
@@ -496,11 +497,11 @@ Artifacts field (`packages/core/src/types.ts:1765-1769`) and its per-run binding
 
 Selection defaults on unless the agent's retrieval policy disables it or selects another reranker; configure that policy rather than replacing the context function. Selector timeouts, unusable replies and route, policy or budget refusals fall back to ranked results with a recorded reason. A store search rejection still propagates to the tool.
 
-`ToolExecutionContext.deadlineAtMs` supplies a caller-owned absolute Unix epoch-millisecond deadline to tools that honor it; it is absent by default and is not inferred from `signal` in any case. Set it when a command must leave time for the enclosing run: the baseline shell caps its timeout to the deadline minus the current time and reserve. A nonfinite deadline throws `RangeError`; exhausted headroom returns `exitCode: 1` and `timedOut: true` without starting the command, unless cancellation is already signaled. This is not a registry-wide execution timeout.
+`ToolExecutionContext.deadlineAtMs` supplies a caller-owned absolute Unix epoch-millisecond deadline to tools that honor it; it is absent by default and is not inferred from `signal` in any case. Set it when a command must leave time for the enclosing run: `shell` and `terminal_exec` cap their timeout to the deadline minus the current time and reserve. A nonfinite deadline throws `RangeError`; exhausted headroom returns `exitCode: 1` and `timedOut: true` without starting the command, unless cancellation is already signaled. A deadline that only the caller sets here is not a registry-wide execution timeout. A run with a [deadline of its own](runtime-and-context-options.md) sets these fields itself, with `minToolTimeoutMs` as the least time a command gets while the run has time left, and ends every tool's call in time.
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1816-1817`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:259-281`).
+Declaration (`packages/core/src/types.ts:1816-1817`); shell validation, timeout cap and exhausted-budget result (`packages/core/src/baseline-bash-tools.ts:259-281`); the cap, the floor and the validation themselves (`packages/core/src/tool-time-budget.ts:62-124`).
 
 </details>
 
@@ -508,7 +509,7 @@ Declaration (`packages/core/src/types.ts:1816-1817`); shell validation, timeout 
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/types.ts:1816-1817`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:262-281`).
+Declaration (`packages/core/src/types.ts:1816-1817`); default, validation and command refusal (`packages/core/src/baseline-bash-tools.ts:262-281`); the values it checks (`packages/core/src/tool-time-budget.ts:99-124`).
 
 </details>
 

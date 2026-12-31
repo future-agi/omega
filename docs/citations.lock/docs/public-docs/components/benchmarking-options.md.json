@@ -38,7 +38,7 @@
       "packages/agent-harness/src/agent/create-harness-agent.ts:734-741": [{ "text": "const { status, errorMessage, failureCode } = settledOutcome(mapOutcome(out, thrown ?? check?.repairError, task, maxTurns, truncatedDraft, failOnOutputTruncation), check, !truncatedDraft && typeof out?.content === \"string\" && out.content.length > 0);", "sha": "5796a6d88b89" }],
       "packages/agent-harness/src/agent/create-harness-agent.ts:792-827": [{ "text": "}", "sha": "b0a2938faaba" }],
       "packages/agent-harness/src/agent/create-harness-agent.ts:836-882": [{ "text": "const taskFolder = task.workdir !== undefined || options.sandboxFor !== undefined ? undefined : mkdtempSync(join(options.workdirRoot ?? tmpdir(), \"omega-harness-\"));", "sha": "54dcb29dd2f7" }],
-      "packages/agent-harness/src/agent/create-harness-agent.ts:91-95": [{ "text": "import { taskHistory } from \"./task-history.js\";", "sha": "4fb3bef50011" }],
+      "packages/agent-harness/src/agent/create-harness-agent.ts:91-95": [{ "text": "import { taskHistory } from \"./task-history.js\";", "sha": "5e16ccd44233" }],
       "packages/agent-harness/src/agent/create-harness-agent.ts:943-970": [{ "text": "seen.add(sandbox);", "sha": "a951d2f50253" }],
       "packages/agent-harness/src/agent/create-harness-agent.ts:943-981": [{ "text": "seen.add(sandbox);", "sha": "4b07bf8ffed4" }],
       "packages/agent-harness/src/agent/create-harness-agent.ts:953-970": [{ "text": "function failedSetupResult(", "sha": "143e735edb8f" }],

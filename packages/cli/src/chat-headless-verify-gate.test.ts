@@ -173,6 +173,31 @@ describe("headless omega chat: the verify gate on a one-shot run", () => {
     expect(run.record?.verifyGate).toMatchObject({ nudges: 0, overridden: 0, qualifyingChecks: 1 });
   });
 
+  const NODE_TESTS = {
+    "package.json": JSON.stringify({ name: "app", scripts: { test: "node --test" } }),
+    "answer.test.js": "const { test } = require('node:test');\ntest('works', () => {});\n"
+  };
+
+  it("a test run behind a pipe after the change ends the turn at its answer with no reminder", async () => {
+    const script = [write(), call("shell", { command: "npm test 2>&1 | tail -n 20" }, "check-1"), { content: "Fixed it; the tests pass." }];
+    const run = await runChat(script, ["fix it"], { files: NODE_TESTS });
+    expect(run.code).toBe(0);
+    expect(run.provider.agentRequests).toHaveLength(3);
+    expect(run.provider.reminders()).toHaveLength(0);
+    expect(run.record?.verifyGate).toMatchObject({ nudges: 0, overridden: 0, qualifyingChecks: 1 });
+  });
+
+  it.each([
+    ["failed behind a pipe that exits 0", "npm test 2>&1 | tail -n 20", "test('fails', () => { throw new Error('x'); });"],
+    ["passed before a change in the same line", "npm test 2>&1 | tail -n 20 && echo 'ANSWER = 1' > answer.py", "test('works', () => {});"]
+  ])("a test run that %s gets the reminder", async (_title, command, body) => {
+    const files = { ...NODE_TESTS, "answer.test.js": `const { test } = require('node:test');\n${body}\n` };
+    const run = await runChat([write(), call("shell", { command }, "check-1"), done, done], ["fix it"], { files });
+    expect(run.code).toBe(0);
+    expect(run.provider.reminders()).toHaveLength(1);
+    expect(run.record?.verifyGate).toMatchObject({ nudges: 1, qualifyingChecks: 0 });
+  });
+
   it("a change after the passing typecheck still gets the reminder", async () => {
     const files = { "package.json": JSON.stringify({ name: "app", scripts: { typecheck: "node -e \"process.exit(0)\"" } }) };
     const script = [write(), call("shell", { command: "npm run typecheck" }, "check-1"), write("write-2"), done, done];

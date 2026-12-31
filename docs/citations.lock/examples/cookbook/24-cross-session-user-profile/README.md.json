@@ -10,7 +10,7 @@
       "packages/core/src/runtime.ts:12433-12445": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
       "packages/core/src/runtime.ts:2302": [{ "text": "private readonly buildsOwnSandboxes: boolean;", "sha": "19beea80f5fb" }],
       "packages/core/src/runtime.ts:8256-8313": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "6d1392d37146" }],
-      "packages/core/src/types.ts:1754-1823": [{ "text": "/** What a tool's `execute` receives besides its input: the run's context plus the sandbox, memory and learning hooks. */", "sha": "84c4a04c7558" }],
+      "packages/core/src/types.ts:1754-1823": [{ "text": "/** What a tool's `execute` receives besides its input: the run's context plus the sandbox, memory and learning hooks. */", "sha": "18b911a1b7da" }],
       "packages/memory/src/stores/memory-consolidation-types.ts:960-964": [{ "text": "*/", "sha": "e60f77e3f294" }],
       "packages/memory/src/stores/memory.ts:10197-10205": [{ "text": "export function createMemoryRecord(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, put?: MemoryStoreWriteGateOptions): MemoryRecord {", "sha": "aa6a1a65fd1e" }],
       "packages/memory/src/stores/memory.ts:10238-10254": [{ "text": "export function assertPersistableMemoryRecord(record: MemoryRecord): MemoryRecord {", "sha": "fc80cb06cf89" }],

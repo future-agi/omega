@@ -8282,7 +8282,7 @@ Fields: `required`, `kinds`, `maxPreviewChars`, `redact`.
 
 Import from `@future-agi/omega-core`; declared in `packages/core/src/types.ts`; reached from `asTool().execute(context) (PUBLIC_SDK_VALUE_EXPORTS) (documented by a fields region)`.
 
-Fields: `screenMemoryBlockWrite`, `subagentModel`, `store`, `artifacts`, `sandbox`, `remember`, `recallMemory`, `learn`, `emitMedia`, `suspended`, `signal`, `deadlineAtMs`, `commandTimeoutReserveMs`, `redactToolResultSecrets`, `runContext (from ToolExecutionContext)`, `toolCallId (from ToolExecutionContext)`, `messages (from ToolExecutionContext)`, `mcpSample (from ToolExecutionContext)`, `state (from RuntimeInvocationContext)`, `sessionState (from RuntimeContext)`, `runId (from RuntimeContext)`, `traceId (from RuntimeContext)`, `agent (from RuntimeContext)`, `sessionId (from RuntimeContext)`, `userId (from RuntimeContext)`, `orgId (from RuntimeContext)`, `workspaceId (from RuntimeContext)`, `metadata (from RuntimeContext)`.
+Fields: `screenMemoryBlockWrite`, `subagentModel`, `store`, `artifacts`, `sandbox`, `remember`, `recallMemory`, `learn`, `emitMedia`, `suspended`, `signal`, `deadlineAtMs`, `commandTimeoutReserveMs`, `minToolTimeoutMs`, `redactToolResultSecrets`, `runContext (from ToolExecutionContext)`, `toolCallId (from ToolExecutionContext)`, `messages (from ToolExecutionContext)`, `mcpSample (from ToolExecutionContext)`, `state (from RuntimeInvocationContext)`, `sessionState (from RuntimeContext)`, `runId (from RuntimeContext)`, `traceId (from RuntimeContext)`, `agent (from RuntimeContext)`, `sessionId (from RuntimeContext)`, `userId (from RuntimeContext)`, `orgId (from RuntimeContext)`, `workspaceId (from RuntimeContext)`, `metadata (from RuntimeContext)`.
 
 ## ToolForgeEngineConfig
 

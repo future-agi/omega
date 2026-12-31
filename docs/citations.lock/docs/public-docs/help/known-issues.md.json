@@ -136,7 +136,7 @@
       "packages/core/src/realtime.ts:3119-3143": [{ "text": "private async publish(message: RealtimeDataChannelOutgoingMessage): Promise<void> {", "sha": "434845100d0b" }],
       "packages/core/src/realtime.ts:3147-3170": [{ "text": "function assertRealtimeRoomParticipantPolicy(options: RealtimeRoomDataChannelAdapterOptions): void {", "sha": "1d01e9e17154" }],
       "packages/core/src/realtime.ts:5131-5158": [{ "text": "function realtimeTurnResultToJson(result: RealtimeTurnResult, toolResults: RealtimeTurnResultToolResults = \"summary\"): JsonObject {", "sha": "443de313888e" }],
-      "packages/core/src/run-deadline.ts:47-81": [{ "text": "export function createRunDeadline(options: unknown): RunDeadlineState | undefined {", "sha": "7a885398a154" }],
+      "packages/core/src/run-deadline.ts:47-81": [{ "text": "export function createRunDeadline(options: unknown): RunDeadlineState | undefined {", "sha": "eebecade7381" }],
       "packages/core/src/runs.ts:1182-1184": [{ "text": "return written.record;", "sha": "863528188020" }],
       "packages/core/src/runs.ts:1230-1239": [{ "text": "return claimed;", "sha": "c24fe734f53f" }],
       "packages/core/src/runs.ts:1353-1371": [{ "text": "// metadata for a caller-built epoch runner. Agent turn recovery uses a separate checkpoint.", "sha": "81f2f1793dfa" }],

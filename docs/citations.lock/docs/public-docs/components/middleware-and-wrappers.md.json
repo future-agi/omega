@@ -51,7 +51,7 @@
       "packages/core/src/runtime.ts:7420-7429": [{ "text": "role: \"tool\", name: call.name, toolCallId: call.id, content: JSON.stringify({ ok: !deferral, note: text }),", "sha": "7a94f222a07c" }],
       "packages/core/src/runtime.ts:7548-7549": [{ "text": "};", "sha": "bf8ffe7dc5f9" }],
       "packages/core/src/runtime.ts:8328": [{ "text": "await journalResponse.store.save({ ...claim, status: \"succeeded\", result: content });", "sha": "b9aa0c03d00a" }],
-      "packages/core/src/runtime.ts:8542-8602": [{ "text": "await settleAbortedPreExecutionStart(error);", "sha": "a792b18f88f7" }],
+      "packages/core/src/runtime.ts:8542-8602": [{ "text": "await settleAbortedPreExecutionStart(error);", "sha": "b044c154f570" }],
       "packages/core/src/runtime.ts:8603-8605": [{ "text": "...(resumedSuspension === undefined ? {} : { suspended: resumedSuspension }),", "sha": "71dadb3ab6eb" }],
       "packages/core/src/runtime.ts:9213-9215": [{ "text": "if (editsNeedOrder && this.hostMiddleware.some((entry) => runtimeMiddlewareMayEditArguments(entry, call, middlewareContext(turn)))) {", "sha": "f285edf42a78" }],
       "packages/core/src/spend-budget.ts:1168-1173": [{ "text": "/** The ledger a spend-budgeted provider is bound to, or `undefined` for a provider without one. */", "sha": "6afb8a1499a7" }],

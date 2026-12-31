@@ -501,7 +501,7 @@
   },
   "counts": {
     "types": 1756,
-    "fields": 14187
+    "fields": 14188
   },
   "types": [
     {
@@ -40897,6 +40897,7 @@
         "signal",
         "deadlineAtMs",
         "commandTimeoutReserveMs",
+        "minToolTimeoutMs",
         "redactToolResultSecrets",
         {
           "name": "runContext",

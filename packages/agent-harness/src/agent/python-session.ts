@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { LocalSandbox, type JsonObject, type Sandbox, type ToolDefinition } from "@omega/core";
+import { LocalSandbox, toolMayStart, toolTimeBudgetOf, toolTimeoutCeilingMs, type JsonObject, type Sandbox, type ToolDefinition } from "@omega/core";
 import { PYTHON_SESSION_DRIVER_SOURCE, PYTHON_SESSION_PROTOCOL } from "./python-session-driver.js";
 import { PYTHON_SESSION_KERNEL_SOURCE } from "./python-session-kernel.js";
 
@@ -104,7 +104,7 @@ export function createPythonSessionController(options: {
       if (signal.aborted) return fail("cancelled", "python_session call cancelled; no request submitted.");
       const reserve = context.commandTimeoutReserveMs ?? 120000;
       if (context.deadlineAtMs !== undefined && (!Number.isFinite(context.deadlineAtMs) || !Number.isFinite(reserve) || reserve < 0)) return fail("invalid_input", "Invalid deadline or reserve.");
-      const remaining = () => context.deadlineAtMs === undefined ? Infinity : Math.floor(context.deadlineAtMs - Date.now() - reserve);
+      const remaining = () => { const left = toolTimeBudgetOf(context); return left === undefined ? Infinity : toolMayStart(left) ? toolTimeoutCeilingMs(left) : 0; };
       const budget = () => Math.min(limits.cellTimeoutMs, typeof input.timeoutMs === "number" ? input.timeoutMs : limits.cellTimeoutMs, remaining());
       if (budget() <= 0) return fail("deadline_exhausted", "python_session not started: deadline reserve exhausted.");
       try {

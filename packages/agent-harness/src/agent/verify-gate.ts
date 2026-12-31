@@ -1,6 +1,14 @@
 import { lstatSync, readFileSync, readdirSync, readlinkSync } from "node:fs";
-import { isAbsolute, join, posix, relative, resolve } from "node:path";
-import type { ToolCall, ToolResult, VerifyGatePolicy, VerifyGateReport } from "@omega/core";
+import { isAbsolute, join, posix, resolve } from "node:path";
+import { readShellLineStatus, type ShellLineCommand, type ShellLineReading, type ToolCall, type ToolResult, type VerifyGatePolicy, type VerifyGateReport } from "@omega/core";
+import {
+  CARGO_OPTIONS, CARGO_TEST_BINARY_OPTIONS, GO_OPTIONS, JEST_OPTIONS, optionsKnown, PLAIN_ENVIRONMENT, PYTEST_OPTIONS, UNITTEST_DISCOVER_OPTIONS,
+  UNITTEST_OPTIONS, VITEST_OPTIONS
+} from "./verify-gate-options.js";
+import {
+  cargoTestOk, goTestOk, jsOrCtestOk, lineList, nodeTestOk, nonEmpty, pytestFailed, pytestPassed, readsAsPass, reportedPasses, TOX_DONE, unittestOk, unittestPassed,
+  type CheckKind
+} from "./verify-gate-summaries.js";
 
 /**
  * Paths the strict verify gate does not read, list or count as a project check: the verifier's own mount. A benchmark
@@ -32,15 +40,24 @@ export interface VerifyGateOptions {
   /** When true, recognize Go, Cargo, Vitest, Jest, Mocha, and CTest passing summaries in addition to Python/node:test. */
   readonly extendedTestRunners?: boolean;
   /**
-   * When true, decompose safe compound verification commands (`&&` / `;` chains and trailing
-   * read-only output filter pipes such as `| tail`, `| head`, `| grep`, `| tee`, `| cat`) while
-   * remaining strictly fail-closed on any reference to `graderPaths` (`/tests`) and still requiring
-   * `exitCode === 0` plus positive passing test evidence. Default false (strict single-command allowlist).
+   * When true, a check also counts inside a compound line: a chain (`cd app && pytest -q && echo ok`), a pipe
+   * (`pytest 2>&1 | tail -20`), a group, or output kept in a log (`pytest > out.log 2>&1; tail out.log`). The line is parsed,
+   * not searched, and counts only when all of these hold:
+   *
+   * - it exited 0, and the check itself passed. Either the line cannot end with 0 otherwise (`&&`, `set -o pipefail`,
+   *   `exit ${PIPESTATUS[0]}`, a printed `exit: 0`), or the runner's own closing summary shows a pass and the filter cannot
+   *   have cut away the line that would name a failure. The exit code of `tail` alone proves nothing;
+   * - the output shows that a test ran (for a type check or a build: its own exit code is known);
+   * - no command after the check in the same line can have changed a file other than a log.
+   *
+   * A reference to `graderPaths` still refuses the whole line. Default false (strict single-command allowlist).
    */
   readonly allowCompoundVerification?: boolean;
   /**
-   * When true, a shell line that only reads the workspace (`git status`, `git diff`, `ls`, `cat`, `grep`, ...; see
-   * `readOnlyCall`) neither arms the gate nor interrupts a check that ran before it. Default false.
+   * When true, a shell line that leaves the workspace's files as they are (`git status`, `git diff`, `ls`, `cat`, `grep`, or
+   * `git add` and `git commit` where no hook runs; see `readOnlyCall`) neither arms the gate nor interrupts a check that ran
+   * before it. While no entry point was found and `strictFallbackCommands` is off, such a line still clears the gate as any
+   * successful command does. Default false.
    */
   readonly ignoreReadOnlyCommands?: boolean;
 }
@@ -527,9 +544,7 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
   const TOX_ENVS = /^[A-Za-z0-9_][A-Za-z0-9_-]*(?:,[A-Za-z0-9_][A-Za-z0-9_-]*)*$/u;
   const ARGV_WORD = /^[A-Za-z0-9_./:=+,@%-]+$/u;
 
-  /** The kind of runner a matched check is: it picks the evidence `testsRan` reads. */
-  type CheckKind = "pytest" | "unittest" | "pyfile" | "tox" | "script" | "go" | "cargo" | "jstest" | "typecheck";
-  interface Check { readonly kind: CheckKind; /** The line ended in `2>&1`: stderr is in stdout. */ readonly merged: boolean; /** A pipe, `;` or `||` can hide the runner's exit code. */ readonly exitHidden?: true }
+  interface Check { readonly kind: CheckKind; /** The line ended in `2>&1`: stderr is in stdout. */ readonly merged: boolean }
 
   /** Each option at most once; the key of a repeated one refuses. */
   const once = (seen: Set<string>, key: string): boolean => { if (seen.has(key)) return false; seen.add(key); return true; };
@@ -716,6 +731,23 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
     return rest.slice(at + 1);
   }
 
+  /** The words after `[timeout] [uv|poetry|pipenv run]`, or undefined when an option there is not known. */
+  function afterLaunchers(words: readonly string[]): readonly string[] | undefined {
+    let rest = words;
+    if (rest[0] === "timeout") {
+      const after = afterTimeout(rest.slice(1));
+      if (after === undefined) return undefined;
+      rest = after;
+    }
+    if (rest[0] === "uv" || rest[0] === "poetry" || rest[0] === "pipenv") {
+      if (rest[1] !== "run") return undefined;
+      let next = 2;
+      if (rest[0] === "uv") while (next < rest.length && rest[next]!.startsWith("-")) { if (!UV_FLAGS.has(rest[next]!)) return undefined; next += 1; }
+      rest = rest.slice(next);
+    }
+    return rest;
+  }
+
   /**
    * One check: `ENV* [timeout] [uv|poetry|pipenv run] RUNNER [2>&1]` with every word consumed by the runner's grammar.
    * `argv` marks words that were never joined into a shell line: no assignment and no redirect exist there.
@@ -731,22 +763,12 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
         at += 1;
       }
     }
-    let rest: readonly string[] = words.slice(at);
+    let given: readonly string[] = words.slice(at);
     let merged = false;
-    if (!argv && rest.at(-1) === "2>&1") { merged = true; rest = rest.slice(0, -1); }
-    if (rest[0] === "timeout") {
-      const after = afterTimeout(rest.slice(1));
-      if (after === undefined) return undefined;
-      rest = after;
-    }
-    if (rest[0] === "uv" || rest[0] === "poetry" || rest[0] === "pipenv") {
-      if (rest[1] !== "run") return undefined;
-      let next = 2;
-      if (rest[0] === "uv") while (next < rest.length && rest[next]!.startsWith("-")) { if (!UV_FLAGS.has(rest[next]!)) return undefined; next += 1; }
-      rest = rest.slice(next);
-    }
-    const program = rest[0];
-    if (program === undefined) return undefined;
+    if (!argv && given.at(-1) === "2>&1") { merged = true; given = given.slice(0, -1); }
+    const rest = afterLaunchers(given);
+    const program = rest?.[0];
+    if (rest === undefined || program === undefined) return undefined;
     const args = rest.slice(1);
     const done = (kind: CheckKind, ok: boolean): Check | undefined => (ok ? { kind, merged } : undefined);
     if (options.extendedTestRunners === true) {
@@ -790,8 +812,6 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
     return matchCheck(lines.at(-1)!, cwd, false);
   }
 
-  const SAFE_FILTER_PIPES = new Set(["tail", "head", "grep", "egrep", "fgrep", "rg", "tee", "cat", "awk", "sed", "tr", "cut", "wc", "sort", "uniq", "less"]);
-
   function commandMentionsGrader(command: string): boolean {
     for (const grader of graders) {
       const escaped = grader.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
@@ -801,119 +821,312 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
     return false;
   }
 
-  /** Split a shell line on top-level `&&` or `;` outside quotes. */
-  function splitCompoundSegments(command: string): string[] {
-    const out: string[] = [];
-    let current = "";
-    let quote: "'" | '"' | undefined;
-    for (let i = 0; i < command.length; i += 1) {
-      const ch = command[i]!;
-      if (quote !== undefined) {
-        current += ch;
-        if (ch === "\\" && quote === '"' && i + 1 < command.length) {
-          i += 1;
-          current += command[i]!;
-        } else if (ch === quote) {
-          quote = undefined;
-        }
-        continue;
-      }
-      if (ch === "'" || ch === '"') {
-        quote = ch;
-        current += ch;
-        continue;
-      }
-      if (ch === "&" && command[i + 1] === "&") {
-        if (current.trim().length > 0) out.push(current.trim());
-        current = "";
-        i += 1;
-        continue;
-      }
-      if (ch === ";" || ch === "\n") {
-        if (current.trim().length > 0) out.push(current.trim());
-        current = "";
-        continue;
-      }
-      current += ch;
-    }
-    if (current.trim().length > 0) out.push(current.trim());
-    return out;
+  // ── Checks inside a compound line (`allowCompoundVerification`) ───────────────────────────────────────────────
+
+  interface LineCheck {
+    readonly command: ShellLineCommand;
+    readonly kind: CheckKind;
+    /** Its output does not say how it ended (a shell script, `npm --silent`), so only its exit code counts. */
+    readonly statusOnly?: true;
+  }
+  /** A line that was parsed, with the checks in it. */
+  interface CompoundLine { readonly reading: ShellLineReading; readonly checks: readonly LineCheck[]; readonly start: string }
+
+  function compoundLine(command: string, start: string): CompoundLine | undefined {
+    if (options.allowCompoundVerification !== true || graderHit || commandMentionsGrader(command)) return undefined;
+    const reading = readShellLineStatus(command);
+    if (reading === undefined) return undefined;
+    const checks = reading.commands.flatMap((part) => lineCheck(part, start) ?? []);
+    return checks.length === 0 ? undefined : { reading, checks, start };
   }
 
-  /** Strip trailing read-only filter pipe stages (`| tail ...`, `| head ...`, etc.) while keeping upstream command. */
-  function stripSafeTrailingFilterPipes(segment: string): { readonly upstream: string; readonly merged: boolean } | undefined {
-    const stages: string[] = [];
-    let cur = "";
-    let quote: "'" | '"' | undefined;
-    for (let i = 0; i < segment.length; i += 1) {
-      const ch = segment[i]!;
-      if (quote !== undefined) {
-        cur += ch;
-        if (ch === "\\" && quote === '"' && i + 1 < segment.length) {
-          i += 1;
-          cur += segment[i]!;
-        } else if (ch === quote) {
-          quote = undefined;
-        }
-        continue;
-      }
-      if (ch === "'" || ch === '"') {
-        quote = ch;
-        cur += ch;
-        continue;
-      }
-      if (ch === "|" && segment[i + 1] !== "|") {
-        stages.push(cur.trim());
-        cur = "";
-        continue;
-      }
-      cur += ch;
+  /** The folder a command of a line runs in, or undefined when a `cd` before it does not lead to a real folder of the workdir. */
+  function folderOf(command: ShellLineCommand, start: string): string | undefined {
+    let cwd: string | undefined = start;
+    for (const directory of command.directories ?? [undefined]) {
+      if (cwd === undefined || directory === undefined) return undefined;
+      cwd = resolveDirectory(cwd, directory);
     }
-    stages.push(cur.trim());
-    if (stages.length === 1) return { upstream: stages[0]!, merged: /2>&1\s*$/u.test(stages[0]!) };
-    for (const filterStage of stages.slice(1)) {
-      const head = filterStage.split(/\s+/u)[0] ?? "";
-      const base = head.includes("/") ? head.slice(head.lastIndexOf("/") + 1) : head;
-      if (!SAFE_FILTER_PIPES.has(base)) return undefined;
-    }
-    const upstream = stages[0]!;
-    return { upstream, merged: /2>&1\s*$/u.test(upstream) };
+    return cwd;
   }
+
+  /** The check a command of a line is, or undefined. Its own output may go to a log, never over a file of the project. */
+  function lineCheck(command: ShellLineCommand, start: string): LineCheck | undefined {
+    const cwd = folderOf(command, start);
+    if (cwd === undefined || command.readsInput || command.substitutes || !command.writes.every(isLog)) return undefined;
+    if (!command.assignments.every((word) => word !== undefined && plainAssignment(word, cwd))) return undefined;
+    const words: string[] = [];
+    for (const [index, word] of command.words.entries()) {
+      if (word === undefined || word === "" || /[^\x20-\x7e]/u.test(word)) return undefined;
+      const named = command.expands[index] === true ? filesNamed(word, cwd) : [word];
+      if (named === undefined) return undefined;
+      words.push(...named);
+    }
+    const strict = words.every((word) => ARGV_WORD.test(word)) ? matchCheck(words, cwd, true) : undefined;
+    // A shell script goes on after a test that failed, so the last summary in its output is not its own result.
+    if (strict !== undefined) return { command, kind: strict.kind, ...(strict.kind === "script" && !isScriptRunner(words) ? { statusOnly: true } : {}) };
+    const wider = widerCheck(words, cwd);
+    return wider === undefined ? undefined : { command, ...wider };
+  }
+
+  /** npm, pnpm, yarn, bun and make say so when the script or target they ran failed. */
+  function isScriptRunner(words: readonly string[]): boolean {
+    return /^(?:npm|pnpm|yarn|bun|make)$/u.test(afterLaunchers(words)?.[0] ?? "");
+  }
+
+  /** `NAME=value` before a check that leaves the runner as it is; `PYTHONPATH` may name folders of the workdir. */
+  function plainAssignment(word: string, cwd: string): boolean {
+    const split = word.indexOf("=");
+    const name = word.slice(0, split);
+    const value = word.slice(split + 1);
+    if (name === "PYTHONPATH") return value.split(":").every((folder) => folder !== "" && resolveInside(cwd, folder)?.type === "directory");
+    return ENV_VALUE.test(value) && (INERT_ENV.has(name) || PLAIN_ENVIRONMENT.has(name));
+  }
+
+  /** The files a word such as `tests/test_*.py` stands for: a pattern in its last part only, each file inside the workdir. */
+  function filesNamed(word: string, cwd: string): string[] | undefined {
+    const slash = word.lastIndexOf("/");
+    const folder = slash < 0 ? "." : word.slice(0, slash);
+    const pattern = word.slice(slash + 1);
+    if (/[*?[\]{}~]/u.test(folder) || !/^[\w.*?-]+$/u.test(pattern)) return undefined;
+    const inside = resolveInside(cwd, folder === "" ? "/" : folder);
+    if (inside?.type !== "directory") return undefined;
+    const names = [...fs.readdir(join(root, inside.path))].filter((name) => (!name.startsWith(".") || pattern.startsWith(".")) && matchesName(pattern, name));
+    if (names.length === 0 || names.length > MAX_ENTRIES) return undefined;
+    return names.map((name) => (slash < 0 ? name : `${word.slice(0, slash)}/${name}`));
+  }
+
+  /** Whether `name` matches a pattern of `*` and `?`. It goes back to the last `*` only, so a long pattern stays cheap. */
+  function matchesName(pattern: string, name: string): boolean {
+    let at = 0, star = -1, resume = 0;
+    for (let index = 0; index < name.length;) {
+      if (pattern[at] === "*") { star = at; at += 1; resume = index; }
+      else if (at < pattern.length && (pattern[at] === "?" || pattern[at] === name[index])) { at += 1; index += 1; }
+      else if (star >= 0) { at = star + 1; resume += 1; index = resume; }
+      else return false;
+    }
+    while (pattern[at] === "*") at += 1;
+    return at === pattern.length;
+  }
+
+  const BUILD_SCRIPTS = new Set(["build", "check", "typecheck", "type-check", "check-types", "check:types", "types", "compile"]);
+  /** `pytest`, `.venv/bin/pytest`, `/usr/bin/python3`, `node_modules/.bin/vitest`: the runner's own name. */
+  const runnerName = (program: string): string => /^(?:[\w.-]*\/)*(?:bin|\.bin)\/([\w.-]+)$/u.exec(program)?.[1] ?? program;
 
   /**
-   * Compound-aware verification matcher (opt-in via `allowCompoundVerification: true`):
-   * decomposes `&&` / `;` chains and trailing read-only output filter pipes while strictly failing
-   * closed on any grader path mention or escape outside the workdir.
+   * The commands a compound line may hold beyond the strict grammar: the same runners with the option tables of
+   * `verify-gate-options.ts`, and the build commands of the project. Paths are resolved as in the strict grammar.
    */
-  function matchCompoundLine(command: string, start = ""): Check | undefined {
-    const strict = matchLine(command, start);
-    if (strict !== undefined) return strict;
-    if (options.allowCompoundVerification !== true) return undefined;
-    if (graderHit || commandMentionsGrader(command)) return undefined;
-    const parts = splitCompoundSegments(command);
-    if (parts.length === 0) return undefined;
-    let cwd = start;
-    let matchedCheck: Check | undefined;
-    for (const part of parts) {
-      const pipeStripped = stripSafeTrailingFilterPipes(part);
-      if (pipeStripped === undefined) continue;
-      const candidate = pipeStripped.upstream;
-      const simpleWords = candidate.split(/\s+/u).filter((w) => w.length > 0);
-      if ((simpleWords[0] === "cd" || simpleWords[0] === "pushd") && simpleWords.length === 2 && !/^[-+]/u.test(simpleWords[1]!)) {
-        const target = resolveDirectory(cwd, simpleWords[1]!);
-        if (target === undefined) return undefined;
-        cwd = target;
-        continue;
-      }
-      const exact = matchLine(candidate, cwd);
-      const exitHidden = candidate !== part || /[;\n]|\|\|/u.test(command);
-      // A typecheck's evidence is its exit code, which a filter pipe, `;` or `||` would hide.
-      if (exact?.kind === "typecheck" && exitHidden) continue;
-      if (exact !== undefined) {
-        matchedCheck = { ...exact, ...(pipeStripped.merged ? { merged: true } : {}), ...(exitHidden ? { exitHidden } : {}) };
-      }
+  function widerCheck(words: readonly string[], cwd: string): Omit<LineCheck, "command"> | undefined {
+    const rest = withoutCoverage(afterLaunchers(words) ?? []);
+    const program = runnerName(rest[0] ?? "");
+    const args = rest.slice(1);
+    const when = (kind: CheckKind, ok: boolean): Omit<LineCheck, "command"> | undefined => (ok ? { kind } : undefined);
+    const inside = (word: string): boolean => resolveInside(cwd, word) !== undefined;
+    if (program === "pytest" || program === "py.test") return when("pytest", found.pytest && optionsKnown(args, PYTEST_OPTIONS, (word) => pytestTarget(word, cwd)));
+    if (/^python[0-9.]*$/u.test(program)) return widerPython(args, cwd);
+    if (program === "npm" || program === "pnpm" || program === "yarn" || program === "bun") return packageScript(program, args, cwd) ?? widerJsRunner(rest, cwd);
+    if (program === "make") {
+      const targets = args.filter((word) => !/^(?:-s|--silent|--no-print-directory|-j\d*|--jobs=\d+)$/u.test(word));
+      if (targets.length > 0 && targets.every((word) => localEntries(cwd).makeTargets.has(word))) return { kind: "script" };
+      return when("typecheck", hasMakefile(cwd) && targets.every((word) => word === "all" || word === "build"));
     }
-    return matchedCheck;
+    if (program === "cargo") {
+      const [sub, ...after] = /^\+[A-Za-z0-9._-]+$/u.test(args[0] ?? "") ? args.slice(1) : args;
+      const split = after.indexOf("--");
+      const own = split < 0 ? after : after.slice(0, split);
+      const name = (word: string): boolean => /^[\w:]+$/u.test(word);
+      if (sub === "test") return when("cargo", found.cargo && optionsKnown(own, CARGO_OPTIONS, name) && optionsKnown(split < 0 ? [] : after.slice(split + 1), CARGO_TEST_BINARY_OPTIONS, name));
+      return when("typecheck", found.cargo && (sub === "check" || sub === "build" || sub === "clippy") && split < 0 && optionsKnown(own, CARGO_OPTIONS, () => false));
+    }
+    if (program === "go") {
+      const folder = (word: string): boolean => word === "." || word === "./..." || inside(/^\.\/(.+?)(?:\/\.\.\.)?$/u.exec(word)?.[1] ?? "@");
+      return when(args[0] === "test" ? "go" : "typecheck", found.go && ["test", "build", "vet"].includes(args[0] ?? "") && optionsKnown(args.slice(1), GO_OPTIONS, folder));
+    }
+    if (program === "node") {
+      const known = args.filter((word) => word !== "--test" && !/^--(?:test-reporter=(?:spec|tap)|test-concurrency=\d+|test-timeout=\d+|experimental-strip-types|no-warnings)$/u.test(word));
+      return when("script", args.includes("--test") && known.every((word) => !word.startsWith("-") && inside(word)));
+    }
+    return widerJsRunner([program, ...args], cwd);
+  }
+
+  /** `coverage run [options] -m pytest ...` and `python -m coverage run ...` run the module after them as `python -m` does. */
+  function withoutCoverage(words: readonly string[]): readonly string[] {
+    const from = words[0] === "coverage" ? 1 : words[1] === "-m" && words[2] === "coverage" ? 3 : 0;
+    if (from === 0 || words[from] !== "run") return words;
+    let at = from + 1;
+    while (/^--(?:source|omit|include)=[\w.,/*-]+$|^--(?:branch|append|parallel-mode)$|^-[ap]$/u.test(words[at] ?? "")) at += 1;
+    return words[at] === "-m" ? ["python", ...words.slice(at)] : words;
+  }
+
+  /** `PATH`, `PATH::TEST` or `PATH::TEST[case]`, inside the workdir. */
+  function pytestTarget(word: string, cwd: string): boolean {
+    const [path = "", ...names] = word.replace(/\[[^\]]*\]$/u, "").split("::");
+    if (path !== word && names.length === 0) return false; // `[case]` belongs to a test, not to a path
+    return names.every((name) => /^\w+$/u.test(name)) && resolveInside(cwd, path) !== undefined;
+  }
+
+  function widerPython(args: readonly string[], cwd: string): Omit<LineCheck, "command"> | undefined {
+    let at = 0;
+    while (PYTHON_FLAGS.has(args[at] ?? "")) at += 1;
+    const [word, module] = [args[at], args[at + 1]];
+    if (word === "-m" && module === "pytest") return found.pytest && optionsKnown(args.slice(at + 2), PYTEST_OPTIONS, (target) => pytestTarget(target, cwd)) ? { kind: "pytest" } : undefined;
+    if (word === "-m" && module === "unittest") {
+      if (found.testFiles.size === 0 && !found.pytest) return undefined;
+      const rest = args.slice(at + 2);
+      if (rest[0] !== "discover") return optionsKnown(rest, UNITTEST_OPTIONS, (name) => testModule(name, cwd)) ? { kind: "unittest" } : undefined;
+      const left: string[] = [];
+      for (let index = 1; index < rest.length; index += 1) {
+        const folder = /^(?:-s|-t|--start-directory|--top-level-directory)$/u.test(rest[index]!) ? rest[(index += 1)] : undefined;
+        if (folder === undefined) left.push(rest[index] ?? "-");
+        else if (resolveInside(cwd, folder)?.type !== "directory") return undefined;
+      }
+      return optionsKnown(left, UNITTEST_DISCOVER_OPTIONS, (folder) => resolveInside(cwd, folder)?.type === "directory") ? { kind: "unittest" } : undefined;
+    }
+    if (word === undefined || word.startsWith("-")) return undefined;
+    const file = resolveInside(cwd, word);
+    if (file?.type !== "file") return undefined;
+    const rest = args.slice(at + 1);
+    if (posix.basename(file.path) === "manage.py" && rest[0] === "test") {
+      return rest.slice(1).every((option) => /^(?:-v|[0-3]|--keepdb|--parallel(?:=\d+)?|--failfast|--noinput|--no-input|[\w.]+)$/u.test(option)) ? { kind: "unittest" } : undefined;
+    }
+    return found.testFiles.has(file.path) && optionsKnown(rest, UNITTEST_OPTIONS, (name) => name.split(".").every((part) => /^\w+$/u.test(part))) ? { kind: "pyfile" } : undefined;
+  }
+
+  /** A dotted test name whose module is a folder or a `.py` file of the workdir, or the path of a test file. */
+  function testModule(name: string, cwd: string): boolean {
+    if (name.endsWith(".py")) return resolveInside(cwd, name)?.type === "file";
+    if (!name.split(".").every((part) => /^[A-Za-z_]\w*$/u.test(part))) return false;
+    let folder = "";
+    for (const part of name.split(".")) {
+      if (resolveInside(cwd, `${folder}${part}.py`)?.type === "file") return true;
+      if (resolveInside(cwd, `${folder}${part}`)?.type !== "directory") return folder !== "";
+      folder += `${part}/`;
+    }
+    return true;
+  }
+
+  /** `npm|pnpm|yarn|bun [-s] [-C DIR] [test | run NAME | NAME] [-- words]` for a test or build script of the nearest `package.json`. */
+  function packageScript(program: string, args: readonly string[], cwd: string): Omit<LineCheck, "command"> | undefined {
+    const words: string[] = [];
+    let folder: string | undefined = cwd;
+    let quiet = false;
+    let elsewhere = false;
+    let index = 0;
+    for (; index < args.length && args[index] !== "--"; index += 1) {
+      const word = args[index]!;
+      const attached = /^--(?:prefix|dir|cwd)=(.+)$/u.exec(word)?.[1];
+      if (word === "-s" || word === "--silent") quiet = true;
+      else if (words.length === 0 && (attached !== undefined || /^(?:--prefix|--dir|--cwd|-C)$/u.test(word))) folder = resolveDirectory(cwd, attached ?? args[(index += 1)] ?? "@");
+      else if (/^(?:-r|--recursive|--workspaces|-ws)$/u.test(word)) elsewhere = true;
+      else if (/^(?:--filter|-F|-w|--workspace)$/u.test(word)) { elsewhere = true; index += 1; if (!/^[@\w./*-]+$/u.test(args[index] ?? "")) return undefined; }
+      else if (/^(?:--filter|--workspace)=[@\w./*-]+$/u.test(word)) elsewhere = true;
+      else words.push(word);
+      if (folder === undefined) return undefined;
+    }
+    const [first, second] = words;
+    const run = first === "run" || (first === "run-script" && program === "npm");
+    const name = run ? second : first === "t" && program === "npm" ? "test" : first;
+    if (name === undefined || (!run && program === "npm" && name !== "test") || (!run && program === "bun")) return undefined;
+    const extra = [...words.slice(run ? 2 : 1), ...args.slice(index + 1)];
+    // Words for the script's own runner: plain ones, and a path only inside the workdir.
+    if (!extra.every((word) => /^[\w./:=@,+ -]+$/u.test(word) && (word.startsWith("-") || !word.includes("/") || resolveInside(folder!, word) !== undefined))) return undefined;
+    if (npmScriptsAt(folder).has(name) || (elsewhere && /^test(?:$|:)/u.test(name))) return { kind: "script", ...(quiet ? { statusOnly: true } : {}) };
+    const manifest = nearestPackageJson(folder);
+    return BUILD_SCRIPTS.has(name) && extra.length === 0 && !elsewhere && manifest !== undefined && scriptNames(readText(manifest), (key) => key === name).size > 0 ? { kind: "typecheck" } : undefined;
+  }
+
+  /** `[npx [--no-install] | bunx | pnpm [exec] | yarn [exec] | npm exec] vitest | jest | mocha | tsc ...` in a JS project. */
+  function widerJsRunner(words: readonly string[], cwd: string): Omit<LineCheck, "command"> | undefined {
+    let at = 0;
+    if (words[0] === "npx") at = words[1] === "--no-install" || words[1] === "--yes" || words[1] === "-y" ? 2 : 1;
+    else if (words[0] === "bunx") at = 1;
+    else if (words[0] === "pnpm" || words[0] === "yarn" || words[0] === "npm") at = words[1] === "exec" ? (words[2] === "--" ? 3 : 2) : words[0] === "npm" ? words.length : 1;
+    const runner = runnerName(words[at] ?? "");
+    const args = words.slice(at + 1);
+    const inside = (word: string): boolean => resolveInside(cwd, word) !== undefined;
+    if (options.extendedTestRunners !== true || nearestPackageJson(cwd) === undefined) return undefined;
+    if (runner === "vitest") return optionsKnown(args[0] === "run" ? args.slice(1) : args, VITEST_OPTIONS, inside) ? { kind: "jstest" } : undefined;
+    if (runner === "jest") return optionsKnown(args, JEST_OPTIONS, inside) ? { kind: "jstest" } : undefined;
+    if (runner === "mocha") return args.every((word) => !word.startsWith("-") && inside(word)) ? { kind: "script" } : undefined;
+    return undefined;
+  }
+
+  /** Whether make has a makefile to read in the folder `cwd` itself. */
+  function hasMakefile(cwd: string): boolean {
+    const path = ["GNUmakefile", "makefile", "Makefile"].map((name) => join(root, cwd, name)).find((candidate) => safeLstat(candidate) !== undefined);
+    return path !== undefined && !underGrader(path) && safeLstat(path)?.isFile() === true;
+  }
+
+  // ── What a command may do to the files a check has read ─────────────────────────────────────────────────────────
+
+  /** A file that only holds output: a device, a log, or a file of a temporary folder outside the workdir. */
+  function isLog(name: string | undefined): boolean {
+    if (name === undefined || underGrader(resolve(root, name))) return false;
+    if (/^\/dev\/(?:null|stdout|stderr|tty)$/u.test(name) || /\.(?:log|out|err)$/iu.test(name)) return true;
+    if (/^\/(?:var\/)?tmp\/./u.test(name) && !within(resolve(name), root)) return true;
+    return /(?:^|[^a-z])(?:out|output|logs?|results?|report)[^/a-z]*\.txt$/iu.test(name);
+  }
+
+  const CACHES = new Set([".pytest_cache", "__pycache__", ".mypy_cache", ".ruff_cache", ".coverage", "htmlcov", ".nyc_output"]);
+  /** Programs that change no file whatever their arguments are. */
+  const HARMLESS = new Set([
+    "ls", "pwd", "cat", "head", "tail", "wc", "stat", "nl", "grep", "egrep", "fgrep", "echo", "printf", "true", "false", ":", "which", "type", "du", "df",
+    "realpath", "readlink", "dirname", "basename", "cd", "pushd", "popd", "less", "more", "cut", "tr", "test", "[", "[[", "exit", "set", "sleep",
+    "date", "whoami", "id", "uname", "hostname", "printenv", "ps", "deactivate", "diff", "cmp"
+  ]);
+
+  /**
+   * Whether a command of a line may change a file a check has read. Only a command this knows, with options it knows, does
+   * not; a program it does not know, and any `$(...)`, may.
+   */
+  function mayChangeFiles(command: ShellLineCommand, start: string): boolean {
+    if (command.substitutes || !command.writes.every(isLog)) return true;
+    const [program, ...args] = command.words;
+    if (command.words.length === 0) return false; // `rc=$?`
+    if (program === undefined) return true;
+    if (HARMLESS.has(program)) return false;
+    if (lineCheck(command, start) !== undefined) return false;
+    // What the rest do depends on their options, and `-d{elete,x}` or a file name pattern may hold one.
+    if (args.some((word) => word === undefined) || command.expands.some(Boolean)) return true;
+    const words = args as readonly string[];
+    const operands = words.filter((word) => !word.startsWith("-"));
+    switch (program) {
+      case "tee": return !operands.every(isLog);
+      case "sort": return words.some((word) => /^(?:-[a-zA-Z]*o|--)/u.test(word));
+      case "uniq": return operands.length > 1;
+      case "rg": return words.some((word) => /^--(?:pre|hostname-bin)/u.test(word));
+      case "find": return words.some((word) => /^-(?:delete|exec|execdir|ok|okdir|fls|fprint)/u.test(word));
+      // One command that prints, drops or replaces: `w` and `e`, also as `s/a/b/w x`, write a file or run a program.
+      case "sed": return words.some((word) => word.startsWith("-") && !/^-[nEru]+$/u.test(word)) || !/^(?:(?:\d+|\$|\/[^/;\n]*\/)(?:,(?:\d+|\$))?[pdq]|s([/|#,])(?:(?!\1)[^;\n{}])*\1(?:(?!\1)[^;\n{}])*\1[gIip\d]*)$/u.test(operands[0] ?? "");
+      case "awk": return words.some((word) => word.startsWith("-") && !/^-F/u.test(word)) || /[>|@]|system|getline/u.test(words.join(" "));
+      case "rm": return !operands.every((word) => isLog(word) || CACHES.has(posix.basename(word)));
+      case "source": case ".": return !(operands.length === 1 && /(?:^|\/)bin\/activate$/u.test(operands[0]!));
+      case "git": {
+        const [action = ""] = words[0] === "--no-pager" || words[0] === "-P" ? words.slice(1) : words;
+        return words.some((word) => /^--(?:output|ext-diff)/u.test(word)) || !(READ_ONLY_GIT.has(action) || action === "add" || (action === "commit" && commitRunsNoHook()));
+      }
+      default: return true;
+    }
+  }
+
+  /** Whether a commit in the workdir runs git alone: a hook, such as a formatter, may change the files it commits. */
+  function commitRunsNoHook(): boolean {
+    const git = safeLstat(join(root, ".git"));
+    if (git === undefined || git.isSymbolicLink() || !git.isDirectory()) return false;
+    if (["pre-commit", "prepare-commit-msg", "commit-msg", "post-commit"].some((hook) => safeLstat(join(root, ".git/hooks", hook)) !== undefined)) return false;
+    return !/hookspath/iu.test(readText(join(root, ".git/config")) ?? "hooksPath");
+  }
+
+  /** A blocking line in which every command is known to leave the project's files as they are, and none is a check. */
+  function keepsSources(call: ToolCall): boolean {
+    if ((call.name !== "shell" && call.name !== "terminal_exec") || !isPlain(call.arguments) || ownValue(call.arguments, "background") === true) return false;
+    const command = ownValue(call.arguments, "command");
+    const extra = ownValue(call.arguments, "args");
+    if (typeof command !== "string" || (extra !== undefined && !(Array.isArray(extra) && extra.length === 0))) return false;
+    // `$'...'`, `$"..."` and a word over two lines are read differently by some shells, so they stay a possible change.
+    const reading = /\$['"]|\\\n/u.test(command) ? undefined : readShellLineStatus(command);
+    return reading !== undefined && reading.commands.every((part) => !mayChangeFiles(part, "") && lineCheck(part, "") === undefined);
   }
 
   // Characters that let a shell rewrite a path or word (glob, escape, home, expansion) fail closed, quoted or not.
@@ -960,7 +1173,7 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
   const isPlain = (value: unknown): value is object => value !== null && typeof value === "object" && !Array.isArray(value);
 
   /** A shell or terminal_exec call's check, or undefined: the call carries only the keys the tool defines and every word of its line parses. */
-  function matchShellCall(call: ToolCall): Check | undefined {
+  function matchShellCall(call: ToolCall): Check | CompoundLine | undefined {
     const args: unknown = call.arguments;
     if (!isPlain(args)) return undefined;
     const argv = call.name === "terminal_exec";
@@ -994,112 +1207,12 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
         return words.every((word) => ARGV_WORD.test(word)) ? matchCheck(words, start, true) : undefined;
       }
     }
-    return matchCompoundLine(command, start);
+    return matchLine(command, start) ?? compoundLine(command, start);
   }
 
-  function matchCall(call: ToolCall): Check | undefined {
+  function matchCall(call: ToolCall): Check | CompoundLine | undefined {
     if (call.name === "shell" || call.name === "terminal_exec") return matchShellCall(call);
     return undefined;
-  }
-
-  // ── Evidence that a test ran (`testsRan`) ──────────────────────────────────────────────────────────────────────
-  const CSI = /\u001b\[[0-?]*[ -/]*[@-~]/gu;
-  const lineList = (text: string): string[] => text.replace(CSI, "").split("\n").map((line) => line.replace(/(?<![ \t\r])[ \t\r]+$/u, ""));
-  const nonEmpty = (lines: readonly string[]): string[] => lines.filter((line) => line !== "");
-  // A term's word may have more than one word (`1 subtests passed`); such a term is never one of a passing run's.
-  const PYTEST_SUMMARY = /^(?:=+ )?(\d+ [a-z]+(?: [a-z]+)*(?:, \d+ [a-z]+(?: [a-z]+)*)*) in \d+(?:\.\d+)?s(?: \(\d+:\d{2}:\d{2}\))?(?: =+)?$/u;
-  const UNITTEST_RAN = /^Ran (\d+) tests? in \d+(?:\.\d+)?s$/u;
-  const UNITTEST_OK = /^OK(?: \((.*)\))?$/u;
-  // The words a pytest summary of a passing run may count; any other word (failed, error, errors, rerun, ...) is a failure.
-  const PYTEST_CLEAN_WORDS = new Set(["passed", "skipped", "deselected", "xfailed", "xpassed", "warning", "warnings"]);
-  const TOX_DONE = /^ *congratulations :\) \(\d+(?:\.\d+)?(?:s| seconds)\)$/u;
-
-  /**
-   * The terms of a pytest summary line: the passed count and whether every word is one of a passing run, each at most
-   * once; undefined for another line.
-   */
-  function pytestTerms(line: string): { readonly passed: number; readonly clean: boolean } | undefined {
-    const match = PYTEST_SUMMARY.exec(line);
-    if (match === null) return undefined;
-    let passed = 0, clean = true;
-    const words = new Set<string>();
-    for (const term of match[1]!.split(", ")) {
-      const space = term.indexOf(" ");
-      const word = term.slice(space + 1);
-      if (!PYTEST_CLEAN_WORDS.has(word) || words.has(word)) clean = false;
-      words.add(word);
-      if (word === "passed") passed = Number(term.slice(0, space));
-    }
-    return { passed, clean };
-  }
-  /** A pytest summary line with at least one passed test and only the words of a passing run. */
-  function pytestPassed(line: string): boolean {
-    const terms = pytestTerms(line);
-    return terms !== undefined && terms.clean && terms.passed >= 1;
-  }
-  /** A pytest summary line that counts a failure, an error or any word outside a passing run's. */
-  function pytestFailed(line: string): boolean {
-    const terms = pytestTerms(line);
-    return terms !== undefined && !terms.clean;
-  }
-  /**
-   * `Ran n test(s) in Ns` followed by `OK` or `OK (skipped=n, expected failures=n)`, with at least one test that was
-   * neither skipped nor an expected failure. Any other key, or a list that does not parse, does not count.
-   */
-  function unittestPassed(ranLine: string, okLine: string): boolean {
-    const ran = UNITTEST_RAN.exec(ranLine);
-    const ok = UNITTEST_OK.exec(okLine);
-    if (ran === null || ok === null) return false;
-    let counted = Number(ran[1]);
-    if (ok[1] !== undefined) {
-      for (const item of ok[1].split(", ")) {
-        const key = /^(?:skipped|expected failures)=(\d+)$/u.exec(item);
-        if (key === null) return false;
-        counted -= Number(key[1]);
-      }
-    }
-    return counted >= 1;
-  }
-  /** A unittest result (see {@link unittestPassed}) on two consecutive non-empty lines. */
-  function unittestOk(lines: readonly string[]): boolean {
-    const text = nonEmpty(lines);
-    for (let i = 0; i + 1 < text.length; i += 1) if (unittestPassed(text[i]!, text[i + 1]!)) return true;
-    return false;
-  }
-  /** The node:test summary: `# pass n` (n >= 1) and `# fail 0`, or the same two lines in the spec reporter's U+2139 form. */
-  function nodeTestOk(lines: readonly string[]): boolean {
-    for (const mark of ["# ", "\u2139 "]) {
-      const pass = lines.map((line) => new RegExp(`^${mark}pass (\\d+)$`, "u").exec(line)).find((match) => match !== null);
-      if (pass !== undefined && pass !== null && Number(pass[1]) >= 1 && lines.includes(`${mark}fail 0`)) return true;
-    }
-    return false;
-  }
-  /** Go test summary: `ok <pkg> ...` or `PASS` with no `FAIL` line (`[no test files]` alone does not pass). */
-  function goTestOk(lines: readonly string[]): boolean {
-    if (lines.some((line) => /^FAIL(?:\s|$)/u.test(line))) return false;
-    return lines.some((line) => /^ok\s+\S+/u.test(line) || line === "PASS");
-  }
-  /** Cargo test summary: `test result: ok. N passed; 0 failed` with N >= 1 and no failed block. */
-  function cargoTestOk(lines: readonly string[]): boolean {
-    if (lines.some((line) => /^test result:\s*FAILED\./u.test(line))) return false;
-    return lines.some((line) => /^test result:\s*ok\.\s+[1-9]\d*\s+passed;\s+0\s+failed\b/u.test(line));
-  }
-  /** Common JS/TS and CTest summaries (Vitest, Jest, Mocha, CTest) with >=1 passing test and 0 failures. */
-  function jsOrCtestOk(lines: readonly string[]): boolean {
-    const vitest = lines.some((line) => /^\s*Tests\s+(?:[1-9]\d*\s+passed\b|.*\b[1-9]\d*\s+passed\b)/u.test(line) && !/\bfailed\b/u.test(line));
-    const jest = lines.some((line) => /^\s*Tests:\s+(?:.*\b)?[1-9]\d*\s+passed\b/u.test(line) && !/\bfailed\b/u.test(line));
-    const mocha = lines.some((line) => /^\s*[1-9]\d*\s+passing\b/u.test(line)) && !lines.some((line) => /^\s*[1-9]\d*\s+failing\b/u.test(line));
-    const ctest = lines.some((line) => /\b100%\s+tests\s+passed,\s+0\s+tests\s+failed\s+out\s+of\s+[1-9]\d*\b/u.test(line));
-    return vitest || jest || mocha || ctest;
-  }
-
-  /**
-   * For a JS run whose exit code is hidden: a summary line counts a failed file or test or an unhandled error, or the
-   * `Tests` line stands without the `Test Files` line that counts files that never ran (a `tail` cut it off).
-   */
-  function jsFailedOrCut(lines: readonly string[]): boolean {
-    if (lines.some((line) => /^\s*(?:Test Files|Test Suites:|Tests:?)\s.*\b[1-9]\d* failed\b|^\s*Errors\s+[1-9]\d* errors?\b|^\s*[1-9]\d* failing\b/u.test(line))) return true;
-    return lines.some((line) => /^\s*Tests:?\s.*\bpassed\b/u.test(line)) && !lines.some((line) => /^\s*Test (?:Files|Suites:)\s/u.test(line));
   }
 
   const TRIVIAL_FALLBACK_COMMANDS = new Set([
@@ -1171,41 +1284,91 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
     return true;
   }
 
+  /** Whether the output of a check that exited 0 shows that a test ran; a type check or a build only has to report no error. */
+  function showsRun(kind: CheckKind, all: readonly string[], out: readonly string[], err: readonly string[]): boolean {
+    if (kind === "typecheck") return !all.some((line) => /\berror TS\d+|^Found [1-9]\d* errors?\b/u.test(line));
+    if (all.some(pytestFailed)) return false;
+    const extended = options.extendedTestRunners === true;
+    if (kind === "jstest") return jsOrCtestOk(all);
+    if (kind === "go") return extended && goTestOk(all);
+    if (kind === "cargo") return extended && cargoTestOk(all);
+    if (kind !== "script") return false;
+    if (all.some(pytestPassed) || unittestOk(out) || unittestOk(err) || nodeTestOk(out) || nodeTestOk(err)) return true;
+    return extended && (jsOrCtestOk(all) || goTestOk(all) || cargoTestOk(all));
+  }
+
+  /** Evidence for one check of the strict grammar: the call's exit code is the check's own. */
   function evidence(check: Check, stdout: string, stderr: string): boolean {
     const out = lineList(stdout);
     const err = lineList(stderr);
     if (check.kind === "pytest") {
       const lines = nonEmpty(out);
-      if (options.allowCompoundVerification === true) {
-        return !lines.some(pytestFailed) && lines.some(pytestPassed);
-      }
+      if (options.allowCompoundVerification === true) return !lines.some(pytestFailed) && lines.some(pytestPassed);
       return pytestPassed(lines.at(-1) ?? "");
     }
     if (check.kind === "unittest" || check.kind === "pyfile") {
       const text = nonEmpty(check.merged ? out : err);
       return unittestPassed(text.at(-2) ?? "", text.at(-1) ?? "");
     }
-    // tox and scripts: a pytest summary with a failure anywhere in the output means the output is not counted.
+    // tox: a pytest summary with a failure anywhere in the output means the output is not counted.
     if (check.kind === "tox") {
       const lines = nonEmpty(out);
       return !lines.some(pytestFailed) && lines.some(pytestPassed) && TOX_DONE.test(lines.at(-1) ?? "");
     }
-    if (check.exitHidden === true && (check.kind === "script" || check.kind === "jstest") && jsFailedOrCut([...out, ...err])) return false;
-    if (check.kind === "script") {
-      const all = [...out, ...err];
-      if (all.some(pytestFailed)) return false;
-      if (all.some(pytestPassed) || unittestOk(out) || unittestOk(err) || nodeTestOk(out) || nodeTestOk(err)) return true;
-      return options.extendedTestRunners === true && (jsOrCtestOk(all) || goTestOk(all) || cargoTestOk(all));
+    return showsRun(check.kind, [...out, ...err], out, err);
+  }
+
+  /**
+   * Evidence for a compound line that exited 0: at least one check of it passed with no change to a file after it, and none
+   * shows a failure. Where the line hides a check's exit code, the runner's own summary has to show the pass.
+   */
+  function compoundEvidence(line: CompoundLine, stdout: string, stderr: string): boolean {
+    // A summary the line prints itself says nothing about a run.
+    const spelled = line.reading.commands.filter((part) => part.words[0] === "echo" || part.words[0] === "printf")
+      .flatMap((part) => part.words.slice(1).flatMap((word) => (word ?? "").split(/\n|\\n/u)).concat(part.words.slice(1).join(" ")));
+    if (readsAsPass(spelled)) return false;
+    const text = { stdout: lineList(stdout), stderr: lineList(stderr) };
+    const showsFile = line.reading.commands.some((part) => showsOtherOutput(part, line));
+    let passes = false;
+    for (const { command, kind, statusOnly } of line.checks) {
+      const outcome = line.reading.outcome(command, { stdout, mayChangeFiles: (part) => mayChangeFiles(part, line.start) });
+      if (!outcome.maySucceed) return false;
+      const views = command.stdout.stream !== undefined && command.stdout.stream === command.stderr.stream ? [command.stdout] : [command.stdout, command.stderr];
+      const lines = views.flatMap((view) => (view.stream === undefined ? [] : text[view.stream]));
+      let ran: boolean;
+      if (outcome.succeeded) {
+        ran = kind === "pytest" ? !lines.some(pytestFailed) && lines.some(pytestPassed)
+          : kind === "unittest" || kind === "pyfile" ? unittestOk(lines)
+          : kind === "tox" ? !lines.some(pytestFailed) && lines.some(pytestPassed) && lines.some((entry) => TOX_DONE.test(entry))
+          : showsRun(kind, lines, lines, []);
+      } else {
+        const counts = views.map((view) => (view.stream === undefined ? 0 : reportedPasses(kind, text[view.stream], view)));
+        if (counts.includes("failed") || (kind === "typecheck" && !showsRun(kind, lines, lines, []))) return false;
+        // Every check that prints the same kind of summary needs one of its own: one that broke off prints none.
+        const needed = line.checks.filter((other) => other.kind !== "typecheck" && (kind === "script" || other.kind === kind || other.kind === "script")).length;
+        const sum = (counts as readonly number[]).reduce((total, value) => total + value, 0);
+        // What npm and make say about a script that failed is on stderr.
+        ran = kind !== "typecheck" && statusOnly !== true && !showsFile && sum >= needed && (kind !== "script" || command.stderr.stream !== undefined);
+      }
+      if (ran && !outcome.changedAfter) passes = true;
     }
-    // A JS test runner's own summary; a typecheck prints nothing on success, so its exit code 0 is the evidence, unless
-    // the output still reports a compiler error.
-    if (check.kind === "jstest") { const all = [...out, ...err]; return !all.some(pytestFailed) && jsOrCtestOk(all); }
-    if (check.kind === "typecheck") return ![...out, ...err].some((line) => /\berror TS\d+|^Found [1-9]\d* errors?\b/u.test(line));
-    if (options.extendedTestRunners === true) {
-      if (check.kind === "go") return goTestOk([...out, ...err]);
-      if (check.kind === "cargo") return cargoTestOk([...out, ...err]);
-    }
-    return false;
+    return passes;
+  }
+
+  /** `cat old.log`: a command that shows a file which may hold the summary of an earlier run, other than a log this line's check wrote. */
+  function showsOtherOutput(part: ShellLineCommand, line: CompoundLine): boolean {
+    if (!["cat", "head", "tail", "less", "more", "grep", "egrep", "rg", "sed", "awk"].includes(part.words[0] ?? "") || part.stdout.stream === undefined) return false;
+    const own = new Set(line.checks.flatMap(({ command }) => command.writes));
+    const teed = new Set(line.reading.commands.filter((other) => other.words[0] === "tee").flatMap((other) => other.words.slice(1)));
+    // The first word of these that is no option is a pattern or a program, not a file.
+    const args = part.words.slice(1);
+    const pattern = ["grep", "egrep", "rg", "sed", "awk"].includes(part.words[0]!) ? args.findIndex((word) => word?.startsWith("-") !== true) : -1;
+    return args.some((word, index) => index !== pattern && (word === undefined || (/(?:^|\/)[^/\s]*(?:out|output|logs?|results?|report)[^/\s]*$|\.(?:log|out|err|txt)$/iu.test(word) && !own.has(word) && !teed.has(word))));
+  }
+
+  /** Whether a finished call that exited 0 shows that its check ran and passed. */
+  function passed(check: Check | CompoundLine, stdout: string, stderr: string): boolean {
+    return "checks" in check ? compoundEvidence(check, stdout, stderr) : evidence(check, stdout, stderr);
   }
 
   /** A `shell` call that starts a background job. */
@@ -1227,7 +1390,9 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
     if (check === undefined) return false;
     const stdout = ownValue(content, "stdout");
     const stderr = ownValue(content, "stderr");
-    return evidence(check, typeof stdout === "string" ? stdout : "", typeof stderr === "string" ? stderr : "");
+    // An earlier read may have shown another check of the line fail.
+    if ("checks" in check && check.checks.length > 1) return false;
+    return passed(check, typeof stdout === "string" ? stdout : "", typeof stderr === "string" ? stderr : "");
   }
 
   return {
@@ -1255,7 +1420,7 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
         if (check === undefined) return false;
         const stdout = ownValue(content, "stdout");
         const stderr = ownValue(content, "stderr");
-        return evidence(check, typeof stdout === "string" ? stdout : "", typeof stderr === "string" ? stderr : "");
+        return passed(check, typeof stdout === "string" ? stdout : "", typeof stderr === "string" ? stderr : "");
       } catch { return false; }
     },
     /**
@@ -1270,7 +1435,8 @@ export function createVerifyGate(workdir: string, options: VerifyGateOptions = {
     ...(options.strictFallbackCommands === true
       ? { acceptsFallbackCall: (call: ToolCall): boolean => !fallbackCommandIsTrivialInspection(call) }
       : {}),
-    ...(options.ignoreReadOnlyCommands === true ? { readOnlyCall: (call: ToolCall): boolean => readOnlyShellLine(call) } : {}),
+    // Without an entry point any successful command clears the gate, a read-only one too, unless the fallback is strict.
+    ...(options.ignoreReadOnlyCommands === true ? { readOnlyCall: (call: ToolCall): boolean => (latched || options.strictFallbackCommands === true) && (readOnlyShellLine(call) || keepsSources(call)) } : {}),
     graderPathsAbsent(): boolean { return !graderHit; },
     onMutation(call: ToolCall): void { if (MUTATING.has(call.name)) discover(); },
     onRejected(report: VerifyGateReport): void { rejected = report; },

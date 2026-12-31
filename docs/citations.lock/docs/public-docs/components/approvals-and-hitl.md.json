@@ -52,7 +52,7 @@
       "packages/core/src/runtime.ts:7791-7796": [{ "text": "source: \"required_result_media\" | \"prior_media_not_persisted\"", "sha": "e7fbe3f288a6" }],
       "packages/core/src/runtime.ts:7854-7856": [{ "text": "// Never restart a completed physical step. Only a safe media replay gets a companion", "sha": "47a797b7cab5" }],
       "packages/core/src/runtime.ts:8351-8358": [{ "text": "if (!approval.approved) {", "sha": "3cd2cc14976c" }],
-      "packages/core/src/runtime.ts:8570-8602": [{ "text": "}", "sha": "897c72145081" }],
+      "packages/core/src/runtime.ts:8570-8602": [{ "text": "}", "sha": "f66ed507a909" }],
       "packages/core/src/runtime.ts:8607": [{ "text": "// carries its own signal, so a foreground Esc never reaches a lane's tools this way.", "sha": "de01a424328b" }],
       "packages/core/src/runtime.ts:8693-8697": [{ "text": "} else {", "sha": "29f039e9f97e" }],
       "packages/core/src/runtime.ts:9604-9614": [{ "text": "// Reliability policy (default-OFF / forgiving ⇒ byte-identical). For an agent that opted a tool", "sha": "d3260943bf90" }],
