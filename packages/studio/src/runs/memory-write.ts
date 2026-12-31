@@ -1,6 +1,7 @@
 import { createTenantScopedMemoryStore, MEMORY_SUPERSEDES_METADATA_KEY, MemoryTenantScopeError, type MemoryRecord, type MemoryScopeIdentity, type OmegaRuntime } from "@omega/core";
 import type { StudioMemoryCreate, StudioMemoryRecord, StudioMemoryUpdate } from "@omega/studio-protocol";
 import type { StudioWorkflowFixture } from "../server.js";
+import { ownField } from "../own-fields.js";
 
 export type MemoryMutation = { readonly kind: "create"; readonly body: StudioMemoryCreate } |
   { readonly kind: "update"; readonly id: string; readonly body: StudioMemoryUpdate } | { readonly kind: "delete"; readonly id: string };
@@ -30,7 +31,11 @@ export function fixtureMemoryWriter(fixture: StudioWorkflowFixture, identity: Me
       if (mutation.kind === "create") {
         const scope = Object.hasOwn(mutation.body, "scope") ? mutation.body.scope : "session";
         if (scope === undefined || !memoryWritableScopes(identity).includes(scope)) throw await invalid();
-        saved = await store.put({ ...identity, scope, content: mutation.body.content.trim(),
+        // Only a record of the scope session names its conversation. Any other is for later conversations too, and one that
+        // names a conversation is recalled in that one alone.
+        const sessionId = ownField(identity, "sessionId");
+        const lasting = Object.fromEntries(Object.entries(identity).filter(([name]) => name !== "sessionId")) as Omit<typeof identity, "sessionId">;
+        saved = await store.put({ ...lasting, ...(scope === "session" && sessionId !== undefined ? { sessionId } : {}), scope, content: mutation.body.content.trim(),
           tags: [...(Object.hasOwn(mutation.body, "tags") ? mutation.body.tags ?? [] : [])], importance: 0.5 });
       } else {
         const record = (await store.list()).find((item) => item.id === mutation.id);

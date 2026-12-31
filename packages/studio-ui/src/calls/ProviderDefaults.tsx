@@ -2,7 +2,7 @@
 // and the reasoning summary the provider returned, closed until opened. Shared by the trace's and the step's call cards.
 import type { ReactElement } from "react";
 import type { StudioAppliedDefaults } from "@omega/studio-protocol/client";
-import { SafeText } from "../render/SafeText.js";
+import { Markdown } from "../render/Markdown.js";
 import "./calls.css";
 
 const DEFAULTS_DOCS = "https://github.com/future-agi/omega/blob/main/docs/public-docs/components/models-and-providers.md";
@@ -91,7 +91,7 @@ export function ReasoningSummary({ text, testId }: { readonly text: string; read
   return (
     <details className="reasoning-summary" data-testid={testId}>
       <summary>Reasoning summary</summary>
-      <SafeText value={text} />
+      <Markdown text={text} />
     </details>
   );
 }

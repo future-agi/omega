@@ -342,6 +342,30 @@ describe("the steps of a graph that ran in its own process", () => {
     expect(askingNode(RUNS.asks.view, "agent", asked)).toBe("agent");
   });
 
+  it("name each of two questions that came at once by the step that asks it", () => {
+    const task = (type: string, id: string, name: string, more: object): Frame => ({
+      event: "studio.langgraph",
+      data: JSON.stringify({
+        metadata: { mode: "debug", ns: [], data: { type, payload: { id, name, ...more } } },
+      }),
+    });
+    const asks = (id: string) => ({ result: {}, interrupts: [{ id, value: { question: id } }] });
+    const frames = [
+      task("task", "1", "price", { input: {} }),
+      task("task", "2", "day", { input: {} }),
+      task("task_result", "1", "price", asks("q-price")),
+      task("task_result", "2", "day", asks("q-day")),
+    ];
+    const at = RUNS.asks.view.updatedAt;
+    for (const told of [frames, asTasks(frames)]) {
+      const view = withGraphSteps(RUNS.asks.view, RUNS.asks.totals, tasksOf(told));
+      expect(askingNode(view, "agent", at, "langgraph:id:q-price")).toBe("price");
+      expect(askingNode(view, "agent", at, "langgraph:id:q-day")).toBe("day");
+      // A question that no step is known to ask is not given to one whose own question is known.
+      expect(askingNode(view, "agent", at, "langgraph:id:other")).toBe("agent");
+    }
+  });
+
   it("are not there again when LangGraph tells a finished one once more, after the answer to another", () => {
     const told = (type: string, id: string, more: object): Frame => ({
       event: "studio.langgraph",

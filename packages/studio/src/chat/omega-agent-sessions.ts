@@ -30,7 +30,7 @@ export async function tombstoneOmegaAgentThreadOnSeam(
   const add = (workflowId: string, sessionId: string) => pairs.set(JSON.stringify([workflowId, sessionId]), { workflowId, sessionId });
   if (currentWorkflowId !== undefined) add(currentWorkflowId, threadId);
   const linked = new Set(await store.records.threads.runsOf(threadId));
-  for (const row of await store.runStore.index.list()) {
+  for (const row of await store.runStore.index.heads()) {
     if (!isOmegaAgentWorkflow(row.workflow)) continue;
     const sessionId = Object.hasOwn(row.input, "sessionId") ? row.input.sessionId : undefined;
     if (sessionId !== undefined && (linked.has(row.id) || sessionId === threadId)) add(row.workflowId, sessionId);
@@ -46,7 +46,7 @@ export function tombstoneOmegaAgentThread(store: StudioDevStore, threadId: strin
   if (currentWorkflowId !== undefined) add(currentWorkflowId, threadId);
   const linked = new Set(store.threads.runsOf(threadId));
   // sync: runs inside the thread delete's sqliteTransaction (routes/threads.ts remove) and its sync revocation retry.
-  for (const row of sqliteRunCore(store.runStore.index, store.runStore.events).index.list()) {
+  for (const row of sqliteRunCore(store.runStore.index, store.runStore.events).index.heads()) {
     if (!isOmegaAgentWorkflow(row.workflow)) continue;
     const sessionId = Object.hasOwn(row.input, "sessionId") ? row.input.sessionId : undefined;
     if (sessionId !== undefined && (linked.has(row.id) || sessionId === threadId)) add(row.workflowId, sessionId);

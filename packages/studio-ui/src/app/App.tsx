@@ -16,7 +16,7 @@ import { useProject } from "../changes/ProjectProvider.js";
 import { conversationTitle, workspaceName } from "../home/conversation-title.js";
 import { titleRunOf } from "../threads/title-run.js";
 import { useFirstInputs } from "../home/first-inputs.js";
-import { turnsOf } from "../story/turn-model.js";
+import { listedTurns } from "../story/turn-model.js";
 import { HomeScreen } from "../home/HomeScreen.js";
 import { LazyProjectScreen, LazyProjectsScreen } from "../projects/ProjectScreens.js";
 import { LazyRunsScreen } from "../runs/registrations.js";
@@ -32,9 +32,10 @@ import { DeploymentStopReader } from "../deployment/DeploymentStopNotice.js";
 import { StopAction } from "./StopAction.js";
 import { SchedulesAction } from "../schedules/SchedulesAction.js";
 import { MonitorAction } from "../monitor/MonitorAction.js";
+import { PageDrawers } from "./PageDrawers.js";
 import { Header } from "./Header.js";
 import { importChunk, lazyChunk } from "./lazy-chunk.js";
-import { pageTitle } from "./page-title.js";
+import { namesRefresh, pageTitle } from "./page-title.js";
 import { crumbRun, crumbTurn } from "./turn-crumb.js";
 import { HeaderSlotContext } from "./header-slot.js";
 import { useBootShellRelease } from "./boot-shell.js";
@@ -151,24 +152,26 @@ export function App(): ReactElement {
   const run = thread !== undefined && shown !== undefined && runNamed?.key === `${shown.id}\n${shownRun ?? ""}` ? runNamed.name : undefined;
   // The turn shown, once the conversation has more than one, so the crumb follows a second run: "Turn 2 beta" (its
   // number and the input of the version shown), the run in the address or else the latest turn, as the story shows.
-  const turns = shown === undefined ? [] : turnsOf(shown.runs.map((item) => ({ id: item.id, createdMs: Number.NaN, parentRunId: item.parentRunId, relation: item.relation })));
+  const turns = shown === undefined ? [] : listedTurns(shown.runs);
   const shownTurn = crumbTurn(turns, shownRun);
   // Named by the input of the version shown (a fork's edited input), not by the turn's first question.
   const turnRun = crumbRun(turns, shownRun);
   const turnInputs = useFirstInputs(turnRun === undefined ? [] : [turnRun]);
   const turnInput = turnRun === undefined ? undefined : turnInputs.get(turnRun) ?? undefined;
   const turn = thread === undefined || shownTurn === undefined ? undefined : turnInput === undefined ? `Turn ${shownTurn.number}` : `Turn ${shownTurn.number} ${turnInput}`;
-  const title = pageTitle({ run, thread, entry: entry?.label, project });
+  const title = pageTitle({ waiting: ready ? waiting : 0, run, thread, entry: entry?.label, project });
   useEffect(() => { if (typeof document !== "undefined") document.title = title; }, [title]);
   // Global `?` shortcut opens Help from any Studio screen (Home, Projects, Runs, or an agent workspace),
-  // except while typing in an input, while disconnected/stopped, or when the view is inert / another modal holds focus.
+  // except while typing in an input (an agent's box on Home is one only once it holds something: Home puts the focus there
+  // by itself), while disconnected/stopped, or when the view is inert / another modal holds focus.
   useEffect(() => {
     if (!seen || !ready || modal || typeof window === "undefined") return;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.key !== "?") return;
       if (typeof document !== "undefined" && (document.activeElement?.closest('[aria-modal="true"]') || visibleModal() || document.querySelector(".view[inert]") !== null)) return;
-      const target = event.target as { closest?: (selector: string) => unknown } | null;
-      if (target !== null && typeof target.closest === "function" && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null) return;
+      const target = event.target as { closest?: (selector: string) => unknown; readonly value?: unknown } | null;
+      if (target !== null && typeof target.closest === "function" && target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])') !== null
+        && !(target.closest('[data-testid="ask-box"]') !== null && target.value === "")) return;
       event.preventDefault();
       setHelpOpen(true);
     };
@@ -177,7 +180,7 @@ export function App(): ReactElement {
   }, [seen, ready, modal]);
   return (
     <div className="studio" data-testid="studio" data-gate={gate.kind} data-banner={seen && (offline || look === "banner" || (ready && offerRefused !== undefined))}>
-      {shown !== undefined && <RunName entryId={entryId} threadId={shown.id} runId={shownRun} refresh={shown.runs.map((item) => item.id).join("\n")} onName={nameRun} />}
+      {shown !== undefined && <RunName entryId={entryId} threadId={shown.id} runId={shownRun} refresh={namesRefresh(shown.runs)} onName={nameRun} />}
       {seen && (
         <Header project={project} entry={entry} thread={thread} turn={turn} run={run} waiting={ready ? waiting : 0} live={ready} inert={modal} slot={setSlot}
           theme={theme.choice} onTheme={cycleTheme} onHelp={toggleHelp} status={ready ? <><ChangesStatus /><DevStatus /><DeployAction />{entry !== undefined && <DeployMenu />}
@@ -225,6 +228,7 @@ export function App(): ReactElement {
         </main>
       )}
       {ready && models.sheet}
+      {ready && <PageDrawers />}
       {seen && helpOpen && <LazyHelpSheet close={closeHelp} />}
     </div>
   );

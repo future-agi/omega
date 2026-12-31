@@ -11,24 +11,25 @@ import type { JsonObject } from "@omega/core";
 // package) stay that entry's named load error, as in the public loader.
 
 import { bridgeChildEnvironment } from "./bridge-child-environment.js";
-import { workerSessionEnvironment } from "../worker/worker-env.js";
+import { followSessionModelKeys, workerSessionEnvironment } from "../worker/worker-env.js";
 import { existsSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   createOmega, PROJECT_CAPABILITIES_FILENAME, SkillRegistry,
-  type ModelProvider, type SkillManifest, type ToolDefinition
+  type ProviderRegistry, type SkillManifest, type ToolDefinition
 } from "@omega/core";
-import { STUDIO_ENTRY_ID_PATTERN, studioHostEnvNameClass, type StudioEntryLoadError } from "@omega/studio-protocol";
+import { STUDIO_ENTRY_ID_PATTERN, studioHostEnvNameClass, type StudioEntryLoadError, type StudioManifestEnv } from "@omega/studio-protocol";
 import {
   BRIDGE_ENTRY_KIND, BRIDGE_MAX_VARIABLES, BRIDGE_PASSED_VARIABLES, allowBridgeStarts, bridgeDataRoot, bridgeDeployDeclaredEnv, bridgeEnvPassthrough, bridgeHostConfiguration, bridgeLoadError, stopAllBridgeProcesses, bridgeVariableProblem,
   BRIDGE_PROXY_VARIABLES, bridgeProxyUserinfoSecrets, projectChildEnvironment, startBridge, type BridgeEntryValue, type BridgeProcess, type BridgeSource, type BridgeStart
 } from "@omega/studio-adapter-bridge";
 import { modelProviders } from "../project/model-providers.js";
-import { modelObjectHint } from "../project/entry-model-hint.js";
+import { aKind, modelObjectHint, rightKindHint } from "../project/entry-model-hint.js";
 import { STUDIO_ENTRY_KINDS, recognisedEntryKind, studioEntryKind, type StudioEntryKind } from "../project/entry-kinds.js";
 import { readConfinedManifestEnv, StudioEnvironment } from "../project/env.js";
 import { jsonEntryModule } from "../project/init-capabilities.js";
+import { javaScriptAgentsLine } from "../project/javascript-agents.js";
 import { isJavaScriptBridge, isNodeDiscoveryBridge, isPythonDiscoveryBridge, pythonBridgeRuntimeVariableProblem } from "../project/foreign-sources.js";
 import { StudioSecretValues, StudioStreamRedactor } from "../http/redaction.js";
 import { StudioEntryLoadFailure } from "../project/kinds/kind.js";
@@ -36,6 +37,7 @@ import type { StudioEntryDeclarationSource, StudioProjectSource } from "../proje
 import { importLoadError, reasonOf } from "../project/module-errors.js";
 import { projectEntryDisplayMetadata, type StudioEntryBody, type StudioProject, type StudioProjectEntry } from "../project/types.js";
 import type { StudioRuntimeHooks } from "../tool-approvals/attempt-scope.js";
+import { STUDIO_DEV_WORKER_VARIABLE } from "../worker/launch-policy.js";
 import { parseStudioPythonDebug, STUDIO_PYTHON_DEBUG_VARIABLE, type StudioPythonDebug } from "../worker/python-debug.js";
 import { isBoundaryFailure } from "./contracts.js";
 import { captureHostLaunchEnvironment } from "./host-launch-environment.js";
@@ -102,15 +104,28 @@ export interface ProtectedProjectLoadOptions {
   readonly beforeImport: (secretValues: readonly string[], exactValues?: readonly string[]) => Promise<void>;
   /** Worker-owned live session history, including exact inline values replayed by the parent handshake. */
   readonly secrets?: StudioSecretValues;
+  /** How long a module may take to load (project/load-limit.ts); absent, as long as it needs. */
+  readonly importLimitMs?: number | undefined;
 }
 
 export interface ProtectedProjectLoader {
   load(ticket: BoundaryTicket, source: StudioProjectSource, options: ProtectedProjectLoadOptions): Promise<ProtectedLoadedProject>;
 }
 
+/** What a LangGraph graph may use of the shell omega dev starts in without naming it: OPTIONAL_ENV of sdks/python/omega_bridge/adapters/langgraph.py. */
+export const LANGGRAPH_OPTIONAL_ENV: readonly string[] = Object.freeze([
+  "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_BASE_URL", "ANTHROPIC_BASE_URL",
+  "LANGSMITH_TRACING", "LANGSMITH_API_KEY", "LANGSMITH_ENDPOINT", "LANGSMITH_PROJECT"
+]);
+
 type Companion =
   | { readonly ok: true; readonly module: ModuleNamespace }
   | { readonly ok: false; readonly error: (entryId: string) => StudioEntryLoadError };
+
+/** The JavaScript agents of a project load at the same time as its Python ones, and hold those up for no longer than this, counted from the start. */
+const BESIDE_MS = 15_000;
+/** For the JavaScript part of such a project: when its time is over, and the Python part, whose agents keep an id that both have. */
+interface Beside { readonly until: number; readonly python: Promise<void> }
 
 interface FactoryGuard {
   module: ModuleNamespace;
@@ -125,6 +140,8 @@ const COMPANION_BASES: readonly ("tools" | "skills")[] = Object.freeze(["tools",
 
 /** What the worker's boot environment fixes for every bridge start. Module-private; see bootEnvironment. */
 interface BootEnvironment {
+  /** This is a worker of `omega dev`: its environment is the shell of the person who runs it, not a server's. */
+  readonly ownShell: boolean;
   /** The operator's OMEGA_BRIDGE_ENV_PASSTHROUGH list: undefined (omega dev, or a server that neither names child identities nor sets the list) means a declared name takes the server's value as before. */
   readonly operatorPassthrough: ReadonlySet<string> | undefined;
   /** User variable names explicitly declared to `omega deploy` via `--secret` / `--env` / `--env-file` (OMEGA_BRIDGE_DEPLOY_DECLARED_ENV). */
@@ -161,7 +178,8 @@ function bootEnvironment(env: Readonly<Record<string, string | undefined>>, laun
   const dataRootEnvironment: Readonly<Record<string, string | undefined>> = Object.freeze({
     OMEGA_DEPLOY_NAME: Object.hasOwn(env, "OMEGA_DEPLOY_NAME") ? env["OMEGA_DEPLOY_NAME"] : undefined
   });
-  return Object.freeze({ operatorPassthrough, deployDeclaredEnv, serverEnvironment, hostConfiguration, bootHostConfiguration, launchEnvironment: launch, proxyOutputSecrets, dataRootEnvironment });
+  const ownShell = Object.hasOwn(env, STUDIO_DEV_WORKER_VARIABLE) && env[STUDIO_DEV_WORKER_VARIABLE] === "1";
+  return Object.freeze({ ownShell, operatorPassthrough, deployDeclaredEnv, serverEnvironment, hostConfiguration, bootHostConfiguration, launchEnvironment: launch, proxyOutputSecrets, dataRootEnvironment });
 }
 
 /**
@@ -190,7 +208,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
   const lifecycle: WorkerLifecycle = lifecycleFor(capability);
   const imports: ProtectedImports = protectedImportsFor(capability);
   const {
-    operatorPassthrough: OPERATOR_PASSTHROUGH, deployDeclaredEnv: DEPLOY_DECLARED_ENV, serverEnvironment: SERVER_ENVIRONMENT, hostConfiguration: HOST_CONFIGURATION,
+    ownShell: OWN_SHELL, operatorPassthrough: OPERATOR_PASSTHROUGH, deployDeclaredEnv: DEPLOY_DECLARED_ENV, serverEnvironment: SERVER_ENVIRONMENT, hostConfiguration: HOST_CONFIGURATION,
     launchEnvironment: BOOT_LAUNCH_ENVIRONMENT, proxyOutputSecrets: PROXY_OUTPUT_SECRETS, dataRootEnvironment: BOOT_DATA_ROOT_ENVIRONMENT
   } = boot;
 
@@ -215,6 +233,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
     const rootUrl: FileUrl = pathToFileURL(source.root).href, canonicalRoot: string = realpathSync.native(source.root);
     const failures: Map<FileUrl, unknown> = new Map<FileUrl, unknown>();
     const modules: Map<string, ModuleNamespace> = new Map<string, ModuleNamespace>();
+    const loadLimit: StudioLoadLimit = new StudioLoadLimit(options.importLimitMs);
     let pythonDebugTaken = false;
 
     async function importChecked(file: string, route: RouteClass): Promise<ModuleNamespace> {
@@ -224,19 +243,26 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         targetFileUrl, route, phase: "project", format: formatOf(file)
       };
       const edge: LoadEdge = Object.freeze(fields);
+      const wait = loadLimit.begin();
       try {
-        return await after(checked((): Promise<ModuleNamespace> => imports.importFile(ticket, edge)));
+        return await after(checked((): Promise<ModuleNamespace> => imports.importFile(ticket, edge, wait.over)));
       } catch (error: unknown) {
         const unsupported: Error | undefined = checked((): Error | undefined => unsupportedSourceOf(error, canonicalRoot)); if (unsupported === undefined) fatal(error); // A project file of a kind Studio does not load is that entry's error; each other refusal is fatal.
         failures.set(targetFileUrl, unsupported ?? error);
         throw unsupported ?? error;
-      }
+      } finally { wait.end(); }
     }
 
     // Every env (project, then each entry's) is in place before any module runs.
     const environment: StudioEnvironment = new StudioEnvironment();
+    const manifestEnv = new Map<string, string>();
+    const applyManifestEnv = (env: StudioManifestEnv, by: string): void => {
+      const values = readConfinedManifestEnv(env, source.root);
+      environment.apply(values, by);
+      for (const [name, value] of Object.entries(values)) if (!manifestEnv.has(name)) manifestEnv.set(name, value);
+    };
     if (source.env !== undefined) {
-      try { environment.apply(readConfinedManifestEnv(source.env, source.root), "The project env"); }
+      try { applyManifestEnv(source.env, "The project env"); }
       catch (error: unknown) { throw new Error(error instanceof Error ? error.message : String(error)); }
     }
     const inlineExactValues = new Set<string>();
@@ -254,9 +280,11 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
     const envErrors: Map<string, StudioEntryLoadError> = new Map<string, StudioEntryLoadError>();
     for (const declaration of source.declarations) {
       if (declaration.type !== "module" || declaration.env === undefined) continue;
-      try { environment.apply(readConfinedManifestEnv(declaration.env, source.root), `Entry "${declaration.id}"`); }
+      try { applyManifestEnv(declaration.env, `Entry "${declaration.id}"`); }
       catch (error: unknown) { envErrors.set(declaration.id, failureOf(error)); }
     }
+    // The variables as they stand before any project code can write to them, and before this session's keys are sent again.
+    followSessionModelKeys(manifestEnv);
     // The values the PROJECT supplied (manifest env, entry env, langgraph.json env and its env file), captured before any bridge
     // runs: a value the loader later copies from this process's environment for a bridge (requiredEnv/optionalEnv) is staged
     // too, but it is the server's, and under an operator limit it reaches a child only through the operator's list.
@@ -299,7 +327,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         });
         lifecycle.assertLive(ticket, LOAD_STATES);
       }
-      const providers: ModelProvider[] = modelProviders(specs);
+      const providers: ProviderRegistry = modelProviders(specs);
       const app = (studio: StudioRuntimeHooks): unknown => createOmega({
         providers, ...(tools.length === 0 ? {} : { tools }), ...(skills.length === 0 ? {} : { skills: skillRegistryOf(skills) }), ...studio
       });
@@ -392,10 +420,10 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         const actual: string | undefined = checked((): string | undefined => recognisedEntryKind(entryValue));
         return failed(declaration, {
           code: "kind_mismatch",
-          message: `Entry "${declaration.id}" is declared as a ${kind.kind}, but ${where} is ` +
-            `${actual === undefined ? "not an entry Studio knows" : `a ${actual}`}.` +
+          message: `Entry "${declaration.id}" is declared as ${aKind(kind.kind)}, but ${where} is ` +
+            `${actual === undefined ? "not an entry Studio knows" : aKind(actual)}.` +
             (actual === undefined ? checked((): string => modelObjectHint(entryValue)) : ""),
-          hint: null
+          hint: rightKindHint(actual, source.source)
         });
       }
       let guard: FactoryGuard | undefined;
@@ -433,12 +461,16 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
      * name only: @omega/studio-adapter-bridge process.ts), waits for it to answer, and reads describe. Each described entry
      * becomes an entry; one the process could not load keeps its own load error, as a module entry does. A process that
      * does not start, exits or breaks the protocol is ONE load error, listed under the bridge's id. Nothing is imported
-     * into this worker: the agent's code runs in that process only. An id another entry already has refuses the bridge.
+     * into this worker: the agent's code runs in that process only. An id another entry already has refuses the bridge; of a project with
+     * Python and JavaScript agents (`beside`: this is the JavaScript part) it leaves out that agent, and the others open.
      */
-    async function loadBridge(bridge: BridgeSource, used: ReadonlySet<string>): Promise<readonly StudioProjectEntry[]> {
-      const failedBridge = (loadError: StudioEntryLoadError): StudioProjectEntry => ({
-        id: used.has(bridge.id) ? `${bridge.id}-process` : bridge.id, kind: BRIDGE_ENTRY_KIND, label: bridge.id,
-        source: { module: bridge.module, export: null }, loadError
+    async function loadBridge(bridge: BridgeSource, used: ReadonlySet<string>, beside?: Beside): Promise<readonly StudioProjectEntry[]> {
+      const failedBridge = (said: StudioEntryLoadError): StudioProjectEntry => ({
+        id: used.has(bridge.id) ? `${bridge.id}-process` : bridge.id, kind: BRIDGE_ENTRY_KIND, label: bridge.id, source: { module: bridge.module, export: null },
+        loadError: beside === undefined || Date.now() < beside.until ? said : {
+          code: "module_failed", message: `The JavaScript agents did not finish loading in ${String(BESIDE_MS / 1000)} seconds.`,
+          hint: "One of their files waits for something while it loads. Let it do that in a function instead."
+        }
       });
       const kind: StudioEntryKind | undefined = studioEntryKind(BRIDGE_ENTRY_KIND);
       if (kind === undefined) return [failedBridge({ code: "unsupported_kind", message: `${bridge.module}: this omega dev does not start agent processes.`, hint: null })];
@@ -455,9 +487,6 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       const explicitDeployDeclared = selectedNodeLangGraph
         ? DEPLOY_DECLARED_ENV.filter((name) => bridgeVariableProblem(name) === undefined && !/^(?:PYTHON|NODE_)/i.test(name))
         : [];
-      const effectiveBridge = explicitDeployDeclared.length > 0
-        ? { ...bridge, env: [...new Set([...bridge.env, ...explicitDeployDeclared])].sort() }
-        : bridge;
       const useStagedEnvironment = automatic || selectedNodeLangGraph;
       // The shell's value, else the langgraph.json env value staged for this process (never in process.env).
       const stagedEnv = environment.staged();
@@ -466,6 +495,17 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
       const childEnvironment = bridgeChildEnvironment({ launch: BOOT_LAUNCH_ENVIRONMENT, applied: environment.appliedValues(), session: workerSessionEnvironment() });
       const valueOf = (name: string): string | undefined => Object.hasOwn(childEnvironment, name)
         ? childEnvironment[name] : Object.hasOwn(stagedEnv, name) ? stagedEnv[name] : undefined;
+      const listed = [...new Set([...bridge.env, ...explicitDeployDeclared])];
+      // A JavaScript graph of langgraph.json gets the model keys a Python one names for itself (adapters/langgraph.py), when they are set in the shell of
+      // omega dev. On a server its config names what it gets.
+      const modelKeys = selectedNodeLangGraph && OWN_SHELL && OPERATOR_PASSTHROUGH === undefined
+        ? LANGGRAPH_OPTIONAL_ENV.filter((name) => !listed.includes(name) && (valueOf(name) ?? "") !== "").slice(0, Math.max(0, BRIDGE_MAX_VARIABLES - listed.length)) : [];
+      if (modelKeys.length > 0) {
+        environment.declareValues(modelKeys.filter((name) => name.endsWith("_KEY")).map((name) => valueOf(name)!));
+        const declared: readonly string[] = Object.freeze(environment.secretValues());
+        await after(checked((): Promise<void> => announceSecrets(declared)));
+      }
+      const effectiveBridge = explicitDeployDeclared.length > 0 || modelKeys.length > 0 ? { ...bridge, env: [...listed, ...modelKeys].sort() } : bridge;
       const osEnvironment: Record<string, string> = Object.create(null) as Record<string, string>;
       if (useStagedEnvironment) for (const name of [...BRIDGE_PASSED_VARIABLES, ...effectiveBridge.env]) {
         const value = valueOf(name);
@@ -499,6 +539,7 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
           source: command, root: source.root, dataRoot: bridgeDataRoot(source.root, BOOT_DATA_ROOT_ENVIRONMENT), environment: handed, relayEnvironment: BOOT_LAUNCH_ENVIRONMENT,
           hostConfiguration: HOST_CONFIGURATION,
           ...(debug === undefined ? {} : { debug }),
+          ...(beside === undefined ? {} : { timeoutMs: Math.max(1, beside.until - Date.now()) }),
           output: (text, pipe = "stdout") => write(output[pipe].push(text), pipe),
           outputClosed: () => { write(output.stdout.flush(), "stdout"); write(output.stderr.flush(), "stderr"); }
         }).then((result) => {
@@ -594,8 +635,9 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
           if (nextOptional.join("\n") !== optional.join("\n")) return refuse(`optionalEnv changed after restart: ${nextOptional.join(", ")}`);
         }
       }
+      if (beside !== undefined) await after(beside.python);
       const clash: BridgeEntryValue | undefined = started.values.find((value: BridgeEntryValue): boolean => used.has(value.entry.id));
-      if (clash !== undefined) {
+      if (clash !== undefined && beside === undefined) {
         started.process.stop();
         return [failedBridge({
           code: "invalid_entry", message: `${bridge.module}: its process describes entry "${clash.entry.id}", which omega.studio.json already declares.`,
@@ -603,6 +645,10 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
         })];
       }
       return started.values.map((value: BridgeEntryValue): StudioProjectEntry => {
+        if (used.has(value.entry.id)) return {
+          id: `${value.entry.id.slice(0, 59)}-node`, kind: BRIDGE_ENTRY_KIND, label: value.entry.label, source: { module: bridge.module, export: value.entry.id },
+          loadError: { code: "invalid_entry", message: `${value.entry.id} is in this project twice, in Python and in JavaScript. The Python one keeps the id.`, hint: "Rename the file or the export of one of them and save." }
+        };
         const shown = {
           id: value.entry.id, kind: BRIDGE_ENTRY_KIND, label: value.entry.label,
           source: { module: bridge.module, export: value.entry.id },
@@ -636,10 +682,24 @@ function loaderOver(capability: BootstrapCapability, boot: BootEnvironment): Pro
     // Agents in a process of their own (omega-bridge/1), after every declared entry: the async describe step that a
     // kind's synchronous load cannot take (loadBridge, above).
     const taken: Set<string> = new Set<string>(entries.map((entry: StudioProjectEntry): string => entry.id));
-    for (const bridge of source.bridges ?? []) {
-      const described: readonly StudioProjectEntry[] = await loadBridge(bridge, taken);
+    const add = (described: readonly StudioProjectEntry[]): void => {
       lifecycle.assertLive(ticket, LOAD_STATES);
       for (const entry of described) { taken.add(entry.id); entries.push(entry); }
+    };
+    const bridges: readonly BridgeSource[] = source.bridges ?? [];
+    // Python agents come first, with the JavaScript ones that package.json names beside them (discoverBridges): both load at the same time, and
+    // the list keeps the order.
+    const javascript: BridgeSource | undefined = bridges.slice(1).find(isNodeDiscoveryBridge);
+    const first: Promise<void> = (async (): Promise<void> => {
+      for (const bridge of bridges) if (bridge !== javascript) add(await loadBridge(bridge, taken));
+    })();
+    const second = javascript === undefined ? undefined : loadBridge(javascript, taken, { until: Date.now() + BESIDE_MS, python: first.catch(() => undefined) });
+    second?.catch(() => undefined); // It is awaited below; what stops the Python part comes first.
+    await first;
+    if (second !== undefined) add(await second);
+    else if (bridges.some(isPythonDiscoveryBridge) && String(lifecycle.view().generationId) === "1") {
+      const line = javaScriptAgentsLine(source.root);
+      if (line !== undefined) process.stderr.write(line);
     }
     const project: StudioProject = {
       name: source.name, root: source.root, source: source.source, entries, secretValues: environment.secretValues(),
@@ -746,3 +806,4 @@ function workflowDeclaredInputSchema(body: StudioEntryBody): JsonObject | undefi
 
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { unsupportedSourceOf } from "../project/unsupported-source.js";
+import { StudioLoadLimit } from "../project/load-limit.js";

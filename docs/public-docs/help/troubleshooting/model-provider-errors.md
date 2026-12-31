@@ -211,7 +211,7 @@ Model provider anthropic:claude-sonnet-4-6 failed: 529 {"type":"error","error":{
 
 A `500`, `502` or `503` from any vendor reads the same way, with that vendor's body.
 
-**Why.** The vendor failed or was too busy to take the request. A `vendor:model` provider sends a `502`, `503`, `504` or `529` (Anthropic's `overloaded_error`) again first, up to 3 times, since the vendor did no work on it; the run fails when those retries run out. A `500` is not resent: the server may have started on the request.
+**Why.** The vendor failed or was too busy to take the request. A `vendor:model` provider sends a `502`, `503`, `504` or `529` (Anthropic's `overloaded_error`), or `server_is_overloaded` in a stream before any answer, again first, up to 3 times, since the vendor did nothing; the run fails when those retries run out. A `500` is not resent: the server may have started on the request.
 
 **Fix.** Try again later, or route the call to a second model when the first fails. `isTransientModelError` returns `true` for a 5xx whose body names no client error ([table](#which-failures-are-worth-another-attempt)). To resend a `500` too, pass `retry: { isAdditionalReplaySafe }` naming it, and only when you know the vendor did no work before it failed.
 

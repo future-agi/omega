@@ -129,6 +129,8 @@ export async function answer(workspaceRoot: string) {
 }
 ```
 
+**Studio:** in a chat with an `omegaAgentEntry`, **Answer it** opens the question with a form for its answer. A call of the same request has a checkbox beside it. Through the API, approve with one answer per call that asks: `{ "decision": "approve", "answer": { "<callId>": { "region": "east" } } }`. Any other decision is refused, and the question keeps waiting. Studio keeps that a question was answered, not the answer.
+
 **CLI:** `omega-agents run` and `omega agents run` expose `--approval deny|prompt`; prompt requires a TTY, otherwise denies, and takes only an answer typed at the question, not a pasted block. Without the flag, the CLI uses `prompt` when stdin and stdout are a terminal and `deny` otherwise. It prints how many actions were denied, and a completed run with a write refused by the default deny policy exits 3 (`--json` adds `denied`). Durable approvals, suspend/resume and reconciliation are library-only. `--session` continues local conversations, not approvals. `--until-approval`/`--approve` belong to the coding example only.
 
 ## Serve over HTTP

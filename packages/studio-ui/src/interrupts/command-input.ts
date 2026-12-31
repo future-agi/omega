@@ -73,11 +73,19 @@ function parsed(text: string): { readonly ok: true; readonly value: Json } | { r
 
 const isObject = (value: Json): value is { readonly [key: string]: Json } => value !== null && typeof value === "object" && !Array.isArray(value);
 
+/** A name that the state does not have ends the run at the graph, so it is said here, with the names there are. */
+function unknownNames(keys: readonly string[], names: readonly string[] | undefined): string | undefined {
+  const unknown = names === undefined ? [] : [...new Set(keys.filter((key) => !names.includes(key)))];
+  if (names === undefined || unknown.length === 0) return undefined;
+  return `This graph's state has no ${unknown.join(" and no ")}. ${names.length === 0 ? "It has no names to update." : `It has ${names.slice(0, 20).join(", ")}${names.length > 20 ? ", …" : ""}.`}`;
+}
+
 /**
  * The Command to send with the answer (undefined when nothing was set), or the one problem that stops it. `nodes`,
- * when given, are the nodes goto can name now: a choice no longer among them is not sent.
+ * when given, are the nodes goto can name now: a choice no longer among them is not sent. `names`, when known, are those
+ * of the graph's state.
  */
-export function buildCommand(draft: CommandDraft, nodes?: readonly string[]): BuiltCommand {
+export function buildCommand(draft: CommandDraft, nodes?: readonly string[], names?: readonly string[]): BuiltCommand {
   const fields: Record<string, Json> = {};
   if (draft.goto.length > COMMAND_GOTO_MAX) return { ok: false, problem: `Go to at most ${COMMAND_GOTO_MAX} nodes.` };
   if (draft.goto.length > 0) {
@@ -101,11 +109,15 @@ export function buildCommand(draft: CommandDraft, nodes?: readonly string[]): Bu
       if (!value.ok) return { ok: false, problem: `The value for ${key} is not valid JSON.` };
       pairs.push([key, value.value]);
     }
+    const unknown = unknownNames(draft.rows.map((row) => row.key.trim()), names);
+    if (unknown !== undefined) return { ok: false, problem: unknown };
     fields[COMMAND_UPDATE] = pairs;
   }
   if (!draft.pairs && draft.object.trim() !== "") {
     const value = parsed(draft.object);
     if (!value.ok || !isObject(value.value)) return { ok: false, problem: "The update is not a JSON object." };
+    const unknown = unknownNames(Object.keys(value.value), names);
+    if (unknown !== undefined) return { ok: false, problem: unknown };
     // An empty object writes nothing, so it sends no update.
     if (Object.keys(value.value).length > 0) fields[COMMAND_UPDATE] = value.value;
   }

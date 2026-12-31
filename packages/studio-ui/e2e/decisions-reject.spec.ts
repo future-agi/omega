@@ -88,7 +88,7 @@ describe("rejecting one of two questions, and answer fields that are required", 
     expect(rows.join("\n").includes("Rejected"), "step-row: the rejected state").toBe(true);
     expect(/^Failed:?$/m.test(body), "body: no failed line").toBe(false);
     const outline = await page.locator('[data-testid="outline"]').innerText();
-    expect(outline.includes("refund, approval, Rejected"), "outline: the refund step rejected").toBe(true);
+    expect(outline.includes("Refund, approval, Rejected"), "outline: the refund step rejected").toBe(true);
     expect(outline.includes("Failed"), "outline: no failed state").toBe(false);
     // The other question was withdrawn with the run; what was typed for it is still there, and Clear forgets it.
     const kept = page.locator('[data-testid="decision-kept-draft"]');

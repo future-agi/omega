@@ -1,3 +1,4 @@
+import { EDITED_CALL_NOTE } from "./approval-arguments.js";
 import { describe, expect, it } from "vitest";
 import { OmegaRuntime } from "./runtime.js";
 import { ProviderRegistry } from "./models.js";
@@ -85,6 +86,7 @@ describe("a replayed edited call", () => {
     expect(ran).toHaveLength(1);
     expect(second.toolMessage()).toEqual({
       approval: "edited",
+      note: EDITED_CALL_NOTE,
       reason: "Ship the hotfix.",
       arguments: { version: "2.4.1", environment: "staging" },
       result: { deployed: true }

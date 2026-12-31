@@ -127,8 +127,9 @@ export function approvalEditedResult(
 }
 
 /**
- * What the model reads for a call that ran with edited arguments: who changed the call, to what, and
- * what the tool returned. Without it the model would describe the call it asked for, not the one that ran.
+ * What the model reads for a call that ran with edited arguments: that a person changed the call and the change stays,
+ * what it was changed to, and what the tool returned. Without it the model would describe the call it asked for, not the
+ * one that ran, or ask for its own version again when the change goes against the request.
  */
 export function editedCallMessage(
   arguments_: JsonObject,
@@ -137,6 +138,7 @@ export function editedCallMessage(
 ): JsonObject {
   return {
     approval: "edited",
+    note: EDITED_CALL_NOTE,
     ...(reason !== undefined ? { reason } : {}),
     arguments: arguments_,
     result
@@ -410,3 +412,6 @@ export function settleWorkflowApproval(
     editTrace
   };
 }
+
+/** @internal Said with every edited call: the request may still name the old value, and the person has decided against it. */
+export const EDITED_CALL_NOTE = "A person changed this call before approving it. The call ran with the arguments below, and they replace what was asked for before. Keep the change: do not undo it and do not ask for the old version again. If it does not fit the rest of the task, say so and ask the person.";

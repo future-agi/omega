@@ -32,7 +32,7 @@ export interface CardFacts {
   readonly wait?: string | undefined;
   /** A step that ran more than once by the moment shown: how many times, and each run (node-runs.ts). */
   readonly runs?: NodeRuns | undefined;
-  /** A step running now inside a loop: "pass 2 of 3". */
+  /** A step running now inside a loop: "pass 2 · max 3". */
   readonly pass?: string | undefined;
   /** A failed step a person's reject of its approval stopped: the card reads Rejected, not Failed. */
   readonly rejected?: true;
@@ -115,8 +115,8 @@ export interface StudioNodeData extends Record<string, unknown> {
   /** A failed step's whole error is shown (the person opened it), and how to open or close it. */
   readonly errorOpen?: boolean;
   readonly onError?: (nodeId: string) => void;
-  /** Opens the step's Calls (its tool calls drawn under the card lead there). */
-  readonly onOpenCalls?: (nodeId: string) => void;
+  /** Opens the step's Calls, at one of them (its tool calls drawn under the card lead there). */
+  readonly onOpenCalls?: (nodeId: string, callId?: string) => void;
 }
 
 export interface StudioEdgeData extends Record<string, unknown> {
@@ -159,7 +159,7 @@ export interface CardErrors {
 
 export function flowNodes(
   doc: StudioGraphDocument, layout: GraphLayout, overlay: CanvasOverlay, onXray: (depth: number) => void, mode: MapMode = "aggregated",
-  errors?: CardErrors, onOpenSubgraph?: (node: StudioGraphNode) => void, onOpenCalls?: (nodeId: string) => void
+  errors?: CardErrors, onOpenSubgraph?: (node: StudioGraphNode) => void, onOpenCalls?: (nodeId: string, callId?: string) => void
 ): StudioFlowNode[] {
   const byId = new Map(doc.nodes.map((node) => [node.id, node]));
   return layout.nodes.map((laid) => {

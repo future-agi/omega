@@ -23,7 +23,7 @@ export const STUDIO_MEMORY_COMPONENT_SCHEMAS: Readonly<Record<string, StudioJson
     { type: "object", additionalProperties: false, required: ["available", "records"],
       properties: { available: { const: true }, records: { type: "array", items: record },
         writableScopes: { type: "array", items: { enum: ["session", "user", "workspace", "agent", "org"] } },
-        searchMode } },
+        searchMode, semanticSearch: { const: true } } },
     { type: "object", additionalProperties: false, required: ["available", "reason"],
       properties: { available: { const: false }, reason: text, entryStore: { const: true } } }
   ] },

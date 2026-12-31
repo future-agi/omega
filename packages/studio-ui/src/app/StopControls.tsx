@@ -15,7 +15,7 @@ import { SheetClose } from "./chunk-frame.js";
 import { serveOwnStop } from "./header-actions.js";
 import { ownsModalFocus } from "./modal-stack.js";
 import { useModalFocus } from "./useModalFocus.js";
-import { own, servedBy, servedDeployment, stopModeOf, type DeploymentStopMode } from "../deployment/stop-words.js";
+import { own, servedBy, servedDeployment, stopModeOf, stoppingLine, type DeploymentStopMode } from "../deployment/stop-words.js";
 
 export type StopMode = DeploymentStopMode;
 /** Told after a stop or resume here: the other stop controls on the page read the state again. */
@@ -59,7 +59,7 @@ export function StopControls({ project, standalone = false, resumeOnly = false, 
   const { connection } = useConnection();
   const api = useSyncExternalStore(connection.subscribeIdentity, () => connection.api);
   const serving = servedBy(connection.info);
-  const scope = useMemo(() => ({ live: false, busy: false, resuming: false }), [connection, api, serving]);
+  const scope = useMemo(() => ({ live: false, busy: false, stopping: null as Stop | null }), [connection, api, serving]);
   const [view, setView] = useState<{ scope: typeof scope; halt: Halt } | null>(null);
   const keep = useRef<HTMLButtonElement>(null);
   const halt = view?.scope === scope ? view.halt : null;
@@ -97,7 +97,7 @@ export function StopControls({ project, standalone = false, resumeOnly = false, 
   /** A stop (plain or emergency), or a resume (null). */
   const act = async (stop: Stop | null) => {
     if (!scope.live || scope.busy) return;
-    scope.busy = true; scope.resuming = stop === null;
+    scope.busy = true; scope.stopping = stop;
     const version = halt?.version;
     update({ busy: true, confirming: null, note: null, refusal: null });
     try {
@@ -152,15 +152,16 @@ export function StopControls({ project, standalone = false, resumeOnly = false, 
   const named = deployment !== null ? `the ${deployment.name} deployment (revision ${deployment.revision})` : project === null ? "the deployment" : `the ${project} deployment`;
   const stopWho = deployment?.name ?? project;
   const ask = (stop: Stop) => update({ confirming: stop, note: null, refusal: null });
+  const stopping = halt.busy ? scope.stopping : null;
   // Chat shows nothing while the deployment runs, except what a resume here said.
   if (resumeOnly && !stopped && halt.note === null && halt.refusal === null) return null;
   return <div className="deploy-stop">
-    {(stopped || !resumeOnly) && <p className="muted" role={resumeOnly ? "status" : undefined}>
+    {stopping === null && (stopped || !resumeOnly) && <p className="muted" role={resumeOnly ? "status" : undefined}>
       {halt.mode === "plain" || halt.mode === "emergency" ? (serveOwn ? `This omega serve server is stopped. New runs are refused while it is stopped${halt.mode === "emergency" ? ", and running turns are stopped too" : ""}.` : subject === null ? IN_FORCE[halt.mode] : IN_FORCE[halt.mode].replace(/^This deployment is stopped: n/u, `${subject} is stopped. N`))
         : halt.mode === "running" ? (serveOwn ? SERVE_OWN_RUNNING : subject === null ? "This deployment is accepting new runs." : `${subject} is accepting new runs.`) : ""}</p>}
     {halt.note !== null && <p role="status">{halt.note}</p>}
     {halt.refusal !== null && <p role="alert">{halt.refusal}</p>}
-    {halt.busy ? <p role="status">{scope.resuming ? "Resuming…" : "Stopping…"}</p>
+    {halt.busy ? <p role="status">{stopping === null ? "Resuming…" : stoppingLine(stopping)}</p>
       : (halt.mode === "running" || halt.mode === "plain") && !resumeOnly && (halt.confirming !== null ? <div>
         <p>{halt.confirming === "emergency"
           ? `Emergency stop ${serveOwn ? "this omega serve server" : named}? It refuses new runs and stops the turns running on it: each shows Stopped before it finished, and a channel reply says the same.`

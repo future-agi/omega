@@ -1251,7 +1251,7 @@ Token counting: `packages/core/src/model-token-count.ts:40-48`.
 
 <details><summary>Source</summary>
 
-Funding declaration and preservation: `packages/core/src/types.ts:928-929`; `packages/core/src/model-provider-declaration.ts:31-68`. The one-key provider's managed declaration: `packages/core/src/models.ts:10331-10354`. Replay authority is independent of the declaration: `packages/core/src/one-key-gateway-evidence.ts:42-77`.
+Funding declaration and preservation: `packages/core/src/types.ts:928-929`; `packages/core/src/model-provider-declaration.ts:31-68`. The one-key provider's managed declaration: `packages/core/src/models.ts:10331-10354`. Replay authority is independent of the declaration: `packages/core/src/one-key-gateway-evidence.ts:44-79`.
 
 </details>
 
@@ -1619,7 +1619,7 @@ Declaration: `packages/core/src/types.ts:708-712`; normalization and streaming a
 
 <details><summary>Source</summary>
 
-Evidence type and header parsing: `packages/core/src/one-key-gateway-evidence.ts:7-39`; attempt-scoped replay handling: `packages/core/src/one-key-gateway-evidence.ts:56-102`. Provider response attachment and failure propagation: `packages/core/src/models.ts:1336-1363`; streamed response attachment: `packages/core/src/models.ts:1492-1512`.
+Evidence type and header parsing: `packages/core/src/one-key-gateway-evidence.ts:7-41`; attempt-scoped replay handling: `packages/core/src/one-key-gateway-evidence.ts:58-104`. Provider response attachment and failure propagation: `packages/core/src/models.ts:1336-1363`; streamed response attachment: `packages/core/src/models.ts:1492-1512`.
 
 </details>
 - **`decline`** reports the vendor's own refusal. The run ends at once with this response, on any turn, even when `content` is blank, and `result.decline` carries it. Its `toolCalls` do not run: each is in `result.toolResults` with `ok: false` and the error `not run: the provider declined this turn`, and the model is not called again. Set it only from the vendor's stop signal, not by reading the text.

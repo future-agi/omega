@@ -1,6 +1,7 @@
 // `GET /studio/v1/entries/{entryId}/schemas`: the input schema the manifest declares, an agent's
 // structured-output schema, and each carried tool's argument schema with the nodes that call it.
-// Omega workflows declare no output or state schema; those are null. A LangGraph bridge entry serves
+// Omega workflows declare no output or state schema; those are null. What omega.studio.json declares for an entry's run
+// context (`contextSchema`) and its nodes' settings (`configurable`) is its context and config schema. A LangGraph bridge entry serves
 // the graph's own input, output, state and config schemas as its process described them, and its run
 // context schema, all with source "langgraph" (null for any it did not describe).
 
@@ -25,8 +26,17 @@ export function studioEntrySchemas(entry: StudioProjectEntry, body: StudioEntryB
     input: input ?? (entry.inputSchema === undefined ? null : { source: "manifest", schema: entry.inputSchema }),
     output: graph !== undefined ? declared(graph.output) : body.outputSchema === undefined ? null : { source: "agent", schema: body.outputSchema },
     state: graph === undefined ? null : declared(graph.state),
-    ...(graph === undefined ? {} : { config: declared(graph.config), context: declared(entry.presetDeclarations?.contextSchema) }),
+    ...(graph === undefined ? manifestSettings(entry) : { config: declared(graph.config), context: declared(entry.presetDeclarations?.contextSchema) }),
     tools: studioToolSchemas(body.tools, toolNodes)
+  };
+}
+
+/** The config and context schemas the manifest declares for an entry; a schema it does not declare is left out. */
+function manifestSettings(entry: StudioProjectEntry): Pick<StudioEntrySchemas, "config" | "context"> {
+  const { configurable, contextSchema } = entry.presetDeclarations ?? {};
+  return {
+    ...(configurable === undefined ? {} : { config: { source: "manifest", schema: { type: "object", properties: { ...configurable } } } }),
+    ...(contextSchema === undefined ? {} : { context: { source: "manifest", schema: contextSchema } })
   };
 }
 

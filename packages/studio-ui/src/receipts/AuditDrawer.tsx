@@ -21,6 +21,7 @@
 // explanation and the docs link, before the entries; a withheld entry reads "Instruction withheld (content capture off)"
 // or names each edited argument with "Edited value withheld (content capture off)" (withheld-labels.ts).
 
+import { isRefusalWords } from "../connection/caller-may.js";
 import { Fragment, Suspense, useEffect, useRef, useState, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import {
   listReceipts, StudioClientError, verifyReceipts, type StudioCaller, type StudioListedReceipt, type StudioReceipt, type StudioReceiptVerification, type StudioRunStarter
@@ -90,7 +91,7 @@ function useRunName(runId: string | undefined, run: DrawerProps["run"]): RunName
   return shown !== undefined ? runName(shown) : read !== undefined && read.runId === runId ? read.name : undefined;
 }
 
-export function AuditDrawer({ close, runId, threadId, focus, run }: DrawerProps): ReactElement {
+export function AuditDrawer({ close, runId, threadId, focus, run, over = false }: DrawerProps): ReactElement {
   const title = "Run record";
   const root = useRef<HTMLElement>(null);
   // The drawer host restores the opener on dismissal, not when the loading frame is replaced. Open, it takes focus on
@@ -98,9 +99,10 @@ export function AuditDrawer({ close, runId, threadId, focus, run }: DrawerProps)
   useRecordFocus(root, close, "loaded");
   // Escape with focus beside the record (in the story) closes it too, as before it took focus.
   useDrawerEscape(close);
-  // Below 1024 px a modal sheet: Tab stays inside and Esc closes it (once: the drawer's own Escape skips a handled key).
-  const modal = useRecordModal();
-  useModalFocus(root, close, undefined, modal);
+  // Below 1024 px, or over another sheet, a modal sheet: Tab stays inside and Esc closes it (once: the drawer's own Escape skips a handled key).
+  const narrow = useRecordModal(), modal = narrow || over;
+  // Over a sheet it has the focus only once it is the top one, so its Close takes it then.
+  useModalFocus(root, close, over ? '[data-testid="drawer-close"]' : undefined, modal);
   const { connection, gate } = useConnection();
   const caller = gate?.kind === "ready" ? gate.info?.caller ?? null : null;
   // The server says content-lane-off while it runs with capture off (routes/capabilities.ts); Try this call also needs a
@@ -164,7 +166,7 @@ export function AuditDrawer({ close, runId, threadId, focus, run }: DrawerProps)
         )}
         {runId !== undefined && <LazyRunProjectLink runId={runId} />}
         {loaded.state === "loading" && <p className="muted">Checking the chain…</p>}
-        {loaded.state === "failed" && <p className="problem" role="alert">Something went wrong: {loaded.message}</p>}
+        {loaded.state === "failed" && <p className="problem" role="alert">{isRefusalWords(loaded.message) ? loaded.message : `Something went wrong: ${loaded.message}`}</p>}
         {loaded.state === "ready" && loaded.check !== null && <ChainLine check={loaded.check} shown={loaded.receipts.length} others={loaded.others} />}
         {loaded.state === "ready" && hasWithheld(loaded.receipts) && <>
           <p className="capture-off-lead" data-testid="capture-off-lead">{captureOffLead(captureOn)}</p>

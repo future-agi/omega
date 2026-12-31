@@ -104,9 +104,12 @@ describe("experiments resolve registry evaluators", () => {
   });
 
   it("passes resolved judges through existing semantic validation before starting any row", async () => {
-    const { api, seed } = await serve();
-    await seed("invalid-params", { kind: "output.exact" }, 1);
-    await refusal(api.startExperiment({ dataset: "cases", entry: "router", evaluators: [{ ref: "invalid-params" }] }), "$.evaluators[0].params");
+    const { api, store, seed } = await serve();
+    await seed("invalid-params", { kind: "output.exact", params: { text: "fast" } }, 1);
+    // Kept before the settings were checked at Save: such a version is refused here, by the name it has on the page.
+    store.sqlite.prepare("UPDATE studio_evaluators SET judge_json = ? WHERE name = ?").run(JSON.stringify({ kind: "output.exact" }), "invalid-params");
+    await refusal(api.startExperiment({ dataset: "cases", entry: "router", evaluators: [{ ref: "invalid-params" }] }), "$.evaluators[0].params",
+      'the check "invalid-params": output.exact needs text');
     expect((await api.experiments()).experiments).toEqual([]);
   });
 

@@ -322,7 +322,9 @@ describe("imported Python LangGraph routing [PY-ROUTE-1]", () => {
       if (kind === "file-link") symlinkSync(path.join(outside, "other.py"), secondModule);
       if (nested) symlinkSync(outside, path.dirname(secondModule), "dir");
       reads.length = 0;
-      expect.soft(() => discoverStudioProject(f.root), `R29-M02 invalid second module: ${kind}`)
+      // A second file that is not there is left to the Python child, which names that graph and keeps the first one.
+      if (kind === "missing") expect.soft(discoverStudioProject(f.root), "R29-M02 missing second module").toMatchObject({ bridges: [{ id: "python-discovery" }] });
+      else expect.soft(() => discoverStudioProject(f.root), `R29-M02 invalid second module: ${kind}`)
         .toThrow(/other\.py|regular file|symbolic links/i);
       expect(reads.some((file) => installedRuntime.withinRoot(outside, file) || file === f.moduleFile || file === secondModule), kind).toBe(false);
       untouched(f);

@@ -13,7 +13,7 @@ import {
 import type { StudioPresetDeclarations } from "./types.js";
 import type { BridgeSource } from "@omega/studio-adapter-bridge";
 import { noRunnableGraph, skippedConfig } from "./langgraph-refusal.js";
-import { discoverNodeBridge, discoverPythonBridge, importedLangGraphBridge, type LangGraphHttpApp, type LangGraphSelection } from "./foreign-sources.js";
+import { discoverBridges, importedLangGraphBridge, type LangGraphHttpApp, type LangGraphSelection } from "./foreign-sources.js";
 
 export const STUDIO_FALLBACK_FILES = [
   { file: "omega.workflow.json", id: "workflow", kind: "workflow" },
@@ -103,10 +103,10 @@ export function discoverStudioProject(
   if (imported === undefined && declarations.length === 0 && skippedConfigs.length === 0 && existsSync(path.join(root, LANGGRAPH_CONFIG_FILE))) {
     skippedConfigs.push(skippedConfig(noRunnableGraph()));
   }
-  // A candidate is not an entry until its child describes it; mixed projects retain Python precedence.
-  const bridge = declarations.length === 0 ? discoverPythonBridge(root) ?? discoverNodeBridge(root) : undefined;
+  // A candidate is not an entry until its child describes it.
+  const bridges = declarations.length === 0 ? discoverBridges(root) : [];
   return {
-    root: bridge?.cwd ?? root, name: path.basename(root), source: "fallback", declarations, ...(bridge === undefined ? {} : { bridges: [bridge] }),
+    root: bridges[0]?.cwd ?? root, name: path.basename(root), source: "fallback", declarations, ...(bridges.length === 0 ? {} : { bridges }),
     ...(skippedConfigs.length === 0 ? {} : { skippedConfigs })
   };
 }

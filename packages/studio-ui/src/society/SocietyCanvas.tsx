@@ -3,7 +3,8 @@
 
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 import type { SocietyBoardMember, SocietyBoardView, StudioSocietyFold, StudioSocietyMemberFold, StudioSocietyNodeFold } from "@omega/studio-protocol/client";
-import { boardMemberWord, memberStateWord, neverHadTask, noRoleWord, nodeStatusWord, roleWord } from "./society-words.js";
+import { boardMemberWord, memberStateWord, neverHadTask, noRoleWord, nodeStatusWord, roleWord, spendWords } from "./society-words.js";
+import type { MemberTeam, SocietyControlState } from "./society-controls.js";
 import { SocietyMemberTable } from "./SocietyMemberTable.js";
 import { SocietyReviewQueue } from "./SocietyReviewQueue.js";
 
@@ -11,12 +12,13 @@ export interface SocietyCanvasProps {
   readonly fold: StudioSocietyFold;
   readonly board: SocietyBoardView;
   readonly boardMembers: ReadonlyMap<string, SocietyBoardMember>;
+  readonly controls?: SocietyControlState;
   readonly selectedMemberId: string | undefined;
   readonly onSelect: (memberId: string) => void;
   readonly empty: string;
 }
 
-export function SocietyCanvas({ fold, board, boardMembers, selectedMemberId, onSelect, empty }: SocietyCanvasProps): ReactElement {
+export function SocietyCanvas({ fold, board, boardMembers, controls, selectedMemberId, onSelect, empty }: SocietyCanvasProps): ReactElement {
   const [offset, setOffset] = useState(0);
   // A new society starts at its first page; a live frame of the same one keeps the page the reader chose.
   useEffect(() => setOffset(0), [fold.society]);
@@ -44,15 +46,16 @@ export function SocietyCanvas({ fold, board, boardMembers, selectedMemberId, onS
             <header className="society-board-header">
               <div>
                 <span className="society-board-kicker">Swarm board</span>
-                <strong data-testid="society-board-summary">{board.totals.members} members · {board.totals.done} done · {board.totals.failed} failed</strong>
+                <strong data-testid="society-board-summary">{board.totals.members} {board.totals.members === 1 ? "member" : "members"} · {board.totals.done} done · {board.totals.failed} failed</strong>
               </div>
-              <span className="society-board-spend" data-testid="society-board-spend">{spendWords(board)}</span>
+              <span className="society-board-spend" data-testid="society-board-spend">{boardSpendWords(board)}</span>
             </header>
+            {controls?.held === true && !fold.ended && <p className="society-held" role="status" data-testid="society-held">Held: nobody starts a new task until somebody opens a member and presses Release swarm.</p>}
             <div className="society-board-columns">
               <NeedsYouRail board={board} folded={folded} selectedMemberId={selectedMemberId} onSelect={onSelect} />
               <main className="society-board-main">
-                <RoleRollups board={board} members={allMembers} folded={folded} ended={fold.ended} />
-                <SocietyMemberTable board={visibleBoard} folded={folded} ended={fold.ended} selectedMemberId={selectedMemberId} onSelect={onSelect}
+                <RoleRollups board={board} members={allMembers} folded={folded} ended={fold.ended} teams={controls?.teams} />
+                <SocietyMemberTable board={visibleBoard} folded={folded} ended={fold.ended} teams={controls?.teams} selectedMemberId={selectedMemberId} onSelect={onSelect}
                   onPage={(next) => setOffset(next)} />
               </main>
             </div>
@@ -97,16 +100,17 @@ function NeedsYouRail({ board, folded, selectedMemberId, onSelect }: { readonly 
   );
 }
 
-function RoleRollups({ board, members, folded, ended }: {
+function RoleRollups({ board, members, folded, ended, teams }: {
   readonly board: SocietyBoardView; readonly members: readonly SocietyBoardMember[];
   readonly folded: ReadonlyMap<string, StudioSocietyMemberFold>; readonly ended: boolean;
+  readonly teams: ReadonlyMap<string, readonly MemberTeam[]> | undefined;
 }): ReactElement {
-  const counts = useMemo(() => teamCounts(members, folded, ended), [members, folded, ended]);
+  const counts = useMemo(() => teamCounts(members, folded, ended, teams), [members, folded, ended, teams]);
   return (
     <div className="society-rollups" data-testid="society-rollups" aria-label="Team rollups">
       {board.rollups.byRole.map((rollup) => (
         <div className="society-rollup" key={rollup.key}>
-          <strong>{rollup.key}</strong><span>{rollup.total} members</span>
+          <strong>{rollup.key}</strong><span>{rollup.total} {rollup.total === 1 ? "member" : "members"}</span>
           <small>{[...counts.get(rollup.key) ?? []].map(([word, count]) => `${count} ${word}`).join(" · ")}</small>
         </div>
       ))}
@@ -115,12 +119,15 @@ function RoleRollups({ board, members, folded, ended }: {
 }
 
 /** Each team's members counted by the same word their table row shows. */
-function teamCounts(members: readonly SocietyBoardMember[], folded: ReadonlyMap<string, StudioSocietyMemberFold>, ended: boolean): Map<string, Map<string, number>> {
+function teamCounts(
+  members: readonly SocietyBoardMember[], folded: ReadonlyMap<string, StudioSocietyMemberFold>, ended: boolean,
+  held: ReadonlyMap<string, readonly MemberTeam[]> | undefined
+): Map<string, Map<string, number>> {
   const teams = new Map<string, Map<string, number>>();
   for (const member of members) {
     const key = member.role ?? "unassigned";
     const words = teams.get(key) ?? new Map<string, number>();
-    const word = boardMemberWord(member, folded.get(member.id), ended).toLowerCase();
+    const word = boardMemberWord(member, folded.get(member.id), ended, held?.get(member.id)).toLowerCase();
     teams.set(key, words.set(word, (words.get(word) ?? 0) + 1));
   }
   return teams;
@@ -139,9 +146,9 @@ function NodeChip({ node, root }: { readonly node: StudioSocietyNodeFold; readon
   );
 }
 
-function spendWords(board: SocietyBoardView): string {
+function boardSpendWords(board: SocietyBoardView): string {
   const cap = board.totals.spendCapUsd === null ? "no cap" : `$${board.totals.spendCapUsd.toFixed(2)} cap`;
-  return `$${board.totals.usd.toFixed(4)} · ${cap}`;
+  return `${spendWords(board.totals)} · ${cap}`;
 }
 
 export function memberAccessibility(member: StudioSocietyMemberFold, ended: boolean): string {

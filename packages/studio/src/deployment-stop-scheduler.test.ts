@@ -82,7 +82,7 @@ async function delayed() {
 }
 
 describe("deployment stop scheduler effects", () => {
-  it.each(["during-drain", "after-drain", "past-deadline"] as const)(
+  it.each(["at-once", "within-five-seconds", "past-deadline"] as const)(
     "includes an admitted immediate start before its first event: %s", async (releaseAt) => {
       const { server, client, devStore, startingEntered, releaseStarting } = await start();
       const tracked = vi.spyOn(StudioRunRegistry.prototype, "track");
@@ -101,13 +101,18 @@ describe("deployment stop scheduler effects", () => {
         await new Promise<void>((resolve) => setImmediate(resolve));
         expect(settled).toBe(false);
         expect(cancel).not.toHaveBeenCalled();
-        if (releaseAt !== "during-drain") {
-          await vi.advanceTimersByTimeAsync(10_000);
-          expect(server.deploymentStop.state().stopped).not.toBeNull();
+        // Saved before anything is waited for.
+        expect(server.deploymentStop.state().stopped).not.toBeNull();
+        if (releaseAt !== "at-once") {
+          await vi.advanceTimersByTimeAsync(4_000);
           expect(settled).toBe(false);
+          expect(controller.signal.aborted).toBe(false);
         }
         if (releaseAt === "past-deadline") {
-          await vi.advanceTimersByTimeAsync(5_000);
+          await vi.advanceTimersByTimeAsync(1_000);
+          expect(controller.signal.aborted).toBe(true);
+          expect(settled).toBe(false);
+          await vi.advanceTimersByTimeAsync(10_000);
           await vi.waitFor(() => expect(settled).toBe(true));
           expect(controller.signal.aborted).toBe(true);
           expect(controller.signal.reason).toBeInstanceOf(cancellation.StudioRunCancelled);
@@ -125,7 +130,7 @@ describe("deployment stop scheduler effects", () => {
         expect(server.deploymentStop.state().stopped).not.toBeNull();
         expect((await receipts(client)).receipts.find((item) => item.action === "deployment.stop")).toMatchObject({
           detail: { cancelled: releaseAt === "past-deadline" ? 0 : 1, incomplete: releaseAt === "past-deadline" ? 1 : 0,
-            ...(releaseAt === "during-drain" ? {} : { leasesOutstanding: 1 }) }
+            leasesRevoked: 1, ...(releaseAt === "past-deadline" ? { leasesOutstanding: 1 } : {}) }
         });
         await expect(server.deploymentStop.resume({ by: "operator" })).resolves.toEqual({ stopped: null });
       } finally {
@@ -418,8 +423,7 @@ describe("deployment stop deadline repairs", () => {
     const stopped = server.deploymentStop.stop({ by: "operator", cancelInFlight: true })
       .then((state) => { settled = true; return { state }; }, (error: unknown) => { settled = true; return { error }; });
     try {
-      await vi.advanceTimersByTimeAsync(10_000);
-      expect(server.deploymentStop.state().stopped).not.toBeNull();
+      await vi.waitFor(() => expect(server.deploymentStop.state().stopped).not.toBeNull());
       expect(settled).toBe(false);
       expect(cancel).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(4_000);
@@ -475,8 +479,7 @@ describe("deployment stop late-registration chokepoint", () => {
     const stopped = server.deploymentStop.stop({ by: "resume-operator", cancelInFlight: true })
       .then((state) => { settled = true; return { state }; }, (error: unknown) => { settled = true; return { error }; });
     try {
-      await vi.advanceTimersByTimeAsync(10_000);
-      expect(server.deploymentStop.state().stopped).not.toBeNull();
+      await vi.waitFor(() => expect(server.deploymentStop.state().stopped).not.toBeNull());
       expect(settled).toBe(false);
       await vi.waitFor(() => expect(devStore.index.get(waiting.id)?.status).toBe("cancelled"));
       expect(controller.signal.aborted).toBe(false);

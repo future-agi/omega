@@ -16,6 +16,7 @@ import { forwardingPage, httpHandler, openCommand, STUDIO_OPEN_FILE, studioOpene
 import { BROWSER_BLOCKED_PORTS, candidatePorts, DEFAULT_STUDIO_PORT, exactPortProblem, startOnFreePort } from "./dev-port.js";
 import { keyLine, printStudioDevStart } from "./dev-print.js";
 import { STOP_SIGNALS } from "./dev-start.js";
+import { pageOffKeyLines } from "./dev-page-off.js";
 import { runStudioDevInTerminal } from "./dev-terminal.js";
 
 // Core's keyless setup installs the in-process sign-in guard AND appends its Node-child preload.
@@ -243,6 +244,33 @@ describe("the four lines a terminal gets", () => {
       "  agent can't run here: nothing to chat with it on; export app (createOmega) beside it.",
       "  broken did not load: Cannot find module './x'."
     ]);
+  });
+
+  it("with the page switched off, both starts name the API and nothing to open", () => {
+    const lines = studioDevHumanLines({ ...base, opened: undefined, pageOff: true, keyFile: ".omega/studio.key", platformLine: "Open in Future AGI: x", project, runnable: new Set(["support", "research-team", "order-router"]) } as never);
+    expect(lines).toEqual([
+      "The API is at http://127.0.0.1:4191/studio/v1  (the Studio page is switched off: --disable-routes ui)",
+      "Key: .omega/studio.key (only you can read it; send it as Authorization: Bearer <key>)",
+      "Project support-desk · 3 agents ready · Omega",
+      "Models: gemini-3.5-flash (Vertex) · conversations are kept in .omega/studio/studio.sqlite on this machine",
+      "Press q to stop"
+    ]);
+    const server = {
+      url: "http://127.0.0.1:4191", pageUrl: "http://127.0.0.1:4191/#t=KEY", allowedOrigins: [], embedOrigins: [], retention: { deletedRunIds: [] }, recoveredRunIds: [], project: { entries: [] }
+    } as never;
+    for (const terminal of [true, false]) {
+      const listing: string[] = [];
+      printStudioDevStart(server, "/p/.omega/studio/studio.sqlite", (line) => listing.push(line), undefined, undefined, { key: "kept", terminal, pageOff: true });
+      expect(listing.slice(1, 3)).toEqual([
+        "The API is at http://127.0.0.1:4191/studio/v1  (the Studio page is switched off: --disable-routes ui)",
+        "  Key: .omega/studio.key (only you can read it; send it as Authorization: Bearer <key>)"
+      ]);
+      expect(listing.join("\n")).not.toMatch(/KEY|Open http/);
+    }
+    // A key of the variable, and a file that others may read, are said as they are.
+    expect(pageOffKeyLines({ fromVariable: true })).toEqual(["Key: the value of OMEGA_STUDIO_TOKEN (send it as Authorization: Bearer <key>)"]);
+    expect(pageOffKeyLines({ file: ".omega/studio.key", shared: true, note: "Others can read it." }))
+      .toEqual(["Key: .omega/studio.key (send it as Authorization: Bearer <key>)", "Others can read it."]);
   });
 
   it("an empty folder says there are no agents yet and what Studio shows; without a terminal stdin, no key line", () => {

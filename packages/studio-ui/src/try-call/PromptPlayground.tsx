@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState, type ChangeEvent, type ReactElement } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent, type ReactElement } from "react";
 import { tryRunCall, type StudioCallTryResult } from "@omega/studio-protocol/client";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { refusedOnAttempt } from "../connection/caller-may.js";
@@ -43,6 +43,9 @@ export function PromptPlayground(props: PromptPlaygroundProps): ReactElement {
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState("");
   const [importProblem, setImportProblem] = useState<string | undefined>();
+  // The prompts a press on Run held back because a value is missing; what is still missing in them is said until it is filled in.
+  const [held, setHeld] = useState<readonly ("A" | "B")[]>([]);
+  const root = useRef<HTMLElement>(null);
 
   useEffect(() => {
     setOverrides(initOverrides(initialEdits));
@@ -52,6 +55,7 @@ export function PromptPlayground(props: PromptPlaygroundProps): ReactElement {
     setSlots({ A: EMPTY_SLOT, B: EMPTY_SLOT });
     setSnapshotStatus(undefined);
     setImportProblem(undefined);
+    setHeld([]);
   }, [runId, callId]);
 
   const templates = useMemo(
@@ -80,6 +84,18 @@ export function PromptPlayground(props: PromptPlaygroundProps): ReactElement {
     );
   };
 
+  const unsetIn = (which: readonly ("A" | "B")[]) =>
+    findMissingVariables(which.flatMap((w) => { const v = w === "A" ? variantA : variantB; return [v.system, v.user]; }), variables);
+  const unset = unsetIn(held);
+  /** Runs these prompts once every variable in them has a value; else none of them, with the cursor in the first empty value. */
+  const run = (...which: readonly ("A" | "B")[]): void => {
+    const missing = "problem" in overrideCheck ? [] : unsetIn(which);
+    setHeld(missing.length === 0 ? [] : which);
+    if (missing.length === 0) { which.forEach(runVariant); return; }
+    root.current?.querySelector<HTMLInputElement>(`[data-testid="playground-var-${missing[0]}"]`)?.focus();
+  };
+  const runAsWritten = () => { setHeld([]); held.forEach(runVariant); };
+
   const snapshotJson = () => buildPromptSnapshotJson({ source: { runId, callId, nodeId }, mode, overrides, variables, variantA, variantB });
 
   const copyJson = (): void => {
@@ -105,7 +121,7 @@ export function PromptPlayground(props: PromptPlaygroundProps): ReactElement {
     const { snapshot: snap } = parsed;
     setMode(snap.mode); setOverrides(snap.overrides); setVariables(safeVariableMap(snap.variables));
     setVariantA(snap.variantA); setVariantB(snap.variantB);
-    setImportProblem(undefined); setImportOpen(false); setImportText(""); setSnapshotStatus("Loaded prompt snapshot.");
+    setHeld([]); setImportProblem(undefined); setImportOpen(false); setImportText(""); setSnapshotStatus("Loaded prompt snapshot.");
   };
 
   const onFile = (e: ChangeEvent<HTMLInputElement>): void => {
@@ -120,7 +136,7 @@ export function PromptPlayground(props: PromptPlaygroundProps): ReactElement {
   const slotList: readonly ("A" | "B")[] = ab ? ["A", "B"] : ["A"];
 
   return (
-    <section className="pg-col" data-testid="prompt-playground" aria-label={`Prompt Playground for ${stepName}`}>
+    <section ref={root} className="pg-col" data-testid="prompt-playground" aria-label={`Prompt Playground for ${stepName}`}>
       <div className="pg-row">
         <div>
           <h2 className="step-view-title" data-testid="playground-title">Prompt Playground · {stepName}</h2>
@@ -129,7 +145,7 @@ export function PromptPlayground(props: PromptPlaygroundProps): ReactElement {
         <div className="try-call-mode-tabs" role="tablist" aria-label="Playground mode">
           {(["single", "ab"] as const).map((m) => (
             <button key={m} type="button" role="tab" aria-selected={mode === m} className="text-button try-call-mode-tab"
-              onClick={() => setMode(m)} data-testid={`playground-mode-${m}`}>{m === "single" ? "Single" : "A/B Diff"}</button>
+              onClick={() => { setMode(m); setHeld([]); }} data-testid={`playground-mode-${m}`}>{m === "single" ? "Single" : "A/B Diff"}</button>
           ))}
         </div>
       </div>
@@ -150,7 +166,7 @@ export function PromptPlayground(props: PromptPlaygroundProps): ReactElement {
         </label>
       </div>
       {"problem" in overrideCheck && <p className="form-problem" role="alert" data-testid="playground-override-problem">{overrideCheck.problem}</p>}
-      {maxTokens !== undefined && <p className="quiet try-call-line" data-testid="playground-max-tokens-note">maxTokens target: {maxTokens}</p>}
+      {maxTokens !== undefined && <p className="quiet try-call-line" data-testid="playground-max-tokens-note">The model is not told: the answer's length is only compared with {maxTokens} afterwards.</p>}
 
       <div className={ab ? "pg-ab" : "pg-col"}>
         <VariantEditor id="a" title={ab ? variantA.label : "Prompt"} variant={variantA} onChange={setVariantA}
@@ -201,13 +217,15 @@ export function PromptPlayground(props: PromptPlaygroundProps): ReactElement {
       <div className="try-call-run" data-testid="playground-actions">
         {ab ? (
           <>
-            <button type="button" className="button" data-variant="primary" aria-busy={busy} onClick={() => { runVariant("A"); runVariant("B"); }} data-testid="playground-run-both">{busy ? "Running…" : "Run A & B"}</button>
-            <button type="button" className="button" data-variant="secondary" aria-busy={slots.A.running} onClick={() => runVariant("A")} data-testid="playground-run-a">Run A</button>
-            <button type="button" className="button" data-variant="secondary" aria-busy={slots.B.running} onClick={() => runVariant("B")} data-testid="playground-run-b">Run B</button>
+            <button type="button" className="button" data-variant="primary" aria-busy={busy} onClick={() => run("A", "B")} data-testid="playground-run-both">{busy ? "Running…" : "Run A & B"}</button>
+            <button type="button" className="button" data-variant="secondary" aria-busy={slots.A.running} onClick={() => run("A")} data-testid="playground-run-a">Run A</button>
+            <button type="button" className="button" data-variant="secondary" aria-busy={slots.B.running} onClick={() => run("B")} data-testid="playground-run-b">Run B</button>
           </>
         ) : (
-          <button type="button" className="button" data-variant="primary" aria-busy={slots.A.running} onClick={() => runVariant("A")} data-testid="playground-run-a">{slots.A.running ? "Running…" : "Run"}</button>
+          <button type="button" className="button" data-variant="primary" aria-busy={slots.A.running} onClick={() => run("A")} data-testid="playground-run-a">{slots.A.running ? "Running…" : "Run"}</button>
         )}
+        {unset.length > 0 && <span className="form-problem" role="alert" data-testid="playground-unset">Nothing was sent: give {unset.join(", ")} a value first. <button type="button" className="text-button"
+          onClick={runAsWritten} data-testid="playground-run-as-written">Send with the braces</button></span>}
         {!("problem" in overrideCheck) && slotList.map((w) => {
           const b = w === "A" ? builtA : builtB;
           return "problem" in b ? <span key={w} className="form-problem" role="alert" data-testid={`playground-problem-${w.toLowerCase()}`}>{b.problem}</span> : null;

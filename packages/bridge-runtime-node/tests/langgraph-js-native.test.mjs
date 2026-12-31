@@ -68,7 +68,7 @@ test('selected graph returns both nodes’ channel values and wire messages for 
   const response = await runtime.http(`${api}/describe`);
   assert.equal(response.status, 200);
   assert.deepEqual((await response.json()).entries, [{
-    id: 'agent', label: 'graph', framework: '@langchain/langgraph', state: 'native', streams: ['message'],
+    id: 'agent', label: 'agent', framework: '@langchain/langgraph', state: 'native', streams: ['message'],
     interrupts: false, requiredEnv: [], inputSchema: { type: ['object', 'string'] },
   }]);
   const frames = await run(runtime, request({ input: input('hello', { label: 'object' }) }));
@@ -93,7 +93,7 @@ test('a thread restores checkpointed messages across child processes', options, 
   const firstOutput = final(await run(first, request({ input: input('one') })));
   assert.deepEqual(messages(firstOutput), [['human', 'one'], ['ai', 'Reply to one']]);
   assert.deepEqual(await run(first, request({ runId: 'failed-turn', input: input('discarded', { label: 'throw' }) })), [
-    { kind: 'error', payload: { code: 'adapter_failed', message: 'Agent execution failed' } },
+    { kind: 'error', payload: { code: 'adapter_failed', message: 'Agent execution failed: Error (src/agent.mjs:20)' } },
   ]);
   await first.close();
 

@@ -19,8 +19,9 @@
 // says "No subagents in this conversation" for 3 s. ⋯ > "Show more choices" also shows or hides a row under the two with
 // the reasoning effort.
 
+import { WaitLine } from "../drift/ReloadLine.js";
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
-import { STUDIO_CHAT_MESSAGE_LIMIT, type StudioChatAgentMessage, type StudioReasoningEffort } from "@omega/studio-protocol/client";
+import { STUDIO_CHAT_MESSAGE_LIMIT, type StudioChatAgentMessage } from "@omega/studio-protocol/client";
 import { useModelGateContext } from "../add-model/useModelGate.js";
 import type { EntryViewProps } from "../app/EntryView.js";
 import { useMediaQuery } from "../app/hooks.js";
@@ -35,8 +36,10 @@ import { CannotRunBar } from "../failure/CannotRunBar.js";
 import type { EntryLoadProblem } from "../failure/load-problem.js";
 import { ThreadsRail } from "../threads/ThreadsRail.js";
 import { ChatAsk, ChatSpawnDecided, decidedSpawnAsk, pendingAsk } from "./ChatAsk.js";
+import { asksQuestions } from "../interrupts/approval-calls.js";
 import { hasAsks, useAgentNames } from "./ChatAskState.js";
 import { ChatToolDecided, decidedToolAsk } from "./ChatToolDecided.js";
+import { decidedInOrder } from "./ChatDecisions.js";
 import { collectMessageText, type CollectableAsk } from "./chat-asks.js";
 import { crossTurnCollects, isAnswering, isReplyUnderWay, withLiveReply } from "./chat-model.js";
 import { askCollectedLater } from "../threads/turn-subagents.js";
@@ -52,11 +55,12 @@ import { Transcript } from "./Transcript.js";
 import { useChat } from "./useChat.js";
 import { useGraphRuns } from "./useGraphRuns.js";
 import { isDecidedRequestOf, useDecidedRequests } from "./decided-requests.js";
-import { assistantModel } from "../presets/assistant-words.js";
+import { assistantConfig, assistantModel } from "../presets/assistant-words.js";
 import { RunSettingsBar } from "../presets/RunSettingsBar.js";
 import { runBlocked } from "../presets/required-context.js";
 import { ReasoningEffortPicker } from "../run-options/ReasoningEffortPicker.js";
-import { sendsReasoningEffort } from "../run-options/run-options.js";
+import { useEffortChoice } from "../run-options/effort-choice.js";
+import { runningModels, sendsReasoningEffort } from "../run-options/run-options.js";
 import { useChatProject } from "../projects/project-choice-store.js";
 import { LazyRunProjectLink } from "../projects/ProjectScreens.js";
 import { RanWith } from "../presets/RanWith.js";
@@ -88,11 +92,9 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
   const open = useCallback((thread: string, runId: string) => navigate({ kind: "thread", threadId: thread, runId, xray: 0 }), [navigate]);
   const presets = usePresets(entryId);
   const model = useModelChoice(entryId);
-  // The reasoning effort, as Graph's Run settings offer it: only where the run's model sends one (an `openai:` model).
-  const reasoning = sendsReasoningEffort(model.chosen,
-    presets.catalog?.options.agents.filter((option) => !option.inline).map((option) => option.model) ?? [],
-    presets.catalog?.options.agents.filter((option) => option.inline).map((option) => option.model) ?? []);
-  const [effort, setEffort] = useState<StudioReasoningEffort | undefined>();
+  // The reasoning effort, as Graph's Run settings offer it: only where every model the run's agents run on takes one.
+  const reasoning = sendsReasoningEffort(undefined, runningModels(presets.catalog?.options.agents, assistantConfig(presets.chosen, presets.version), model.chosen));
+  const [effort, setEffort] = useEffortChoice(entryId);
   // Opening a conversation shows the project its latest run went to (the reply it opens at); a new one starts with the kept choice.
   const [openedAt, setOpenedAt] = useState<string>();
   const [project, setProject] = useChatProject(entryId, threadId, openedAt);
@@ -169,6 +171,8 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
   // URL's run, else the leaf of this thread's chat view; never the thread's active run, which may be another branch's
   // (UX audit chat-1).
   const waiting = useWaiting();
+  // An Omega agent can ask a question instead of a decision on its calls: the line under the reply says which.
+  const harnessAsks = harnessWaiting && waiting.decisions.some((item) => item.runId === lastMessage?.runId && asksQuestions(item));
   const shownLeaf = chat.view?.threadId === threadId ? chat.view?.leaf : undefined;
   // Only once the reply the URL names is the one on screen: while its read is in flight (or failed) the transcript still
   // shows another, so there is no card then, neither the URL run's ask nor the shown one's.
@@ -181,7 +185,13 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
     : decidedToolAsk(waiting.known ?? {}, threadId, route.runId ?? shownLeaf);
   // Each tool row reads its call's decided interrupt, when the change stream has it, else as read for its run
   // when the row opened with no arguments to show (a tab opened after the decision holds only pending requests).
-  const decidedRequests = useDecidedRequests();
+  const usedTools = messages.some((message) => message.role === "agent" && message.toolCalls.length > 0);
+  const decidedRequests = useDecidedRequests(usedTools ? threadId : undefined);
+  // What was decided in each reply: as read once for this chat, and since then as the change stream tells it. A rejected
+  // spawn that has its own card below says it there.
+  const decisions = new Map([...decidedRequests.all, ...Object.values(waiting.known ?? {})].map((item) => [item.id, item]));
+  if (rejectedSpawn !== undefined) decisions.delete(rejectedSpawn.id);
+  const decidedIn = (runId: string) => decidedInOrder(decisions.values(), runId);
   const reviewOf = (runId: string, callId: string) =>
     Object.values(waiting.known ?? {}).find((item) => isDecidedRequestOf(item, runId, callId)) ?? decidedRequests.of(runId, callId);
   // A message first asks whether the agent's model has a key (Add a model, §6.16); a stopped sheet sends nothing and the
@@ -277,7 +287,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
           onCollect={collect} collectDisabled={collectBusy}
           graphRuns={inGraph.graphRuns} runTimes={inGraph.runTimes} startedInGraph={inGraph.startedInGraph} startedBy={inGraph.startedBy} onOpenGraphRun={openGraphRun} focusRun={graphRun}
           startsConversation={threadId === undefined}
-          reviewOf={reviewOf} readReviews={decidedRequests.read} waitingOn={ask} captureOff={captureOff}
+          decidedIn={decidedIn} reviewOf={reviewOf} readReviews={decidedRequests.read} waitingOn={ask} captureOff={captureOff}
         />
         {/* On a phone the reply on screen says where it was recorded here, in the chat, not only in the Run settings sheet. */}
         {phone && moreChoices !== null && shownLeaf != null && <div className="chat-note chat-recorded"><LazyRunProjectLink runId={shownLeaf} label="Recorded in" /></div>}
@@ -288,6 +298,7 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
           </p>
         )}
         {inGraph.older === true && <p className="quiet chat-note" data-testid="chat-older-graph-runs">Older runs started in Graph are not shown here.</p>}
+        <div className="chat-reload" role="status" aria-live="polite"><WaitLine /></div>
         {ask !== undefined && <ChatAsk ask={ask} agent={title} />}
         {rejectedSpawn !== undefined && <ChatSpawnDecided key={rejectedSpawn.id} ask={rejectedSpawn} />}
         {editedCall !== undefined && <ChatToolDecided key={editedCall.id} ask={editedCall} captureOff={captureOff}
@@ -305,7 +316,8 @@ export function ChatView({ route, entryId, navigate, onThreadChange, title, runn
             // A waiting Omega Agents turn is settled by its decision; the server refuses a cancel there, so the line says how to stop.
             // A caller who may not decide is told only that the run waits, why (the one reason), and where to look at the request.
             ? (decisionRefused !== null
-              ? <p className="chat-note" data-testid="chat-waiting">This run is waiting for someone who can approve or reject its guarded calls. <RefusedNote reason={`${decisionRefused}.`} /> <button type="button" className="link-button" onClick={onGraph}>See the request</button></p>
+              ? <p className="chat-note" data-testid="chat-waiting">This run is waiting for someone who can {harnessAsks ? "answer its agent" : "approve or reject its guarded calls"}. <RefusedNote reason={`${decisionRefused}.`} /> <button type="button" className="link-button" onClick={onGraph}>See the request</button></p>
+              : harnessAsks ? <p className="chat-note" data-testid="chat-waiting">The agent asks you a question and goes on with your answer. <button type="button" className="link-button" onClick={onGraph}>Answer it</button></p>
               : <p className="chat-note" data-testid="chat-waiting">Waiting for your decision on guarded calls. Approve or reject them to go on: Reject denies them and the agent carries on without them. <button type="button" className="link-button" onClick={onGraph}>Review request</button></p>)
           : runnable
             ? <Composer ref={composer} title={title} answering={answering} sending={chat.sending} problem={chat.problem} onSend={send} onStop={chat.stop} startsConversation={threadId === undefined} thread={threadId} entryId={entryId} reading={threadId !== undefined && chat.view === undefined}

@@ -74,6 +74,15 @@
       "commitDate": "2026-11-09",
       "tagObject": false
     },
+    "sigstore/cosign-installer": {
+      "tag": "v4.1.4",
+      "commit": "881c63bd87e38389154debd8331404ce7ca8a3ab",
+      "released": "2026-11-24",
+      "commitDate": "2026-11-24",
+      "tagObject": false,
+      "immutableRelease": true,
+      "versionNote": "resolved on 2026-12-28; installs cosign v3.1.5 (released 2026-11-24) and refuses a binary whose sha256 is not the one written in its action.yml at this commit"
+    },
     "github/codeql-action": {
       "tag": "v4.39.5",
       "commit": "915412ff23e8b7659517e607487dbeae018f2934",

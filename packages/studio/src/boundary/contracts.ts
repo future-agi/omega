@@ -104,7 +104,8 @@ export interface WorkerLifecycle extends Lifecycle {
 }
 
 export interface ProtectedImports {
-  importFile(ticket: BoundaryTicket, edge: LoadEdge): Promise<ModuleNamespace>;
+  /** `giveUp` rejects when nobody waits for the module any longer: the import then ends with its error, and a close does not wait for it. */
+  importFile(ticket: BoundaryTicket, edge: LoadEdge, giveUp?: Promise<never>): Promise<ModuleNamespace>;
   callProject<T>(ticket: BoundaryTicket, action: () => T): T;
 }
 export interface GuardedPublication {

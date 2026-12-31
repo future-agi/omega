@@ -1,9 +1,10 @@
-// The canvas's parallel outline for screen readers (UX spec §10): every node in reading order with its status,
-// reachable with Tab and the arrow keys, and a polite announcement when statuses change ("route done; fast
-// running"). It is visually hidden unless focused. A step a person's reject of its approval stopped reads Rejected, as its card
+// The canvas's parallel outline for screen readers (UX spec §10): every node in reading order with its status, and a polite
+// announcement when statuses change ("Route done; Fast running"), each step by the name its card shows. It stands before the
+// map and is one Tab stop (the arrow keys move in it), so nobody passes every card to reach it, nor the list to reach the map.
+// It is visually hidden unless focused. A step a person's reject of its approval stopped reads Rejected, as its card
 // does: the words come from the same overlay, its statuses and its card facts. An approval step names its
-// decision after its status, as its card's line 2 does ("review, approval, Done, Rejected: Not eligible."), and an agent the tools it
-// called in the run shown, as its card draws them ("assist, agent, Done, called write_file (Done)").
+// decision after its status, as its card's line 2 does ("Review, approval, Done, Rejected: Not eligible."), and an agent the tools it
+// called in the run shown, as its card draws them ("Assist, agent, Done, called write_file (Done)").
 
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactElement } from "react";
 import type { StudioGraphDocument } from "@omega/studio-protocol/client";
@@ -12,6 +13,7 @@ import { listedStatusLook } from "./card-look.js";
 import type { CanvasOverlay } from "./flow.js";
 import { toolCallWords } from "./map-tool-calls.js";
 import { readingOrder } from "./model.js";
+import { nodeName } from "./node-words.js";
 
 export interface OutlineProps {
   readonly graph: StudioGraphDocument;
@@ -23,14 +25,19 @@ export interface OutlineProps {
   readonly onSelectNode: (nodeId: string) => void;
 }
 
-/** "route done; fast running" for the statuses that changed ("hold rejected" for a rejected approval). */
+/** "Route done; Fast running" for the statuses that changed ("Hold rejected" for a rejected approval); a step no `nodes` holds keeps its id. */
 export function statusAnnouncement(before: Readonly<Record<string, NodeStatus>>, after: Readonly<Record<string, NodeStatus>>,
-  cards?: CanvasOverlay["cards"] | ReadonlySet<string>, rejected?: ReadonlySet<string>): string {
+  cards?: CanvasOverlay["cards"] | ReadonlySet<string>, rejected?: ReadonlySet<string>, nodes: StudioGraphDocument["nodes"] = []): string {
   const cardMap = cards !== undefined && "get" in cards ? cards : undefined;
   const rejectedSet = cards !== undefined && !("get" in cards) ? cards : rejected;
   return Object.keys(after).filter((id) => before[id] !== after[id])
-    .map((id) => `${id} ${listedStatusLook(after[id]!, cardMap?.get(id), rejectedSet?.has(id)).word.toLowerCase()}`).join("; ");
+    .map((id) => `${nameOf(nodes, id)} ${listedStatusLook(after[id]!, cardMap?.get(id), rejectedSet?.has(id)).word.toLowerCase()}`).join("; ");
 }
+
+const nameOf = (nodes: StudioGraphDocument["nodes"], id: string): string => {
+  const node = nodes.find((item) => item.id === id);
+  return node === undefined ? id : nodeName(node);
+};
 
 export function Outline({ graph, statuses, rejected, cards, onSelectNode }: OutlineProps): ReactElement {
   const order = readingOrder(graph);
@@ -38,10 +45,13 @@ export function Outline({ graph, statuses, rejected, cards, onSelectNode }: Outl
   const [announcement, setAnnouncement] = useState("");
   useEffect(() => {
     if (statuses === undefined) { previous.current = {}; return; }
-    const text = statusAnnouncement(previous.current, statuses, cards, rejected);
+    const text = statusAnnouncement(previous.current, statuses, cards, rejected, graph.nodes);
     previous.current = statuses;
     if (text !== "") setAnnouncement(text);
-  }, [statuses, cards, rejected]);
+  }, [statuses, cards, rejected, graph.nodes]);
+  // The one line Tab stops at: the last that had the focus, else the first.
+  const [stop, setStop] = useState<string>();
+  const at = order.some((node) => node.id === stop) ? stop : order[0]?.id;
   const onKeyDown = (event: KeyboardEvent<HTMLOListElement>) => {
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
@@ -54,15 +64,15 @@ export function Outline({ graph, statuses, rejected, cards, onSelectNode }: Outl
       <ol className="outline sr-only-focusable" aria-label="Graph outline" onKeyDown={onKeyDown} data-testid="outline">
         {order.map((node) => {
           const status = statuses === undefined || node.parentId !== null ? undefined : listedStatusLook(statuses[node.id] ?? "not-run", cards?.get(node.id), rejected?.has(node.id)).word;
-          const where = node.parentId === null ? "" : ` inside ${node.parentId}`;
+          const where = node.parentId === null ? "" : ` inside ${nameOf(graph.nodes, node.parentId)}`;
           // An approval's decision, as its card's line 2 says it ("Rejected: Not eligible."), after its status.
           const decided = status === undefined ? undefined : cards?.get(node.id)?.decision;
           // An agent's tool calls in the run shown, as its card draws them under it ("called write_file (Done)").
           const tools = status === undefined ? undefined : cards?.get(node.id)?.tools;
           return (
             <li key={node.id}>
-              <button type="button" onClick={() => onSelectNode(node.id)}>
-                {node.localId}, {node.kind}{where}{status === undefined ? "" : `, ${status}`}{decided === undefined ? "" : `, ${decided}`}{tools === undefined || tools.length === 0 ? "" : `, ${toolCallWords(tools)}`}
+              <button type="button" tabIndex={node.id === at ? 0 : -1} onFocus={() => setStop(node.id)} onClick={() => onSelectNode(node.id)}>
+                {nodeName(node)}, {node.kind}{where}{status === undefined ? "" : `, ${status}`}{decided === undefined ? "" : `, ${decided}`}{tools === undefined || tools.length === 0 ? "" : `, ${toolCallWords(tools)}`}
               </button>
             </li>
           );

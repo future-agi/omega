@@ -19,7 +19,7 @@ vi.mock("../drift/DevEvents.js", () => ({ useDevState: () => ({ generation: 1 })
 vi.mock("../changes/ProjectProvider.js", () => ({ useProject: () => ({ project: { threads: { "thread/one": { lastRunId: "run-1" } } } }) }));
 vi.mock("../app/hooks.js", async (original) => {
   const actual = await original<typeof import("../app/hooks.js")>();
-  return { ...actual, useMediaQuery: () => false, useLoad: () => ({ state: "ready", value: { ...entry, kind: h.kind } }) };
+  return { ...actual, useMediaQuery: () => false, useLoad: () => ({ state: "ready", value: { ...entry, kind: h.kind, ...(h.kind === "bridge" ? { bridgeStateEditContinue: true } : {}) } }) };
 });
 vi.mock("../fork/JsonEditor.js", () => ({ JsonEditor: ({ initial, label, onChange }: import("../fork/JsonEditor.js").JsonEditorProps) =>
   <textarea data-testid="state-json" aria-label={label} defaultValue={initial} onChange={(event) => onChange(event.target.value)} /> }));

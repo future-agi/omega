@@ -56,14 +56,19 @@ function RouteLines({ routes, open, onOpen }: {
     }
     return JSON.stringify(out);
   });
-  const placed = useMemo(() => JSON.parse(boxes) as Record<string, Box>, [boxes]);
+  const paths = useMemo(() => {
+    const placed = JSON.parse(boxes) as Record<string, Box>;
+    const drawn = Object.values(placed).filter((box) => box.width > 0);
+    return new Map(routes.flatMap(({ route }) => {
+      const from = placed[route.fromNodeId], to = placed[route.toNodeId];
+      return from === undefined || to === undefined || from.width === 0 || to.width === 0 ? [] : [[route.id, routePath(from, to, drawn)] as const];
+    }));
+  }, [boxes, routes]);
   return (
     <svg className="handoffs-lines" data-testid="handoffs-lines" aria-label="Handoff routes" role="group">
       {routes.map(({ route, delegations }) => {
-        const from = placed[route.fromNodeId];
-        const to = placed[route.toNodeId];
-        if (from === undefined || to === undefined || from.width === 0 || to.width === 0) return null;
-        const path = routePath(from, to);
+        const path = paths.get(route.id);
+        if (path === undefined) return null;
         const count = delegations.length;
         const activate = () => onOpen(route.id);
         const onKey = (event: KeyboardEvent<SVGGElement>) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); activate(); } };

@@ -4,7 +4,8 @@
 // Worse, Mixed, Changed or Same), what decided it, and each row before and after. What the checks do not read (time,
 // path length) is said apart, in one quiet line, and never makes a verdict. Nothing shows until something is chosen.
 // Each row shows both test runs' answers side by side with the test's reference output (when the results kept them),
-// and "Got worse", offered only when some test got worse, lists just those.
+// and "Got worse", offered only when some test got worse, lists just those. How many got worse is said first: the mean over all
+// tests can move by less than chance would while one test fails every time.
 
 import { useState, type ReactElement } from "react";
 import {
@@ -15,6 +16,7 @@ import { useLoad } from "../app/hooks.js";
 import { testInputWords } from "../datasets/test-words.js";
 import { TwoWaySwitch } from "../state/ValueView.js";
 import { AnswerValue } from "./ExperimentResults.js";
+import { startedWords } from "./started-words.js";
 
 export interface ExperimentCompareProps {
   /** The experiment shown (the candidate). */
@@ -36,16 +38,17 @@ export function ExperimentCompare({ experiment, others, rows }: ExperimentCompar
         <span className="quiet">Compare with</span>
         <select className="preset-select" data-testid="compare-with" value={baselineId} onChange={(event) => setBaselineId(event.target.value)}>
           <option value="">Choose a test run…</option>
-          {ended.map((other) => <option key={other.id} value={other.id}>{optionLabel(other)}</option>)}
+          {ended.map((other) => <option key={other.id} value={other.id}>{optionLabel(other, others)}</option>)}
         </select>
       </label>
-      {baselineId !== "" && <Comparison candidateId={experiment.id} baselineId={baselineId} baseline={ended.find((item) => item.id === baselineId)} rows={rows} />}
+      {baselineId !== "" && <Comparison candidateId={experiment.id} baselineId={baselineId} baseline={ended.find((item) => item.id === baselineId)} others={others} rows={rows} />}
     </section>
   );
 }
 
-function Comparison({ candidateId, baselineId, baseline, rows }: {
+function Comparison({ candidateId, baselineId, baseline, others, rows }: {
   readonly candidateId: string; readonly baselineId: string; readonly baseline: StudioExperimentSummary | undefined;
+  readonly others: readonly StudioExperimentSummary[];
   readonly rows: readonly StudioDatasetRow[];
 }): ReactElement {
   const loaded = useLoad(`compare:${candidateId}:${baselineId}`, (api) => api.compareExperiments(candidateId, baselineId));
@@ -62,14 +65,16 @@ function Comparison({ candidateId, baselineId, baseline, rows }: {
     <div className="experiment-comparison" data-testid="comparison" data-verdict={comparison.verdict} data-status={comparison.status}
       data-within-noise={withinNoise ? "true" : "false"}>
       <p className="compare-verdict" role="status" data-testid="compare-verdict">
-        <strong>{STUDIO_COMPARE_VERDICT_WORDS[comparison.verdict]}</strong> {against(comparison.verdict)} {baseline?.name ?? "the other test run"}
-        {withinNoise && comparison.verdict !== "same" && (
+        {worse.length > 0 && <strong data-testid="compare-worse">{`${worse.length} ${worse.length === 1 ? "test" : "tests"} got worse. `}</strong>}
+        <strong>{STUDIO_COMPARE_VERDICT_WORDS[comparison.verdict]}</strong> {against(comparison.verdict)} {baseline === undefined ? "the other test run" : `${baseline.name} · ${startedWords(baseline, others)}`}
+        {withinNoise && worse.length === 0 && comparison.verdict !== "same" && (
           <span className="compare-noise-badge" data-testid="compare-within-noise-badge">Within noise</span>
         )}
       </p>
       {withinNoise && comparison.noise !== undefined && (
         <p className="quiet compare-noise-note" data-testid="compare-within-noise">
-          Within noise: {comparison.noise.reason}
+          {worse.length === 0 ? `Within noise: ${comparison.noise.reason}`
+            : "The mean score over all tests moved by no more than chance could move it. That says nothing about the tests that got worse: look at each of them."}
         </p>
       )}
       {comparison.metrics !== undefined && <CompareMetricsStrip metrics={comparison.metrics} />}
@@ -160,9 +165,11 @@ function changeWords(change: StudioCompareChange): string {
   return `${known?.words ?? change.label} ${show(change.from)}${unit} → ${show(change.to)}${unit}`;
 }
 
-function optionLabel(experiment: StudioExperimentSummary): string {
+/** The name (with its setting), when it started and its mean score: test runs of one set and setting share the first. */
+function optionLabel(experiment: StudioExperimentSummary, all: readonly StudioExperimentSummary[]): string {
   const setting = settingOf(experiment);
-  return experiment.name.toLowerCase().includes(setting.toLowerCase()) ? experiment.name : `${experiment.name} · ${setting}`;
+  const named = experiment.name.toLowerCase().includes(setting.toLowerCase()) ? experiment.name : `${experiment.name} · ${setting}`;
+  return `${named} · ${startedWords(experiment, all)}${experiment.score === null ? "" : ` · mean ${experiment.score.toFixed(2)}`}`;
 }
 
 function sideWord(side: StudioCompareRowSide | null): string {

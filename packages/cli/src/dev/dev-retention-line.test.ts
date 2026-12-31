@@ -46,11 +46,11 @@ it("shows any other failure as a storage error and never echoes its text", () =>
 it("the diagnostics page cites the start line that says where runs are kept, and its lock key matches that line", () => {
   const root = (relative: string) => fileURLToPath(new URL(`../../../../${relative}`, import.meta.url));
   const source = readFileSync(root("packages/cli/src/dev/dev-print.ts"), "utf8").split("\n");
-  expect(source[95]).toBe("  print(`Runs are kept in ${storePath} (this machine only)`);");
-  expect(readFileSync(root("docs/public-docs/help/troubleshooting/diagnostics.md"), "utf8")).toContain("`packages/cli/src/dev/dev-print.ts:96`");
+  expect(source[96]).toBe("  print(`Runs are kept in ${storePath} (this machine only)`);");
+  expect(readFileSync(root("docs/public-docs/help/troubleshooting/diagnostics.md"), "utf8")).toContain("`packages/cli/src/dev/dev-print.ts:97`");
   const file = JSON.parse(readFileSync(root("docs/citations.lock/docs/public-docs/help/troubleshooting/diagnostics.md.json"), "utf8")) as { docs: Record<string, Record<string, unknown>> };
   const lock = file.docs["docs/public-docs/help/troubleshooting/diagnostics.md"]!;
-  expect(Object.keys(lock)).toContain("packages/cli/src/dev/dev-print.ts:96");
+  expect(Object.keys(lock)).toContain("packages/cli/src/dev/dev-print.ts:97");
   expect(Object.keys(lock)).not.toContain("packages/cli/src/dev/dev-print.ts:91");
-  expect(JSON.stringify(lock["packages/cli/src/dev/dev-print.ts:96"])).toContain("print(`Runs are kept in ${storePath} (this machine only)`);");
+  expect(JSON.stringify(lock["packages/cli/src/dev/dev-print.ts:97"])).toContain("print(`Runs are kept in ${storePath} (this machine only)`);");
 });

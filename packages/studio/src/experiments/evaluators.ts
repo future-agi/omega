@@ -26,9 +26,9 @@ export interface StudioRowScore {
 }
 
 /** The experiment as a core workflow eval suite: 422 naming what core refused. */
-export function experimentSuite(id: string, rows: readonly StudioDatasetRow[], evaluators: readonly StudioExperimentEvaluator[]): WorkflowEvalSuite {
+export function experimentSuite(id: string, rows: readonly StudioDatasetRow[], evaluators: readonly StudioExperimentEvaluator[], passMark = PASS_THRESHOLD): WorkflowEvalSuite {
   const suite: WorkflowEvalSuite = {
-    id, passThreshold: PASS_THRESHOLD, judges: evaluators.map((evaluator) => judgeSpec(evaluator)), cases: rows.map((row) => ({ id: row.id, input: row.input }))
+    id, passThreshold: passMark, judges: evaluators.map((evaluator) => judgeSpec(evaluator)), cases: rows.map((row) => ({ id: row.id, input: row.input }))
   };
   try { assertWorkflowEvalSuite(suite); }
   catch (error) {
@@ -110,25 +110,34 @@ const words = (keys: readonly string[]) => keys.length < 2 ? keys.join("") : `${
  */
 const NOTE_PARAMS: Readonly<Record<string, ParamType>> = { description: "text" };
 
-/** A param the kind does not read, of the wrong type, or the one it checks for missing: a 422 naming it. */
+/** A param the kind does not read, of the wrong type, or the one it checks for missing: a 422 naming it, and the check by its own id. */
 function checkParams(evaluator: StudioExperimentEvaluator, path: string): void {
-  if (!Object.hasOwn(JUDGE_PARAMS, evaluator.kind)) return;
+  const problem = judgeParamsProblem(evaluator);
+  if (problem === undefined) return;
+  const id = Object.hasOwn(evaluator, "id") ? evaluator.id : undefined;
+  throw invalidExperiment(problem.key === undefined ? path : `${path}.${problem.key}`, id === undefined ? problem.message : `the check ${JSON.stringify(id)}: ${problem.message}`);
+}
+
+/** What is wrong with a judge's params (`key`: the param it is about), or undefined: its kind reads them all. */
+export function judgeParamsProblem(evaluator: StudioExperimentEvaluator): { readonly key?: string; readonly message: string } | undefined {
+  if (!Object.hasOwn(JUDGE_PARAMS, evaluator.kind)) return undefined;
   const spec = JUDGE_PARAMS[evaluator.kind];
   const params = evaluator.params ?? {};
   const takes = Object.keys(spec.takes);
   for (const key of Object.keys(params)) {
     const type = Object.hasOwn(spec.takes, key) ? spec.takes[key] : Object.hasOwn(NOTE_PARAMS, key) ? NOTE_PARAMS[key] : undefined;
     if (type === undefined) {
-      throw invalidExperiment(`${path}.${key}`, takes.length === 0
+      return { key, message: takes.length === 0
         ? `${evaluator.kind} takes no params`
-        : `${evaluator.kind} does not read ${JSON.stringify(key)}; it takes ${words(takes)}`);
+        : `${evaluator.kind} does not read ${JSON.stringify(key)}; it takes ${words(takes)}` };
     }
-    if (!paramFits(type, params[key])) throw invalidExperiment(`${path}.${key}`, TYPE_WORDS[type]);
+    if (!paramFits(type, params[key])) return { key, message: TYPE_WORDS[type] };
   }
   // A reference check's expected text is each row's reference output, so its params give none.
   if (spec.needs !== undefined && !studioEvaluatorUsesReference(evaluator) && !spec.needs.some((key) => Object.hasOwn(params, key))) {
-    throw invalidExperiment(path, `${evaluator.kind} needs ${words(spec.needs)}`);
+    return { message: `${evaluator.kind} needs ${words(spec.needs)}` };
   }
+  return undefined;
 }
 
 /**

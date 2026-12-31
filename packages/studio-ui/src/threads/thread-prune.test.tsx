@@ -16,6 +16,8 @@ vi.mock("../changes/ProjectProvider.js", () => ({ useProject: () => ({ ...EMPTY_
 vi.mock("../app/hooks.js", () => ({ useLoad: () => ({ state: "ready", value: [] }) }));
 vi.mock("../drift/DevEvents.js", () => ({ useDevState: () => ({ generation: 0 }) }));
 vi.mock("../run/shown-run.js", () => ({ useToolWaitingRuns: () => new Set<string>() }));
+vi.mock("../runs/RetentionNote.js", () => ({ RetentionNote: ({ of, rule }: { of: string; rule: boolean }) => <i>{`kept:${of}:${rule}`}</i> }));
+vi.mock("../memory/MemoryStays.js", () => ({ MemoryStays: ({ runIds }: { runIds: readonly string[] }) => <i>{`memory:${runIds.join(",")}`}</i> }));
 vi.mock("./ThreadRow.js", () => ({ ThreadRow: ({ shown }: { shown: RailThread }) => <li>{shown.thread.name}</li> }));
 
 const NOW = new Date("2026-11-19T12:00:00.000Z");
@@ -84,6 +86,14 @@ describe("the rail's conversation count and deleting old conversations", () => {
     expect(controls(host!.tree, "rail-count")).toHaveLength(0);
   });
 
+  it("says how long a chat is kept under the list, and only what went when no chat is left", async () => {
+    await mount();
+    expect(html()).toContain("kept:chats:true");
+    list.mockResolvedValue({ threads: [], total: 0, nextOffset: null });
+    props = { ...props, refresh: "run_2:succeeded" }; host!.render(); await settle();
+    expect(html()).toContain("kept:chats:false");
+  });
+
   it("prune confirms and sends the age", async () => {
     const prune = spyPrune(context.connection).mockResolvedValue({ deleted: [], skipped: [], prunedCount: 0 });
     await mount();
@@ -92,14 +102,50 @@ describe("the rail's conversation count and deleting old conversations", () => {
     expect(controls(host!.tree, "prune-age")).toHaveLength(3);
     expect(html()).toMatch(/7 days[\s\S]*30 days[\s\S]*90 days/);
     click(host!, "prune-age", 1); await settle();
-    // Oldest first, ids and update times only, scoped to this agent.
-    expect(list).toHaveBeenCalledWith({ entry: "support", select: "updatedAt", sort: "updatedAt", order: "asc", limit: "100", offset: "0" });
+    // Oldest first, scoped to this agent, and of each chat only what the question needs.
+    expect(list).toHaveBeenCalledWith({ entry: "support", select: "updatedAt,lastRunId", sort: "updatedAt", order: "asc", limit: "100", offset: "0" });
     expect(html()).toContain("Delete 2 chats not updated in the last 30 days?");
     // Nothing is deleted until the viewer confirms.
     expect(prune).not.toHaveBeenCalled();
     click(host!, "prune-confirm"); await settle();
     expect(prune).toHaveBeenCalledTimes(1);
     expect(prune).toHaveBeenCalledWith({ threadIds: ["old_a", "old_b"], strategy: "delete", updatedBefore: CUTOFF_30 });
+  });
+
+  it("offers all chats, also one of just now on a server whose clock is ahead, and deletes none that changed since", async () => {
+    const ahead = new Date(NOW.getTime() + 60_000).toISOString();
+    list.mockImplementation(async (query?: Record<string, string>) => query?.order === "asc"
+      ? { threads: [...threads, thread("just_now", ahead)].map(({ id, updatedAt }) => ({ id, updatedAt })), total: 4, nextOffset: null } as unknown as StudioThreadList
+      : page);
+    const prune = spyPrune(context.connection).mockResolvedValue({ deleted: [], skipped: [], prunedCount: 0 });
+    await mount();
+    click(host!, "rail-menu");
+    click(host!, "rail-prune");
+    click(host!, "prune-all"); await settle();
+    expect(html()).toContain("Delete all of this agent&#x27;s chats (4)? Their runs are deleted with them. This can&#x27;t be undone.");
+    expect(prune).not.toHaveBeenCalled();
+    click(host!, "prune-confirm"); await settle();
+    expect(prune).toHaveBeenCalledWith({ threadIds: ["old_a", "old_b", "new_c", "just_now"], strategy: "delete", updatedBefore: new Date(Date.parse(ahead) + 1).toISOString() });
+  });
+
+  it("asks for the memory of the chats that go, newest first, also when the list shows none of them", async () => {
+    const row = ({ id, updatedAt }: StudioThread, lastRunId: string | null) => ({ id, updatedAt, lastRunId });
+    list.mockImplementation(async (query?: Record<string, string>) => query?.order === "asc"
+      ? { threads: [row(threads[0]!, "run_a"), row(thread("never_ran", daysAgo(50)), null), row(threads[1]!, "run_b"), row(threads[2]!, "run_c")], total: 4, nextOffset: null } as unknown as StudioThreadList
+      : { threads: [threads[2]!], total: 101, nextOffset: null });
+    await mount();
+    click(host!, "rail-menu"); click(host!, "rail-prune"); click(host!, "prune-age", 1); await settle();
+    expect(html()).toContain("Delete 3 chats not updated in the last 30 days?");
+    expect(html()).toContain("memory:run_b,run_a<");
+  });
+
+  it("says so when the agent has no chats at all", async () => {
+    list.mockImplementation(async (query?: Record<string, string>) => query?.order === "asc" ? { threads: [], total: 0, nextOffset: null } as unknown as StudioThreadList : page);
+    await mount();
+    click(host!, "rail-menu");
+    click(host!, "rail-prune");
+    click(host!, "prune-all"); await settle();
+    expect(html()).toContain("This agent has no chats. Nothing was deleted.");
   });
 
   it("the rail refreshes and says how many were deleted", async () => {

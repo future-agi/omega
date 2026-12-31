@@ -427,7 +427,7 @@ export interface BridgeDescribedEntry {
 
 export interface BridgeDescription {
   readonly protocol: typeof BRIDGE_PROTOCOL;
-  readonly agent: { readonly language: string; readonly version: string | null };
+  readonly agent: { readonly language: string; readonly version: string | null; readonly path?: string };
   readonly entries: readonly BridgeDescribedEntry[];
 }
 
@@ -1071,6 +1071,7 @@ export function parseDescription(value: unknown): BridgeDescription {
   const agent = record(field(body, "agent"));
   const language = agent === undefined ? undefined : field(agent, "language");
   const version = agent === undefined ? undefined : field(agent, "version");
+  const program = agent === undefined ? undefined : field(agent, "path");
   const entries = field(body, "entries");
   if (!Array.isArray(entries)) throw new BridgeProtocolError("describe has no entries list");
   if (entries.length > BRIDGE_ENTRIES_MAX) throw new BridgeProtocolError(`describe lists ${entries.length} entries; at most ${BRIDGE_ENTRIES_MAX}`);
@@ -1085,7 +1086,8 @@ export function parseDescription(value: unknown): BridgeDescription {
     protocol: BRIDGE_PROTOCOL,
     agent: {
       language: typeof language === "string" && language.trim() !== "" ? boundedLine(language, [], 40) : "unknown",
-      version: typeof version === "string" && version.trim() !== "" ? boundedLine(version, [], 40) : null
+      version: typeof version === "string" && version.trim() !== "" ? boundedLine(version, [], 40) : null,
+      ...(typeof program === "string" && program.trim() !== "" ? { path: boundedLine(program) } : {})
     },
     entries: parsed
   };

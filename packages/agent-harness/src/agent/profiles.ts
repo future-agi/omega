@@ -265,11 +265,11 @@ export interface HarnessProfile {
   /** Shorten tool/schema descriptions and omit schema examples. Opt-in; false or absent keeps full definitions. */
   readonly compactToolDefinitions?: boolean;
   /**
-   * Zero-LLM write guard, off by default (opt-in; `true` turns it on): a tool that declares `mutating: true` runs only when each
-   * `idParams` value came from an earlier tool result and the agent named the action before a user message; the same
-   * read repeated 3 times in a row is not run again. A refused call ends as a failed tool call whose error is a set
-   * refusal text, and adds a value-free event; `writeGuard` on the task result (a single run, a society or a verified
-   * society) holds the counters. Its effect on task success is not yet reported.
+   * Zero-LLM write guard, off by default (opt-in; `true` turns it on): a tool that declares `mutating: true` runs only when each `idParams` value came
+   * from an earlier tool result, the agent's latest message named the tool and told every argument of the call, and the user then said yes. An argument told as
+   * `name: value` must have that value in the call, and one the tool's input schema lists may not be left out; one told in other words only needs its value somewhere
+   * in the message. The same read repeated 3 times in a row is not run again. A refused call ends as a failed tool call whose error is a set refusal text, and adds a value-free event; `writeGuard` on
+   * the task result (a single run, a society or a verified society) holds the counters. Its effect on task success is not yet reported.
    */
   readonly writeGuard?: boolean;
   /**

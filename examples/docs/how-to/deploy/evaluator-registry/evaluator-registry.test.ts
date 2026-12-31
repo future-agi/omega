@@ -186,7 +186,7 @@ test("Python runs the same registry steps through the repository SDK in isolated
 
 test("description changes version; missing versions differ from missing names", async () => {
   const client = connect(url, { token: TOKEN });
-  const body = { name: "docs-description-check", judge: { kind: "output.contains" } };
+  const body = { name: "docs-description-check", judge: { kind: "output.contains", params: { text: "order" } } };
   try {
     const first = await client.evaluators.create(body);
     const second = await client.evaluators.create({ ...body, description: "" });

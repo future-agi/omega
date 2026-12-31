@@ -146,6 +146,8 @@ describe("Copy link to this thread", () => {
     mount(); chooseCopy(); await host!.settle();
     expect(html()).toContain("Link copied");
     document.dispatchEvent(new Event("mousedown")); host!.render();
+    expect(html()).toContain("Link copied");
+    document.dispatchEvent(new Event("click")); host!.render();
     expect(html()).not.toContain("Link copied");
   });
 });

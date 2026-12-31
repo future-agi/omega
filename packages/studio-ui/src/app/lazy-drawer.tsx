@@ -13,6 +13,8 @@ export function lazyDrawer(input: {
   readonly load: () => Promise<ComponentType<DrawerProps>>;
   /** Whether the loaded drawer is modal (aria-modal), as Compare saved points is; Events and Timing sit beside the workspace. */
   readonly modal?: boolean;
+  /** Its code is no part of the agent page's first view: asked for once that page is quiet, or when it opens (app/lazy-chunk.ts). */
+  readonly whenShown?: true;
 }): DrawerRegistration {
   const modal = input.modal ?? input.id === "compare-checkpoints";
   // A nonmodal drawer's shell: its frame beside the workspace, Escape closing it while no modal is over it.
@@ -37,6 +39,7 @@ export function lazyDrawer(input: {
   }
   // `load` gives the view, not its module, so the retry lookup is keyed by the drawer id (no chunk entry has that name):
   // every attempt runs `load` again.
-  const Drawer = lazyChunk<DrawerProps>((retry) => importChunk(retry, input.id, input.load), { label: input.label, Shell: NonmodalShell });
+  const Drawer = lazyChunk<DrawerProps>((retry) => importChunk(retry, input.id, input.load),
+    { label: input.label, ...(input.whenShown === undefined ? {} : { whenShown: input.whenShown }), Shell: NonmodalShell });
   return { id: input.id, label: input.label, Drawer };
 }

@@ -9,7 +9,7 @@
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import { useModalFocus } from "../app/useModalFocus.js";
 import {
-  DEFAULT_RUN_OPTIONS, DISCONNECT_CHOICES, DURABILITY_CHOICES, MULTITASK_CHOICES, parseAfterSeconds, REASONING_EFFORT_CHOICES, REASONING_EFFORT_HELP,
+  afterSecondsProblem, DEFAULT_RUN_OPTIONS, DISCONNECT_CHOICES, DURABILITY_CHOICES, MULTITASK_CHOICES, parseAfterSeconds, REASONING_EFFORT_CHOICES, REASONING_EFFORT_HELP,
   REASONING_EFFORT_LABEL, THREAD_STATE_LABEL, THREAD_STATE_TITLE, type RunOptions
 } from "./run-options.js";
 import { ProjectPicker } from "../projects/ProjectPicker.js";
@@ -41,6 +41,7 @@ export function RunOptionsSheet({ value, onDone, close, stateless, appendOnly = 
   const allowedDraft = appendOnly && draft.multitaskStrategy === "rollback" ? { ...draft, multitaskStrategy: "" as const } : draft;
   const [alone, setAlone] = useState(stateless === true);
   const [after, setAfter] = useState(String(value.afterSeconds));
+  const [afterProblem, setAfterProblem] = useState<string | undefined>();
   const root = useRef<HTMLFormElement>(null);
   const refused = useComposerRefusal(false);
   // A field that is off takes no focus: a refused caller's focus is on Close, the one thing the sheet offers them. Focus
@@ -52,7 +53,8 @@ export function RunOptionsSheet({ value, onDone, close, stateless, appendOnly = 
     <div className="sheet-backdrop" onClick={close}>
       <form ref={root} className="sheet run-options" role="dialog" aria-modal="true" aria-labelledby="run-options-title" data-testid="run-options-sheet"
         {...(refused === null ? {} : { "aria-describedby": "run-options-refused" })} onClick={(event) => event.stopPropagation()}
-        onSubmit={(event) => { event.preventDefault(); if (refused !== null) { close(); return; } onDone({ ...allowedDraft, afterSeconds: parseAfterSeconds(after) }, stateless === undefined ? undefined : alone); }}>
+        onSubmit={(event) => { event.preventDefault(); if (refused !== null) { close(); return; } const wrong = afterSecondsProblem(after);
+          if (wrong !== undefined) { setAfterProblem(wrong); root.current?.querySelector<HTMLElement>('[data-testid="option-after"]')?.focus(); return; } onDone({ ...allowedDraft, afterSeconds: parseAfterSeconds(after) }, stateless === undefined ? undefined : alone); }}>
         <h2 id="run-options-title" className="panel-title">Run settings</h2>
         <RefusedNote reason={refused} id="run-options-refused" className="refused-line" />
         <p className="quiet">For the next turns you send from this page.</p>
@@ -76,8 +78,10 @@ export function RunOptionsSheet({ value, onDone, close, stateless, appendOnly = 
           </label>
           <label className="run-option">
             <span>Start after (seconds)</span>
-            <input data-testid="option-after" inputMode="numeric" value={after} onChange={(event) => setAfter(event.target.value)} />
+            <input data-testid="option-after" inputMode="numeric" value={after} onChange={(event) => { setAfter(event.target.value); setAfterProblem(undefined); }}
+              {...(afterProblem === undefined ? {} : { "aria-invalid": true, "aria-describedby": "run-option-after-problem" })} />
           </label>
+          {afterProblem !== undefined && <p id="run-option-after-problem" className="form-problem" role="alert" data-testid="option-after-problem">{afterProblem}</p>}
           <label className="run-option">
             <span>Keep each step</span>
             <select data-testid="option-durability" value={draft.durability}
@@ -116,7 +120,7 @@ export function RunOptionsSheet({ value, onDone, close, stateless, appendOnly = 
         </fieldset>
         <div className="run-options-actions">
           {refused === null ? <>
-            <button type="button" className="link-button" onClick={() => { setDraft(DEFAULT_RUN_OPTIONS); setAfter("0"); setAlone(false); }}>Reset</button>
+            <button type="button" className="link-button" onClick={() => { setDraft(DEFAULT_RUN_OPTIONS); setAfter("0"); setAfterProblem(undefined); setAlone(false); }}>Reset</button>
             <button type="button" className="button" data-variant="secondary" onClick={close}>Cancel</button>
             <button type="submit" className="button" data-variant="secondary" data-testid="run-options-done">Done</button>
           </> : <button type="button" className="button" data-variant="secondary" data-testid="run-options-close" onClick={close}>Close</button>}

@@ -186,7 +186,7 @@ Each card URL serves JSON-RPC 1.0 and 0.3, with HTTP+JSON under `/v1`. At startu
 - `packages/agent-server/src/serve/front-server.ts:221-226`
 - `packages/cli/src/serve-command.ts:331-344`
 - `packages/cli/src/serve-command.ts:486-500`
-- `packages/agent-server/src/serve/agent-server.ts:663-668`
+- `packages/agent-server/src/serve/agent-server.ts:664-669`
 - `packages/agent-server/src/serve/mounts/a2a.test.ts:1409-1422`
 
 </details>
@@ -337,8 +337,8 @@ New-task sends have no A2A deduplication; within one server lifetime, matching t
 - `packages/agent-server/src/serve/auth/actions.ts:95-98`
 - `packages/agent-server/src/serve/auth/actions.ts:117`
 - `packages/agent-server/src/serve/auth/actions.ts:129`
-- `packages/agent-server/src/serve/auth/actions.ts:160`
-- `packages/agent-server/src/serve/auth/actions.ts:167`
+- `packages/agent-server/src/serve/auth/actions.ts:162`
+- `packages/agent-server/src/serve/auth/actions.ts:169`
 - `packages/agent-server/src/serve/mounts/a2a.ts:772-792`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1252-1259`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1332-1347`

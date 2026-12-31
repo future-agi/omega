@@ -66,7 +66,7 @@ export function FeedbackRuns({ entryId, filters, change, go }: FeedbackRunsProps
         ? <p className="rail-note" role="alert"><RefusedNote reason={loaded.message} /></p>
         : <p className="problem rail-note" role="alert">{loaded.message}</p>)}
       {loaded.state === "ready" && shown.length === 0 && (
-        <div className="quiet rail-note" data-testid="rail-empty">
+        <div className="quiet rail-note" data-testid="rail-empty" data-filtered="true">
           <p>{loaded.total > 0 ? "No turns of this agent on this page have this feedback." : "No turns have this feedback."}</p>
           <p>{noMatchWords(filters)}</p>
           <EmptyClears filters={filters} change={change} />

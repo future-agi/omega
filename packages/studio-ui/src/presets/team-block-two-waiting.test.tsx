@@ -27,7 +27,7 @@ const connection = {
   call: (work: (client: unknown) => Promise<unknown>) => work(api),
   get info() {
     return {
-      server: { name: "omega serve" },
+      server: { name: "omega dev" },
       capabilities: [],
       caller: held.may === undefined ? undefined : { may: held.may },
     };
@@ -117,13 +117,13 @@ describe("the Team block with two agents waiting", () => {
       id === "reviewer" ? added("reviewer", "Reviewer") : added("auditor", "Auditor"),
     );
     await show();
-    expect(team()!.querySelector("code")!.textContent).toBe("omega team add reviewer --entry desk");
+    expect(team()!.querySelector("code")!.textContent).toBe(`omega team add reviewer --entry desk --server ${window.location.origin} --token-file .omega/studio.key`);
     await act(async () => {
       button("Reviewer")!.click();
     });
     await settle();
     expect(team()!.textContent).toContain("Reviewer · on the team");
-    expect(team()!.querySelector("code")!.textContent).toBe("omega team add auditor --entry desk");
+    expect(team()!.querySelector("code")!.textContent).toBe(`omega team add auditor --entry desk --server ${window.location.origin} --token-file .omega/studio.key`);
     await act(async () => {
       button("Auditor")!.click();
     });

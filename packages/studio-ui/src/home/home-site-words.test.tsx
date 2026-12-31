@@ -9,7 +9,7 @@ import { createConversationIntent, startConversation } from "./start-conversatio
 
 const h = vi.hoisted(() => ({
   cursor: 0, values: [] as unknown[], live: true, entriesState: "ready" as "ready" | "loading" | "failed", retrying: false,
-  createThread: vi.fn(), runOnThread: vi.fn(), navigate: vi.fn(), retryEntries: vi.fn(),
+  createThread: vi.fn(), runOnThread: vi.fn(), navigate: vi.fn(), retryEntries: vi.fn(), switchedModelOf: vi.fn(async (): Promise<string | undefined> => undefined),
   entry: { id: "support", label: "Support", kind: "workflow", runnable: true, loadError: null },
   connection: { call: vi.fn(), api: {} as unknown, epoch: 1, gate: { kind: "ready" },
     info: { project: { name: "Support", source: "manifest" }, server: { name: "omega dev", version: "1" }, store: { kind: "sqlite", location: null } } }
@@ -44,6 +44,7 @@ vi.mock("../connection/ConnectionProvider.js", () => ({ useOptionalConnection: (
 vi.mock("../changes/ProjectProvider.js", () => ({ useProject: () => ({ decisions: [] }) }));
 vi.mock("../drift/DevEvents.js", () => ({ useDevState: () => ({}) }));
 vi.mock("../threads/ThreadsRail.js", () => ({ requestRailOpen: vi.fn(), ThreadsRail: () => null }));
+vi.mock("../presets/useModelChoice.js", async (importOriginal) => ({ ...await importOriginal<typeof import("../presets/useModelChoice.js")>(), switchedModelOf: h.switchedModelOf }));
 vi.mock("./HomeHistory.js", () => ({ HomeHistory: () => null }));
 const { HomeScreen } = await import("./HomeScreen.js");
 
@@ -84,7 +85,7 @@ beforeEach(() => {
   const api = { createThread: h.createThread, runOnThread: h.runOnThread };
   h.connection = { ...h.connection, api, call: vi.fn((read: (api: unknown) => unknown) => read(api)) };
   h.createThread.mockReset().mockResolvedValue({ id: "thread_home", entryId: "support" });
-  h.runOnThread.mockReset(); h.navigate.mockReset(); h.retryEntries.mockReset();
+  h.runOnThread.mockReset(); h.navigate.mockReset(); h.retryEntries.mockReset(); h.switchedModelOf.mockClear();
 });
 
 describe("STUDIO-HOME-agents-retry", () => {
@@ -217,6 +218,15 @@ describe("STUDIO-HOME-uncertain-cutoff", () => {
 });
 
 describe("STUDIO-HOME-original-retry-only", () => {
+  it("starts with the model that the agent was switched to, and a repeated send keeps the one it was first sent with", async () => {
+    h.switchedModelOf.mockResolvedValueOnce("openai:gpt-6-luna");
+    h.runOnThread.mockRejectedValueOnce(new Error("response lost")).mockResolvedValue({ id: "run_1" });
+    ask("Original question"); await settle();
+    ask("Original question"); await settle();
+    expect(h.runOnThread.mock.calls.map((call) => call[1])).toEqual([{ input: "Original question", model: "openai:gpt-6-luna" }, { input: "Original question", model: "openai:gpt-6-luna" }]);
+    expect(h.switchedModelOf).toHaveBeenCalledTimes(1);
+  });
+
   it("blocks a different send from Home while the original is held, without offering it as a retry", async () => {
     h.runOnThread.mockRejectedValue(new Error("response lost"));
     ask("Original question"); await settle();

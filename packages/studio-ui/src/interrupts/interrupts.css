@@ -71,7 +71,11 @@ button.waiting-badge { border: 0; cursor: pointer; font: inherit; font-weight: 6
 /* A tool step's question (workflowInterrupt): the question, then the payload's other fields as a quiet list. */
 .decision-question { display: flex; flex-direction: column; gap: 4px; }
 .decision-question > p { margin: 0; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+/* A LangGraph interrupt's question keeps the line breaks the graph sent. */
+.decision-question > .decision-question-words { white-space: pre-wrap; }
 .decision-question-fields { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+
+.decision-choices { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* A LangGraph entry's Command beside the answer: goto rows and update rows, each one line that wraps when narrow. */
 .command-editor { border: 1px solid var(--border); border-radius: var(--radius); margin: 0; padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 8px; }
@@ -103,6 +107,9 @@ button.waiting-badge { border: 0; cursor: pointer; font: inherit; font-weight: 6
 }
 
 /* A rejection that ends the run says so before it is sent (ApprovalForm). */
+/* One call of several on a line of its own, its box beside the first line of its words. */
+.decision-call { display: flex; align-items: baseline; gap: 8px; padding: 2px 0; }
+.decision-call > span { min-width: 0; overflow-wrap: anywhere; line-height: 1.6; }
 .decision-confirm { border-inline-start: 3px solid var(--warning, currentColor); padding-inline-start: 10px; }
 .decision-confirm p { margin: 0 0 4px; }
 

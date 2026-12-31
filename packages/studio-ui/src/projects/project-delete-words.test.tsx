@@ -24,13 +24,13 @@ const deleted = () => fixture.calls.filter((call) => call.method === "DELETE");
 
 describe("deleteConfirmWords", () => {
   it("names the count and the was-in mark", () => {
-    expect(deleteConfirmWords(project("p", "Checkout QA", { runCount: 2 }))).toBe('Delete Checkout QA? Its 2 runs are kept and show "Was in Checkout QA (deleted)".');
-    expect(deleteConfirmWords(project("p", "Checkout QA", { runCount: 1 }))).toBe('Delete Checkout QA? Its 1 run is kept and shows "Was in Checkout QA (deleted)".');
+    expect(deleteConfirmWords(project("p", "Checkout QA", { runCount: 2 }))).toBe('Delete Checkout QA? Its 2 runs are kept and show "Was in Checkout QA (deleted)" for 10 minutes, in which you can undo it; after that they have no project.');
+    expect(deleteConfirmWords(project("p", "Checkout QA", { runCount: 1 }))).toBe('Delete Checkout QA? Its 1 run is kept and shows "Was in Checkout QA (deleted)" for 10 minutes, in which you can undo it; after that it has no project.');
     expect(deleteConfirmWords(project("p", "Checkout QA", { runCount: 0 }))).toBe("Delete Checkout QA? It holds no runs.");
   });
   it("keeps a sentence without the count when the count is unknown", () => {
     const words = deleteConfirmWords(project("p", "Checkout QA", { runCount: null as unknown as number }));
-    expect(words).toBe('Delete Checkout QA? Its runs are kept and show "Was in Checkout QA (deleted)".');
+    expect(words).toBe('Delete Checkout QA? Its runs are kept and show "Was in Checkout QA (deleted)" for 10 minutes, in which you can undo it; after that they have no project.');
     expect(words).not.toMatch(/holds/);
   });
 });

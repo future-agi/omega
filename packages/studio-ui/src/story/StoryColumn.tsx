@@ -14,6 +14,7 @@ import { useConnection } from "../connection/ConnectionProvider.js";
 import { useDevState } from "../drift/DevEvents.js";
 import { interruption } from "../drift/interruption.js";
 import { ReloadLine } from "../drift/ReloadLine.js";
+import { RunDriftOf } from "../drift/useRunDrift.js"; import type { StudioRunDrift } from "@omega/studio-protocol/client";
 import { chatTurnMessage } from "../chat/chat-turn.js";
 import { noCheckpointsSaved } from "../run-options/NoCheckpointsNote.js";
 import { CannotRunBar } from "../failure/CannotRunBar.js";
@@ -100,6 +101,8 @@ export interface StoryColumnProps {
   readonly onCancel: (runId: string) => void;
   /** Stops a running native LangGraph thread turn and deletes it (Stop and undo); absent where it cannot. */
   readonly onStopAndUndo?: ((runId: string) => void | Promise<void>) | undefined;
+  /** Runs a turn again from its beginning, as a version of it; absent where the agent does not run. */
+  readonly onRunAgain?: ((runId: string) => void) | undefined;
   readonly onContinue: (runId: string, view?: StudioRunView | undefined) => void; readonly continuingRuns?: ReadonlySet<string> | undefined; readonly isContinuing?: ((runId: string) => boolean) | undefined;
   /**
    * Continues a waiting run paused at a bridged LangGraph static breakpoint by deciding that breakpoint's row (the bar's
@@ -114,7 +117,7 @@ export interface StoryColumnProps {
   /** Moves the page to another run of the conversation (a version, a retry). */
   readonly onShowRun: (runId: string) => void;
   /** The turn the reader scrolled to (read-turn.ts), for the map to show it. */
-  readonly onReadTurn?: ((runId: string) => void) | undefined;
+  readonly onReadTurn?: ((runId: string) => boolean) | undefined;
   /**
    * A node selected in a turn, at the step that shows its run there (`at.step`, 1-based as the route has it): a step
    * row's own run of its node, undefined for its newest run (and for a selection that names no run, a decision's link).
@@ -144,6 +147,8 @@ export interface StoryColumnProps {
   readonly stateless?: boolean;
   /** The run options set for the turns sent from here, in words (⋯ > Run settings); the composer says them. */
   readonly runNote?: string | undefined;
+  /** What Run settings say to do when this chat is busy, where the page sends the next turn while one runs (input/Composer.tsx). */
+  readonly whenBusy?: string | undefined;
   /** The workspace's items for every turn's ⋯ (turn-actions.ts). */
   readonly turnActions?: readonly TurnAction[];
   /** Opens Run settings (the composer's footer, or the turn's ⋯ below 1280 px while the story has a menu). */
@@ -238,10 +243,13 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   const [level, setLevel] = useReadingLevel(entryId);
   const chosen = useMemo(() => {
     const picked = new Map<number, string>();
+    // A link to a comparison with the run it came from shows that run's branch.
+    const compared = findVersion(conversation.turns, route.origin);
+    if (compared !== undefined && route.origin !== undefined) picked.set(compared.turn.number, route.origin);
     const turn = conversation.turns.find((item) => item.versions.some((version) => version.runId === route.runId));
     if (turn !== undefined && route.runId !== undefined) picked.set(turn.number, route.runId);
     return picked;
-  }, [conversation.turns, route.runId]);
+  }, [conversation.turns, route.runId, route.origin]);
   const plan = props.goneRun === true ? GONE_PLAN : storyPlan(conversation.turns, chosen);
   // A Chat retry (a new run keeping the chat turn id it repeats) is labelled with the turn it repeats.
   const repeats = repeatedTurns(plan.shown.map(({ turn, version }) => ({ number: turn.number, input: shownInput(conversation.runs.get(version.runId)?.view) })));
@@ -285,10 +293,18 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   const bridged = pausedRow ?? (lastContinuing && lastRecord?.status === "waiting" && keptBridge.current?.runId === last?.version.runId
     && !lastRecord.decisions.some(isOpenDecision) ? keptBridge.current : undefined);
   const bridgedAt = bridged === undefined ? undefined : pausedWhere(bridged, graph);
-  const phase: ComposerPhase = plan.branch !== undefined
+  // A queued turn stopped before its time leaves the turn ahead of it running: the composer is that turn's then, with its Stop.
+  const ahead = lastRecord?.status !== "cancelled" ? undefined : [...plan.shown].reverse().find(({ version }) => {
+    const record = conversation.runs.get(version.runId);
+    return record !== undefined && isRunExecuting(record.status);
+  });
+  // A turn that was cut off cannot go on once its agent is another one: the server says which, and says it anew after each save.
+  const [lastDrift, setLastDrift] = useState<StudioRunDrift | undefined>();
+  const lastChanged = lastDrift?.continues === false && lastDrift.runId === last?.version.runId;
+  const phase: ComposerPhase = plan.branch !== undefined && plan.branch.inChat !== true
     ? { kind: "elsewhere", note: `Turn ${plan.branch.turnNumber} continues Branch ${plan.branch.continued.number}. Open that branch to send a message.` }
     : lastRecord === undefined ? { kind: "idle" }
-      : isRunExecuting(lastRecord.status) ? { kind: "running" }
+      : isRunExecuting(lastRecord.status) || ahead !== undefined ? { kind: "running" }
         : lastRecord.status === "waiting" ? (bridgedAt === undefined ? { kind: "waiting" }
           : bridgedAt.side === "before" ? { kind: "paused", before: bridgedAt.names, bridged: true }
             : { kind: "paused", before: undefined, after: bridgedAt.names, bridged: true })
@@ -296,7 +312,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
             // Cut off before it saved a checkpoint (Run options: saved only when a run stops), it has nothing to continue
             // from: the turn says so, and the composer sends again.
             : lastRecord.status === "interrupted" && !noCheckpointsSaved(lastRecord.view)
-              ? { kind: "interrupted", during: interruptedDuring(lastRecord, graph), cause: whyOf(lastRecord)?.cause, files: whyOf(lastRecord)?.files,
+              ? { kind: "interrupted", during: interruptedDuring(lastRecord, graph), cause: whyOf(lastRecord)?.cause, files: whyOf(lastRecord)?.files, exit: whyOf(lastRecord)?.exit, changed: lastChanged,
                 ...(awaitsBridgeAnswer(lastRecord.view) ? { answerPending: true } : {}) }
               : { kind: "idle" };
   const barRunId = canRun && phase.kind === "paused" ? last?.version.runId : undefined;
@@ -334,7 +350,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
     }), openCard);
   useEffect(() => { if (decision !== undefined) lastCard.current = decision; }, [decision]);
   const primary = storyPrimary({
-    elsewhere: props.sendSecondary === true, decision, anyRunning, branch: plan.branch !== undefined,
+    elsewhere: props.sendSecondary === true, decision, anyRunning, branch: plan.branch !== undefined && plan.branch.inChat !== true,
     last: last === undefined || lastRecord === undefined ? undefined : { runId: last.version.runId, status: lastRecord.status },
     canRetryLast: canRetry && last !== undefined && !refusedRetries.has(last.version.runId)
   });
@@ -412,7 +428,9 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   const { onScroll, follow, newSteps, waiting, following, holdAt } = useStoryFollow(scroller, steps, held, shownKey, plan.shown.length, anyRunning);
   // The turn picked (the route's run) is shown, and marked (TurnView); the newest one by following the end again.
   const picked = route.runId !== undefined && plan.shown.some(({ version }) => version.runId === route.runId) ? route.runId : undefined;
-  useShowPicked(scroller, picked, holdAt, picked !== undefined && picked === last?.version.runId, follow);
+  // The turn the address was just moved to because the reader scrolled to it (read-turn.ts): it is not brought into view again.
+  const readHere = useRef<string | undefined>(undefined);
+  useShowPicked(scroller, picked, holdAt, picked !== undefined && picked === last?.version.runId, follow, readHere);
   // Back to following from the pill: a decision that waits there takes focus then, so `a` and `r` work on what is seen.
   // The pill that says it waits is asked for that card, so it takes focus from a message being written too (its text stays).
   const followFromPill = () => {
@@ -432,6 +450,8 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   const shape = props.messageAgent === true && schema === null ? PLAIN_MESSAGE_SHAPE : composerShape(schema, composerLast);
   // A chat turn goes with the conversation's earlier messages (the branch shown), when the agent takes them.
   const historyField = shape.kind === "message" ? shape.history : undefined;
+  // The page puts those together as the message is sent, so while a turn runs its answer would be missing from them.
+  const needsAnswer = historyField !== undefined || (shape.kind === "message" && shape.list === true);
   // A message continues the branch shown, after its newest chat reply (as Chat sends).
   const sendAfter = () => shownChatLeaf(plan.shown.map(({ version }) => version.runId), (runId) => {
     const view = conversation.runs.get(runId)?.view;
@@ -459,11 +479,14 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
   // can read instead, and offers no example chip (each one sends).
   const reader = composerRefusal(connection.info, threadId === undefined && props.stateless !== true) !== null;
   const examples = shape.kind === "message" && !reader ? shape.examples : [];
+  // Before the first answer there is no ⋯ yet: the agent's settings, tests and evaluators are one quiet link each, when they exist.
+  const restActions = (props.turnActions ?? []).filter((item) => (item.id === "settings" || item.id === "tests" || item.id === "evaluators") && !Object.hasOwn(item, "menuOnly"));
   const empty = conversation.ready && plan.shown.length === 0 && route.runId === undefined;
   const statusRunId = pageStatusRunId(route.runId, last?.version.runId, live?.runId);
   // The step view takes the turns' place and gives it back where the reader was (the scroll is kept while it is out of sight).
   const replacing = props.replaced !== undefined;
-  useReadTurn(scroller, shownKey, props.onReadTurn, !replacing);
+  const { onReadTurn } = props;
+  useReadTurn(scroller, shownKey, onReadTurn === undefined ? undefined : (id) => { readHere.current = onReadTurn(id) ? id : undefined; }, !replacing);
   // Below 1280, keep Send in place and put secondary Run settings in the existing ⋯ (calm rule 14).
   // Before a turn's menu can render, or while a step replaces the story, the footer remains its way in. An Agent's Graph
   // keeps them in its composer's Options, before and after a turn.
@@ -507,10 +530,9 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
                 ))}
               </div>
             )}
-            {/* Before the first answer there is no ⋯ yet: the agent's settings and tests are one quiet link each, when they exist. */}
-            {canRun && (props.turnActions ?? []).some((item) => item.id === "settings" || item.id === "tests" || item.id === "evaluators") && (
+            {canRun && restActions.length > 0 && (
               <p className="story-empty-actions">
-                {(props.turnActions ?? []).filter((item) => item.id === "settings" || item.id === "tests" || item.id === "evaluators").map((item) => (
+                {restActions.map((item) => (
                   <button key={item.id} type="button" className="text-button" data-testid={`story-action-${item.id}`} onClick={() => item.select("")}>
                     {item.label}
                   </button>
@@ -562,6 +584,7 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
         {/* The story's last line, always held open (one line high): a reload is said here, after the newest turn, and
             coming or going it moves nothing, for a reader at the end or one scrolled up (§6.4 "Reloading"). */}
         <div className="story-end" data-testid="story-end" role="status" aria-live="polite"><ReloadLine /></div>
+        {last !== undefined && lastRecord?.status === "interrupted" && <RunDriftOf key={last.version.runId} runId={last.version.runId} status={lastRecord.status} onDrift={setLastDrift} />}
       </div>
       {!replacing && <NewStepsPill count={newSteps} waiting={waiting} onFollow={followFromPill} />}
       {/* The composer is absent when the agent cannot run here (calm rule 5), and its place says why: never a silent gap. */}
@@ -572,12 +595,13 @@ export function StoryColumn(props: StoryColumnProps): ReactElement {
       {threadId !== undefined && <StopAllTurns threadId={threadId} executing={executing} onStopped={props.onRunChanged} />}
       {canRun && (
         <Composer entryId={entryId} thread={threadId} agent={agent} schema={schema} lastInput={composerLast} example={props.inputExample} where={props.inputWhere} phase={phase} busy={props.busy || bridgedBusy} problem={props.problem}
-          secondary={primary.kind !== "composer"} stateless={props.stateless === true} runNote={props.runNote}
+          secondary={primary.kind !== "composer"} stateless={props.stateless === true} runNote={props.runNote} whenBusy={threadId === undefined || props.stateless === true || needsAnswer ? undefined : props.whenBusy} needsAnswer={needsAnswer}
           onRunSettings={foldRunSettings ? undefined : onRunSettings} onRunMany={foldRunSettings ? undefined : onRunMany} extra={props.composerExtra} earlierMessages={props.earlierMessages} messageAgent={props.messageAgent} startsFresh={props.startsFresh} inspecting={replacing || props.timing === true}
           startsConversation={threadId === undefined && props.stateless !== true}
-          onSend={sendTurn} onCancel={() => { if (last !== undefined) props.onCancel(last.version.runId); }}
-          onStopAndUndo={props.onStopAndUndo === undefined || last === undefined ? undefined : () => props.onStopAndUndo?.(last.version.runId)}
+          onSend={sendTurn} onCancel={() => { const turn = ahead ?? last; if (turn !== undefined) props.onCancel(turn.version.runId); }}
+          onStopAndUndo={props.onStopAndUndo === undefined || last === undefined || ahead !== undefined ? undefined : () => props.onStopAndUndo?.(last.version.runId)}
           onEditStateAndFork={props.onEditStateAndFork === undefined || last === undefined ? undefined : () => props.onEditStateAndFork?.(last.version.runId)}
+          onRunAgain={props.onRunAgain === undefined || last === undefined ? undefined : () => props.onRunAgain?.(last.version.runId)}
           onContinue={() => {
             if (last === undefined) return;
             if (bridged !== undefined) props.onContinueBreakpoint?.(last.version.runId, bridged.id); else props.onContinue(last.version.runId, lastRecord?.view);

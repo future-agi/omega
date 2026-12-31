@@ -12,5 +12,6 @@ export const outputDrawer: DrawerRegistration = lazyDrawer({
   className: "output-drawer",
   closeTestId: "output-close",
   loading: "Loading Program output…",
+  whenShown: true,
   load: async () => (await import("./OutputDrawer.js")).OutputDrawer,
 });

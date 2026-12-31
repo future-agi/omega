@@ -5,6 +5,7 @@
 // code (a save), so it updates itself; nothing here reads a clock or the file. Every screen reads an entry's load problem
 // the same way (entryLoadProblem), so each one that cannot run says why in the same words.
 
+import { onlyLooks } from "../run/reader-words.js";
 import type { StudioEntry } from "@omega/studio-protocol/client";
 
 /** An entry's load error as omega dev lists it (code, message, hint). */
@@ -79,7 +80,9 @@ export function loadProblemWords(error: EntryLoadError, module: string, options:
     detail: detail === "" ? "omega dev could not load it." : detail,
     hint,
     // The server's fix already says to save (and that Studio reloads): said once, never twice.
-    next: hint !== undefined && /\bsave\b/i.test(hint) ? `${back} as soon as it loads; this card updates itself.`
+    // Who opened a shared link has neither Send nor the file.
+    next: onlyLooks() ? "This card updates itself as soon as it loads."
+      : hint !== undefined && /\bsave\b/i.test(hint) ? `${back} as soon as it loads; this card updates itself.`
       : `${back} as soon as it loads: this card updates itself when you save the file.`
   };
 }

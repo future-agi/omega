@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { StrictMode, act } from "react";
 import { createRoot } from "react-dom/client";
-import { expect, it, vi } from "vitest";
+import { beforeAll, expect, it, vi } from "vitest";
 import type { StudioCheckpointState } from "@omega/studio-protocol/client";
 import type { GraphRoute } from "../router/routes.js";
 import { useRoute } from "../router/useRoute.js";
 import { TreeEntryView } from "./TreeEntryView.js";
+import { loadDrawer } from "../app/drawer-load.test-helpers.js";
 
 vi.mock("../connection/ConnectionProvider.js", () => {
   const api = {
@@ -30,6 +31,7 @@ function Page() {
   return route.kind === "home" ? null : <TreeEntryView route={route as GraphRoute} entryId="tree" navigate={navigate} theme="light" onThreadChange={noop} />;
 }
 
+beforeAll(() => loadDrawer("compare-run-checkpoints"));
 it.each([
   { change: "page run", route: "#/t/thread-1?run=run-b", pair: ["run-b", "b2", "run-a", "a2"] },
   { change: "page kind", route: "#/e/tree?run=run-a", pair: ["run-a", "a2", "run-b", "b2"] }

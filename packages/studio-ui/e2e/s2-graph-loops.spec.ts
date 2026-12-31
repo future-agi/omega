@@ -7,7 +7,7 @@
 //   2. after a run approved at pass 2: ×2 on the three steps of the loop, the loop edge taken, publish done and editor
 //      not run; the toggle appears (one control), the workspace stays within 14 controls at rest; Expanded lists each
 //      run with its pass, Aggregated puts every card back exactly where it was; no edge ever vanishes;
-//   3. live: while the writer runs its second pass the card says "pass 2 of 3" and only the loop edge runs into it;
+//   3. live: while the writer runs its second pass the card says "pass 2 · max 3" and only the loop edge runs into it;
 //   4. never approved: three passes, then "Hand to an editor", the "still needs work" pill taken;
 //   5. positions are the same before a run and after two different runs, and nothing scrolls sideways at 390.
 // Evidence shots at 1440 and 390, light and dark, go to the lane's .omega/program/S2-GRAPH/shots.
@@ -162,7 +162,7 @@ describe.each(e2eEngines())("S2-GRAPH loops on the map in %s (built omega dev; s
     await page.locator('[data-testid="map-mode-expanded"]').click();
     await page.waitForSelector('[data-testid="studio-node"][data-node-id="write"] [data-testid="node-runs"]');
     expect(same(await page.locator('[data-testid="studio-node"][data-node-id="write"] [data-testid="node-run"] .map-run-label').allTextContents(),
-      ["Pass 1 of 3", "Pass 2 of 3"]), "Expanded names the writer's two passes").toBe(true);
+      ["Pass 1 of 2", "Pass 2 of 2"]), "Expanded names the writer's two passes").toBe(true);
     const lines = await page.locator('[data-testid="studio-node"][data-node-id="write"] [data-testid="node-run"] .map-run-line').allTextContents();
     expect((lines[0] ?? "").includes("Draft v1"), "pass 1 shows the first draft").toBe(true);
     expect((lines[1] ?? "").includes("Draft v2"), "pass 2 shows the second draft").toBe(true);
@@ -181,7 +181,7 @@ describe.each(e2eEngines())("S2-GRAPH loops on the map in %s (built omega dev; s
     await finish(watched);
   }, 180_000);
 
-  it("live: while the writer runs its second pass, its card says pass 2 of 3 and only the loop edge runs into it", async () => {
+  it("live: while the writer runs its second pass, its card says pass 2 · max 3 and only the loop edge runs into it", async () => {
     const { watched, page } = await openPage();
     // The map is open before the run starts, so the run opens by a hash change; [hold] makes the writer's second draft
     // take 12 s, a step long enough that a frame held back shows (WebKit once received each frame's rest only with the
@@ -197,9 +197,9 @@ describe.each(e2eEngines())("S2-GRAPH loops on the map in %s (built omega dev; s
     const until = Date.now() + 40_000;
     while (seen === undefined && Date.now() < until) {
       const now = await runningSnapshot(page, "write");
-      const said = `${now.status ?? "no card"}${now.pass === null ? "" : now.pass === "pass 2 of 3" ? " (pass 2)" : " (another pass)"}`;
+      const said = `${now.status ?? "no card"}${now.pass === null ? "" : now.pass === "pass 2 · max 3" ? " (pass 2)" : " (another pass)"}`;
       if (trail.at(-1) !== said) trail.push(said);
-      if (now.status === "running" && now.pass === "pass 2 of 3") seen = now;
+      if (now.status === "running" && now.pass === "pass 2 · max 3") seen = now;
       else await page.waitForTimeout(50);
     }
     expect(seen, `the writer's card said: ${trail.join(" → ")}`).toBeDefined();

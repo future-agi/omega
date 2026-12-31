@@ -88,6 +88,25 @@ describe("images in a chat", () => {
     expect(held.send).toHaveBeenCalledWith("thread_1",
       { message: "What is this?", images: [{ mediaType: "image/png", data: btoa(String.fromCharCode(...bytes)) }] }, { background: true });
 
+    // A file that only has the ending of a picture is not taken: the model would refuse it, and every later message with it.
+    held.send.mockClear();
+    vi.stubGlobal("createImageBitmap", async (file: File) => {
+      if (file.name !== "a.png") throw new DOMException("The source image could not be decoded.", "InvalidStateError");
+      return { close: () => undefined };
+    });
+    const pick = async (...names: string[]) => {
+      Object.defineProperty(input, "files", { value: names.map((name) => new File([bytes], name, { type: "image/png" })), configurable: true });
+      await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+      await flush();
+    };
+    await pick("a.png", "notes.png");
+    expect(host.querySelectorAll('[data-testid="chat-remove-image"]')).toHaveLength(0);
+    expect(host.textContent).toContain("This file can't be opened as a picture. Choose another one.");
+    await pick("a.png");
+    expect(host.querySelectorAll('[data-testid="chat-remove-image"]')).toHaveLength(1);
+    expect(host.textContent).not.toContain("can't be opened as a picture");
+    vi.unstubAllGlobals();
+
     act(() => root.render(<Composer title="Agent" answering={false} sending={false} problem={undefined} onSend={() => Promise.resolve(true)} onStop={() => undefined} />));
     expect(host.querySelector('[data-testid="chat-add-image"]')).toBeNull();
     expect(NOT_YET.some(([what]) => /attachment/i.test(what))).toBe(false);

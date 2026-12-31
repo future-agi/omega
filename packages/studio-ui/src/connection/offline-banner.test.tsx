@@ -21,6 +21,7 @@ let root: Root;
 let server: "ready" | "stopped" | "rejected";
 let edition: number;
 let online: boolean;
+let answersOffline: boolean;
 
 function info() {
   return { protocol: "studio-protocol/1.0", supported: ["1.0"], project: { name: "Example" } };
@@ -30,10 +31,11 @@ beforeEach(() => {
   server = "ready";
   edition = 1;
   online = true;
+  answersOffline = false;
   vi.spyOn(window.navigator, "onLine", "get").mockImplementation(() => online);
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => {
-    if (!online || server === "stopped") throw new TypeError("Failed to fetch");
+    if ((!online && !answersOffline) || server === "stopped") throw new TypeError("Failed to fetch");
     if (server === "rejected") return Response.json({ error: { code: "unauthorized", message: "Key rejected" } }, { status: 401 });
     const url = new URL(String(input));
     if (url.pathname.endsWith("/info")) return Response.json(info());
@@ -88,6 +90,26 @@ it("keeps the comparison and its focused picker through a browser connection los
   expect(comparison().textContent).toContain("run-a-2");
   expect(Array.from(right.options, (option) => option.value)).toContain("run-2");
   expect(document.activeElement).toBe(right);
+});
+
+it("comes back by itself when omega dev answers again while the browser still has no network", async () => {
+  const studio = connection();
+  await mount(studio);
+  const epoch = studio.epoch;
+  vi.useFakeTimers();
+  try {
+    await setOnline(false);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    expect(host.textContent).toContain("Connection lost. Reconnecting…");
+
+    // omega dev is started again on this computer: no `online` event, and nothing pressed.
+    edition = 2;
+    answersOffline = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_100); });
+    expect(host.textContent).not.toContain("Connection lost. Reconnecting…");
+    expect(studio.epoch).toBe(epoch + 1);
+    expect(comparison().textContent).toContain("run-a-2");
+  } finally { vi.useRealTimers(); }
 });
 
 it("keeps focus in the drawer when refreshing a folded comparison value removes its button", async () => {

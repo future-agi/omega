@@ -416,7 +416,8 @@ describe("C26 c25 Studio security forward-port", () => {
     expect(report.rotated?.atRun.masked).toBe("history [redacted] | [redacted] end");
     const next = replacement(report);
     expect(next.atImport.env.C26_MANIFEST).toBe(values.replacement);
-    expect(next.atImport.env.C26_SESSION).toBeUndefined();
+    // The session's value was taken back, so the project's own one counts again. It is masked like every other.
+    expect(next.atImport.env.C26_SESSION).toBe(values.manifestSession);
     expect(next.atImport.registered).toEqual(expect.arrayContaining([...manifestValues, values.first, values.second, values.replacement]));
     expect(next.atImport.masked).toBe("import [redacted] end");
     expect(next.atRun.masked).toBe("history [redacted] | [redacted] end");
@@ -436,7 +437,8 @@ describe("C26 c25 Studio security forward-port", () => {
     const next = replacement(report);
     expect(report.handshakeEntered).toBe(true);
     expect(next.atImport.env.C26_SESSION).toBe(values.last);
-    expect(next.atImport.env.C26_REMOVED).toBeUndefined();
+    // Taken back in the session: the project's own value.
+    expect(next.atImport.env.C26_REMOVED).toBe(values.removed);
     expect(report.handshakeEnvs).toBeGreaterThanOrEqual(2);
     expect(next.atImport.env.C26_POSTLOAD).toBeUndefined();
     expect(next.atRun.env.C26_POSTLOAD).toBe(values.postload);

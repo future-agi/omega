@@ -27,12 +27,15 @@ export interface HomeLists {
   readonly attention: readonly AttentionItem[];
 }
 
-/** An agent entry with no app beside it: it chats once its module exports one. */
+/**
+ * An agent entry with no app beside it: it chats once its module exports one. The advice names the function form: an app that is a
+ * plain object passes no question on, so a tool that needs a yes would be refused unasked (calls/CouldNotAsk.tsx).
+ */
 export const AGENTS_NOT_RUN_HERE = "Studio can show this agent but has nothing to chat with it on.";
-export const AGENT_FIX = "Export app (an OmegaApp from createOmega) beside it.";
+export const AGENT_FIX = "Export app beside it: a function that passes what Studio gives it on to createOmega, so that Studio can ask you about its tools.";
 /** A workflow or team with no app to run it on (its module exports no `app`). */
 export const NO_APP_HERE = "Studio can show it but has nothing to run it on.";
-export const NO_APP_FIX = "Export app (an OmegaApp from createOmega) from its module.";
+export const NO_APP_FIX = "Export app from its module: a function that passes what Studio gives it on to createOmega, so that Studio can ask you about its tools.";
 
 /** Agents with an ask box or Run (ready and runnable), and the rest under Needs attention. */
 export function homeLists(entries: readonly StudioEntry[]): HomeLists {
@@ -135,6 +138,14 @@ const KIND_WORDS = { approval: "needs your approval", wait: "needs an answer", b
 export function waitingWhat(item: StudioInterrupt, agent: string, shared = false): string {
   if (item.kind === "tool" && item.tool !== undefined && item.tool !== null) return `${agent} wants to run ${item.tool.toolName}`;
   return `${agent} ${shared && item.kind === "approval" ? "needs an approval" : KIND_WORDS[item.kind]}`;
+}
+
+const WITHDRAWN_WORDS = { approval: "had asked for your approval", wait: "had asked for an answer", breakpoint: "was paused", tool: "had asked to use a tool" } as const;
+
+/** What a question that was withdrawn had asked: "Support tools had asked to run write_file". */
+export function withdrawnWhat(item: StudioInterrupt, agent: string): string {
+  if (item.kind === "tool" && item.tool !== undefined && item.tool !== null) return `${agent} had asked to run ${item.tool.toolName}`;
+  return `${agent} ${WITHDRAWN_WORDS[item.kind]}`;
 }
 
 /** "just now", "4 min ago", "2 h ago", "3 days ago". */

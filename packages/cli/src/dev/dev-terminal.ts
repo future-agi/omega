@@ -11,7 +11,7 @@ import { STUDIO_KEY_FILE } from "./dev-key.js";
 import { listenForDevKeys } from "./dev-keys-input.js";
 import { credentialNames, declaredEnvNames, modelsLine, projectModels, projectModelSpecs, projectUsesEcho } from "./dev-models.js";
 import { studioOpener, type StudioOpenResult } from "./dev-open.js";
-import { platformLinkLine, printStudioDevStart } from "./dev-print.js";
+import { platformLinkLine, printStudioDevStart, retentionLine } from "./dev-print.js";
 import type { StudioDevHandle } from "./dev-start.js";
 
 /** The capability a Studio advertises when its page asks for a model key itself (Add a model, lane L3). */
@@ -27,7 +27,7 @@ export async function runStudioDevInTerminal(handle: StudioDevHandle, args: Stud
   catch (error) {
     print(`Studio could not print its short start (${maskCaughtErrorText(error, error instanceof Error ? error.message : String(error))}); here is the full one:`);
     printStudioDevStart(handle.server, args.storePath, print, args.tokenFile, handle.worker, {
-      key: handle.key.origin, keyNote: handle.key.note, keyShared: handle.key.shared, terminal: true, ...(args.platformOrigin === undefined ? {} : { platformOrigin: args.platformOrigin })
+      key: handle.key.origin, keyNote: handle.key.note, keyShared: handle.key.shared, terminal: true, pageOff: pageIsOff(args), ...(args.platformOrigin === undefined ? {} : { platformOrigin: args.platformOrigin })
     });
   }
   try { await handle.wait; }
@@ -52,20 +52,23 @@ async function startInTerminal(handle: StudioDevHandle, args: StudioDevArgs, pri
   const keyFromVariable = handle.key.origin === "environment";
   const shownUrl = keyFromVariable ? `${server.url}/` : server.pageUrl;
   let opened: StudioOpenResult | undefined;
-  if (args.open) opened = await opener.open();
+  const pageOff = pageIsOff(args);
+  if (args.open && !pageOff) opened = await opener.open();
   const keys = listenForDevKeys({
-    open: () => { void opener.open().then((result) => { if (!result.opened) print(`Could not open a browser (${result.reason}); open ${shownUrl}`); }); },
+    open: () => { if (!pageOff) void opener.open().then((result) => { if (!result.opened) print(`Could not open a browser (${result.reason}); open ${shownUrl}`); }); },
     stop: () => { void handle.close().catch(() => undefined); }
   });
   const platformLine = platformLinkLine(server, args.platformOrigin, !keyFromVariable);
   for (const line of studioDevHumanLines({
     url: server.url, pageUrl: shownUrl, opened, project: server.project, runnable,
     models: modelsLine(models, info.capabilities.includes(MODEL_KEYS_CAPABILITY), projectUsesEcho(server.project)),
-    storePath: args.storePath, root, keys: keys !== undefined, ...(platformLine === undefined ? {} : { platformLine }),
+    storePath: args.storePath, root, keys: keys !== undefined, pageOff, ...(platformLine === undefined ? {} : { platformLine }),
     // The key file, as the script listing names it; OMEGA_STUDIO_TOKEN's key is not saved there.
     ...(keyFromVariable ? { keyFromVariable } : { keyFile: STUDIO_KEY_FILE.split("\\").join("/"), keyShared: handle.key.shared === true }),
     ...(handle.key.note === undefined ? {} : { keyNote: handle.key.note })
   })) print(line);
+  const cleanup = retentionLine(server.retention);
+  if (cleanup !== undefined) print(cleanup);
   if (handle.key.origin === "rotated") print("A new key: links with the old key cannot open this server. Other instances still running keep their keys.");
   return () => { keys?.close(); opener.close(); };
 }
@@ -90,3 +93,4 @@ function inheritedModelEnv(args: StudioDevArgs): Readonly<Record<string, string 
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText } from "../environment-variable-name.js";
+import { pageIsOff } from "./dev-page-off.js";

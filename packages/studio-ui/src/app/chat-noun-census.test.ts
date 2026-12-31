@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
-// One noun for a chat: the rail calls it a chat ("Chats", "Show chats", "Delete chats older than…", "No chats.
+// One noun for a chat: the rail calls it a chat ("Chats", "Show chats", "Delete chats…", "No chats.
 // Send a message to start one."), so a string a person reads anywhere in Studio says "chat" too, not "conversation" or
 // "thread". The census reads every source file under src (tests aside) and lists each user-visible string — a quoted or
 // template literal, or a line of JSX text — whose words say "conversation(s)" or "thread(s)". API names, routes, ids,
@@ -129,11 +129,6 @@ const PINNED = places([
     "e2e/gone-and-cut.spec.ts:221",
   ],
   [
-    "src/run-options/run-options.ts",
-    "Starts from this conversation's saved state",
-    "src/run-options/thread-state-seed.test.tsx:20",
-  ],
-  [
     "src/subagents/SubagentsView.tsx",
     "None of the latest ${turns.length} turns of this conversation started a subagent.",
     "src/subagents/subagents-r7.test.tsx:232",
@@ -240,16 +235,6 @@ const TIED = places([
     "src/connection/CallerPopover.tsx",
     "Rename conversations or edit their metadata",
     "Rename conversations and edit their metadata",
-  ],
-  [
-    "src/run-options/run-options.ts",
-    "Start from this conversation's saved state",
-    "Starts from this conversation's saved state",
-  ],
-  [
-    "src/threads/run-target.ts",
-    'The last turn saved no step results to start from. Turn off \\"Start from this conversation\'s saved state\\" in Run settings, or send a turn that finishes a step first.',
-    "Starts from this conversation's saved state",
   ],
   [
     "src/threads/DeleteThread.tsx",
@@ -371,7 +356,7 @@ it("finds the rail's noun in the rail it takes it from", () => {
     'aria-label="Chats"',
     "Show chats",
     "Hide chats",
-    "Delete chats older than…",
+    "Delete chats…",
     "No chats. Send a message to start one.",
   ]) {
     expect(rail, text).toContain(text);

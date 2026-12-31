@@ -10,11 +10,14 @@ import {
   type StudioSocietyFrame,
   type StudioSocietyFold,
 } from "@omega/studio-protocol/client";
+import { societyControls, type SocietyControlState } from "./society-controls.js";
 
 export interface SocietyScreenState {
   readonly fold: StudioSocietyFold;
   readonly board: SocietyBoardView;
   readonly boardMembers: ReadonlyMap<string, SocietyBoardMember>;
+  /** What a person holds or has paused. */
+  readonly controls: SocietyControlState;
 }
 
 interface BoardCheckpoint {
@@ -84,6 +87,7 @@ export class SocietyScreenModel {
       fold: this.foldModel.at(target),
       board: board.view,
       boardMembers: board.members,
+      controls: societyControls(this.items, target),
     };
     this.lastRead = { position: target, state };
     return state;

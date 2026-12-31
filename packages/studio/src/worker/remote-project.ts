@@ -56,7 +56,7 @@ function remoteEntry(entry: StudioWorkerEntry, generation: number, execute: Stud
     ...(entry.graphSchemas === undefined ? {} : { graphSchemas: entry.graphSchemas })
   };
   if (entry.body === undefined) return { ...base, ...(entry.loadError === undefined ? {} : { loadError: entry.loadError }) };
-  const journal = entry.toolJournal === undefined ? {} : { toolJournal: entry.toolJournal };
+  const journal = { ...(entry.toolJournal === undefined ? {} : { toolJournal: entry.toolJournal }), ...(entry.toolJournalInMemory === undefined ? {} : { toolJournalInMemory: entry.toolJournalInMemory }) };
   const { runnable, ...declared } = entry.body;
   const app = { ...remoteApp(entry.id, generation, execute, tryCall),
     ...(listMemory === undefined ? {} : {

@@ -10,7 +10,7 @@ import { isOmegaAgentWorkflow } from "../chat/omega-agent-admission.js";
 import { recordedStudioAskPrincipal } from "../runs/ask-handle-scope.js";
 
 /** Group runs already linked to one recorded thread. Native collection evidence uses the server binding. */
-export async function askSessionOf(state: StudioServerState, row: StudioRunIndexEntry): Promise<string | undefined> {
+export async function askSessionOf(state: StudioServerState, row: Pick<StudioRunIndexEntry, "id" | "workflow" | "workflowId" | "input">): Promise<string | undefined> {
   if (!isOmegaAgentWorkflow(row.workflow)) {
     const principal = await recordedStudioAskPrincipal(state, row.id);
     return principal === undefined ? undefined : JSON.stringify([row.workflowId, principal]);

@@ -205,6 +205,8 @@ describe("PromptPlayground variables, overrides, and execution", () => {
     await setInput('[data-testid="playground-temperature"]', "0.5");
     await setInput('[data-testid="playground-max-tokens"]', "30");
     expect(host.querySelector('[data-testid="playground-override-problem"]')).toBeNull();
+    // It is no limit: the request below has no such field, and the page says so.
+    expect(host.querySelector('[data-testid="playground-max-tokens-note"]')?.textContent).toBe("The model is not told: the answer's length is only compared with 30 afterwards.");
 
     await click('[data-testid="playground-run-a"]');
     expect(fixture.send).toHaveBeenCalledTimes(1);
@@ -221,10 +223,49 @@ describe("PromptPlayground variables, overrides, and execution", () => {
     expect(host.querySelector('[data-testid="playground-budget-a"]')?.textContent).toContain("exceeds 30 maxTokens target");
   });
 
+  it("sends nothing while a variable has no value: Run names it and puts the cursor there, and the braces go only when asked for", async () => {
+    await renderPlayground();
+    await setInput('[data-testid="playground-var-order_id"]', "A-1001");
+    await click('[data-testid="playground-run-a"]');
+    expect(fixture.send).not.toHaveBeenCalled();
+    const said = () => host.querySelector('[data-testid="playground-unset"]')?.textContent;
+    expect(said()).toContain("Nothing was sent: give customer a value first.");
+    expect(document.activeElement?.getAttribute("data-testid")).toBe("playground-var-customer");
+
+    await setInput('[data-testid="playground-var-customer"]', "Ada");
+    expect(said()).toBeUndefined();
+    await click('[data-testid="playground-run-a"]');
+    expect((fixture.send.mock.calls[0]![2] as StudioCallTryRequest).messages![0]!.content).toBe("Help Ada clearly.");
+
+    // A value that was typed and taken away again is missing too, and its braces stay when the prompt is sent as it is written.
+    await setInput('[data-testid="playground-var-customer"]', "");
+    await click('[data-testid="playground-run-a"]');
+    expect(fixture.send).toHaveBeenCalledTimes(1);
+    await click('[data-testid="playground-run-as-written"]');
+    expect(fixture.send).toHaveBeenCalledTimes(2);
+    expect((fixture.send.mock.calls[1]![2] as StudioCallTryRequest).messages![0]!.content).toBe("Help {{customer}} clearly.");
+    expect(said()).toBeUndefined();
+  });
+
+  it("in A/B looks only at the prompts it is about to run", async () => {
+    await renderPlayground();
+    await click('[data-testid="playground-mode-ab"]');
+    await setInput('[data-testid="playground-a-system"]', "Be kind.");
+    await setInput('[data-testid="playground-a-user"]', "Where is my order?");
+    await click('[data-testid="playground-run-both"]');
+    expect(fixture.send).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-testid="playground-unset"]')?.textContent).toContain("give customer, order_id a value first");
+    await click('[data-testid="playground-run-a"]');
+    expect(fixture.send).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('[data-testid="playground-unset"]')).toBeNull();
+  });
+
   it("shows 403 refusals in the refused-note look", async () => {
     fixture.may = ["calls:try"];
     fixture.send.mockRejectedValue(new StudioClientError(403, "forbidden", "Tries are operator-only"));
     await renderPlayground();
+    await setInput('[data-testid="playground-var-customer"]', "Ada");
+    await setInput('[data-testid="playground-var-order_id"]', "A-1001");
     await click('[data-testid="playground-run-a"]');
     expect(host.querySelector('[data-testid="playground-refused-a"]')?.textContent).toContain("Only the server operator can try a call");
   });

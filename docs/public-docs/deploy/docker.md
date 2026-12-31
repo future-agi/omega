@@ -194,6 +194,10 @@ For Omega Agents state in containers and deployment environment details, see [Do
 
 See [Check that it works](docker-image.md#check-that-it-works).
 
+## Verify an image
+
+See [Verify an image](docker-image.md#verify-an-image).
+
 ## What the image contains
 
 See [What the image contains](docker-image.md#what-the-image-contains).

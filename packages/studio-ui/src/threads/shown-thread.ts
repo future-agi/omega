@@ -7,6 +7,7 @@
 // (`studioShownThread`). Each row says what its run's header says; a native LangGraph pause marks the thread
 // Interrupted while its run row stays Waiting for you, so its mark agrees with the thread filter.
 
+import type { ChatPlace } from "../story/turn-model.js";
 import {
   studioShownRunStatus, studioShownThread, studioThreadRunStates, type StudioProjectState, type StudioThread, type StudioThreadStatus
 } from "@omega/studio-protocol/client";
@@ -21,6 +22,8 @@ export interface RailRun {
   /** The run it was forked, replayed or copied from: the rail shows it as a tree (run-tree/run-tree.ts). */
   readonly parentRunId?: string;
   readonly relation?: "fork" | "replay" | "copy";
+  /** Where its message stands in the chat (story/turn-model.ts). */
+  readonly chat?: ChatPlace;
 }
 
 export interface RailThread {
@@ -41,7 +44,8 @@ export function railThread(thread: StudioThread, toolCallsWaiting: ReadonlySet<s
     look: shown.run === null ? undefined : runStatusLook(shown.status === "interrupted" ? "interrupted" : shown.run.status),
     runs: states.map((run, index) => ({
       id: run.id, number: index + 1, status: studioShownRunStatus(run.status, run.toolCallWaiting),
-      ...(run.parentRunId === undefined ? {} : { parentRunId: run.parentRunId }), ...(run.relation === undefined ? {} : { relation: run.relation })
+      ...(run.parentRunId === undefined ? {} : { parentRunId: run.parentRunId }), ...(run.relation === undefined ? {} : { relation: run.relation }),
+      ...(run.chat === undefined ? {} : { chat: run.chat })
     }))
   };
 }

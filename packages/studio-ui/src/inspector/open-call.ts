@@ -1,5 +1,5 @@
-// A request to show one model call of a turn in its step's view: one concern. Timing's "Try this call" and a story row's
-// nested model call ask for a call; the page then opens that step (the route names the run and the node, never a call
+// A request to show one call of a turn in its step's view: one concern. Timing's "Try this call", a story row's nested
+// model call and a tool's card on the map ask for a call; the page then opens that step (the route names the run and the node, never a call
 // id: calm rule 9), and the step view takes the request when it shows that run's node: it opens Try this call on the
 // call, or scrolls its list to it. A request is taken once; a newer one replaces an older one.
 

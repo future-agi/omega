@@ -115,8 +115,8 @@ function slice(members: readonly Member[]): StudioRunAnalyticsSlice {
  * Group a run's model shares for analytics and run list filtering. A literal '(unnamed)' and an empty label share a group.
  * The result has one empty group for totals without shares ('(none)') or unreadable totals ('(unknown)').
  */
-export function studioRunModelGroups(totals: Pick<StudioRunTotals, "byModel"> | null): ReadonlyMap<string, readonly StudioModelTotals[]> {
-  const shares = totals?.byModel ?? [];
+export function studioRunModelGroups(totals: Pick<StudioRunTotals, "byModel" | "asked"> | null): ReadonlyMap<string, readonly StudioModelTotals[]> {
+  const shares = [...totals?.byModel ?? [], ...totals?.asked?.byModel ?? []];
   if (!shares.length) return new Map([[totals ? "(none)" : "(unknown)", []]]);
   const models = new Map<string, StudioModelTotals[]>();
   for (const share of shares) {
@@ -168,7 +168,8 @@ export function aggregateStudioRunAnalytics(rows: readonly StudioRunAnalyticsRow
   let unreadable = 0, lane = count - 1;
   // The selected runs are sorted newest first, so one backward walk covers all bucket boundaries.
   for (const { row, when } of newest.slice(0, maxRuns)) {
-    const member = { row, usage: row.totals ? [row.totals] : [] };
+    // What the agents that a run asked used is money of the run too; their runs are not in the list.
+    const member = { row, usage: row.totals ? [row.totals, ...(row.totals.asked ? [row.totals.asked] : [])] : [] };
     if (!row.totals) unreadable++;
     while (when < starts[lane]!) lane--;
     members.push(member); lanes[lane]!.push(member);

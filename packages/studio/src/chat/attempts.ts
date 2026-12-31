@@ -10,6 +10,7 @@ import {
   type StudioAskCollectedBy, type StudioChatOutputTruncation, type StudioChatToolCall, type StudioRunView
 } from "@omega/studio-protocol";
 import type { StudioServerState } from "../routes/route.js";
+import type { StudioRunIndexEntry } from "../runs/run-index.js";
 import { projectRunSteers } from "../threads/run-steer-inspection.js";
 import { readPlanningRunView, readRunView } from "../threads/run-views.js";
 import { StudioChatTree, type StudioChatAttempt } from "./transcript.js";
@@ -35,11 +36,11 @@ export async function readChatAttempts(state: StudioServerState, threadId: strin
   const askHistories = new Map<string, StudioAskCollections>();
   const openAsks = new Map<string, { readonly history: StudioAskCollections; readonly finishes: ReadonlyMap<number, JsonObject> }>();
   const { threads, runStore: { index, events } } = state.devStore;
-  const linked = [];
+  const linked: ChatRow[] = [];
   // On a run store URL the thread and its links are in the run store; otherwise the SQLite file, read at once.
   const external = state.devStore.runStoreExternal;
   const runIds = external ? await state.devStore.records.threads.runsOf(threadId) : threads.runsOf(threadId);
-  for (const id of runIds) { const row = await index.get(id); if (row !== undefined) linked.push(row); }
+  for (const id of runIds) { const row = await index.get(id) ?? await importedRow(state, id); if (row !== undefined) linked.push(row); }
   const entryId = (external ? await state.devStore.records.threads.get(threadId) : threads.get(threadId))?.entryId;
   // Stored workflow identity keeps history readable when the entry cannot currently load.
   const workflow = (entryId == null ? undefined : state.executions.get(entryId)?.fixture.workflow) ?? linked[0]?.workflow;
@@ -100,6 +101,15 @@ export async function readChatAttempts(state: StudioServerState, threadId: strin
     const settles = open.history.forRun([...open.finishes.values()]);
     return { ...attempt, reply: { ...attempt.reply, toolCalls: withCollects(attempt.reply.toolCalls, open.finishes, settles, secrets) } };
   });
+}
+
+type ChatRow = Pick<StudioRunIndexEntry, "id" | "workflow" | "workflowId" | "input">;
+
+/** A run of an imported thread (fork/thread-import.ts) has no index row: its core record holds the turn. */
+async function importedRow(state: StudioServerState, id: string): Promise<ChatRow | undefined> {
+  const record = await state.devStore.runs.get(id);
+  const from = record?.metadata !== undefined && Object.hasOwn(record.metadata, "importedFrom") ? record.metadata.importedFrom : undefined;
+  return record?.workflow === undefined || !isObject(from) ? undefined : { id, workflow: record.workflow, workflowId: record.run.workflowId, input: record.input };
 }
 
 /**

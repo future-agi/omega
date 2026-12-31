@@ -7,6 +7,7 @@ import { HOME_SHORTCUTS, STUDIO_GLOSSARY, STUDIO_GUIDE_URL } from "./help-conten
 import { shortcutsIn, type Workspace } from "./useEntryKeys.js";
 import { useModalFocus } from "./useModalFocus.js";
 import { TelemetryToggle } from "../telemetry/TelemetryToggle.js";
+import { RetentionNote } from "../runs/RetentionNote.js";
 
 /** The view under the sheet, from the page itself. Home, Runs and Projects are none: there the list is the whole one. */
 function viewShown(): Workspace {
@@ -62,6 +63,7 @@ export function HelpSheet({ close }: { readonly close: () => void }): ReactEleme
               <div key={term} className="shortcut"><dt>{term}</dt><dd>{detail}</dd></div>
             ))}
           </dl>
+          <RetentionNote of="runs" setting className="muted" />
           <h3 className="help-section-title">Home shortcuts</h3>
           <dl className="shortcuts" data-testid="help-home-shortcuts">
             {HOME_SHORTCUTS.map(([keys, action]) => (

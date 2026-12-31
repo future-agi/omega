@@ -18,6 +18,7 @@ import { reduceRunEvent } from "../app/registry.js";
 import { useProject } from "../changes/ProjectProvider.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { refusedOnAttempt } from "../connection/caller-may.js";
+import { deletedPresetWords } from "../presets/deleted-preset.js";
 import { stopRefusalOf } from "../deployment/stop-state.js";
 import { parseRunFrame } from "../stream/frames.js";
 import { GraphTasks, ranElsewhere, withLiveGraph } from "./graph-steps.js";
@@ -214,11 +215,11 @@ export function useRun(entryId: string, runId: string | undefined, showRun: (run
       // A stopped deployment refused the run: nothing ran; the words say so with the resume path (stop-words.ts).
       const stop = stopRefusalOf(error);
       if (stop !== undefined) setProblem(stop);
-      else setProblem((ability === undefined ? undefined : refusedOnAttempt(error, ability, connection.info)) ?? message(error));
+      else setProblem((ability === undefined ? undefined : refusedOnAttempt(error, ability, connection.info)) ?? deletedPresetWords(connection, entryId, error) ?? message(error));
     } finally {
       setActing((current) => (current === mine ? undefined : current));
     }
-  }, [connection]);
+  }, [connection, entryId]);
 
   const start = useCallback((input: unknown, target: RunTarget, options: RunStartOptions = {}) => void act(async () => {
     const started = await connection.call((api) => startEntryRun(api, entryId, input, target, options));

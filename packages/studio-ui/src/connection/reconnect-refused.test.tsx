@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // A refused key behind a sign-in server is one clear card: the same not-accepted words in an error alert at normal text size,
 // whether the key was typed or came in a #t= link; a typed key stays in its masked field; an empty submit asks for the access key.
-// Deterministic component interactions with a stubbed fetch; not browser evidence.
+// Deterministic component interactions with a stubbed fetch; not browser evidence. The refusal's words are read from the
+// server's file that says them, so a change of them shows here.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { act } from "react";
@@ -14,7 +15,7 @@ import { NEXT_STEP_ACCESS_KEY, SIGNIN_OLD_KEY } from "./reconnect-copy.js";
 
 const REFUSED = `${SIGNIN_OLD_KEY} ${NEXT_STEP_ACCESS_KEY}`;
 
-const SIGNIN_REFUSAL = "This request carries no valid identity for this agent server.";
+const SIGNIN_REFUSAL = /PROJECT_IDENTITY_FIX = "([^"]+)"/.exec(readFileSync(path.resolve("../agent-server/src/serve/auth/credential-refusal.ts"), "utf8"))?.[1] ?? "";
 const WRONG_KEY = "sk-wrong-0002";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

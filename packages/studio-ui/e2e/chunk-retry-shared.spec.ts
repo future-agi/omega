@@ -20,7 +20,18 @@ beforeAll(async () => {
     .map(async ({ name }) => ({ name, text: await readFile(path.join(appDir, "assets", name), "utf8") })));
   const entries = later.filter(({ text }) => text.includes("Keep for must be a whole number"));
   expect(entries).toHaveLength(1);
+  const byName = new Map(later.map((item) => [item.name, item.text]));
+  const entryReach = new Set<string>();
+  const queue = later.filter(({ text }) => text.includes("input-panel")).map(({ name }) => name);
+  while (queue.length > 0) {
+    const current = queue.pop()!;
+    if (entryReach.has(current)) continue;
+    entryReach.add(current);
+    const text = byName.get(current);
+    if (text !== undefined) for (const dep of staticDeps(text)) if (!entryReach.has(dep)) queue.push(dep);
+  }
   const candidates = staticDeps(entries[0]!.text).filter((dep) => later.some(({ name }) => name === dep)
+    && !entryReach.has(dep)
     && later.some(({ name, text }) => name !== entries[0]!.name && staticDeps(text).includes(dep)));
   expect(candidates.length).toBeGreaterThan(0);
   sharedChunk = `/assets/${candidates[0]}`;

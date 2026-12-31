@@ -218,7 +218,7 @@ In `workflow.ts`, change three places:
 | `model: "echo"` | `model: "openai:gpt-6-luna"` |
 | `new EchoModelProvider()` | `createProviderFromModel("openai:gpt-6-luna")` |
 
-Save the file and select **Run**. Without a key Studio starts no run. A dialog, **Refund desk needs a model**, says `Studio found no OpenAI credentials on this machine.` Paste an OpenAI API key for this session there and select **Continue**. The key is gone when `omega dev` stops. To have it at every start, set `OPENAI_API_KEY` in the terminal before you start Studio.
+Save the file and select **Run**. Without a key Studio starts no run. A dialog, **Refund desk needs a model**, says `Studio found no OpenAI credentials in the environment it runs in.` Paste an OpenAI API key for this session there and select **Continue**. The key is gone when `omega dev` stops. To have it at every start, set `OPENAI_API_KEY` in the terminal before you start Studio.
 
 The model now writes a reply of its own, so the words differ from run to run. In `workflow.test.ts`, compare the tool's decision instead: `run.steps` holds each step, and the output of the step `check` has it under `content.decision`. For other vendors and a limit on what a run may spend, see [First real model](first-real-model.md).
 

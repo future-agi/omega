@@ -4,6 +4,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { request } from "node:http";
 import { connect } from "node:net";
+import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -277,6 +278,7 @@ describe("the visitors' door", () => {
       worker: null,
       store: { location: null, deletesRuns: false },
     });
+    expect(info.store).not.toHaveProperty("retention");
     for (const does of [
       "deploy",
       "source-edit",
@@ -290,7 +292,10 @@ describe("the visitors' door", () => {
       expect(info.capabilities).not.toContain(does);
     const here = await own("GET", "/studio/v1/info");
     expect(here).not.toHaveProperty("sharedLink");
-    expect(here.store).toMatchObject({ location: path.join(dir, "studio.sqlite") });
+    expect(here.store).toMatchObject({
+      location: path.join(dir, "studio.sqlite"),
+      retention: { maxAgeDays: 30 },
+    });
     for (const route of [
       "/studio/v1/entries",
       "/studio/v1/entries/broken",
@@ -300,6 +305,23 @@ describe("the visitors' door", () => {
       expect(shown, route).toContain("This agent did not load.");
       expect(shown, route).not.toContain("made-up-reason");
       expect((await ask(server.port, "GET", route)).text, route).toContain("made-up-reason");
+    }
+  });
+
+  it("names no folder of this machine, whatever a run's own words hold, on its page and in its stream; the owner reads them whole", async () => {
+    const said = `ENOENT: no such file, open '${dir}/ledger.db' (${homedir()}/notes.txt), not ${dir}-other/x`;
+    const talk = (await own("POST", "/studio/v1/threads", { entryId: "talk" })).id as string;
+    const run = await own("POST", `/studio/v1/threads/${talk}/runs`, { input: { prompt: said } });
+    const id = (run.id ?? run.runId) as string;
+    await expect.poll(() => statusOf(id), { timeout: 10_000 }).toBe("succeeded");
+    for (const route of [`/studio/v1/runs/${id}`, `/studio/v1/runs/${id}/stream`]) {
+      const shown = (await door("GET", route)).text;
+      expect(shown, route).toContain("open './ledger.db' (~/notes.txt)");
+      expect(shown, route).not.toContain(`${dir}/`);
+      expect(shown, route).not.toContain(".-other");
+      expect((await ask(server.port, "GET", route)).text, route).toContain(
+        `open '${dir}/ledger.db'`,
+      );
     }
   });
 

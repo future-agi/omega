@@ -67,7 +67,7 @@
       "packages/core/src/forged-tool-versioning.ts:257-267": [{ "text": "/** `state` with `record` merged into `current` (its tool's current version) and appended as the new current version. */", "sha": "f43a42c6db04" }],
       "packages/core/src/forged-tool-versioning.ts:66-88": [{ "text": "/** What `rollback` did. */", "sha": "abdfe0981377" }],
       "packages/core/src/harness-os/promotion/tool-admission.ts:62-392": [{ "text": "/** The only oracle kind the default tool contract admits: fresh direct execution. */", "sha": "3dd49bf413f3" }],
-      "packages/core/src/harness-os/runtime/promotion-ledger.ts:90-196": [{ "text": "readonly brokenAtSeq?: number;", "sha": "8cb0c33d5203" }],
+      "packages/core/src/harness-os/runtime/promotion-ledger.ts:90-196": [{ "text": "readonly brokenAtSeq?: number;", "sha": "f08b0027fa3e" }],
       "packages/core/src/iterative-codegen-from-provider.ts:138-287": [{ "text": "/**", "sha": "a7fa6ba455b8" }],
       "packages/core/src/iterative-codegen-from-provider.ts:299-385": [{ "text": "function failSoftDiagnose(attempt: ForgeAttempt): DiagnoseOutput {", "sha": "e996bd776faf" }],
       "packages/core/src/iterative-codegen-from-provider.ts:70-87": [{ "text": "const SCHEMA_OBJECT_KEYWORDS = new Set([\"type\", \"properties\", \"required\", \"additionalProperties\", \"description\", \"title\", \"$schema\"]);", "sha": "13c417eb16d9" }],

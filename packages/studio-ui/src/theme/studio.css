@@ -727,14 +727,16 @@ kbd { background: var(--surface-2); border: 1px solid var(--border); border-radi
   .header:has(.crumb-entry):has(.view-toggle-history) .caller-popover { top: 100px; max-height: calc(100vh - 116px); }
 }
 
-/* The one message box of Chat, Graph and the map (input/ComposerBox.tsx): one frame, one height, Send at the row's end. */
+/* The one message box of Chat, Graph and the map (input/ComposerBox.tsx): one frame, one height at rest, Send at the row's end; the box grows with its text, then scrolls. */
 .composer-box { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 8px 16px; border: 1px solid var(--border-strong); border-radius: var(--radius-lg); background: var(--surface); transition: border-color var(--ds-duration-fast), box-shadow var(--ds-duration-fast); }
 .composer-box:focus-within { border-color: var(--ds-border-focus); box-shadow: var(--ds-shadow-focus-input); }
 .composer-box .json-field:focus { border-color: var(--border-strong); box-shadow: none; }
 .composer-box :is(.chat-field, .composer-message) {
-  width: 100%; height: 49px; min-height: 49px; max-height: 40vh; border: 0; outline: none; resize: none; background: none; color: var(--text);
+  width: 100%; height: auto; field-sizing: content; min-height: 49px; max-height: 40vh; border: 0; outline: none; resize: none; background: none; color: var(--text);
   font-size: 15px; line-height: 1.5; padding: 2px 0;
 }
+/* On a phone too, where a field of the story is 44 px high at least (story/story.css): Chat's box and Graph's rest at one height. */
+.composer-box.composer-box :is(.chat-field, .composer-message) { min-height: 49px; }
 .composer-box .button { height: 44px; }
 .composer-options-panel { order: 1; }
 .composer-box-foot { order: 2; }

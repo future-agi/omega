@@ -215,7 +215,7 @@ ask step records: 1
 
 <details><summary>Source</summary>
 
-`packages/core/src/workflow.ts:4061-4067`, `packages/studio/src/interrupts/decision.ts:61-72`, `packages/studio/src/interrupts/decision.ts:108-115`, `packages/studio-protocol/src/conformance/json-schema.ts:18-23`, `packages/studio-protocol/src/conformance/json-schema.ts:140-148`, `packages/studio-protocol/src/conformance/json-schema.ts:206-211`, `packages/studio-protocol/src/conformance/json-schema.ts:236`, `packages/studio/src/resume-input.ts:121-128`.
+`packages/core/src/workflow.ts:4061-4067`, `packages/studio/src/interrupts/decision.ts:64-75`, `packages/studio/src/interrupts/decision.ts:125-133`, `packages/studio-protocol/src/conformance/json-schema.ts:18-23`, `packages/studio-protocol/src/conformance/json-schema.ts:140-148`, `packages/studio-protocol/src/conformance/json-schema.ts:206-211`, `packages/studio-protocol/src/conformance/json-schema.ts:236`, `packages/studio/src/resume-input.ts:122-129`.
 
 </details>
 
@@ -325,7 +325,7 @@ Save it as `refund-flow.ts` and run `omega dev --workflow ./refund-flow.ts` from
 3. Type `yes` in the **Answer** box and select **Send answer**. Plain text is sent as a string, so `yes` sends `"yes"`, as `--value yes` does. For any other value, write JSON, such as `{"approved": true}`.
 4. The run resumes and ends **Done** with `refunded: true`, `order: A-1042` and `amount: 40`.
 
-To read the run from the CLI, run `omega workflow list` or `omega workflow get <run id>` in the project folder with `--run-store .omega/studio/studio.sqlite`, the dev store that `omega dev` prints as `Runs are kept in <path>`. Without `--run-store`, these commands read `.omega/workflow-runs.json`, which `omega dev` does not write, so they list no run. The store is encrypted: run them as the user that ran `omega dev`, or with the same `OMEGA_STORE_KEY`. This script starts `omega dev`, runs the workflow to its question and reads it back:
+To read the run from the CLI, run `omega workflow list` or `omega workflow get <run id>` in the project folder with `--run-store .omega/studio/studio.sqlite`, the dev store that `omega dev` prints as `Runs are kept in <path>`. Without `--run-store`, these commands read `.omega/workflow-runs.json`, which `omega dev` does not write, so they list no run. That store is not encrypted: whoever can read the file can read what the runs were given and what they answered ([Encrypted stores](../deploy/encrypted-stores.md)). This script starts `omega dev`, runs the workflow to its question and reads it back:
 
 <!-- verified-by: examples/docs/orchestration/workflows/studio-run-from-cli.test.ts -->
 ```bash
@@ -355,12 +355,12 @@ Steps: 2
 Checkpoints: 2
 Stream events: 11
 
-Output: {"waiting":{"kind":"wait","nodeId":"refund","reason":"Tool step refund is waiting for an answer.","resumeKey":"refund:interrupt:0","input":{"question":"Refund 40 USD for A-1042?","order":"A-1042"},"interrupt":true}}
+Output: {"waiting":{"kind":"wait","nodeId":"refund","reason":"Tool step refund is waiting for an answer.","resumeKey":"refund:interrupt:0","input":{"question":"Refund 40 USD for A-1042?","order":"A-1042"},"interrupt":true,"journalSuperstep":1,"journalAttempt":1,"journalClaimId":"<journal claim id>"}}
 ```
 
 <details><summary>Source</summary>
 
-The default store for the run-store commands: `packages/cli/src/workflow-run-store-path.ts:14` and `:72-74`. The dev store file and its printed path: `packages/cli/src/dev/dev-print.ts:96`; it holds core's run records through `SqliteWorkflowRunStore`: `packages/studio/src/store/dev-store.ts:1-4`. The store key: `packages/core/src/store-encryption.ts:25-27`.
+The default store for the run-store commands: `packages/cli/src/workflow-run-store-path.ts:14` and `:72-74`. The dev store file and its printed path: `packages/cli/src/dev/dev-print.ts:97`; it holds core's run records through `SqliteWorkflowRunStore`: `packages/studio/src/store/dev-store.ts:1-4`. The store key: `packages/core/src/store-encryption.ts:25-27`.
 
 </details>
 
@@ -411,7 +411,7 @@ Both steps and the decision forms: `packages/core/src/workflow.ts:3796-4052`.
 
 <details><summary>Source</summary>
 
-`packages/core/src/workflow.ts:1098-1107`, `packages/core/src/workflow.ts:1214-1250`, `packages/studio/src/interrupts/decision-goto.ts:30`, `packages/studio/src/interrupts/decision-update.ts:7`, `packages/studio/src/interrupts/decision-update.ts:45-77`, `packages/core/src/workflow.ts:1655-1657`, `packages/studio-protocol/src/run.ts:326`.
+`packages/core/src/workflow.ts:1098-1107`, `packages/core/src/workflow.ts:1214-1250`, `packages/studio/src/interrupts/decision-goto.ts:30`, `packages/studio/src/interrupts/decision-update.ts:7`, `packages/studio/src/interrupts/decision-update.ts:45-77`, `packages/core/src/workflow.ts:1655-1657`, `packages/studio-protocol/src/run.ts:330`.
 
 </details>
 
@@ -519,7 +519,7 @@ distinct run ids: 3
 
 <details><summary>Source</summary>
 
-Resume, Continue and run command: `packages/studio-protocol/src/run.ts:245-248`, `packages/studio-protocol/src/run.ts:275-278`, `packages/studio-protocol/src/run.ts:312-314`. Interrupt decisions: `packages/studio-protocol/src/interrupt.ts:202`, `packages/studio-protocol/src/interrupt.ts:211-213`. Fork and state write: `packages/studio-protocol/src/fork.ts:190`, `packages/studio-protocol/src/fork.ts:353`. The 409: `packages/studio/src/run-execution.ts:636-642`, `packages/core/src/workflow-graph-fingerprint.ts:41-43`, `packages/studio/src/routes/run-actions.ts:47`; forks: `packages/studio/src/fork/fork-plan.ts:110-118`, `packages/studio/src/fork/fork-plan.ts:138`; batches: `packages/studio-protocol/src/interrupt.ts:165-174`, `packages/studio/src/interrupts/decisions.ts:176`. Commands with `update` or `goto`: `packages/studio/src/interrupts/decisions.ts:332`, `packages/studio/src/runs/run-command.ts:158`.
+Resume, Continue and run command: `packages/studio-protocol/src/run.ts:249-252`, `packages/studio-protocol/src/run.ts:279-282`, `packages/studio-protocol/src/run.ts:316-318`. Interrupt decisions: `packages/studio-protocol/src/interrupt.ts:202`, `packages/studio-protocol/src/interrupt.ts:211-213`. Fork and state write: `packages/studio-protocol/src/fork.ts:190`, `packages/studio-protocol/src/fork.ts:353`. The 409: `packages/studio/src/run-execution.ts:645-651`, `packages/core/src/workflow-graph-fingerprint.ts:41-43`, `packages/studio/src/routes/run-actions.ts:47`; forks: `packages/studio/src/fork/fork-plan.ts:110-118`, `packages/studio/src/fork/fork-plan.ts:138`; batches: `packages/studio-protocol/src/interrupt.ts:165-174`, `packages/studio/src/interrupts/decisions.ts:184`. Commands with `update` or `goto`: `packages/studio/src/interrupts/decisions.ts:357`, `packages/studio/src/runs/run-command.ts:158`.
 
 </details>
 

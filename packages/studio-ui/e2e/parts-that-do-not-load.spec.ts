@@ -1,5 +1,5 @@
 // A file of the page that does not come, end to end against the BUILT `omega dev`: omega dev was restarted in that second, or
-// Studio was updated under the open page. The page stays with what was typed, says what is missing, and Reload keeps the words.
+// Studio was updated under the open page. The page stays, says what is missing, and Reload keeps what was typed.
 import { rm } from "node:fs/promises";
 import type { Browser, Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -12,121 +12,121 @@ import {
   watchedContext,
   workspace,
 } from "./harness.js";
+import { emptyWorkspace } from "./l5-support.js";
 
 describe.each(e2eEngines())("parts that do not load in %s (built omega dev)", (engine) => {
-  let ws: Awaited<ReturnType<typeof workspace>>;
-  let dev: DevServer;
+  const made: { readonly dir: string }[] = [];
+  let shop: DevServer;
+  let empty: DevServer;
   let browser: Browser;
   beforeAll(async () => {
-    ws = await workspace(`parts-${engine}`);
-    dev = await startDev(ws.project, ws.env);
+    const ws = await workspace(`parts-${engine}`);
+    const none = await emptyWorkspace(`parts-empty-${engine}`);
+    made.push(ws, none);
+    shop = await startDev(ws.project, ws.env);
+    empty = await startDev(none.project, none.env);
     browser = await launchEngine(engine, ws.env);
   }, 120_000);
   afterAll(async () => {
     killAllDevServers();
     await browser?.close();
-    if (ws !== undefined) await rm(ws.dir, { recursive: true, force: true });
+    for (const { dir } of made) await rm(dir, { recursive: true, force: true });
   });
-
-  const box = (page: Page) => page.locator('[data-testid="composer-message"]');
-  /** A turn whose parts that load after it are cut off. */
-  const cutOff = async (updated = false) => {
+  const opened = async () => {
     const { context } = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });
-    const page = await context.newPage();
-    await page.goto(dev.link);
-    await page.waitForSelector('[data-testid="entries-home"]');
-    await page.goto(`${dev.link.split("#")[0]!}#/e/router`);
-    await box(page).fill("Which lane?");
-    let cut = 0;
-    await page.route("**/assets/chunk-*.js*", async (route) => {
-      cut += 1;
-      await route.abort("connectionfailed");
-    });
-    if (updated)
-      await page.route(new URL(dev.link).origin + "/", async (route) => {
-        const answer = await route.fetch();
-        await route.fulfill({
-          response: answer,
-          body: (await answer.text()).replace(
-            /\/assets\/main-\w+\.js/gu,
-            "/assets/main-NEWER123.js",
-          ),
-        });
-      });
-    await box(page).press("Enter");
-    await page.waitForSelector('[data-testid="turn"][data-status="succeeded"]', {
-      timeout: 30_000,
-    });
-    await box(page).fill("And the slow lane?");
-    await page.waitForSelector('[data-testid="part-lost"]');
-    expect(cut).toBeGreaterThan(0);
-    return { context, page };
+    return { context, page: await context.newPage() };
   };
-
-  it("keeps the page and what was typed, says what is missing, and has the words after Reload", async () => {
-    const { context, page } = await cutOff();
-    try {
-      const lost = page.locator('[data-testid="part-lost"]').first();
-      expect(await lost.textContent()).toBe("This turn's project did not load. Reload");
-      expect(await page.locator('[data-testid="studio"]').count()).toBe(1);
-      expect(await page.locator('[data-testid="turn"]').last().textContent()).toContain(
-        "Which lane?",
+  const CHUNKS = "**/assets/chunk-*.js*";
+  /** The page that the server gives names another main file, as after an update. */
+  const updated = (page: Page, dev: DevServer) =>
+    page.route(new URL(dev.link).origin + "/", async (route) => {
+      const answer = await route.fetch();
+      const body = (await answer.text()).replace(
+        /\/assets\/main-\w+\.js/gu,
+        "/assets/main-NEWER123.js",
       );
-      expect(await box(page).inputValue()).toBe("And the slow lane?");
-      await page.unroute("**/assets/chunk-*.js*");
-      await lost.locator("button").click();
-      await expect
-        .poll(
-          () =>
-            box(page)
-              .inputValue()
-              .catch(() => ""),
-          { timeout: 20_000 },
-        )
-        .toBe("And the slow lane?");
-      await page.waitForSelector('[data-testid="turn"][data-status="succeeded"]');
-      expect(await page.locator('[data-testid="part-lost"]').count()).toBe(0);
-    } finally {
-      await context.close();
-    }
-  }, 90_000);
+      await route.fulfill({ response: answer, body });
+    });
 
-  it("has JSON that was typed and not sent after Reload, not the last input", async () => {
-    const { context } = await watchedContext(browser, { viewport: { width: 1440, height: 900 } });
-    try {
-      const page = await context.newPage();
-      const json = page.locator('[data-testid="run-input"]');
-      const typed = '{"topic":"refunds","depth":3}';
-      await page.goto(dev.link);
-      await page.waitForSelector('[data-testid="entries-home"]');
-      await page.goto(`${dev.link.split("#")[0]!}#/e/nested`);
-      await json.fill('{"topic":"the first one"}');
-      await page.route("**/assets/chunk-*.js*", (route) => route.abort("connectionfailed"));
-      await page.locator('[data-testid="run-submit"]').click();
-      await page.waitForSelector('[data-testid="turn"][data-status="succeeded"]', {
-        timeout: 30_000,
-      });
-      await page.waitForSelector('[data-testid="part-lost"]');
-      await json.fill(typed);
-      await page.unroute("**/assets/chunk-*.js*");
-      await page.locator('[data-testid="part-reload"]').first().click();
-      await page.waitForSelector('[data-testid="part-lost"]', { state: "detached" });
-      await expect
-        .poll(() => json.inputValue({ timeout: 1_000 }).catch(() => ""), { timeout: 20_000 })
-        .toBe(typed);
-    } finally {
-      await context.close();
-    }
-  }, 90_000);
+  it.each([
+    ["did not load", false, "Start from a sample did not load. Reload"],
+    ["was updated", true, "Studio was updated. Reload"],
+  ])(
+    "leaves one sentence in the part's place, the page around it, and Reload: %s",
+    async (_name, newer, words) => {
+      const { context, page } = await opened();
+      try {
+        // The address is read once for the page itself; the part's file is asked for as the empty project is drawn.
+        let cut = 0;
+        await page.route("**/assets/*.js*", async (route) => {
+          const answer = await route.fetch();
+          const text = await answer.text();
+          if (text.includes('"start-sample"') && !/\/main-/u.test(route.request().url())) {
+            cut += 1;
+            await route.abort("connectionfailed");
+          } else await route.fulfill({ response: answer, body: text });
+        });
+        await page.goto(empty.link);
+        await page.waitForSelector('[data-testid="entries-home"]');
+        if (newer) await updated(page, empty);
+        const lost = page.locator('[data-testid="part-lost"]');
+        await expect.poll(() => lost.textContent(), { timeout: 15_000 }).toBe(words);
+        expect(cut).toBeGreaterThan(0);
+        expect(await page.locator('[data-testid="entries-home"]').count()).toBe(1);
+        await page.unrouteAll();
+        await lost.locator("button").click();
+        await page.waitForSelector('[data-testid="start-sample"]');
+        expect(await lost.count()).toBe(0);
+      } finally {
+        await context.close();
+      }
+    },
+    90_000,
+  );
 
-  it("says that Studio was updated when it was", async () => {
-    const { context, page } = await cutOff(true);
-    try {
-      await expect
-        .poll(() => page.locator('[data-testid="part-lost"]').first().textContent())
-        .toBe("Studio was updated. Reload");
-    } finally {
-      await context.close();
-    }
-  }, 90_000);
+  it.each([
+    ["router", '[data-testid="composer-message"]', "And the slow lane?"],
+    ["nested", '[data-testid="run-input"]', '{"topic":"refunds","depth":3}'],
+    ["checkout", '[data-field="/customer/name"]', "Nora"],
+  ])(
+    "has what was typed for %s after the Reload that an update asks for",
+    async (entry, where, typed) => {
+      const { context, page } = await opened();
+      try {
+        await page.goto(shop.link);
+        await page.waitForSelector('[data-testid="entries-home"]');
+        // The files of the sheets are gone from the server, as after an update.
+        await page.route(CHUNKS, async (route) => {
+          const answer = await route.fetch();
+          const text = await answer.text();
+          if (text.includes('"help-sheet"') && text.includes("help-entry-shortcuts"))
+            await route.fulfill({ status: 404, body: "gone" });
+          else await route.fulfill({ response: answer, body: text });
+        });
+        await page.goto(`${shop.link.split("#")[0]!}#/e/${entry}`);
+        await page.locator(where).fill(typed);
+        await page.locator('[data-testid="header-help"]').click();
+        const reload = page.getByRole("button", { name: "Reload the page" });
+        await reload.waitFor({ timeout: 20_000 });
+        expect(await page.getByRole("dialog").innerText()).toContain(
+          "What you have typed for an agent and not sent stays.",
+        );
+        await page.unrouteAll();
+        await reload.click();
+        await expect
+          .poll(
+            () =>
+              page
+                .locator(where)
+                .inputValue({ timeout: 1_000 })
+                .catch(() => ""),
+            { timeout: 20_000 },
+          )
+          .toBe(typed);
+      } finally {
+        await context.close();
+      }
+    },
+    90_000,
+  );
 });

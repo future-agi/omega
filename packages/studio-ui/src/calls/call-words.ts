@@ -50,6 +50,12 @@ export function costWords(costUsd: number | null): string {
   return costUsd === 0 ? "$0.00" : `$${costUsd.toFixed(costUsd < 0.01 ? 4 : 2)}`;
 }
 
+/** A call's cost to the last digit it was priced at (whole picodollars): what stands before the "=" of how it was worked out. */
+export function exactCostWords(costUsd: number): string {
+  const [whole, digits = ""] = costUsd.toFixed(12).replace(/0+$/, "").split(".");
+  return `$${whole}.${digits.padEnd(2, "0")}`;
+}
+
 /** Why a call whose model runs on this machine costs nothing (the run line says it too, run-line.ts). */
 export const RUNS_HERE_WORDS = "Runs on this machine, no provider bill";
 /** A total of exactly $0 over priced calls: true whether the calls ran here or are priced at $0 (totals cannot tell). */

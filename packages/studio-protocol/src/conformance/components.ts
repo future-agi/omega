@@ -93,10 +93,14 @@ export const STUDIO_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
     project: object({
       name: text, source: { enum: ["manifest", "fallback", "workflow"] }, entries: count, loadErrors: count,
       found: { type: "array", items: { enum: ["langgraph.json"] } },
-      skipped: { type: "array", items: object({ file: { enum: ["langgraph.json"] }, reason: text, fix: text }) }
-    }, ["found", "skipped"]),
+      skipped: { type: "array", items: object({ file: { enum: ["langgraph.json"] }, reason: text, fix: text }) },
+      python: object({ files: { ...list(text), maxItems: 3 }, frameworks: list(text) })
+    }, ["found", "skipped", "python"]),
     capabilities: list(text),
-    store: object({ kind: { enum: ["sqlite", "memory"] }, location: nullableText, deletesRuns: bool }),
+    store: object({ kind: { enum: ["sqlite", "memory"] }, location: nullableText, deletesRuns: bool,
+      // The timed clean-up's rule and what it last removed; null: it removes nothing.
+      retention: nullable(object({ maxAgeDays: { type: "integer", minimum: 1 }, maxBytes: { type: "integer", minimum: 1 },
+        removed: object({ at: text, runs: { type: "integer", minimum: 1 } }) }, ["removed"])) }, ["retention"]),
     tracing: object({ futureAgi: { enum: ["on", "off"] } }),
     docs: object({ openapi: nullableText, html: nullableText }),
     limits: object({ maxBodyBytes: { type: "integer", minimum: 1 }, outputTruncationBytes: { anyOf: [{ type: "integer", minimum: 1 }, { const: false }] } }),
@@ -130,10 +134,11 @@ export const STUDIO_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
     bridgeStateEditContinue: { enum: [true] },
     stateChannels: list(object({ name: text, reducer: text, description: text }, ["description"])),
     agents: list(STUDIO_ENTRY_AGENT_SCHEMA),
+    toolJournal: { enum: ["explicit", "default", "run-store", "none"] },
     interrupts: bool,
     streams: list({ enum: ["message", "update", "custom"] }),
-    runtime: object({ language: text, version: nullableText })
-  }, ["description", "examples", "framework", "state", "requiredEnv", "optionalEnv", "bridgeStateEdit", "bridgeStateEditContinue", "stateChannels", "agents", "interrupts", "streams", "runtime"]),
+    runtime: object({ language: text, version: nullableText, path: text }, ["path"])
+  }, ["description", "examples", "framework", "state", "requiredEnv", "optionalEnv", "bridgeStateEdit", "bridgeStateEditContinue", "stateChannels", "agents", "toolJournal", "interrupts", "streams", "runtime"]),
   StudioEntryList: object({ entries: list(ref("StudioEntry")) }),
   StudioGraphCondition: object({ path: str, equals: {}, exists: bool, truthy: bool, not: bool }, ["path", "equals", "exists", "truthy", "not"]),
   StudioGraphSubgraph: object({

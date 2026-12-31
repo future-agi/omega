@@ -28,7 +28,7 @@ import type { StudioCheckpointState } from "../history.js";
 import type { StudioDeploymentErased } from "../deployment-erase.js";
 import type { RunControlRecord as StudioDeploymentControlRecord } from "../run-control.js";
 import type { StudioContinueRequest, StudioResumeRequest } from "../run.js";
-import type { StudioRunDrift } from "../drift.js";
+import type { StudioRunDrift } from "../drift.js"; import type { StudioReloadWaits } from "../dev.js";
 import type { StudioRunSteerResult } from "../run-steer.js";
 import type { StudioSocietyControlRequest, StudioSocietyControlResult } from "../society-control.js";
 import type { StudioTeamAddResult } from "../team.js";
@@ -826,6 +826,9 @@ export class StudioClient {
       ...handlers, url: `${this.base}/studio/v1/dev/output`, token: this.options.token, fetch: this.doFetch, isTerminal: () => false
     });
   }
+
+  /** After a save under omega dev: the runs that are going may finish before the changed code is loaded (this restart only). */
+  letRunsFinish(): Promise<StudioReloadWaits> { return this.send("POST", "/studio/v1/dev/reload/wait"); }
 
   /** The project's local Docker deployments (omega serve), by name, each with its recorded status; `source` narrows to one source. */
   async listLocalDeployments(query: StudioLocalDeploymentListQuery = {}): Promise<StudioLocalDeployment[]> {

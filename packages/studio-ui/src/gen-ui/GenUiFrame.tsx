@@ -44,7 +44,7 @@ function newNonce(): string {
 /** One frame element's handshake. `nonce` is undefined once the session has ended. */
 interface Session { element: Element | undefined; loads: number; nonce: string | undefined; confirmed: boolean }
 
-type Problem = "no-bundle" | "build-error" | "load-failed" | "render-failed";
+type Problem = "no-bundle" | "no-bundler" | "build-error" | "load-failed" | "render-failed";
 
 export function GenUiFrame(props: GenUiFrameProps): ReactElement {
   const { entryId, id, name, ui, loadBundle } = props;
@@ -132,10 +132,10 @@ export function GenUiFrame(props: GenUiFrameProps): ReactElement {
     post({ type: STUDIO_UI_HELLO_MESSAGE, nonce: current.nonce });
   }, [bundleKey, post]);
 
-  const shown: Problem | undefined = bundle === undefined ? (buildError === undefined ? "no-bundle" : "build-error")
+  const shown: Problem | undefined = bundle === undefined ? (buildError === undefined ? "no-bundle" : NO_BUNDLER.test(buildError.message) ? "no-bundler" : "build-error")
     : problem !== undefined && problem.key === bundleKey ? problem.kind : undefined;
   const style = useMemo(() => height === undefined ? undefined : { height: `${String(height)}px` }, [height]);
-  if (shown !== undefined) return <GenUiPlaceholder id={id} name={name} reason={shown} file={buildError?.file} />;
+  if (shown !== undefined) return <GenUiPlaceholder id={id} name={name} reason={shown} file={shown === "build-error" ? buildError?.file : undefined} />;
   return (
     <div className="gen-ui" data-testid="gen-ui" data-ui-id={id} data-ui-name={name}>
       <iframe key={bundleKey} ref={frame} className="gen-ui-frame" src={props.frameSrc ?? GEN_UI_FRAME_SRC} sandbox="allow-scripts" referrerPolicy="no-referrer"
@@ -144,8 +144,12 @@ export function GenUiFrame(props: GenUiFrameProps): ReactElement {
   );
 }
 
+/** What the server's list says of every file where Omega was installed without the part that builds components (studio ui/bundle-unavailable.ts). */
+export const NO_BUNDLER = /does not include the UI bundler/;
+
 const PLACEHOLDER_COPY: Readonly<Record<Problem, string>> = {
   "no-bundle": "This entry has no component bundle for this message.",
+  "no-bundler": "This install of Omega can't build components, so this one isn't drawn. Your file was not looked at.",
   "build-error": "This entry's components did not build.",
   "load-failed": "This component could not be loaded.",
   "render-failed": "This component could not be shown."

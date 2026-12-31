@@ -256,6 +256,16 @@ it("refuses an imported and continued legacy run rather than resurrecting the or
   expect(await f.legacyRuns.get(paused.id)).toBeDefined();
 }, 15_000);
 
+it("says of a run in an old run file that Studio only reads that file", async () => {
+  const f = await fixture(), run = await f.api.run({ entry: "router", input }), record = (await f.store.runs.get(run.id))!;
+  await f.legacyFile.save({ workflow: record.workflow, input: record.input, run: record.run, streamEvents: record.streamEvents, createdAt: record.createdAt });
+  f.store.deleteRuns([run.id]);
+  const answer = await f.call("DELETE", runPath(run.id));
+  expect(answer.status).toBe(409);
+  expect(await answer.json()).toMatchObject({ error: { code: "run_not_deletable", message: "This run is in an old run file, which Studio only reads, so Studio can't delete it" } });
+  expect(await f.legacyRuns.get(run.id)).toBeDefined();
+}, 15_000);
+
 it.each(["interrupted", "cancelled"])("deletes durable %s evidence despite a cached finalization failure", async status => {
   const f = await fixture(), run = await f.api.run({ entry: "router", input });
   await f.api.getRun(run.id);

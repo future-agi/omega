@@ -7,7 +7,7 @@ import { EvaluatorsShell } from "./evaluators-frame.js";
 
 /** The evaluators sheet (EvaluatorsSheet.tsx), also opened from the workspace's ⋯ (app/workspace-actions.tsx). */
 export const EvaluatorsSheet = lazyChunk<Pick<DrawerProps, "entryId" | "close"> & { readonly readOnly?: boolean }>(
-  (retry) => importChunk(retry, "evaluatorssheet", () => import("./EvaluatorsSheet.js")).then((module) => module.EvaluatorsSheet), { label: "Evaluators", Shell: EvaluatorsShell });
+  (retry) => importChunk(retry, "evaluatorssheet", () => import("./EvaluatorsSheet.js")).then((module) => module.EvaluatorsSheet), { label: "Evaluators", whenShown: true, Shell: EvaluatorsShell });
 
 export const evaluatorsDrawer: DrawerRegistration = { id: "evaluators", label: "Evaluators", Drawer: EvaluatorsSheet };
 export const evaluatorsMenuItem: MenuItemRegistration = { id: "evaluators", label: "Evaluators…", viewOnly: true, available: () => true, select: (context) => context.openDrawer("evaluators") };

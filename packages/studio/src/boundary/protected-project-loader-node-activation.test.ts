@@ -47,11 +47,8 @@ let forwarded: Record<string, string>[];
 let order: string[];
 let emptyCatalog: boolean;
 let describedIds: string[];
-beforeEach(() => {
-  requirements = [[]]; optionalRequirements = [undefined]; stopped = []; forwarded = []; order = [];
-  emptyCatalog = false; describedIds = ["agent"];
-  ports.importModule.mockClear(); ports.envFileRead.mockClear();
-  ports.after.mockReset().mockImplementation((_ticket, _states, pending) => pending);
+/** The stand-in for a bridge process: it describes `describedIds`. */
+function beforeStart(): void {
   ports.start.mockReset().mockImplementation(async (options: StartOptions): Promise<BridgeStart> => {
     const index = stopped.length;
     order.push(`start-${index}`);
@@ -72,6 +69,13 @@ beforeEach(() => {
       values: entries.map((entry) => ({ omegaBridgeEntry: true, entry, client: new BridgeClient(connection), threads: new BridgeThreadStore(options.dataRoot, entry.id), hidden: [], lastLine: () => "" }))
     };
   });
+}
+beforeEach(() => {
+  requirements = [[]]; optionalRequirements = [undefined]; stopped = []; forwarded = []; order = [];
+  emptyCatalog = false; describedIds = ["agent"];
+  ports.importModule.mockClear(); ports.envFileRead.mockClear();
+  ports.after.mockReset().mockImplementation((_ticket, _states, pending) => pending);
+  beforeStart();
   vi.stubEnv("OMEGA_DEPLOY_NAME", "");
 });
 afterEach(() => {
@@ -456,5 +460,113 @@ describe("protected Node automatic environment activation", () => {
     expect(forwarded[0]).toHaveProperty("SYNTHETIC_EXPLICIT", "explicit paper cranes");
     expect(stopped[0]).not.toHaveBeenCalled();
     expect(project.entries[0]?.body).toBeDefined();
+  });
+});
+
+describe("a project with Python and JavaScript agents", () => {
+  type Described = { readonly id: string; readonly loadError?: { readonly code: string; readonly message: string; readonly hint: string | null } };
+  async function open(python: readonly Described[], node: readonly Described[], options: { readonly dev?: boolean; readonly named?: boolean } = {}) {
+    const base = ports.start.getMockImplementation()! as (options: StartOptions) => Promise<BridgeStart>;
+    ports.start.mockImplementation(async (start: StartOptions) => {
+      const each = foreignSources.isNodeDiscoveryBridge(start.source) ? node : python;
+      describedIds = each.map(({ id }) => id);
+      const result = await base(start);
+      if (result.ok) for (const [index, { loadError }] of each.entries()) if (loadError !== undefined) Object.assign(result.values[index]!.entry, { loadError });
+      return result;
+    });
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "omega-protected-two-")));
+    roots.push(root);
+    writeFileSync(path.join(root, "agent.mjs"), "import { ToolLoopAgent } from 'ai';\nexport const clerk = new ToolLoopAgent({});\n");
+    writeFileSync(path.join(root, "desk.py"), "raise RuntimeError('never run by this unit test')\n");
+    writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { ai: "7" }, ...(options.named === false ? {} : { omega: { agents: [{ framework: "vercel-ai", module: "./agent.mjs", export: "agent" }] } }) }));
+    const said: string[] = [];
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation((text) => { said.push(String(text)); return true; });
+    try {
+      const { project } = await loader()({} as never).load({} as never, discoverStudioProject(root), { beforeImport: async () => undefined, ...options });
+      return { said: said.join(""), entries: project.entries.map(({ id, source, body, loadError }) => ({ id, module: source.module, open: body !== undefined, loadError })) };
+    } finally { stderr.mockRestore(); }
+  }
+  const broken = { code: "discovery_failed", message: "Error: Cannot find the package 'next' (app/route.ts)", hint: "Install next in the project." };
+
+  it("opens the agents of both, Python first", async () => {
+    const { entries } = await open([{ id: "desk.clerk" }], [{ id: "agent.agent" }, { id: "agent.other" }]);
+    expect(entries).toEqual([
+      { id: "desk.clerk", module: "omega:python-discovery", open: true, loadError: undefined },
+      { id: "agent.agent", module: "omega:node-discovery", open: true, loadError: undefined },
+      { id: "agent.other", module: "omega:node-discovery", open: true, loadError: undefined }
+    ]);
+    expect(ports.start).toHaveBeenCalledTimes(2);
+    for (const stop of stopped) expect(stop).not.toHaveBeenCalled();
+  });
+
+  it("keeps the Python agent of an id that both have, says so of the other one, and opens the rest", async () => {
+    const both: [readonly Described[], readonly Described[]] = [[{ id: "agent.agent" }], [{ id: "agent.agent" }, { id: "agent.other" }]];
+    const { entries } = await open(...both, { dev: true });
+    expect(entries.map(({ id, module, open: opens }) => [id, module, opens])).toEqual([
+      ["agent.agent", "omega:python-discovery", true], ["agent.agent-node", "omega:node-discovery", false], ["agent.other", "omega:node-discovery", true]
+    ]);
+    expect(entries[1]!.loadError).toEqual({
+      code: "invalid_entry", message: "agent.agent is in this project twice, in Python and in JavaScript. The Python one keeps the id.",
+      hint: "Rename the file or the export of one of them and save."
+    });
+  });
+
+  it("starts nothing that package.json does not name, and says which file looks like an agent and what to write; once", async () => {
+    const line = 'omega: ./agent.mjs looks like a JavaScript agent. Beside Python agents Omega starts no JavaScript by itself. To open it (the file is run then), write into package.json: ' +
+      '"omega": { "agents": [{"framework":"vercel-ai","module":"./agent.mjs","export":"clerk"}] }\n';
+    for (const options of [{ dev: true }, {}]) {
+      const { entries, said } = await open([{ id: "desk.clerk" }], [{ id: "agent.agent" }], { ...options, named: false });
+      expect(entries).toEqual([{ id: "desk.clerk", module: "omega:python-discovery", open: true, loadError: undefined }]);
+      expect(ports.start).toHaveBeenCalledTimes(1);
+      expect(said).toBe(line);
+      ports.start.mockReset(); beforeStart();
+    }
+  });
+
+  it("lists a named agent that does not load beside the ones that do, on a server too", async () => {
+    for (const dev of [true, false]) {
+      const { entries } = await open([{ id: "desk.clerk" }], [{ id: "discovery-error", loadError: broken }], { dev });
+      expect(entries).toEqual([{ id: "desk.clerk", module: "omega:python-discovery", open: true, loadError: undefined },
+        { id: "discovery-error", module: "omega:node-discovery", open: false, loadError: { code: "module_failed", message: broken.message, hint: broken.hint } }]);
+      ports.start.mockReset(); beforeStart();
+    }
+  });
+
+  it("starts both at the same time: the JavaScript part does not wait for the Python one, and its ids still give way", async () => {
+    const base = ports.start.getMockImplementation()! as (options: StartOptions) => Promise<BridgeStart>;
+    const python = Promise.withResolvers<void>();
+    ports.start.mockImplementation(async (start: StartOptions) => {
+      if (foreignSources.isNodeDiscoveryBridge(start.source)) { setTimeout(python.resolve, 20); return base(start); }
+      const result = base(start);
+      await python.promise; // It ends only after the JavaScript part has started.
+      return result;
+    });
+    const { entries } = await open([{ id: "agent.agent" }], [{ id: "agent.agent" }, { id: "agent.other" }], { dev: true });
+    expect(entries.map(({ id, module }) => [id, module])).toEqual([
+      ["agent.agent", "omega:python-discovery"], ["agent.agent-node", "omega:node-discovery"], ["agent.other", "omega:node-discovery"]
+    ]);
+  });
+
+  it("gives the JavaScript part 15 seconds from the start, all its starts together, and says so when they are over", async () => {
+    const limits: (readonly [boolean, number | undefined])[] = [];
+    let now = 1_000_000;
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      const late = { code: "module_failed", message: "omega:node-discovery: its process did not answer /omega-bridge/v1/health within 15 s.", hint: "It must listen." } as const;
+      const base = ports.start.getMockImplementation()! as (options: StartOptions) => Promise<BridgeStart>;
+      const slow = async (start: StartOptions): Promise<BridgeStart> => {
+        const node = foreignSources.isNodeDiscoveryBridge(start.source);
+        limits.push([node, start.timeoutMs]);
+        if (!node) return base(start);
+        now += start.timeoutMs!;
+        return { ok: false, loadError: late };
+      };
+      ports.start.mockImplementation(slow);
+      const listed = await open([{ id: "desk.clerk" }], [], { dev: true });
+      expect(limits).toEqual([[false, undefined], [true, 15_000]]);
+      const loadError = { code: "module_failed", message: "The JavaScript agents did not finish loading in 15 seconds." };
+      const hint = "One of their files waits for something while it loads. Let it do that in a function instead.";
+      expect(listed.entries).toMatchObject([{ id: "desk.clerk", open: true }, { id: "node-discovery", open: false, loadError: { ...loadError, hint } }]);
+    } finally { clock.mockRestore(); }
   });
 });

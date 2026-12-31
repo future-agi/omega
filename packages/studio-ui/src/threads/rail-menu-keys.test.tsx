@@ -77,7 +77,7 @@ describe("the conversations rail's ⋯ menu", () => {
     const note = item.querySelector(".refused-note");
     expect(note, "the reason is its own element with the shared class").not.toBeNull();
     expect(note!.textContent).toBe(CALLER_REFUSED_REASON["threads:delete"]);
-    expect(item.textContent).toBe(`Delete chats older than…${CALLER_REFUSED_REASON["threads:delete"]}`);
+    expect(item.textContent).toBe(`Delete chats…${CALLER_REFUSED_REASON["threads:delete"]}`);
   });
 
   it("closes on Esc from inside the menu and gives focus back to its ⋯", async () => {

@@ -38,7 +38,7 @@
     "typescript:omega-studio": 46,
     "typescript:omega-studio-adapter-bridge": 74,
     "typescript:omega-studio-adapter-omega-agents": 5,
-    "typescript:omega-studio-protocol": 225,
+    "typescript:omega-studio-protocol": 224,
     "typescript:omega-studio-ui": 5,
     "typescript:omega-workflow-graph-provider": 17,
     "typescript:omega-workflow-local-provider": 12,

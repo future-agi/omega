@@ -79,7 +79,7 @@ function seedRefusalWords(error: unknown): string | undefined {
   if (!(error instanceof StudioClientError) || error.status !== 409) return undefined;
   if (error.code === "thread_busy") return "This chat is still running a turn. Wait for it to finish, then send again.";
   if (error.code === "invalid_run" && error.details !== undefined && Object.hasOwn(error.details, "runId")) {
-    return "The last turn saved no step results to start from. Turn off \"Start from this conversation's saved state\" in Run settings, or send a turn that finishes a step first.";
+    return "The last turn saved no step results to give. Turn off \"Give the next turn the last turn's results\" in Run settings, or send a turn that finishes a step first.";
   }
   return undefined;
 }
@@ -99,22 +99,33 @@ export async function startEntryRun(
   const threadId = target.kind === "thread" ? target.threadId
     : target.name !== undefined && target.name.trim() !== "" ? rememberCreatedThread(await api.createThread({ entryId, name: target.name })).id
       : (await createNamedThread(api, entryId)).id;
+  // The conversation made for a first message that the server then refuses is taken away again: none is left empty in the list.
+  const send = (start: () => Promise<StudioRunView>) => target.kind === "thread" ? start() : start().catch(async (error: unknown) => {
+    if (error instanceof StudioClientError && error.status >= 400 && error.status < 500) await removeEmptyThread(api, threadId);
+    throw error;
+  });
   if (chat) {
     // After the reply shown, as Chat sends; with none given the server follows the newest reply and builds the turn's history from it.
     const after = target.kind === "thread" ? options.after : null;
     const message = {
       message: input, ...(after === undefined ? {} : { after }),
       ...(options.preset === undefined ? {} : { preset: options.preset }), ...(options.model === undefined ? {} : { model: options.model }),
+      ...(options.reasoningEffort === undefined ? {} : { reasoningEffort: options.reasoningEffort }),
       ...(options.project === undefined || options.project === "" ? {} : { project: options.project })
     };
-    return { run: await api.sendChatMessage(threadId, message, { background: true }), threadId };
+    return { run: await send(() => api.sendChatMessage(threadId, message, { background: true })), threadId };
   }
   try {
-    return { run: await api.runOnThread(threadId, body, { background: true }), threadId };
+    return { run: await send(() => api.runOnThread(threadId, body, { background: true })), threadId };
   } catch (error) {
     const words = Object.hasOwn(body, "fromThreadState") ? seedRefusalWords(error) : undefined;
     throw words === undefined ? error : new Error(words);
   }
+}
+
+/** Deletes a conversation that no run was started on; one that cannot be read or deleted stays. */
+async function removeEmptyThread(api: StudioClient, threadId: string): Promise<void> {
+  try { if ((await api.getThread(threadId)).runCount === 0) await api.deleteThread(threadId); } catch { /* the refusal of the message is what is said */ }
 }
 
 /** A new conversation of the agent named "Conversation N", N one more than the conversations it has (§4 words). */

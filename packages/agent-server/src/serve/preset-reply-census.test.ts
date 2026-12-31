@@ -21,6 +21,7 @@ const NO_PRESET_CONTENT: Readonly<Record<string, string>> = {
   createRun: "a run's preset is { id, name, version }",
   createRunBatch: "a run's preset is { id, name, version }",
   createThreadRun: "a run's preset is { id, name, version }",
+  runCron: "a run's preset is { id, name, version }",
   getRun: "a run's preset is { id, name, version }",
   joinRun: "a run's preset is { id, name, version }",
   cancelRun: "a run's preset is { id, name, version }",

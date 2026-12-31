@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { StudioCheckpoint } from "@omega/studio-protocol/client";
-import { diffState, type StateChange } from "./state-diff.js";
+import { diffJson, readablePath, type Json, type StateChange } from "../state/json-patch.js";
 import { firstLines } from "./step-words.js";
 
-/** What a step changed in the run's state. With changes it is shown only once opened (`shown`, from the step's ⋯ menu); without any it says so. */
+/** What each kind of change says, and the sides of it that hold a value. */
+const WORDS: Readonly<Record<StateChange["op"], string>> = { add: "Added", remove: "Removed", replace: "Changed" };
+
+/** What a step changed in the run's state: one row for each value that was added, removed or changed, however deep it lies. With changes it is shown only once opened (`shown`, from the step's ⋯ menu); without any it says so. */
 export function StateDiff({ before, after, shown }: {
   readonly before: StudioCheckpoint["state"] | undefined;
   readonly after: StudioCheckpoint["state"];
@@ -19,31 +22,34 @@ export function StateDiff({ before, after, shown }: {
     }
     was.current = shown;
   }, [shown]);
-  const changes = diffState(before, after);
-  if (changes === undefined) return <p className="quiet">No previous saved point to compare.</p>;
+  if (before === undefined) return <p className="quiet">No previous saved point to compare.</p>;
+  const changes = diffJson(before as Json, after as Json);
   if (changes.length === 0) return <p className="quiet">No state change in this step.</p>;
   if (!shown) return null;
   return (
     <section className="step-view-part" data-testid="step-state-diff" aria-label="What changed">
       <h3 className="step-view-part-title" tabIndex={-1} ref={title} data-testid="state-diff-title">What changed in this step</h3>
-      {changes.map((change) => (
-        <div className="state-diff-row" data-testid="state-diff-row" key={change.key}>
-          <p><code>{change.key}</code> · {change.kind}</p>
-          <div className="state-diff-values">
-            <StateValue name={change.key} label="Before" value={change.before} />
-            <StateValue name={change.key} label="After" value={change.after} />
+      {changes.map((change) => {
+        const name = readablePath(change.path);
+        return (
+          <div className="state-diff-row" data-testid="state-diff-row" data-op={change.op} key={change.path}>
+            <p><code title={change.path}>{name}</code> · {WORDS[change.op]}</p>
+            <div className="state-diff-values">
+              {change.op !== "add" && <StateValue name={name} label="Before" value={change.before} />}
+              {change.op !== "remove" && <StateValue name={name} label="After" value={change.after} />}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </section>
   );
 }
 
 function StateValue({ name, label, value }: {
-  readonly name: string; readonly label: string; readonly value: StateChange["before"];
+  readonly name: string; readonly label: string; readonly value: Json;
 }): ReactElement {
   const [expanded, setExpanded] = useState(false);
-  const text = value === undefined ? "Not present" : JSON.stringify(value, null, 2);
+  const text = JSON.stringify(value, null, 2);
   const { head, more } = firstLines(text, 10);
   return (
     <div className="step-view-said">

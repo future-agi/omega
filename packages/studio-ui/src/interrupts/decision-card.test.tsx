@@ -37,6 +37,18 @@ describe("decision card words", () => {
     expect(elsewhereWords({ ...interrupt.resolution!, actor: "ci-bot" })).toBe("Decided by ci-bot in another window: Approved");
   });
 
+  it("keeps the reason on the folded line, of an approval and of a rejection, wherever it was decided", () => {
+    const connection = new StudioConnection("http://127.0.0.1:4190", undefined);
+    const folded = (decision: "approve" | "reject", reason: string | null) => renderToStaticMarkup(
+      <ConnectionProvider connection={connection}>
+        <DecisionCard interrupt={{ ...interrupt, status: "resolved", resolution: { ...interrupt.resolution!, decision, reason } }} asker="Refund" view={undefined}
+          title={(nodeId) => nodeId} onDecided={() => undefined} onSelectNode={() => undefined} canOpenRecord={false} turnStatus="succeeded" />
+      </ConnectionProvider>);
+    expect(folded("approve", "The parcel was late.")).toContain("“The parcel was late.”");
+    expect(folded("reject", "Not without the receipt.")).toContain("“Not without the receipt.”");
+    expect(folded("approve", null)).not.toContain("decided-reason");
+  });
+
   it("quotes the output of the step that ran before the one that asks", () => {
     const view = { steps: [
       { nodeId: "input", kind: "input", status: "succeeded", output: { message: "My order A-1001 never arrived" } },

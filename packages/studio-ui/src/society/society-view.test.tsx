@@ -64,7 +64,7 @@ describe("the society view (hand-written frames, deterministic)", () => {
     const cost = panel("cost");
     expect(cost).toContain("13 given · 12 done");
     expect(cost).toContain("14 characters");
-    expect(cost).toContain("no token or spend figures");
+    expect(cost).toContain("carry no tokens and no cost for this member");
     expect(renderToStaticMarkup(<SocietyPanel memberId="nobody" fold={foldStudioSociety(FRAMES)} position={3} tab={undefined}
       selectTab={() => undefined} close={() => undefined} />)).toContain("not in the society at event 3");
   });

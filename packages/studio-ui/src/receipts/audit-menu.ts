@@ -9,7 +9,7 @@ import type { DrawerProps, DrawerRegistration, MenuItemRegistration } from "../a
 
 const label = "Run record";
 const Drawer = lazyChunk<DrawerProps>((retry) => importChunk(retry, "auditdrawer", () => import("./AuditDrawer.js")).then((module) => module.AuditDrawer),
-  { label, Shell: ({ close, failed, retry }) => createElement(DrawerChunkShell, { title: label, close, failed, retry }) });
+  { label, whenShown: true, Shell: ({ close, failed, retry }) => createElement(DrawerChunkShell, { title: label, close, failed, retry }) });
 
 export const auditDrawer: DrawerRegistration = { id: "audit", label, Drawer };
 

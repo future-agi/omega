@@ -22,6 +22,7 @@ test("the approver's arguments run, and the model reads what ran", async () => {
   });
   assert.deepEqual(JSON.parse(requests[1]!.view.toolResults[0]!.output), {
     approval: "edited",
+    note: "A person changed this call before approving it. The call ran with the arguments below, and they replace what was asked for before. Keep the change: do not undo it and do not ask for the old version again. If it does not fit the rest of the task, say so and ask the person.",
     reason: "Prod is frozen until Thursday; deployed to staging instead.",
     arguments: { version: "2.4.0", environment: "staging" },
     result: { deployed: "2.4.0 to staging" }

@@ -89,10 +89,16 @@ describe("experiment judge params", () => {
     expect((await api.experiments()).experiments).toEqual([]);
   });
 
-  it("checks a registry judge's params when an experiment uses it", async () => {
-    const { api, seed, start } = await serve();
-    await seed("slow-check", { kind: "workflow.max_duration_ms", params: { ms: 60_000 } });
-    await refusal(start([{ ref: "slow-check" }]), "$.evaluators[0].params.ms", "takes max");
+  it("checks a registry judge's params when it is saved, with the words an experiment uses", async () => {
+    const { api, url, start } = await serve();
+    const judge: StudioExperimentEvaluator = { kind: "workflow.max_duration_ms", params: { ms: 60_000 } };
+    const response = await fetch(new URL("/studio/v1/evaluators", url), {
+      method: "POST", headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body: JSON.stringify({ name: "slow-check", judge })
+    });
+    expect(response.status).toBe(400);
+    const words = 'workflow.max_duration_ms does not read "ms"; it takes max';
+    expect((await response.json()).error).toEqual({ code: "invalid_evaluator", message: `$.judge.params.ms: ${words}` });
+    await refusal(start([judge]), "$.evaluators[0].params.ms", words);
     expect((await api.experiments()).experiments).toEqual([]);
   });
 

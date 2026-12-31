@@ -175,7 +175,7 @@ export async function openExistingWalStudioSqlite(location: string, timeoutMs = 
   const sqlite = await import(moduleName) as SqliteModule;
   const db = new sqlite.DatabaseSync(`${pathToFileURL(location).href}?mode=rw`, { timeout: timeoutMs });
   try {
-    db.exec("PRAGMA foreign_keys = ON;");
+    db.exec("PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;");
     if (db.prepare("PRAGMA journal_mode").get()?.journal_mode !== "wal") throw new Error("Studio store is not ready for admission (not in WAL mode); nothing was written");
     return db;
   } catch (error) {
@@ -321,7 +321,7 @@ export async function openStudioSqlite(location: string, timeoutMs = 5_000): Pro
     }
   }
   const db = new sqlite.DatabaseSync(location, { timeout: timeoutMs }), waitUntil = Date.now() + timeoutMs;
-  db.exec("PRAGMA foreign_keys = ON;");
+  db.exec("PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;"); // what is deleted is overwritten too (freed-space.ts)
   // A new store is incremental, so retention can give deleted runs' pages back (KI-STUDIO-03). SQLite applies this only
   // to a database with no tables yet, and only before the WAL switch writes the file's first page; an existing store
   // keeps its mode and its freed pages stay reusable free space. A store that could not be made incremental still opens.

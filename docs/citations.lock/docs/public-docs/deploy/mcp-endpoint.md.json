@@ -7,9 +7,9 @@
       "docs/public-docs/deploy/quickstart.md:64": [{ "text": "The control plane returns an access token for the served project once. The CLI saves it under the project's `.omega/deploy/control-plane/` and prints only the path. Send the file's contents as `Authorization: Bearer` to the deployment's URL.", "sha": "06f3c460246c" }],
       "packages/agent-server/README.md:361-377": [{ "text": "Legacy calls still refuse `requestState` and `inputResponses`; `arguments.context` is always refused. A separate narrow `2026-07-28` **tools/call approval** extension accepts a single current workflow approval. Every such call must send `MCP-Protocol-Version: 2026-07-28`, `Mcp-Method: tools/call`, and `Mcp-Name` exactly matching `params.name`. Its `params._meta` must contain `\"io.modelcontextprotocol/protocolVersion\": \"2026-07-28\"` and `\"io.modelcontextprotocol/clientCapabilities\": {\"elicitation\": {\"form\": {}}}` (an empty `{\"elicitation\": {}}` also declares form support; URL-only and inherited properties do not). Missing or inconsistent metadata is refused before upstream work. This is not general 2026 protocol support: 2026 initialization, `server/discover`, `ping`, methods other than `tools/list` and these narrow `tools/call` requests, URL forms, general interrupts and multiple simultaneous questions are not implemented.", "sha": "2c55d0d9c113" }],
       "packages/agent-server/src/serve/auth/actions.ts:121": [{ "text": "createRun: { resource: \"runs\", action: \"create\" },", "sha": "b16adfe9f0e3" }, { "text": "createRun: { resource: \"runs\", action: \"create\" },", "sha": "b16adfe9f0e3" }],
-      "packages/agent-server/src/serve/auth/actions.ts:160": [{ "text": "joinRun: { resource: \"runs\", action: \"read\" },", "sha": "4eddff555282" }],
-      "packages/agent-server/src/serve/auth/actions.ts:160-167": [{ "text": "joinRun: { resource: \"runs\", action: \"read\" },", "sha": "a05838ee9ac4" }],
-      "packages/agent-server/src/serve/auth/actions.ts:167": [{ "text": "cancelRun: { resource: \"runs\", action: \"cancel\" },", "sha": "a3f178b5a4bd" }],
+      "packages/agent-server/src/serve/auth/actions.ts:162": [{ "text": "joinRun: { resource: \"runs\", action: \"read\" },", "sha": "4eddff555282" }],
+      "packages/agent-server/src/serve/auth/actions.ts:162-169": [{ "text": "joinRun: { resource: \"runs\", action: \"read\" },", "sha": "a05838ee9ac4" }],
+      "packages/agent-server/src/serve/auth/actions.ts:169": [{ "text": "cancelRun: { resource: \"runs\", action: \"cancel\" },", "sha": "a3f178b5a4bd" }],
       "packages/agent-server/src/serve/auth/actions.ts:66-69": [{ "text": "listEntries: { resource: \"entries\", action: \"search\" },", "sha": "56bf134b6e0b" }],
       "packages/agent-server/src/serve/front-server.ts:1283-1302": [{ "text": "async function authRefusal(", "sha": "a58e16c6c93d" }],
       "packages/agent-server/src/serve/front-server.ts:1519-1544": [{ "text": "async function projectPrincipal(", "sha": "388f9d69df8d" }],
@@ -69,8 +69,8 @@
       "packages/agent-server/src/serve/mounts/types.ts:98-99": [{ "text": "/** Authorize like `authorize`, also returning the list scope a policy filter carries (absent: unscoped). */", "sha": "4d5af6abda97" }],
       "packages/agent-server/src/serve/revision-control.ts:9-16": [{ "text": "export function createDeploymentTokenCheck(tokenDigest: string): (header: string | undefined) => boolean {", "sha": "b2de57f2e3c9" }],
       "packages/studio-protocol/src/client/client.ts:272-275": [{ "text": "/** A stateless run: no thread is created or kept. */", "sha": "4590382b9de9" }],
-      "packages/studio-protocol/src/client/client.ts:908-914": [{ "text": "", "sha": "fb92f3abfa05" }],
-      "packages/studio/src/threads/run-model.ts:111-132": [{ "text": "/** Thread writes and run admission share the loaded entry's configured-model check. Null clears a thread. */", "sha": "16588684837f" }]
+      "packages/studio-protocol/src/client/client.ts:918-924": [{ "text": "", "sha": "fb92f3abfa05" }],
+      "packages/studio/src/threads/run-model.ts:111-135": [{ "text": "/** Thread writes and run admission share the loaded entry's configured-model check. Null clears a thread. */", "sha": "1efddc040be6" }]
     }
   }
 }

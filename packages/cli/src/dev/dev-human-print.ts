@@ -44,6 +44,8 @@ export interface StudioDevHumanInput {
   readonly keyShared?: boolean;
   /** Why the key is a new one, or that this drive cannot keep it (dev-key.ts `note`). */
   readonly keyNote?: string;
+  /** The page is switched off (`--disable-routes ui`): there is nothing to open, only the API. */
+  readonly pageOff?: boolean;
 }
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -75,6 +77,21 @@ export function projectLines(project: StudioDevHumanInput["project"], runnable: 
   return lines;
 }
 
+/**
+ * The Python the project's agents run in, one line for each, and the active environment that a project's own .venv goes before:
+ * which one Studio took is the first question when a package is missing.
+ */
+export function pythonLines(entries: readonly Pick<StudioProject["entries"][number], "runtime">[], root: string, env: Readonly<Record<string, string | undefined>> = process.env): string[] {
+  const found = new Map<string, string | null>();
+  for (const { runtime } of entries) if (runtime?.language === "python" && runtime.path !== undefined) found.set(runtime.path, runtime.version);
+  const active = env.VIRTUAL_ENV || env.CONDA_PREFIX;
+  return [...found].map(([program, version]) => {
+    const own = program.startsWith(".venv/") || program.startsWith(".venv\\");
+    const passed = own && active !== undefined && active !== "" && path.resolve(active) !== path.join(root, ".venv");
+    return `Python: ${program}${version === null ? "" : ` (${version})`}${passed ? `. The active environment ${active} is not used, because this folder has a .venv` : ""}`;
+  });
+}
+
 /** One line for an agent that loaded but that the server cannot run: why, and the fix. */
 export function cannotRunLine(label: string, kind: string): string {
   return `${label} can't run here: ${kind === "agent"
@@ -95,6 +112,14 @@ export const STUDIO_GUIDE_URL = omegaDocsUrl("components/studio");
 /** The terminal start lines (more only when an agent did not load or cannot run). */
 export function studioDevHumanLines(input: StudioDevHumanInput): string[] {
   const store = relativeStore(input.root, input.storePath);
+  if (input.pageOff === true) return [
+    pageOffLine(input.url),
+    ...pageOffKeyLines({ fromVariable: input.keyFromVariable, file: input.keyFile, shared: input.keyShared, note: input.keyNote }),
+    ...projectLines(input.project, input.runnable),
+    ...pythonLines(input.project.entries, input.root),
+    `${input.models} · conversations are kept in ${store} on this machine`,
+    ...(input.keys ? ["Press q to stop"] : [])
+  ];
   return [
     whereLine(input),
     ...(input.platformLine === undefined ? [] : [input.platformLine]),
@@ -102,6 +127,7 @@ export function studioDevHumanLines(input: StudioDevHumanInput): string[] {
     ...(input.keyNote === undefined ? [] : [input.keyNote]),
     ...(input.keyFromVariable === true ? [keyVariableLine(input.url)] : []),
     ...projectLines(input.project, input.runnable),
+    ...pythonLines(input.project.entries, input.root),
     `${input.models} · conversations are kept in ${store} on this machine`,
     `Guide: ${STUDIO_GUIDE_URL} (press ? inside Studio for shortcuts and help)`,
     ...(input.keys ? ["Press o to open Studio, q to stop"] : [])
@@ -130,3 +156,6 @@ function relativeStore(root: string, storePath: string): string {
   const relative = path.relative(root, storePath);
   return relative === "" || relative.startsWith("..") || path.isAbsolute(relative) ? storePath : relative.split(path.sep).join("/");
 }
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { pageOffKeyLines, pageOffLine } from "./dev-page-off.js";

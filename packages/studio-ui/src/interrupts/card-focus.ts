@@ -223,6 +223,8 @@ export function useCardFocus({
         : undefined;
     if (byItself && (before !== undefined || Date.now() - letterAt < TYPING_MS)) return;
     if (mayTakeFocus?.() === false || typingIn(document.activeElement)) return;
+    // Nor from the branches' switcher: a key moved to this branch, and the next key goes on to another (story/VersionsSwitcher.tsx).
+    if (document.activeElement?.closest(".version-switch") != null) return;
     card.current?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id]);

@@ -7,7 +7,8 @@
 // already execute: row-run.ts) whose input is the row's input and whose
 // metadata carries `studioExperiment`. When a run ends, the run as the store holds it is scored, and the
 // experiment's file is written again, so progress shows while the next row runs. A run that stops for a
-// person (an approval) has not ended: its row reads `waiting` until someone answers it (wait-for-person.ts).
+// person (an approval) has not ended: its row reads `waiting` until someone answers it (wait-for-person.ts), and it gives
+// its place in the pool back, so the rows behind it run meanwhile.
 // Each result pins its row's reference output when the experiment starts and keeps its run's output once the run
 // ended; an evaluator that scores against the reference is given the row's (evaluators.ts), and a row with none is
 // not scored (`notScored: "no_reference"`) while the next row runs.
@@ -81,8 +82,10 @@ export function startStudioExperiment(
   const evaluators = resolveEvaluators(state, Object.hasOwn(request, "evaluators") ? request.evaluators : undefined, scope);
   const id = createId("experiment");
   // Provenance belongs to the stored experiment, not core's judge spec.
-  const judges = evaluators.map((evaluator) => { const judge = { ...evaluator }; delete judge.source; return judge; });
-  const suite = experimentSuite(id, rows, judges);
+  // Below a full pass mark a check may fail, unless it says itself that it is required.
+  const optional = (request.passMark ?? 1) < 1 ? { required: false } : {};
+  const judges = evaluators.map((evaluator) => { const judge = { ...optional, ...evaluator }; delete judge.source; return judge; });
+  const suite = experimentSuite(id, rows, judges, request.passMark);
   checkEvaluators(judges, execution.fixture.workflow);
   // The preset as it resolves now (named, the entry's default, or none), pinned to that version for every row.
   const probe = withStudioPreset(state, request.entry, { input: rows[0]!.input, ...(request.preset === undefined ? {} : { preset: request.preset }) }, undefined, scope, decisions);
@@ -94,7 +97,7 @@ export function startStudioExperiment(
     name: request.name ?? `${request.dataset} · ${preset === undefined ? "as written" : `${preset.name} v${preset.version}`}`,
     preset: preset === undefined ? null : { id: preset.id, name: preset.name, version: preset.version },
     status: "running", total: runs.length, done: 0, scored: 0, passed: 0, score: null, createdAt: at, updatedAt: at, endedAt: null, problem: null,
-    ...(request.concurrency === undefined ? {} : { concurrency }), ...(request.repetitions === undefined ? {} : { repetitions }), ...(split === undefined ? {} : { split }),
+    ...(request.concurrency === undefined ? {} : { concurrency }), ...(request.repetitions === undefined ? {} : { repetitions }), ...(split === undefined ? {} : { split }), ...(request.passMark === undefined ? {} : { passMark: request.passMark }),
     evaluators: [...evaluators], results: runs.map((run, index) => pendingResult(run.row, index, run.repetition)),
     owner: { pid: process.pid, server: execution.server },
     ...(datasetScopeKey(scope) === UNSTAMPED_DATASET_KEY ? {} : { datasetKey: datasetScopeKey(scope) })
@@ -192,10 +195,13 @@ async function runRows(
     const results = experiment.results.map((item, at) => (at === index ? result : item));
     write({ ...experiment, ...tally(results), results, updatedAt: new Date().toISOString() });
   };
-  // A pool of `concurrency` workers takes the next run in order. A run whose Studio closed under it, or that is waiting
-  // for a person when Studio closes, stops the pool taking more: the experiment ends interrupted once the others settle.
+  // A pool of `concurrency` workers takes the next run in order. A run that stops for a person gives its place back: the
+  // next one starts beside it, and the experiment ends once those have ended too. A run whose Studio closed under it, or that
+  // is waiting for a person when Studio closes, stops the pool taking more: the experiment ends interrupted once the others settle.
   let next = 0;
   let stop: string | undefined;
+  const waiting = new Set<number>();
+  const rows: Promise<void>[] = [];
   const work = async (): Promise<void> => {
     while (stop === undefined && !signal.aborted && next < runs.length) {
       const index = next;
@@ -204,15 +210,21 @@ async function runRows(
       if (state.reads.registry.closing) { stop = "Studio closed before every row had run."; return; }
       if (signal.aborted) return;
       setResult(index, { ...experiment.results[index]!, status: "running" });
-      const result = await runRow(state, experiment, planned, index, suite, judges, preset, scopeThread, signal, activeRunIds, (patch) => {
+      let giveBack = (): void => undefined;
+      const placeFree = new Promise<void>((resolve) => { giveBack = resolve; });
+      const row = runRow(state, experiment, planned, index, suite, judges, preset, scopeThread, signal, activeRunIds, (patch) => {
         setResult(index, { ...experiment.results[index]!, ...patch });
+      }, { waiting, giveBack }).then((result) => {
+        setResult(index, result);
+        // Studio closed while this row's run waited for a person: the run stays waiting; the experiment stops here.
+        if (result.status === "waiting") stop = "Studio closed while a row's run was waiting for a person.";
       });
-      setResult(index, result);
-      // Studio closed while this row's run waited for a person: the run stays waiting; the experiment stops here.
-      if (result.status === "waiting") stop = "Studio closed while a row's run was waiting for a person.";
+      rows.push(row);
+      await Promise.race([row, placeFree]);
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, runs.length) }, work));
+  await Promise.all(rows);
   if (signal.aborted) {
     write(cancelledCopy(experiment, new Date().toISOString()));
     return;
@@ -227,13 +239,15 @@ async function runRows(
 
 /**
  * Runs one row as a Studio run and scores the stored run once it has ended; a row that cannot run fails, and
- * the next one runs. A run that stops for a person has not ended: the row reads `waiting` until it does.
+ * the next one runs. A run that stops for a person has not ended: the row reads `waiting` until it does, and gives its place back.
  */
 async function runRow(
   state: StudioServerState, experiment: StoredStudioExperiment, planned: PlannedRun, index: number, suite: WorkflowEvalSuite,
   judges: readonly StudioExperimentEvaluator[], preset: StudioPresetRef | null,
   scopeThread: StudioThreadRow | undefined, signal: AbortSignal, activeRunIds: Set<string>,
-  progress: (patch: Partial<StudioExperimentResult>) => void
+  progress: (patch: Partial<StudioExperimentResult>) => void,
+  /** The rows waiting for a person now, and what lets the next row start in this one's place. */
+  pool: { readonly waiting: Set<number>; readonly giveBack: () => void }
 ): Promise<StudioExperimentResult> {
   const { row, repetition } = planned;
   const base = experiment.results[index]!;
@@ -265,7 +279,9 @@ async function runRow(
     const stopped = runId === null ? undefined : await stoppedForAPerson(state, runId);
     if (runId !== null && stopped !== undefined) {
       progress({ status: "waiting", runStatus: stopped });
-      const end = await waitForRunToEnd(state, runId);
+      pool.waiting.add(index);
+      pool.giveBack();
+      const end = await waitForRunToEnd(state, runId, { signal, waiting: () => pool.waiting.size });
       if (signal.aborted) return { ...base, status: "failed", runId, runStatus: end.kind === "closing" ? "cancelled" : (end.status ?? "cancelled"), error: "Experiment was cancelled." };
       if (end.kind === "closing") return { ...base, status: "waiting", runId, runStatus: stopped };
       if (!end.finished) {
@@ -292,6 +308,7 @@ async function runRow(
   } catch (error) {
     return { ...base, status: "failed", runId, error: error instanceof Error ? error.message : String(error) };
   } finally {
+    pool.waiting.delete(index);
     if (runId !== null) activeRunIds.delete(runId);
   }
 }
