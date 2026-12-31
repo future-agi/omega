@@ -7,15 +7,20 @@
  * the member works, and each version is kept under its hash: without it, rejecting the later member could not bring back
  * the earlier one's file.
  *
- * Recording never fails a run. A member whose versions could not be kept is named as `unfinished`, and the review then
+ * Files may change while they are recorded, such as the log of a server that a member left. A version is what its copy
+ * holds, so a file that changes does not stop the record of the others.
+ *
+ * Recording never fails a run. A member whose folder could not be read is named as `unfinished`, and the review then
  * holds back the files that nobody's versions explain until that member is accepted too.
  *
  * @module society-review-recorder
  */
-import { createHash, randomUUID } from "node:crypto";
-import { copyFile, mkdir, readFile, rename, rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  copySocietyWorkDirectoryFile,
+  readSocietyWorkDirectoryPath,
   sameSocietyWorkDirectoryEntry,
   snapshotSocietyWorkDirectory,
   type ResolvedSocietyMemberWorkDirectoryOptions,
@@ -25,6 +30,11 @@ import {
 
 /** The folder of a run that keeps the versions, by the sha256 of their bytes. */
 export const SOCIETY_REVIEW_VERSIONS = "versions";
+
+/** How often a folder, or a path that changes its kind, is read before it counts as one that cannot be. */
+const READINGS = 3;
+/** How many versions are copied at once. */
+const COPIES_AT_ONCE = 8;
 
 /** One member's change to one path. */
 export interface SocietyReviewStep {
@@ -43,7 +53,7 @@ export interface SocietyReviewStep {
 /** What a run's members did, in the order they finished. */
 export interface SocietyReviewSteps {
   readonly steps: readonly SocietyReviewStep[];
-  /** Results of members that still worked when the run ended, or whose versions could not be kept. */
+  /** Results of members that still worked when the run ended, or whose folder could not be read. */
   readonly unfinished: readonly string[];
 }
 
@@ -83,24 +93,44 @@ export function createSocietyReviewRecorder(input: {
     Map<object, { readonly id: string; readonly beside: Set<string> }>
   >();
 
-  const read = (directory: string): Promise<SocietyWorkDirectorySnapshot | undefined> =>
-    snapshotSocietyWorkDirectory(directory, input.options).catch(() => undefined);
+  const read = async (directory: string): Promise<SocietyWorkDirectorySnapshot | undefined> => {
+    for (let reading = 1; reading <= READINGS; reading++) {
+      const snapshot = await snapshotSocietyWorkDirectory(directory, input.options).catch(
+        () => undefined,
+      );
+      if (snapshot !== undefined) return snapshot;
+    }
+    return undefined;
+  };
 
-  const keep = async (directory: string, path: string, sha256: string): Promise<void> => {
-    await mkdir(versions, { recursive: true });
-    const part = join(versions, `.${randomUUID()}`);
+  /**
+   * Keeps what a path holds, and answers with exactly that: a file that is written meanwhile is not what `seen` says any
+   * more. A version that cannot be kept is answered as it was seen; the review then never applies it.
+   */
+  const keep = async (
+    directory: string,
+    path: string,
+    seen: SocietyWorkDirectorySnapshotEntry | undefined,
+  ): Promise<SocietyWorkDirectorySnapshotEntry | undefined> => {
+    let now = seen;
     try {
-      await copyFile(join(directory, path), part);
-      // A member that did not stop may still be writing: only the version that was read counts.
-      if (
-        createHash("sha256")
-          .update(await readFile(part))
-          .digest("hex") !== sha256
-      )
-        throw new Error(`${path} changed while its version was kept`);
-      await rename(part, join(versions, sha256));
-    } finally {
-      await rm(part, { force: true });
+      await mkdir(versions, { recursive: true });
+      for (let reading = 1; now?.kind === "file" && reading <= READINGS; reading++) {
+        const part = join(versions, `.${randomUUID()}`);
+        try {
+          const kept = await copySocietyWorkDirectoryFile(directory, path, part);
+          if (kept !== undefined) {
+            await rename(part, join(versions, kept.sha256));
+            return kept;
+          }
+        } finally {
+          await rm(part, { force: true });
+        }
+        now = await readSocietyWorkDirectoryPath(directory, path);
+      }
+      return now;
+    } catch {
+      return seen;
     }
   };
 
@@ -110,21 +140,25 @@ export function createSocietyReviewRecorder(input: {
     by: readonly string[],
     copy: boolean,
   ): Promise<void> => {
-    try {
-      const after = await read(directory);
-      if (before === undefined || after === undefined)
-        throw new Error("the folder could not be read");
-      const found: SocietyReviewStep[] = [];
-      for (const path of new Set([...before.entries.keys(), ...after.entries.keys()])) {
-        const was = before.entries.get(path),
-          is = after.entries.get(path);
-        if (sameSocietyWorkDirectoryEntry(was, is)) continue;
-        if (is?.kind === "file") await keep(directory, path, is.sha256);
-        found.push({ by, path, before: was ?? null, after: is ?? null, ...(copy ? { copy } : {}) });
-      }
-      steps.push(...found);
-    } catch {
+    const after = await read(directory);
+    if (before === undefined || after === undefined) {
       for (const id of by) unknown.add(id);
+      return;
+    }
+    const changed = [...new Set([...before.entries.keys(), ...after.entries.keys()])].filter(
+      (path) => !sameSocietyWorkDirectoryEntry(before.entries.get(path), after.entries.get(path)),
+    );
+    for (let at = 0; at < changed.length; at += COPIES_AT_ONCE) {
+      const paths = changed.slice(at, at + COPIES_AT_ONCE);
+      const kept = await Promise.all(
+        paths.map((path) => keep(directory, path, after.entries.get(path))),
+      );
+      for (const [index, path] of paths.entries()) {
+        const was = before.entries.get(path);
+        const is = kept[index];
+        if (sameSocietyWorkDirectoryEntry(was, is)) continue; // changed back meanwhile
+        steps.push({ by, path, before: was ?? null, after: is ?? null, ...(copy ? { copy } : {}) });
+      }
     }
   };
 

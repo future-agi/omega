@@ -5374,6 +5374,13 @@
                               "changed",
                               "deleted"
                             ]
+                          },
+                          "linkTarget": {
+                            "type": "string"
+                          },
+                          "refused": {
+                            "type": "string",
+                            "minLength": 1
                           }
                         },
                         "required": [
@@ -5550,6 +5557,13 @@
                             "changed",
                             "deleted"
                           ]
+                        },
+                        "linkTarget": {
+                          "type": "string"
+                        },
+                        "refused": {
+                          "type": "string",
+                          "minLength": 1
                         }
                       },
                       "required": [

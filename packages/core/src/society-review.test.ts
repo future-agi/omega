@@ -1,9 +1,11 @@
 // The review of a finished society's changes on real temporary folders: what each decision applies to the workspace.
+import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -287,34 +289,68 @@ describe("a decision that is refused applies nothing", () => {
     expect((await readSocietyReview(run, RUN)).entries[0]?.decision).toBe("pending");
   });
 
-  it("when the record names a path outside the workspace, or one that git or Omega trusts", async () => {
+  it("when the record names a path outside the workspace", async () => {
     const run = await reviewed({ "a.txt": "a" }, { "a.txt": "A" }, [
       result("a", "verified", ["a.txt"]),
     ]);
     const file = join(run.runDirectory, "review.json");
     const own = readFileSync(file, "utf8");
-    for (const path of [
-      "../a.txt",
-      "/a.txt",
-      ".git/hooks/pre-commit",
-      "sub/.git/config",
-      ".GIT/hooks/pre-commit",
-      ".git./hooks/pre-commit",
-      "GIT~1/hooks/pre-commit",
-      ".g\u200cit/hooks/pre-commit",
-      ".git::$INDEX_ALLOCATION/hooks",
-      ".omega/society-copies/x",
-    ]) {
+    for (const path of ["../a.txt", "/a.txt", "x/../../a.txt", "x//a.txt", "./a.txt", ""]) {
       writeFileSync(file, own.replaceAll('"a.txt"', JSON.stringify(path)));
       await expect(run.decide({ accept: ["a"] }), path).rejects.toMatchObject({
         code: "not_found",
       });
       expect(await listSocietyReviews(run)).toEqual([]);
     }
-    expect(existsSync(join(run.workspaceRoot, ".git"))).toBe(false);
-    for (const path of [".github/workflows/ci.yml", ".gitignore", "omega/x"]) {
+  });
+});
+
+describe("a path that some systems take for one that git or Omega trusts", () => {
+  it("is shown as refused and never applied, and the others are", async () => {
+    const run = await reviewed({}, { "a.txt": "A", "b.txt": "B" }, [
+      result("a", "verified", ["a.txt"]),
+      result("b", "verified", ["b.txt"]),
+    ]);
+    const file = join(run.runDirectory, "review.json");
+    const own = readFileSync(file, "utf8");
+    const closed = [
+      ".git/hooks/pre-commit",
+      "sub/.git/config",
+      ".GIT/hooks/pre-commit",
+      ".git./hooks/pre-commit",
+      ".git . /hooks/pre-commit",
+      "GIT~1/hooks/pre-commit",
+      "git~2/hooks/pre-commit",
+      "sub/Git~12/config",
+      "GI7EBA~1/config",
+      ".g\u200cit/hooks/pre-commit",
+      ".git::$INDEX_ALLOCATION/hooks",
+      ".omega/society-copies/x",
+      ".Omega /x",
+      "omega~1/config",
+      "sub/OMEGA~34/config",
+      "OM1A2B~1/config",
+      "docs/a\\b.md",
+    ];
+    for (const path of closed) {
       writeFileSync(file, own.replaceAll('"a.txt"', JSON.stringify(path)));
-      expect(await listSocietyReviews(run), path).toHaveLength(1);
+      const [review] = await listSocietyReviews(run);
+      expect(review!.entries[0]!.changes, path).toEqual([
+        { path, change: "added", refused: expect.any(String) as string },
+      ]);
+      expect(await run.decide({ accept: ["a"] }), path).toMatchObject({
+        applied: [],
+        notApplied: [{ path }],
+        kept: true,
+      });
+      expect(readdirSync(run.workspaceRoot), path).toEqual([".omega"]);
+    }
+    expect((await run.decide({ accept: ["b"] })).applied).toEqual(["b.txt"]);
+    expect(run.read("b.txt")).toBe("B");
+    for (const path of [".github/workflows/ci.yml", ".gitignore", "omega/x", "git~x", "gitea~1"]) {
+      writeFileSync(file, own.replaceAll('"a.txt"', JSON.stringify(path)));
+      const [review] = await listSocietyReviews(run);
+      expect(review!.entries[0]!.changes, path).toEqual([{ path, change: "added" }]);
     }
   });
 });
@@ -333,7 +369,13 @@ interface Turn {
  * A run as the society runtime makes one: each turn is one member alone in the staged folder, or several at once in
  * copies whose changes are then brought into it. The recorder is the real one.
  */
-async function played(before: Files, turns: readonly (Turn | readonly Turn[])[], after: Edit = {}) {
+async function played(
+  before: Files,
+  turns: readonly (Turn | readonly Turn[])[],
+  after: Edit = {},
+  /** Members whose record is lost, and whether every kept version is. */
+  lose: { readonly members?: readonly string[]; readonly versions?: true } = {},
+) {
   const workspaceRoot = realpathSync(mkdtempSync(join(tmpdir(), "society-review-")));
   folders.push(workspaceRoot);
   write(workspaceRoot, before);
@@ -371,13 +413,19 @@ async function played(before: Files, turns: readonly (Turn | readonly Turn[])[],
   }
   change(staged, after);
   const failed = new Set(all.filter((turn) => turn.fails).map((turn) => turn.id));
+  const recorded = await recorder.finish();
+  const lost = new Set(lose.members);
+  if (lose.versions === true) rmSync(join(runDirectory, "versions"), { recursive: true });
   const review = writeSocietyReview({
     runDirectory,
     runId: RUN,
     entries: [...new Map(all.map((turn) => [turn.id, turn])).values()].map(({ id, copy, edit }) =>
       result(id, failed.has(id) ? "failed" : "unverified", copy === true ? Object.keys(edit) : []),
     ),
-    recorded: await recorder.finish(),
+    recorded: {
+      steps: recorded.steps.filter((step) => !step.by.some((id) => lost.has(id))),
+      unfinished: [...recorded.unfinished, ...lost],
+    },
     before: start,
     after: (await snapshotSocietyWorkDirectory(staged, options)).entries,
     options,
@@ -545,6 +593,105 @@ describe("changes that the members' versions do not explain", () => {
     await late;
     await decideSocietyReview({ workspaceRoot }, RUN, { accept: ["a"], reject: ["c"] });
     expect(readFileSync(join(workspaceRoot, "a.txt"), "utf8")).toBe("A");
+  });
+});
+
+describe("a member whose record is not whole", () => {
+  const before = { "auth.ts": "original", "d.ts": "original" };
+  const turns: Turn[] = [
+    { id: "a", edit: { "auth.ts": "A" } },
+    { id: "c", edit: { "auth.ts": "C", "c.ts": "C" } },
+    { id: "d", edit: { "auth.ts": "C +D", "d.ts": "D" } },
+  ];
+
+  it("is named on a file that a later member built on, so rejecting it holds its bytes back", async () => {
+    const run = await played(before, turns, {}, { members: ["c"] });
+    expect(run.changesOf("c")?.map((change) => change.path)).toEqual(["auth.ts", "c.ts"]);
+    const outcome = await run.decide({ reject: ["c"], accept: ["a", "d"] });
+    expect(outcome.applied).toEqual(["auth.ts", "d.ts"]);
+    expect(outcome.withheld).toContain("auth.ts");
+    expect([run.read("auth.ts"), run.read("c.ts"), run.read("d.ts")]).toEqual([
+      "A",
+      undefined,
+      "D",
+    ]);
+  });
+
+  it("is named too when it was the first to write the file", async () => {
+    const run = await played(before, turns.slice(1), {}, { members: ["c"] });
+    const outcome = await run.decide({ reject: ["c"], accept: ["d"] });
+    expect(outcome.applied).toEqual(["d.ts"]);
+    expect(outcome.withheld).toContain("auth.ts");
+    expect(run.read("auth.ts")).toBe("original");
+  });
+
+  it("gives a file that changed between two turns to the team as well, when nobody's record is missing", async () => {
+    const run = await played(before, turns, {}, { members: ["c"] });
+    const file = join(run.runDirectory, "review.json");
+    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
+      paths: expect.arrayContaining([
+        expect.objectContaining({
+          path: "auth.ts",
+          versions: [
+            expect.objectContaining({ by: ["a"] }),
+            expect.objectContaining({ by: ["d", "c", SOCIETY_REVIEW_SHARED_ENTRY] }),
+          ],
+        }),
+      ]) as unknown,
+    });
+    await run.decide({ accept: ["a", "c", "d"] });
+    expect(run.read("auth.ts")).toBe("original");
+    await run.decide({ accept: [SOCIETY_REVIEW_SHARED_ENTRY] });
+    expect(run.read("auth.ts")).toBe("C +D");
+  });
+
+  it("holds back only the version whose bytes are gone", async () => {
+    const run = await played(before, turns, {}, { versions: true });
+    const outcome = await run.decide({ reject: ["c"], accept: ["a", "d"] });
+    expect(outcome).toMatchObject({ applied: ["d.ts"], notApplied: [{ path: "auth.ts" }] });
+    expect([run.read("auth.ts"), run.read("d.ts")]).toEqual(["original", "D"]);
+  });
+
+  it("does not come from files that change, come and go while they are recorded", async () => {
+    const runDirectory = realpathSync(mkdtempSync(join(tmpdir(), "society-review-")));
+    folders.push(runDirectory);
+    const staged = join(runDirectory, "root");
+    write(staged, { "auth.ts": "original" });
+    const options = resolveSocietyMemberWorkDirectoryOptions({ parentDirectory: runDirectory });
+    const recorder = createSocietyReviewRecorder({ runDirectory, options });
+    let line = 0;
+    const churn = (): void => {
+      line += 1;
+      write(staged, { "app/a.log": `line ${line}`, [`app/tmp-${line}`]: "" });
+      rmSync(join(staged, `app/tmp-${line - 1}`), { force: true });
+    };
+    let timer: NodeJS.Timeout | undefined;
+    await recorder.member({ id: "c", directory: staged, copy: false }, async () => {
+      write(staged, { "auth.ts": "C" });
+      write(
+        staged,
+        Object.fromEntries(
+          Array.from({ length: 300 }, (_, index) => [`app/f${index}`, `${index}`]),
+        ),
+      );
+      churn();
+      timer = setInterval(churn, 1);
+    });
+    clearInterval(timer);
+    expect(line).toBeGreaterThan(2);
+    const { steps, unfinished } = await recorder.finish();
+    expect(unfinished).toEqual([]);
+    const paths = steps.map((step) => step.path);
+    expect(paths).toEqual(expect.arrayContaining(["auth.ts", "app/a.log", "app/f299"]));
+    // Each version is kept under the hash of its own bytes.
+    for (const { path, after } of steps)
+      if (after?.kind === "file")
+        expect(
+          createHash("sha256")
+            .update(readFileSync(join(runDirectory, "versions", after.sha256)))
+            .digest("hex"),
+          path,
+        ).toBe(after.sha256);
   });
 });
 

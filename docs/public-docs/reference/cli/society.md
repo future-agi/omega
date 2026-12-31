@@ -133,11 +133,13 @@ In a terminal it opens the review queue. Failed results stand first, then unveri
 - **`--accept-verified`** takes verified results only, never a failed or unverified one. After `omega society run` there are none today, so accept each result by its id.
 - **A file that several members changed, one after the other,** keeps each version. Accept the first member and reject the second, and the file gets the first member's version. A version that builds on a rejected one is never applied, and the file waits while a version before it is undecided.
 - **A file you changed since the run started** stays as it is, and the output names it.
+- **What is never applied.** The queue shows where a symbolic link leads. A link that leads out of the directory, or into `.git` or `.omega`, is never applied. Neither is a file whose name some systems take for one of these, such as `.GIT` or `git~1`, or whose name has a backslash. The queue marks each with `never applied` and the reason. The member's other files are applied as usual, and the review writes nothing through a link.
+- **Whose change it is** comes from the directory before and after each member's turn. A process that a member leaves running, such as a dev server, can write during a later member's turn, and that change then counts as the later member's. When a file changed between two turns, the review cannot tell who did it: the later version of that file waits until `$shared` is decided too.
 - **A decision is final.** Once every result is accepted and applied, the run's folder is removed. Otherwise it stays until you delete it.
 
 `omega dev` shows the same queue under the board of a society, with the same rules.
 
-`--json` prints `{ review }`, or after a decision `{ review, applied, waiting, withheld, notApplied, kept }`. It exits 1 when an accepted change could not be applied, and 2 for an unknown run or result.
+`--json` prints `{ review }`, or after a decision `{ review, applied, waiting, withheld, notApplied, kept }`. A change in `review` has `linkTarget` when it is a symbolic link, and `refused`, with the reason, when it is never applied. It exits 1 when an accepted change could not be applied, and 2 for an unknown run or result.
 
 ## omega society form
 

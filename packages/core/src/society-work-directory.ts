@@ -904,7 +904,7 @@ async function writeNewFile(source: FileHandle, size: number, path: string): Pro
  * without it, a missing one returns false (there is nothing to delete). A parent that is a symbolic link or a file
  * refuses the path, so nothing is ever written or deleted through a link.
  */
-async function ensureRealParents(root: string, relative: string, create: boolean): Promise<boolean> {
+export async function ensureRealParents(root: string, relative: string, create: boolean): Promise<boolean> {
   const parts = relative.split("/");
   for (let index = 1; index < parts.length; index++) {
     const path = join(root, ...parts.slice(0, index));
@@ -1549,3 +1549,39 @@ export function verifySocietyWorkDirectoryDiffWithLeases(
 
 import type { DiffBoundaryCheckResult } from "./society-region-lease.js";
 import type { SocietyRegionLeaseRuntime } from "./society-region-lease-wiring.js";
+
+/** Whether every folder above `relative` under `root` is there and is a real one, not a symbolic link. */
+async function hasRealFolders(root: string, relative: string): Promise<boolean> {
+  let folder = root;
+  for (const part of relative.split("/").slice(0, -1)) {
+    folder = join(folder, part);
+    if ((await lstatIfPresent(folder))?.isDirectory() !== true) return false;
+  }
+  return true;
+}
+
+/**
+ * Copies the regular file `relative` under `root` to a new file at `destination`, following no symbolic link, neither
+ * at the path nor at a folder above it. The file may be written meanwhile: the answer says what the copy holds.
+ *
+ * @returns The entry of the copy; undefined when no regular file is there. `destination` may then still be there.
+ * @throws Error - When the file cannot be read, or `destination` is there already or cannot be written.
+ */
+export async function copySocietyWorkDirectoryFile(
+  root: string,
+  relative: string,
+  destination: string,
+): Promise<Extract<SocietyWorkDirectorySnapshotEntry, { readonly kind: "file" }> | undefined> {
+  if (!(await hasRealFolders(root, relative))) return undefined;
+  const opened = await openRegularFile(under(root, relative));
+  if (opened === undefined) return undefined;
+  try {
+    // A folder that became a link before the file was opened is one still.
+    if (!(await hasRealFolders(root, relative))) return undefined;
+    const mode = (await opened.handle.stat()).mode & 0o777;
+    await writeNewFile(opened.handle, opened.size, destination);
+    return { kind: "file", sha256: (await readFileHash(destination)).sha256, mode };
+  } finally {
+    await opened.handle.close();
+  }
+}

@@ -13,6 +13,7 @@ import {
   SocietyReviewError,
   verifiedSocietyReviewIds,
   type SocietyReview,
+  type SocietyReviewChange,
   type SocietyReviewLocation,
   type SocietyReviewOutcome,
 } from "@omega/core";
@@ -32,7 +33,8 @@ export const SOCIETY_REVIEW_HELP = [
   "",
   "  An accepted result's files are applied to this directory, each in the version that member made. A version that builds",
   "  on a rejected member's is never applied, a file that an undecided member also changed waits, and one that changed here",
-  "  since the run stays as it is.",
+  "  since the run stays as it is. The queue shows where a symbolic link leads, and marks what is never applied: a link out",
+  "  of this directory or into .git or .omega, and a name that some systems take for one of these.",
   "",
   "  --accept <result>     Accepts one result, by the id the queue shows. Can be given several times.",
   "  --reject <result>     Rejects one result; its files are never applied. Can be given several times.",
@@ -121,7 +123,7 @@ export async function runSocietyReviewSubcommand(
     return 0;
   } catch (error) {
     if (!(error instanceof SocietyReviewError)) throw error;
-    io.stderr.write(`omega society review: ${error.message}\n`);
+    io.stderr.write(`omega society review: ${shownPath(error.message)}\n`);
     return error.code === "staged_copy_changed" ? 1 : 2;
   }
 }
@@ -136,6 +138,12 @@ async function openScreen(input: SocietyReviewScreenInput): Promise<void> {
 
 const CHANGE_MARK = { added: "+", changed: "~", deleted: "-" } as const;
 
+/** A changed path on one line: where a symbolic link leads, and why it is never applied when it is not. */
+export function describeChange({ path: name, linkTarget, refused }: SocietyReviewChange): string {
+  const link = linkTarget === undefined ? "" : ` -> ${shownPath(linkTarget)}`;
+  return `${shownPath(name)}${link}${refused === undefined ? "" : ` (never applied: ${refused})`}`;
+}
+
 export function describeReview(review: SocietyReview): string {
   const verified = verifiedSocietyReviewIds(review).length;
   return [
@@ -144,7 +152,7 @@ export function describeReview(review: SocietyReview): string {
       `  ${entry.verdict.padEnd(10)} ${shownPath(entry.id)} · ${shownPath(entry.memberId)} · ${entry.decision}`,
       `             ${entry.rollup}`,
       ...entry.changes.map(
-        (change) => `             ${CHANGE_MARK[change.change]} ${shownPath(change.path)}`,
+        (change) => `             ${CHANGE_MARK[change.change]} ${describeChange(change)}`,
       ),
     ]),
   ].join("\n");
@@ -169,7 +177,7 @@ export function describeOutcome(
         ]
       : []),
     ...outcome.notApplied.map(
-      (failure) => `Not applied: ${shownPath(failure.path)} (${failure.reason}).`,
+      (failure) => `Not applied: ${shownPath(failure.path)} (${shownPath(failure.reason)}).`,
     ),
     pending > 0
       ? `${pending} result${pending === 1 ? " is" : "s are"} not decided yet.`

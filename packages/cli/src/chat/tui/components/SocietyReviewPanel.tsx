@@ -7,7 +7,7 @@ import { Box, Text, useInput } from "ink";
 import type { SocietyReview, SocietyReviewEntry, SocietyReviewOutcome } from "@omega/core";
 import { verifiedSocietyReviewIds } from "@omega/core";
 import { shownPath } from "../../../society/shown-path.js";
-import { describeOutcome } from "../../../society-review-command.js";
+import { describeChange, describeOutcome } from "../../../society-review-command.js";
 import type { WithTheme } from "../types.js";
 import { windowAround } from "./SocietyWatchOverlay.js";
 
@@ -182,7 +182,7 @@ function pathLines(entry: SocietyReviewEntry): string[] {
   return [
     ...entry.changes
       .slice(0, PATH_ROWS)
-      .map((change) => `    ${change.change} ${shownPath(change.path)}`),
+      .map((change) => `    ${change.change} ${describeChange(change)}`),
     ...(more > 0 ? [`    and ${more} more`] : []),
   ];
 }

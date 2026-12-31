@@ -14,6 +14,16 @@ type Review = StudioSocietyReviewList["reviews"][number];
 
 const CHANGE_WORDS = { added: "new", changed: "changed", deleted: "deleted" } as const;
 
+function changeWords({
+  path,
+  change,
+  linkTarget,
+  refused,
+}: Review["entries"][number]["changes"][number]): string {
+  const link = linkTarget === undefined ? "" : ` → ${linkTarget}`;
+  return `${path}${link} (${CHANGE_WORDS[change]}${refused === undefined ? "" : `, never applied: ${refused}`})`;
+}
+
 function rowsOf(review: Review): readonly SocietyReviewQueueEntry[] {
   return review.entries.map((entry) => ({
     id: entry.id,
@@ -21,7 +31,7 @@ function rowsOf(review: Review): readonly SocietyReviewQueueEntry[] {
     verdict: entry.verdict,
     decision: entry.decision,
     rollup: entry.rollup,
-    diff: entry.changes.map((change) => `${change.path} (${CHANGE_WORDS[change.change]})`),
+    diff: entry.changes.map(changeWords),
   }));
 }
 

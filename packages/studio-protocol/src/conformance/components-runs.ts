@@ -87,7 +87,9 @@ const societyReview: Schema = object({
   runId: text, createdAt: text, applied: list(text),
   entries: list(object({
     id: text, memberId: text, verdict: { enum: ["failed", "unverified", "verified"] }, decision: { enum: ["pending", "accepted", "rejected"] },
-    rollup: { type: "string" }, changes: list(object({ path: text, change: { enum: ["added", "changed", "deleted"] } }))
+    rollup: { type: "string" }, changes: list(object({
+      path: text, change: { enum: ["added", "changed", "deleted"] }, linkTarget: { type: "string" }, refused: text
+    }, ["linkTarget", "refused"]))
   }))
 });
 const reviewIds: Schema = { type: "array", items: { type: "string", minLength: 1 }, maxItems: STUDIO_SOCIETY_REVIEW_MAX_IDS };

@@ -94781,6 +94781,12 @@ export interface SocietyReview {
 }
 
 // @public
+export interface SocietyReviewChange extends SocietyWorkDirectoryChange {
+    readonly linkTarget?: string;
+    readonly refused?: string;
+}
+
+// @public
 export type SocietyReviewDecision = "pending" | "accepted" | "rejected";
 
 // @public
@@ -94797,7 +94803,7 @@ export function societyReviewEntriesOf(root: Pick<NodeResult, "runResult" | "sub
 
 // @public
 export interface SocietyReviewEntry {
-    readonly changes: readonly SocietyWorkDirectoryChange[];
+    readonly changes: readonly SocietyReviewChange[];
     readonly decision: SocietyReviewDecision;
     readonly id: string;
     readonly memberId: string;

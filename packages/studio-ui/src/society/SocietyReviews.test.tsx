@@ -107,6 +107,20 @@ describe("the review of a society's changes in Studio", () => {
     expect(status()).toContain("0 files applied");
   });
 
+  it("shows where a link leads, and which change is never applied", async () => {
+    const changes: Review["entries"][number]["changes"] = [
+      { path: "tools", change: "changed", linkTarget: ".git/hooks", refused: "it leads to .git" },
+      { path: "docs", change: "added", linkTarget: "site" },
+    ];
+    api.societyReviews.mockResolvedValue({
+      reviews: [{ ...REVIEW, entries: [{ ...entry("u", "unverified"), changes }] }],
+    });
+    await act(async () => root.render(<SocietyReviews refresh="a" />));
+    expect(row("u").textContent).toContain(
+      "tools → .git/hooks (changed, never applied: it leads to .git), docs → site (new)",
+    );
+  });
+
   it("asks for the verified results by their verdict, never for named ones", async () => {
     await act(async () => root.render(<SocietyReviews refresh="a" />));
     await press(button(host, "Accept verified"));

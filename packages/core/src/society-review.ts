@@ -14,19 +14,15 @@
  *   - a path whose versions do not explain what the run left is applied only when everybody who touched it is accepted;
  *   - a path that changed in the workspace since the run keeps what the workspace has.
  *
+ * What is never applied, whatever is decided: a path whose name can stand for `.git` or `.omega`, and a symbolic link that
+ * leads into one of them or out of the workspace. The other changes of the same member are. The record is a file that
+ * anything on this computer can write, so this is checked at each decision, and nothing is written through a link.
+ *
  * @module society-review
  */
-import {
-  chmod,
-  copyFile,
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  stat,
-  symlink,
-} from "node:fs/promises";
-import { dirname, join, resolve as resolvePath } from "node:path";
+import { readdirSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, symlink } from "node:fs/promises";
+import { join, resolve as resolvePath } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { writeFileAtomicSync } from "./atomic-json-file.js";
 import { withFileLock } from "./file-lock.js";
@@ -35,6 +31,8 @@ import { SOCIETY_REVIEW_VERSIONS, type SocietyReviewSteps } from "./society-revi
 import type { SocietyRunResult } from "./society-runtime.js";
 import type { NodeResult } from "./society-tree.js";
 import {
+  copySocietyWorkDirectoryFile,
+  ensureRealParents,
   mergeSocietyWorkDirectoryCopies,
   removeSocietyWorkDirectoryCopy,
   resolveSocietyMemberWorkDirectoryOptions,
@@ -43,6 +41,7 @@ import {
   type ResolvedSocietyMemberWorkDirectoryOptions,
   type SocietyWorkDirectoryChange,
   type SocietyWorkDirectoryMergeFailure,
+  type SocietyWorkDirectorySnapshot,
   type SocietyWorkDirectorySnapshotEntry,
 } from "./society-work-directory.js";
 
@@ -64,6 +63,14 @@ export type SocietyReviewVerdict = "failed" | "unverified" | "verified";
 /** What a person decided about a member's result. */
 export type SocietyReviewDecision = "pending" | "accepted" | "rejected";
 
+/** One path that a result changed. */
+export interface SocietyReviewChange extends SocietyWorkDirectoryChange {
+  /** Where the symbolic link leads that the result left at the path. */
+  readonly linkTarget?: string;
+  /** Why this change is never applied, also when the result is accepted. */
+  readonly refused?: string;
+}
+
 /** One member's result in a review. */
 export interface SocietyReviewEntry {
   /** The part's id, unique in the run: `<node id>/<subtask id>`, or {@link SOCIETY_REVIEW_SHARED_ENTRY}. */
@@ -77,7 +84,7 @@ export interface SocietyReviewEntry {
   /** One line about the result: what the part was, or why it did not finish. */
   readonly rollup: string;
   /** The paths this result changed. */
-  readonly changes: readonly SocietyWorkDirectoryChange[];
+  readonly changes: readonly SocietyReviewChange[];
 }
 
 /** A run's review: its results, failed first, then unverified, then verified. */
@@ -130,6 +137,8 @@ interface PathVersion {
   readonly by: readonly string[];
   /** What the path holds then; null when it is deleted. */
   readonly after: SocietyWorkDirectorySnapshotEntry | null;
+  /** Its bytes could not be kept. */
+  readonly lost?: true;
 }
 
 interface ReviewedPath {
@@ -247,8 +256,11 @@ const same = (
 
 /**
  * The versions of one path from what it was at the start to what the staged copy holds. Steps that follow from one
- * another are one version each. When some step does not fit, or something else wrote the path last, the version the run
- * left belongs to everybody who may have made it.
+ * another are one version each.
+ *
+ * A step that starts from something no step made shows that somebody else wrote the path before it, perhaps a member whose
+ * record is missing. Its bytes may hold that work, so from there on the path has one version, the one the run left, and it
+ * belongs to everybody who may have made it. The same holds for the whole path when its steps do not follow in order.
  */
 function versionsOf(input: {
   readonly before: SocietyWorkDirectorySnapshotEntry | null;
@@ -258,12 +270,42 @@ function versionsOf(input: {
   readonly merged: readonly string[];
   readonly unfinished: readonly string[];
 }): readonly PathVersion[] {
+  const { before, left, steps, unfinished } = input;
+  const others = [...unfinished, SOCIETY_REVIEW_SHARED_ENTRY];
+  const explained = new Set(steps.flatMap((step) => step.by));
+  const strays = input.merged.filter((id) => !explained.has(id));
+  const known: (SocietyWorkDirectorySnapshotEntry | null)[] = [before];
+  const gap = steps.findIndex((step) => {
+    const starts = known.some((entry) => same(entry, step.before));
+    known.push(step.after);
+    return !starts;
+  });
+  const chain = chainOf(before, gap < 0 ? steps : steps.slice(0, gap));
+  if (chain !== undefined && strays.length === 0) {
+    if (gap >= 0) {
+      if (chain.length === 0 && same(before, left)) return [];
+      const by = steps.slice(gap).flatMap((step) => step.by);
+      return [...chain, { by: [...new Set([...by, ...others])], after: left }];
+    }
+    if (same(chain.length === 0 ? before : chain.at(-1)!.after, left)) return chain;
+    return [...chain, { by: others, after: left }];
+  }
+  if (same(before, left)) return [];
+  const made = gap < 0 && steps.some((step) => same(step.after, left));
+  return [
+    { by: [...new Set([...explained, ...strays, ...(made ? unfinished : others)])], after: left },
+  ];
+}
+
+/** One version for each step when every step follows from the one before it; else undefined. */
+function chainOf(
+  before: SocietyWorkDirectorySnapshotEntry | null,
+  steps: SocietyReviewSteps["steps"],
+): PathVersion[] | undefined {
   const versions: PathVersion[] = [];
-  const explained = new Set(input.steps.flatMap((step) => step.by));
-  const strays = new Set(input.merged.filter((id) => !explained.has(id)));
-  let earlier = input.before;
-  let current = input.before;
-  for (const step of input.steps) {
+  let earlier = before;
+  let current = before;
+  for (const step of steps) {
     const last = versions.at(-1);
     if (same(step.before, current)) {
       versions.push({ by: step.by, after: step.after });
@@ -272,16 +314,18 @@ function versionsOf(input: {
     } else if (last !== undefined && same(step.before, earlier) && same(step.after, current)) {
       // Two members made the same change side by side.
       versions[versions.length - 1] = { ...last, by: [...new Set([...last.by, ...step.by])] };
-    } else for (const id of step.by) strays.add(id);
+    } else return undefined;
   }
-  if (strays.size === 0 && same(current, input.left)) return versions;
-  const others = [...input.unfinished, SOCIETY_REVIEW_SHARED_ENTRY];
-  if (strays.size === 0) return [...versions, { by: others, after: input.left }];
-  if (same(input.before, input.left)) return [];
-  const known = input.steps.some((step) => same(step.after, input.left));
-  return [
-    { by: [...new Set([...explained, ...strays, ...(known ? [] : others)])], after: input.left },
-  ];
+  return versions;
+}
+
+/** The versions kept beside the staged copy, by the sha256 of their bytes. */
+function keptVersions(runDirectory: string): ReadonlySet<string> {
+  try {
+    return new Set(readdirSync(join(runDirectory, SOCIETY_REVIEW_VERSIONS)));
+  } catch {
+    return new Set();
+  }
 }
 
 /**
@@ -321,6 +365,7 @@ export function writeSocietyReview(input: {
       continue;
     steps.set(step.path, [...(steps.get(step.path) ?? []), { ...step, by }]);
   }
+  const kept = keptVersions(input.runDirectory);
   const paths = [...new Set([...input.before.keys(), ...input.after.keys(), ...steps.keys()])]
     .sort()
     .flatMap((path): ReviewedPath[] => {
@@ -334,7 +379,13 @@ export function writeSocietyReview(input: {
         steps: made,
         merged: merged.get(path) ?? [],
         unfinished: named(input.recorded.unfinished),
-      });
+      }).map((version) =>
+        version.after?.kind !== "file" ||
+        kept.has(version.after.sha256) ||
+        same(version.after, left)
+          ? version
+          : { ...version, lost: true as const },
+      );
       return versions.length === 0 ? [] : [{ path, before, versions }];
     });
   if (paths.length === 0) return undefined;
@@ -387,8 +438,29 @@ function writeRecord(runDirectory: string, record: ReviewRecord): void {
   writeFileAtomicSync(join(runDirectory, REVIEW_FILE), `${JSON.stringify(record)}\n`);
 }
 
-function publicReview({ runId, createdAt, entries, applied }: ReviewRecord): SocietyReview {
-  return { runId, createdAt, entries, applied };
+function publicReview({ runId, createdAt, entries, applied, paths }: ReviewRecord): SocietyReview {
+  const byPath = new Map(paths.map((item) => [item.path, item]));
+  const shown = (id: string, { path, change }: SocietyReviewChange): SocietyReviewChange => {
+    const item = byPath.get(path);
+    const version = item?.versions.filter(({ by }) => by.includes(id)).at(-1);
+    if (item === undefined || version === undefined) return { path, change };
+    const refused = refusalOf(item, version);
+    return {
+      path,
+      change,
+      ...(version.after?.kind === "symlink" ? { linkTarget: version.after.target } : {}),
+      ...(refused === undefined ? {} : { refused }),
+    };
+  };
+  return {
+    runId,
+    createdAt,
+    entries: entries.map((entry) => ({
+      ...entry,
+      changes: entry.changes.map((change) => shown(entry.id, change)),
+    })),
+    applied,
+  };
 }
 
 /** Where a workspace's reviews are, and which one. */
@@ -452,32 +524,61 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
 const areTexts = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
 
-/** Names no review touches, however a file system spells them: git runs what is in the first, Omega trusts the second. */
-const CLOSED_NAMES: ReadonlySet<string> = new Set([".git", "git~1", ".omega"]);
-
+/**
+ * Whether a file system may take `name` for `.git`, in which git runs what it finds, or `.omega`, which Omega trusts: in
+ * other letter case, with characters it leaves out, or by the short name that Windows gives it (`GIT~1`, `GI1A2B~1`).
+ */
 function isClosedName(name: string): boolean {
-  let end = name.length;
-  while (end > 0 && (name[end - 1] === "." || name[end - 1] === " ")) end -= 1;
-  // A name can also carry characters that a file system leaves out, and on Windows a stream after a colon.
-  const plain = name
-    .slice(0, end)
+  // On Windows a stream follows a colon, and dots and spaces at the end do not count.
+  let plain = name
     .replace(/\p{Cf}/gu, "")
     .toLowerCase()
     .split(":")[0]!;
-  return CLOSED_NAMES.has(plain);
+  while (plain.endsWith(".") || plain.endsWith(" ")) plain = plain.slice(0, -1);
+  return regExpTest(/^(?:\.git|\.omega|(?:git|omega|(?:gi|om)[0-9a-f]{4})~[0-9]+)$/u, plain);
 }
 
-/** A path inside the workspace: the record is a file that anything on this computer can write. */
+/** A path that stays below the folder it is relative to: the record is a file that anything on this computer can write. */
 function isInside(path: unknown): path is string {
   return (
     typeof path === "string" &&
-    path !== "" &&
     !path.includes("\0") &&
-    !path.includes("\\") &&
-    path
-      .split("/")
-      .every((part) => part !== "" && part !== "." && part !== ".." && !isClosedName(part))
+    path.split("/").every((part) => part !== "" && part !== "." && part !== "..")
   );
+}
+
+/**
+ * Whether a symbolic link at `path` leads to something in the workspace that is not closed. A `..` counts only at the
+ * start of the target: after a name, that name may be a link itself, and `..` then leads elsewhere than it reads.
+ */
+function linkStaysInside(path: string, target: string): boolean {
+  if (target === "" || target.startsWith("/") || regExpTest(/[\\\0]|^[a-z]:/iu, target))
+    return false;
+  let above = path.split("/").length - 1;
+  let named = false;
+  for (const part of target.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      if (named || above === 0) return false;
+      above -= 1;
+    } else if (isClosedName(part)) return false;
+    else named = true;
+  }
+  return true;
+}
+
+/** Why a version is never applied, whoever is accepted; undefined when it may be. */
+function refusalOf(
+  { path, before }: Pick<ReviewedPath, "path" | "before">,
+  { after, lost }: PathVersion,
+): string | undefined {
+  if (path.includes("\\")) return "its name has a backslash, which some systems take for a folder";
+  if (path.split("/").some(isClosedName))
+    return "some systems take its name for .git or .omega, which a review never changes";
+  if (after?.kind === "symlink" && !same(before, after) && !linkStaysInside(path, after.target))
+    return "it is a symbolic link that leads out of the workspace, or to .git or .omega";
+  if (lost === true) return "this version could not be kept when the member finished";
+  return undefined;
 }
 
 function isEntry(value: unknown): value is SocietyWorkDirectorySnapshotEntry | null {
@@ -587,6 +688,16 @@ interface SortedPaths {
   readonly ready: Map<string, Target>;
   readonly waiting: readonly string[];
   readonly withheld: readonly string[];
+  /** Accepted changes that are never applied, with why. */
+  readonly refused: readonly SocietyWorkDirectoryMergeFailure[];
+}
+
+/** The folders above a path, the nearest first. */
+function foldersAbove(path: string): string[] {
+  const folders: string[] = [];
+  for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1))
+    folders.push(path.slice(0, at));
+  return folders;
 }
 
 /** Sorts the paths that are not applied yet by what the decisions say about their versions. */
@@ -599,8 +710,10 @@ function sortPaths(record: ReviewRecord, entries: readonly SocietyReviewEntry[])
   const applied = new Set(record.applied);
   const ready = new Map<string, Target>();
   const waiting = new Set<string>(),
-    withheld = new Set<string>();
-  for (const { path, versions } of record.paths) {
+    withheld = new Set<string>(),
+    refused = new Map<string, string>();
+  for (const item of record.paths) {
+    const { path, versions } = item;
     if (applied.has(path)) continue;
     const decided = versions.map(decisionOf);
     const rejected = decided.indexOf("rejected");
@@ -612,14 +725,51 @@ function sortPaths(record: ReviewRecord, entries: readonly SocietyReviewEntry[])
     const before = decided.slice(0, upTo);
     if (before.includes("pending")) {
       if (holdsAccepted(0)) waiting.add(path);
-    } else if (upTo > 0) ready.set(path, versions[upTo - 1]!.after);
+    } else if (upTo > 0) {
+      const version = versions[upTo - 1]!;
+      const reason = refusalOf(item, version);
+      if (reason === undefined) ready.set(path, version.after);
+      else refused.set(path, reason);
+    }
   }
   const byPath = new Map(record.paths.map((item) => [item.path, item]));
+  const folders = new Set(record.paths.flatMap(({ path }) => foldersAbove(path)));
+  const below = (folder: string): ReviewedPath[] =>
+    record.paths.filter(({ path }) => path.startsWith(`${folder}/`));
+  // A link that is refused does not replace a folder, so what its member deleted to make room for it stays.
+  for (const path of [...refused.keys()]) {
+    const link = byPath.get(path)?.versions.at(-1);
+    if (!folders.has(path) || link?.after?.kind !== "symlink") continue;
+    for (const other of below(path))
+      if (
+        ready.get(other.path) === null &&
+        other.versions.at(-1)!.by.some((id) => link.by.includes(id))
+      ) {
+        ready.delete(other.path);
+        refused.set(other.path, "it is in a folder whose replacement is not applied");
+      }
+  }
+  // A folder goes, or gives its place to a file or a link, only together with everything the run deleted or left in it.
+  for (const [path, target] of [...ready]) {
+    if (!folders.has(path) || target?.kind === "directory") continue;
+    if (target === null && byPath.get(path)?.before?.kind !== "directory") continue;
+    const held = below(path).filter(
+      (other) => !applied.has(other.path) && ready.get(other.path) !== null,
+    );
+    if (held.length === 0) continue;
+    ready.delete(path);
+    const undecided = held.some((other) =>
+      other.versions.some((version) => decisionOf(version) === "pending"),
+    );
+    if (held.some((other) => refused.has(other.path)))
+      refused.set(path, "something in this folder is not applied");
+    else (undecided ? waiting : withheld).add(path);
+  }
   // A new file needs its new folder, whoever made that folder.
   for (const [path, target] of [...ready]) {
     if (target === null) continue;
-    for (let at = path.lastIndexOf("/"); at > 0; at = path.lastIndexOf("/", at - 1)) {
-      const parent = byPath.get(path.slice(0, at));
+    for (const folder of foldersAbove(path)) {
+      const parent = byPath.get(folder);
       const isNew =
         parent?.before === null &&
         parent.versions.some((version) => version.after?.kind === "directory");
@@ -627,23 +777,12 @@ function sortPaths(record: ReviewRecord, entries: readonly SocietyReviewEntry[])
         ready.set(parent.path, { kind: "directory" });
     }
   }
-  // A folder goes only together with everything that the run deleted or left in it.
-  for (const [path, target] of [...ready]) {
-    if (target !== null || byPath.get(path)?.before?.kind !== "directory") continue;
-    const held = record.paths.filter(
-      (other) =>
-        other.path.startsWith(`${path}/`) &&
-        !applied.has(other.path) &&
-        ready.get(other.path) !== null,
-    );
-    if (held.length === 0) continue;
-    ready.delete(path);
-    const undecided = held.some((other) =>
-      other.versions.some((version) => decisionOf(version) === "pending"),
-    );
-    (undecided ? waiting : withheld).add(path);
-  }
-  return { ready, waiting: [...waiting].sort(), withheld: [...withheld].sort() };
+  return {
+    ready,
+    waiting: [...waiting].sort(),
+    withheld: [...withheld].sort(),
+    refused: [...refused].map(([path, reason]) => ({ path, reason })),
+  };
 }
 
 /**
@@ -671,7 +810,7 @@ export async function decideSocietyReview(
     async () => {
       const record = await readRecord(runDirectory, runId);
       const entries = decided(record, decisions);
-      const { ready, waiting, withheld } = sortPaths(record, entries);
+      const { ready, waiting, withheld, refused } = sortPaths(record, entries);
       const view = await buildView(runDirectory, record, ready);
       try {
         const accepted: ReviewRecord = { ...record, entries };
@@ -697,7 +836,7 @@ export async function decideSocietyReview(
           applied: merge.applied,
           waiting,
           withheld,
-          notApplied: merge.notApplied,
+          notApplied: [...refused, ...merge.notApplied],
           kept: !done,
         };
       } finally {
@@ -715,9 +854,19 @@ interface View {
   readonly ready: ReadonlyMap<string, Target>;
   readonly held: readonly SocietyWorkDirectoryMergeFailure[];
   readonly options: ResolvedSocietyMemberWorkDirectoryOptions;
+  /** What the folder was checked to hold: it is applied only while it still does. */
+  readonly made: SocietyWorkDirectorySnapshot;
 }
 
-/** @throws SocietyReviewError - `staged_copy_changed` when a version is not what the run left. */
+/** A kept version does not hold what the record says. */
+class ChangedVersionError extends Error {}
+
+/**
+ * Makes the folder that is applied. Folders and files come first and links last, and each goes only below real folders, so
+ * nothing is written through a link, also where a file system takes two different names for one.
+ *
+ * @throws SocietyReviewError - `staged_copy_changed` when a version is not what the run left.
+ */
 async function buildView(
   runDirectory: string,
   record: ReviewRecord,
@@ -730,48 +879,64 @@ async function buildView(
   });
   const ready = new Map(wanted);
   const held: SocietyWorkDirectoryMergeFailure[] = [];
+  const hold = (path: string, reason: string): void => {
+    ready.delete(path);
+    held.push({ path, reason });
+  };
+  const inOrder = [...wanted].sort(([left], [right]) => (left < right ? -1 : 1));
   try {
-    for (const [path, target] of [...wanted].sort(([left], [right]) => (left < right ? -1 : 1))) {
-      if (target === null) continue;
-      const destination = join(root, path);
-      await mkdir(target.kind === "directory" ? destination : dirname(destination), {
-        recursive: true,
-      });
-      if (target.kind === "symlink") await symlink(target.target, destination);
+    for (const [path, target] of inOrder) {
+      if (target === null || target.kind === "symlink") continue;
+      const isFolder = target.kind === "directory";
+      await ensureRealParents(root, isFolder ? `${path}/.` : path, true);
       if (target.kind !== "file") continue;
+      const destination = join(root, path);
       await copyVersion(runDirectory, path, target.sha256, destination);
-      await chmod(destination, target.mode & 0o7777);
+      await chmod(destination, target.mode & 0o777);
       if (await namesFolder(destination, runDirectory)) {
-        ready.delete(path);
-        held.push({
-          path,
-          reason: "it holds the path of the run's own folder, which is removed later",
-        });
+        await rm(destination);
+        hold(path, "it holds the path of the run's own folder, which is removed later");
       }
+    }
+    for (const [path, target] of inOrder) {
+      if (target?.kind !== "symlink") continue;
+      await ensureRealParents(root, path, true);
+      await symlink(target.target, join(root, path));
     }
     const made = await snapshotSocietyWorkDirectory(root, options);
     for (const [path, target] of ready)
-      if (!same(made.entries.get(path) ?? null, target)) throw new Error(path);
-    return { root, ready, held, options };
-  } catch {
+      if (!same(made.entries.get(path) ?? null, target)) throw new ChangedVersionError(path);
+    for (const [path, entry] of made.entries)
+      if (entry.kind !== "directory" && !same(ready.get(path) ?? null, entry))
+        throw new ChangedVersionError(path);
+    return { root, ready, held, options, made };
+  } catch (error) {
     await removeSocietyWorkDirectoryCopy({ path: root, given: new Map() });
     throw new SocietyReviewError(
       "staged_copy_changed",
-      `The files kept in ${runDirectory} changed after the run ended, so nothing was applied.`,
+      error instanceof ChangedVersionError
+        ? `The files kept in ${runDirectory} changed after the run ended, so nothing was applied.`
+        : `The accepted files could not be put together in ${runDirectory}, so nothing was applied: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
 }
 
-/** The kept version, or the staged file when it is the same one: the caller checks what it got. */
+/** Copies the kept version, or the staged file when it is the same one. */
 async function copyVersion(
   runDirectory: string,
   path: string,
   sha256: string,
   destination: string,
 ): Promise<void> {
-  await copyFile(join(runDirectory, SOCIETY_REVIEW_VERSIONS, sha256), destination).catch(() =>
-    copyFile(join(runDirectory, "root", path), destination),
-  );
+  for (const [root, relative] of [
+    [join(runDirectory, SOCIETY_REVIEW_VERSIONS), sha256],
+    [join(runDirectory, "root"), path],
+  ] as const) {
+    if ((await copySocietyWorkDirectoryFile(root, relative, destination))?.sha256 === sha256)
+      return;
+    await rm(destination, { force: true });
+  }
+  throw new ChangedVersionError(path);
 }
 
 async function namesFolder(file: string, folder: string): Promise<boolean> {
@@ -782,14 +947,13 @@ async function namesFolder(file: string, folder: string): Promise<boolean> {
 async function applyView(
   workspaceRoot: string,
   record: ReviewRecord,
-  { root, ready, held, options }: View,
+  { root, ready, held, options, made }: View,
 ): Promise<{
   readonly applied: string[];
   readonly notApplied: SocietyWorkDirectoryMergeFailure[];
 }> {
   if (ready.size === 0) return { applied: [], notApplied: [...held] };
   const befores = new Map(record.paths.map((item) => [item.path, item.before]));
-  const made = await snapshotSocietyWorkDirectory(root, options);
   // The merge takes what differs from its base: the folders that only lead to a file are the same in both.
   const base = new Map(made.entries);
   const settled: string[] = [];
@@ -799,7 +963,6 @@ async function applyView(
     if (before === null) base.delete(path);
     else base.set(path, before);
   }
-  for (const { path } of held) base.set(path, made.entries.get(path)!);
   const outcome = await mergeSocietyWorkDirectoryCopies({
     snapshot: { root: workspaceRoot, entries: base, skipped: made.skipped },
     copies: [
