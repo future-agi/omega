@@ -275,14 +275,45 @@ describe("the upper edge of the chat", () => {
         const all = seen().join("\n");
         const name = seen().find((row) => row.includes("Omega"));
         const isThere = all.includes("http://localhost:8123");
-        if (name !== undefined)
-          expect(name.trim(), `${rows}, ${points}:\n${all}`).toBe("◆ Omega");
+        if (name !== undefined) expect(name.trim(), `${rows}, ${points}:\n${all}`).toBe("◆ Omega");
         saw.add(isThere ? "there" : "cut");
         // Its row is the fifth of the chat: it goes when the person's own row, and in a high window the empty one below that, need the place.
         expect(isThere, `${rows}, ${points}:\n${all}`).toBe(points <= (rows === 24 ? 15 : 14));
       }
     expect(saw).toEqual(new Set(["there", "cut"]));
   }, 120_000);
+
+  it("the name never stands alone: where it would take the last words of an answer, these stay", async () => {
+    let looked = 0;
+    const card: TuiMessage = {
+      id: "cmd-1",
+      role: "system",
+      text: "Cost so far\nthis chat: 9,000 tokens\nyour messages: 1 sent\nthe price is an estimate",
+    };
+    for (const before of [said("a1", "assistant", PARAGRAPHS(12)), card])
+      for (const rows of [24, 30])
+        for (let lines = 5; lines <= rows - 6; lines += 1) {
+          const { seen } = await open(
+            [
+              said("u1", "user", "explain it"),
+              before,
+              said("u2", "user", "and the rest"),
+              said(
+                "a2",
+                "assistant",
+                Array.from({ length: lines }, (_, at) => `- point ${at + 1}`).join("\n"),
+              ),
+            ],
+            80,
+            rows,
+          );
+          const words = seen().filter((row) => /\p{L}/u.test(row));
+          const name = words.findIndex((row) => row.includes("Omega"));
+          if (name >= 0) expect(words[name + 1], words.join("\n")).not.toMatch(/^ *You /u);
+          looked += 1;
+        }
+    expect(looked).toBeGreaterThan(50);
+  }, 60_000);
 
   it("a table right below the name is where the answer begins, too", async () => {
     const table = `| What | Saves |\n| --- | --- |\n${Array.from({ length: 30 }, (_, at) => `| part ${at + 1} | ${at} ms |`).join("\n")}`;

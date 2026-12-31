@@ -576,6 +576,11 @@ export type LocalSandboxPolicy = SandboxPolicy & SandboxAttendancePolicy & {
    */
   readonly extraReadOnlyPaths?: readonly string[];
   /**
+   * Absolute folder outside `root` for command output too long to return (`Sandbox.toolOutputDir`), such as the folder of
+   * the session. The tools save there, and the file tools may read it. Give each session its own, and delete it with it.
+   */
+  readonly toolOutputDir?: string;
+  /**
    * Protected secret paths that a confined command may read (writes stay denied), for a toolchain that must read a credentials
    * file, without turning `confineShell` off. Entries that are not protected secret paths are ignored: `.env` and `secrets` are
    * readable by toolchains already, and a git-tracked secret is readable without listing it. An absolute path of a directory inside
@@ -701,6 +706,8 @@ export class LocalSandbox implements Sandbox {
   readonly mode = "local" as const;
   /** Absolute workspace root, exposed so tools can give platform-specific guidance. */
   readonly root: string;
+  /** The policy's `toolOutputDir`. */
+  declare readonly toolOutputDir?: string;
   private readonly extraReadOnlyRoots: readonly string[];
   private readonly policy: LocalSandboxPolicy;
   private readonly antiLeak: SandboxAntiLeakPolicy | undefined;
@@ -724,7 +731,13 @@ export class LocalSandbox implements Sandbox {
   constructor(rootOrPolicy: string | LocalSandboxPolicy = process.cwd()) {
     this.policy = typeof rootOrPolicy === "string" ? { mode: "local", root: rootOrPolicy } : rootOrPolicy;
     this.root = path.resolve(typeof rootOrPolicy === "string" ? rootOrPolicy : ownField(rootOrPolicy, "root") ?? process.cwd()); openWorkspaceAt(this.root);
-    const rawExtraReadOnly = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "extraReadOnlyPaths");
+    const toolOutputDir = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "toolOutputDir");
+    if (toolOutputDir !== undefined) {
+      if (typeof toolOutputDir !== "string" || !path.isAbsolute(toolOutputDir)) throw new TypeError("The sandbox policy's toolOutputDir must be an absolute path.");
+      this.toolOutputDir = path.resolve(toolOutputDir);
+    }
+    const givenReadOnly = typeof rootOrPolicy === "string" ? undefined : ownField(rootOrPolicy, "extraReadOnlyPaths");
+    const rawExtraReadOnly = toolOutputDir === undefined ? givenReadOnly : [...(Array.isArray(givenReadOnly) ? givenReadOnly : []), path.resolve(toolOutputDir)];
     this.extraReadOnlyRoots = Array.isArray(rawExtraReadOnly)
       ? [...new Set(rawExtraReadOnly
           .filter((entry): entry is string => typeof entry === "string" && entry.trim().length > 0 && path.isAbsolute(entry))
@@ -8439,7 +8452,7 @@ function containerInspectFormat(docker: DockerCli, format: string): string {
 const DOCKER_SANDBOX_POLICY_FIELDS = [
   "mode", "provider", "egressAllowlist", "image", "containerWorkspaceRoot", "root", "network", "dockerNetwork", "dockerSocket", "timeoutMs", "env",
   "inheritEnv", "secretEnv", "commandAllowlist", "trustedCommandLines", "commandDenylist", "maxOutputBytes", "outputEncoding",
-  "antiLeak", "commandApproval", "commandApprover", "confineShell", "egressAllowedPorts", "extraWritablePaths", "extraReadOnlyPaths",
+  "antiLeak", "commandApproval", "commandApprover", "confineShell", "egressAllowedPorts", "extraWritablePaths", "extraReadOnlyPaths", "toolOutputDir",
   "egressDecisionSink", "unattended", "kernelReadableProtectedPaths", "kernelReadableProtectedIdentities", "confinedDeletePrograms", "tempDirectory", "dockerExecutable", "containerRuntime", "memory", "cpus", "userNamespace"
 ] as const satisfies readonly (keyof DockerSandboxPolicy)[];
 const dockerSandboxPolicyFieldsComplete: EveryField<DockerSandboxPolicy, typeof DOCKER_SANDBOX_POLICY_FIELDS> = true;

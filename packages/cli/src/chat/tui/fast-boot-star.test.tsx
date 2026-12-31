@@ -28,7 +28,7 @@ vi.mock("./load-app.js", async (original) => ({
 }));
 
 const { tryRunFastChatTui } = await import("./fast-boot.js");
-const { forgetStar, starOnScreen } = await import("./components/StartStar.js");
+const { forgetStar } = await import("./components/StartStar.js");
 const { setTuiColourDepth, tuiColourDepth } = await import("./theme.js");
 
 const STAR = /[▖▗▘▙▚▛▜▝▞▟▀▄▌▐█\u{1fb00}-\u{1fb3b}]/u;
@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 it.each(["end", "bottom"])(
-  "the first lines stand there from the first picture on, no star is waited for, and the message box does not move while the chat's code loads (%s)",
+  "stands beside the words with the second picture, while the chat's code still loads, and the message box does not move (%s)",
   async (messageBox) => {
     writeFileSync(
       path.join(home, ".omega", "tui-preferences.json"),
@@ -80,13 +80,14 @@ it.each(["end", "bottom"])(
         .map((row) => row.includes("What should we do?"))
         .lastIndexOf(true);
     expect(ui.frames[0]).toContain("What should we do?");
-    expect(ui.frames[0]).toMatch(new RegExp(`Omega ${cliVersion().replaceAll(".", "\\.")}`, "u"));
-    await vi.waitFor(() => expect(seen.atLoad).toBeDefined(), { timeout: 5_000 });
-    for (const frame of [ui.frames[0], seen.atLoad, ui.lastFrame()]) {
-      expect(rows(frame).filter((row) => STAR.test(row) && !/^ *(?:▄+|▀+) *$/u.test(row))).toEqual([]);
-      expect(box(frame)).toBe(box(ui.frames[0]));
-    }
-    expect(starOnScreen()).toBe("none"); // so the first screen goes on at once
+    expect(ui.frames[0]).not.toMatch(STAR);
+    await vi.waitFor(
+      () => expect(rows(ui.lastFrame()).filter((row) => STAR.test(row)).length).toBeGreaterThan(8),
+      { timeout: 5_000 },
+    );
+    expect(box(ui.lastFrame())).toBe(box(ui.frames[0]));
+    // Loading holds everything up: it begins when the star is out.
+    await vi.waitFor(() => expect(seen.atLoad).toMatch(STAR), { timeout: 5_000 });
     ui.unmount();
   },
 );

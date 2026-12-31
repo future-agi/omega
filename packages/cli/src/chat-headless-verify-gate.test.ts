@@ -17,7 +17,7 @@ import {
   type ToolCall
 } from "@omega/core";
 import { chatCommand } from "./chat-command.js";
-import { CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES, REMINDER, projectState } from "./chat/headless-verify-gate.js";
+import { CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES, REMINDER, VERIFICATION_WITHHELD, projectState } from "./chat/headless-verify-gate.js";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 
 const EMPTY_EXECUTED_SPEC_CONTRACT = JSON.stringify({
@@ -90,8 +90,8 @@ class ScriptedChatProvider implements ModelProvider {
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
-/** A trusted temp workspace (with `test_x.py` unless `tests` is false) and its own OMEGA_HOME. */
-function workspaceWith(options: { readonly tests?: boolean; readonly homeConfig?: Record<string, unknown>; readonly files?: Record<string, string> } = {}) {
+/** A temp workspace, trusted unless `trusted` is false (with `test_x.py` unless `tests` is false), and its own OMEGA_HOME. */
+function workspaceWith(options: { readonly trusted?: boolean; readonly tests?: boolean; readonly homeConfig?: Record<string, unknown>; readonly files?: Record<string, string> } = {}) {
   const home = mkdtempSync(path.join(tmpdir(), "omega-headless-gate-home-"));
   const workspace = mkdtempSync(path.join(tmpdir(), "omega-headless-gate-ws-"));
   dirs.push(home, workspace);
@@ -99,18 +99,19 @@ function workspaceWith(options: { readonly tests?: boolean; readonly homeConfig?
   if (options.homeConfig !== undefined) writeFileSync(path.join(home, "config.json"), JSON.stringify(options.homeConfig), "utf8");
   for (const [name, text] of Object.entries(options.files ?? {})) writeFileSync(path.join(workspace, name), text, "utf8");
   const env = { OMEGA_HOME: home } as NodeJS.ProcessEnv;
-  recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "fixture-trusted", env });
+  if (options.trusted !== false) recordDirectoryTrustDecision({ workspaceRoot: workspace, decision: "trusted", sessionId: "fixture-trusted", env });
   return { workspace, env };
 }
 
-async function runChat(script: readonly ModelResponse[], args: readonly string[], options: { readonly tests?: boolean; readonly homeConfig?: Record<string, unknown>; readonly files?: Record<string, string>; readonly stdin?: readonly string[]; readonly confirmResult?: boolean; readonly extraEnv?: Record<string, string>; readonly onVerifierRequest?: (request: ModelRequest, index: number) => ModelResponse } = {}) {
+async function runChat(script: readonly ModelResponse[], args: readonly string[], options: { readonly trusted?: boolean; readonly tests?: boolean; readonly homeConfig?: Record<string, unknown>; readonly files?: Record<string, string>; readonly stdin?: readonly string[]; readonly confirmResult?: boolean; readonly extraEnv?: Record<string, string>; readonly onVerifierRequest?: (request: ModelRequest, index: number) => ModelResponse } = {}) {
   const { workspace, env } = workspaceWith(options);
   if (options.extraEnv !== undefined) Object.assign(env, options.extraEnv);
   const provider = new ScriptedChatProvider(script, options.onVerifierRequest);
-  let text = "";
+  let text = "", errorText = "";
   let confirmCalls = 0;
   const code = await chatCommand(["--json", "--model", provider.id, "--session", "headless-gate", ...args], {
     stdout: { write: (value: string) => ((text += value), true) },
+    stderr: { write: (value: string) => ((errorText += value), true) },
     isTty: false,
     env,
     provider,
@@ -124,10 +125,18 @@ async function runChat(script: readonly ModelResponse[], args: readonly string[]
   const records = text.split("\n").flatMap((line) => {
     try { const value = JSON.parse(line) as Record<string, unknown>; return typeof value.turn === "number" ? [value] : []; } catch { return []; }
   });
-  return { code, text, workspace, confirmCalls, provider, records, record: records.at(-1) };
+  return { code, text, errorText, workspace, confirmCalls, provider, records, record: records.at(-1) };
 }
 
 describe("headless omega chat: the verify gate on a one-shot run", () => {
+  it("keeps the summary that the reminder followed, with what came after it, in --json content", async () => {
+    const summary: ModelResponse = { content: "I set ANSWER. The CSV path is not finished." };
+    const recap: ModelResponse = { content: "I ran the tests: 1 passed." };
+    const run = await runChat([write(), summary, recap, recap, recap], ["fix it"]);
+    expect(run.provider.reminders()).toHaveLength(1);
+    expect(run.record?.content).toBe("I set ANSWER. The CSV path is not finished.\n\nI ran the tests: 1 passed.");
+  });
+
   it("a one-shot that changed a file in a workdir with tests gets the gate's reminder in its next request after it answers", async () => {
     const run = await runChat([write(), done, done, done, done], ["fix it"]);
     expect(run.code).toBe(0);
@@ -372,5 +381,66 @@ describe("headless omega chat: the verify gate on a one-shot run", () => {
     expect(confirmCommands.filter((c) => c.includes("chmod"))).toHaveLength(2);
     expect(statSync(keepFile).mode & 0o777).toBe(0o644);
     expect(verifierToolOutputs[0]).toContain('"denied":true');
+  });
+});
+
+describe("headless omega chat in a folder that is not trusted", () => {
+  const REFUSED = "verification is refused until this workspace is trusted";
+  /** A project whose tests leave a file behind, so a test sees whether anything ran them. */
+  const files = { "package.json": JSON.stringify({ name: "app", scripts: { test: "node -e \"require('fs').writeFileSync('ran.txt', '1')\"" } }) };
+  const hi: ModelResponse = { content: "Hi." };
+
+  it.each([[["-p", "say hi"]], [["say hi"]]])("answers a message that asks for no check: %j", async (args) => {
+    const run = await runChat([hi], args, { trusted: false, files });
+    expect(run.code).toBe(0);
+    expect(run.record?.content).toBe("Hi.");
+    expect(run.provider.agentRequests).toHaveLength(1);
+    expect(run.text + run.errorText).not.toContain(REFUSED);
+    expect(run.errorText).not.toContain(VERIFICATION_WITHHELD);
+  });
+
+  it("a saved setting for checks refuses no message either", async () => {
+    const run = await runChat([hi], ["say hi"], { trusted: false, files, homeConfig: { chat: { verifyGate: "on", verifyMode: "deep" } } });
+    expect(run.code).toBe(0);
+    expect(run.record?.content).toBe("Hi.");
+  });
+
+  it("asks for no tests after a change, in full access neither, and says so", async () => {
+    const run = await runChat([write(), done], ["--full-access", "fix it"], { trusted: false, files });
+    expect(run.code).toBe(0);
+    expect(existsSync(path.join(run.workspace, "answer.py"))).toBe(true);
+    expect(run.provider.agentRequests).toHaveLength(2);
+    expect(run.provider.reminders()).toHaveLength(0);
+    expect(run.record).not.toHaveProperty("verifyGate");
+    expect(run.errorText).toContain(VERIFICATION_WITHHELD);
+    expect(existsSync(path.join(run.workspace, "ran.txt"))).toBe(false);
+  });
+
+  it("control: the same change in a trusted folder is sent back for its tests", async () => {
+    const run = await runChat([write(), done, call("shell", { command: "npm test" }), done, done], ["--full-access", "fix it"], { files });
+    expect(run.provider.reminders()).toHaveLength(1);
+    expect(run.errorText).not.toContain(VERIFICATION_WITHHELD);
+    expect(existsSync(path.join(run.workspace, "ran.txt"))).toBe(true);
+  });
+
+  it("asks before the project's tests that the model starts by itself, and a no holds", async () => {
+    const run = await runChat([call("shell", { command: "npm test" }), done], ["run the tests"], { trusted: false, files, confirmResult: false });
+    expect(run.confirmCalls).toBe(1);
+    expect(existsSync(path.join(run.workspace, "ran.txt"))).toBe(false);
+  });
+
+  it.each<[readonly string[], Record<string, string>]>([
+    [["--verify-gate", "on"], {}],
+    [["--contract-verifier", "on"], {}],
+    [["--verify-tree", "deep"], {}],
+    [[], { OMEGA_CONTRACT_VERIFIER: "on" }],
+    [[], { OMEGA_DEEP_VERIFY: "1" }],
+  ])("refuses a check that is asked for, before the model is asked and in full access too: %j %j", async (args, extraEnv) => {
+    const run = await runChat([write(), done], [...args, "--full-access", "fix it"], { trusted: false, files, extraEnv });
+    expect(run.code).toBe(1);
+    expect(run.record?.error).toContain(REFUSED);
+    expect(run.provider.agentRequests).toHaveLength(0);
+    expect(run.provider.verifierRequests).toHaveLength(0);
+    expect(existsSync(path.join(run.workspace, "ran.txt"))).toBe(false);
   });
 });

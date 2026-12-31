@@ -147,6 +147,17 @@ export const FAMILY_FLAG_PAGES = {
 
 // ── Reading the dispatch ──────────────────────────────────────────────────────────────────────────
 
+/** The text of a condition from just after its "(" to the ")" that closes it; the formatter may have set it over several lines. */
+function conditionAt(source, from) {
+  let depth = 1;
+  let at = from;
+  for (; at < source.length && depth > 0; at += 1) {
+    if (source[at] === "(") depth += 1;
+    else if (source[at] === ")") depth -= 1;
+  }
+  return source.slice(from, at - 1);
+}
+
 /**
  * The command families main() dispatches, in dispatch order. One `if (command === "a" || command ===
  * "b")` branch is one family; its first literal is the canonical name and the rest are aliases. A name
@@ -162,17 +173,9 @@ export function readDispatchFamilies(source) {
   const families = [];
   const canonical = new Set();
   const seen = new Set();
-  const lines = source.slice(start, end).split("\n");
-  for (let i = 0; i < lines.length; i += 1) {
-    let header = lines[i];
-    if (!/^\s*if\s*\(\s*command === "/.test(header)) continue;
-    let depth = (header.match(/\(/g) ?? []).length - (header.match(/\)/g) ?? []).length;
-    while (depth > 0 && i + 1 < lines.length) {
-      i += 1;
-      header += "\n" + lines[i];
-      depth += (lines[i].match(/\(/g) ?? []).length - (lines[i].match(/\)/g) ?? []).length;
-    }
-    const literals = [...header.matchAll(/command === "([^"]+)"/g)].map((match) => match[1]);
+  const dispatch = source.slice(start, end);
+  for (const branch of dispatch.matchAll(/^[ \t]*if\s*\((?=\s*command === ")/gm)) {
+    const literals = [...conditionAt(dispatch, branch.index + branch[0].length).matchAll(/command === "([^"]+)"/g)].map((match) => match[1]);
     const names = literals.filter((name) => !NOT_FAMILIES.has(name));
     if (names.length === 0) continue;
     const [first, ...rest] = names;

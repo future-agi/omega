@@ -27,7 +27,7 @@ import type {
   ToolResult
 } from "@omega/core";
 import type { ConnectVendor } from "../connect/store.js";
-import { resolveConnectBackend } from "../connect/backend.js";
+import { resolveConnectBackend } from "../connect/spelled-backend.js";
 import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
 import { detectAllProviderOptions } from "./custom-providers/options.js";
 import { loadCustomProviders } from "./custom-providers/with-overlay.js";
@@ -113,7 +113,7 @@ import {
   resolveMemoryStorePath, withoutAutomaticConversationWrites,
   type ChatOperatingEnvironment
 } from "./agent-runtime.js";
-import { countTurns, listChatSessionSummaries, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle, followDeletion } from "./session-controls.js";
+import { countTurns, listChatSessionSummaries, resolveSessionStorePath, persistTaskTreeReceipts, persistTranscript, persistSessionTitle, followDeletion } from "./session-controls.js"; import { keepEditHistory, openEditHistory } from "./saved-edit-history.js";
 import { resolveChatStateDirectory } from "./state-directory.js";
 import { liveChatSessionRef, switchLiveChatSession } from "./session-switch.js";
 import type { ChatTerminalInputLayer } from "./terminal-input-layer.js";
@@ -801,7 +801,7 @@ export function createChatSlashComposition(
     getDeliverable: input.getLastAssistantMessage,
     ...(input.getWorkflow !== undefined ? { getWorkflow: input.getWorkflow } : {})
   });
-  const rewindCheckpoints = input.rewindCheckpoints ?? rewindCheckpointStoreForApp(input.app);
+  const editStacks = { undoStack: input.editUndoStack, redoStack: input.editRedoStack }, keepEdits = (): void => keepEditHistory(input.sessionStore, liveSessionRecordId(), editStacks); const rewindCheckpoints = input.rewindCheckpoints ?? rewindCheckpointStoreForApp(input.app);
   /** The window has another chat now: what was allowed in the one before does not hold in it, and what the person allowed in it earlier does. */
   const otherChatIsOpen = (): string | undefined => reopenKeptAnswers(input.operatorState.approvedToolCalls, {
     store: input.sessionStore, recordId: liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecord.id,
@@ -859,7 +859,7 @@ export function createChatSlashComposition(
     const brief = target.kind === "carried" || target.kind === "in-memory-only" ? target.brief : undefined;
     if (brief === undefined) outsideTextOf(input.app)?.chatIsNew();
     // Switch BEFORE persisting so the alias redirect cannot land the emptied history anywhere else.
-    if (liveSessionId() !== target.sessionId) input.operatorState.title = undefined; /* the name belongs to the chat that is left */ switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId });
+    if (liveSessionId() !== target.sessionId) input.operatorState.title = undefined; /* the name belongs to the chat that is left */ switchLiveChatSession(input.sessionStore, { sessionId: target.sessionId, recordId: target.recordId }); keepEdits();
     if (brief !== undefined) {
       input.history.push({ role: "user", content: brief, metadata: { omegaSyntheticTurn: "new-carry" } });
       historyCharCount.appendMany(input.history.slice(-1));
@@ -1358,6 +1358,7 @@ export function createChatSlashComposition(
     },
     afterResume: async (turns) => {
       resumedSessionRecordId = input.history.length > 0 ? liveChatSessionRef(input.sessionStore)?.recordId : undefined;
+      openEditHistory(input.sessionStore, liveSessionRecordId(), await input.sessionStore.get(liveSessionRecordId()).catch(() => undefined), editStacks);
       outsideTextOf(input.app)?.chatIsOpened(); refreshPlanContext(); const stillAllowed = otherChatIsOpen(); if (stillAllowed !== undefined && !input.json) writeOut(io, `\n  ${stillAllowed}\n`);
       historyCharCount.replace(input.history);
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
@@ -1367,7 +1368,7 @@ export function createChatSlashComposition(
       input.setLastWorkflowReceipt(undefined);
       input.setTurn(turns);
     },
-    afterFork: async (turns) => {
+    afterFork: async (turns) => { keepEdits();
       input.invalidateContextLedger?.();
       historyCharCount.replace(input.history);
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
@@ -1415,7 +1416,7 @@ export function createChatSlashComposition(
       historyCharCount.replace(input.history);
       input.editUndoStack.length = 0;
       input.editRedoStack.length = 0;
-      input.onClearEditUndoStack?.();
+      input.onClearEditUndoStack?.(); keepEdits();
       input.resetChatUsageAccounting?.();
       input.setLastAssistantMessage("");
       input.setLastRunOutput(undefined);
@@ -1432,7 +1433,7 @@ export function createChatSlashComposition(
     redoStack: input.editRedoStack,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     resumedSession: resumedSessionIsLive,
-    ...(input.getLastMessage !== undefined ? { getLastMessage: input.getLastMessage } : {}), ...(input.passedMessages !== undefined ? { passedMessages: input.passedMessages } : {}), onStep: (command, { written, removed }) => { if (noteTakenBack(input.history, command, [...written, ...removed])) void persistCurrent(); },
+    ...(input.getLastMessage !== undefined ? { getLastMessage: input.getLastMessage } : {}), ...(input.passedMessages !== undefined ? { passedMessages: input.passedMessages } : {}), onStep: (command, { written, removed }) => { noteTakenBack(input.history, command, [...written, ...removed]); void persistCurrent(); },
     // A person at the terminal is asked. The full-screen chat has /undo of its own, and a script is never asked.
     ...(!input.json && input.inputLayer !== "ink" && personTypesLines(input.promptIo) && hasInteractiveApprovalInput(input.promptIo, input.isTty)
       ? {

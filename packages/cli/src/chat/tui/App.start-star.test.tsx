@@ -1,7 +1,3 @@
-/**
- * The first rows of a chat in a real window: two or three of them in every size, in the same place until somebody speaks, and the message box
- * stays where it is. The star of the start gave its rows to the chat.
- */
 import { messageBoxAt } from "./message-box.test-helper.js";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -32,7 +28,9 @@ import { TRUSTED_FROM_NOW_ON } from "../trust-answer-kept.js";
 import { ChatApp } from "./App.js";
 import { forgetStar } from "./components/StartStar.js";
 import { createMockTuiController } from "./mock-controller.js";
-import { rowsAboveStart, starSize } from "./start-picture.js";
+import { starEdge } from "./components/Branding.js";
+import { hasStartPage, rowsAboveStart } from "./start-picture.js";
+import { createStar, STAR_CELLS, STAR_RESTS_AT, type StarSize } from "./start-star.js";
 import { setTuiColourDepth, tuiColourDepth } from "./theme.js";
 import type { TuiEventHandlers, TuiMessage } from "./types.js";
 
@@ -112,6 +110,16 @@ const NEWS = [
 ];
 const STAR = /[▖▗▘▙▚▛▜▝▞▟▀▄▌▐█\u{1fb00}-\u{1fb3b}]/u;
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+/** The star of this size at rest, sign by sign. */
+const atRest = (size: StarSize): readonly string[] =>
+  createStar({ isLight: false, signs: "sixths", colours: "all", size })
+    .at(STAR_RESTS_AT)
+    .map((row) => row.replace(/\u001b\[[\d;]*m/gu, "").trimEnd());
+/** What stands in its place. */
+const inItsPlace = (rows: readonly string[], size: StarSize): readonly string[] =>
+  rows
+    .slice(0, STAR_CELLS[size].rows)
+    .map((row) => [...row].slice(0, STAR_CELLS[size].columns).join("").trimEnd());
 /** Not the half rows above and below a surface. */
 const starRows = (rows: readonly string[]): number =>
   rows.filter((row) => STAR.test(row) && !/^ *(?:▄+|▀+) *$/u.test(row)).length;
@@ -135,16 +143,18 @@ afterAll(() => {
   }
 });
 
-/** The first start after an update, in a window of this size. */
+/** The first start after an update, in a window of this size, in the middle of the motion. */
 async function start(
   columns: number,
   rows: number,
   {
     more = {},
+    hasStar = true,
     atBottom = false,
     status = {},
   }: {
     readonly more?: Readonly<Record<string, string>>;
+    readonly hasStar?: boolean;
     readonly atBottom?: boolean;
     readonly status?: object;
   } = {},
@@ -197,8 +207,11 @@ async function start(
     window.terminal.dispose();
     rmSync(home, { recursive: true, force: true });
   });
-  await vi.waitFor(() => expect(boxAt(window.all())).toBeGreaterThan(0), { timeout: 8_000 });
-  await pause(400);
+  await vi.waitFor(
+    () => expect(hasStar ? starRows(window.all()) > 3 : boxAt(window.all()) > 0).toBe(true),
+    { timeout: 8_000 },
+  );
+  await pause(1_200);
   return {
     window,
     home,
@@ -208,102 +221,183 @@ async function start(
   };
 }
 
-const headOf = (rows: readonly string[]): number => rows.findIndex((row) => row.includes("Omega 1.14.2"));
-
-describe("the model in the first row", () => {
+describe("the row with the model beside the star", () => {
   it.each([
-    [" · no model yet", "while no account is connected", { model: "echo", keylessFallback: true }],
-    [" · Opus 5.6", "once a model answers", { model: "claude-opus-5-6" }],
+    ["none yet", "while no account is connected", { model: "echo", keylessFallback: true }],
+    ["Opus 5.6", "once a model answers", { model: "claude-opus-5-6" }],
     ["", "before it is known", { model: "echo" }],
-  ])("ends with '%s' %s", async (says, _when, status) => {
+  ])("says '%s' %s", async (says, _when, status) => {
     const { window } = await start(120, 34, { atBottom: true, status });
-    await vi.waitFor(
-      () => expect(window.all()[headOf(window.all())]!.trimEnd()).toMatch(new RegExp(`Omega 1\\.14\\.2 in omega-star-\\w+, main${says}$`, "u")),
-      { timeout: 5_000 },
-    );
+    const row = () => window.all().find((line) => / Model(?: |$)/u.test(line));
+    await vi.waitFor(() => expect(row()).toBeDefined(), { timeout: 5_000 });
+    expect(row()!.replace(/^.* Model */u, "").trim()).toBe(says);
   }, 30_000);
 });
 
-describe("the first rows of a chat", () => {
-  const SIZES = [
-    [221, 61],
-    [160, 45],
-    [120, 36],
-    [80, 24],
-    [59, 24],
-  ] as const;
-
-  it.each(SIZES)(
-    "are the name and what is new in a window of %i by %i, with nothing drawn beside or above them, and stay when a key comes",
-    async (columns, rows) => {
-      for (const atBottom of [true, false]) {
-        const { window, keys, above } = await start(columns, rows, { atBottom });
-        const before = window.all();
-        expect(above()).toBe(0);
-        expect(starRows(before)).toBe(0);
-        const head = headOf(before);
-        expect(head).toBeLessThanOrEqual(rowsAboveStart(starSize("arrives", columns, rows, atBottom), columns, rows));
-        const filled = before.slice(0, boxAt(before) - 1).filter((row) => row.trim() !== "");
-        expect(filled.length).toBeLessThanOrEqual(3);
-        expect(before[head + 1]! + before[head + 2]!).toContain("New  You always see what runs");
-        keys.press("h");
-        await vi.waitFor(() => expect(window.all().some((row) => /^[ │]*(?:You +)?h/u.test(row))).toBe(true), { timeout: 8_000 });
-        expect(above()).toBe(0);
-        expect(window.all().filter((row) => row.includes("Omega 1.14.2"))).toHaveLength(1);
-        expect(boxAt(window.all())).toBe(boxAt(before));
-      }
+describe("the star that moves above the message box", () => {
+  it.each([
+    [100, 32, "large"],
+    [100, 30, "small"],
+    [100, 29, "small"],
+    [80, 21, "small"],
+    [60, 21, "small"],
+  ] as const)(
+    "leaves nothing above a window of %i by %i, and stands there once",
+    async (columns, rows, size) => {
+      const { window, keys, above } = await start(columns, rows);
+      const moving = window.all();
+      expect(above()).toBe(0);
+      // What is as high as the window would push its first row out with every picture: one row stays free.
+      expect(lastAt(moving, (row) => row !== "") + 1).toBeLessThan(rows);
+      expect(moving.filter((row) => row.includes("Omega 1.14.2"))).toHaveLength(1);
+      keys.press("h");
+      await vi.waitFor(() => expect(window.all().some((row) => /^[ │]*(?:You +)?h/u.test(row))).toBe(true), {
+        timeout: 8_000,
+      });
+      expect(above()).toBe(0);
+      expect(window.all().filter((row) => row.includes("Omega 1.14.2"))).toHaveLength(1);
+      await vi.waitFor(
+        () =>
+          expect(
+            inItsPlace(
+              window.all().map((row) => row.slice(starEdge(columns))),
+              size,
+            ),
+          ).toEqual(atRest(size)),
+        {
+          timeout: 8_000,
+        },
+      );
     },
-    40_000,
+    30_000,
   );
 
-  it.each(SIZES)(
-    "stay in a window of %i by %i with the message box at the bottom when somebody speaks, and what is new goes",
-    async (columns, rows) => {
-      const { window, say, above } = await start(columns, rows, { atBottom: true });
+  it("has the answer about trust below it at once, and the message box stays in its row when the star rests", async () => {
+    const { window, keys, say } = await start(80, 24);
+    say({ id: "trust-1", role: "system", text: TRUSTED_FROM_NOW_ON });
+    await vi.waitFor(() => expect(window.all().join("\n")).toContain(TRUSTED_FROM_NOW_ON), {
+      timeout: 2_000,
+    });
+    const box = boxAt(window.all());
+    keys.press("h");
+    await vi.waitFor(() => expect(window.all().some((row) => /^[ │]*(?:You +)?h/u.test(row))).toBe(true), {
+      timeout: 8_000,
+    });
+    await pause(300);
+    expect(boxAt(window.all())).toBe(box);
+    expect(window.all().filter((row) => row.includes(TRUSTED_FROM_NOW_ON))).toHaveLength(1);
+  }, 30_000);
+
+  it("leaves one whole star when the window becomes narrower, also when the program hears of it late", async () => {
+    const { window, above } = await start(140, 45);
+    window.resize(90, 45);
+    await vi.waitFor(() => expect(window.columns).toBe(90), { timeout: 8_000 });
+    await pause(1_000);
+    const rows = window.all();
+    expect(above()).toBe(0);
+    expect(rows.filter((row) => row.includes("Omega 1.14.2"))).toHaveLength(1);
+    expect(inItsPlace(rows, "small")).toEqual(atRest("small"));
+  }, 30_000);
+});
+
+describe("the start with the message box at the bottom", () => {
+  /** What stands in the place of the star. */
+  const placeOfStar = (all: readonly string[], columns: number, rows: number, size: StarSize) => {
+    const top = rowsAboveStart(size, columns, rows),
+      left = starEdge(columns, hasStartPage(columns, rows));
+    return all.slice(top, top + STAR_CELLS[size].rows).map((row) =>
+      [...row]
+        .slice(left, left + STAR_CELLS[size].columns)
+        .join("")
+        .trimEnd(),
+    );
+  };
+  const cellOf = (all: readonly string[], words: string): readonly [number, number] => {
+    const row = all.findIndex((one) => one.includes(words));
+    return [row, row < 0 ? -1 : [...all[row]!.slice(0, all[row]!.indexOf(words))].length];
+  };
+
+  it.each([
+    [200, 50, "large"],
+    [150, 40, "large"],
+    [120, 34, "large"],
+    [80, 24, "small"],
+  ] as const)(
+    "stands in its rows of a window of %i by %i until somebody speaks, and leaves with the first words",
+    async (columns, rows, size) => {
+      const { window, keys, say, above } = await start(columns, rows, { atBottom: true });
+      keys.press("h");
+      await vi.waitFor(
+        () => expect(placeOfStar(window.all(), columns, rows, size)).toEqual(atRest(size)),
+        {
+          timeout: 8_000,
+        },
+      );
       const before = window.all();
-      expect(before).toHaveLength(rows);
-      expect(boxAt(before)).toBeGreaterThan(rows - 6);
-      say({ id: "u1", role: "user", text: "hello" });
-      await vi.waitFor(() => expect(window.all().join("\n")).toMatch(/You {2}.*hello/u), { timeout: 8_000 });
-      const after = window.all();
       expect(above()).toBe(0);
+      expect(before).toHaveLength(rows);
+      expect(before.filter((row) => row.includes("Omega 1.14.2"))).toHaveLength(1);
+      expect(cellOf(before, "Omega 1.14.2")[0]).toBe(rowsAboveStart(size, columns, rows));
+      expect(boxAt(before)).toBeGreaterThan(rows - 6);
+
+      say({ id: "u1", role: "user", text: "hello" });
+      await vi.waitFor(() => expect(window.all().join("\n")).toMatch(/You {2}.*hello/u), {
+        timeout: 8_000,
+      });
+      const after = window.all();
       expect(boxAt(after)).toBe(boxAt(before));
+      expect(starRows(after.slice(0, boxAt(after) - 2))).toBeLessThanOrEqual(2); // the edges of what was said
       // The chat begins at the top of the window, below its first line.
-      expect(headOf(after)).toBeLessThanOrEqual(1);
-      expect(after.findIndex((row) => row.includes("hello"))).toBeLessThan(5);
+      expect(cellOf(after, "Omega 1.14.2")[0]).toBeLessThanOrEqual(1);
+      expect(cellOf(after, "hello")[0]).toBeLessThan(7);
       expect(after.join("\n")).not.toContain("You always see what runs"); // what is new belongs to the start
     },
     30_000,
   );
 
-  it("stay where they are while a list stands over the message box", async () => {
+  it("gives its place to a list that needs its rows, and no word beside it moves", async () => {
     const { window, keys } = await start(80, 24, { atBottom: true });
     const before = window.all();
+    expect(starRows(before)).toBeGreaterThan(8);
     keys.press("\u001b[B");
-    await vi.waitFor(() => expect(window.all().join("\n")).toContain("All steps of this chat"), { timeout: 8_000 });
-    expect(headOf(window.all())).toBe(headOf(before));
+    await vi.waitFor(() => expect(window.all().join("\n")).toContain("All steps of this chat"), {
+      timeout: 8_000,
+    });
+    const meanwhile = window.all();
+    expect(placeOfStar(meanwhile, 80, 24, "small").slice(0, 4).join("").trim()).toBe("");
+    for (const words of ["Omega 1.14.2", "in omega-star-"])
+      expect(cellOf(meanwhile, words)).toEqual(cellOf(before, words));
     keys.press("\u001b");
-    await vi.waitFor(() => expect(window.all().join("\n")).not.toContain("All steps of this chat"), { timeout: 8_000 });
-    expect(headOf(window.all())).toBe(headOf(before));
+    await vi.waitFor(() => expect(starRows(window.all())).toBeGreaterThan(8), { timeout: 8_000 });
+    expect(cellOf(window.all(), "Omega 1.14.2")).toEqual(cellOf(before, "Omega 1.14.2"));
   }, 30_000);
 
-  it("have the answer about trust below them, once", async () => {
-    const { window, keys, say } = await start(80, 24);
-    say({ id: "trust-1", role: "system", text: TRUSTED_FROM_NOW_ON });
-    await vi.waitFor(() => expect(window.all().join("\n")).toContain(TRUSTED_FROM_NOW_ON), { timeout: 2_000 });
-    keys.press("h");
-    await vi.waitFor(() => expect(window.all().some((row) => /^[ │]*(?:You +)?h/u.test(row))).toBe(true), { timeout: 8_000 });
-    await pause(300);
-    expect(window.all().filter((row) => row.includes(TRUSTED_FROM_NOW_ON))).toHaveLength(1);
-  }, 30_000);
-
-  it("are there once when the window becomes narrower, also when the program hears of it late", async () => {
-    const { window } = await start(140, 45, { atBottom: true });
-    window.resize(90, 45);
-    await vi.waitFor(() => expect(window.columns).toBe(90), { timeout: 8_000 });
-    await pause(1_000);
-    expect(window.all().filter((row) => row.includes("Omega 1.14.2"))).toHaveLength(1);
-  }, 30_000);
+  it.each([
+    [200, 50, "large"],
+    [150, 40, "large"],
+    [80, 24, "small"],
+  ] as const)(
+    "is never cut by the list of commands: whole or not there, in a window of %i by %i",
+    async (columns, rows, size) => {
+      const { window, keys } = await start(columns, rows, { atBottom: true });
+      keys.press("/");
+      await vi.waitFor(() => expect(window.all().join("\n")).toContain("Choose the AI model"), {
+        timeout: 8_000,
+      });
+      await pause(400);
+      const seen = placeOfStar(window.all(), columns, rows, size);
+      if (size === "large") expect(seen.slice(0, 19)).toEqual(atRest(size).slice(0, 19));
+      else expect(seen.slice(0, 3).join("").trim()).toBe("");
+      keys.press("\u007f");
+      await vi.waitFor(
+        () => expect(placeOfStar(window.all(), columns, rows, size)).toEqual(atRest(size)),
+        {
+          timeout: 8_000,
+        },
+      );
+    },
+    30_000,
+  );
 });
 
 describe("the first screen of a home that has not been told about usage data", () => {
@@ -315,27 +409,49 @@ describe("the first screen of a home that has not been told about usage data", (
     (
       JSON.parse(readFileSync(path.join(home, "telemetry.json"), "utf8")) as Record<string, unknown>
     )["noticeShown"];
-  const words = (rows: readonly string[]): string => rows.join(" ").replace(/\s+/gu, " ");
+  const words = (rows: readonly string[]): string =>
+    rows
+      .map((row) => row.slice(STAR_CELLS.small.columns).trim())
+      .join(" ")
+      .replace(/\s+/gu, " ");
+
+  it("says beside the star that it is sent and how to turn it off, and keeps that it was said", async () => {
+    const { window, home, above } = await start(80, 24, { more });
+    const rows = window.all();
+    expect(words(rows)).toContain(
+      "It sends usage and crash data, no text or files. To stop that, in a terminal: omega telemetry off",
+    );
+    expect(told(home)).toBe(true);
+    expect(above()).toBe(0);
+    expect(lastAt(rows, (row) => row !== "") + 1).toBeLessThan(24);
+  }, 30_000);
 
   it.each([
-    [160, 45],
-    [80, 24],
+    [70, 30],
     [70, 24],
-    [59, 24],
+    [60, 21],
   ])(
-    "says below the first lines that it is sent and how to turn it off, and keeps that it was said, in a window of %i by %i",
+    "says it below the star where the news fill the place beside it, and the star stays, in a window of %i by %i",
     async (columns, rows) => {
-      const { window, home, above } = await start(columns, rows, { more });
-      const all = window.all();
-      expect(words(all)).toContain(
+      const { window, home } = await start(columns, rows, { more });
+      expect(starRows(window.all())).toBeGreaterThan(8);
+      expect(window.all().filter((row) => row.includes("Omega 1.14.2"))).toHaveLength(1);
+      expect(window.all().join(" ").replace(/\s+/gu, " ")).toContain(
         "It sends usage and crash data, no text or files. To stop that, in a terminal: omega telemetry off",
       );
       expect(told(home)).toBe(true);
-      expect(above()).toBe(0);
-      expect(lastAt(all, (row) => row !== "") + 1).toBeLessThan(rows);
     },
     30_000,
   );
+
+  it("says it below the first lines where there is no star", async () => {
+    const { window, home } = await start(59, 24, { more, hasStar: false });
+    expect(starRows(window.all())).toBe(0);
+    expect(window.all().join(" ").replace(/\s+/gu, " ")).toContain(
+      "It sends usage and crash data, no text or files. To stop that, in a terminal: omega telemetry off",
+    );
+    expect(told(home)).toBe(true);
+  }, 30_000);
 
   it.each([{ OMEGA_TELEMETRY: "0" }, { DO_NOT_TRACK: "1" }, { OMEGA_POSTHOG_KEY: "" }])(
     "says nothing with %j",

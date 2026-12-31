@@ -28,6 +28,7 @@ import {
   MemoryScopeError,
   MemorySnapshotBundleStore,
   SqliteVectorMemoryStore,
+  TrajectDbMemoryStore,
   memoryCallerQuery,
   memoryCallerRecord,
   type MemoryQuery,
@@ -117,7 +118,8 @@ describe.each(MODES)("%s: a tenant's put of a record whose scope or tenant id is
   const STORES: ReadonlyArray<readonly [string, () => Promise<MemoryStore>]> = [
     ["in-memory", async () => new InMemoryMemoryStore({ ...NO_LEGS, tenancy: mode })],
     ["file", async () => new FileMemoryStore(path.join(await scratchDir(), "memory.json"), { ...NO_LEGS, tenancy: mode })],
-    ["sqlite-vector", async () => SqliteVectorMemoryStore.open(path.join(await scratchDir(), "memory.db"), { ...NO_LEGS, tenancy: mode })]
+    ["sqlite-vector", async () => SqliteVectorMemoryStore.open(path.join(await scratchDir(), "memory.db"), { ...NO_LEGS, tenancy: mode })],
+    ["trajectdb", async () => TrajectDbMemoryStore.open(path.join(await scratchDir(), "memory.tedge"), { ...NO_LEGS, tenancy: mode })]
   ];
   it.each(STORES)("the %s store refuses it before it writes (single-org: the boundary's TypeError; multi-tenant: MemoryScopeError)", async (_name, open) => {
     const store = await open();

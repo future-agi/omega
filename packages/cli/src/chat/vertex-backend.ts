@@ -67,7 +67,7 @@ export interface ResolveVertexChatBackendOptions {
 export async function resolveVertexChatBackend(
   options: ResolveVertexChatBackendOptions
 ): Promise<VertexChatBackendResolution> {
-  const env = options.env; const { resolveConnectBackend } = await import("../connect/backend.js"); // before the try: a failed load is told
+  const env = options.env; const { resolveConnectBackend } = await import("../connect/spelled-backend.js"); // before the try: a failed load is told
   const model = options.model?.trim() || env[VERTEX_MODEL_ENV]?.trim() || VERTEX_DEFAULT_MODEL;
 
   // `omega auth login --vertex --adc` stores the imported ADC token in Connect. Reuse that

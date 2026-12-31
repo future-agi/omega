@@ -50,6 +50,7 @@ import {
   RedisMemoryStore,
   S3VectorsMemoryStore,
   SqliteVectorMemoryStore,
+  TrajectDbMemoryStore,
   TurbopufferMemoryStore,
   UpstashVectorMemoryStore,
   WeaviateMemoryStore,
@@ -210,6 +211,7 @@ const DRIVERS: ReadonlyArray<readonly [string, (options: MemoryStoreEmbeddingOpt
   ["redis (and valkey)", (o, s = service()) => new (RedisMemoryStore as unknown as new (...a: unknown[]) => MemoryStore)(s.handle, o)],
   ["s3-vectors", (o, s = service()) => new (S3VectorsMemoryStore as unknown as new (...a: unknown[]) => MemoryStore)(s.handle, o)],
   ["sqlite-vector", (o, s = service()) => new (SqliteVectorMemoryStore as unknown as new (...a: unknown[]) => MemoryStore)(s.handle, o, false)],
+  ["trajectdb", (o, s = service()) => new (TrajectDbMemoryStore as unknown as new (...a: unknown[]) => MemoryStore)(s.handle, o)],
   ["turbopuffer", (o, s = service()) => new (TurbopufferMemoryStore as unknown as new (...a: unknown[]) => MemoryStore)(s.handle, o)],
   ["upstash-vector", (o, s = service()) => new (UpstashVectorMemoryStore as unknown as new (...a: unknown[]) => MemoryStore)(s.handle, o)],
   ["weaviate", (o, s = service()) => new (WeaviateMemoryStore as unknown as new (...a: unknown[]) => MemoryStore)(s.handle, o)],
@@ -289,6 +291,8 @@ interface RealStore {
   create(tenancy: MemoryTenancy | undefined, file?: string): Promise<MemoryStore>;
 }
 const NO_LEGS = { embedder: null, lexical: null } as const;
+/** The two that have no operation log: an administrator's delete with an actor, and a snapshot, are not for them. */
+const KEEPS_NO_LOG = new Set(["sqlite-vector", "trajectdb"]);
 const REAL: readonly RealStore[] = [
   { name: "in-memory", create: async (tenancy) => new InMemoryMemoryStore({ ...NO_LEGS, ...(tenancy ? { tenancy } : {}) }) },
   {
@@ -299,6 +303,11 @@ const REAL: readonly RealStore[] = [
     name: "sqlite-vector",
     create: async (tenancy, file) =>
       SqliteVectorMemoryStore.open(file ?? path.join(await scratchDir(), "memory.db"), { ...NO_LEGS, ...(tenancy ? { tenancy } : {}) })
+  },
+  {
+    name: "trajectdb",
+    create: async (tenancy, file) =>
+      TrajectDbMemoryStore.open(file ?? path.join(await scratchDir(), "memory.tedge"), { ...NO_LEGS, ...(tenancy ? { tenancy } : {}) })
   }
 ];
 /**
@@ -358,7 +367,7 @@ describe.each(REAL)("both modes on the $name store", (real) => {
     const ids = await seed(store);
     const actor = { userId: "dpo@platform" };
     const inAcme: MemoryDeleteOptions = { identity: { ownerId: "ada", orgId: "acme" }, allTenants: true, actor };
-    if (real.name === "sqlite-vector") {
+    if (KEEPS_NO_LOG.has(real.name)) {
       await expect(store.delete(ids["ADA_ACME"]!, inAcme)).rejects.toMatchObject({ code: "MEMORY_SCOPE" });
       return;
     }
@@ -455,7 +464,7 @@ type SnapshotStore = MemoryStore & {
   restoreSnapshot(bundle: MemorySnapshotBundle): Promise<unknown>;
   redactMemoryOperations?(id: string): Promise<number>;
 };
-describe.each(REAL.filter((real) => real.name !== "sqlite-vector"))("multi-tenant on the $name store: an org record naming no organization", (real) => {
+describe.each(REAL.filter((real) => !KEEPS_NO_LOG.has(real.name)))("multi-tenant on the $name store: an org record naming no organization", (real) => {
   it.each(["", 5] as const)("a restored org record whose orgId is %j is no identity's own, an identity naming the same orgId included", async (orgId) => {
     const store = (await real.create("multi-tenant")) as SnapshotStore;
     const odd = { ...base, scope: "org" as const, orgId: orgId as unknown as string, content: "ORG-NONE org note" };

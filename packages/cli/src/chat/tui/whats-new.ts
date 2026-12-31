@@ -9,6 +9,11 @@ import { isNewerRelease } from "../../cli-version.js";
  * lines of the next release: no comments inside.
  */
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
+  "1.17.3": [
+    "/forget and delete erase past turns and files",
+    "/undo and /compact history stay with the chat",
+    "Connector tools work again with clearer errors",
+  ],
   "1.17.2": [
     "Commands say what ran and what changed",
     "Each workspace gets its own service network",

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { KuzuLocalMemoryStore } from "./backends/memory-kuzu-local.js";
 import { SqliteVectorMemoryStore } from "./backends/memory-sqlite-vector.js";
+import { TrajectDbMemoryStore } from "./backends/memory-trajectdb.js";
 import { evictDecayedMemories } from "./memory-decay-eviction.js";
 import { runMemoryMaintenance, runMemoryMaintenanceIfDue } from "./memory-maintenance.js";
 import type { MemoryStore } from "./stores/memory.js";
@@ -109,6 +110,16 @@ describe("eviction refuses on a backend with no tombstone layer, and deletes not
     const dir = await mkdtemp(join(tmpdir(), "omega-unsupported-vector-"));
     dirs.push(dir);
     const store = await SqliteVectorMemoryStore.open(join(dir, "mem.db"), { embedder: null } as never);
+    await store.put(record("stale vector lesson one"));
+    await store.put(record("stale vector lesson two"));
+    await expectRefusalDeletesNothing(store, ["one", "two"]);
+    await store.close();
+  });
+
+  it("TrajectDB files: TrajectDbMemoryStore", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "omega-unsupported-trajectdb-"));
+    dirs.push(dir);
+    const store = await TrajectDbMemoryStore.open(join(dir, "mem.tedge"), { embedder: null });
     await store.put(record("stale vector lesson one"));
     await store.put(record("stale vector lesson two"));
     await expectRefusalDeletesNothing(store, ["one", "two"]);

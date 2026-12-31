@@ -188,10 +188,10 @@ describe("a record stored before this release, and the way the upgrading page gi
     expectNoValueTrace(checked(readMemoryStoreText(store)));
   });
 
-  it("a plain delete keeps it in the operation log, as the page says", async () => {
+  it("a plain delete takes it out of the operation log too, as the page says", async () => {
     const id = await putLegacyRecord();
     await memoryCommand(["delete", id, "--store", store], io());
-    expect(readMemoryStoreText(store)).toContain("ada.");
-    expect(readFileSync(UPGRADING, "utf8")).toContain("A plain `omega memory delete <memoryId>` keeps the record, preview included, in the store's operation log");
+    expectNoValueTrace(checked(readMemoryStoreText(store)));
+    expect(readFileSync(UPGRADING, "utf8")).toContain("A plain `omega memory delete <memoryId>` takes it out of the store's operation log too");
   });
 });

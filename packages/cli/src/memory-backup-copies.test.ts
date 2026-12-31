@@ -88,14 +88,17 @@ describe("a copy that an upgrade made and that still holds an erased memory", ()
     expect(await run("delete", id, "--verify")).toMatchObject({ code: 0, err: "" });
   });
 
-  it("is named by a plain delete, which still exits 0", async () => {
+  it("is named by a plain delete, which exits 3", async () => {
     const { store, id, copy } = await upgraded();
     const later = await store.put(record("Something else"));
     const other = await run("delete", later.id, "--json");
     expect(other).toMatchObject({ code: 0, err: "" });
-    expect(JSON.parse(other.out)).toEqual({ store: file, id: later.id, deleted: true });
+    expect(JSON.parse(other.out)).toEqual({
+      ...{ store: file, id: later.id, deleted: true },
+      receipt: expect.objectContaining({ recordId: later.id, verified: true }),
+    });
     const plain = await run("delete", id, "--json");
-    expect(plain.code).toBe(0);
+    expect(plain.code).toBe(3);
     expect(plain.err).toContain(copy);
     expect(JSON.parse(plain.out)).toMatchObject({ deleted: true, backupCopies: [{ file: copy }] });
   });
@@ -103,7 +106,7 @@ describe("a copy that an upgrade made and that still holds an erased memory", ()
   it("is named by delete --all-tenants", async () => {
     const { id, copy } = await upgraded();
     const answer = await run("delete", id, "--all-tenants", "--requested-by", "ops", "--json");
-    expect(answer).toMatchObject({ code: 0, err: expect.stringContaining(copy) });
+    expect(answer).toMatchObject({ code: 3, err: expect.stringContaining(copy) });
     expect(JSON.parse(answer.out)).toMatchObject({ backupCopies: [{ file: copy }] });
   });
 

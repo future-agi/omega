@@ -1,6 +1,6 @@
 /**
- * Delete a record, or erase it with a receipt: `--verify` cascades the links that point at it,
- * redacts its text from the operation log and re-reads the store to prove it is gone.
+ * Delete a record: the links that point at it go too, its text is redacted from the operation log
+ * and the store is read again to prove it is gone. `--verify` prints the receipt of that.
  * Prints the transcript the page shows.
  */
 import { MemoryCliSession, type StoreFile } from "./cli-session.ts";

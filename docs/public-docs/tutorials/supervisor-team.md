@@ -402,13 +402,13 @@ When the lanes run, a quoted criterion is checked against the member's answer: `
 
 <details><summary>What admission refuses: proposals 1, 2 and 5</summary>
 
-- **Proposal 1, one lane.** Admission answers `single` and hands the work back to the lead. This is not an error, and nothing runs.
+- **Proposal 1, one lane.** Admission answers `single` and hands the work back to the lead. Nothing runs: the helper was not started.
 - **Proposal 2, a role outside the six.** The tool's input schema refuses `buyer`, so the tool does not run.
 - **Proposal 5, a second delegation.** One tool object admits one delegation, so the lead cannot keep splitting. Proposals 1 and 3 did not use it up.
 
 </details>
 
-A proposal admission rejects (3 and 5 here) counts as a delegation that did not succeed, and a `single` answer does not. So the lead's final answer carries the notice from step 2, although proposal 4 ran.
+A proposal that admission rejects (3 and 5 here) or answers with `single` (1) counts as a delegation that did not succeed. So the lead's final answer carries the notice from step 2, although proposal 4 ran.
 
 <details><summary>Source</summary>
 
@@ -826,7 +826,7 @@ The tests for both solutions are in `examples/docs/tutorials/supervisor-team/cha
 >
 > - A proposal admission rejects counts as a delegation that did not succeed, so the lead's answer carries the runtime's notice even when a later proposal ran.
 >
->   A `single` answer does not.
+>   So does `single` for one lane.
 >
 > - This tutorial uses a built Omega checkout; the Omega package names are in [Installation](../get-started/installation.md).
 >

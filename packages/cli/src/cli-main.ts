@@ -12594,6 +12594,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega chat --worktree <name>   start the chat in a git worktree of this repo (made on first use, reopened after)
   omega chat send --session <id> [--json] "<prompt>"   submit a prompt to a running local TUI session
   omega sessions import --from claude-code|codex [--all] [--dry-run] [--home <dir>] [--workspace <dir>] [--json]
+  omega sessions rm <session-id> --confirm [--user <id>] [--workspace <dir>] [--json]   delete one saved chat, with the records of its past turns and what memory kept of it
   omega sessions --live [--json]   list the chat sessions running on this machine (state, cost, pending approvals)
   omega sessions inspect <session-id> [--workspace <dir>] [--json]
   omega sessions message <session-id> --text <message> [--workspace <dir>] [--json]

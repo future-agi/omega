@@ -682,7 +682,7 @@ export function landCompactionOnLiveHistory(
   if (requireSavings && estTokensAfter >= estTokensBefore) return "no-savings";
   history.length = 0;
   history.push(...candidate);
-  onReplace?.(candidate); noteFoldedRows(snapshot, summary, candidate);
+  onReplace?.(candidate); noteFoldedRows(snapshot, summary, candidate); keepFoldedMessages(snapshot, summary, candidate);
   return { estTokensBefore, estTokensAfter };
 }
 
@@ -855,3 +855,31 @@ export function compactKeepRecentMessages(history: readonly Message[], args: Pic
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { compactionKeepRecentTurnsFor } from "./auto-compaction.js";
 import { COMPACT_CHAT_TOO_LONG } from "./context-window-full.js";
+
+// ---- the messages behind a summary: appended so no line above moves ----
+
+/**
+ * The messages a summary row stands for. They are kept beside the row and never on it: everything on a row of the
+ * history can reach the model, and the model reads the summary in their place.
+ */
+const foldedMessages = new WeakMap<Message, readonly Message[]>();
+
+/** `summary` stands for `messages`, also for those behind a summary that is one of them. A saved chat that is opened again says so too. */
+export function setCompactedHistory(summary: Message, messages: readonly Message[]): void {
+  if (messages.length > 0) foldedMessages.set(summary, expandCompactedHistory(messages));
+}
+
+/** The messages `row` stands for, oldest first; undefined when it is no summary, or one saved without them. */
+export function compactedHistoryOf(row: Message): readonly Message[] | undefined {
+  return foldedMessages.get(row);
+}
+
+/** The whole chat for a person to read (`/history`, `/export`): each summary gives way to the messages it stands for. */
+export function expandCompactedHistory(history: readonly Message[]): Message[] {
+  return history.flatMap((row) => compactedHistoryOf(row) ?? [row]);
+}
+
+function keepFoldedMessages(before: readonly Message[], summary: Message, after: readonly Message[]): void {
+  const kept = new Set(after);
+  setCompactedHistory(summary, before.filter((row) => !kept.has(row)));
+}

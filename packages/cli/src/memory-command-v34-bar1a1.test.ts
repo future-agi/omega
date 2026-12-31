@@ -66,7 +66,7 @@ describe("v3.4 BAR1A-1 (CLI): `omega memory delete --verify --receipt-out` never
         };
         if (carrier === "deleted-peer-put") {
           const bo = await store.put(rec("Bo"), { actor });
-          await run(["delete", bo.id, "--store", storePath]);
+          await handle().delete(bo.id); // as an earlier version did: the log keeps the text
           expect(
             (await handle().list(undefined)).some((record) => record.id === bo.id),
             "fixture: the peer is deleted",

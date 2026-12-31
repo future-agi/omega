@@ -26,7 +26,7 @@ const BESIDE_FROM = 24;
 export function SubscribeCardOverlay({ theme, data, columns, onRefresh, onClose, onText }: SubscribeCardOverlayProps) {
   const active = normalizeFutureAgiPlanId(data.activePlan);
   const room = insideFrame(columns ?? 80);
-  const { modelMarkupPct, vcpuPerHourUsd, pausedIdleUsd } = CANONICAL_COMPUTE_PRICING;
+  const { modelMarkupPct, vcpuPerHourUsd, ramPerGibHourUsd, pausedIdleUsd } = CANONICAL_COMPUTE_PRICING;
   return (
     <ChoiceScreen
       theme={theme}
@@ -74,7 +74,7 @@ export function SubscribeCardOverlay({ theme, data, columns, onRefresh, onClose,
       </Box>
       <Box flexDirection="column" marginTop={1}>
         <Text color={theme.muted}>
-          {`${modelMarkupPct === 0 ? "Omega adds nothing to the price of a model." : `Omega adds ${modelMarkupPct}% to the price of a model.`} A cloud computer costs $${vcpuPerHourUsd} for each processor and hour while it works${pausedIdleUsd === 0 ? ", and nothing while it waits" : ""}.`}
+          {`${modelMarkupPct === 0 ? "Omega adds nothing to the price of a model." : `Omega adds ${modelMarkupPct}% to the price of a model.`} A cloud computer costs $${vcpuPerHourUsd}/vCPU-h + $${ramPerGibHourUsd}/GiB-h RAM while it works${pausedIdleUsd === 0 ? ", and nothing while it waits" : ""}.`}
         </Text>
         <AddressRow theme={theme} name="Change the plan  " address={data.subscribeUrl} />
         <AddressRow theme={theme} name="Add credit       " address={data.topUpUrl} />

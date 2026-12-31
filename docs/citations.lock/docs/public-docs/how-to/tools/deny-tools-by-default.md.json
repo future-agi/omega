@@ -7,7 +7,7 @@
       "packages/core/src/framework.ts:2893": [{ "text": "*/", "sha": "ed9623369ff0" }],
       "packages/core/src/framework.ts:499": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/mcp-registry.ts:252": [{ "text": "const namespace = normalizeNamespace(options.namespace ?? `${server.id}.`);", "sha": "76fd7188964e" }],
-      "packages/core/src/mcp-registry.ts:327-332": [{ "text": "function normalizeNamespace(namespace: string): string {", "sha": "2d33591f14ea" }],
+      "packages/core/src/mcp-registry.ts:327-343": [{ "text": "function normalizeNamespace(namespace: string): string {", "sha": "098668b0df54" }],
       "packages/core/src/openapi.ts:314": [{ "text": "namePrefix: options.namePrefix ?? \"\",", "sha": "a8736a99071c" }],
       "packages/core/src/openapi.ts:379": [{ "text": "const name = normalizeToolName(`${context.namePrefix}${info.operationId}`);", "sha": "dbba4486e1fc" }],
       "packages/core/src/pre-action-authorization.ts:134-166": [{ "text": "export function composePreActionAuthorizers(", "sha": "9d66dde9bde8" }],

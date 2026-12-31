@@ -93,7 +93,7 @@ export interface SpilledCommandOutput {
 
 /** The folder a sandbox's over-budget command output goes to: its `toolOutputDir`, else {@link COMMAND_OUTPUT_SPILL_DIR}. */
 export function commandOutputDirOf(sandbox: Sandbox): string {
-  const dir = sandbox.toolOutputDir?.replace(/\/+$/u, "") ?? "";
+  const dir = withoutTrailingSlashes(withForwardSlashes(sandbox.toolOutputDir ?? ""));
   return dir.length > 0 ? dir : COMMAND_OUTPUT_SPILL_DIR;
 }
 
@@ -168,7 +168,7 @@ interface SavedOutput {
   readonly rawKept: string;
   readonly savedBytes: number;
   /** Bytes of the copy before the per-file cap, so a cut can be reported. */
-  readonly fullBytes: number;
+  readonly fullBytes: number; /** The file tools of the sandbox do not reach the copy: only the shell reads it. */ readonly unreadable?: boolean;
 }
 
 /** Where to read on: the saved path, what it holds, and the routes that continue from the first line not shown. */
@@ -184,8 +184,8 @@ function continuation(
   if (saved.rawKept.length <= view.omittedStart) return where;
   const page = `\`${commandOutputShellPage(saved.rawKept, view, saved.path, options.budget)}\``;
   // The shell's working directory can differ from the root; an absolute folder needs no anchor.
-  const shell = saved.path.startsWith("/") ? `in the shell with ${page}` : `in the shell, from the workspace root, with ${page}`;
-  const readable = typeof sandbox.readFileBytes === "function" && saved.savedBytes <= options.readLimitBytes;
+  const shell = isAbsolute(saved.path) ? `in the shell with ${page}` : `in the shell, from the workspace root, with ${page}`;
+  const readable = typeof sandbox.readFileBytes === "function" && saved.savedBytes <= options.readLimitBytes && saved.unreadable !== true;
   return readable
     ? `${where} Continue with ${options.readToolName} ${JSON.stringify({ path: saved.path, offset: view.firstOmittedLine })}, or ${shell}.`
     : `${where} Continue ${shell}.`;
@@ -217,14 +217,14 @@ async function saveOutput(
   // The random suffix keeps two calls in the same millisecond apart; provider call ids can repeat, so none is used.
   const name = `${stamp}-${tool}-${options.stream}-${randomBytes(3).toString("hex")}-${savedBytes}b.txt`;
   const path = `${dir}/${name}`;
-  try {
-    await sandbox.writeFile(path, kept);
+  let folder: SpillFolder = sandbox; try {
+    folder = await writeSpill(sandbox, dir, path, kept);
   } catch (error) {
     const failure = failureReason(error);
     if (REFUSAL_CODES.has(String((error as { code?: unknown } | null)?.code))) refusedSaves.set(sandbox, failure);
     return { failure };
   }
-  await tidySpillDir(sandbox, dir, name);
+  await tidySpillDir(folder, dir, name);
   // Redaction keeps every line break, so the copy's lines are the raw output's lines.
   const lines = options.redactSecrets === true && kept !== output ? countCommandOutputLines(kept) : undefined;
   await pause();
@@ -232,12 +232,12 @@ async function saveOutput(
     path,
     rawKept: lines === undefined ? kept : firstCommandOutputLines(output, lines),
     savedBytes,
-    fullBytes: Buffer.byteLength(copy, "utf8")
+    fullBytes: Buffer.byteLength(copy, "utf8"), ...(folder !== sandbox && !(await fileToolsReach(sandbox, path)) ? { unreadable: true } : {})
   };
 }
 
 /** Keep the folder out of git and bounded. Best effort: a failure here never costs the output just saved. */
-async function tidySpillDir(sandbox: Sandbox, dir: string, keep: string): Promise<void> {
+async function tidySpillDir(sandbox: SpillFolder, dir: string, keep: string): Promise<void> {
   let names: string[];
   try {
     names = await sandbox.listFiles(dir);
@@ -303,3 +303,65 @@ export const COMMAND_OUTPUT_SANDBOX_KEEP_BYTES = 2 * COMMAND_OUTPUT_SAVE_MAX_BYT
 /** How the marker line of a sandbox's `maxOutputBytes` cut begins, and what follows the count (`sandbox-output-capture.ts`). */
 const SANDBOX_OUTPUT_MARKER_START = "[omega sandbox: ";
 const SANDBOX_OUTPUT_MARKER_KEPT = " omitted here; kept the first ";
+
+// Imported last so that no line above it moves (the docs cite this file by line number).
+import { readdir } from "node:fs/promises";
+import { isAbsolute, relative } from "node:path";
+import { mkdirInside, replaceFileInside, unlinkInside } from "./confined-file-io.js";
+import { shellResolutionTarget } from "./shell-resolution.js";
+
+/** What saving needs of a folder: the sandbox itself, or a folder of this host ({@link hostFolder}). */
+type SpillFolder = Pick<Sandbox, "writeFile" | "listFiles" | "deleteFile">;
+
+/**
+ * Saves `text` at `path` and returns what it was saved with. The sandbox is always asked first, so a sandbox or a grant
+ * that refuses writes still decides. Only when a sandbox of this host says no because its host put `toolOutputDir`
+ * outside the root, where its own file operations never go, is the copy written there directly: the folder comes from
+ * the host and the file name from here, neither from the model.
+ */
+async function writeSpill(sandbox: Sandbox, dir: string, path: string, text: string): Promise<SpillFolder> {
+  try {
+    await sandbox.writeFile(path, text);
+    return sandbox;
+  } catch (error) {
+    if (!isOutsideOnHost(sandbox, dir) || !(error instanceof Error) || !error.message.includes("escapes root")) throw error;
+  }
+  const folder = hostFolder(dir);
+  await folder.writeFile(path, text);
+  return folder;
+}
+
+/** Whether `dir` is a folder of this host outside the root. The paths of a container or a remote machine are not of this host. */
+function isOutsideOnHost(sandbox: Sandbox, dir: string): boolean {
+  if (sandbox.root === undefined || !isAbsolute(dir) || shellResolutionTarget(sandbox) !== "local") return false;
+  const from = relative(sandbox.root, dir);
+  return isAbsolute(from) || /^\.\.(?:[\\/]|$)/u.test(from);
+}
+
+/** Files directly in `dir`, for this user only, and never through a link that leads out of it. */
+function hostFolder(dir: string): SpillFolder {
+  return {
+    writeFile: async (file, text) => {
+      await mkdirInside(dir, dir);
+      await replaceFileInside(dir, file, (handle) => handle.writeFile(text, "utf8"), { mode: 0o600 });
+    },
+    listFiles: () => readdir(dir),
+    deleteFile: (file) => unlinkInside(dir, file)
+  };
+}
+
+/** Whether the sandbox lets its file tools read a copy outside the root (`extraReadOnlyPaths` of a `LocalSandbox`). */
+async function fileToolsReach(sandbox: Sandbox, path: string): Promise<boolean> {
+  try {
+    await sandbox.readFileBytes?.(path, 1);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** A path of Windows as bash and Node both read it. Elsewhere a backslash is part of a name. */
+function withForwardSlashes(dir: string): string {
+  return process.platform === "win32" ? dir.replace(/\\/gu, "/") : dir;
+}
+import { withoutTrailingSlashes } from "./path-segment.js";

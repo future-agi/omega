@@ -30,7 +30,7 @@ import { chmod, readdir, readFile, realpath, rm, writeFile } from "node:fs/promi
 import path from "node:path";
 import { isDurableRunRecord, renameWithRetry, withFileStoreLock, type DurableRunRecord, type JsonObject, type Message } from "@omega/core";
 import { CHAT_SESSION_USER_METADATA_KEY } from "./chat/chat-user-id.js";
-import { CHAT_SESSION_METADATA_KEY, countTurns, loadSessionTranscript, restoreBackgroundTaskRecords, restoreTranscript } from "./chat/session-controls.js"; import { listLiveSessions, type LiveSessionEntry, processIsGone } from "./chat/live-sessions.js"; import { canStillRun } from "./chat/lane-checkout-marks.js"; import { wordToCopy } from "./copy-line.js";
+import { CHAT_SESSION_METADATA_KEY, countTurns, loadSessionTranscript, restoreBackgroundTaskRecords, restoreTranscript, wholeTranscript } from "./chat/session-controls.js"; import { listLiveSessions, type LiveSessionEntry, processIsGone } from "./chat/live-sessions.js"; import { canStillRun } from "./chat/lane-checkout-marks.js"; import { wordToCopy } from "./copy-line.js";
 import { CHAT_SESSION_INDEX_PROTOCOL, ChatSessionStoreV2, chatSessionRecordFileName, chatSessionStoreV2Root, LinkedChatSessionStoreError, refuseLinkedChatSessionStore } from "./chat/session-store-v2.js";
 import { TOOL_OUTPUT_DIRECTORY, savedToolOutputFiles, toolOutputSessionDirectory } from "./chat/tui/tool-output-artifacts.js"; import { isEmptyAfterErase, noteErasedChats } from "./chat/erased-chats.js";
 import { nameSessionFiles } from "./chat/name-session-files.js"; import { projectOfChats } from "./chat/plans-of-user.js";
@@ -413,21 +413,21 @@ async function storedRows(storePath: string): Promise<StoredRows> {
  * `removed`: the records this erase removed, where a fork's lineage is looked up too.
  */
 function holdersOf(erased: DurableRunRecord, stored: StoredRows, removed: readonly DurableRunRecord[]): { heldBy: string[]; derived: boolean } {
-  const transcript = restoreTranscript(erased);
+  const transcript = wholeTranscript(erased), short = restoreTranscript(erased); // with the messages behind each summary, and as the model reads it
   const holders = new Set<string>();
   const subject = sessionPlace(erased);
   const pool: DurableRunRecord[] = [...stored.records, ...removed.filter((record) => !stored.records.some((row) => row.id === record.id))];
   let derived = false;
   for (const row of stored.records) {
     if (row.id === erased.id) { holders.add(fileHolder(`record file ${row.from}`, row.from, subject, pool)); continue; }
-    const rowTranscript = transcript.length > 0 ? restoreTranscript(row) : undefined;
-    if (rowTranscript !== undefined && !sessionCouldOwn(subject, sessionPlace(row))) { derived ||= derivedHolder(row, rowTranscript, erased, transcript, subject.owner, pool); continue; }
+    const rowTranscript = transcript.length > 0 ? wholeTranscript(row) : undefined, rowShort = rowTranscript === undefined ? [] : restoreTranscript(row);
+    if (rowTranscript !== undefined && !sessionCouldOwn(subject, sessionPlace(row))) { derived ||= derivedHolder(row, rowTranscript, erased, transcript, subject.owner, pool) || derivedHolder(row, rowShort, erased, short, subject.owner, pool); continue; }
       const sessionId = metadataString(row.metadata, CHAT_SESSION_METADATA_KEY);
-    if (rowTranscript !== undefined && holdsRun(rowTranscript, transcript)) {
+    if (rowTranscript !== undefined && (holdsRun(rowTranscript, transcript) || holdsRun(rowShort, short))) {
       holders.add(sessionId !== undefined ? `session ${sessionId}` : fileHolder(`record file ${row.from}`, row.from, subject, pool)); }
   }
   if (stored.indexed.has(erased.id)) holders.add("index.json");
-  const texts = transcript.map((message) => typeof message.content === "string" ? message.content : "").filter((text) => text.length >= RAW_MATCH_MIN);
+  const texts = [...new Set([...transcript, ...short])].map((message) => typeof message.content === "string" ? message.content : "").filter((text) => text.length >= RAW_MATCH_MIN);
   for (const file of stored.other) {
     if (file.text.includes(erased.id) || texts.some((text) => file.text.includes(text) || file.text.includes(JSON.stringify(text).slice(1, -1)))) holders.add(fileHolder(`file ${file.name}`, file.name, subject, pool));
   }

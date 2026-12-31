@@ -67,12 +67,14 @@ const COUNTED_MS = 1_500;
  * The time a question has stood. It starts when the frame that holds it has been written and the input that was
  * waiting has been read, never when it mounts. `prompt` names what is asked; undefined while nothing is. Another
  * question starts it again; another window size or a stop of the process does not, because the person has seen it.
- * `layout` names where its parts stand, for a question whose parts can move.
+ * `layout` names where its parts stand, for a question whose parts can move. `rests`: nothing of it is written while nobody does anything;
+ * it is written again with each key instead of each second.
  */
 export function usePromptClock(
   prompt: string | undefined,
   now: () => number = Date.now,
   layout?: string,
+  rests = false,
 ): PromptClock {
   const { stdout, paintPending, repaint } = useStdout();
   const { internal_eventEmitter: emitter } = useStdin();
@@ -161,8 +163,9 @@ export function usePromptClock(
       if (at.drawnAt === undefined && prompt === undefined) return;
       (stdout as { _refreshSize?: () => void } | undefined)?._refreshSize?.();
       if (clock.shownMs() < CONSENT_SHORTCUT_ARM_MS) at.early = runs.current();
+      if (rests) repaint();
     });
-  }, [at, clock, emitter, stdout, prompt]);
+  }, [at, clock, emitter, stdout, prompt, rests, repaint]);
   useLayoutEffect(() => {
     at.drawnAt = undefined;
     if (prompt === undefined) return undefined;
@@ -187,12 +190,12 @@ export function usePromptClock(
     at.pause.stop();
     at.wrote.stop();
   }, [at]);
-  // Something else may draw over what the person is deciding on: write all of it again every second, and at once when
-  // the window changes or the process goes on after a stop.
+  // Something else may draw over what the person is deciding on: write all of it again every second, or with each key where it `rests`,
+  // and at once when the window changes or the process goes on after a stop.
   const asking = prompt !== undefined;
   useEffect(
-    () => (asking ? subscribeMotion({ level: "full", baseMs: 1_000, onTick: repaint }) : undefined),
-    [repaint, asking],
+    () => (asking && !rests ? subscribeMotion({ level: "full", baseMs: 1_000, onTick: repaint }) : undefined),
+    [repaint, asking, rests],
   );
   useEffect(() => {
     if (!asking) return undefined;

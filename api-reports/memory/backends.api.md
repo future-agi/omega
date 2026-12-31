@@ -939,6 +939,12 @@ export function falkorGraphModulePresent(client: RedisCommandClient): Promise<bo
 export function falkorQuery(query: string, params?: Readonly<Record<string, CypherParam>>): string;
 
 // @public
+interface FileMemoryEncryptionKeySource {
+    readonly key?: string | Uint8Array;
+    readonly keyFile?: string;
+}
+
+// @public
 interface GroundTruthCheckInput {
     readonly assertions: readonly string[];
     readonly command?: GroundTruthCommandEvidence;
@@ -3272,6 +3278,14 @@ export interface S3VectorsTransport {
 // @public
 export function s3VectorsVectorKey(embedderId: string, recordId: string): string;
 
+// @public (undocumented)
+interface SearchSelection {
+    // (undocumented)
+    readonly pickLimit?: number;
+    // (undocumented)
+    readonly selector?: MemorySelector;
+}
+
 // @public
 export function signAwsRequestV4(options: AwsSigV4Options): AwsSignedRequest;
 
@@ -3377,6 +3391,40 @@ interface TemporalVisibility {
 
 // @public
 type TemporalVisibilityReason = "visible" | "untimed-visible" | "not-yet-valid" | "no-longer-valid" | "not-yet-known" | "no-longer-believed";
+
+// @public
+export class TrajectDbMemoryStore implements MemoryStore, MemoryVectorSource {
+    close(): Promise<void>;
+    delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean>;
+    deleteMany(ids: readonly string[], opts?: MemoryDeleteOptions): Promise<string[]>;
+    // (undocumented)
+    describe(): Pick<MemoryConnectorDescriptor, "capabilities"> & {
+        readonly retrievalMode: "exact";
+    };
+    // (undocumented)
+    readonly id = "trajectdb";
+    indexVectors(): Promise<number>;
+    lastRecallPool(): MemoryRecallPoolStats | undefined;
+    // (undocumented)
+    list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]>;
+    static open(folderPath: string, options?: TrajectDbStoreOptions): Promise<TrajectDbMemoryStore>;
+    // (undocumented)
+    readonly perSearchSelector: true;
+    // (undocumented)
+    put(record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, opts?: MemoryStoreMutationOptions): Promise<MemoryRecord>;
+    putExact(given: MemoryRecord): Promise<MemoryRecord>;
+    redactMemoryOperations(memoryId: string): Promise<number>;
+    // (undocumented)
+    search(given: MemoryQuery, selection?: SearchSelection): Promise<MemorySearchResult[]>;
+    // (undocumented)
+    readonly tenancy: MemoryTenancy;
+    vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined>;
+}
+
+// @public
+export interface TrajectDbStoreOptions extends MemoryStoreEmbeddingOptions {
+    readonly encryption?: FileMemoryEncryptionKeySource;
+}
 
 // @public
 export const TURBOPUFFER_MAX_ID_BYTES = 64;

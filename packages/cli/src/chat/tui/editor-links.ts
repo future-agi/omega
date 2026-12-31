@@ -92,19 +92,24 @@ export interface WindowEditor {
   readonly commands: readonly string[];
   /** Its words for a file and a line. Not one form for all: nano takes `cart.js:4` for the name of a new file. */
   readonly takes: (file: string, line: string) => readonly string[];
+  /** The keys that lead back to Omega: nothing in such an editor says them. */
+  readonly back: string;
 }
 const plusLine = (file: string, line: string): readonly string[] =>
   line === "" ? [file] : [`+${line}`, file];
+const COLON_Q = ":q and Enter comes back";
+/** In this order they are offered: first the one that says its own keys. */
 export const WINDOW_EDITORS: readonly WindowEditor[] = [
-  { id: "nvim", name: "Neovim", commands: ["nvim"], takes: plusLine },
-  { id: "vim", name: "vim", commands: ["vim", "vi"], takes: plusLine },
+  { id: "nano", name: "nano", commands: ["nano"], takes: plusLine, back: "Ctrl+X comes back" },
+  { id: "nvim", name: "Neovim", commands: ["nvim"], takes: plusLine, back: COLON_Q },
+  { id: "vim", name: "vim", commands: ["vim", "vi"], takes: plusLine, back: COLON_Q },
   {
     id: "helix",
     name: "Helix",
     commands: ["hx", "helix"],
     takes: (file, line) => [line === "" ? file : `${file}:${line}`],
+    back: COLON_Q,
   },
-  { id: "nano", name: "nano", commands: ["nano"], takes: plusLine },
 ];
 export const isWindowEditor = (editor: Editor | WindowEditor): editor is WindowEditor =>
   "takes" in editor;
@@ -114,8 +119,19 @@ export const editorChosen = (id: string | undefined): Editor | WindowEditor | un
 
 /** Chosen by a person who wants none of these: a file opens as the computer opens it, and a script shows its folder. */
 export const NO_EDITOR = "none";
+/** Chosen by a person who wants to read a file on Omega's own page, whatever editors are here. */
+export const READ_HERE = "here";
+/** Said after that choice when no file waited for it: the longest form that has room. */
+export const READ_HERE_CHOSEN: readonly [string, string, string] = [
+  "Files open here now, to be read. /editor changes it",
+  "Files open here now, to be read",
+  "Read here",
+];
 export const isEditorChoice = (id: string): boolean =>
-  id === NO_EDITOR || editorChosen(id) !== undefined;
+  id === NO_EDITOR || id === READ_HERE || editorChosen(id) !== undefined;
+/** What a click is told of the choice: to read here is to want no editor, also not the one that the environment names. */
+export const editorForClicks = (choice: string | undefined): string | undefined =>
+  choice === READ_HERE ? NO_EDITOR : choice;
 
 /**
  * The choice as the full screen keeps it (preferences.ts), for the line chat, which needs nothing else of that file. It is read when the first
@@ -145,7 +161,8 @@ export interface KnownEditor {
 
 /** The editor behind a link of the terminal. One that needs this window is none: no address leads to it. */
 export function editorOf(env: Env, choice?: string): KnownEditor | undefined {
-  if (choice === NO_EDITOR || WINDOW_EDITORS.some(({ id }) => id === choice)) return undefined;
+  if (choice === NO_EDITOR || choice === READ_HERE) return undefined;
+  if (WINDOW_EDITORS.some(({ id }) => id === choice)) return undefined;
   const chosen = EDITORS.find(({ id }) => id === choice);
   if (chosen !== undefined) return { editor: chosen, by: "choice" };
   const wanted = editorNamed(env["OMEGA_EDITOR"]);
@@ -159,7 +176,7 @@ export function editorOf(env: Env, choice?: string): KnownEditor | undefined {
 
 /** The same for a file that Omega opens itself: here one in this window counts, too. */
 export function editorToOpen(env: Env, choice?: string): Editor | WindowEditor | undefined {
-  if (choice === NO_EDITOR) return undefined;
+  if (choice === NO_EDITOR || choice === READ_HERE) return undefined;
   const any = (value: string | undefined): Editor | WindowEditor | undefined =>
     editorNamed(value) ?? windowEditorNamed(value);
   return (

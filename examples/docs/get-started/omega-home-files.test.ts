@@ -59,6 +59,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("connect/store.ts")]: { writes: ["connect.json", "connect.lock", "profiles"], other: ["profiles.json"] },
   [cli("account/session-store.ts")]: { writes: ["account.json"] },
   [cli("chat/home-entries.ts")]: { writes: [], other: HOME_ENTRIES },
+  // Reads it to say that an erased fact is still there.
+  [cli("chat/omega-home-residuals.ts")]: { writes: [], other: ["gateway-replies.json"] },
   [cli("chat/omega-dir.ts")]: { writes: ["drive-noted"] },
   [cli("doctor/home-drive.ts")]: { writes: [] },
   // Keeps these places closed for a tool that a team wrote, and writes nothing there.
@@ -173,6 +175,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/auto-model-newest.ts")]: { writes: [] },
   // Read which keys got a yes or a no; chat/unnamed-model.ts writes the file.
   [cli("chat/chat-model-memory.ts")]: { writes: [] },
+  // Reads saved credentials and default provider config; writes nothing in the home.
+  [cli("chat/account-usage-limits.ts")]: { writes: [] },
   [cli("chat-command/env-key-question.ts")]: { writes: [] },
   // Reads whether the person added a provider under the name of a closed one, and writes nothing.
   [cli("gone-provider-names.ts")]: { writes: [], other: ["models.json"] },

@@ -19,8 +19,6 @@ const SAFETY: TuiMessage = {
   text: "It asks before it changes anything.",
 };
 const NEWS = ["A thing that opens", "Another one"];
-/** What is new in one row of the header. */
-const NEW = `New  ${NEWS[0]} · ${ALL_NEWS}`;
 
 function chat() {
   const home = mkdtempSync(path.join(tmpdir(), "omega-start-"));
@@ -64,23 +62,29 @@ const said = (rows: readonly string[]): number => rows.findIndex((row) => /^(?:Y
 describe("a chat that opens after an update", () => {
   it("says what is new in its header, with the line about safety, until the first message, and once", async () => {
     const { rows, say } = chat();
-    await vi.waitFor(() => expect(rows()).toContain(NEW));
-    const at = rows().indexOf(NEW);
+    await vi.waitFor(() => expect(rows()).toContain("New"));
+    const at = rows().indexOf("New");
     say(SAFETY);
     await vi.waitFor(() => expect(rows()).toContain(SAFETY.text));
     // The row was kept for it: nothing has moved.
-    expect(rows().indexOf(NEW)).toBe(at);
-    expect(rows().slice(1, at + 2)).toEqual([SAFETY.text, NEW, ""]);
+    expect(rows().indexOf("New")).toBe(at);
+    expect(rows().slice(1, at + 4)).toEqual([
+      SAFETY.text,
+      "",
+      "New",
+      ...NEWS,
+      ALL_NEWS,
+    ]);
     say({ id: "u-1", role: "user", text: "hello" });
     await vi.waitFor(() => expect(said(rows())).toBeGreaterThan(0));
-    for (const once of [SAFETY.text, NEW])
+    for (const once of [SAFETY.text, "New", ALL_NEWS])
       expect(rows().filter((row) => row === once)).toHaveLength(1);
-    expect(said(rows())).toBeGreaterThan(rows().indexOf(NEW));
+    expect(said(rows())).toBeGreaterThan(rows().indexOf(ALL_NEWS));
   });
 
   it("says in the chat only what the rows at the bottom do not, when the header was printed before the line about safety", async () => {
     const { rows, say } = chat();
-    await vi.waitFor(() => expect(rows()).toContain(NEW));
+    await vi.waitFor(() => expect(rows()).toContain("New"));
     say({ id: "sys-1", role: "system", text: "A note of the start" });
     await vi.waitFor(() => expect(rows().join("\n")).toContain("A note of the start"));
     const unsaid = "AGENTS.md is not used until you trust this folder: /trust";
@@ -91,7 +95,7 @@ describe("a chat that opens after an update", () => {
 
   it("says it once: after /clear the header names the folder, and nothing is new any more", async () => {
     const { rows, say, ui } = chat();
-    await vi.waitFor(() => expect(rows()).toContain(NEW));
+    await vi.waitFor(() => expect(rows()).toContain("New"));
     say(SAFETY);
     say({ id: "u-1", role: "user", text: "hello" });
     await vi.waitFor(() => expect(said(rows())).toBeGreaterThan(0));
@@ -101,16 +105,16 @@ describe("a chat that opens after an update", () => {
     await vi.waitFor(() => expect(rows().join("\n")).toContain("/clear"));
     ui.stdin.write("\r");
     await vi.waitFor(() => expect(headers()).toBeGreaterThan(before));
-    expect(rows().filter((row) => row === NEW).length).toBeLessThanOrEqual(1);
+    expect(rows().filter((row) => row === "New").length).toBeLessThanOrEqual(1);
     const last = rows()
       .map((row) => row.startsWith("Omega in "))
       .lastIndexOf(true);
-    expect(rows().slice(last)).not.toContain(NEW);
+    expect(rows().slice(last)).not.toContain("New");
   });
 
   it("keeps its version, so that the next start says only what is newer", async () => {
     const { home, rows } = chat();
-    await vi.waitFor(() => expect(rows()).toContain(NEW));
+    await vi.waitFor(() => expect(rows()).toContain("New"));
     await vi.waitFor(() =>
       expect(
         JSON.parse(readFileSync(path.join(home, "tui-preferences.json"), "utf8")),

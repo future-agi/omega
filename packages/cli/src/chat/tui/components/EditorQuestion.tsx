@@ -6,14 +6,15 @@ import {
   editorToOpen,
   isWindowEditor,
   NO_EDITOR,
+  READ_HERE,
 } from "../editor-links.js";
 import { hasScreen } from "../open-file.js";
 import type { WithTheme } from "../types.js";
 import { ChoiceScreen } from "./ChoiceScreen.js";
 
 /**
- * Where code opens: asked with the first click on a file, and by `/editor`. Only editors that are on this computer stand here, and the one
- * that was chosen by its name. Who was asked by a click may be typing: an Enter that was on its way before the question could be read
+ * Where code opens: asked with the first click on a file, and by `/editor`. Omega's own page comes first, for nobody has to know how to leave
+ * it. Behind it stand only editors that are on this computer, and the one that was chosen by its name. Who was asked by a click may be typing: an Enter that was on its way before the question could be read
  * chooses nothing.
  */
 export function EditorQuestion({
@@ -60,7 +61,7 @@ export function EditorQuestion({
 function linesOf(env: NodeJS.ProcessEnv, chosen: string | undefined) {
   const here = editorsHere(env, hasScreen(env));
   const known = chosen === NO_EDITOR ? undefined : editorToOpen(env, chosen);
-  const now = known?.id ?? (chosen === NO_EDITOR ? NO_EDITOR : undefined);
+  const now = known?.id ?? (chosen === NO_EDITOR || chosen === READ_HERE ? chosen : undefined);
   // Chosen by name, or set in the environment: it stands here, also when Omega did not find it.
   const all =
     known === undefined || here.some(({ id }) => id === known.id) ? here : [known, ...here];
@@ -69,11 +70,22 @@ function linesOf(env: NodeJS.ProcessEnv, chosen: string | undefined) {
   return {
     now,
     all: [
-      ...all.map((editor) => ({
-        value: editor.id,
-        words: isWindowEditor(editor) ? `${editor.name}, in this window` : editor.name,
-        more: editor.id === now ? nowWords : undefined,
-      })),
+      {
+        value: READ_HERE,
+        words: "Read it here",
+        more: `${now === READ_HERE ? "now, " : ""}Esc comes back`,
+      },
+      ...all.map((editor) => {
+        const more = [
+          ...(editor.id === now ? [nowWords] : []),
+          ...(isWindowEditor(editor) ? [editor.back] : []),
+        ];
+        return {
+          value: editor.id,
+          words: isWindowEditor(editor) ? `${editor.name}, in this window` : editor.name,
+          more: more.length === 0 ? undefined : more.join(", "),
+        };
+      }),
       {
         value: NO_EDITOR,
         words: "None of these",

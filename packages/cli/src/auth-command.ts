@@ -26,10 +26,10 @@ import { scrubConnectBackups } from "./user-data-migration.js";
 import {
   CONNECT_VENDORS,
   defaultModelForVendor,
-  resolveConnectBackend,
   vendorEnvApiKey,
   vendorForBackend,
 } from "./connect/backend.js";
+import { resolveConnectBackend } from "./connect/spelled-backend.js";
 import {
   loadChatConfig,
   persistDefaultUserChatBackend,

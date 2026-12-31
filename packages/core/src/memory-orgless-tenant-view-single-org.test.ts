@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { createTenantScopedMemoryStore, FileMemoryStore, InMemoryMemoryStore, type MemoryScopeIdentity, type MemoryStore } from "@omega/memory";
-import { SqliteVectorMemoryStore } from "@omega/memory/backends";
+import { SqliteVectorMemoryStore, TrajectDbMemoryStore } from "@omega/memory/backends";
 import { SqliteMemoryStore } from "./sqlite.js";
 import type { MemoryQuery, MemoryRecord, MemoryScope } from "./types.js";
 
@@ -34,7 +34,8 @@ const OPENERS: ReadonlyArray<readonly [string, () => Promise<Store>]> = [
   ["InMemoryMemoryStore", async () => new InMemoryMemoryStore({ ...legs, tenancy: "single-org" }) as unknown as Store],
   ["FileMemoryStore", async () => new FileMemoryStore(join(scratchDir(), "memory.json"), { ...legs, tenancy: "single-org", encryption: false }) as unknown as Store],
   ["SqliteMemoryStore", async () => (await SqliteMemoryStore.open(":memory:", { ...legs, tenancy: "single-org" })) as unknown as Store],
-  ["SqliteVectorMemoryStore", async () => (await SqliteVectorMemoryStore.open(join(scratchDir(), "vector.db"), { embedder: null, lexical: null, tenancy: "single-org" })) as unknown as Store]
+  ["SqliteVectorMemoryStore", async () => (await SqliteVectorMemoryStore.open(join(scratchDir(), "vector.db"), { embedder: null, lexical: null, tenancy: "single-org" })) as unknown as Store],
+  ["TrajectDbMemoryStore", async () => (await TrajectDbMemoryStore.open(join(scratchDir(), "memory.tedge"), { embedder: null, lexical: null, tenancy: "single-org" })) as unknown as Store]
 ];
 
 const note = (scope: MemoryScope, identity: MemoryScopeIdentity, content: string) =>

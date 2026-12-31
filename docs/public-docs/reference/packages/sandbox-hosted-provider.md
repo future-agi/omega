@@ -5,11 +5,11 @@
 
 Hosted sandbox providers (Daytona, E2B) that implement Omega's SandboxProvider and Sandbox contracts over each service's REST API.
 
-Publication receipt: `@future-agi/omega-sandbox-hosted-provider@1.17.1` at `https://registry.npmjs.org/` (2026-12-30T10:25:48.927Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-sandbox-hosted-provider@1.17.2` at `https://registry.npmjs.org/` (2026-12-30T16:04:06.330Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-sandbox-hosted-provider@1.17.1
+npm install @future-agi/omega-sandbox-hosted-provider@1.17.2
 ```
 
 ## Entry points
@@ -78,7 +78,7 @@ npm install @future-agi/omega-sandbox-hosted-provider@1.17.1
 | `downloadFileVerified` | function | Download a file in bounded chunks with strict lexical + canonical (`readlink -f`) workspace confinement, symlink rejection, and remote+local SHA-256 verification. | `packages/sandbox-hosted-provider/src/chunked-transfer.ts` |
 | `e2bOptionsFromPolicy` | function | The E2B options a remote policy asks for. | `packages/sandbox-hosted-provider/src/register.ts` |
 | `getFrontierTemplate` | function | — | `packages/sandbox-hosted-provider/src/frontier-templates.ts` |
-| `hourlyComputeRateUsd` | function | Exact hourly compute rate for a resource profile while active (`$0.03/vCPU-h + $0.015/GiB-h RAM + GPU`). | `packages/sandbox-hosted-provider/src/warm-pool.ts` |
+| `hourlyComputeRateUsd` | function | Exact hourly compute rate for a resource profile while active (`$0.03/vCPU-h + $0.008/GiB-h RAM + GPU`). | `packages/sandbox-hosted-provider/src/warm-pool.ts` |
 | `isDangerousEnvKey` | function | True when `key` is a dangerous loader, shell, runtime, or proxy override variable (case-insensitive). | `packages/sandbox-hosted-provider/src/shell.ts` |
 | `isForbiddenMetadataAllowlistEntry` | function | Returns true if an allowlist entry (host, wildcard, IP, or CIDR) targets or overlaps a cloud metadata, loopback, or private/reserved endpoint. | `packages/sandbox-hosted-provider/src/egress-guard.ts` |
 | `isSensitiveHostCredentialEnvName` | function | True when `key` names a host/provider credential that must never be passed through to a sandbox. | `packages/sandbox-hosted-provider/src/shell.ts` |

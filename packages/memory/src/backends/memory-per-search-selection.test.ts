@@ -15,6 +15,7 @@ import { createFakeNeptuneTransport } from "./memory-neptune-fake.js";
 import { PineconeMemoryStore } from "./memory-pinecone.js";
 import { createFakePineconeTransport } from "./memory-pinecone-fake.js";
 import { SqliteVectorMemoryStore } from "./memory-sqlite-vector.js";
+import { TrajectDbMemoryStore } from "./memory-trajectdb.js";
 import { TurbopufferMemoryStore } from "./memory-turbopuffer.js";
 import { createFakeTurbopufferTransport } from "./memory-turbopuffer-fake.js";
 import { UpstashVectorMemoryStore } from "./memory-upstash-vector.js";
@@ -32,6 +33,10 @@ const factories: Record<string, () => Promise<MemoryStore>> = {
   "sqlite-vector": () => {
     const directory = mkdtempSync(join(tmpdir(), "pss-sqlite-")); directories.push(directory);
     return SqliteVectorMemoryStore.open(join(directory, "m.db"), legs);
+  },
+  trajectdb: () => {
+    const directory = mkdtempSync(join(tmpdir(), "pss-trajectdb-")); directories.push(directory);
+    return TrajectDbMemoryStore.open(join(directory, "m.tedge"), legs);
   },
   pinecone: () => PineconeMemoryStore.open({ ...legs, client: createFakePineconeTransport({ dimension: 32 }) }),
   azure: () => AzureAISearchMemoryStore.open({ ...legs, client: createAzureAISearchFakeService().client, indexPrefix: "pss" }),

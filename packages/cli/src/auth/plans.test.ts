@@ -25,4 +25,20 @@ describe("formatSubscribeCliView plan table", () => {
     const rule = lines.find((l) => l.includes("┼"));
     expect(bars(rule!)).toEqual(want);
   });
+
+  it("displays canonical $0.03/vCPU-h CPU + $0.008/GiB-h RAM and $0.00 paused/idle without stale rates", () => {
+    const rendered = formatSubscribeCliView({
+      authenticated: false,
+      activePlan: "developer",
+      subscribeUrl: "https://example.test/sub",
+      topUpUrl: "https://example.test/top",
+    });
+    expect(rendered).toContain("$0.03/vCPU-h");
+    expect(rendered).toContain("$0.008/GiB-h RAM");
+    expect(rendered).toContain("$0.00 paused/idle");
+    expect(rendered).toContain("0% model markup");
+    expect(rendered).not.toContain("$0.048");
+    expect(rendered).not.toContain("$0.015");
+    expect(rendered).not.toContain("vCPU-only");
+  });
 });

@@ -59,9 +59,21 @@ export interface StudioProjectMemoryErase {
   readonly sessionIds?: readonly string[];
 }
 
+/** What a set erase did with the original PDFs, images and recordings of an ingest, per outcome. It names neither a file nor a folder. */
+export interface StudioProjectMemoryMediaFiles {
+  readonly files: number;
+  /** The erased records that were made from them. */
+  readonly recordIds: readonly string[];
+  readonly erased: boolean;
+  /** Why they are kept: their records then read `verified: false`. */
+  readonly reason?: string;
+}
+
 /** The set erase's answer: one receipt per selected record (memoryDeletionReceiptToJson), and how many verified. */
 export interface StudioProjectMemoryErased {
   readonly erased: number;
   readonly verified: number;
   readonly receipts: readonly JsonObject[];
+  /** Only when a selected record was made from a saved file; a receipt then has the same field for its record. */
+  readonly mediaFiles?: readonly StudioProjectMemoryMediaFiles[];
 }

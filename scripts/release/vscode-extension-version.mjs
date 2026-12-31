@@ -17,16 +17,31 @@ import { readTreeJson, workingTree } from "../version-policy/lib/tree.mjs";
 
 const MANIFEST = "integrations/vscode/package.json";
 
+function stayOnMinorLine(policy, last) {
+  const decision = policy?.ownerDecisions?.stayOnMinorLine;
+  if (!decision || !last || typeof decision.line !== "string" || typeof last.version !== "string") {
+    return false;
+  }
+  return decision.line === last.version.split(".").slice(0, 2).join(".");
+}
+
+function lowerMinorBump(bump, active) {
+  return active && bump === "minor" ? "patch" : bump;
+}
+
 /**
  * The version a release of the checkout at `root` has: the newest recorded release, raised by the pending
- * changesets, as release-plan.mjs plans it. That plan also reads the last release's commit, which the shallow
- * checkout of a publish job lacks. With nothing pending it is the version the source holds.
+ * changesets, as release-plan.mjs plans it (including ownerDecisions.stayOnMinorLine). That plan also reads the
+ * last release's commit, which the shallow checkout of a publish job lacks. With nothing pending it is the
+ * version the source holds.
  */
 export function versionToRelease(root = REPO_ROOT) {
   const tree = workingTree(root);
-  const last = latestRelease(readTreeJson(tree, VERSION_POLICY_FILE));
+  const policy = readTreeJson(tree, VERSION_POLICY_FILE);
+  const last = latestRelease(policy);
   const valid = readChangesets(tree).filter((changeset) => changeset.errors.length === 0);
-  const bump = maxBump(valid.flatMap((changeset) => Object.values(changeset.packages)));
+  const requestedBump = maxBump(valid.flatMap((changeset) => Object.values(changeset.packages)));
+  const bump = lowerMinorBump(requestedBump, stayOnMinorLine(policy, last));
   if (!last || bump === "none") return readTreeJson(tree, "package.json").version;
   return bumpVersion(last.version, bump);
 }

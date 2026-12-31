@@ -4,11 +4,11 @@
   "docs": {
     "docs/public-docs/help/troubleshooting/models-and-keys.md": {
       "packages/cli/src/backend-name-refusal.ts:16-76": [{ "text": "/** Every backend `--backend` takes: the catalog's (with its aliases), then the custom ones `OMEGA_PROVIDERS_FILE` declares. */", "sha": "df624c02b83c" }],
-      "packages/cli/src/backend-provider.ts:52-58": [{ "text": "if ((/^unknown custom provider:/i.test(resolved.message) || builtInVendorStandsIn(backend, resolved.message, env)) && chatProviderVendor(backend) === undefined) {", "sha": "57e453d608ae" }],
+      "packages/cli/src/backend-provider.ts:56-62": [{ "text": "if ((/^unknown custom provider:/i.test(resolved.message) || builtInVendorStandsIn(backend, resolved.message, env)) && chatProviderVendor(backend) === undefined) {", "sha": "57e453d608ae" }],
       "packages/cli/src/chat/backend-resolution.ts:137-139": [{ "text": "VENDOR_PROFILES[vendor].keyless !== true &&", "sha": "cce921006c3b" }],
       "packages/cli/src/chat/backend-resolution.ts:190-198": [{ "text": "\"The gateway backend needs an OpenAI-compatible endpoint: set OMEGA_MODEL_BASE_URL (and OMEGA_MODEL, \" +", "sha": "77e37fc9a888" }],
-      "packages/cli/src/chat/backend-resolution.ts:467-496": [{ "text": "const modelId = spec.slice(\"futureagi:\".length);", "sha": "a1894de4035b" }],
-      "packages/cli/src/chat/backend-resolution.ts:499-514": [{ "text": "env.OMEGA_MODEL?.trim() ||", "sha": "3598549ceda3" }],
+      "packages/cli/src/chat/backend-resolution.ts:474-509": [{ "text": "const modelId = spec.slice(\"futureagi:\".length);", "sha": "10d39bdaf8f5" }],
+      "packages/cli/src/chat/backend-resolution.ts:512-527": [{ "text": "env.OMEGA_MODEL?.trim() ||", "sha": "3598549ceda3" }],
       "packages/cli/src/chat/custom-providers/path.ts:4-10": [{ "text": "export function customProvidersPath(env: NodeJS.ProcessEnv = process.env): string {", "sha": "dcfbc01cf48e" }],
       "packages/cli/src/chat/vertex-backend.ts:136-138": [{ "text": "export function vertexCredentialPresent(env: NodeJS.ProcessEnv): boolean {", "sha": "b9a7bdb44273" }],
       "packages/cli/src/chat/vertex-backend.ts:43": [{ "text": "export const VERTEX_CREDENTIALS_ENV = \"GOOGLE_APPLICATION_CREDENTIALS\";", "sha": "b08aacdd444c" }],

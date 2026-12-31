@@ -149,8 +149,8 @@ describe.each(SIZES)("a window of %i x %i", (columns, rows) => {
     expect(rowsOf(turn(columns, rows), columns).join("\n")).not.toMatch(/\n *\n *\n/u);
   });
 
-  it("begins with three rows at the most, also after an update", () => {
-    const start = rowsOf(
+  it("opens with the Omega star beside the start details, also after an update", () => {
+    const rendered = rowsOf(
       <Branding
         theme={theme}
         cwd="/work/shop"
@@ -169,12 +169,14 @@ describe.each(SIZES)("a window of %i x %i", (columns, rows) => {
         columns={columns}
       />,
       columns,
-    ).map((row) => row.trim());
-    expect(start).toEqual([
-      "Omega 1.16.0 in shop, main · Opus 5.6",
-      "Omega asks before it changes files.",
-      expect.stringMatching(/^New {2}A swarm has one row for each agent/u),
-    ]);
+    );
+    const joined = rendered.join("\n");
+    expect(rendered.length).toBeLessThanOrEqual(rows);
+    for (const row of rendered) expect(cellWidth(row)).toBeLessThanOrEqual(columns);
+    expect(rendered.some((row) => /[⡀-⣿]/u.test(row))).toBe(true);
+    expect(joined).toContain("Omega 1.16.0");
+    expect(joined).toContain("Opus 5.6");
+    expect(joined).toContain("A swarm has one row for each agent");
   });
 
   it("has one row at the bottom, and level, work, model and context stand in it", () => {

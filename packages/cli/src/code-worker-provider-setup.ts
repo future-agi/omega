@@ -20,6 +20,7 @@ import { codeWorkerMissingKeyEnvMessage } from "./code-worker-refusal-names.js";
 import { codeWorkerKnownProvider } from "./code-worker-provider-names.js";
 import { OPENAI_SMALL_MODEL, previousSmallOpenAiModel } from "./chat/openai-small-model.js";
 import { isVendorAddress, isWithheldDefault, resolveSmallDefault, withModelOfOwnServer } from "./chat/previous-default-model.js";
+import { localOnlyRemoteRefusal } from "./local-only-guard.js";
 export interface VerifiedCodeWorkerReleaseProviderRoute {
   readonly backend: "openai";
   readonly provider: "openai";
@@ -110,6 +111,8 @@ export async function codeWorkerProviderFromArgs(
   }
   const providerFlag = codeWorkerKnownProvider(args); // an unknown or missing name never runs as OpenAI
   const baseUrl = normalizeOpenAIBaseUrl(valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.OPENAI_BASE_URL ?? "https://api.openai.com/v1");
+  const localOnly = localOnlyRemoteRefusal({ env, ...(providerFlag !== undefined ? { provider: providerFlag } : {}), baseUrl });
+  if (localOnly !== undefined) throw new Error(localOnly);
   const namedModel = valueAfter(args, "--model") ?? env.OMEGA_CODE_WORKER_MODEL ?? env.OPENAI_MODEL;
   // An address of the person's own has its own models: what OpenAI ends says nothing about them, so the default there stays.
   const selectedModel = namedModel ?? (isVendorAddress(baseUrl) ? undefined : (keptAtPlace(placeAt("code worker", baseUrl), OPENAI_SMALL_MODEL, env) ?? previousSmallOpenAiModel(new Date(0)))) ?? OPENAI_SMALL_MODEL;

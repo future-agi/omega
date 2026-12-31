@@ -91,7 +91,7 @@
       "packages/core/src/tool-retry.ts:93-118": [{ "text": "/** Abort and timeout failures are final; so is an error whose name cannot be read, which keeps its original failure. */", "sha": "156db35045b4" }],
       "packages/core/src/tools.ts:55-56": [{ "text": "/** Execution-exception policy; defaults to \"return\". A per-execution policy takes precedence. */", "sha": "b6d830fe4497" }],
       "packages/core/src/tools.ts:673-693": [{ "text": "*/", "sha": "1b381d103efe" }],
-      "packages/core/src/tools.ts:839-868": [{ "text": "mediaEmissionOpen = false;", "sha": "3391e9ec22f7" }],
+      "packages/core/src/tools.ts:839-868": [{ "text": "mediaEmissionOpen = false;", "sha": "89fcafa46ec2" }],
       "packages/core/src/types.ts:1504-1511": [{ "text": "export interface RunInput {", "sha": "ab3712f2fb07" }],
       "packages/memory/src/stores/memory.ts:12251-12266": [{ "text": "switch (record.scope) {", "sha": "0f8fbd89114e" }]
     }

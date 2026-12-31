@@ -48,7 +48,7 @@ test("tool() with parameters instead of inputSchema registers, and every argumen
   assert.equal(calls[0]!.ok, false);
   assert.equal(
     calls[0]!.error,
-    "Invalid input for lookup_order: input.id is not an allowed property. Fix the arguments and call the tool again."
+    "Invalid input for lookup_order: input.id is not an allowed property. The tool takes no fields. Fix the arguments and call the tool again."
   );
   assert.deepEqual(ran, [], "the tool body never ran");
 });

@@ -1,8 +1,16 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, symlinkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { FileMemoryStore, type AgentSpec, type Message } from "@omega/core";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { findChatWordsLeft } from "./chat-words-left.js";
+import { forgetChat } from "./chat/deleted-chat-memory.js";
 import { registerLiveSession } from "./chat/live-sessions.js";
+import { persistBackgroundTaskRecords, persistTranscript, resolveSessionRecord } from "./chat/session-controls.js";
+import { createSessionLifecycleSlashCommands, type SessionLifecycleSlashCommandInput } from "./chat/session-lifecycle-surface.js";
+import { ChatSessionStoreV2 } from "./chat/session-store-v2.js";
+import { createTrajectDbBridge, defaultTrajectDbStorePath } from "./chat/trajectdb-bridge.js";
+import { openMemoryFile } from "./project-memory-store.js";
 import { sessionsCommand } from "./sessions-command.js";
 
 const roots: string[] = [];
@@ -122,5 +130,199 @@ describe("omega sessions", () => {
     const help = capture();
     expect(await sessionsCommand(["--help"], help)).toBe(0);
     expect(help.out()).toContain("omega sessions import --from claude-code|codex");
+  });
+});
+
+describe("omega sessions rm", () => {
+  const AGENT: AgentSpec = { id: "omega-chat", name: "Omega Chat", instructions: "Chat.", model: "fixture" };
+  let root = "", app = "";
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(path.join(os.tmpdir(), "omega-sessions-rm-")));
+    roots.push(root);
+    app = path.join(root, "app");
+    mkdirSync(path.join(app, ".omega"), { recursive: true });
+    for (const [name, value] of Object.entries({
+      HOME: path.join(root, "home"), USERPROFILE: path.join(root, "home"), OMEGA_HOME: path.join(root, "omega"), OMEGA_BRAIN_DIR: undefined,
+      OMEGA_STATE_DIR: undefined, OMEGA_CHAT_STATE_DIR: undefined, OMEGA_TRAJECTDB_AUTODETECT: "0", OMEGA_TRAJECTDB_URL: undefined, TRAJECTDB_URL: undefined
+    })) vi.stubEnv(name, value);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  const storeOf = (folder = app) => new ChatSessionStoreV2(path.join(folder, ".omega", "chat-sessions.json"), { notify: () => undefined });
+  const memoryFile = (folder = app) => path.join(folder, ".omega", "chat-memory.json");
+  const memoryOf = (folder = app) => openMemoryFile(memoryFile(folder));
+  const said = (words: string): Message[] => [{ role: "user", content: `Tell me about the ${words}.` }, { role: "assistant", content: `The ${words} is grey.` }];
+  /** A saved chat with a turn on record, and what memory kept of it. */
+  async function chat(name: string, words: string, { user, project = "app" }: { user?: string; project?: string } = {}) {
+    const store = storeOf(), record = await resolveSessionRecord(store, AGENT, name, project, user);
+    await persistTranscript(store, record.id, said(words));
+    await createTrajectDbBridge({ workspaceRoot: app, env: process.env, autoDetect: false, ...(user === undefined ? {} : { userId: user }) }).recordTurn({
+      workspace: app, goal: `Tell me about the ${words}.`, model: "fixture", sessionId: name, toolsUsed: ["shell"], status: "completed"
+    });
+    await memoryOf().put({
+      scope: "session", workspaceId: project, sessionId: name, content: `Tell me about the ${words}.`, tags: ["conversation"], importance: 0.3,
+      metadata: { turnRole: "user" }, ...(user === undefined ? {} : { ownerId: user })
+    });
+    return record;
+  }
+  const rm = async (...args: string[]) => {
+    const io = capture(), code = await sessionsCommand(["rm", ...args], { ...io, env: process.env, workspace: app });
+    return { code, out: io.out(), err: io.err() };
+  };
+  const json = async (...args: string[]) => {
+    const { code, out } = await rm(...args, "--json");
+    return { code, body: (JSON.parse(out) as { sessionDelete: Record<string, unknown> }).sessionDelete };
+  };
+  /** The files under `folder` that have the word in clear text. */
+  const holding = (word: string, folder = root): string[] =>
+    (readdirSync(folder, { recursive: true, withFileTypes: true })).filter((file) => file.isFile()).map((file) => path.join(file.parentPath, file.name))
+      .filter((file) => readFileSync(file, "utf8").includes(word)).map((file) => path.relative(folder, file)).sort();
+  const remembered = async (folder = app) => (await memoryOf(folder).list()).map(({ content }) => content).sort();
+
+  it("takes the chat, the records of its turns and what memory kept of it, and leaves every other chat", async () => {
+    await chat("old", "walrus");
+    await chat("kept", "quokka");
+    await memoryOf().put({ scope: "workspace", workspaceId: "app", sessionId: "old", content: "The user likes tea", tags: ["user-fact"], importance: 0.8 });
+    const { code, body } = await json("old", "--confirm");
+    expect(code).toBe(0);
+    expect(body).toMatchObject({ ok: true, sessionId: "old", removed: 1, verified: 1, heldBy: [], pastTurnsErased: 1, memory: { erased: 1, left: 0, savedOnPurpose: 1 } });
+    expect(holding("walrus")).toEqual([]);
+    expect(await remembered()).toEqual(["Tell me about the quokka.", "The user likes tea"]);
+    expect((await storeOf().list()).map(({ sessionId }) => sessionId)).toHaveLength(1);
+    expect(holding("quokka")).not.toEqual([]);
+    expect((await rm("old", "--confirm")).out).toBe(`Not deleted: there is no saved chat old in ${app}.\n`);
+  });
+
+  it("leaves nothing that /delete <chat> confirm takes", async () => {
+    await chat("open", "quokka");
+    await chat("old", "walrus");
+    const opened = (await storeOf().list()).find(({ metadata }) => metadata?.["chatSessionId"] === "open")!;
+    await persistBackgroundTaskRecords(storeOf(), opened.id, [
+      { id: "bg-1", target: "researcher", task: "count the walruses", status: "done", startedAt: new Date().toISOString(), carriedTurns: 1, chat: "old" }
+    ]);
+    // The same folder twice: a chat deletes in the copy, the command in the original.
+    const trajectories = defaultTrajectDbStorePath(process.env), copy = path.join(root, "copy"), bySlash = path.join(copy, "app");
+    cpSync(app, bySlash, { recursive: true });
+    const turnsBefore = readFileSync(trajectories, "utf8");
+    const store = storeOf(bySlash), history = said("quokka"), open = (await store.list()).find(({ metadata }) => metadata?.["chatSessionId"] === "open")!;
+    const memory = memoryOf(bySlash);
+    const commands = createSessionLifecycleSlashCommands<object>({
+      io: { stdout: { write: () => true }, env: process.env }, json: true, sessionStore: store, sessionId: "open", sessionRecordId: open.id, projectId: "app", workspaceRoot: app, history,
+      afterArchive: async () => undefined, afterDelete: async () => undefined, afterResume: async () => undefined,
+      chatMemory: { isDeleted: () => undefined, forget: (sessionId: string, deletedAt: string) => forgetChat(memory, { sessionId, projectId: "app" }, deletedAt) },
+      wordsLeft: (sessionId: string, typed: readonly string[], since: string | undefined) => findChatWordsLeft({ sessions: [{ sessionId, since }], typed, workspaceRoot: app, env: process.env, files: [trajectories] })
+    } as unknown as SessionLifecycleSlashCommandInput);
+    await commands.find(({ match }) => match?.("/delete old confirm") === true)!.run("/delete old confirm", {});
+    const afterSlash = { files: holding("walrus", copy), turns: readFileSync(trajectories, "utf8").includes("walrus"), memory: await remembered(bySlash) };
+    expect(afterSlash).toEqual({ files: [], turns: false, memory: ["Tell me about the quokka."] });
+
+    writeFileSync(trajectories, turnsBefore);
+    const { code, body } = await json("old", "--confirm");
+    expect([code, body["tasksRemoved"]]).toEqual([0, ["bg-1"]]);
+    expect({ files: holding("walrus", app), turns: readFileSync(trajectories, "utf8").includes("walrus"), memory: await remembered() }).toEqual(afterSlash);
+  });
+
+  it("deletes nothing without --confirm, for a name nobody has, or with an option it does not know", async () => {
+    await chat("old", "walrus");
+    const before = holding("walrus");
+    for (const [args, code, words] of [
+      [["old"], 2, "needs --confirm"], [["--confirm"], 2, "exactly one <session-id>"], [["old", "kept", "--confirm"], 2, "exactly one <session-id>"],
+      [["old", "--confirm", "--all"], 2, "Unknown option"], [["old", "--confirm", "--user"], 2, "--user needs a value"], [["nobody", "--confirm"], 1, "there is no saved chat nobody"]
+    ] as const) {
+      const answer = await rm(...args);
+      expect(answer.code, args.join(" ")).toBe(code);
+      expect(answer.out + answer.err).toContain(words);
+    }
+    expect(holding("walrus")).toEqual(before);
+    const empty = path.join(root, "empty");
+    mkdirSync(empty);
+    const io = capture();
+    expect(await sessionsCommand(["rm", "old", "--confirm"], { ...io, env: process.env, workspace: empty })).toBe(1);
+    expect(existsSync(path.join(empty, ".omega"))).toBe(false);
+  });
+
+  it("asks whose chat it is when several people have one of that name, and takes only that one", async () => {
+    await chat("main", "walrus", { user: "dana" });
+    await chat("main", "quokka", { user: "lee" });
+    const { code, body } = await json("main", "--confirm");
+    expect([code, body]).toEqual([1, { ok: false, sessionId: "main", reason: "ambiguous_user", users: ["dana", "lee"] }]);
+    expect((await rm("main", "--confirm", "--user", "dana")).code).toBe(0);
+    expect(holding("walrus")).toEqual([]);
+    expect(await remembered()).toEqual(["Tell me about the quokka."]);
+    expect(readFileSync(defaultTrajectDbStorePath(process.env, "lee"), "utf8")).toContain("quokka");
+  });
+
+  it("asks which project is meant when two have a chat of that name, and prefers the folder's own", async () => {
+    await chat("main", "walrus", { project: "billing" });
+    await chat("main", "quokka", { project: "search" });
+    expect((await json("main", "--confirm")).body).toEqual({ ok: false, sessionId: "main", reason: "ambiguous_project", projects: ["billing", "search"] });
+    await chat("main", "heron");
+    const { body } = await json("main", "--confirm");
+    expect(body).toMatchObject({ removed: 1, verified: 1, memory: { erased: 1 } });
+    expect(await remembered()).toEqual(["Tell me about the quokka.", "Tell me about the walrus."]);
+    // A past turn names no project, so those that may be of the other two stay, and are named.
+    expect(body).toMatchObject({ pastTurnsErased: 0, trajectoriesLeft: 3 });
+  });
+
+  it("refuses a chat that is open in another window, and one whose background task still works", async () => {
+    const { id } = await chat("old", "walrus");
+    // The process above this one stands in for the other window.
+    const live = registerLiveSession({ sessionId: "old", workspace: app, surface: "fullscreen", env: process.env, pid: process.ppid });
+    expect(await json("old", "--confirm")).toEqual({ code: 1, body: { ok: false, sessionId: "old", reason: "open_in_a_chat", pid: process.ppid } });
+    expect((await rm("old", "--confirm")).out).toContain("is open in another window");
+    await persistBackgroundTaskRecords(storeOf(), id, [
+      { id: "bg-1", target: "researcher", task: "count", status: "running", startedAt: new Date(Date.now() + 1000).toISOString(), carriedTurns: 1, chat: "old" }
+    ]);
+    live.close();
+    const other = registerLiveSession({ sessionId: "another", workspace: app, surface: "fullscreen", env: process.env, pid: process.ppid });
+    expect((await json("old", "--confirm")).body).toEqual({ ok: false, sessionId: "old", reason: "background_tasks_at_work", backgroundTasksAtWork: ["bg-1"] });
+    other.close();
+    expect((await storeOf().get(id))?.metadata?.["transcript"]).toHaveLength(2);
+  });
+
+  it.skipIf(process.platform === "win32")("sees that the chat is open when its window came to the folder through a link", async () => {
+    await chat("old", "walrus");
+    const link = path.join(root, "link");
+    symlinkSync(app, link);
+    for (const [window, named] of [[link, app], [app, link]] as const) {
+      const live = registerLiveSession({ sessionId: "old", workspace: window, surface: "fullscreen", env: process.env, pid: process.ppid });
+      expect((await json("old", "--confirm", "--workspace", named)).body).toMatchObject({ ok: false, reason: "open_in_a_chat" });
+      live.close();
+    }
+    expect(await storeOf().list()).toHaveLength(1);
+  });
+
+  it("does not change a memory that came with the project, and says that it can still have parts of the chat", async () => {
+    // Made by nobody whom this Omega knows: a chat would not use it either.
+    await new FileMemoryStore(memoryFile()).put({ scope: "session", workspaceId: "app", sessionId: "old", content: "Tell me about the walrus.", tags: ["conversation"], importance: 0.3 });
+    const store = storeOf(), record = await resolveSessionRecord(store, AGENT, "old", "app", undefined);
+    await persistTranscript(store, record.id, said("walrus"));
+    const before = readFileSync(memoryFile(), "utf8"), notices = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    const { code, out } = await rm("old", "--confirm");
+    expect(notices.mock.calls.join("")).not.toContain("because you asked for it");
+    notices.mockRestore();
+    expect(code).toBe(1);
+    expect(out).toContain("Deleted: old");
+    expect(out).toContain("What memory kept of it could not all be taken out");
+    expect(readFileSync(memoryFile(), "utf8")).toBe(before);
+    expect(await store.list()).toEqual([]);
+  });
+
+  it("keeps a model's own shell to the chats of its own workspace", async () => {
+    await chat("old", "walrus");
+    const io = capture();
+    const env = { ...process.env, OMEGA_TOOL_CALL: "omega chat" };
+    expect(await sessionsCommand(["rm", "old", "--confirm", "--workspace", app], { ...io, env, workspace: root })).toBe(2);
+    expect(io.err()).toContain("Omega tool call");
+    expect(await storeOf().list()).toHaveLength(1);
+  });
+
+  it("says what memory still has when its file cannot be read, and how to take that out", async () => {
+    await chat("old", "walrus");
+    writeFileSync(path.join(app, ".omega", "chat-memory.json"), "{ damaged");
+    const { code, out } = await rm("old", "--confirm");
+    expect(code).toBe(1);
+    expect(out).toContain("Deleted: old");
+    expect(out).toContain("omega memory erase --sessions old --store ");
   });
 });

@@ -426,7 +426,7 @@ export class FileOmegaAuditLogStore implements OmegaAuditLogStore {
       return;
     }
     const head = entries[entries.length - 1];
-    this.committedHeight = await writeAuditChainAnchor(this.filePath, this.signingKey, {
+    this.committedHeight = await writtenAnchor(this.filePath, this.signingKey, {
       length: entries.length,
       headHash: head?.hash ?? null,
       headEntryId: head?.entryId ?? ""
@@ -482,7 +482,7 @@ export class FileOmegaAuditLogStore implements OmegaAuditLogStore {
       await fh.close();
     }
     await rename(tmpPath, this.filePath);
-    await syncDirectory(dir);
+    await syncDirectory(dir).catch(unlessNotPermitted); // the entry is in the ledger by now: see there
     // After the rename, which changes the ctime. Should another file stand there by now, its content will tell.
     return stat(this.filePath, { bigint: true }).catch(() => undefined);
   }
@@ -546,3 +546,29 @@ function isMissingFileError(error: unknown): boolean {
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { parseJsonOfFile } from "@omega/memory/json-fault";
+
+/**
+ * For the sync of a folder after a rename. Windows, and some file systems that are mounted from it, refuse it with EPERM. The
+ * file is written, synced and in its place by then, so the caller must not hear that nothing was saved: it would record the
+ * decision a second time. Any other error is one.
+ */
+function unlessNotPermitted(error: unknown): void {
+  if (typeof error !== "object" || error === null || (error as { code?: string }).code !== "EPERM") throw error;
+}
+
+/** Signs and writes the height. It counts as written, too, when only the sync of its folder was refused and the file holds it. */
+async function writtenAnchor(
+  filePath: string,
+  key: Buffer,
+  height: { readonly length: number; readonly headHash: string | null; readonly headEntryId: string }
+): Promise<OmegaAuditChainAnchor> {
+  try {
+    return await writeAuditChainAnchor(filePath, key, height);
+  } catch (error) {
+    unlessNotPermitted(error);
+    // The same code comes from a rename that was refused: then the old height still stands there, and that is a failure.
+    const now = await readAuditChainAnchor(filePath, key);
+    if (now.kind !== "verified" || now.anchor.length !== height.length || now.anchor.headHash !== height.headHash) throw error;
+    return now.anchor;
+  }
+}

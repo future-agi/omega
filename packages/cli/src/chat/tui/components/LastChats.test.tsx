@@ -63,7 +63,7 @@ describe("the last chats beside the large star", () => {
   });
 });
 
-describe("the last chats below the first lines", () => {
+describe("the last chats beside the small star", () => {
   it("show their whole day in every window, where the words of the page end", () => {
     for (let columns = 75; columns <= 100; columns += 1) {
       const { lastFrame, unmount } = render(
@@ -79,7 +79,7 @@ describe("the last chats below the first lines", () => {
             rows: 30,
             isOwnScreen: true,
           }}
-          card={<LastChats theme={defaultTuiTheme} chats={CHATS} total={3} columns={columns} />}
+          card={<LastChats theme={defaultTuiTheme} chats={CHATS} total={3} />}
         />,
       );
       const row = (lastFrame() ?? "").split("\n").find((line) => line.includes("yesterday"));

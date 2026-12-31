@@ -1,11 +1,11 @@
 // the project memory routes on a Studio server given a store (startStudioServer's projectMemory): answers match the
 // OpenAPI document, a store that fails part way through a set erase answers counts to finish it, and no store answers 404.
 // Deterministic fixture: an in-memory store with synthetic records, real HTTP.
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { distillProceduralPlaybook, InMemoryMemoryStore, recordActionEpisode, saveProceduralPlaybook, type MemoryStore } from "@omega/core";
+import { distillProceduralPlaybook, FileMemoryStore, FileSystemMediaVault, ingestMultimodalSource, InMemoryMemoryStore, recordActionEpisode, saveProceduralPlaybook, type MemoryStore } from "@omega/core";
 import { checkResponse, studioAuthorization, studioOpenApiDocument } from "@omega/studio-protocol";
 import { startStudioServer } from "../server.js";
 import { StudioDevStore } from "../store/dev-store.js";
@@ -154,5 +154,124 @@ describe("project memory records carry the record's memory kind", () => {
       expect(records[content], content).toMatchObject({ kind: "other" });
       expect(Object.hasOwn(records[content]!, "memoryKind"), content).toBe(false);
     }
+  });
+});
+
+// `omega memory ingest` and `/ingest` keep the original PDF or image in the vault beside the memory file: a set erase takes it too.
+describe("a set erase and the original files of an ingest", () => {
+  const PDF = `%PDF-1.4
+1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj
+2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj
+3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj
+4 0 obj<</Length 58>>stream
+BT /F1 12 Tf 20 100 Td (The badge number is 4417.) Tj ET
+endstream endobj
+5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj
+trailer<</Root 1 0 R>>
+%%EOF
+`;
+
+  async function project() {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-memory-project-files-")), omega = path.join(root, ".omega"), vaultDir = path.join(omega, "media-vault");
+    mkdirSync(omega);
+    const store = new FileMemoryStore(path.join(omega, "chat-memory.json"));
+    const devStore = await StudioDevStore.open({ location: path.join(root, "studio.sqlite") });
+    const server = await startStudioServer({ project: { name: "memory-files-test", root, source: "manifest", secretValues: [], entries: [] }, devStore, projectMemory: store });
+    cleanups.push(async () => { await server.close(); devStore.close(); rmSync(root, { recursive: true, force: true }); });
+    const ingest = (id: string, workspaceId: string, into: MemoryStore = store, folder = vaultDir) => ingestMultimodalSource(
+      { uri: "file:///badge.pdf", filename: "badge.pdf", bytes: new TextEncoder().encode(PDF) },
+      { id, binding: { scope: "workspace", workspaceId, ownerId: `of-${workspaceId}` }, actor: "test" }, { store: into, vault: new FileSystemMediaVault(folder) });
+    const blobs = () => !existsSync(vaultDir) ? [] : (readdirSync(vaultDir, { recursive: true }) as string[]).filter((name) => /\.(?:blob|json)$/u.test(name));
+    const erase = async (body: unknown) => {
+      const response = await fetch(`${server.url}/studio/v1/memory/erase`, { method: "POST", headers: { authorization: studioAuthorization(server.token), "content-type": "application/json" }, body: JSON.stringify(body) });
+      const text = await response.text();
+      const checked = checkResponse(studioOpenApiDocument(), "post", "/studio/v1/memory/erase", response.status, response.headers.get("content-type") ?? "", text);
+      expect(checked.violations).toEqual([]);
+      return { status: response.status, body: JSON.parse(text) as { erased: number; verified: number; mediaFiles?: unknown; receipts: Array<Record<string, unknown>> }, text };
+    };
+    return { root, omega, vaultDir, store, ingest, blobs, erase };
+  }
+
+  it("erases the file with the memories made from it, and only theirs", async () => {
+    const { root, store, ingest, blobs, erase } = await project();
+    const { recordIds } = await ingest("badge", "shop");
+    await ingest("badge", "bakery");
+    await ingest("badge", "shop"); // again: the file's list keeps the old id
+    expect(blobs()).toHaveLength(4);
+    const { status, body, text } = await erase({ workspaceId: "shop" });
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ erased: 1, verified: 1, mediaFiles: [{ files: 1, erased: true }], receipts: [{ verified: true, mediaFiles: [{ files: 1, erased: true }] }] });
+    expect(recordIds).toHaveLength(1);
+    expect(blobs()).toHaveLength(2);
+    expect((await store.list()).map(({ workspaceId }) => workspaceId)).toEqual(["bakery"]);
+    expect(text).not.toContain(root);
+    expect(text).not.toMatch(/[a-f0-9]{64}\.blob/u);
+  });
+
+  it("keeps a file that another memory uses, reads it as not verified, and erases it with that memory", async () => {
+    const { store, ingest, blobs, erase } = await project();
+    await ingest("one", "shop");
+    await ingest("two", "shop");
+    const [first, second] = await store.list();
+    await store.update(first!.id, { metadata: { ...first!.metadata, sessionId: "s1" } });
+    const kept = await erase({ sessionIds: ["s1"] });
+    expect(kept.body).toMatchObject({ erased: 1, verified: 0, mediaFiles: [{ files: 1, recordIds: [first!.id], erased: false, reason: "another memory still uses it" }], receipts: [{ deleted: true, verified: false }] });
+    expect(kept.text).not.toContain(second!.id);
+    expect(blobs()).toHaveLength(2);
+    expect((await erase({ workspaceId: "shop" })).body).toMatchObject({ erased: 1, verified: 1 });
+    expect(blobs()).toEqual([]);
+  });
+
+  it("keeps a file that a memory of another store may use, and one whose list cannot be read", async () => {
+    const { omega, vaultDir, ingest, blobs, erase } = await project();
+    await ingest("badge", "shop", new FileMemoryStore(path.join(omega, "memory.json")));
+    await ingest("badge", "shop");
+    await ingest("badge", "bakery");
+    expect((await erase({ workspaceId: "shop" })).body).toMatchObject({ verified: 0, mediaFiles: [{ erased: false, reason: "it lists a memory that this store does not hold, which another store may hold" }] });
+    const list = (await new FileSystemMediaVault(vaultDir).list({ scope: "workspace", workspaceId: "bakery", ownerId: "of-bakery" }))[0]!;
+    writeFileSync(path.join(vaultDir, blobs().find((name) => name.endsWith(".meta.json") && name.includes(list.artifactRef.split(":")[1]!))!), "{");
+    expect((await erase({ workspaceId: "bakery" })).body).toMatchObject({ erased: 1, verified: 0, mediaFiles: [{ erased: false, reason: "the media vault of its tenant could not be read" }] });
+    expect(blobs()).toHaveLength(4);
+  });
+
+  it("an erase that stops part way is finished by the next one, which does not confirm a file that is gone by then", async () => {
+    const { store, ingest, blobs, erase } = await project();
+    await ingest("badge", "shop");
+    const stopped = vi.spyOn(store, "delete").mockRejectedValue(new Error("synthetic lock timeout"));
+    expect((await erase({ workspaceId: "shop" })).status).toBe(503);
+    stopped.mockRestore();
+    expect(blobs()).toEqual([]);
+    expect(await store.list()).toHaveLength(1);
+    const { status, body } = await erase({ workspaceId: "shop" });
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ erased: 1, verified: 0, mediaFiles: [{ files: 1, erased: false, reason: expect.stringContaining("an erase that was stopped can have taken it before") as string }] });
+    expect(await store.list()).toEqual([]);
+  });
+
+  it("does not read as verified when the file is in no vault of the project", async () => {
+    const { root, ingest, erase } = await project();
+    await ingest("badge", "shop", undefined, path.join(root, "elsewhere"));
+    const { body } = await erase({ workspaceId: "shop" });
+    expect(body).toMatchObject({ erased: 1, verified: 0, mediaFiles: [{ files: 1, erased: false }] });
+  });
+
+  it("answers as before when no original file belongs to the memories, and makes no vault", async () => {
+    const { store, vaultDir, erase } = await project();
+    await store.put({ scope: "workspace", workspaceId: "shop", content: "Synthetic fact.", tags: [], importance: 0.5 });
+    const { body, text } = await erase({ workspaceId: "shop" });
+    expect(Object.keys(body)).toEqual(["erased", "verified", "receipts"]);
+    expect(text).not.toContain("mediaFiles");
+    expect(existsSync(vaultDir)).toBe(false);
+  });
+
+  it("touches no file when the memory file is only read", async () => {
+    const { store, ingest, blobs, erase } = await project();
+    await ingest("badge", "shop");
+    Object.assign(store, { fileRefusal: () => Object.assign(new Error("read only"), { name: "MemoryFileReadOnlyError" }) });
+    const { status, text } = await erase({ workspaceId: "shop" });
+    expect(status).toBe(503);
+    expect(text).toContain("Nothing was erased");
+    expect(blobs()).toHaveLength(2);
+    expect(await store.list()).toHaveLength(1);
   });
 });

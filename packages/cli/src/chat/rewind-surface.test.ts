@@ -461,3 +461,40 @@ describe("rewind slash surface with controller rows stored as user messages", ()
     expect(rewinds[0]).toEqual({ removedTurns: 1, removedMessages: 2, remainingMessages: 1 });
   });
 });
+
+describe("the calls that a rewind of files does not undo", () => {
+  async function rewind(line: string, edited: boolean) {
+    const repo = createTempGitWorkspace();
+    const store = createRewindCheckpointStore({ workspaceRoot: repo });
+    await store.captureCheckpoint({ label: "turn-1" });
+    if (edited) writeFileSync(path.join(repo, "app.ts"), "export const value = 'edited';\n");
+    store.noteUnrevertedCall?.({ name: "shell", kind: "shell" });
+    store.noteUnrevertedCall?.({ name: "shell", kind: "shell" });
+    store.noteUnrevertedCall?.({ name: "crm_update", kind: "mcp" });
+    const out = capture();
+    const asked: string[] = [];
+    const cmd = createRewindSlashCommand<void>({
+      io: { stdout: out.stdout },
+      json: false,
+      checkpointStore: store,
+      getHistory: () => [{ role: "user", content: "q" }, { role: "assistant", content: "a" }],
+      afterRewind: async () => undefined,
+      confirmRestore: async ({ detail }) => { asked.push(detail ?? ""); return true; }
+    });
+    await cmd.run(line, undefined as never);
+    return { text: out.text(), asked };
+  }
+  const LINE = /Not undone, what these calls did beside files here: .*shell x2.*crm_update \(mcp\)/u;
+
+  it("are listed in the preview, in the question and after the restore", async () => {
+    expect((await rewind("/rewind 1 --files --dry-run", true)).text).toMatch(LINE);
+    const { text, asked } = await rewind("/rewind 1 --files", true);
+    expect(asked).toHaveLength(1);
+    expect(asked[0]).toMatch(LINE);
+    expect(text).toMatch(LINE);
+  });
+
+  it("are no reason for a question when no file would change", async () => {
+    expect((await rewind("/rewind 1 --both", false)).asked).toEqual([]);
+  });
+});

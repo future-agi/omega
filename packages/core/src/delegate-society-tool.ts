@@ -591,7 +591,7 @@ export function createDelegateSocietyTool(
     description: requiredAdmission
       ? `Delegate one bounded set of specialist children only when the root can name ${childCountRule(bounds.admissionMaxChildren)} useful work lanes. ` +
         "Each child must have a stable id, bounded goal, direct specialist role, explicit independence, " +
-        "scope, and dependencies. Small or sequential work stays with the root. Admission is depth 1, " +
+        "scope, and dependencies. Small or sequential work stays with the root: one child alone is not started. Admission is depth 1, " +
         `${Number.isFinite(bounds.admissionMaxChildren) ? `caps wider proposals at ${bounds.admissionMaxChildren} children, ` : ""}serializes unsafe overlap, and returns control to the root ` +
         "when the proposal is single or rejected. The root owns final consolidation."
       : "Proactively delegate to an automatically bounded society when a task has 2+ independent " +
@@ -1514,7 +1514,7 @@ function prepareFanOutAdmission(
         decision: "single",
         reason: decision.reason,
         proposedChildren: decision.proposedChildren,
-        detail: "Fan-out admission did not find at least two executable children.",
+        detail: normalized.children.length === 1 ? oneHelperNotStarted(normalized.children[0]!.id) : "Fan-out admission did not find at least two executable children.",
       }),
     };
   }
@@ -2025,7 +2025,7 @@ function directRoleEmergenceProvider(): ModelProvider {
 }
 
 function fanOutControlToRoot(input: FanOutControlInput): JsonObject {
-  const safeNoOp = input.decision === "single";
+  const safeNoOp = input.decision === "single" && input.proposedChildren === 0; // a helper that was named and did not start is a failure
   return {
     ok: safeNoOp,
     executionSucceeded: false,
@@ -2372,3 +2372,9 @@ function objectiveOfJoined(member: SocietyAddedMember, isolation: MemberWorkspac
   return composeAdmittedLanes([{ id, goal, role, scope: [...scope], independent: dependsOn.length === 0, dependsOn: [...dependsOn], successCriterion }], isolation)[0]!.objective;
 }
 import { setJoiningRules, type SocietyAddedMember } from "./society-joining.js";
+
+/** What the lead reads when it hands work to one helper only: it used to write that part itself and put the helper's name on it. */
+function oneHelperNotStarted(id: string): string {
+  return `Helper ${id} was NOT started: this tool starts two or more helpers together, and only one was named. ` +
+    "It did no work, so nothing may be credited to it. Name it together with another part, or do this part yourself.";
+}

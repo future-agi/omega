@@ -161,7 +161,7 @@ There is no setting to turn it off. Line mode writes no history file. Within one
 
 <details><summary>Source</summary>
 
-The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:21-25`, `packages/cli/src/chat/tui/input-history-store.ts:38-41` and `packages/cli/src/chat/tui/input-history-store.ts:139-183`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:205-210` and `packages/cli/src/connect/store.ts:231-235`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:1180-1197`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:1214-1219` (called at `packages/cli/src/chat/tui/App.tsx:4551-4560`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:3562-3573`.
+The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:21-25`, `packages/cli/src/chat/tui/input-history-store.ts:38-41` and `packages/cli/src/chat/tui/input-history-store.ts:139-183`; `OMEGA_HOME` and `OMEGA_PROFILE` resolve at `packages/cli/src/connect/store.ts:205-210` and `packages/cli/src/connect/store.ts:231-235`. The full-screen interface stores the expanded paste at `packages/cli/src/chat/tui/App.tsx:1188-1205`, a draft cleared with Ctrl-C at `packages/cli/src/chat/tui/App.tsx:1222-1227` (called at `packages/cli/src/chat/tui/App.tsx:4567-4576`) and the draft left at exit at `packages/cli/src/chat/tui/App.tsx:3578-3589`.
 
 </details>
 
@@ -169,7 +169,7 @@ The file and its limits: `packages/cli/src/chat/tui/input-history-store.ts:21-25
 
 Use `/compact --dry-run` to preview a fold, or `/compact` to summarize older turns. Interactive chat can also fold automatically at 90% context pressure. See [Compact a long chat](compaction.md) for the automatic-fold preference, helper costs and refusal conditions.
 
-After a fold, the resume line counts the turns kept as messages and names the folded ones apart, for example `2 turns restored, 2 summarized`. `/history` shows the summary as one row labelled `summary (turns 1–2)`. Each later question and its reply share one turn number. `/status --json` counts all turns of the chat, folded ones too.
+After a fold, the resume line counts the turns kept as messages and names the folded ones apart, for example `2 turns restored, 2 summarized`. `/history` and `/export` show the messages that were folded, each question and its reply under one turn number; the model reads only the summary. A chat that was folded and saved by an earlier version has no such messages: there the summary is one row, labelled `summary (turns 1–2)`. `/status --json` counts all turns of the chat, folded ones too.
 The `session_search` tool reads this project's sessions; `recent: true` lists the latest earlier ones with their summaries and turn counts, and a query of only common words such as "the" is refused with that hint.
 
 How the percentage is counted: [Read the pressure percentage](sessions-and-context-details.md#read-the-pressure-percentage).
@@ -217,7 +217,7 @@ What follows `--continue` decides which session opens:
 
 <details><summary>Source</summary>
 
-Title matching: `packages/cli/src/chat-command.ts:687-714`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:2038-2308`.
+Title matching: `packages/cli/src/chat-command.ts:687-714`. Quarantine and index rebuild: `packages/cli/src/chat/session-store-v2.ts:11-14`. A compaction that is stopped, returns an empty summary or races another change folds nothing: `packages/cli/src/chat/slash-command-composition.ts:2039-2309`.
 
 </details>
 

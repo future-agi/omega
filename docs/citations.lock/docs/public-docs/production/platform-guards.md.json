@@ -18,7 +18,7 @@
       "packages/core/src/audit-chain-verify.ts:139-186": [{ "text": "/**", "sha": "26727f32fd6a" }],
       "packages/core/src/audit-chain-verify.ts:144-186": [{ "text": "function verifyHeight(", "sha": "7cad0e34e82a" }],
       "packages/core/src/audit-log-store.ts:416-419": [{ "text": "private async commitHeight(entries: readonly OmegaAuditLogEntry[]): Promise<void> {", "sha": "e3b1b46363d0" }],
-      "packages/core/src/audit-log-store.ts:416-434": [{ "text": "private async commitHeight(entries: readonly OmegaAuditLogEntry[]): Promise<void> {", "sha": "b9083f594a02" }],
+      "packages/core/src/audit-log-store.ts:416-434": [{ "text": "private async commitHeight(entries: readonly OmegaAuditLogEntry[]): Promise<void> {", "sha": "3eccca8e59cf" }],
       "packages/core/src/capability-pack-journal-anchor.ts:517-545": [{ "text": "const offsite = await readCapabilityPackJournalOffsiteWitness(journalPath, entries, options);", "sha": "adab9e73f2e6" }],
       "packages/core/src/declined-write-ledger.ts:12-35": [{ "text": "/**", "sha": "8d66b1680d92" }],
       "packages/core/src/declined-write-ledger.ts:129-141": [{ "text": "* The operator sent a NEW message: every decline given in an earlier turn is lifted, so the next", "sha": "2dba42e32674" }],

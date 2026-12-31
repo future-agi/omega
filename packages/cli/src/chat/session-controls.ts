@@ -54,7 +54,7 @@ import {
   type ChatSessionRecordLookup
 } from "./session-store-v2.js";
 import { boundIdentifier, createBoundedPrefixedIdentifier, trimEdgeHyphens } from "../identifiers.js";
-import { ownField } from "../own-fields.js";
+import { ownField } from "../own-fields.js"; import { compactedHistoryOf, expandCompactedHistory, setCompactedHistory } from "./compact-surface.js"; import type { CHAT_EDIT_HISTORY_METADATA_KEY as EditHistoryKey } from "./edit-history-recorder.js";
 import {
   COMPACTED_TURNS_METADATA_KEY,
   compactedTurnsOf,
@@ -145,7 +145,7 @@ interface PersistedTranscriptMessage {
   readonly role: MessageRole;
   readonly content: string;
   /** On a `/compact` summary row: the number of turns it folded (S7). */
-  readonly compactedTurns?: number;
+  readonly compactedTurns?: number; /** And the rows it stands for, for a person to read. */ readonly compacted?: readonly PersistedTranscriptMessage[];
   readonly author?: string;
   /** What wrote a user row the user did not write (for example `/new --carry`). */
   readonly synthetic?: string;
@@ -527,7 +527,7 @@ function restoreTranscriptRows(record: DurableRunRecord, withTurnMarkers: boolea
         message,
         compactedTurns, ownField(entryObj, "author"), failedTurn, ownField(entryObj, "turnWork")), ownField(entryObj, "synthetic"));
       const holdsSteps = role === "assistant" || isCompactionSummaryMessage(row);
-      messages.push(holdsSteps ? withSavedDeeds(withFinishedSteps(row, restoredFinishedSteps(ownField(entryObj, "finishedSteps"), readSteps)), ownField(entryObj, "did")) : row);
+      messages.push(withRowsBehind(holdsSteps ? withSavedDeeds(withFinishedSteps(row, restoredFinishedSteps(ownField(entryObj, "finishedSteps"), readSteps)), ownField(entryObj, "did")) : row, ownField(entryObj, "compacted")));
     }
   }
   return withoutAnsweredTurnWork(messages);
@@ -583,11 +583,11 @@ export async function persistTranscriptToRecord(
   history: readonly Message[],
   usage?: ChatUsageAccounting, options?: TranscriptPersistOptions
 ): Promise<TranscriptPersistResult> {
-  const messages = [...history]; // as they are now, whatever the chat does until its turn comes
+  const messages = [...history], editHistory = editHistoryToSave(store, recordId); // as they are now, whatever the chat does until its turn comes
   // One save of a record at a time: each one builds on the rows the save before it left. A record that was made anew keeps
   // the line of the one before it.
   const saves = transcriptSaves(store, savedUnder(recordId));
-  const run = saves.queue.then(() => writeTranscript(store, recordId, { messages, usage, isReplaced: options?.replace === true, deletedAt: options?.deletedAt }, saves));
+  const run = saves.queue.then(() => writeTranscript(store, recordId, { messages, usage, editHistory, isReplaced: options?.replace === true, deletedAt: options?.deletedAt }, saves));
   saves.queue = run.then(() => undefined, () => undefined);
   return run;
 }
@@ -2314,7 +2314,7 @@ function persistedTranscriptMessage(
   return {
     role: message.role,
     content: message.role === "user" ? withShortKeys(message.content) : message.content,
-    ...(compactedTurns !== undefined ? { compactedTurns } : {}),
+    ...(compactedTurns !== undefined ? { compactedTurns } : {}), ...savedBehind(message, recordId),
     ...(author !== undefined ? { author } : {}),
     ...(synthetic !== undefined ? { synthetic } : {}),
     ...(failedTurn !== undefined ? { failedTurn } : {}),
@@ -2414,7 +2414,7 @@ export function unreadMessagesNote(record: DurableRunRecord): string | undefined
 
 interface TranscriptSave {
   readonly messages: readonly Message[];
-  readonly usage?: ChatUsageAccounting | undefined;
+  readonly usage?: ChatUsageAccounting | undefined; readonly editHistory?: JsonObject | undefined;
   /** Write exactly these rows, without the ones another window added (`/delete confirm`). */
   readonly isReplaced: boolean;
   readonly deletedAt?: string | undefined;
@@ -2681,7 +2681,7 @@ async function storeInNewRecord(store: DurableRunStore, recordId: string, save: 
   if (save.isReplaced) return false;
   const own = rowsToSave(store, recordId, save, saves);
   const made = await saveAsNewRecord(store, recordId, {
-    [CHAT_TRANSCRIPT_METADATA_KEY]: own.map(({ row }) => row),
+    [CHAT_TRANSCRIPT_METADATA_KEY]: own.map(({ row }) => row), ...(save.editHistory === undefined ? {} : { [CHAT_EDIT_HISTORY_METADATA_KEY]: save.editHistory }),
     ...(save.usage === undefined ? {} : { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: save.usage as unknown as JsonValue })
   });
   if (made === undefined) return false;
@@ -2702,7 +2702,7 @@ async function storeTranscript(
 ): Promise<boolean> {
   const own = rowsToSave(store, recordId, save, saves);
   const usage: JsonObject = {
-    ...(save.usage === undefined ? {} : { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: save.usage as unknown as JsonValue }),
+    ...(save.usage === undefined ? {} : { [CHAT_USAGE_ACCOUNTING_METADATA_KEY]: save.usage as unknown as JsonValue }), ...(save.isReplaced ? { [CHAT_EDIT_HISTORY_METADATA_KEY]: null } : save.editHistory === undefined ? {} : { [CHAT_EDIT_HISTORY_METADATA_KEY]: save.editHistory }),
     ...(save.deletedAt === undefined ? {} : { deletedAt: save.deletedAt }) // in the same write, so no window sees an emptied chat without it
   };
   if (!canReadModifyWrite(store)) {
@@ -2747,7 +2747,7 @@ async function storeTranscript(
       isFromAnotherWindow = merged.foreign.length > 0 || merged.rewrittenElsewhere;
       sessionId = metadataString(current.metadata, CHAT_SESSION_METADATA_KEY);
     }
-    return { metadata: { ...keptUnread(current, save.isReplaced), ...usage, ...(isDeleted || save.isReplaced ? { ...withoutTouchedFiles(current), ...withoutReplaced(current) } : {}), [CHAT_TRANSCRIPT_METADATA_KEY]: rows } };
+    return { metadata: { ...keptUnread(current, save.isReplaced), ...usage, ...(isDeleted || save.isReplaced ? { [CHAT_EDIT_HISTORY_METADATA_KEY]: null, ...withoutTouchedFiles(current), ...withoutReplaced(current) } : {}), [CHAT_TRANSCRIPT_METADATA_KEY]: rows } };
   };
   const written = await store.updateFrom(recordId, change).catch(async (error: unknown) => {
     if ((await againAfterErase(store, saves)) === undefined) throw error;
@@ -3013,3 +3013,31 @@ export async function removeTasksOfChat(store: DurableRunStore, record: DurableR
 }
 import { beginningWithoutSecrets } from "./shown-secrets.js";
 import { type ChildEndReason, childEndReasonOf } from "./child-status.js";
+
+// ---- what /compact folded, and the steps of /undo: appended so no line above moves ----
+
+/** The rows behind a summary, as they are saved with it. */
+function savedBehind(message: Message, recordId: string | undefined): Pick<PersistedTranscriptMessage, "compacted"> {
+  const behind = compactedHistoryOf(message);
+  return behind === undefined ? {} : { compacted: transcriptMessages(behind, recordId) };
+}
+
+function withRowsBehind(row: Message, saved: unknown): Message {
+  if (Array.isArray(saved) && isCompactionSummaryMessage(row))
+    setCompactedHistory(row, restoreTranscript({ metadata: { [CHAT_TRANSCRIPT_METADATA_KEY]: saved } } as unknown as DurableRunRecord));
+  return row;
+}
+
+/** The saved chat as a person reads it, with the messages behind each summary. */
+export const wholeTranscript = (record: DurableRunRecord): Message[] => expandCompactedHistory(restoreTranscript(record));
+
+/** The same key as in edit-history-recorder.ts, which `omega memory` and the code worker do not load for it. */
+const CHAT_EDIT_HISTORY_METADATA_KEY: typeof EditHistoryKey = "editHistory";
+const editHistoryOf = new WeakMap<DurableRunStore, (recordId: string) => JsonObject | undefined>();
+
+/** `read` gives the /undo steps that a save of a record also saves; undefined leaves the saved ones as they are (saved-edit-history.ts). */
+export function saveEditHistoryWith(store: DurableRunStore, read: (recordId: string) => JsonObject | undefined): void {
+  editHistoryOf.set(store, read);
+}
+
+const editHistoryToSave = (store: DurableRunStore, recordId: string): JsonObject | undefined => editHistoryOf.get(store)?.(recordId);

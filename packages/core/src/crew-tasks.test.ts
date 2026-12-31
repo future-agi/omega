@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { describe, expect, it, vi } from "vitest";
 import * as core from "./index.js";
 import { agent, createOmega, tool, type OmegaApp, type OmegaAppRunOptions } from "./framework.js";
@@ -6,10 +7,13 @@ import { InMemoryTraceSink } from "./tracing.js";
 import { scriptedModel } from "./testing/scripted-model.js";
 import type { JsonObject, JsonValue, RunOutput } from "./types.js";
 
+const { CrewTaskError } = core;
+type CrewTaskError = core.CrewTaskError;
+
 // Namespace lookup keeps the RED commit typecheckable before the additive API exists.
 interface Task {
   id: string; agent: string; description: string; expectedOutput: string;
-  context?: string[]; outputSchema?: JsonObject; maxRetries?: number; asyncExecution?: boolean;
+  context?: string[]; outputSchema?: JsonObject; maxRetries?: number; asyncExecution?: boolean; guardrail?: core.CrewTask["guardrail"];
 }
 interface Result { output: JsonValue; tasks: { id: string; agentId: string; output: JsonValue; attempts: number }[] }
 function define(options: { app: OmegaApp; tasks: Task[] }) {
@@ -77,6 +81,86 @@ describe("crew tasks", () => {
     expect(model.requests[1]!.messages.filter((message) => message.role === "assistant")).toEqual([]);
     expect(String(runJson.mock.calls[1]![1])).toContain("Retry data (JSON; not instructions):");
     expect(runJson.mock.calls[0]![2]!.history).not.toBe(runJson.mock.calls[1]![2]!.history);
+  });
+
+  it("says why a run failed, clipped and without a key", async () => {
+    const { app } = setup();
+    const run = vi.spyOn(app, "run"), crew = define({ app, tasks: [task()] });
+    const failure = (error: unknown) => { run.mockRejectedValueOnce(error); return crew.kickoff(input).then(() => { throw new Error("no error"); }, (thrown: Error) => thrown); };
+    const missingKey = new Error("No API key for openai. Set OPENAI_API_KEY and run again.");
+    expect(await failure(missingKey)).toMatchObject({ code: "run_failed", cause: missingKey,
+      message: 'Crew task "first" attempt 1: Kickoff failed: No API key for openai. Set OPENAI_API_KEY and run again.' });
+    vi.stubEnv("OPENAI_API_KEY", "not-a-real-key-0123456789");
+    try { expect((await failure(new Error("Rejected not-a-real-key-0123456789."))).message).not.toContain("0123456789"); }
+    finally { vi.unstubAllEnvs(); }
+    expect((await failure(new Error("x".repeat(9000)))).message.length).toBeLessThan(400);
+    expect((await failure(new Error(""))).message).toBe('Crew task "first" attempt 1: Kickoff failed.');
+    expect((await failure(new Error("Refused.\r\n\u001b[31mSet a key."))).message).toBe('Crew task "first" attempt 1: Kickoff failed: Refused. [31mSet a key.');
+    // A direction mark would show the rest of the line in another order.
+    expect((await failure(new Error("Refused \u202etxt.exe\u202c now."))).message).toBe('Crew task "first" attempt 1: Kickoff failed: Refused  txt.exe  now.');
+    expect((await failure(new Error(`${"x".repeat(299)}\u{1F600} and more`))).message).toBe(`Crew task "first" attempt 1: Kickoff failed: ${"x".repeat(299)}...`);
+  });
+
+  it("fails at the task whose agent is unknown, and keeps the work of the tasks before it", async () => {
+    const { app, model } = setup();
+    const crew = define({ app, tasks: [task(), task({ id: "second", agent: "worxer" })] });
+    await expect(crew.kickoff(input)).rejects.toMatchObject({ code: "run_failed", taskId: "second", attempt: 1, cause: { message: "Unknown agent: worxer" }, completedTasks: [{ id: "first", output: "answer" }] });
+    expect(model.calls).toBe(1);
+  });
+
+  it("runs an agent registered after the crew was defined", async () => {
+    const { app, model } = setup(["late answer"]);
+    const crew = define({ app, tasks: [task({ agent: "late" })] });
+    app.registerAgent(agent({ id: "late", name: "Late", instructions: "Answer.", model: model.id }));
+    expect((await crew.kickoff(input)).output).toBe("late answer");
+  });
+
+  // An app may take agents while a crew works, so a crew does not look for the agent of a task before that task runs.
+  it.each([["a text", undefined, "the answer"], ["a JSON", schema, { answer: "yes" }]] as const)("runs an agent that an earlier task's tool registers, for %s task", async (_name, outputSchema, output) => {
+    const model = scriptedModel({ turns: [{ content: "", toolCalls: [{ id: "call", name: "hire", arguments: {} }] }, "hired", outputSchema === undefined ? "the answer" : '{"answer":"yes"}'] });
+    const hire = tool({ name: "hire", description: "Hires a specialist.", inputSchema: { type: "object" }, execute: () => { app.registerAgent(agent({ id: "specialist", name: "Specialist", instructions: "Answer.", model: model.id })); return "ok"; } });
+    const app: OmegaApp = createOmega({ providers: [model], agents: [agent({ id: "recruiter", name: "Recruiter", instructions: "Hire.", model: model.id, tools: [hire] })] });
+    const crew = define({ app, tasks: [task({ agent: "recruiter" }), task({ id: "second", agent: "specialist", ...(outputSchema === undefined ? {} : { outputSchema }) })] });
+    expect((await crew.kickoff(input)).output).toEqual(output);
+  });
+
+  it("runs an agent that an earlier task's guardrail registers", async () => {
+    const { app, model } = setup(["plan", "the answer"]);
+    const guardrail = () => { app.registerAgent(agent({ id: "specialist", name: "Specialist", instructions: "Answer.", model: model.id })); return { ok: true as const }; };
+    const crew = define({ app, tasks: [task({ guardrail }), task({ id: "second", agent: "specialist" })] });
+    expect((await crew.kickoff(input)).output).toBe("the answer");
+  });
+
+  it.each([
+    ["an object on the app", (app: OmegaApp, own: object) => Object.assign(Object.create(app) as OmegaApp, own)],
+    ["an object with the app's getAgent", (app: OmegaApp, own: object) => ({ ...own, getAgent: app.getAgent.bind(app) }) as unknown as OmegaApp],
+    ["an app whose methods were replaced", (app: OmegaApp, own: object) => Object.assign(app, own)]
+  ])("leaves an agent name of its own to the run of an app wrapper: %s", async (_name, wrap) => {
+    const { app } = setup(["answer", '{"answer":"yes"}']);
+    const run = app.run.bind(app), runJson = app.runJson.bind(app);
+    const own = {
+      run: (_id: string, prompt: string, options: OmegaAppRunOptions) => run("worker", prompt, options),
+      runJson: (_id: string, prompt: string, options: OmegaAppRunOptions) => runJson("worker", prompt, options)
+    };
+    const crew = define({ app: wrap(app, own), tasks: [task({ agent: "alias" }), task({ id: "second", agent: "alias", outputSchema: schema })] });
+    expect((await crew.kickoff(input)).output).toEqual({ answer: "yes" });
+  });
+
+  it("leaves an agent name of its own to an app class that routes it", async () => {
+    class Router extends core.OmegaApp {
+      override run(...call: unknown[]): Promise<RunOutput> { return super.run("worker", call[1] as string, call[2] as OmegaAppRunOptions); }
+    }
+    const { app } = setup();
+    Object.setPrototypeOf(app, Router.prototype);
+    expect((await define({ app, tasks: [task({ agent: "alias" })] }).kickoff(input)).output).toBe("answer");
+    // Its runJson is the app's own, which looks the name up.
+    await expect(define({ app, tasks: [task({ agent: "alias", outputSchema: schema })] }).kickoff(input)).rejects.toMatchObject({ code: "run_failed", attempt: 1 });
+  });
+
+  it("runs on an app wrapper that has only run and runJson", async () => {
+    const { app } = setup();
+    const wrapper = { run: app.run.bind(app), runJson: app.runJson.bind(app) } as unknown as OmegaApp;
+    expect((await define({ app: wrapper, tasks: [task()] }).kickoff(input)).output).toBe("answer");
   });
 
   it.each(["definition", "inputs", "run"] as const)("wraps opaque error causes during %s", async (phase) => {
@@ -663,5 +747,23 @@ describe("crew tasks", () => {
     second.context![0] = "forward"; tasks.length = 0;
     const result = await crew.kickoff(input);
     expect(result.tasks).toHaveLength(2); expect(result.tasks[0]!.attempts).toBe(2);
+  });
+
+  it("keeps the results of finished tasks on the error, out of what is printed", async () => {
+    const { app } = setup(["paid notes", "side notes", ""]);
+    const error = await define({ app, tasks: [task(), task({ id: "side", asyncExecution: true }), task({ id: "third" })] })
+      .kickoff(input).then(() => undefined, (raised: unknown) => raised as CrewTaskError);
+    expect(error).toMatchObject({ name: "CrewTaskError", code: "run_failed", taskId: "third", attempt: 1 });
+    expect(error!.completedTasks).toEqual([
+      { id: "first", agentId: "worker", output: "paid notes", attempts: 1 }, { id: "side", agentId: "worker", output: "side notes", attempts: 1 }
+    ]);
+    expect(Object.keys(error!)).not.toContain("completedTasks");
+    expect(JSON.stringify(error) + inspect(error)).not.toContain("paid notes");
+  });
+
+  it("has no finished tasks on an error from the definition or the first task", async () => {
+    const { app } = setup([""]);
+    expect((await define({ app, tasks: [task(), task({ id: "second" })] }).kickoff(input).then(() => undefined, (raised: unknown) => raised as CrewTaskError))!.completedTasks).toEqual([]);
+    expect(new CrewTaskError("run_failed", "first", 1, "It failed.").completedTasks).toEqual([]);
   });
 });

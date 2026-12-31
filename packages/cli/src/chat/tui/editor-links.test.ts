@@ -8,13 +8,17 @@ import {
   clickAddress,
   type Computer,
   EDITORS,
+  editorChosen,
   editorChosenIn,
+  editorForClicks,
   editorOf,
   editorsHere,
   editorToOpen,
+  isEditorChoice,
   isToEdit,
   NO_EDITOR,
   programOf,
+  READ_HERE,
   sharesFiles,
   WINDOW_EDITORS,
   wordsForProgram,
@@ -152,6 +156,27 @@ describe.skipIf(process.platform === "win32")("which editors are on this compute
     expect(here(all)).toHaveLength(4);
     expect(here(all, {}, false)).toEqual(["vim"]);
     expect(here(all, { container: "docker" })).toEqual(["vim"]);
+  });
+
+  it("offers nano before vim: it says its own keys", () => {
+    const linux = computer("linux", "/usr/bin/vim", "/usr/bin/nvim", "/usr/bin/nano");
+    expect(here(linux)).toEqual(["nano", "nvim", "vim"]);
+    for (const { back } of WINDOW_EDITORS) expect(back).toMatch(/comes back$/u);
+  });
+
+  it("knows no editor for who reads here, whatever the environment names", () => {
+    const env = { VISUAL: "vim", EDITOR: "code", TERM_PROGRAM: "zed" };
+    expect(isEditorChoice(READ_HERE)).toBe(true);
+    expect(editorChosen(READ_HERE)).toBeUndefined();
+    expect(editorOf(env, READ_HERE)).toBeUndefined();
+    expect(editorToOpen(env, READ_HERE)).toBeUndefined();
+    expect(editorForClicks(READ_HERE)).toBe(NO_EDITOR);
+    expect(["vim", NO_EDITOR, undefined].map(editorForClicks)).toEqual([
+      "vim",
+      NO_EDITOR,
+      undefined,
+    ]);
+    expect(sanitizeTuiPreferences({ editor: READ_HERE })).toEqual({ editor: READ_HERE });
   });
 
   it("takes no program from a folder of the project, nor from one that PATH does not name whole", () => {

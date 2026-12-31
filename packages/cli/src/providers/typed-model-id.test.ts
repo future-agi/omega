@@ -13,7 +13,13 @@ import type { TuiModelOption } from "../chat/tui/types.js";
 import { bundledCatalogForVendor } from "../connect/models-dev.js";
 import { resolveSocietyModel } from "../society-run-command.js";
 import { providersCommand } from "./providers-command.js";
-import { modelIdTypedForBackend, wholeModelId } from "./typed-model-id.js";
+import {
+  modelIdAsListed,
+  modelIdAsProviderSpells,
+  modelIdTypedForBackend,
+  respelledModelLine,
+  wholeModelId,
+} from "./typed-model-id.js";
 
 const HOME = mkdtempSync(path.join(tmpdir(), "omega-typed-model-id-"));
 afterAll(() => rmSync(HOME, { recursive: true, force: true }));
@@ -218,5 +224,43 @@ describe("a model whose own id starts with the provider's name", () => {
     // Every OpenRouter id in the bundled list has a `/`, and none starts with `openrouter:`.
     const ids = bundledCatalogForVendor("openrouter")!.models;
     expect(ids.filter((id) => !id.includes("/") || id.startsWith("openrouter:"))).toEqual([]);
+  });
+});
+
+describe("a model id typed in other capitals", () => {
+  it("is read as the provider spells it", () => {
+    for (const typed of ["GPT-6.3-ASTRA", "Gpt-6.3-Astra", "gpt-6.3-astra"]) {
+      expect(modelIdAsProviderSpells("openai", typed, {})).toBe("gpt-6.3-astra");
+      expect(modelIdAsProviderSpells("openai-chatgpt", typed, {})).toBe("gpt-6.3-astra");
+    }
+    const mixed = bundledCatalogForVendor("together")!.models.find(
+      (id) => id !== id.toLowerCase(),
+    )!;
+    expect(modelIdAsProviderSpells("together", mixed.toLowerCase(), {})).toBe(mixed);
+  });
+
+  it("stays as typed when no list has it, and at a server of the person's own", () => {
+    expect(modelIdAsProviderSpells("openai", "My-New-Model", {})).toBe("My-New-Model");
+    expect(modelIdAsProviderSpells("azure", "GPT-6.3-ASTRA", {})).toBe("GPT-6.3-ASTRA");
+    const own = { OPENAI_BASE_URL: "http://127.0.0.1:9/v1" };
+    expect(modelIdAsProviderSpells("openai", "GPT-6.3-ASTRA", own)).toBe("GPT-6.3-ASTRA");
+  });
+
+  it("never merges two ids that differ only in capitals", () => {
+    const twins = ["Model-A", "model-a"];
+    expect(modelIdAsListed(twins, "Model-A")).toBe("Model-A");
+    expect(modelIdAsListed(twins, "model-a")).toBe("model-a");
+    expect(modelIdAsListed(twins, "MODEL-A")).toBe("MODEL-A");
+    expect(modelIdAsListed(["Model-A", "Model-A"], "model-a")).toBe("Model-A");
+  });
+
+  it("is said in one line, and only when the capitals changed", () => {
+    const line =
+      "omega: the provider spells this model gpt-x, so that is the name sent, not GPT-X.";
+    expect(respelledModelLine("GPT-X", "gpt-x")).toBe(line);
+    expect(respelledModelLine(" openai/GPT-X ", "gpt-x")).toBe(line);
+    for (const typed of [undefined, "", "gpt-x", "openai:gpt-x", "fable", "myGPT-X"]) {
+      expect(respelledModelLine(typed, "gpt-x")).toBeUndefined();
+    }
   });
 });

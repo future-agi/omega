@@ -14,6 +14,7 @@ import {
   type LocalServerVendor,
 } from "../connect/local-server-probe.js";
 import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
+import { localOnlyRemoteRefusal } from "../local-only-guard.js";
 
 /** What to say under "No model is connected" when a model server runs on this computer. */
 export interface LocalServerOffer {
@@ -42,8 +43,11 @@ export async function runningLocalServerOffer(
       { id: vendor, keyless: true, ...(defaultModel !== undefined ? { defaultModel } : {}) },
       options.env,
     );
+  const localVendors = (["ollama", "lmstudio"] as const).filter(
+    (vendor) => localOnlyRemoteRefusal({ env: options.env, provider: vendor }) === undefined,
+  );
   const listed = (
-    await Promise.all([probeLocalServer("ollama", options), probeLocalServer("lmstudio", options)])
+    await Promise.all(localVendors.map((vendor) => probeLocalServer(vendor, options)))
   ).filter((probe) => probe.listed && permitted(probe));
   const probe = listed.find((candidate) => candidate.models.length > 0) ?? listed[0];
   if (probe === undefined) return undefined;

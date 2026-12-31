@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/get-started/migrate/from-google-adk.md": {
       "packages/core/src/agent-as-tool.ts:121-146": [{ "text": "/**", "sha": "323f32942777" }],
-      "packages/core/src/agent-as-tool.ts:178": [{ "text": "export function createAgentTool<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue>(", "sha": "e3863a233dad" }],
+      "packages/core/src/agent-as-tool.ts:185": [{ "text": "export function createAgentTool<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue>(", "sha": "e3863a233dad" }],
       "packages/core/src/framework.ts:1030-1031": [{ "text": "*/", "sha": "e41b9a127539" }],
       "packages/core/src/framework.ts:3780-3838": [{ "text": "return {", "sha": "8f272cd10807" }],
       "packages/core/src/framework.ts:3842-3855": [{ "text": "const edges: AgentWorkflow[\"edges\"] = [", "sha": "7fca53fa7cc9" }],

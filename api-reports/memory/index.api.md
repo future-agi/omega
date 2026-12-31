@@ -20356,6 +20356,14 @@ export function searchMultimodalMemory(store: MemoryStore, query: Omit<MemoryQue
     readonly scopes?: readonly MemoryScope[];
 }, options: MultimodalSearchOptions): Promise<MultimodalSearchResult[]>;
 
+// @public (undocumented)
+interface SearchSelection {
+    // (undocumented)
+    readonly pickLimit?: number;
+    // (undocumented)
+    readonly selector?: MemorySelector;
+}
+
 // @public
 export const SECRET_AND_PII_DETECTORS: readonly GuardDetector[];
 
@@ -21513,6 +21521,40 @@ export interface TrajectDbMemoryBackendOptions {
     readonly baseUrl: string;
     // (undocumented)
     readonly timeoutMs?: number;
+}
+
+// @public
+export class TrajectDbMemoryStore implements MemoryStore, MemoryVectorSource {
+    close(): Promise<void>;
+    delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean>;
+    deleteMany(ids: readonly string[], opts?: MemoryDeleteOptions): Promise<string[]>;
+    // (undocumented)
+    describe(): Pick<MemoryConnectorDescriptor, "capabilities"> & {
+        readonly retrievalMode: "exact";
+    };
+    // (undocumented)
+    readonly id = "trajectdb";
+    indexVectors(): Promise<number>;
+    lastRecallPool(): MemoryRecallPoolStats | undefined;
+    // (undocumented)
+    list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]>;
+    static open(folderPath: string, options?: TrajectDbStoreOptions): Promise<TrajectDbMemoryStore>;
+    // (undocumented)
+    readonly perSearchSelector: true;
+    // (undocumented)
+    put(record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, opts?: MemoryStoreMutationOptions): Promise<MemoryRecord>;
+    putExact(given: MemoryRecord): Promise<MemoryRecord>;
+    redactMemoryOperations(memoryId: string): Promise<number>;
+    // (undocumented)
+    search(given: MemoryQuery, selection?: SearchSelection): Promise<MemorySearchResult[]>;
+    // (undocumented)
+    readonly tenancy: MemoryTenancy;
+    vectorSearch(given: MemoryVectorSearchRequest): Promise<MemoryVectorSearchResponse | undefined>;
+}
+
+// @public
+export interface TrajectDbStoreOptions extends MemoryStoreEmbeddingOptions {
+    readonly encryption?: FileMemoryEncryptionKeySource;
 }
 
 // @public (undocumented)

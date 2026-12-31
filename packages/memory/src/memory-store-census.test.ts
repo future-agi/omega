@@ -9,8 +9,8 @@
  *    record, block or link id from its caller, and each such value is probed below) or in `TAKES_NO_CALLER_ID` (a commented
  *    list of the few that take something else). A method with none must be in `NO_PARAMETERS`. A new method fails here until
  *    it is classified, so the next path that takes such a value cannot ship unchecked.
- * 2. THE BEHAVIOURAL CENSUS. Each store family (in-memory, file, SQLite-vector, the read-only bundle store, the tenant view
- *    over the in-memory store, and the 28 driver builds with their service counted) is called through every probe of every
+ * 2. THE BEHAVIOURAL CENSUS. Each store family (in-memory, file, SQLite-vector, TrajectDB, the read-only bundle store, the tenant view
+ *    over the in-memory store, and the 29 driver builds with their service counted) is called through every probe of every
  *    method it has, with a boxed `String`, an array (what `JSON.parse` gives) and an object whose `toJSON` returns the string,
  *    in both tenancies. Each call must throw the boundary's refusal (its `TypeError`, or `MemoryScopeError` for a tenant call in
  *    `multi-tenant`) before the store reads anything (its maps, a file store's load, a database's statements, counted) and leave
@@ -80,6 +80,7 @@ import {
   RedisMemoryStore,
   S3VectorsMemoryStore,
   SqliteVectorMemoryStore,
+  TrajectDbMemoryStore,
   TurbopufferMemoryStore,
   UpstashVectorMemoryStore,
   WeaviateMemoryStore,
@@ -274,6 +275,12 @@ const PROBES: Readonly<Record<string, readonly Probe[]>> = {
     ["id", (s, bad, seeded) => s["history"]!(bad(seeded.recordId), { identity: ADA })],
     ["identity.ownerId", (s, bad, seeded) => s["history"]!(seeded.recordId, { identity: { ...ADA, ownerId: bad("ada") } })],
     ["identity.orgId", (s, bad, seeded) => s["history"]!(seeded.recordId, { identity: { ...ADA, orgId: bad("acme") } })]
+  ],
+  deleteMany: [
+    ["id", (s, bad, seeded) => s["deleteMany"]!([bad(seeded.recordId)], { identity: ADA })],
+    ["identity.ownerId", (s, bad, seeded) => s["deleteMany"]!([seeded.recordId], { identity: { ...ADA, ownerId: bad("ada") } })],
+    ["opts.actor.agentId", (s, bad, seeded) => s["deleteMany"]!([seeded.recordId], { identity: ADA, actor: BAD_AGENT(bad) })],
+    ["opts.actor.userId (the administrator's delete)", (s, bad, seeded) => s["deleteMany"]!([seeded.recordId], { allTenants: true, actor: { userId: bad("platform-admin") } })]
   ],
   delete: [
     ["id", (s, bad, seeded) => s["delete"]!(bad(seeded.recordId), { identity: ADA })],
@@ -491,10 +498,10 @@ const CLASSES = new Map(STORE_FILES.flatMap((file) => [...storeClassMethods(file
 const CENSUS: CensusMethod[] = [...[...CLASSES.values()].flat(), ...viewMethods()];
 
 describe("the source census: every public method of every shipped store is classified", () => {
-  it("finds the stores: in-memory, file, the bundle store, the 28 drivers (OpenSearch delegating), and the view", () => {
+  it("finds the stores: in-memory, file, the bundle store, the 29 drivers (OpenSearch delegating), and the view", () => {
     expect([...CLASSES.keys()].sort()).toContain("InMemoryMemoryStore");
-    expect(CLASSES.has("FileMemoryStore") && CLASSES.has("MemorySnapshotBundleStore") && CLASSES.has("SqliteVectorMemoryStore")).toBe(true);
-    expect(CLASSES.size).toBe(31); // 3 in stores/memory.ts + 28 driver classes
+    expect(CLASSES.has("FileMemoryStore") && CLASSES.has("MemorySnapshotBundleStore") && CLASSES.has("SqliteVectorMemoryStore") && CLASSES.has("TrajectDbMemoryStore")).toBe(true);
+    expect(CLASSES.size).toBe(32); // 3 in stores/memory.ts + 29 driver classes
     expect(viewMethods().map((method) => method.name).sort()).toEqual(["delete", "list", "physicalErasureResidual", "put", "redactMemoryOperations", "search"]);
   });
 
@@ -526,7 +533,7 @@ describe("the actor census (round 3): every method that takes an operation actor
       expect(positions, expected).toContain(expected);
     }
     // The check's own compiler census (S4c repair-2 check, scripts/census.mjs) flagged these methods' actor positions.
-    expect(new Set(positions.map((position) => position.replace(/^[^.]+\.|\(.*$/g, "")))).toEqual(new Set(["put", "update", "delete", "applyTemporalEnvelope", "applyConsolidationWrite", "createBlock", "updateBlock", "attachBlock", "detachBlock", "createLink", "deleteLink", "restoreSnapshot", "rewriteHeldTenantIds"]));
+    expect(new Set(positions.map((position) => position.replace(/^[^.]+\.|\(.*$/g, "")))).toEqual(new Set(["put", "update", "delete", "deleteMany", "applyTemporalEnvelope", "applyConsolidationWrite", "createBlock", "updateBlock", "attachBlock", "detachBlock", "createLink", "deleteLink", "restoreSnapshot", "rewriteHeldTenantIds"]));
   });
 
   it("each actor position's method has an actor probe", () => {
@@ -810,7 +817,7 @@ async function probeAll(store: AnyStore, methods: readonly string[], seeded: See
 
 const methodsOf = (owner: string): string[] => (CLASSES.get(owner) ?? []).filter((method) => method.parameters.length > 0).map((method) => method.name);
 
-describe.each(MODES)("%s: the in-memory, file and SQLite-vector stores refuse every probe, and change nothing", (mode: Mode) => {
+describe.each(MODES)("%s: the in-memory, file, SQLite-vector and TrajectDB stores refuse every probe, and change nothing", (mode: Mode) => {
   it("InMemoryMemoryStore", async () => {
     const store = new InMemoryMemoryStore({ ...NO_LEGS, tenancy: mode }) as unknown as AnyStore;
     const seeded = await seed(store);
@@ -837,6 +844,16 @@ describe.each(MODES)("%s: the in-memory, file and SQLite-vector stores refuse ev
     const reads: Reads = { count: 0, on: false };
     countCalls((store as unknown as { db: Record<string, unknown> }).db, ["prepare", "exec"], reads);
     expect(await probeAll(store, methodsOf("SqliteVectorMemoryStore"), seeded, () => state(store), await state(store), undefined, undefined, reads)).toEqual([]);
+    await store["close"]!();
+  }, 60_000);
+
+  it("TrajectDbMemoryStore (a driver with real storage)", async () => {
+    const store = (await TrajectDbMemoryStore.open(path.join(await scratchDir(), "memory.tedge"), { ...NO_LEGS, tenancy: mode })) as unknown as AnyStore;
+    const record = (await store["put"]!(note())) as MemoryRecord;
+    const seeded = { recordId: record.id, blockId: "blk-none", linkId: "lnk-none" };
+    const reads: Reads = { count: 0, on: false };
+    countCalls((store as unknown as { file: Record<string, unknown> }).file, ["refresh", "put", "erase"], reads);
+    expect(await probeAll(store, methodsOf("TrajectDbMemoryStore"), seeded, () => state(store), await state(store), undefined, undefined, reads)).toEqual([]);
     await store["close"]!();
   }, 60_000);
 
@@ -910,6 +927,7 @@ const DRIVERS: ReadonlyArray<readonly [string, Build]> = [
   ["RedisMemoryStore", make(RedisMemoryStore)],
   ["S3VectorsMemoryStore", make(S3VectorsMemoryStore)],
   ["SqliteVectorMemoryStore", (o, s) => make(SqliteVectorMemoryStore)(o, s, false)],
+  ["TrajectDbMemoryStore", make(TrajectDbMemoryStore)],
   ["TurbopufferMemoryStore", make(TurbopufferMemoryStore)],
   ["UpstashVectorMemoryStore", make(UpstashVectorMemoryStore)],
   ["WeaviateMemoryStore", make(WeaviateMemoryStore)],
@@ -917,7 +935,7 @@ const DRIVERS: ReadonlyArray<readonly [string, Build]> = [
 ];
 
 describe("every driver class is built here", () => {
-  it("the 28 driver builds are the census's 28 driver classes", () => {
+  it("the 29 driver builds are the census's 29 driver classes", () => {
     const drivers = [...CLASSES.keys()].filter((name) => !["InMemoryMemoryStore", "FileMemoryStore", "MemorySnapshotBundleStore"].includes(name));
     expect(DRIVERS.map(([name]) => name).sort()).toEqual(drivers.sort());
   });

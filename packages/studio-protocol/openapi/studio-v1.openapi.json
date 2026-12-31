@@ -38559,6 +38559,66 @@
                 },
                 "setErase": {
                   "const": true
+                },
+                "mediaFiles": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "files",
+                      "recordIds",
+                      "erased"
+                    ],
+                    "properties": {
+                      "files": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "recordIds": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "erased": {
+                        "type": "boolean"
+                      },
+                      "reason": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "mediaFiles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "files",
+                "recordIds",
+                "erased"
+              ],
+              "properties": {
+                "files": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "recordIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "erased": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
                 }
               }
             }

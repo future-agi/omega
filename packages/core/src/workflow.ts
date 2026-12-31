@@ -2811,7 +2811,7 @@ export class AgentWorkflowRunner {
           const scope = this.parentLink === undefined && currentStreamWriterScope() !== undefined ? undefined
             : { nodeId: node.id, path: this.#streamPath, workflowRunId };
           const call = () => runWithWorkflowInterrupts(interrupts,
-            () => runWithActiveTraceHeaders(traceHeaders, () => executeToolNodeTool(this.runtime, toolName, toolDefinition, runArgs, callId, context).then((executed) => {
+            () => runWithActiveTraceHeaders(traceHeaders, () => executeToolNodeTool(this.runtime, toolName, toolDefinition, runArgs, callId, { ...context, ...withToolCallJournalKey(toolNodeWorkKey(lineage, workflow.id, workflowInstanceNodeId(state, node.id), journalSlot)) }).then((executed) => {
               toolThrew = toolResultFailure(executed);
               return executed;
             })));
@@ -5708,4 +5708,10 @@ const endedOrWaits = ({ status }: AgentWorkflowRunOutput): boolean => status ===
 function askedInput(checkpoint: AgentWorkflowCheckpoint, steps: readonly AgentWorkflowStepResult[], nodeId: string): AgentWorkflowStepResult["input"] | undefined {
   if (checkpoint.phase !== "waiting") return undefined;
   return steps.find((step) => step.nodeId === nodeId && step.superstep === checkpoint.superstep && step.status === "waiting")?.input;
+}
+import { withToolCallJournalKey } from "./tool-call-journal-key.js";
+
+/** Names a tool step for the work its tool starts. A pause of the step runs the tool again under the same slot, so the work keeps its durable ids. */
+function toolNodeWorkKey(lineage: string | undefined, workflowId: string, nodeId: string, slot: { readonly superstep: number; readonly attempt: number } | undefined): string | undefined {
+  return slot === undefined ? undefined : ["workflow-tool-node", lineage, workflowId, nodeId, slot.superstep, slot.attempt].map((part) => JSON.stringify(part)).join(",");
 }

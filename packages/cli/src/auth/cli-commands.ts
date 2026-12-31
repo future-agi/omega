@@ -106,7 +106,7 @@ export async function subscribeCliCommand(args: readonly string[], io: MultiProv
         "Usage: omega subscribe [--plan <tier>] [--offline] [--json]",
         "",
         "View Future AGI Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr),",
-        "live Gateway credit balance, active vCPU-only compute rates (0% model markup), and subscribe/top-up URLs.",
+        "live Gateway credit balance, active compute rates ($0.03/vCPU-h + $0.008/GiB-h RAM, $0.00 paused/idle, 0% model markup), and subscribe/top-up URLs.",
         "",
         "Options:",
         "  --plan <tier>  Filter or highlight a plan tier (developer, team, business, enterprise)",

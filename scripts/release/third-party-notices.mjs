@@ -7,6 +7,8 @@ import path from 'node:path';
 export const NOTICES_FILE = 'THIRD-PARTY-NOTICES';
 const LEGAL_FILE = /^(?:licen[cs]e|copying|copyright|notice|third[-_]party[-_]notices?)(?:[._-].*)?$/i;
 const LICENSE_FILE = /^(?:licen[cs]e|copying)(?:[._-].*)?$/i;
+// TrajectDB's engine is text inside a file of the memory package, which carries the notice for it.
+const TRAJECTDB_ENGINE = /^packages\/memory\/(?:dist|src)\/trajectdb\/engine-bytes\.generated\.[jt]s$/;
 const inside = (root, file) => file === root || file.startsWith(`${root}${path.sep}`);
 
 /**
@@ -62,6 +64,7 @@ export async function thirdPartyNotices({ metafile, baseDir, repoRoot }) {
   const used = new Set(Object.values(metafile.outputs ?? {}).flatMap((output) =>
     Object.entries(output.inputs ?? {}).filter(([, meta]) => meta.bytesInOutput > 0).map(([input]) => input)));
   const packages = new Map();
+  const carried = [];
   for (const input of [...used].sort()) {
     if (input.includes(':') && !path.isAbsolute(input)) continue; // plugin-generated virtual modules
     const file = await realpath(path.resolve(baseDir, input));
@@ -72,6 +75,9 @@ export async function thirdPartyNotices({ metafile, baseDir, repoRoot }) {
       if (store === null) store = await hostStore(root);
       if (store === undefined || !inside(store, file)) throw new Error('bundled input is outside the source tree');
       bound = store;
+    }
+    if (TRAJECTDB_ENGINE.test(path.relative(root, file).split(path.sep).join('/'))) {
+      carried.push((await readFile(path.join(root, 'packages/memory', NOTICES_FILE), 'utf8')).trimEnd());
     }
     const owner = await ownerOf(file, bound);
     if (inside(path.join(root, 'packages'), owner.dir) && !owner.dir.includes(`${path.sep}node_modules${path.sep}`)) continue;
@@ -134,7 +140,7 @@ export async function thirdPartyNotices({ metafile, baseDir, repoRoot }) {
       ...[...entry.comments].sort().map((text) => `\n--- Bundled source attribution ---\n${text}`),
     ].join('\n'));
   }
-  return `Third-party notices\n\nThe following software is included in this artifact. License and attribution texts\nare reproduced from the installed packages used by the bundle.\n\n${sections.join('\n\n')}\n`;
+  return `Third-party notices\n\nThe following software is included in this artifact. License and attribution texts\nare reproduced from the installed packages used by the bundle.\n\n${[...sections, ...carried].join('\n\n')}\n`;
 }
 
 export async function writeThirdPartyNotices(options, output) {

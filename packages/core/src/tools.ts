@@ -648,7 +648,7 @@ export class ToolRegistry {
           name,
           ok: false,
           content: null,
-          error: toolInputErrorText(tool, args, new ToolInputValidationError(name, formatSchemaErrors(validation.errors)).message)
+          error: toolInputErrorText(tool, args, new ToolInputValidationError(name, formatSchemaErrors(validation.errors) + expectedFields(tool, validation.errors)).message)
         };
       }
     }
@@ -658,7 +658,7 @@ export class ToolRegistry {
         name,
         ok: false,
         content: null,
-        error: `Unknown tool: ${name}`
+        error: `Unknown tool: ${name}${didYouMean(name, () => [...this.registeredTools(), ...scopedTools(this)])}`
       };
     }
     return undefined;
@@ -717,7 +717,7 @@ export class ToolRegistry {
     let omittedMediaEncodedBytesKnown = true;
     let rejectedRequiredMedia: ToolMediaAdmissionRejection | undefined;
     let mediaAdmissionOmissionReason: ToolMediaAdmissionRejectionReason | undefined;
-    let mediaEmissionOpen = true;
+    let mediaEmissionOpen = true; const callExecution = toolCallExecution(context);
     const recordMediaOmission = (
       rejection: ToolMediaAdmissionRejection,
       parts: readonly ContentPart[]
@@ -790,7 +790,7 @@ export class ToolRegistry {
       // which the runtime renders as content parts. Byte-identical for tools that never emit.
       const toolCallId = inputCallId(input); const execContext: ToolExecutionContext = {
         ...context, ...(toolCallId !== undefined ? { toolCallId } : {}), ...givenCallIdInContext(tool, input, context),
-        ...(timeout !== undefined ? { signal: timeout.signal } : {}),
+        ...(timeout !== undefined ? { signal: timeout.signal } : {}), ...{ [TOOL_CALL_EXECUTION]: callExecution },
         emitMedia: (parts) => {
           // Tool callbacks can outlive the returned Promise (timers, detached event handlers). Once
           // execution settles, the sink is inert: late callbacks cannot consume budget or mutate a
@@ -832,12 +832,12 @@ export class ToolRegistry {
       if (isPromiseLike(execution)) {
         const settled = timeout === undefined ? Promise.resolve(execution) : timeout.race(Promise.resolve(execution));
         content = await settled.finally(() => {
-          mediaEmissionOpen = false;
+          mediaEmissionOpen = false; settleToolCall(callExecution, timeout?.signal ?? context.signal);
           timeout?.dispose();
         }) as JsonValue;
       } else {
         mediaEmissionOpen = false;
-        timeout?.dispose();
+        settleToolCall(callExecution, timeout?.signal ?? context.signal); timeout?.dispose();
         content = execution as JsonValue;
       }
       const settlementProviderRejection = providerMediaRejection(collectedMedia);
@@ -912,7 +912,7 @@ export class ToolRegistry {
         }
       };
     } catch (error) {
-      mediaEmissionOpen = false;
+      mediaEmissionOpen = false; settleToolCall(callExecution, timeout?.signal ?? context.signal);
       timeout?.dispose();
       // A failed tool contributes no ToolResult.media or provider request parts, so return every
       // reservation it acquired. This keeps the aggregate limit strict without penalizing later
@@ -1101,3 +1101,105 @@ function toolMediaEvictTargets(
 
 // Imported last (imports are hoisted) so the lines above keep their numbers: the docs cite them.
 import { givenCallIdInContext, keepGivenCallId, putGivenCallId } from "./given-call-id.js"; import { refusedByHost } from "./call-cannot-run.js";
+import { AsyncLocalStorage } from "node:async_hooks";
+
+/**
+ * How one execution of a tool body stands, for work the body starts with its context: a crew kicked off with
+ * `{ within: context }` (crew-tasks.ts) reads it. On the context itself, not in the scope the work starts in: a queue that several calls
+ * share starts one caller's work in the scope of another's. By its global name, so that nothing is exported for it.
+ */
+const TOOL_CALL_EXECUTION = Symbol.for("omega.tool.call-execution");
+interface ToolCallExecution {
+  settled: boolean;
+  /** Whether the call's signal had aborted when the call settled. */
+  stopped: boolean;
+  /** Runs a function in the async scope of the call, where its trace is found. This file cannot read the trace itself: tracing imports it. */
+  readonly inScope: ReturnType<typeof AsyncLocalStorage.snapshot>;
+  /** How many pieces of work this execution has started, by what they are. */
+  readonly started: Map<string, number>;
+}
+
+function toolCallExecution(outer: ToolExecutionContext): ToolCallExecution {
+  // A call made by another call counts its work with that one's, because both stand under the same journal entry.
+  const started = (ownField(outer as object, TOOL_CALL_EXECUTION as never) as ToolCallExecution | undefined)?.started ?? new Map<string, number>();
+  return { settled: false, stopped: false, inScope: AsyncLocalStorage.snapshot(), started };
+}
+
+/** Marks an execution as settled, with what its signal said then. Only the first call counts. */
+function settleToolCall(execution: ToolCallExecution, signal: AbortSignal | undefined): void {
+  if (execution.settled) return;
+  execution.settled = true;
+  execution.stopped = signal?.aborted === true;
+}
+
+/** The longest name compared, and the most names a refusal lists: a model writes the called name, a server its tools' names. */
+const HINT_NAME_CHARS = 128, HINT_TOOLS = 3, HINT_FIELDS = 20;
+
+/** ` Did you mean "edit_file"?` for a call of a tool that is not there, or nothing when no tool has a similar name. */
+function didYouMean(name: string, tools: () => readonly ToolDefinition[]): string {
+  if (typeof name !== "string" || name.length > HINT_NAME_CHARS) return "";
+  const asked = nameWords(name), found = new Map<string, number>();
+  for (const tool of tools()) {
+    const known: unknown = ownField(tool, "name");
+    if (typeof known !== "string") continue;
+    // The model reads both names as one (tool-wire-aliases.ts): a hint says nothing to it, and a run that goes on after an
+    // approval knows this refusal by its plain text when it gives the names out again (tool-availability.ts).
+    if (toolWireBaseName(known) === toolWireBaseName(name)) return "";
+    if (known.length > HINT_NAME_CHARS) continue;
+    const distance = nameDistance(asked, nameWords(known));
+    if (distance !== undefined) found.set(known, distance);
+  }
+  const closest = [...found].sort(([a, x], [b, y]) => x - y || (a < b ? -1 : 1)).slice(0, HINT_TOOLS);
+  return closest.length === 0 ? "" : `. Did you mean ${closest.map(([known]) => JSON.stringify(known)).join(" or ")}?`;
+}
+
+/** `editFile`, `edit-file` and `edit_file` are the same words. */
+function nameWords(name: string): string {
+  return name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+}
+
+/** How far apart two names are, or `undefined` when they are not similar: the same words, whole words more or less, or a few letters. */
+function nameDistance(asked: string, known: string): number | undefined {
+  if (asked === "" || known === "") return undefined;
+  if (asked === known) return 0;
+  if (asked.split("_").sort().join("_") === known.split("_").sort().join("_")) return 1;
+  const [short, long] = asked.length < known.length ? [asked, known] : [known, asked];
+  if (short.length >= 4 && `_${long}_`.includes(`_${short}_`)) return 1 + (long.length - short.length) / long.length;
+  const letters = editDistance(asked, known);
+  return letters <= Math.floor(long.length / 4) ? 1 + letters / long.length : undefined;
+}
+
+function editDistance(left: string, right: string): number {
+  let row = Array.from({ length: right.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= left.length; i += 1) {
+    const next = [i];
+    for (let j = 1; j <= right.length; j += 1) {
+      next.push(Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (left[i - 1] === right[j - 1] ? 0 : 1)));
+    }
+    row = next;
+  }
+  return row[right.length]!;
+}
+
+/**
+ * `. Expected fields are command, cwd. Required is command` for a call with an argument that is missing or that the tool does
+ * not take, else nothing. Plain words and commas only: the CLI tells its own notes from people's words by the marks in them.
+ */
+function expectedFields(tool: ToolDefinition, errors: ReturnType<typeof validateAgainstSchema>["errors"]): string {
+  if (!errors.some(({ path, message }) => /^\/[^/]+$/.test(path) && (message === "is required" || message === "is not an allowed property"))) return "";
+  try {
+    const schema = checkedInputSchema(tool), properties: unknown = ownField(schema, "properties"), required: unknown = ownField(schema, "required");
+    if (typeof properties !== "object" || properties === null || Array.isArray(properties)) return "";
+    const fields = Object.keys(properties);
+    if (fields.length === 0) return ". The tool takes no fields";
+    const needed = Array.isArray(required) ? required.filter((key): key is string => typeof key === "string" && fields.includes(key)) : [];
+    return `. Expected fields are ${fieldList(fields)}${needed.length === 0 ? "" : `. Required is ${fieldList(needed)}`}`;
+  } catch {
+    return ""; // a schema that cannot be read again gives the refusal without the list
+  }
+}
+
+function fieldList(names: readonly string[]): string {
+  const listed = names.slice(0, HINT_FIELDS).map((name) => name.slice(0, HINT_NAME_CHARS)).join(", ");
+  return names.length > HINT_FIELDS ? `${listed} and ${names.length - HINT_FIELDS} more` : listed;
+}

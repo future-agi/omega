@@ -11,7 +11,7 @@ test("executionId keys the crew's journal steps", async () => {
   const done = replyExchange(MODELS.openai, { text: "Order A-17 is refunded.", id: "02" });
   const { result, requests } = await withReplay({ exchanges: [call, done, call, done, call, done] }, main);
   assert.deepEqual(result, {
-    missing: 'Crew task "refund" attempt 0: A journal-enabled app requires executionId on kickoff.',
+    missing: 'Crew task "refund" attempt 0: A journal-enabled app requires executionId on kickoff. Inside a tool, pass the context the tool received instead: kickoff(inputs, { within: context }).',
     first: "Order A-17 is refunded.",
     restart: "Order A-17 is refunded.",
     afterRestart: 1,

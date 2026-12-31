@@ -533,16 +533,20 @@ describe("ENV-18: HTTPS Enforcement & 8 MiB NDJSON Cap Across Modal, Daytona & E
 });
 
 describe("Billing P1-01: Sealed Sandbox GPU Pricing Parity", () => {
-  it("aligns A10G to $0.95/h and bare A100 to $2.34/h matching unified-pricing.ts & EE resize/service.ts", () => {
-    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["T4"]).toBe(0.54);
-    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["L4"]).toBe(0.74);
-    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["A10G"]).toBe(0.95);
-    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["L40S"]).toBe(1.80);
-    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["A100-40GB"]).toBe(1.95);
-    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["A100-80GB"]).toBe(2.34);
-    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["A100"]).toBe(2.34);
+  it("aligns all canonical GPU tier rates including H200 and B200 with ee/billing.yaml", () => {
+    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["T4"]).toBe(0.50);
+    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["L4"]).toBe(0.69);
+    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["A10G"]).toBe(0.92);
+    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["L40S"]).toBe(1.79);
+    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["A100-40GB"]).toBe(1.99);
+    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["A100-80GB"]).toBe(2.49);
+    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["A100"]).toBe(2.49);
     expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["H100"]).toBe(3.49);
-    expect(hourlyComputeRateUsd({ vcpu: 0, memoryGib: 0, gpu: "A10G" })).toBe(0.95);
-    expect(hourlyComputeRateUsd({ vcpu: 0, memoryGib: 0, gpu: "A100" })).toBe(2.34);
+    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["H200"]).toBe(4.29);
+    expect(SEALED_SANDBOX_PRICING.gpuPerHourUsd["B200"]).toBe(6.49);
+    expect(hourlyComputeRateUsd({ vcpu: 0, memoryGib: 0, gpu: "A10G" })).toBe(0.92);
+    expect(hourlyComputeRateUsd({ vcpu: 0, memoryGib: 0, gpu: "A100" })).toBe(2.49);
+    expect(hourlyComputeRateUsd({ vcpu: 0, memoryGib: 0, gpu: "H200" })).toBe(4.29);
+    expect(hourlyComputeRateUsd({ vcpu: 0, memoryGib: 0, gpu: "B200" })).toBe(6.49);
   });
 });

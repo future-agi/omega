@@ -245,7 +245,7 @@ function resultSupportsPriorOffer(content: unknown, name: string): boolean {
   // The runtime serializes these refusals without executing the named tool. Other tool errors
   // can come from an offered tool and do not disqualify the call as legacy replay evidence.
   return Array.isArray(content) || (typeof content === "string" &&
-    content !== JSON.stringify({ ok: false, error: `Unknown tool: ${name}` }) &&
+    content !== JSON.stringify({ ok: false, error: `Unknown tool: ${name}` }) && !content.startsWith(JSON.stringify({ ok: false, error: `Unknown tool: ${name}. Did you mean ` }).slice(0, -2)) &&
     !content.startsWith('{"error":"runtime tool allowlist denied",') &&
     !content.startsWith('{"error":"tool withdrawn",') &&
     !content.startsWith('{"ok":false,"error":"runtime tool call budget exhausted"') &&

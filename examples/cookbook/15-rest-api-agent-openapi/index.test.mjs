@@ -158,7 +158,7 @@ test("with no credential in the environment the call fails before it reaches the
   const model = oneTurn([{ id: "g", name: "shop_getOrder", arguments: { path: { orderId: "1002" } } }]);
   const { result } = await runShopAgent({ baseUrl: api.baseUrl, env: {}, model });
   assert.equal(result.toolResults[0].ok, false);
-  assert.equal(result.toolResults[0].error, "Missing OpenAPI credentials for required auth scheme(s): shopKey");
+  assert.equal(result.toolResults[0].error, "Missing OpenAPI credentials for required auth scheme(s): shopKey. Set the environment variable SHOP_API_KEY for shopKey.");
   assert.deepEqual(seen(), []);
 });
 

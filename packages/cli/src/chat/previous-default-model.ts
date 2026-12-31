@@ -11,10 +11,10 @@ import {
 import {
   defaultModelForVendor,
   isCodexBackend,
-  resolveConnectBackend,
   type ConnectBackendResolution,
   type ResolveConnectBackendOptions,
 } from "../connect/backend.js";
+import { resolveConnectBackend } from "../connect/spelled-backend.js";
 import { isVendorAddress } from "../connect/own-address.js";
 import {
   isLocalServerVendor,

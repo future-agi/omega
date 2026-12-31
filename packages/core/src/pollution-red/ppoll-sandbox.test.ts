@@ -198,6 +198,8 @@ function policyCases(adapter: "LocalSandbox" | "DockerSandbox"): Record<string, 
     unattended: { poison: () => true, setup: policy({ confineShell: "auto" }) },
     tempDirectory: { poison: () => "private" },
     timeoutMs: { poison: () => 1 },
+    // Its folder also becomes one the file tools may read, which the shell's confinement is told.
+    toolOutputDir: { poison: () => "/ppoll-inherited-output", setup: policy({ confineShell: "auto" }) },
     // An inherited trusted line must never let a line the caller's own allowlist refuses run.
     trustedCommandLines: { poison: () => [PROBE_NAME], setup: policy({ commandAllowlist: ["ppoll-nothing-allowed"] }) }
   };

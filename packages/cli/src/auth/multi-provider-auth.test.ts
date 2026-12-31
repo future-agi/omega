@@ -409,7 +409,7 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(out).toContain("--device");
   });
 
-  it("renders `/subscribe` canonical Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr, 0% model markup, active vCPU-only billing) and `/model` subscription backing badges", async () => {
+  it("renders `/subscribe` canonical Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr, 0% model markup, active vCPU + RAM billing) and `/model` subscription backing badges", async () => {
     const env = makeEnv();
     saveGatewayAuth(
       {
@@ -443,9 +443,11 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(subOut).toContain("Enterprise");
     expect(subOut).toContain("Custom");
     expect(subOut).toContain("0% model markup");
-    expect(subOut).toContain("Active vCPU-only billing");
+    expect(subOut).toContain("Active compute billing");
     expect(subOut).toContain("$0.03/vCPU-h");
+    expect(subOut).toContain("$0.008/GiB-h RAM");
     expect(subOut).toContain("$0.00 paused/idle");
+    expect(subOut).not.toContain("$0.048");
     expect(subOut).not.toContain("$0.015/GiB-h");
     expect(subOut).toContain("$38.40 USD");
     expect(subOut).not.toContain("fi_gw_token_99990000");
@@ -482,7 +484,8 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(subFrame).toContain("your plan · Shared workspaces");
     expect(subFrame).toContain("$38.40 credit left");
     const said = subFrame.replace(/\s+/gu, " ");
-    expect(said).toContain("Omega adds nothing to the price of a model. A cloud computer costs $0.03 for each processor and hour while it works, and nothing while it waits.");
+    expect(said).toContain("Omega adds nothing to the price of a model. A cloud computer costs $0.03/vCPU-h + $0.008/GiB-h RAM while it works, and nothing while it waits.");
+    expect(subFrame).not.toContain("$0.048");
     expect(subFrame).not.toContain("$0.015/GiB-h");
     for (const columns of [20, 16]) {
       const narrow = stripAnsi(

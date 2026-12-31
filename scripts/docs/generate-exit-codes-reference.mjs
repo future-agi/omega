@@ -327,7 +327,7 @@ export const SECTIONS = [
         args: ["worker", "--provider", "opneai", "--max-runs", "1"],
         expect: 2,
         says: 'Unsupported provider: "opneai" (--provider), so nothing was run. Closest: openai.',
-        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:9854`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:13243-13248`). `omega eval` and the other commands that take `--provider` the same way do the same."
+        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:9854`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:13244-13249`). `omega eval` and the other commands that take `--provider` the same way do the same."
       },
       {
         args: ["model", "smoke", "--provider", "opneai"],
@@ -375,7 +375,7 @@ export const SECTIONS = [
         args: ["run", "--spec", "agent/omega.agent.json", "--backend", "opneai", "--input", "hello"],
         expect: 2,
         says: 'Provider unavailable: no backend "opneai" (--backend), so nothing was run. Closest: openai.',
-        note: "`omega web` and `omega mcp serve` refuse a `--backend` the same way. A vendor only Omega's own routes reach, such as `cohere`, still needs `--model` and exits 1 without it (`packages/cli/src/backend-provider.ts:52-60`)."
+        note: "`omega web` and `omega mcp serve` refuse a `--backend` the same way. A vendor only Omega's own routes reach, such as `cohere`, still needs `--model` and exits 1 without it (`packages/cli/src/backend-provider.ts:56-64`)."
       },
       {
         args: ["web", "--prot", "0"],
@@ -387,7 +387,7 @@ export const SECTIONS = [
         args: ["run", "--spec", "agent/omega.agent.json", "--input", "hello", "--backend"],
         expect: 2,
         says: "omega run: --backend needs a value.",
-        note: "A bare `--backend`, an empty value or a following flag is refused by the strict parser before provider resolution. A whitespace-only value reaches the provider's missing-vendor refusal (`packages/cli/src/run-spec-file.ts:14-19`, `packages/cli/src/backend-provider.ts:36`)."
+        note: "A bare `--backend`, an empty value or a following flag is refused by the strict parser before provider resolution. A whitespace-only value reaches the provider's missing-vendor refusal (`packages/cli/src/run-spec-file.ts:14-19`, `packages/cli/src/backend-provider.ts:37`)."
       },
       {
         args: ["chat", "--backend", "opneai"],
@@ -410,7 +410,7 @@ export const SECTIONS = [
         args: ["chat", "--printed", "hello"],
         expect: 1,
         says: "omega chat did not start: unknown flag --printed",
-        note: "Headless (piped) chat refuses unknown flags before any session starts (`packages/cli/src/chat-command/tui-routing.ts:224-232`)."
+        note: "Headless (piped) chat refuses unknown flags before any session starts (`packages/cli/src/chat-command/tui-routing.ts:233-241`)."
       },
       {
         args: ["chat", "--json", "hello"],
@@ -465,13 +465,13 @@ export const SECTIONS = [
         args: ["memory", "erase", "--user", "dana", "--store", "erase-dana.json", "--receipt-dir", "erase-receipts"],
         expect: 0,
         says: "2 erased, 2 verified · 2 receipts in erase-receipts/",
-        note: "Both identical records are erased in one request, so both receipts read verified=true on the first pass; one receipt file per record in `--receipt-dir` (`packages/cli/src/memory-erase-command.ts:258`)."
+        note: "Both identical records are erased in one request, so both receipts read verified=true on the first pass; one receipt file per record in `--receipt-dir` (`packages/cli/src/memory-erase-command.ts:269`)."
       },
       {
         args: ["memory", "erase", "--user", "nobody", "--store", "erase-dana.json"],
         expect: 1,
         says: "0 records erased: no record in erase-dana.json matches (owner nobody).",
-        note: "Refusal `MEMORY_ERASE_NO_RECORDS`: the cause, then `Next:`, on stderr. The answer is the same whether the named user has records in another org or none (`packages/cli/src/memory-erase-command.ts:205`)."
+        note: "Refusal `MEMORY_ERASE_NO_RECORDS`: the cause, then `Next:`, on stderr. The answer is the same whether the named user has records in another org or none (`packages/cli/src/memory-erase-command.ts:212`)."
       },
       {
         args: ["memory", "erase", "--verify-receipts", "--store", "erase-dana.json", "--receipt-dir", "no-such-receipts"],
@@ -483,19 +483,19 @@ export const SECTIONS = [
         args: ["memory", "erase", "--store", "erase-dana.json"],
         expect: 2,
         says: "omega memory erase needs a selector: --user, --workspace-id or --sessions. Nothing was erased.",
-        note: "Refusal `MEMORY_ERASE_NO_SELECTOR`: a usage error, nothing is read or erased (`packages/cli/src/memory-erase-command.ts:179`)."
+        note: "Refusal `MEMORY_ERASE_NO_SELECTOR`: a usage error, nothing is read or erased (`packages/cli/src/memory-erase-command.ts:184`)."
       },
       {
         args: ["memory", "erase", "--user", "dana", "--store", "erase-dana.json", "--tenancy", "multi-tenant"],
         expect: 2,
         says: "omega memory erase: unknown flag --tenancy.",
-        note: "The shared `unknown-flag` refusal, as every `omega memory` command prints it: an unknown flag, such as `--tenancy`, `--all-tenants` or `--no-cascade`, is refused before the store is opened (`packages/cli/src/memory-erase-command.ts:142`)."
+        note: "The shared `unknown-flag` refusal, as every `omega memory` command prints it: an unknown flag, such as `--tenancy`, `--all-tenants` or `--no-cascade`, is refused before the store is opened (`packages/cli/src/memory-erase-command.ts:147`)."
       },
       {
         args: ["memory", "erase", "--user", "dana", "--store", "erase-copy.json", "--receipt-dir", "erase-receipts"],
         expect: 3,
         says: "1 receipt(s) read verified=false: another record outside this request holds the same text",
-        note: "Erased, with a receipt that reads verified=false: a record the erasure could own (here one with no owner in the same session) holds the same text outside the request. The command re-checks that receipt once after the set (`re-checked 1 receipt(s) after the set: 0 verified`) and names the record that holds the copy, by id. Erase it too, then re-check with `omega memory delete <id> --erase`. A record of another owner with the same text and no link to the erased record does not count. Exit 3 is a result, not a refusal (`packages/cli/src/memory-erase-command.ts:356`)."
+        note: "Erased, with a receipt that reads verified=false: a record the erasure could own (here one with no owner in the same session) holds the same text outside the request. The command re-checks that receipt once after the set (`re-checked 1 receipt(s) after the set: 0 verified`) and names the record that holds the copy, by id. Erase it too, then re-check with `omega memory delete <id> --erase`. A record of another owner with the same text and no link to the erased record does not count. Exit 3 is a result, not a refusal (`packages/cli/src/memory-erase-command.ts:368`)."
       },
       {
         args: ["memory", "delete", "{deleteVerifiedId}", "--erase", "--store", "delete-erase.json"],
@@ -551,7 +551,7 @@ export const SECTIONS = [
         args: ["memory", "delete", "no-such-id"],
         expect: 0,
         says: "memory no-such-id not found",
-        note: "Deleting an id that does not exist exits 0 (`packages/cli/src/memory-command.ts:827-828`); `--json` reports `deleted: false`. `omega memory link delete` behaves the same."
+        note: "Deleting an id that does not exist exits 0 (`packages/cli/src/memory-command.ts:4048`); `--json` reports `deleted: false`. `omega memory link delete` behaves the same."
       }
     ]
   },

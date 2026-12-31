@@ -224,7 +224,7 @@ export async function maybeRunChatTui(
     if (refusal.exitCode === 2 && refusal.stdout !== true) process.stderr.write(refusal.message);
     else writeOut(io, refusal.message);
     return refusal.exitCode;
-  }
+  } if (hasFlag(args, "--tui") && !readsFromTerminal(io)) return refuseTuiWithoutTerminal(io);
   // React and Ink load with their production builds; see react-production-load.ts.
   const { runChatTui } = await loadWithProductionReact(() => import("../chat/tui/entry.js"));
   return await runChatTui(args, io);
@@ -246,6 +246,13 @@ export function chatLaunchError(
 ): { message: string; exitCode: 1 | 2; refusal?: ChatRefusal; stdout?: true } | undefined {
   const args = splitAtPromptText(launchArgs).flags;
   const json = hasFlag(args, "--json");
+  const plainChat = ["--no-tui", "--classic"].find((flag) => hasFlag(args, flag));
+  if (plainChat !== undefined && hasFlag(args, "--tui")) {
+    const message = `omega chat did not start: --tui opens the full screen and ${plainChat} the plain chat. Give only one of them.`;
+    return json
+      ? { message: `${JSON.stringify({ ok: false, error: message })}\n`, exitCode: 2, stdout: true }
+      : { message: `${message}\n`, exitCode: 2 };
+  }
   if (hasFlag(args, "--events") && !json) {
     return { message: "omega chat did not start: --events requires --json.\n", exitCode: 2 };
   }
@@ -385,3 +392,14 @@ export function chatArgsWithResume(
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { protectingFlagUsage, protectingFlagValueRefusal } from "./protecting-flag-values.js";
+
+/** Whether keys can reach the full screen. What it draws may go through a pipe: `omega chat --tui | tee log` works. */
+function readsFromTerminal(io: ChatCommandIo): boolean {
+  return io.stdinIsTty ?? (io.stdin === undefined && process.stdin.isTTY === true);
+}
+
+/** `--tui` in a script, a pipe or CI. The screen drawn there crashed and still ended with exit code 0. */
+function refuseTuiWithoutTerminal(io: ChatCommandIo): 1 {
+  (io.stderr ?? process.stderr).write("omega chat did not start: --tui needs an interactive terminal. Leave out --tui to get the answer as text.\n");
+  return 1;
+}

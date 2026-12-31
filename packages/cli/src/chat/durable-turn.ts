@@ -306,8 +306,26 @@ export function remoteChatRouteBlockReason(input: {
   readonly env?: NodeJS.ProcessEnv;
 }): string | undefined {
   // OMEGA_OFFLINE only stops Omega's own background requests; a route the user chose still runs.
-  if (!envFlag(input.env ?? process.env, OMEGA_LOCAL_ONLY_ENV)) return undefined;
-  if (isLocalChatProvider(input.option, input.env)) return undefined;
+  const env = input.env ?? process.env;
+  if (!envFlag(env, OMEGA_LOCAL_ONLY_ENV)) return undefined;
+  if (isLocalChatProvider(input.option, env)) return undefined;
+  if (input.option !== undefined) {
+    const vendor = input.option.vendor.trim().toLowerCase();
+    if (vendor === "gateway") {
+      const baseUrl = env.OMEGA_MODEL_BASE_URL?.trim() || (() => {
+        const stored = loadGatewayAuth(env);
+        return stored !== undefined ? gatewayCompletionsBaseUrl(stored.gatewayUrl) : undefined;
+      })();
+      if (localOnlyRemoteRefusal({ env, provider: "gateway", ...(baseUrl !== undefined ? { baseUrl } : {}) }) === undefined) {
+        return undefined;
+      }
+    } else if (chatProviderVendor(vendor) === undefined && vendor !== "vertex" && vendor !== "bedrock") {
+      const customDef = loadCustomProviders(env).find((added) => added.id.toLowerCase() === vendor);
+      if (customDef !== undefined && localOnlyRemoteRefusal({ env, provider: customDef.id, baseUrl: customDef.baseUrl }) === undefined) {
+        return undefined;
+      }
+    }
+  }
   return "Remote chat is disabled by local-only mode (OMEGA_LOCAL_ONLY=1). Choose Ollama/LM Studio or unset OMEGA_LOCAL_ONLY.";
 }
 
@@ -664,3 +682,7 @@ export function usableUnasked(
 import { catalogRatesForVendor } from "../connect/models-dev.js";
 import { isLocalServerVendor } from "../connect/local-server-probe.js";
 import { ownServerHost } from "../connect/own-server-host.js";
+import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../gateway-auth-store.js";
+import { localOnlyRemoteRefusal } from "../local-only-guard.js";
+import { loadCustomProviders } from "./custom-providers/with-overlay.js";
+import { chatProviderVendor } from "./provider-catalog.js";

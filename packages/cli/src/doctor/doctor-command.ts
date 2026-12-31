@@ -255,7 +255,7 @@ export async function runDoctorCommand(
     if (hasFlag(args, "--proxy")) results = [...results, ...(await proxyDoctorChecks(env, io.fetch ?? fetch))];
   } const langGraph = await checkLangGraphPackages(workspaceRoot, env); if (langGraph !== undefined) results = [...results, langGraph];
   results = withProviderAddressRow(results, env, workspaceRoot); if (online) {
-    results = await applyDoctorOnlineMcpChecks(await askedServers(await applyDoctorOnlineCredentialChecks(results, env, io.fetch), servers, { env, workspaceRoot, chosen, fetch: io.fetch }), rawMcpServers(readJsonFile(userChatConfigPath(env)).parsed), env, io.mcpClientFactory);
+    results = await applyDoctorOnlineMcpChecks(await everyServerAsked(await applyDoctorOnlineCredentialChecks(results, env, io.fetch), servers, { env, workspaceRoot, chosen, fetch: io.fetch }), rawMcpServers(readJsonFile(userChatConfigPath(env)).parsed), env, io.mcpClientFactory);
   }
 
   results = [...results, ...(await runNameRows(workspaceRoot, readJsonFile(path.join(workspaceRoot, "omega.studio.json")).parsed, store))];
@@ -706,3 +706,48 @@ export async function askChatServer(
 ): Promise<readonly DoctorCheckResult[]> {
   return vendor === undefined ? results : await askedServers(results, servers, { env, workspaceRoot, only: vendor });
 }
+
+/**
+ * `--online`: every model server that the person added is asked, wherever it is saved, and counts in the report. One that
+ * gives no answer or refuses its key is a failure, whether or not new chats use it, and so is one that cannot be used when
+ * new chats use it or nothing else is connected. A server that answers without a list of its models stays a warning.
+ */
+async function everyServerAsked(
+  rows: readonly DoctorCheckResult[],
+  saved: readonly AddedServer[],
+  options: Parameters<typeof askedServers>[2],
+): Promise<readonly DoctorCheckResult[]> {
+  // One that is in models.json and in providers.json is one server, and it is asked when either entry can be used.
+  const byId = new Map<string, AddedServer>();
+  for (const server of saved) {
+    const known = byId.get(server.id.toLowerCase());
+    if (known === undefined || (known.unusable !== undefined && server.unusable === undefined)) byId.set(server.id.toLowerCase(), server);
+  }
+  const servers = [...byId.values()];
+  if (servers.length === 0) return rows;
+  const usable = servers.filter(({ unusable }) => unusable === undefined);
+  const nothingConnected = usable.length === 0 && rows.some(({ id, measured }) => id === "credentials" && measured.includes(" cannot be used: "));
+  const asked = await askedServers(rows, servers.map((server) => ({ ...server, isAskable: true })), options);
+  if (asked === rows) return rows; // offline: nobody is asked, and nothing is said about it
+  const unusable = servers.filter((server) => server.unusable !== undefined).map((server): DoctorCheckResult => {
+    const isNeeded = nothingConnected || server.id.toLowerCase() === options.chosen?.toLowerCase();
+    return {
+      id: isNeeded ? DOCTOR_MODEL_SERVER_ID : DOCTOR_ADDED_SERVER_ID,
+      group: "model",
+      label: `model server ${server.id}`,
+      status: isNeeded ? "fail" : "warn",
+      measured: `${server.address} was not asked: ${server.unusable}`,
+      expected: "it can be used, answers, and accepts the key",
+      ...(/^\$\S+ is not set$/u.test(server.unusable!) ? { fixHint: "set it where Omega starts, then run omega doctor --online again" } : {})
+    };
+  });
+  return asked.flatMap((row): readonly DoctorCheckResult[] => {
+    // askedServers gives a server that failed what helps, and one that only does not list its models nothing.
+    if (row.id === DOCTOR_ADDED_SERVER_ID && (row.fixCommand ?? row.fixHint) !== undefined) return [{ ...row, status: "fail" }];
+    if (row.id !== "credentials") return [row];
+    const { fixCommand, ...rest } = row;
+    if (nothingConnected) return [rest, ...unusable]; // a sign-in is not what helps here
+    return [{ ...row, measured: row.measured.replace(/, not checked\. Check it: .*$/su, ". Asked now, see each model server") }, ...unusable];
+  });
+}
+import { DOCTOR_ADDED_SERVER_ID, DOCTOR_MODEL_SERVER_ID } from "./added-servers.js";

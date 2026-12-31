@@ -41,7 +41,7 @@
       "packages/cli/src/chat/sandbox-policy.ts:88-153": [{ "text": "", "sha": "9ea9b1af9c9f" }],
       "packages/cli/src/chat/subagents.ts:33-94": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "4850e86df78f" }],
       "packages/cli/src/chat/subagents.ts:82-84": [{ "text": "const named = descriptor.toolNames === undefined ? tools.filter((tool) => tool.name !== TOOL_SEARCH_TOOL_NAME) : tools.filter((tool) => descriptor.toolNames!.includes(tool.name));", "sha": "a10d7ddff9b7" }],
-      "packages/cli/src/chat/tui/App.tsx:4745-4757": [{ "text": "// Phase W — Shift+Tab cycles the permission posture (default→auto-edit→plan) in-place; the HUD tag updates", "sha": "0e0753ba15de" }],
+      "packages/cli/src/chat/tui/App.tsx:4761-4773": [{ "text": "// Phase W — Shift+Tab cycles the permission posture (default→auto-edit→plan) in-place; the HUD tag updates", "sha": "0e0753ba15de" }],
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:1102-1184": [{ "text": "if (viewTopRef.current !== undefined) {", "sha": "fac48ba9161b" }],
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:1194-1200": [{ "text": "// Shift+Tab over the message line allows file edits, so on a file change it is the key of that choice.", "sha": "598beac9d425" }],
       "packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:143-195": [{ "text": "* The auto-deny bound for an UNATTENDED session — opt-in, never the interactive default.", "sha": "59cf0e3531fc" }],

@@ -81,12 +81,12 @@ import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker, hasAccount, markedModelOf } from "./components/ModelPicker.js"; import { KEY_NOT_SHOWN, mayBeKey, wordsToShow } from "./open-field.js"; import { keepPastedKeys } from "../typed-keys.js"; import { keyGoesTo } from "../../connect/own-address.js"; import { isConnectVendor } from "../../connect/store.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
-import { chosenNote, mouseComesHere, useClickOnFile } from "./click-on-file.js"; import { cellWidth } from "../cell-width.js"; import type { Note } from "./open-file.js"; import { answerLinks, openAnswerLink } from "./answer-links.js"; import { lookForFilesIn } from "./answer-files.js"; import { turnIsAtWork } from "./turns-over.js"; import { chatFiles } from "./file-changes.js"; import { fileChoices, withoutScreen } from "./open-file.js"; import { useFileToOpen } from "./use-file-to-open.js";
+import { chosenNote, mouseComesHere, useClickOnFile } from "./click-on-file.js"; import { cellWidth } from "../cell-width.js"; import type { Note } from "./open-file.js"; import { answerLinks, openAnswerLink } from "./answer-links.js"; import { fileNow, type FilesOfChat, lookForFilesIn } from "./answer-files.js"; import { turnIsAtWork } from "./turns-over.js"; import { chatFiles } from "./file-changes.js"; import { fileChoices, withoutScreen } from "./open-file.js"; import { useFileToOpen } from "./use-file-to-open.js";
 import { TrustPrompt, trustCardOpensOn, trustCommandCard, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
 import { SessionPicker } from "./components/SessionPicker.js";
-import { PermissionPicker } from "./components/PermissionPicker.js"; import { SpeedPicker } from "./components/SpeedPicker.js"; import { EffortPicker } from "./components/EffortPicker.js"; import { type InstructionFile, MemoryScreen } from "./components/MemoryScreen.js"; import { ThingsScreen } from "./components/ThingsScreen.js"; import { addedServerQuestion, connectorThings, hookThings, pluginThings, serverThings, skillThings, type Things, type ThingsHost } from "./things.js"; import { ForgetList, foundIn, forgetPreview, forgottenText, shownIds, type ForgetAsked, type PendingForget } from "./components/ForgetList.js"; import type { ForgetShown } from "../named-facts.js"; import { ruleGoneLine, savedFactLine } from "../remember-said.js"; import type { Rule } from "../rules.js"; import { OldRulesQuestion } from "./components/OldRulesQuestion.js"; import { EditorQuestion } from "./components/EditorQuestion.js"; import { editorChosen, isEditorChoice } from "./editor-links.js"; import { chosenEditorWords, editorWords, whyNoEditor } from "./run-words.js"; import type { OldRule } from "../old-rules.js"; import { followedLine, forgetAmongRules } from "../remember-said.js"; import { ResourceManager, type ResourceManagerItem, type ResourceManagerTab, type ResourceManagerTabId } from "./components/ResourceManager.js"; import { RewindList } from "./components/RewindList.js"; import type { RewindFiles, RewindPoint } from "../rewind-list.js"; import type { OtherFolderChat } from "../session-controls.js";
+import { PermissionPicker } from "./components/PermissionPicker.js"; import { SpeedPicker } from "./components/SpeedPicker.js"; import { EffortPicker } from "./components/EffortPicker.js"; import { type InstructionFile, MemoryScreen } from "./components/MemoryScreen.js"; import { ThingsScreen } from "./components/ThingsScreen.js"; import { addedServerQuestion, connectorThings, hookThings, pluginThings, serverThings, skillThings, type Things, type ThingsHost } from "./things.js"; import { ForgetList, foundIn, forgetPreview, forgottenText, shownIds, type ForgetAsked, type PendingForget } from "./components/ForgetList.js"; import type { ForgetShown } from "../named-facts.js"; import { ruleGoneLine, savedFactLine } from "../remember-said.js"; import type { Rule } from "../rules.js"; import { OldRulesQuestion } from "./components/OldRulesQuestion.js"; import { EditorQuestion } from "./components/EditorQuestion.js"; import { editorChosen, editorForClicks, isEditorChoice, READ_HERE, READ_HERE_CHOSEN } from "./editor-links.js"; import { chosenEditorWords, editorWords, whyNoEditor } from "./run-words.js"; import type { OldRule } from "../old-rules.js"; import { followedLine, forgetAmongRules } from "../remember-said.js"; import { ResourceManager, type ResourceManagerItem, type ResourceManagerTab, type ResourceManagerTabId } from "./components/ResourceManager.js"; import { RewindList } from "./components/RewindList.js"; import type { RewindFiles, RewindPoint } from "../rewind-list.js"; import type { OtherFolderChat } from "../session-controls.js";
 import { tuiSocietyControlOf } from "./society-control.js";
 
 import { ProcessPanel, type ProcessPanelKeyAction } from "./components/ProcessPanel.js";
@@ -801,6 +801,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const takeEditor = (id: string): void => {
     const saveOk = persistPreference({ editor: id });
     if (clicks.answered()) return; // the row in the box says what opened, and where
+    if (id === READ_HERE) return fullscreen ? sayNote(READ_HERE_CHOSEN) : dispatch({ type: "system", text: `/links open 1 shows the first file here now, to be read${savedSuffix(saveOk)}. /editor changes it.` });
     if (fullscreen) sayNote(chosenNote(id)); else dispatch({ type: "system", text: chosenEditorWords(editorChosen(id), savedSuffix(saveOk)) });
   };
   const wantEditor = (name: string): void => {
@@ -853,6 +854,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const prevLiveColsRef = useRef(columns ?? stdout?.columns ?? 80);
   const firstRunCardActiveRef = useRef(false);
   const cursorInInputRef = useRef(false);
+  /** The window became narrower since the visible rows were last drawn anew, from this many columns at the most: some rows can have lost their right side. */
+  const cutFrom = useRef<number | undefined>(undefined);
+  /** The drawing of the chat that follows such a window. It writes only the end of the chat: the rest stands above, in the terminal. */
+  const redrawnEnd = useRef<RedrawnEnd | undefined>(undefined), keyNow = useRef(0);
   useEffect(() => {
     if ((columns !== undefined && rowsProp !== undefined) || stdout === undefined) return; // fixed size (tests) → no live tracking
     const onPreResize = (): void => {
@@ -876,9 +881,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       }
       // BUG-019: in a terminal that may cut its rows off, a window that was narrower than 64 columns leaves the banner
       // without its right side. Draw what can be seen anew (ESC[2J ESC[H, never ESC[3J). A terminal that is known to wrap
-      // joins the rows again.
-      if (!wrapsRows && !fullscreen && stdout.isTTY === true && prevCols > 0 && prevCols < 64 && nextCols >= 64) {
+      // joins the rows again, and what was only printed in the narrow window has lost nothing: there nothing is written twice.
+      if (prevCols > nextCols) cutFrom.current = Math.max(prevCols, cutFrom.current ?? 0);
+      if (!wrapsRows && !fullscreen && stdout.isTTY === true && prevCols > 0 && prevCols < 64 && nextCols >= 64 && cutFrom.current !== undefined) {
         stdout.write("\x1b[2J\x1b[H");
+        redrawnEnd.current = { key: keyNow.current + 1, columns: Math.max(nextCols, cutFrom.current) };
+        cutFrom.current = undefined;
         setTranscriptKey((k) => k + 1);
       }
     };
@@ -1569,7 +1577,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // W3-05 — the directory trust card: at launch iff entry.tsx resolved one (no verified decision, non-demo), and on
   // `/trust` (TUI-B08, `trustCommand`). X16: asked FIRST, ahead of the setup wizard (which keys on its own W1-11 dismissal).
   // Rulings 270, 307: each card's opening is `trustCardOpensOn`; `trustCeremony` is whichever card is up.
-  const [trustCeremonyOpen, setTrustCeremonyOpen] = useState<boolean>(launchTrustCeremony !== undefined && folderBegun?.choice === undefined);
+  const [folderGoesOn] = useState(() => (folderBegun === undefined ? undefined : withEarlyEnter(folderBegun))); const [trustCeremonyOpen, setTrustCeremonyOpen] = useState<boolean>(launchTrustCeremony !== undefined && folderBegun?.choice === undefined);
   // A record that fails its check is not replaced by one reflex key: there the person switches "remember" on.
   const [launchAnswerIsKept] = useState(() => startAnswerIsKept(workspaceRoot, env, launchTrustCeremony?.escalation.gitRoot));
   // The launch card blocks the controller's start (below): it starts once the card is answered. Undefined with no launch card.
@@ -1769,7 +1777,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [resourceManagerOpen, setResourceManagerOpen] = useState(false);
   const [resourceManagerTabs, setResourceManagerTabs] = useState<readonly ResourceManagerTab[]>([]);
   // Bumped to remount the transcript's <Static> (clear / resume reload, SE1b).
-  const [transcriptKey, setTranscriptKey] = useState(0);
+  const [transcriptKey, setTranscriptKey] = useState(0); keyNow.current = transcriptKey;
   // Clear the screen + scrollback so /clear and resume redraw fresh; full-screen has Ink repaint its whole frame instead.
   const ESC = String.fromCharCode(27);
   // Ctrl+L. What stood in the terminal before stays above, in the chat and before it.
@@ -2049,8 +2057,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   /** What was just done, for the message box: the longest form that has room. Where the terminal scrolls the chat it is said in the chat. */
   const sayNote = (note: Note): void => { if (fullscreen) boxSaying.say(note.find((words) => cellWidth(words) <= insideMargins(cols) - 6) ?? note.at(-1) ?? ""); else dispatch({ type: "system", text: `${note[0]!}.` }); };
+  /** Whoever chose to read files here gets the page of the list under Down. Esc on it leads back to the chat, not to a list that nobody opened. */
+  const lookInside = (filePath: string, line: number | undefined): boolean => {
+    if (preferencesRef.current?.editor !== READ_HERE) return false;
+    const file = fileNow({ name: path.basename(filePath), path: filePath, showsItself: false, ...(line === undefined ? {} : { line }) });
+    if (file === undefined) return false;
+    setBottomPage(pageFor(file, NO_LIST));
+    return true;
+  };
   const clicks = useClickOnFile({
-    env: env ?? process.env, copy: deliverCopy, say: sayNote, get editor() { return preferencesRef.current?.editor; }, askEditor: () => { if (findIsOpen) setBottomPage(undefined); setEditorAsked(true); },
+    env: env ?? process.env, copy: deliverCopy, say: sayNote, lookInside, get editor() { return editorForClicks(preferencesRef.current?.editor); }, askEditor: () => { if (findIsOpen) setBottomPage(undefined); setEditorAsked(true); },
     inThisWindow: (run) => { fsTranscript.selection.clear(); return runTerminalEditor(run); },
   }, editorAsked);
 
@@ -3958,7 +3974,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const modelInUse = state.status.keylessFallback === true
     ? { currentVendor: "", currentModel: "" }
     // `providerId` is the name of a provider instance, for controllers that do not report a vendor.
-    : { currentVendor: state.status.vendor ?? state.status.providerId ?? "", currentModel: state.status.model };
+    : { currentVendor: state.status.vendor ?? state.status.providerId ?? "", currentModel: withoutOwnCompany(state.status.model, state.modelOptions.find(({ vendor }) => vendor === state.status.vendor), env) };
   /**
    * The model that a first start takes by itself: the one that the list of this account would mark. Undefined where another model is in use, also in
    * the guide, which can be opened again at any time.
@@ -5530,7 +5546,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           const delivery = deliverCopy(target.label);
           const result = delivery === "clipboard" ? "Copied" : delivery === "osc52" ? "Sent to terminal clipboard" : "Copy manually";
           dispatch({ type: "system", text: `${result}: ${target.label}` });
-        } else if (!clicks.openListed(target)) {
+        } else if (!(target.filePath !== undefined && lookInside(target.filePath, target.line)) && !clicks.openListed(target)) {
           void openAnswerLink(target, { env: env ?? process.env, suspendTerminal: runTerminalEditor })
             .then((result) => {
               dispatch({ type: "system", text: result.ok ? `Opened: ${target.label}` : `Couldn't open ${target.label}: ${safeTuiText(result.reason)}` });
@@ -7501,6 +7517,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const safetyLine = fullscreen ? (isRaw || remoteOrigin !== undefined ? undefined : neededAtStart(safetyAtStart(state.messages))) : headerWaits ? safetyForHeader : printedHeader.current?.safety;
   /** What the chat prints below its header: without the line that the header has said. */
   const belowHeader = (messages: readonly TuiMessage[]): readonly TuiMessage[] => (printedHeader.current?.safety === undefined ? messages : withoutSafety(messages));
+  const printedKey = fullscreen ? printed.current?.key : transcriptKey;
+  const printedMessages = headerWaits ? NO_MESSAGES : belowHeader(fullscreen ? (printed.current?.messages ?? NO_MESSAGES) : committedMessages);
+  const chatEnd = redrawnEnd.current === undefined || redrawnEnd.current.key !== printedKey ? undefined : endOfChat(redrawnEnd.current, printedMessages, (message) => isRaw || !drawsNothing(message), rows);
   // With the message box at the bottom the start stands in the same rows of the window on every screen, until somebody speaks. Where a
   // question or a list needs the rows of the star, its place is dark meanwhile, and the words beside it stay where they are.
   const isStart = isProgramStart && nobodySpoke && !hasSpokenRef.current;
@@ -7811,14 +7830,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {fullscreen && printed.current === undefined ? null : (
         <Transcript
           theme={theme}
-          messages={headerWaits ? NO_MESSAGES : belowHeader(fullscreen ? printed.current!.messages : committedMessages)}
+          messages={chatEnd ?? printedMessages}
           columns={cols}
-          resetKey={fullscreen ? printed.current!.key : transcriptKey}
+          resetKey={printedKey!}
           progressGrouping={progressGrouping}
           {...(verbose ? { outputMax: 1000 } : {})}
           {...(plain ? { plain: true } : {})}
           {...(isRead ? { saysWho: true } : {})} {...(isLowWindow(rows) ? { isLow: true } : {})}
-          {...(headerPrintedRef.current === (fullscreen ? printed.current!.key : transcriptKey) ? { header: brandingHeader } : {})}
+          {...(headerPrintedRef.current === printedKey && chatEnd === undefined ? { header: brandingHeader } : {})}
         />
       )}
       {fullscreen ? (
@@ -8054,7 +8073,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             if (autoOpenLoginMenu && state.onboarding) takeEarlyKey(); // the ways to connect come next
             decideDirectoryTrust(...answer);
           }}
-          {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved, ...(trustCommand.leftOut === undefined ? {} : { answers: trustCommand.leftOut.answers, marks: LEAVE_OUT, leftOut: trustCommand.leftOut.says }) } : { opensOn: launchTrustOpensOn, keysWereTaken, begun: folderBegun })} {...(trustCommand?.isForGood === true
+          {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved, ...(trustCommand.leftOut === undefined ? {} : { answers: trustCommand.leftOut.answers, marks: LEAVE_OUT, leftOut: trustCommand.leftOut.says }) } : { opensOn: launchTrustOpensOn, keysWereTaken, begun: folderGoesOn })} {...(trustCommand?.isForGood === true
             // It is kept already, so the question is the same as in every other folder. An answer about what is new counts for this chat.
             ? { keepsAnswer: trustCommand.leftOut === undefined, neverKept: trustCommand.leftOut !== undefined }
             : { keepsAnswer: trustCommand !== undefined ? launchAnswerIsKept.why === undefined : launchAnswerIsKept.kept, notKept: launchAnswerIsKept.why, neverKept: launchAnswerIsKept.never === true })} reach={trustReach}
@@ -8458,7 +8477,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onText={(text, isPaste) => { cameFrom.current = undefined; takeForMessage(text, isPaste); setPermissionsOpen(false); }}
           onCancel={() => { setPermissionsOpen(false); backToBottomList(); }} />
       ) : effortOpen ? (
-        <EffortPicker theme={theme} columns={cols} model={state.status.model ?? "the model"} levels={effortSlashArgChoices(state.status) ?? []}
+        <EffortPicker theme={theme} columns={cols} model={state.status.model === undefined ? "the model" : modelSaid(state.status.model)} levels={effortSlashArgChoices(state.status) ?? []}
           current={state.status.effortModelDecides === true ? undefined : state.status.effort}
           onLevel={(level) => { setEffortOpen(false); submitWizardCommand(`/effort ${level}`); }}
           onText={(text, isPaste) => { setEffortOpen(false); takeForMessage(text, isPaste); }}
@@ -8504,7 +8523,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ) : bottomPage !== undefined && bottomPage.kind !== "find" ? (
         <BottomLists findText={`Find words in this chat${findKey ? " · Ctrl+F" : ""}`} onFind={fullscreen ? undefined : () => openTranscriptPager(undefined, true)}
           theme={theme} status={effectiveStatus} tally={tally} tray={liveActivity.tray} jobs={agentRows.below.current()} openJob={openJob} team={team} columns={cols} rows={rows - (runRowsShown ? runRows + 1 : 0) - rowsBelowBox}
-          page={bottomPage} turnTo={setBottomPage} motion={motionLevel}
+          page={bottomPage} turnTo={(page) => setBottomPage(page?.kind === "files" && page.list === NO_LIST ? undefined : page)} motion={motionLevel}
           onText={captureOverlayDraft} onPaste={pasteIntoDraft}
           openWholeChat={() => { cameFrom.current = "whole"; openTranscriptPager(); }}
           openSteps={() => { cameFrom.current = "steps"; setStepsRequested({ kind: "all", asList: true }); }}
@@ -8531,7 +8550,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           ask={(question) => { cameFrom.current = "money"; setAccessQuestion(question); }}
           files={() => chatFiles(state.messages, tally.files, tally.steps.output)}
           showLines={(file, lines, back) => setDiffShown({ diff: lines.diff, label: file.name, ofChat: lines, back })}
-          fileChoices={(file) => fileChoices(file, { env: env ?? process.env, copy: deliverCopy, opensAsItIs, editor: preferencesRef.current?.editor, inThisWindow: runTerminalEditor, askThenOpen: (one) => clicks.openLater(one), say: sayNote })}
+          fileChoices={(file) => fileChoices(file, { env: env ?? process.env, copy: deliverCopy, opensAsItIs, editor: preferencesRef.current?.editor === READ_HERE ? undefined : preferencesRef.current?.editor, inThisWindow: runTerminalEditor, askThenOpen: (one) => clicks.openLater(one), say: sayNote })}
           {...(controller.canUndoFile !== undefined ? { canUndoFile: (filePath: string) => controller.canUndoFile!(filePath) } : {})}
           {...(controller.undoFile !== undefined ? { undoFile: (filePath: string) => { if (refuseSessionMutationWhileBusy("/undo")) return; const res = controller.undoFile!(filePath, false); dispatch({ type: "system", text: res.note }); } } : {})}
           {...(controller.redoFile !== undefined ? { redoFile: (filePath: string) => { if (refuseSessionMutationWhileBusy("/redo")) return; const res = controller.redoFile!(filePath); dispatch({ type: "system", text: res.note }); } } : {})}
@@ -9344,9 +9363,56 @@ import { useLiveActivity } from "./use-live-activity.js";
 import { useChatOnlyNote } from "./use-chat-only-note.js"; import { FindDoor, WORD_IS_OVER_MS, type FindAnswer } from "./find-door.js"; import { firstModelWords } from "../newest-model-of-key.js"; import { NO_SIGN_IN_SAVED } from "../plain-answers.js"; import { cardFitsBelow, hasRoomBelow, hasStartPage, ROWS_OF_A_MENU, rowsAboveStart, starSize, startLook, startMoves, type StartShow, RowsForStar, rowsForStar } from "./start-picture.js"; import { starIsStill } from "./components/StartStar.js"; import { tuiColourDepth } from "./theme.js"; import { LastChats } from "./components/LastChats.js"; import { cardPlace, CHATS_IN_CARD, mayHaveChats, type ChatsInCard } from "./last-chats-card.js"; import { useLastChatsKeys, type LastChatsKeys } from "./use-last-chats.js"; import { chatsForCard, chatsOpenNow, LAST_CHAT_WAIT_MS, lastChatRow, LAST_CHAT_READABLE_MS, lastChatOf, lastSpoken, leftInTheMiddle, SAME_ENTER_MS, type LastChat } from "./last-chat.js"; import { drawnOnOwnScreen, drawsNothing, safetyAtStart } from "./plain-screen.js"; import { CHAT_TELEMETRY_NOTICE, maybeConsumeFirstRunTelemetryNotice, telemetryNoticeIsDue } from "../../telemetry/config.js"; import { chatAtWorkElsewhere, isOpenElsewhere } from "../live-sessions.js"; import { otherWindowRow, useOtherWindow, type OtherWindow } from "./use-other-window.js"; import { fromTheStart } from "./fullscreen-scroll.js"; import { insideMargins, isLowWindow, marginOf, pageColumns, wordMargins, sizesOf } from "./page.js";
 import { inPieces } from "./long-run.js";
 import { createTrustEnterHold } from "./trust-enter-hold.js";
+import { withEarlyEnter } from "./folder-question-start.js";
+import { estimateMessageLines } from "./fullscreen-scroll.js";
+import { modelRowsForVendor } from "./model-catalog.js";
 
 const NO_MESSAGES: readonly TuiMessage[] = [];
 const NO_NEWS: readonly string[] = [];
+/** `omega --model anthropic/claude-opus-5-6` is the model that the list has as `claude-opus-5-6`: one line there. A service whose own ids begin with its name keeps them. */
+function withoutOwnCompany(model: string, option: TuiModelOption | undefined, env: NodeJS.ProcessEnv | undefined): string {
+  if (option === undefined || !model.startsWith(`${option.vendor}/`)) return model;
+  const ids = modelRowsForVendor(option.vendor, option.defaultModel, undefined, undefined, option.authMode, env, true).map(({ id }) => id);
+  const bare = model.slice(option.vendor.length + 1);
+  return !ids.includes(model) && ids.includes(bare) ? bare : model;
+}
+/** Behind a file that was clicked stands no list. */
+const NO_LIST: FilesOfChat = { files: [], isCut: false };
+/** The drawing of the chat with this key writes only its end. `from`: the first message of it, 0 for all of them; known with the first picture. */
+interface RedrawnEnd {
+  readonly key: number;
+  /** The widest window that its rows were printed in: there they were the fewest. */
+  readonly columns: number;
+  from?: number;
+  /** The same list for the same messages, so that the chat is not drawn again for it. */
+  last?: { readonly of: readonly TuiMessage[]; readonly end: readonly TuiMessage[] };
+}
+/** Stands in the place of the messages that are not written once more. */
+const REST_IS_ABOVE: TuiMessage = { id: "sys-chat-goes-on-above", role: "system", text: "The rest of this chat stands further up. Ctrl+T shows the whole chat." };
+/** So many rows a message had at the least: a link, a table and marks of Markdown are shorter on the screen than as they are written. */
+function fewestRows(message: TuiMessage, columns: number): number {
+  if (message.role === "tool") return 1;
+  const written = estimateMessageLines({ ...message, text: message.text.trim() }, columns) - 2; // without a name and an empty row
+  return Math.max(1, /[[\]`|*_#<>]|\n\s*\n/u.test(message.text) ? Math.floor(written / 2) : written);
+}
+/**
+ * The last messages of the chat, behind the line that says where the rest is. Undefined: all of them. They are at least all that stood in the
+ * window, which was cleared: one that is above it as well stands in the terminal twice, and none is lost.
+ */
+function endOfChat(redrawn: RedrawnEnd, messages: readonly TuiMessage[], isDrawn: (message: TuiMessage) => boolean, windowRows: number): readonly TuiMessage[] | undefined {
+  if (redrawn.from === undefined) {
+    let from = messages.length;
+    for (let used = 0; from > 0 && used < windowRows; ) {
+      from -= 1;
+      if (isDrawn(messages[from]!)) used += fewestRows(messages[from]!, redrawn.columns);
+    }
+    // What stands before the first drawn message is not seen: then nothing is left out.
+    redrawn.from = messages.slice(0, from).some(isDrawn) ? from : 0;
+  }
+  if (redrawn.from === 0) return undefined;
+  if (redrawn.last?.of !== messages) redrawn.last = { of: messages, end: [REST_IS_ABOVE, ...messages.slice(redrawn.from)] };
+  return redrawn.last.end;
+}
 /** The line of the start that says what Omega does without asking (start-safety-line.ts). */
 const saysSafety = ({ id }: Pick<TuiMessage, "id">): boolean => id.startsWith("start-safety-");
 /** The same list for the same messages, so that a long chat is not drawn again for it. */

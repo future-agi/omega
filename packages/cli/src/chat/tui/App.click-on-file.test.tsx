@@ -399,7 +399,7 @@ describeHere("a click on a blue name, with the message box at the bottom", () =>
     await chat.type("\r");
     await chat.seen("Where should your code open?");
     await pause(320);
-    await chat.type("\r");
+    await chat.type(DOWN, "\r");
     await chat.seen("Opened src/cart.js, line 4, in Cursor");
     expect(opened()).toEqual(["cursor -g …/src/cart.js:4"]);
   });
@@ -425,10 +425,12 @@ describeHere("a click on a blue name, with the message box at the bottom", () =>
     await chat.click("src/cart.js:4");
     await chat.seen("Where should your code open?");
     const asked = chat.screen().join("\n");
-    expect(asked).toMatch(/❯ Cursor\s[\s\S]*nano, in this window\s[\s\S]*None of these/u);
+    expect(asked).toMatch(
+      /❯ Read it here\s[\s\S]*Cursor\s[\s\S]*nano, in this window\s[\s\S]*None of these/u,
+    );
     expect(asked).not.toMatch(/VS Code|Zed|Windsurf|vim/u);
     await pause(320);
-    await chat.type("\r");
+    await chat.type("\u001B[B", "\r");
     await chat.seen("Opened src/cart.js, line 4, in Cursor");
     expect(opened()).toEqual(["cursor -g …/src/cart.js:4"]);
     expect(chat.screen().join("\n")).not.toContain("Where should your code open?");
@@ -439,6 +441,44 @@ describeHere("a click on a blue name, with the message box at the bottom", () =>
     await chat.click("tools/run.sh");
     await vi.waitFor(() => expect(opened()).toHaveLength(2));
     expect(opened()[1]).toBe("cursor -g …/tools/run.sh");
+  });
+
+  it("one Enter at that question shows the file on Omega's own page, at its line, and Esc leads back to the chat", async () => {
+    writeFileSync(
+      path.join(shop, "src/cart.js"),
+      Array.from({ length: 80 }, (_, at) => `const row${at + 1} = ${at + 1};\n`).join(""),
+    );
+    // An editor of this window is here, and also one that the environment does not name.
+    const chat = await openChat({ PATH: programs("vim", "nano", OPENS) });
+    await chat.say("a1", ANSWER.replace("src/cart.js:4", "src/cart.js:40"), "docs/cart");
+    await chat.click("src/cart.js:40");
+    await chat.seen("Where should your code open?");
+    await pause(320);
+    await chat.type("\r");
+    await chat.seen(/src\/cart\.js|cart\.js {3}80 lines/u);
+    await chat.seen("const row40 = 40;");
+    expect(opened()).toEqual([]);
+    expect(
+      JSON.parse(readFileSync(path.join(shop, ".omega/tui-preferences.json"), "utf8")),
+    ).toMatchObject({ editor: "here" });
+    await chat.type("\u001B");
+    await chat.seen("What should we do?");
+    expect(chat.screen().join("\n")).not.toContain("const row40 = 40;");
+    expect(chat.screen().join("\n")).not.toContain("Files of this chat");
+    // Nobody is asked again, a script is read and not started, and the next one opens at once.
+    await chat.click("tools/run.sh");
+    await chat.seen(/run\.sh {3}2 lines/u);
+    expect(opened()).toEqual([]);
+  });
+
+  it("reads here also where the environment names an editor, once that was chosen", async () => {
+    const chat = await openChat({ PATH: programs("vim", OPENS), VISUAL: "vim" });
+    await chat.say("a1", ANSWER, "docs/cart");
+    await chat.type("/editor here", "\r");
+    await chat.seen("Files open here now, to be read");
+    await chat.click("src/cart.js:4");
+    await chat.seen(/cart\.js {3}2 lines/u);
+    expect(opened()).toEqual([]);
   });
 
   it("an Enter that was on its way chooses nothing, a message goes on into the box, and Esc opens nothing later", async () => {
@@ -601,13 +641,27 @@ describeHere("a click on a blue name, with the message box at the bottom", () =>
     await chat.type("/editor", "\r");
     await chat.seen("Where should your code open?");
     await pause(320);
-    await chat.type("\u001B[B", "\r");
+    await chat.type("\u001B[B", "\u001B[B", "\r");
     await chat.seen("Your code opens in nano now");
     expect(opened()).toEqual([]);
     await chat.type("/editor cursor", "\r");
     await chat.seen("Your code opens in Cursor now");
+    await chat.type("/editor here", "\r");
+    await chat.seen("Files open here now, to be read");
     await chat.type("/editor emacs", "\r");
     await chat.seen("/editor shows those on this computer");
+  });
+
+  it("in the chat that the terminal scrolls /editor here says what is true there, and /links open shows the file", async () => {
+    const chat = await openChat(
+      { PATH: programs("vim", "code", OPENS), VISUAL: "vim" },
+      { before: ANSWER, isOrdinary: true },
+    );
+    await chat.type("/editor here", "\r");
+    await chat.seen("/links open 1 shows the first file here now, to be read");
+    await chat.type("/links open 1", "\r");
+    await chat.seen(/cart\.js {3}2 lines/u);
+    expect(opened()).toEqual([]);
   });
 });
 

@@ -154,7 +154,7 @@ describe("delegate_to_society fan-out admission is on by default", () => {
     expect(admissionOf(malformed)).toMatchObject({ decision: "rejected", reason: "invalid-proposal" });
 
     const single = await call(tool, { task: TASK, children: [child(0)] });
-    expect(single).toMatchObject({ ok: true, executionSucceeded: false, control: "return_to_root" });
+    expect(single).toMatchObject({ ok: false, executionSucceeded: false, control: "return_to_root" });
     expect(admissionOf(single)).toMatchObject({ decision: "single", reason: "insufficient-children" });
 
     expect(executed).toEqual([]);

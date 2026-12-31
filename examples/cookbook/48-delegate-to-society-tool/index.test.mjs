@@ -140,9 +140,10 @@ test("fan-out admission: only a well-formed proposal of 2-8 lanes runs, and only
   assert.equal(result.toolResults.length, PROPOSALS.length);
   const [single, badRole, prose, admitted, second] = result.toolResults;
 
-  // One lane: not an error. Control returns to the lead, and nothing runs.
+  // One lane: control returns to the lead, nothing runs, and the result says that the helper it names was not started.
   assert.equal(single.ok, true);
-  assert.deepEqual([single.content.ok, single.content.executionSucceeded, single.content.control], [true, false, "return_to_root"]);
+  assert.deepEqual([single.content.ok, single.content.executionSucceeded, single.content.control], [false, false, "return_to_root"]);
+  assert.match(single.content.message, /^Helper \S+ was NOT started/);
   assert.deepEqual([single.content.admission.decision, single.content.admission.reason], ["single", "insufficient-children"]);
 
   // A role outside the specialist set never reaches admission: the tool's input schema refuses it.

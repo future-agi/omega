@@ -9,6 +9,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FileMemoryStore, InMemoryMemoryStore } from "./stores/memory.js";
 import { SqliteVectorMemoryStore } from "./backends/memory-sqlite-vector.js";
+import { TrajectDbMemoryStore } from "./backends/memory-trajectdb.js";
 import type { MemoryRecord } from "./types.js";
 
 const SECRET = "AKIAIOSFODNN7EXAMPLE"; // the AWS documentation example key
@@ -83,5 +84,14 @@ describe("putExact screens the record", () => {
     const open = await SqliteVectorMemoryStore.open(path.join(tmp, "v2.db"), { writeGate: false });
     expect((await open.putExact(record)).content).toContain(SECRET);
     open.close();
+  });
+
+  it("TrajectDbMemoryStore refuses an exact record that holds a secret, and writeGate: false stores it", async () => {
+    const record = (await bundleWithSecret()).records[0]!;
+    const screened = await TrajectDbMemoryStore.open(path.join(tmp, "v1.tedge"));
+    await expect(screened.putExact(record)).rejects.toMatchObject(blocked);
+    expect(await screened.list()).toEqual([]);
+    const open = await TrajectDbMemoryStore.open(path.join(tmp, "v2.tedge"), { writeGate: false });
+    expect((await open.putExact(record)).content).toContain(SECRET);
   });
 });

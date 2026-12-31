@@ -95,3 +95,6 @@ export * from "./memory-databricks-vector-search.js";
 // The opt-in exact vector source over the in-process cluster index (`../ann`): a `MemoryVectorSource`
 // that declines below a size gate and otherwise returns the exact cosine top-k over the admitted ids.
 export * from "../ann/cluster-vector-source.js";
+// TrajectDB files: records and vectors in one encrypted folder on one machine, held to the full bar with no server and no
+// dependency. Its engine is loaded at the first read or save of a memory.
+export * from "./memory-trajectdb.js";

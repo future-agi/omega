@@ -236,7 +236,7 @@ export async function runAdmissionDrill({ worker = scriptedModel({ id: "scripted
 
 The default tool, with no `fanOutAdmission` set, also takes `children` next to `depth`, `roles` and `maxAgents`, and admits or refuses them the same way; a call with only `task` runs the society. With `fanOutAdmission: true`, the tool's input becomes `{ task, children }`. Each child needs an `id`, a `goal`, a `role` (`explore`, `implement`, `test`, `fix`, `package` or `review`), `independent`, a `scope` and a `successCriterion`. Each proposal passes the input schema first, then admission:
 
-1. **One lane.** Admission answers `single` and hands control back to the lead. This is not an error: the result has `ok: true` and `executionSucceeded: false`.
+1. **One lane.** Admission answers `single` and hands control back to the lead. The result has `ok: false` and `executionSucceeded: false`, and says that the helper it names was not started, so the lead credits it with nothing. A call that names no lane at all has `ok: true`.
 2. **A role outside the specialist set.** The input schema refuses `researcher` before the tool runs, so the lead sees `Invalid input for delegate_to_society: …`.
 3. **A criterion with no quoted text.** Admission refuses `a thorough summary` with `uncheckable-criterion`. A criterion must say `exactly` and quote the text the member's tools should return.
 4. **Two valid lanes.** Admitted as `fan_out`. The lanes run in parallel, one member call each, and the `admission` receipt lists `admittedChildIds` and `executedChildIds`.

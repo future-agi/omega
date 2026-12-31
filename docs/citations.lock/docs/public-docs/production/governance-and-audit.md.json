@@ -13,7 +13,7 @@
       "packages/core/src/audit-log-store.ts:202-309": [{ "text": "export class InMemoryOmegaAuditLogStore implements OmegaAuditLogStore {", "sha": "28db7f1d6ae0" }],
       "packages/core/src/audit-log-store.ts:31-59": [{ "text": "export interface OmegaAuditLogEntry {", "sha": "851567661e54" }],
       "packages/core/src/audit-log-store.ts:326-353": [{ "text": "async verifyChain(): Promise<OmegaAuditLogChainVerification> {", "sha": "9ee85c5c2c2a" }],
-      "packages/core/src/audit-log-store.ts:416-511": [{ "text": "private async commitHeight(entries: readonly OmegaAuditLogEntry[]): Promise<void> {", "sha": "ab2019178d3b" }],
+      "packages/core/src/audit-log-store.ts:416-511": [{ "text": "private async commitHeight(entries: readonly OmegaAuditLogEntry[]): Promise<void> {", "sha": "e64db75b8364" }],
       "packages/core/src/audit-log-store.ts:61-83": [{ "text": "export interface OmegaAuditLogRecordOptions {", "sha": "a41819fce700" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:376": [{ "text": "const durable = rootDir !== undefined;", "sha": "e8c9dd6ed4fa" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:423-445": [{ "text": "// --- Promotion: one decide path + a durable ledger backing the promotions plane ---", "sha": "58b88ffd7b13" }],

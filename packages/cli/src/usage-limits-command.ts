@@ -101,7 +101,7 @@ export async function usageLimitsCommand(
         : "tokens unavailable";
     write(
       io,
-      `Session\n  ${sessionTokens}\n${formatAccountUsageLimitsText(stableReport)}\n${formatPooledAccountsText(accounts)} `,
+      `Session\n  ${sessionTokens}\n${formatAccountUsageLimitsText(stableReport)}\n${formatPooledAccountsText(accounts)}`,
     );
   }
   return 0;

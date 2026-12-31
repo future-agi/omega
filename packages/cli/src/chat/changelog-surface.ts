@@ -47,6 +47,11 @@ export function parseChangelog(markdown: string): readonly ChangelogEntry[] {
     const line = rawLine.replace(/\s+$/u, "");
     const heading = /^##\s+(.+)$/u.exec(line);
     if (heading !== null && !line.startsWith("###")) {
+      if (!isVersionEntryHeading(heading[1]!)) {
+        entry = undefined;
+        section = undefined;
+        continue;
+      }
       const parsedHeading = parseEntryHeading(heading[1]!);
       entry = { version: parsedHeading.version, ...(parsedHeading.date !== undefined ? { date: parsedHeading.date } : {}), sections: [] };
       section = undefined;
@@ -80,18 +85,28 @@ export function parseChangelog(markdown: string): readonly ChangelogEntry[] {
   return entries;
 }
 
+function isVersionEntryHeading(text: string): boolean {
+  const trimmed = text.trim();
+  return /^\[[^\]]+\]/u.test(trimmed) || /^unreleased\b/iu.test(trimmed) || /^v?\d+\.\d+/u.test(trimmed);
+}
+
 function parseEntryHeading(text: string): { version: string; date?: string } {
-  const bracketed = /^\[([^\]]+)\]\s*(?:-\s*(.+))?$/u.exec(text.trim());
+  const trimmed = text.trim();
+  const parenDate = /^\[?([^\]\s]+)\]?\s+\((\d{4}-\d{2}-\d{2})\)$/u.exec(trimmed);
+  if (parenDate !== null) {
+    return { version: parenDate[1]!.replace(/^v(?=\d)/iu, ""), date: parenDate[2]! };
+  }
+  const bracketed = /^\[([^\]]+)\]\s*(?:-\s*(.+))?$/u.exec(trimmed);
   if (bracketed !== null) {
     const date = bracketed[2]?.trim();
-    return { version: bracketed[1]!.trim(), ...(date !== undefined && date.length > 0 ? { date } : {}) };
+    return { version: bracketed[1]!.trim().replace(/^v(?=\d)/iu, ""), ...(date !== undefined && date.length > 0 ? { date } : {}) };
   }
-  const plain = /^(\S+)\s*(?:-\s*(.+))?$/u.exec(text.trim());
+  const plain = /^(\S+)\s*(?:-\s*(.+))?$/u.exec(trimmed);
   if (plain !== null) {
     const date = plain[2]?.trim();
-    return { version: plain[1]!, ...(date !== undefined && date.length > 0 ? { date } : {}) };
+    return { version: plain[1]!.replace(/^v(?=\d)/iu, ""), ...(date !== undefined && date.length > 0 ? { date } : {}) };
   }
-  return { version: text.trim() };
+  return { version: trimmed };
 }
 
 function cleanInline(text: string): string {
@@ -105,7 +120,13 @@ export function selectChangelogEntries(
 ): { readonly entries: readonly ChangelogEntry[]; readonly requested: string; readonly notFound?: string } {
   const trimmed = arg?.trim() ?? "";
   if (trimmed.length === 0) {
-    return { entries: entries.slice(0, 1), requested: "latest" };
+    const latest =
+      entries.find(
+        (entry) =>
+          entry.version.toLowerCase() !== "unreleased" ||
+          entry.sections.some((section) => section.items.length > 0),
+      ) ?? entries[0];
+    return { entries: latest === undefined ? [] : [latest], requested: "latest" };
   }
   if (trimmed.toLowerCase() === "all") {
     return { entries, requested: "all" };
@@ -124,7 +145,9 @@ export function changelogCandidatePaths(entryPath: string | undefined): readonly
     return [];
   }
   const dir = path.dirname(entryPath);
-  return [dir, path.join(dir, ".."), path.join(dir, "..", "..")].map((base) => path.normalize(path.join(base, "CHANGELOG.md")));
+  return [dir, path.join(dir, ".."), path.join(dir, "..", ".."), path.join(dir, "..", "..", "..")].map((base) =>
+    path.normalize(path.join(base, "CHANGELOG.md")),
+  );
 }
 
 export interface ChangelogIoSeam {
@@ -145,9 +168,19 @@ export function loadChangelog(seam: ChangelogIoSeam = {}): { readonly path: stri
     }
   }
   const readFile = seam.readFile ?? defaultReadFile;
-  for (const candidate of changelogCandidatePaths(entry)) {
+  const candidates = changelogCandidatePaths(entry);
+  for (const candidate of candidates) {
     const markdown = readFile(candidate);
     if (markdown !== undefined) {
+      // In a source checkout, packages/cli/CHANGELOG.md is an old package stub; prefer the repo root CHANGELOG.md when present.
+      const isCliPkgStub = /(?:^|[\\/])packages[\\/]cli[\\/]CHANGELOG\.md$/u.test(candidate);
+      const repoRootCandidate = candidates.at(-1);
+      if (isCliPkgStub && repoRootCandidate !== undefined && repoRootCandidate !== candidate) {
+        const rootMarkdown = readFile(repoRootCandidate);
+        if (rootMarkdown !== undefined) {
+          return { path: repoRootCandidate, markdown: rootMarkdown };
+        }
+      }
       return { path: candidate, markdown };
     }
   }

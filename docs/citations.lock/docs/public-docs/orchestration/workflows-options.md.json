@@ -73,7 +73,7 @@
       "packages/core/src/workflow.ts:2577-2642": [{ "text": "if (node.kind === \"workflow\" || node.kind === \"map\") {", "sha": "0a991492829b" }],
       "packages/core/src/workflow.ts:2633-2641": [{ "text": "state.inFlight?.running.set(node.id, { at: state.checkpoints.length, input: nodeInput });", "sha": "56f938642228" }, { "text": "state.inFlight?.running.set(node.id, { at: state.checkpoints.length, input: nodeInput });", "sha": "56f938642228" }],
       "packages/core/src/workflow.ts:2644-2647": [{ "text": "if (node.kind === \"agent\") {", "sha": "a3fe63c712a8" }],
-      "packages/core/src/workflow.ts:2745-2897": [{ "text": "if (node.kind === \"tool\") {", "sha": "1e57b4445bd0" }],
+      "packages/core/src/workflow.ts:2745-2897": [{ "text": "if (node.kind === \"tool\") {", "sha": "459ddce75ce2" }],
       "packages/core/src/workflow.ts:3095-3127": [{ "text": "private async runChildWorkflow(", "sha": "83096fde8213" }],
       "packages/core/src/workflow.ts:3095-3157": [{ "text": "private async runChildWorkflow(", "sha": "9700ac6acb66" }],
       "packages/core/src/workflow.ts:3110-3127": [{ "text": "const runner = new AgentWorkflowRunner({", "sha": "4e3ee01476cd" }, { "text": "const runner = new AgentWorkflowRunner({", "sha": "4e3ee01476cd" }, { "text": "const runner = new AgentWorkflowRunner({", "sha": "4e3ee01476cd" }],

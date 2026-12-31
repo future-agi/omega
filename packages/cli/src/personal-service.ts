@@ -54,6 +54,23 @@ export interface PersonalServicePlanOptions {
 
 const SERVICE_VALUE_FLAGS = new Set(["--platform", "--name", "--label", "--service-dir", "--log-dir"]);
 const SERVICE_BOOLEAN_FLAGS = new Set(["--activate", "--dry-run", "--json"]);
+const MANAGED_SERVICE_ENV_NAMES = [
+  "OMEGA_MANAGED_SETTINGS_PATH",
+  "OMEGA_MANAGED_POLICY_CACHE_PATH",
+  "OMEGA_SHELL_CONFINEMENT",
+  "OMEGA_LOCAL_ONLY"
+] as const;
+type ManagedServiceEnvironment = Readonly<Record<(typeof MANAGED_SERVICE_ENV_NAMES)[number], string>>;
+
+function managedServiceEnvironment(env: NodeJS.ProcessEnv | undefined): ManagedServiceEnvironment {
+  const selected: Record<string, string> = {};
+  for (const name of MANAGED_SERVICE_ENV_NAMES) {
+    const value = env?.[name];
+    if (value !== undefined) selected[name] = value;
+  }
+  return selected as ManagedServiceEnvironment;
+}
+
 
 export function createPersonalServicePlan(args: readonly string[], options: PersonalServicePlanOptions): PersonalServicePlan {
   const platform = servicePlatform(valueAfter(args, "--platform"), options.platform);
@@ -62,6 +79,7 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
   const workingDirectory = options.cwd;
   const command = options.nodePath;
   const superviseArgs = [options.cliPath, "personal", "supervise", ...serviceSuperviseArgs(args)];
+  const serviceEnv = managedServiceEnvironment(options.env);
   // W2-08 — the service runs from this workspace, so its schedule daemon drains these paths.
   const scheduleDaemon: PersonalServiceSchedulePlan = {
     scheduledTaskStorePath: resolveScheduledTaskStorePath(workingDirectory),
@@ -85,7 +103,8 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
       args: superviseArgs,
       workingDirectory,
       logPath: paths.logPath,
-      errorLogPath: paths.errorLogPath
+      errorLogPath: paths.errorLogPath,
+      env: serviceEnv
     });
     const launchdTarget = `gui/${process.getuid?.() ?? "$UID"}`;
     return {
@@ -117,7 +136,8 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
       args: superviseArgs,
       workingDirectory,
       logPath: paths.logPath,
-      errorLogPath: paths.errorLogPath
+      errorLogPath: paths.errorLogPath,
+      env: serviceEnv
     });
     return {
       serviceName,
@@ -144,7 +164,8 @@ export function createPersonalServicePlan(args: readonly string[], options: Pers
     label,
     command,
     args: superviseArgs,
-    workingDirectory
+    workingDirectory,
+    env: serviceEnv
   });
   return {
     serviceName,
@@ -278,8 +299,11 @@ function launchdPlist(input: {
   readonly workingDirectory: string;
   readonly logPath?: string | undefined;
   readonly errorLogPath?: string | undefined;
+  readonly env: ManagedServiceEnvironment;
 }): string {
   const programArguments = [input.command, ...input.args].map((item) => `    <string>${xmlText(item)}</string>`).join("\n");
+  const environment = Object.entries(input.env).map(([name, value]) => `    <key>${xmlText(name)}</key>\n    <string>${xmlText(value)}</string>`).join("\n");
+  const environmentBlock = environment.length === 0 ? "" : `  <key>EnvironmentVariables</key>\n  <dict>\n${environment}\n  </dict>\n`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -296,7 +320,7 @@ ${programArguments}
   <true/>
   <key>KeepAlive</key>
   <false/>
-${input.logPath ? `  <key>StandardOutPath</key>\n  <string>${xmlText(input.logPath)}</string>\n` : ""}${input.errorLogPath ? `  <key>StandardErrorPath</key>\n  <string>${xmlText(input.errorLogPath)}</string>\n` : ""}</dict>
+${input.logPath ? `  <key>StandardOutPath</key>\n  <string>${xmlText(input.logPath)}</string>\n` : ""}${input.errorLogPath ? `  <key>StandardErrorPath</key>\n  <string>${xmlText(input.errorLogPath)}</string>\n` : ""}${environmentBlock}</dict>
 </plist>
 `;
 }
@@ -308,7 +332,9 @@ function systemdUnit(input: {
   readonly workingDirectory: string;
   readonly logPath?: string | undefined;
   readonly errorLogPath?: string | undefined;
+  readonly env: ManagedServiceEnvironment;
 }): string {
+  const environment = Object.entries(input.env).map(([name, value]) => `Environment=${name}=${systemdQuote(value)}\n`).join("");
   return `[Unit]
 Description=Omega personal agent (${input.label})
 After=network-online.target
@@ -318,7 +344,7 @@ Type=simple
 WorkingDirectory=${systemdQuote(input.workingDirectory)}
 ExecStart=${[input.command, ...input.args].map(systemdQuote).join(" ")}
 Restart=no
-${input.logPath ? `StandardOutput=append:${input.logPath}\n` : ""}${input.errorLogPath ? `StandardError=append:${input.errorLogPath}\n` : ""}
+${environment}${input.logPath ? `StandardOutput=append:${input.logPath}\n` : ""}${input.errorLogPath ? `StandardError=append:${input.errorLogPath}\n` : ""}
 [Install]
 WantedBy=default.target
 `;
@@ -329,9 +355,11 @@ function windowsTaskScript(input: {
   readonly command: string;
   readonly args: readonly string[];
   readonly workingDirectory: string;
+  readonly env: ManagedServiceEnvironment;
 }): string {
+  const environment = Object.entries(input.env).map(([name, value]) => `$env:${name} = ${powerShellString(value)}\n`).join("");
   return `$ErrorActionPreference = 'Stop'
-$Action = New-ScheduledTaskAction -Execute ${powerShellString(input.command)} -Argument ${powerShellString(input.args.map(windowsArg).join(" "))} -WorkingDirectory ${powerShellString(input.workingDirectory)}
+${environment}$Action = New-ScheduledTaskAction -Execute ${powerShellString(input.command)} -Argument ${powerShellString(input.args.map(windowsArg).join(" "))} -WorkingDirectory ${powerShellString(input.workingDirectory)}
 $Trigger = New-ScheduledTaskTrigger -AtLogOn
 $Settings = New-ScheduledTaskSettingsSet -RestartCount 0 -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName ${powerShellString(input.label)} -Action $Action -Trigger $Trigger -Settings $Settings -Description 'Omega personal agent supervisor' -Force

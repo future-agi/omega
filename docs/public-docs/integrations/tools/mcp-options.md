@@ -953,7 +953,7 @@ Trusted, `list_notes`, which the server marks read-only, drops to `low` risk and
 
 <details><summary>Source</summary>
 
-The options are `packages/core/src/mcp-registry.ts:128-174` and the entry shape `packages/core/src/mcp-registry.ts:40-76`. The allowlist check, with the allowlist first, is `packages/core/src/mcp-registry.ts:215-229`, and the error is `packages/core/src/mcp-registry.ts:196-208`. The call builds a client from the entry and the options (`packages/core/src/mcp-registry.ts:298-324`), passes `trusted` on, closes a client it built when importing fails, and registers the tools (`packages/core/src/mcp-registry.ts:244-284`). The namespace rule is `packages/core/src/mcp-registry.ts:327-332`. A server entry passed in place of an id is reduced to its `id` (`packages/core/src/mcp-registry.ts:249-250`).
+The options are `packages/core/src/mcp-registry.ts:128-174` and the entry shape `packages/core/src/mcp-registry.ts:40-76`. The allowlist check, with the allowlist first, is `packages/core/src/mcp-registry.ts:215-229`, and the error is `packages/core/src/mcp-registry.ts:196-208`. The call builds a client from the entry and the options (`packages/core/src/mcp-registry.ts:298-324`), passes `trusted` on, closes a client it built when importing fails, and registers the tools (`packages/core/src/mcp-registry.ts:244-284`). The namespace rule is `packages/core/src/mcp-registry.ts:327-343`. A server entry passed in place of an id is reduced to its `id` (`packages/core/src/mcp-registry.ts:249-250`).
 
 </details>
 

@@ -269,16 +269,16 @@ The quarantined record in this store was written with `--metadata '{"omegaQuaran
 <!-- fields -->
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
-| `--verify`, `--erase` | flag | off | Erase with a receipt: remove the links to the record, redact its text from the log, and re-read to prove it is gone. |
-| `--no-cascade` | flag | off | With `--verify`: keep the links. The receipt then reports them as dangling and the erasure as not verified. |
-| `--reason "<text>"` | string | none | With `--verify`: recorded on the receipt. |
-| `--requested-by <who>` | string | none | With `--verify`: recorded on the receipt. With `--all-tenants`: required, and recorded as the actor on the operation-log entry. |
-| `--receipt-out <file>` | path | none | With `--verify`: also write the receipt to this file. |
+| `--verify`, `--erase` | flag | off | Print the receipt of the erase, and exit by it also when nothing was erased. |
+| `--no-cascade` | flag | off | Keep the links to the record. The receipt then reports them as dangling and the erasure as not verified. |
+| `--reason "<text>"` | string | none | Recorded on the receipt. |
+| `--requested-by <who>` | string | none | Recorded on the receipt. With `--all-tenants`: required, and recorded as the actor on the operation-log entry. |
+| `--receipt-out <file>` | path | none | Also write the receipt to this file. |
 | `--workspace-id`, `--org-id`, `--agent-id` (`--agent-ids`), `--session-id`, `--owner-id` (`--user-id`) | string | none | Delete as this tenant: only its own records go, by `--tenancy`. With `--tenancy multi-tenant`, only records that name its `--org-id`, and any flag but `--org-id` needs `--org-id` beside it, or the command refuses. A record it sees but does not own, such as a `global` one, is kept, and the answer says `not deleted` (with `--verify`, `NOT erased`). |
 | `--tenancy <mode>` | `single-org` or `multi-tenant` | `single-org` | How the tenant flags treat organizations ([Tenancy](scopes-and-tenancy-admin.md#tenancy-one-organization-or-several)). `single-org`: a record that names no organization is its owner's, and the flags need no `--org-id`. `multi-tenant`: such a record is the administrator's, a flag below the organization needs `--org-id`, and a delete with no tenant flag needs `--all-tenants`. |
-| `--all-tenants` | flag | off | The platform administrator's delete across organizations: the tenant flags, which then need no `--org-id`, select whose record goes, in any organization. Needs `--requested-by`; refuses `--verify`. The store's operation log records the actor and the count. |
+| `--all-tenants` | flag | off | The platform administrator's delete across organizations: the tenant flags, which then need no `--org-id`, select whose record goes, in any organization. Needs `--requested-by`; refuses `--verify`. The store's operation log records the actor and the count, and keeps the text. |
 
-A plain `delete` of an id that is not there prints `not found` and exits 0. Without a tenant flag the delete is the administrator's and removes any record; with `--tenancy multi-tenant` it is refused unless `--all-tenants` is given. The transcript is on [The omega memory CLI](cli.md#erase-a-record); `--json` prints the receipt with `reason` and `requestedBy`.
+Every delete removes the links to the record, redacts its text from the log and reads it back; with a remembered fact go the records of past turns that have it. A plain `delete` of an id that is not there prints `not found` and exits 0. Without a tenant flag the delete is the administrator's and removes any record; with `--tenancy multi-tenant` it is refused unless `--all-tenants` is given. The transcript is on [The omega memory CLI](cli.md#erase-a-record); `--json` prints the receipt with `reason` and `requestedBy`.
 
 The command refuses, before it opens the store, any argument it does not read. That covers an unknown flag, a `--flag=value` spelling, a flag with no value, an empty tenant id, two different ids for one tenant, and a second record id. It also covers a second, different `--store`, `--reason`, `--requested-by`, `--receipt-out` or `--tenancy`, since the command reads one of each, and a `--tenancy` other than the two modes.
 
@@ -454,7 +454,7 @@ Unlike a record, a workspace block can be created without `--workspace-id`; it t
 | `--label "<text>"` | string | none | A name for the link. |
 | `--metadata <json>` | JSON object | none | Stored on the link. A `resolvedAt` time in it marks the conflict resolved. |
 
-The transcript is on [The omega memory CLI](cli.md#links-and-conflicts). `link create` refuses an id that does not exist in the store; if a linked record is deleted later, `conflict policy` fails its missing-endpoint gate.
+The transcript is on [The omega memory CLI](cli.md#links-and-conflicts). `link create` refuses an id that does not exist in the store; if a linked record is deleted later, its links go with it. With `omega memory delete <id> --no-cascade` they stay, and `conflict policy` fails its missing-endpoint gate.
 
 ## `conflicts` and `conflict`
 
@@ -493,8 +493,10 @@ memory conflict policy: passed (high); 0 pending gates, 0 failed gates, 1 cluste
 $ omega memory conflict policy --strict
 memory conflict policy: blocked (critical); 0 pending gates, 2 failed gates, 1 clusters
 
-$ omega memory delete mem_3
+$ omega memory delete mem_3 --no-cascade
 memory mem_3 deleted
+memory mem_3 erased · sha256=<12 hex>… · links cascaded=0 · DANGLING=1 · audit redacted=2 · AUDIT RESIDUAL ⚠ · VERIFY FAILED ✗
+(exit status 3)
 
 $ omega memory conflict policy --max-open-contradictions 5
 memory conflict policy: blocked (critical); 1 pending gates, 1 failed gates, 1 clusters

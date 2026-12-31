@@ -1,7 +1,12 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { captureProviderRateLimitSnapshot, clearProviderRateLimitSnapshots } from "@omega/core";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { RedactedSecret } from "../connect/redacted-secret.js";
+import { OmegaConnectStore } from "../connect/store.js";
+import { OmegaProviderStore } from "../providers/provider-store.js";
 import {
   __testing,
   fetchAccountUsageLimits,
@@ -690,4 +695,177 @@ it("explains proxy and API-key routes clearly without hitting vendor OAuth endpo
   } finally {
     clearProviderRateLimitSnapshots();
   }
+});
+
+describe("R1 usage limits privacy, default provider, and truthful fallback", () => {
+  beforeEach(() => __testing.clearCache());
+
+  it("never reads foreign ~/.codex/auth.json or ~/.claude/* when Omega is unsigned", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-r1-foreign-"));
+    try {
+      mkdirSync(path.join(home, ".codex"), { recursive: true });
+      writeFileSync(
+        path.join(home, ".codex", "auth.json"),
+        JSON.stringify({ tokens: { access_token: "codex-test-token", account_id: "codex-acct" } }),
+      );
+      writeFileSync(
+        path.join(home, ".codex", "config.toml"),
+        'model_provider = "local"\n[model_providers.local]\nbase_url = "http://127.0.0.1:9999/v1"\n',
+      );
+      mkdirSync(path.join(home, ".claude"), { recursive: true });
+      writeFileSync(
+        path.join(home, ".claude", "settings.json"),
+        JSON.stringify({ env: { ANTHROPIC_BASE_URL: "http://127.0.0.1:8888", ANTHROPIC_AUTH_TOKEN: "claude-tok" } }),
+      );
+
+      const fetchMock = vi.fn<typeof fetch>();
+      const snapshot = await fetchAccountUsageLimits({
+        env: { HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_BRAIN_DIR: path.join(home, ".omega", "brain") },
+        fetch: fetchMock,
+        refresh: true,
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(snapshot.account.provider).toBe("unknown");
+      expect(snapshot.account.source).toBe("local");
+      expect(snapshot.account.unavailableReason).toBe("No account connected. Run omega login.");
+      expect(snapshot.account.unavailableReason).not.toContain("Proxy account usage endpoint");
+      expect(snapshot.account.unavailableReason).not.toContain("showing captured response-header limits instead");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("respects configured default Anthropic provider even when OpenAI is also saved", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-r1-default-provider-"));
+    try {
+      const env = { HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_BRAIN_DIR: path.join(home, ".omega", "brain") };
+      const store = new OmegaConnectStore({ env });
+      await store.setCredential({
+        vendor: "anthropic",
+        authMode: "apiKey",
+        secret: new RedactedSecret("sk-ant-saved-first", "test"),
+        source: "manual",
+      });
+      await store.setCredential({
+        vendor: "openai",
+        authMode: "oauth",
+        secret: new RedactedSecret("oa-oauth-saved-second", "test"),
+        source: "login",
+      });
+      writeFileSync(
+        path.join(home, ".omega", "config.json"),
+        JSON.stringify({ backend: "anthropic" }),
+      );
+
+      const fetchMock = vi.fn<typeof fetch>();
+      const snapshot = await fetchAccountUsageLimits({
+        env,
+        fetch: fetchMock,
+        refresh: true,
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(snapshot.account.provider).toBe("anthropic");
+      expect(snapshot.account.source).toBe("anthropic-api-key");
+      expect(snapshot.account.unavailableReason).toBe(
+        "API key authentication does not expose vendor OAuth quota windows.",
+      );
+
+      // Also verify chat-model-memory lastVendor overrides hardcoded OpenAI order when config.json has no backend
+      writeFileSync(path.join(home, ".omega", "config.json"), JSON.stringify({}));
+      writeFileSync(
+        path.join(home, ".omega", "chat-model-memory.json"),
+        JSON.stringify({ version: 1, lastVendor: "anthropic" }),
+      );
+      __testing.clearCache();
+      const viaLastVendor = await fetchAccountUsageLimits({
+        env,
+        fetch: fetchMock,
+        refresh: true,
+      });
+      expect(viaLastVendor.account.provider).toBe("anthropic");
+
+      // Also verify pooled accounts in providers.json are honored for the configured provider
+      const homePooled = mkdtempSync(path.join(tmpdir(), "omega-r1-pooled-"));
+      try {
+        const pooledEnv = { HOME: homePooled, OMEGA_HOME: path.join(homePooled, ".omega"), OMEGA_BRAIN_DIR: path.join(homePooled, ".omega", "brain") };
+        const providerStore = new OmegaProviderStore({ env: pooledEnv });
+        await providerStore.addAccount({
+          providerId: "anthropic",
+          label: "work-ant",
+          authMethod: "api-key",
+          material: { kind: "api-key", secret: new RedactedSecret("sk-ant-pooled", "test") },
+        });
+        await providerStore.addAccount({
+          providerId: "openai",
+          label: "work-oai",
+          authMethod: "api-key",
+          material: { kind: "api-key", secret: new RedactedSecret("sk-oai-pooled", "test") },
+        });
+        writeFileSync(
+          path.join(homePooled, ".omega", "config.json"),
+          JSON.stringify({ backend: "anthropic" }),
+        );
+        __testing.clearCache();
+        const pooledSnap = await fetchAccountUsageLimits({
+          env: pooledEnv,
+          fetch: fetchMock,
+          refresh: true,
+        });
+        expect(pooledSnap.account.provider).toBe("anthropic");
+        expect(pooledSnap.account.source).toBe("anthropic-api-key");
+      } finally {
+        rmSync(homePooled, { recursive: true, force: true });
+      }
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("shows truthful status without false response-header claim when no proxy or headers exist", async () => {
+    clearProviderRateLimitSnapshots();
+    const home = mkdtempSync(path.join(tmpdir(), "omega-r1-noproxy-"));
+    try {
+      const fetchMock = vi.fn<typeof fetch>();
+      const noLogin = await fetchAccountUsageLimits({
+        env: { HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_BRAIN_DIR: path.join(home, ".omega", "brain") },
+        fetch: fetchMock,
+        refresh: true,
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(noLogin.account.source).toBe("local");
+      expect(noLogin.account.unavailableReason).toBe("No account connected. Run omega login.");
+      expect(noLogin.account.unavailableReason).not.toContain("Proxy account usage endpoint");
+      expect(noLogin.account.unavailableReason).not.toContain(
+        "showing captured response-header limits instead",
+      );
+
+      const envKeyOnly = await fetchAccountUsageLimits({
+        env: { HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_BRAIN_DIR: path.join(home, ".omega", "brain"), ANTHROPIC_API_KEY: "sk-ant-env-only" },
+        fetch: fetchMock,
+        refresh: true,
+      });
+      expect(envKeyOnly.account.unavailableReason).not.toContain("Proxy account usage endpoint");
+      expect(envKeyOnly.account.unavailableReason).not.toContain(
+        "showing captured response-header limits instead",
+      );
+
+      const anthropicNoCreds = await fetchAccountUsageLimits({
+        provider: "anthropic",
+        env: { HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_BRAIN_DIR: path.join(home, ".omega", "brain") },
+        fetch: fetchMock,
+        refresh: true,
+      });
+      expect(anthropicNoCreds.account.unavailableReason).toBe(
+        "No credentials configured for anthropic. Run omega login anthropic.",
+      );
+      expect(anthropicNoCreds.account.unavailableReason).not.toContain(
+        "showing captured response-header limits instead",
+      );
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+      clearProviderRateLimitSnapshots();
+    }
+  });
 });

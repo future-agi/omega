@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { createAuthSlashCommands } from "./auth-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -269,5 +272,52 @@ describe("the /login --json catalogue names the Anthropic commands for what they
       "omega auth login --anthropic --api-key",
       "omega auth login --openai --api-key"
     ]);
+  });
+});
+
+describe("/accounts command surface parity (SHOULD-FIX #10)", () => {
+  it("reports aligned usage flags including --provider and reset-cooldown, and guides add to /login", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-r1-accounts-"));
+    try {
+      const out = capture();
+      const commands = createAuthSlashCommands<void>({
+        io: { stdout: out.stdout, env: { HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_BRAIN_DIR: path.join(home, ".omega", "brain") } },
+        json: false,
+        workspaceRoot: "/workspace/project",
+        getProviderId: () => "anthropic",
+        getModel: () => "claude-test",
+        getBackend: () => "anthropic",
+      });
+      await commands.accounts.run("/accounts add openai", undefined);
+      expect(out.text()).toContain("/login");
+      expect(out.text()).toContain("omega login <vendor> --add");
+
+      const outUnknown = capture();
+      const commands2 = createAuthSlashCommands<void>({
+        io: { stdout: outUnknown.stdout, env: { HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_BRAIN_DIR: path.join(home, ".omega", "brain") } },
+        json: false,
+        workspaceRoot: "/workspace/project",
+        getProviderId: () => "anthropic",
+        getModel: () => "claude-test",
+        getBackend: () => "anthropic",
+      });
+      await commands2.accounts.run("/accounts bogus", undefined);
+      expect(outUnknown.text()).toContain("--provider");
+      expect(outUnknown.text()).toContain("reset-cooldown");
+
+      const outReset = capture();
+      const commands3 = createAuthSlashCommands<void>({
+        io: { stdout: outReset.stdout, env: { HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_BRAIN_DIR: path.join(home, ".omega", "brain") } },
+        json: false,
+        workspaceRoot: "/workspace/project",
+        getProviderId: () => "anthropic",
+        getModel: () => "claude-test",
+        getBackend: () => "anthropic",
+      });
+      await commands3.accounts.run("/accounts reset-cooldown", undefined);
+      expect(outReset.text()).toContain("Reset cooldown for 0 accounts.");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
   });
 });

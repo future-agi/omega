@@ -296,6 +296,15 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
       const air = row > 0 && !seen[row - 1]!.hasWords && !seen[row - 1]!.isFilled && !seen[row]!.isFilled ? 1 : 0;
       return point !== undefined && point.row <= 1 + rowsOfName(row) + air && searched.current[scroll.order(scroll.pointAt(row - point.row - 1)?.id ?? "")]?.role === "user";
     };
+    /** Whether words of Omega stand from this row on, before the person's next message. */
+    const hasMoreWords = (row: number): boolean => {
+      for (let below = row; below < painted.length; below += 1) {
+        const message = searched.current[scroll.order(scroll.pointAt(below)?.id ?? "")];
+        if (message?.role === "user") return false;
+        if ((seen[below] ?? seenRow(painted[below]!)).hasWords) return true;
+      }
+      return false;
+    };
     // Above a card the name takes no row out of a thing: that thing goes, too.
     const missing = at === undefined || !isWhole || hangs || beginsPart(words) ? 0 : rowsOfName(words) - (beginOf(words) - covered);
     const next = missing > 0 ? behindThing(seen, words) : undefined;
@@ -326,8 +335,11 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     if (isBegin && covered < 2) return;
     // In a window of few rows the text itself is worth more than the name.
     if (nameAt >= begins && painted.length < APART_FROM_ROWS) return;
-    lines[from + nameAt] = drawOmegasName(width, colours, isDone, !isBegin);
     const isTight = seen[words]!.isFilled && nameAt + 1 >= begins;
+    const taken = nameAt + (isTight ? 1 : 0);
+    // Nor does it take the last words of an answer: nothing of Omega's would stand below it.
+    if (taken >= words && !hasMoreWords(taken + 1)) return;
+    lines[from + nameAt] = drawOmegasName(width, colours, isDone, !isBegin);
     if (isTight) lines[from + nameAt + 1] = "";
     underName.current = Math.max(0, nameAt + (isTight ? 2 : 1) - begins);
   };

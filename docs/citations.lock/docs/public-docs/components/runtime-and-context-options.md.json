@@ -259,7 +259,7 @@
       "packages/core/src/tool-skill.ts:191-192": [{ "text": "/** Deterministic clock: returns a monotonically-increasing integer (used for hint ids). */", "sha": "39ff163c7371" }],
       "packages/core/src/tools.ts:667-699": [{ "text": "/**", "sha": "add80be013f4" }],
       "packages/core/src/tools.ts:686-693": [{ "text": "if (executionOptions.toolRetry !== undefined) {", "sha": "0c8dd0b78ffa" }],
-      "packages/core/src/tools.ts:914-942": [{ "text": "} catch (error) {", "sha": "ef48dc5327da" }],
+      "packages/core/src/tools.ts:914-942": [{ "text": "} catch (error) {", "sha": "a14d8bd09f17" }],
       "packages/core/src/types.ts:1765-1769": [{ "text": "/**", "sha": "d30b7f05ab76" }],
       "packages/core/src/types.ts:390-399": [{ "text": "/**", "sha": "c4b7d9f0ee72" }],
       "packages/core/src/war-pressure.ts:429-474": [{ "text": "export interface RuntimePressureOptions {", "sha": "9ba0420300a1" }],

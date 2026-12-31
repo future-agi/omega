@@ -25,11 +25,13 @@ export async function main() {
       "--reviewer-id", "dana", "--reason", "Finance review"
     ]);
     cli.run(["conflict", "policy", "--strict"]);
-    cli.run(["delete", "{mem_3}"]);
+    cli.run(["delete", "{mem_3}", "--no-cascade"]);
     cli.run(["conflict", "policy", "--max-open-contradictions", "5"]);
     cli.run(["conflict", "policy", "--max-open-contradictions", "5", "--allow-missing-endpoints"]);
-    console.log(cli.transcript);
-    return { transcript: cli.transcript, runs: cli.runs };
+    // The digest is keyed under the store's random data key, so it differs on every run.
+    const transcript = cli.transcript.replace(/sha256=[0-9a-f]{12}…/g, "sha256=<12 hex>…");
+    console.log(transcript);
+    return { transcript, runs: cli.runs };
   } finally {
     cli.dispose();
   }

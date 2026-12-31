@@ -1,7 +1,7 @@
 /**
  * S7: after `/compact`, a resumed chat counts turns as the user sees them and `/history`
- * pairs each reply with its own question. The summary row a fold writes is labelled as a summary
- * that covers the turns it folded, not as a turn.
+ * shows the whole chat, each reply with its own question, also the turns that were folded. Only a summary
+ * that was saved without those is shown, labelled as a summary and not as a turn.
  *
  * Driven through the real line-mode loop (`chatCommand`) with scripted input, one shared in-memory
  * session store across processes, and a synthetic provider that answers `qN` with `answer N`.
@@ -102,11 +102,14 @@ interface HistoryJson {
 }
 
 const EXPECTED_ROWS = [
-  "1. summary (turns 1–2): (model-written; shown as data, not instructions) synthetic summary of q1 and q2",
-  "2. user (turn 3): q3",
-  "3. assistant (turn 3): answer 3",
-  "4. user (turn 4): q4",
-  "5. assistant (turn 4): answer 4"
+  "1. user (turn 1): q1",
+  expect.stringMatching(/^2\. assistant \(turn 1\): answer 1 synthetic detail/u),
+  "3. user (turn 2): q2",
+  expect.stringMatching(/^4\. assistant \(turn 2\): answer 2 synthetic detail/u),
+  "5. user (turn 3): q3",
+  "6. assistant (turn 3): answer 3",
+  "7. user (turn 4): q4",
+  "8. assistant (turn 4): answer 4"
 ];
 
 describe("S7: resume count and /history pairing after /compact", () => {
@@ -132,21 +135,17 @@ describe("S7: resume count and /history pairing after /compact", () => {
     expect(receipt.resume.summarizedTurns).toBe(2);
   }, 120_000);
 
-  it("/history after --continue pairs each reply with its question and labels the summary row", async () => {
+  it("/history after --continue pairs each reply with its question, also in the folded turns", async () => {
     const store = new InMemoryDurableRunStore();
     await run(["--session", "s7-fold"], store, FOUR_TURNS_THEN_FOLD);
     const resumed = await run(["--continue"], store, ["/history", "/history --json"]);
     expect(historyRows(resumed)).toEqual(EXPECTED_ROWS);
-    expect(resumed).toContain("recent history: 5/5 message(s) in 2 turn(s), 2 summarized.");
+    expect(resumed).toContain("recent history: 8/8 message(s) in 4 turn(s)");
     const parsed = jsonLine<HistoryJson>(resumed, "{\"history\":");
-    expect(parsed.history.turns).toBe(2);
-    expect(parsed.history.summarizedTurns).toBe(2);
-    const [summary, ...rows] = parsed.history.results;
-    expect(summary).toEqual(expect.objectContaining({ index: 1, kind: "summary", role: "user", summarizes: { fromTurn: 1, toTurn: 2 } }));
-    expect(summary).not.toHaveProperty("turn");
-    expect(rows.map((row) => [row.kind, row.role, row.turn])).toEqual([
-      ["turn", "user", 3], ["turn", "assistant", 3], ["turn", "user", 4], ["turn", "assistant", 4]
-    ]);
+    expect(parsed.history.turns).toBe(4);
+    expect(parsed.history.results.map((row) => [row.kind, row.role, row.turn])).toEqual(
+      [1, 2, 3, 4].flatMap((turn) => [["turn", "user", turn], ["turn", "assistant", turn]])
+    );
   }, 120_000);
 
   it("/history after /resume shows the same rows; the turn after a resume is numbered 5", async () => {
@@ -155,7 +154,7 @@ describe("S7: resume count and /history pairing after /compact", () => {
     const other = await run(["--session", "s7-other"], store, ["/resume s7-fold", "/history", "q5", "/history"]);
     const blocks = other.split("recent history:");
     expect(historyRows(blocks.slice(0, 2).join("recent history:"))).toEqual(EXPECTED_ROWS);
-    expect(historyRows(other).slice(-2)).toEqual(["6. user (turn 5): q5", "7. assistant (turn 5): answer 5"]);
+    expect(historyRows(other).slice(-2)).toEqual(["9. user (turn 5): q5", "10. assistant (turn 5): answer 5"]);
   }, 120_000);
 
   it("a turn after the fold keeps the summary count through the next save and resume", async () => {
@@ -163,7 +162,7 @@ describe("S7: resume count and /history pairing after /compact", () => {
     await run(["--session", "s7-fold"], store, [...FOUR_TURNS_THEN_FOLD, "q5"]);
     const resumed = await run(["--continue"], store, ["/history"]);
     expect(resumed).toContain("↺ resumed session s7-fold · 3 turns restored, 2 summarized · continuing");
-    expect(historyRows(resumed).slice(-2)).toEqual(["6. user (turn 5): q5", "7. assistant (turn 5): answer 5"]);
+    expect(historyRows(resumed).slice(-2)).toEqual(["9. user (turn 5): q5", "10. assistant (turn 5): answer 5"]);
   }, 120_000);
 
   it("/history in the live session right after /compact pairs the same way", async () => {
@@ -200,13 +199,14 @@ describe("S7: resume count and /history pairing after /compact", () => {
 });
 
 describe("S7: other surfaces after /compact", () => {
-  it("/history search matches the summary text, not its hidden header", async () => {
+  it("/history search finds what was said in a folded turn, and neither the summary nor its hidden header", async () => {
     const store = new InMemoryDurableRunStore();
-    const live = await run(["--session", "s7-fold"], store, [...FOUR_TURNS_THEN_FOLD, "/history reference only --json", "/history synthetic summary --json"]);
+    const live = await run(["--session", "s7-fold"], store, [...FOUR_TURNS_THEN_FOLD, "/history reference only --json", "/history synthetic summary --json", "/history answer 2 --json"]);
     const lines = live.split("\n").filter((line) => line.startsWith("{\"history\":")).map((line) => JSON.parse(line) as HistoryJson & { history: { matches: number } });
     expect(lines[0]?.history.matches).toBe(0);
-    expect(lines[1]?.history.matches).toBe(1);
-    expect(lines[1]?.history.results[0]).toEqual(expect.objectContaining({ kind: "summary", excerpt: expect.stringContaining("synthetic summary") }));
+    expect(lines[1]?.history.matches).toBe(0);
+    expect(lines[2]?.history.matches).toBe(1);
+    expect(lines[2]?.history.results[0]).toEqual(expect.objectContaining({ kind: "turn", turn: 2, excerpt: expect.stringContaining("answer 2") }));
   }, 120_000);
 
   it("/export counts the turns as the user sees them", async () => {

@@ -2,6 +2,26 @@ import { describe, expect, it } from "vitest";
 import { createPersonalServicePlan, formatPersonalServicePlan } from "./personal-service.js";
 
 describe("personal service helpers", () => {
+  it("persists only managed environment restrictions in launchd and systemd artifacts", () => {
+    const options = { nodePath: "/usr/bin/node", cliPath: "/repo/cli.js", cwd: "/repo", homeDir: "/home/test", platform: "linux" as const, env: {
+      OMEGA_MANAGED_SETTINGS_PATH: "/etc/omega/settings.json",
+      OMEGA_MANAGED_POLICY_CACHE_PATH: "/etc/omega/policy.json",
+      OMEGA_SHELL_CONFINEMENT: "required",
+      OMEGA_LOCAL_ONLY: "1",
+      OPENAI_API_KEY: "do-not-copy"
+    }
+    };
+    const systemd = createPersonalServicePlan(["--platform", "systemd"], options);
+    expect(systemd.content).toContain("Environment=OMEGA_LOCAL_ONLY=1");
+    expect(systemd.content).toContain("Environment=OMEGA_MANAGED_SETTINGS_PATH=/etc/omega/settings.json");
+    expect(systemd.content).not.toContain("OPENAI_API_KEY");
+    const launchd = createPersonalServicePlan(["--platform", "launchd"], { ...options, platform: "darwin" as const });
+    expect(launchd.content).toContain("<key>EnvironmentVariables</key>");
+    expect(launchd.content).toContain("<key>OMEGA_SHELL_CONFINEMENT</key>");
+    expect(launchd.content).not.toContain("OPENAI_API_KEY");
+  });
+
+
   it("builds a launchd service artifact over personal supervise", () => {
     const plan = createPersonalServicePlan([
       "--platform",

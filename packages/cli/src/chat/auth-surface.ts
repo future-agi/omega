@@ -221,6 +221,13 @@ export function createAuthSlashCommands<Ctx>(input: AuthSlashCommandInput): {
             } else writeOut(input.io, `No pooled account matches ${selector}.\n`);
             return;
           }
+          if (action === "add") {
+            writeOut(
+              input.io,
+              "Add an account with /login or `omega login <vendor> --add` in a terminal.\n",
+            );
+            return;
+          }
           if (action === "strategy") {
             const modes = ["fill_first", "round_robin", "least_used", "random"] as const;
             const mode = args.find((value) => (modes as readonly string[]).includes(value));
@@ -236,11 +243,33 @@ export function createAuthSlashCommands<Ctx>(input: AuthSlashCommandInput): {
             } else
               writeOut(
                 input.io,
-                "Usage: /accounts strategy [vendor] <fill_first|round_robin|least_used|random>\n",
+                "Usage: /accounts strategy [<vendor>] <fill_first|round_robin|least_used|random>\n",
               );
             return;
           }
-          writeOut(input.io, "Usage: /accounts [list|use <id|label>|strategy <mode>]\n");
+          if (action === "reset-cooldown") {
+            let accountId = selector;
+            if (selector !== undefined) {
+              const match = view.accounts.find(
+                (candidate) => candidate.id === selector || candidate.label === selector,
+              );
+              if (match === undefined) {
+                writeOut(input.io, `No pooled account matches ${selector}.\n`);
+                return;
+              }
+              accountId = match.id;
+            }
+            const count = await store.resetCooldown(accountId);
+            writeOut(
+              input.io,
+              `Reset cooldown for ${count} account${count === 1 ? "" : "s"}.\n`,
+            );
+            return;
+          }
+          writeOut(
+            input.io,
+            "Usage: /accounts [list [--provider <vendor>] | use <id|label> | strategy [<vendor>] <mode> | reset-cooldown [id|label]] [--json]\n",
+          );
         } catch (error) {
           writeOut(
             input.io,

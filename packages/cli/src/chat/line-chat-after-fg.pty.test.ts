@@ -76,7 +76,7 @@ print("TRUST", shown(b"a-folder-to-trust", b"don't trust"))
 os.write(master, b"trust\\r")
 read(1.5, b"<never>")
 os.write(master, b"!rm -rf build\\r")
-read(20, b"rm -rf build", 2)
+read(20, b"(default: deny) >") # the open question; the typed command stands on the screen before it
 stop()
 print("COMMAND", shown(b"rm -rf build", b"once", b"deny"), os.path.exists("build"))
 os.write(master, b"o\\r")
@@ -102,7 +102,7 @@ print("TRUST", stop_and_type(b"trust\\r"), os.path.exists(decided))
 os.write(master, b"trust\\r")
 read(1.5, b"<never>")
 os.write(master, b"!rm -rf build\\r")
-read(20, b"rm -rf build", 2)
+read(20, b"(default: deny) >") # the open question; the typed command stands on the screen before it
 print("COMMAND", stop_and_type(b"o\\r"), os.path.exists("build"))
 os.write(master, b"o\\r")
 end = time.monotonic() + 20

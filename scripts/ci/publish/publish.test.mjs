@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -700,4 +700,262 @@ test("publish.yml runs pnpm docs:options-check before building a release", () =>
     buildSteps.indexOf("pnpm docs:options-check") < buildSteps.indexOf("scripts/ci/publish/build.mjs"),
     "options-check runs before build.mjs",
   );
+});
+
+test("publish.yml publish-ghcr-manifest resolves provenance-wrapped OCI indexes and still rejects mismatched digests", (t) => {
+  const text = readFileSync(join(REPO_ROOT, ".github/workflows/publish.yml"), "utf8");
+  const jobs = Object.fromEntries(jobsOf(parseWorkflow(text, "publish.yml").workflow.value));
+  const step = jobs["publish-ghcr-manifest"].steps.find((entry) =>
+    (entry.run ?? "").includes("expected_manifest_digest"),
+  );
+  assert.ok(step, "publish-ghcr-manifest must define expected_manifest_digest");
+
+  const images = ["omega-cli", "omega-server", "omega-studio", "omega-sandbox", "omega-computer"];
+  const digestOf = (label) => `sha256:${createHash("sha256").update(label).digest("hex")}`;
+  const ociIndex = (arch, imageDigest, attestDigest) => ({
+    schemaVersion: 2,
+    mediaType: "application/vnd.oci.image.index.v1+json",
+    manifests: [
+      {
+        mediaType: "application/vnd.oci.image.manifest.v1+json",
+        digest: imageDigest,
+        size: 1811,
+        platform: { architecture: arch, os: "linux" },
+      },
+      {
+        mediaType: "application/vnd.oci.image.manifest.v1+json",
+        digest: attestDigest,
+        size: 1112,
+        annotations: {
+          "vnd.docker.reference.digest": imageDigest,
+          "vnd.docker.reference.type": "attestation-manifest",
+        },
+        platform: { architecture: "unknown", os: "unknown" },
+      },
+    ],
+  });
+  const directManifest = (arch) => ({
+    schemaVersion: 2,
+    mediaType: "application/vnd.oci.image.manifest.v1+json",
+    config: { mediaType: "application/vnd.oci.image.config.v1+json", digest: digestOf(`cfg-${arch}`), size: 512 },
+    layers: [],
+  });
+
+  const runManifestStep = ({ manifests, digests, tamper = {}, version = "1.17.3" }) => {
+    const dir = mkdtempSync(join(tmpdir(), "omega-ghcr-manifest-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
+    const binDir = join(dir, "bin");
+    const runnerTemp = join(dir, "runner-temp");
+    mkdirSync(binDir, { recursive: true });
+    mkdirSync(join(runnerTemp, "digests", "amd64"), { recursive: true });
+    mkdirSync(join(runnerTemp, "digests", "arm64"), { recursive: true });
+    for (const name of images) {
+      writeFileSync(join(runnerTemp, "digests", "amd64", name), `${digests.amd64[name]}\n`);
+      writeFileSync(join(runnerTemp, "digests", "arm64", name), `${digests.arm64[name]}\n`);
+    }
+    const stateFile = join(dir, "registry.json");
+    const callsFile = join(dir, "calls.json");
+    writeFileSync(stateFile, JSON.stringify({ manifests, tamper }));
+    writeFileSync(callsFile, "[]");
+    const fakeDocker = join(binDir, "docker");
+    writeFileSync(
+      fakeDocker,
+      `#!${process.execPath}
+const { readFileSync, writeFileSync } = require("node:fs");
+const args = process.argv.slice(2);
+const stateFile = process.env.MOCK_REGISTRY_FILE;
+const callsFile = process.env.MOCK_CALLS_FILE;
+const calls = JSON.parse(readFileSync(callsFile, "utf8"));
+calls.push(args);
+writeFileSync(callsFile, JSON.stringify(calls));
+if (args[0] === "login") process.exit(0);
+if (args[0] === "buildx" && args[1] === "imagetools" && args[2] === "inspect") {
+  const ref = args[3];
+  const state = JSON.parse(readFileSync(stateFile, "utf8"));
+  if (!(ref in state.manifests)) {
+    console.error("not found: " + ref);
+    process.exit(1);
+  }
+  console.log(JSON.stringify(state.manifests[ref]));
+  process.exit(0);
+}
+if (args[0] === "buildx" && args[1] === "imagetools" && args[2] === "create") {
+  const tagIdx = args.indexOf("--tag");
+  const tag = args[tagIdx + 1];
+  const sources = args.slice(tagIdx + 2);
+  const state = JSON.parse(readFileSync(stateFile, "utf8"));
+  if (tag in state.tamper) {
+    state.manifests[tag] = state.tamper[tag];
+  } else {
+    const flattened = [];
+    for (const [idx, src] of sources.entries()) {
+      const doc = state.manifests[src];
+      if (!doc) {
+        console.error("missing source: " + src);
+        process.exit(1);
+      }
+      if (Array.isArray(doc.manifests)) {
+        flattened.push(...doc.manifests);
+      } else {
+        flattened.push({
+          mediaType: doc.mediaType,
+          digest: src.slice(src.lastIndexOf("@") + 1),
+          size: 1024,
+          platform: { os: "linux", architecture: idx === 0 ? "amd64" : "arm64" },
+        });
+      }
+    }
+    state.manifests[tag] = {
+      schemaVersion: 2,
+      mediaType: "application/vnd.oci.image.index.v1+json",
+      manifests: flattened,
+    };
+  }
+  writeFileSync(stateFile, JSON.stringify(state));
+  process.exit(0);
+}
+console.error("unexpected docker args: " + JSON.stringify(args));
+process.exit(1);
+`,
+    );
+    chmodSync(fakeDocker, 0o755);
+    const result = spawnSync("bash", ["-e", "-c", step.run], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      env: {
+        PATH: `${binDir}:${process.env.PATH}`,
+        RUNNER_TEMP: runnerTemp,
+        VERSION: version,
+        REPOSITORY: "future-agi/omega",
+        GH_TOKEN: "test-token",
+        GH_ACTOR: "release-bot",
+        MOCK_REGISTRY_FILE: stateFile,
+        MOCK_CALLS_FILE: callsFile,
+      },
+    });
+    return {
+      result,
+      calls: JSON.parse(readFileSync(callsFile, "utf8")),
+      manifests: JSON.parse(readFileSync(stateFile, "utf8")).manifests,
+    };
+  };
+
+  // 1. Provenance-wrapped OCI image indexes (BuildKit default with --provenance=true --sbom=true)
+  const wrappedDigests = { amd64: {}, arm64: {} };
+  const wrappedManifests = {};
+  for (const name of images) {
+    const amdOuter = digestOf(`${name}-amd64-outer`);
+    const armOuter = digestOf(`${name}-arm64-outer`);
+    wrappedDigests.amd64[name] = amdOuter;
+    wrappedDigests.arm64[name] = armOuter;
+    wrappedManifests[`ghcr.io/future-agi/${name}@${amdOuter}`] = ociIndex(
+      "amd64",
+      digestOf(`${name}-amd64-inner`),
+      digestOf(`${name}-amd64-attest`),
+    );
+    wrappedManifests[`ghcr.io/future-agi/${name}@${armOuter}`] = ociIndex(
+      "arm64",
+      digestOf(`${name}-arm64-inner`),
+      digestOf(`${name}-arm64-attest`),
+    );
+  }
+  const wrappedRun = runManifestStep({ manifests: wrappedManifests, digests: wrappedDigests });
+  assert.equal(wrappedRun.result.status, 0, wrappedRun.result.stdout + wrappedRun.result.stderr);
+  const createCalls = wrappedRun.calls.filter((args) => args[0] === "buildx" && args[2] === "create");
+  for (const name of images) {
+    const versionCall = createCalls.find((args) => args[4] === `ghcr.io/future-agi/${name}:1.17.3`);
+    assert.deepEqual(
+      versionCall.slice(5),
+      [
+        `ghcr.io/future-agi/${name}@${wrappedDigests.amd64[name]}`,
+        `ghcr.io/future-agi/${name}@${wrappedDigests.arm64[name]}`,
+      ],
+      `${name}: imagetools create receives the outer OCI index digests so provenance attestations stay intact`,
+    );
+    const attestations = wrappedRun.manifests[`ghcr.io/future-agi/${name}:1.17.3`].manifests.filter(
+      (entry) => entry.annotations?.["vnd.docker.reference.type"] === "attestation-manifest",
+    );
+    assert.equal(attestations.length, 2, `${name}: assembled multi-arch index retains both attestations`);
+  }
+
+  // 2. Direct single-arch image manifests (no outer OCI index wrapper)
+  const directDigests = { amd64: {}, arm64: {} };
+  const directManifests = {};
+  for (const name of images) {
+    directDigests.amd64[name] = digestOf(`${name}-amd64-direct`);
+    directDigests.arm64[name] = digestOf(`${name}-arm64-direct`);
+    directManifests[`ghcr.io/future-agi/${name}@${directDigests.amd64[name]}`] = directManifest("amd64");
+    directManifests[`ghcr.io/future-agi/${name}@${directDigests.arm64[name]}`] = directManifest("arm64");
+  }
+  const directRun = runManifestStep({ manifests: directManifests, digests: directDigests });
+  assert.equal(directRun.result.status, 0, directRun.result.stdout + directRun.result.stderr);
+
+  // 3. Tampered multi-arch index digest must still be rejected
+  const tamperedRun = runManifestStep({
+    manifests: wrappedManifests,
+    digests: wrappedDigests,
+    tamper: {
+      "ghcr.io/future-agi/omega-cli:1.17.3": {
+        schemaVersion: 2,
+        mediaType: "application/vnd.oci.image.index.v1+json",
+        manifests: [
+          {
+            mediaType: "application/vnd.oci.image.manifest.v1+json",
+            digest: digestOf("tampered-amd64"),
+            size: 1811,
+            platform: { architecture: "amd64", os: "linux" },
+          },
+          {
+            mediaType: "application/vnd.oci.image.manifest.v1+json",
+            digest: digestOf("omega-cli-arm64-inner"),
+            size: 1811,
+            platform: { architecture: "arm64", os: "linux" },
+          },
+        ],
+      },
+    },
+  });
+  assert.notEqual(tamperedRun.result.status, 0, "tampered multi-arch manifest digest must fail verification");
+
+  // 4. Wrong-architecture source OCI index must fail before creating the version tag
+  const swappedManifests = {
+    ...wrappedManifests,
+    [`ghcr.io/future-agi/omega-cli@${wrappedDigests.amd64["omega-cli"]}`]: ociIndex(
+      "arm64",
+      digestOf("omega-cli-arm64-inner"),
+      digestOf("omega-cli-arm64-attest"),
+    ),
+  };
+  const swappedRun = runManifestStep({ manifests: swappedManifests, digests: wrappedDigests });
+  assert.notEqual(swappedRun.result.status, 0, "arm64 OCI index in amd64 digest slot must fail");
+  assert.equal(
+    swappedRun.calls.some((args) => args[2] === "create" && args[4] === "ghcr.io/future-agi/omega-cli:1.17.3"),
+    false,
+    "imagetools create must not run when source digest resolution fails",
+  );
+
+  // 5. Ambiguous source OCI index with duplicate linux/amd64 entries must fail
+  const duplicateManifests = {
+    ...wrappedManifests,
+    [`ghcr.io/future-agi/omega-cli@${wrappedDigests.amd64["omega-cli"]}`]: {
+      schemaVersion: 2,
+      mediaType: "application/vnd.oci.image.index.v1+json",
+      manifests: [
+        {
+          mediaType: "application/vnd.oci.image.manifest.v1+json",
+          digest: digestOf("omega-cli-amd64-inner"),
+          size: 1811,
+          platform: { architecture: "amd64", os: "linux" },
+        },
+        {
+          mediaType: "application/vnd.oci.image.manifest.v1+json",
+          digest: digestOf("omega-cli-amd64-dup"),
+          size: 1811,
+          platform: { architecture: "amd64", os: "linux" },
+        },
+      ],
+    },
+  };
+  const duplicateRun = runManifestStep({ manifests: duplicateManifests, digests: wrappedDigests });
+  assert.notEqual(duplicateRun.result.status, 0, "ambiguous multi-entry source index must fail");
 });

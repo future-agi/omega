@@ -2,11 +2,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { isSubagentModelRefusal, markSubagentModelRefusal, runAsSubagentChild } from "./subagent-model-scope.js";
 import { createHash } from "node:crypto";
 import { types as utilTypes } from "node:util";
-import { supportedAgentToolOutputSchema } from "./agent-as-tool-schema-support.js";
+import { isParameterMap, supportedAgentToolOutputSchema } from "./agent-as-tool-schema-support.js";
 import { restrictingField } from "./declared-field.js";
 import { DELEGATE_SOCIETY_MAX_DEPTH } from "./delegate-society-tool.js";
 import { OMEGA_UNPINNED_MEMBER_MODEL_METADATA_KEY } from "./managed-member-model-scope.js";
-import { runAgent, type DefineAgentOptions, type OmegaAgent, type OmegaApp, type OmegaAppRunOptions, type RunAgentOptions } from "./framework.js";
+import { jsonSchema, runAgent, type DefineAgentOptions, type OmegaAgent, type OmegaApp, type OmegaAppRunOptions, type RunAgentOptions } from "./framework.js";
 import type { RuntimePendingToolTurn, RuntimeTurnCommittedHandler } from "./runtime.js";
 import { carryRuntimeGateOptions } from "./runtime-gate-options.js";
 import { OMEGA_NESTED_MODEL_PROVIDER_METADATA_KEY, OMEGA_SPEND_LEDGER_ID_METADATA_KEY } from "./spend-budget.js";
@@ -101,7 +101,7 @@ export type CreateAgentToolOptions<TInput extends JsonObject = JsonObject, TOutp
   readonly name: string;
   /** Description shown to the parent model to explain when to use the tool. */
   readonly description: string;
-  /** Required JSON Schema object. Tool arguments are validated before mapping, even outside a validating registry. */
+  /** Required JSON Schema object, or a map of parameters as `tool()` takes it: `{ question: "string" }`. Tool arguments are validated before mapping, even outside a validating registry. */
   readonly inputSchema: JsonObject;
   /** Required mapper. Receives only tool arguments without the reserved root `callId` or any parent context. */
   readonly mapInput: (input: TInput) => RunInput["input"] | Promise<RunInput["input"]>;
@@ -144,6 +144,13 @@ export type CreateAgentToolOptions<TInput extends JsonObject = JsonObject, TOutp
    * `threadStore`. Any other value throws a TypeError when the tool is created.
    */
   readonly memoryMode?: AgentToolMemoryMode;
+  /**
+   * Called with the reason of a failed call, for your log. The model still reads only `Agent tool failed.`: the reason
+   * can hold private child data, so it goes to this function and nowhere else. A wait for approval that suspends the
+   * parent run is not a failure and does not call it. What the function returns or throws changes nothing. `runId` is
+   * the parent run; `toolCallId` is absent when the tool is executed directly.
+   */
+  readonly onError?: (error: unknown, call: { readonly toolName: string; readonly runId: string; readonly toolCallId?: string }) => void | Promise<void>;
 };
 
 /**
@@ -158,7 +165,7 @@ export type CreateAgentToolOptions<TInput extends JsonObject = JsonObject, TOutp
  * Caller cancellation and `context.deadlineAtMs` bound mapping, running and selection. A failed run,
  * native decline, blocked guardrail, fail-fast/context-review halt, truncated answer or unresolved
  * handoff throws `Agent tool failed.` (the registry turns this into `ok: false`); private child
- * errors/refusal details are not forwarded. One exception: when the parent run set a subagent model and the child's
+ * errors/refusal details are not forwarded to the model; {@link CreateAgentToolOptions.onError} receives them. One exception: when the parent run set a subagent model and the child's
  * own runtime refuses it as a setup refusal with `model_unknown` (none of the child's providers serves it), the tool
  * throws a fresh `OmegaModelSelectionError`: code `model_unknown`, the model, a hint to register it on the child app
  * or in the standalone tool's `options.providers`, and no `reason`. The error is marked as a setup refusal; a
@@ -178,8 +185,8 @@ export type CreateAgentToolOptions<TInput extends JsonObject = JsonObject, TOutp
 export function createAgentTool<TInput extends JsonObject = JsonObject, TOutput extends JsonValue = JsonValue>(
   options: CreateAgentToolOptions<TInput, TOutput>
 ): ToolDefinition<TInput, TOutput> {
-  const inputSchema = options.inputSchema;
-  validateRequiredOptions(options, inputSchema);
+  const declaredSchema = options.inputSchema;
+  validateRequiredOptions(options, declaredSchema); const inputSchema = isParameterMap(declaredSchema) ? jsonSchema(declaredSchema) : declaredSchema;
   // Reject static output contracts before returning a tool. Accessors and proxies are read once per call,
   // inside the masked boundary below; inspecting their declarations here must not invoke getters.
   try {
@@ -200,6 +207,10 @@ export function createAgentTool<TInput extends JsonObject = JsonObject, TOutput 
   const memoryMode = ownField(options, "memoryMode") ?? "thread"; // read once, then checked
   if (!MEMORY_MODES.includes(memoryMode)) {
     throw new TypeError(`createAgentTool ${options.name}: memoryMode must be "invocation", "thread" or "stateless".`);
+  }
+  const onError = ownField(options, "onError"); // read once, then checked
+  if (onError !== undefined && typeof onError !== "function") {
+    throw new TypeError(`createAgentTool ${options.name}: onError must be a function.`);
   }
   const threads = new Map<string, Message[]>();
   const tool: ToolDefinition<TInput, TOutput> = {
@@ -227,7 +238,9 @@ export function createAgentTool<TInput extends JsonObject = JsonObject, TOutput 
         signal?.throwIfAborted();
         const ancestry = agentToolAncestry.getStore() ?? [];
         if (ancestry.length >= DELEGATE_SOCIETY_MAX_DEPTH || ancestry.some((ancestor) =>
-          ancestor.owner === target.owner && ancestor.agentId === target.agentId)) throw new Error(FAILURE);
+          ancestor.owner === target.owner && ancestor.agentId === target.agentId)) {
+          throw new Error(`The agent of tool "${options.name}" was not started: an agent tool cannot call itself again, or go more than ${DELEGATE_SOCIETY_MAX_DEPTH} agent tools deep.`);
+        }
         // A call resumed from its delegate's suspension continues the child's pending turn; a bad state fails closed.
         const resumed = memoryMode === "stateless" ? undefined : delegateResumeState(ownField(context, "suspended"), context);
         const suspends = memoryMode !== "stateless" && Object.hasOwn(context, SUSPENSION_JOURNALED) &&
@@ -243,6 +256,7 @@ export function createAgentTool<TInput extends JsonObject = JsonObject, TOutput 
           const history = resumed === undefined && threadId !== undefined ? threads.get(threadId) : undefined;
           const mapped = await options.mapInput(args);
           signal?.throwIfAborted();
+          if (mapped === undefined) throw new Error(`mapInput of agent tool "${options.name}" returned undefined. Return the text for the agent, such as (input) => input.question.`);
           const childInput: RunInput = {
             input: mapped,
             ...(sessionId !== undefined ? { sessionId } : {}),
@@ -297,10 +311,14 @@ export function createAgentTool<TInput extends JsonObject = JsonObject, TOutput 
             throw raised;
           }
           signal?.throwIfAborted();
-          if (output.decline !== undefined || output.outputTruncation !== undefined || output.handoff !== undefined ||
-              output.guardrails?.some((outcome) => outcome.action === "blocked") ||
-              output.reliabilitySignals?.some((outcome) => outcome.disposition === "fail_fast") ||
-              output.contextRot?.some((outcome) => outcome.disposition !== "continue_logged")) throw new Error(FAILURE);
+          const unfinished = output.decline !== undefined ? "the model declined"
+            : output.outputTruncation !== undefined ? "the answer was cut off"
+            : output.handoff !== undefined ? "it handed off to another agent"
+            : output.guardrails?.some((outcome) => outcome.action === "blocked") ? "a guardrail blocked it"
+            : output.reliabilitySignals?.some((outcome) => outcome.disposition === "fail_fast") ? "a reliability check stopped it"
+            : output.contextRot?.some((outcome) => outcome.disposition !== "continue_logged") ? "a context check stopped it"
+            : undefined;
+          if (unfinished !== undefined) throw new Error(`The agent of tool "${options.name}" gave no complete answer: ${unfinished}.`);
           const selected = await options.selectOutput(output);
           signal?.throwIfAborted();
           let outputSchema: JsonObject | undefined;
@@ -317,6 +335,12 @@ export function createAgentTool<TInput extends JsonObject = JsonObject, TOutput 
       } catch (error) {
         // Only this call's own suspension passes through unmasked; it carries the child's error as its reason.
         if (raised !== undefined && error === raised) throw error;
+        if (onError !== undefined) {
+          const toolCallId = ownField(context, "toolCallId");
+          reportFailure(onError, error === OUTPUT_SCHEMA_MISMATCH ? new AgentToolOutputValidationError()
+            : error === OUTPUT_SCHEMA_UNSUPPORTED ? new AgentToolOutputSchemaError() : error,
+          { toolName: options.name, runId: context.runId, ...(toolCallId === undefined ? {} : { toolCallId }) });
+        }
         if (refused !== undefined && error === refused) throw error;
         if (error === OUTPUT_SCHEMA_MISMATCH) throw new AgentToolOutputValidationError();
         if (error === OUTPUT_SCHEMA_UNSUPPORTED) throw new AgentToolOutputSchemaError();
@@ -327,6 +351,13 @@ export function createAgentTool<TInput extends JsonObject = JsonObject, TOutput 
     }
   };
   return memoryMode === "stateless" ? tool : helperTool(suspendableTool(tool));
+}
+
+/** The host's function cannot change the call: what it throws or rejects with is dropped. */
+function reportFailure(onError: NonNullable<CreateAgentToolOptions["onError"]>, error: unknown, call: Parameters<NonNullable<CreateAgentToolOptions["onError"]>>[1]): void {
+  try {
+    void Promise.resolve(onError(error, call)).catch(() => undefined);
+  } catch { /* the call fails the same way without the report */ }
 }
 
 function validateRequiredOptions<TInput extends JsonObject, TOutput extends JsonValue>(
@@ -486,7 +517,7 @@ function childRunControls(context: ToolExecutionContext): { signal: AbortSignal 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const check = (): void => {
     const remaining = deadline - Date.now();
-    if (remaining <= 0) controller.abort(new Error(FAILURE));
+    if (remaining <= 0) controller.abort(new Error("The run reached its time limit before the agent answered."));
     else {
       // Recheck long deadlines instead of overflowing Node's signed 32-bit timer delay.
       timer = setTimeout(check, Math.min(Math.ceil(remaining), 2_147_483_647));

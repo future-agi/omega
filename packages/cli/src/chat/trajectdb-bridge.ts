@@ -318,7 +318,8 @@ export interface TrajectDbBridge {
   ): readonly string[] /** Takes that back. */;
   recallTurnsAgain?(
     ids: readonly string[],
-  ): void /** The chats of this folder and this user that are marked as deleted, by their sessions, and when that was. Undefined where the name that is stored for the folder can be that of another one. */;
+  ): void /** Where the turns are that an erase of a fact takes out (past-turns-erasure.ts). */;
+  placesOfTurns?(): PlacesOfTurns /** The chats of this folder and this user that are marked as deleted, by their sessions, and when that was. Undefined where the name that is stored for the folder can be that of another one. */;
   chatsMarkedDeleted?(): ReadonlyMap<string, string> | undefined;
   readonly storePath: string /** The servers this bridge has sent a record to, also when the answer was an error, and the one that answers now: an earlier chat can have sent it some. */;
   servers?(): readonly string[];
@@ -1295,6 +1296,26 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       });
       return res.connected;
     },
+    placesOfTurns: () => ({
+      userId: scopedUserId === undefined ? undefined : rawUserId,
+      workspaceRoot: options.workspaceRoot,
+      env,
+      files: [
+        storePath,
+        ...(options.config !== undefined &&
+        Object.hasOwn(options.config, "storePath") &&
+        typeof options.config.storePath === "string"
+          ? [options.config.storePath]
+          : []),
+      ],
+      servers: () => [
+        ...new Set(
+          [...sentTo, ...(connected && activeUrl !== undefined ? [activeUrl] : [])].map(
+            (url) => trajectoryServerAddress(url) ?? url,
+          ),
+        ),
+      ],
+    }),
     servers: () => [
       ...new Set([...sentTo, ...(connected && activeUrl !== undefined ? [activeUrl] : [])]),
     ],
@@ -2036,6 +2057,7 @@ import {
   type NamesTurn,
 } from "./deleted-chat-turns.js";
 import { RAN_AT } from "./places-of-words.js";
+import type { PlacesOfTurns } from "./past-turns-erasure.js";
 
 /** Stands for a server in the file of the turns that wait: the address itself is not written there. */
 function serverDigest(url: string): string {

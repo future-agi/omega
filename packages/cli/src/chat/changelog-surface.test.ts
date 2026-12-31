@@ -261,3 +261,70 @@ describe("release-proof receipts attach to /changelog (W3-15)", () => {
     expect((JSON.parse(latest.text()) as { changelog: { releaseProof?: unknown } }).changelog.releaseProof).toBeUndefined();
   });
 });
+
+describe("R1 changelog surface fixes", () => {
+  it("skips an empty Unreleased heading and returns the latest versioned entry", () => {
+    const md = `# Changelog
+
+## [Unreleased]
+
+## [1.17.2] - 2026-12-30
+
+### Fixed
+- Handled Ctrl+D cleanly.
+`;
+    const entries = parseChangelog(md);
+    const picked = selectChangelogEntries(entries, undefined);
+    expect(picked.entries.map((e) => e.version)).toEqual(["1.17.2"]);
+  });
+
+  it("parses root CHANGELOG.md vX.Y.Z (YYYY-MM-DD) entries and skips Highlights prose", () => {
+    const rootMd = `# Changelog
+
+## How to read it
+
+- Legend item.
+
+## Highlights
+
+### v1.17.2 (2026-12-30)
+
+- Summary line.
+
+## Unreleased
+
+## v1.17.2 (2026-12-30)
+
+A patch release on the 1.17.y line.
+
+### Fixed
+
+- Real release bullet.
+`;
+    const entries = parseChangelog(rootMd);
+    expect(entries.map((e) => e.version)).toEqual(["Unreleased", "1.17.2"]);
+    expect(entries[1]).toMatchObject({
+      version: "1.17.2",
+      date: "2026-12-30",
+      sections: [{ label: "Fixed", items: ["Real release bullet."] }],
+    });
+    const picked = selectChangelogEntries(entries, undefined);
+    expect(picked.entries[0]!.version).toBe("1.17.2");
+  });
+
+  it("prefers repository root CHANGELOG.md over the stale packages/cli stub in a checkout", () => {
+    const cliStub = "# Changelog\n\n## [Unreleased]\n\n## [1.7.0] - 2026-12-19\n\n### Security\n- Old.\n";
+    const rootReal = "# Changelog\n\n## v1.17.2 (2026-12-30)\n\n### Fixed\n- Current.\n";
+    const loaded = loadChangelog({
+      entryPath: "/repo/packages/cli/dist/index.js",
+      readFile: (file) => {
+        if (file === path.normalize("/repo/packages/cli/CHANGELOG.md")) return cliStub;
+        if (file === path.normalize("/repo/CHANGELOG.md")) return rootReal;
+        return undefined;
+      },
+    });
+    expect(loaded?.path).toBe(path.normalize("/repo/CHANGELOG.md"));
+    const entries = parseChangelog(loaded!.markdown);
+    expect(entries[0]!.version).toBe("1.17.2");
+  });
+});

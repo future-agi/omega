@@ -97,7 +97,7 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
   if (args.includes("--help") || args.includes("-h")) {
     writeOut(io, GATEWAY_USAGE);
     return 0;
-  }
+  } const read = readGatewayOptions(args, workspaceOf(io)); args = read.args; for (const note of read.notes) writeErr(io, `  ! ${note}\n`);
   const config = parseGatewayConfig(args, env);
   const errors = [...config.errors, ...accessErrors(args, config, io.workspace ?? process.cwd(), env)];
   if (errors.length > 0) {
@@ -203,3 +203,128 @@ export async function runGatewayCommand(args: readonly string[], io: ChatCommand
 import { maskEchoedSpan, maskEchoedValue } from "../environment-variable-name.js";
 import { createGatewayStop, outliveReader } from "./gateway-stop.js";
 import { commandOwnsProcess } from "../bin-process.js";
+import { closestFlag } from "../cli-strict-flags.js";
+import { limitsNotInForce } from "../chat-command/protecting-flag-values.js";
+
+const writeErr = (io: ChatCommandIo, value: string): void => void (io.stderr ?? process.stderr).write(value);
+const workspaceOf = (io: ChatCommandIo): string => io.workspace ?? process.cwd();
+
+/**
+ * Every option that takes a value and that the bot reads: its own, and those of `omega chat` that reach a chat without a
+ * screen (chat/tui/live-controller.ts and what it starts). An option of the chat stands here or in {@link CHAT_ONLY_OPTIONS}
+ * (gateway-command-options.test.ts).
+ */
+export const GATEWAY_VALUE_OPTIONS: ReadonlySet<string> = new Set([
+  "--platform", "--allow", "--session", "--turn-timeout",
+  "--backend", "--model", "--org", "--effort", "--reasoning-effort", "--max-output-tokens", "--max-retries", "--retry-window",
+  "--project", "--workspace-id", "--user", "--user-id", "--session-store", "--memory-store", "--brain-dir", "--plugin-dir", "--learning",
+  "--permission-profile", "--sandbox-network", "--sandbox-egress-allowlist", "--mode", "--verify-tree",
+  "--max-budget-usd", "--token-budget", "--cost-budget-usd", "--max-turns", "--organs",
+  "--context-store", "--context-repair-policy-record-store",
+  "--society-depth", "--society-max-agents", "--society-max-depth",
+  "--spend-default-ceiling", "--spend-max-tokens", "--spend-max-usd", // read to be refused, as in the chat
+]);
+
+/** The same for the options without a value. */
+export const GATEWAY_SWITCHES: ReadonlySet<string> = new Set([
+  "--allow-all", "--new-session",
+  "--dangerously-allow-all-tools", "--yolo", "--full-access", "--preaction-deny", "--browser-approve", "--allow-metered-failover",
+  "--forge-tools", "--forge-tools-in-process", "--no-forge-tools", "--forge-governed", "--no-forge-governed",
+  "--orchestration-scripts", "--no-orchestration-scripts", "--society-auto", "--no-society-auto", "--no-society-roster-seed",
+  "--society-member-copies", "--solo", "--lean", "--rsi", "--no-learning", "--no-learned-skills", "--no-memory-blocks",
+  "--no-auto-compact", "--no-context-repair-policy", "--no-sleep-inhibitor", "--spend-warn",
+]);
+
+const FROM_ITS_FOLDER = "The bot works in the folder it was started in";
+const ONE_ANSWER = "It is for one answer of omega chat";
+const ON_A_SERVER = "The bot's chats run in this process, not on a server";
+const ON_A_SCREEN = "The bot has no screen";
+
+/** The options that only `omega chat` itself reads, each with why the bot does not, or what does it here. */
+export const CHAT_ONLY_OPTIONS: ReadonlyMap<string, string> = new Map([
+  ["--workspace", FROM_ITS_FOLDER], ["--worktree", FROM_ITS_FOLDER], ["--from", FROM_ITS_FOLDER], ["--branch", FROM_ITS_FOLDER],
+  ["--timeout", "--turn-timeout <sec> limits a turn of the bot"],
+  ["--context-window", "OMEGA_CONTEXT_WINDOW=<tokens> in the environment sets it"],
+  ["--trust-directory", "omega permissions trust-directory <trusted|reduced> sets it for this folder"],
+  ["--continue", "Each conversation goes on by itself, and --session <id> names another saved chat"],
+  ["--resume", "Each conversation goes on by itself, and --session <id> names another saved chat"],
+  ["--demo", "--backend echo starts the offline stand-in"],
+  ["--mcp", "omega mcp add adds a server"],
+  ["--no-record-tool-arguments", "The bot has no such setting"],
+  ["--verify-gate", ONE_ANSWER], ["--contract-verifier", ONE_ANSWER], ["--initiator", ONE_ANSWER], ["--image", ONE_ANSWER], ["--attach", ONE_ANSWER],
+  ["--json", ONE_ANSWER], ["--events", ONE_ANSWER], ["--input-format", ONE_ANSWER], ["--output-schema", ONE_ANSWER], ["--atif-path", ONE_ANSWER],
+  ["--session-messaging", "The bot's chats take messages from Telegram only"],
+  ["--forged-tool-store", "The bot uses the store of this folder"],
+  ["--workspace-server", ON_A_SERVER], ["--workspace-server-url", ON_A_SERVER], ["--workspace-transport", ON_A_SERVER], ["--tui-workspace-transport", ON_A_SERVER],
+  ["--workspace-server-api-key-env", ON_A_SERVER], ["--workspace-api-key-env", ON_A_SERVER], ["--server-api-key-env", ON_A_SERVER],
+  ["--workspace-api-key", ON_A_SERVER], ["--api-key", ON_A_SERVER], ["--workspace-agent", ON_A_SERVER], ["--agent-id", ON_A_SERVER],
+  ["--workspace-title", ON_A_SERVER], ["--title", ON_A_SERVER], ["--workspace-conversation", ON_A_SERVER], ["--conversation-id", ON_A_SERVER],
+  ["--workspace-mode", ON_A_SERVER], ["--workspace-remote", ON_A_SERVER], ["--managed-agent-tui", ON_A_SERVER],
+  ["--url", ON_A_SERVER], ["--server", ON_A_SERVER], ["--server-url", ON_A_SERVER], ["--shared", ON_A_SERVER], ["--local", ON_A_SERVER], ["--in-process", ON_A_SERVER],
+  ["--tui", ON_A_SCREEN], ["--classic", ON_A_SCREEN], ["--no-tui", ON_A_SCREEN], ["--plain", ON_A_SCREEN], ["--fullscreen", ON_A_SCREEN], ["--no-fullscreen", ON_A_SCREEN],
+  ["--onboarding", ON_A_SCREEN], ["--getstarted", ON_A_SCREEN], ["--no-onboarding", ON_A_SCREEN],
+]);
+
+/** Each one counts, not only the first. */
+const REPEATABLE: ReadonlySet<string> = new Set(["--allow", "--plugin-dir"]);
+/** A value of these never starts with a dash: such a word leaves the chat without the protection. */
+const PROTECTIONS: ReadonlySet<string> = new Set(["--permission-profile", "--sandbox-network", "--sandbox-egress-allowlist"]);
+
+/**
+ * The arguments as the bot reads them, and one line for each that is not in force. The bot starts all the same, as it did
+ * when it said nothing. `--flag=value` becomes two words, because several readers know only that form. What the person typed
+ * is never repeated, because it can be a key: a word that is no option is named by its place, the first one being argument 1.
+ */
+export function readGatewayOptions(typed: readonly string[], workspace: string): { readonly args: readonly string[]; readonly notes: readonly string[] } {
+  const args: string[] = [], notes: string[] = [], seen = new Set<string>();
+  let before: string | undefined;
+  for (let at = 0; at < typed.length; at += 1) {
+    const token = typed[at]!, place = `argument ${at + 1}`, equals = token.startsWith("--") ? token.indexOf("=") : -1;
+    const name = equals > 0 ? token.slice(0, equals) : token, next = typed[at + 1];
+    const nextIsValue = next !== undefined && !next.startsWith("--");
+    if (GATEWAY_VALUE_OPTIONS.has(name)) {
+      const value = equals > 0 ? token.slice(equals + 1) : nextIsValue ? next : undefined;
+      if (equals < 0 && nextIsValue) at += 1;
+      const isMissing = value === undefined || value.trim() === "" || value.startsWith(PROTECTIONS.has(name) ? "-" : "--");
+      if (isMissing) {
+        // A reader can refuse this itself, so it gets it as typed. Without its id --session would open a chat of no user.
+        if (name !== "--session") args.push(token, ...(equals < 0 && value !== undefined ? [value] : []));
+        if (name !== "--turn-timeout") notes.push(`${name} is NOT in force: it needs a value.`);
+      } else if (equals > 0 && !REPEATABLE.has(name) && typed.includes(name)) args.push(token); // the form with two words counts, as before
+      else args.push(name, value);
+      if (seen.has(name) && !REPEATABLE.has(name)) notes.push(`${name} is given more than once, and only one of them counts. Give it once.`);
+      seen.add(name);
+      before = name;
+      continue;
+    }
+    args.push(token);
+    if (GATEWAY_SWITCHES.has(name)) {
+      if (equals > 0) notes.push(`${name} is NOT in force: it takes no value. Write ${name} alone.`);
+    } else if (CHAT_ONLY_OPTIONS.has(name)) {
+      const why = CHAT_ONLY_OPTIONS.get(name)!;
+      notes.push(`${name} is NOT in force: omega gateway does not read it. ${why}${why === FROM_ITS_FOLDER ? `: ${workspace}` : ""}.`);
+    } else if (token === "--") {
+      notes.push(`Nothing after -- (${place}) is read.`);
+      return { args: args.slice(0, -1), notes: [...notes, ...limits(args)] };
+    } else if (token.startsWith("-")) {
+      const meant = closestFlag(name, [...GATEWAY_VALUE_OPTIONS, ...GATEWAY_SWITCHES]);
+      notes.push(`${place} is NOT in force: omega gateway has no such option.${meant === undefined ? "" : ` Did you mean ${meant}?`} See: omega gateway --help`);
+    } else {
+      notes.push(`${place} is not read: it belongs to no option.${before === "--allow" ? " Only one word after --allow counts: put commas between the ids, or repeat --allow." : ""}`);
+      continue; // the words after --allow all get the same advice
+    }
+    // The word after an option that is not read is its value.
+    if (!GATEWAY_SWITCHES.has(name) && equals < 0 && next !== undefined && !next.startsWith("-")) {
+      args.push(next);
+      at += 1;
+    }
+    before = undefined;
+  }
+  if (seen.has("--session") && args.includes("--session") && args.includes("--new-session")) {
+    notes.push("--new-session does not count for the direct messages of the allowed user: --session names the saved chat they go on with.");
+  }
+  return { args, notes: [...new Set([...notes, ...limits(args)])] };
+}
+
+/** A limit whose value cannot be used leaves the bot without it. */
+const limits = (args: readonly string[]): readonly string[] => limitsNotInForce(args).map((line) => line.replace(/^omega chat: /u, "").trim());

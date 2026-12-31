@@ -451,7 +451,12 @@ export async function resolveChatBackend(
   const requestedModel =
     autoModelRequested || rawRequestedModel === undefined
       ? undefined
-      : modelIdAfterRepeatedBackend(backend, rawRequestedModel);
+      : modelIdAfterRepeatedBackend(
+          backend,
+          rawRequestedModel,
+          io.env ?? process.env,
+          options?.config,
+        );
 
   // Explicit `futureagi:<catalogue-id>` model spec routes through the Future AGI one-key gateway.
   if (
@@ -463,6 +468,8 @@ export async function resolveChatBackend(
     const oneKeyEnv = withOneKeyGatewayUrl(env);
     const oneKey = resolveOneKeyGateway(oneKeyEnv);
     if (oneKey.configured) {
+      const localOnly = localOnlyRemoteRefusal({ env, provider: "gateway", baseUrl: oneKey.baseUrl });
+      if (localOnly !== undefined) return { ok: false, message: localOnly };
       const spec = requestedModel.trim();
       const modelId = spec.slice("futureagi:".length);
       const provider = createProviderFromModel(spec, {
@@ -489,6 +496,12 @@ export async function resolveChatBackend(
     const env = io.env ?? process.env;
     const storedGateway = options?.gatewayLogin === false ? undefined : loadGatewayAuth(env);
     if (storedGateway !== undefined) {
+      const localOnly = localOnlyRemoteRefusal({
+        env,
+        provider: "gateway",
+        baseUrl: env.OMEGA_MODEL_BASE_URL?.trim() || gatewayCompletionsBaseUrl(storedGateway.gatewayUrl),
+      });
+      if (localOnly !== undefined) return { ok: false, message: localOnly };
       const instead = gatewayLoginForbidden(env)
         ? await insteadOfGatewayLogin(io, args, options)
         : undefined;
@@ -550,6 +563,11 @@ export async function resolveChatBackend(
     const line = billingChangeNotice(vendor, credential, options.onNotice !== undefined, env);
     if (line !== undefined) writeStderrNotice(line);
   };
+  const preSignInVendor = backend === undefined ? undefined : chatProviderVendor(backend);
+  if (preSignInVendor !== undefined) {
+    const localOnly = localOnlyRemoteRefusal({ env: io.env ?? process.env, provider: preSignInVendor });
+    if (localOnly !== undefined) return { ok: false, message: localOnly };
+  }
   const signIn = await typedSignIn(
     modelForSignIn(requestedModel, canonical),
     backend,
@@ -558,6 +576,11 @@ export async function resolveChatBackend(
     options?.onNotice,
   );
   if (signIn !== undefined) {
+    const localOnly = localOnlyRemoteRefusal({
+      env: io.env ?? process.env,
+      provider: signIn.impliedBackend,
+    });
+    if (localOnly !== undefined) return { ok: false, message: localOnly };
     noticeBillingChange(chatProviderVendor(signIn.impliedBackend)!, signIn.provider);
     return signIn;
   }
@@ -581,6 +604,8 @@ export async function resolveChatBackend(
 
   const vendor = chatProviderVendor(backend);
   if (vendor !== undefined) {
+    const localOnly = localOnlyRemoteRefusal({ env: io.env ?? process.env, provider: vendor });
+    if (localOnly !== undefined) return { ok: false, message: localOnly };
     const noticeDefaultModel = (used: string, authMode?: ConnectCredential["authMode"]): void => {
       const notice = defaultModelNotice({
         config: options?.config,
@@ -710,7 +735,10 @@ export async function resolveChatBackend(
     backend === undefined &&
     vertexCredentialPresent(io.env ?? process.env) &&
     backendNamedIn(requestedModel ?? "") === undefined;
-  const houseFallback = vertexSetUp && vertexPermitted(io.env ?? process.env);
+  const houseFallback =
+    vertexSetUp &&
+    vertexPermitted(io.env ?? process.env) &&
+    localOnlyRemoteRefusal({ env: io.env ?? process.env, provider: "vertex" }) === undefined;
   if (vertexSetUp && !houseFallback)
     (options?.onNotice ?? writeStderrNotice)(vertexNotAllowedNotice(io.env ?? process.env));
   if (houseFallback) {
@@ -747,6 +775,19 @@ export async function resolveChatBackend(
     const oneKey = !envEndpoint && storedGateway === undefined
       ? resolveOneKeyGateway(oneKeyEnv)
       : undefined;
+    const effectiveGatewayBaseUrl = envEndpoint
+      ? gatewayEnv.OMEGA_MODEL_BASE_URL?.trim()
+      : storedGateway !== undefined
+        ? gatewayCompletionsBaseUrl(storedGateway.gatewayUrl)
+        : oneKey?.configured
+          ? oneKey.baseUrl
+          : undefined;
+    const localOnly = localOnlyRemoteRefusal({
+      env: gatewayEnv,
+      provider: "gateway",
+      ...(effectiveGatewayBaseUrl !== undefined ? { baseUrl: effectiveGatewayBaseUrl } : {}),
+    });
+    if (localOnly !== undefined) return { ok: false, message: localOnly };
     if (!envEndpoint && storedGateway === undefined && !oneKey?.configured) {
       return { ok: false, message: GATEWAY_BASE_URL_MISSING };
     }
@@ -794,6 +835,8 @@ export async function resolveChatBackend(
     }; // priced at what the gateway billed, not by name
   }
   if (backendId === "vertex") {
+    const localOnly = localOnlyRemoteRefusal({ env: io.env ?? process.env, provider: "vertex" });
+    if (localOnly !== undefined) return { ok: false, message: localOnly };
     const resolution = await resolveVertexChatBackend({
       env: io.env ?? process.env,
       totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
@@ -813,6 +856,8 @@ export async function resolveChatBackend(
   }
   if (backendId === CLAUDE_CODE_BACKEND) {
     const env = io.env ?? process.env;
+    const localOnly = localOnlyRemoteRefusal({ env, provider: CLAUDE_CODE_BACKEND });
+    if (localOnly !== undefined) return { ok: false, message: localOnly };
     const poolStore = new OmegaProviderStore({ env });
     // Claude Code profiles contain no Omega secret; each profile is an isolated local subscription.
     // If the pool is unavailable or empty, preserve the ambient single-profile behavior.
@@ -900,6 +945,11 @@ export async function resolveChatBackend(
           options?.onNotice ?? writeStderrNotice,
         );
         if (autoVendor !== undefined) {
+          const localOnly = localOnlyRemoteRefusal({
+            env: io.env ?? process.env,
+            provider: autoVendor,
+          });
+          if (localOnly !== undefined) return { ok: false, message: localOnly };
           const autoResolution = await resolveDefaultConnectBackend(
             {
               vendor: autoVendor,
@@ -977,6 +1027,22 @@ export async function resolveChatBackend(
       return { ok: true, provider: keylessFallbackEchoProvider(notice), keylessFallback: true };
     }
     return { ok: true, provider: new EchoModelProvider() };
+  }
+
+  const customEnv = io.env ?? process.env;
+  const customDefinition = loadCustomProviders(customEnv).find(
+    (added) => added.id.toLowerCase() === backendId.toLowerCase(),
+  );
+  if (customDefinition !== undefined) {
+    const localOnly = localOnlyRemoteRefusal({
+      env: customEnv,
+      provider: customDefinition.id,
+      baseUrl: customDefinition.baseUrl,
+    });
+    if (localOnly !== undefined) return { ok: false, message: localOnly };
+  } else if (backendId === "bedrock") {
+    const localOnly = localOnlyRemoteRefusal({ env: customEnv, provider: "bedrock" });
+    if (localOnly !== undefined) return { ok: false, message: localOnly };
   }
 
   const custom = await resolveCustomProviderBackend({
@@ -1067,6 +1133,22 @@ export async function resolveCanonicalModelSelection(
       return undefined;
     }
   }
+  const customDef =
+    chatProviderVendor(parsed.ref.providerId) === undefined &&
+    parsed.ref.providerId !== "vertex" &&
+    parsed.ref.providerId !== "bedrock"
+      ? loadCustomProviders(env).find(
+          (added) => added.id.toLowerCase() === parsed.ref.providerId.toLowerCase(),
+        )
+      : undefined;
+  const localOnly = localOnlyRemoteRefusal({
+    env,
+    provider: parsed.ref.providerId,
+    ...(customDef?.baseUrl !== undefined ? { baseUrl: customDef.baseUrl } : {}),
+  });
+  if (localOnly !== undefined) {
+    return { ok: false, message: localOnly };
+  }
   const homes = keyHomes(env),
     credentialHome = env.OMEGA_PROVIDERS_FILE?.trim()
       ? homes.base
@@ -1074,7 +1156,7 @@ export async function resolveCanonicalModelSelection(
   const home = env.OMEGA_PROVIDERS_FILE?.trim() ? {} : { dir: credentialHome },
     accounts = new OmegaProviderStore({ env, ...home });
   const resolution = await resolveModelSelection({
-    selection: { ref: withWholeModelId(parsed.ref, registry) },
+    selection: { ref: asProviderSpells(withWholeModelId(parsed.ref, registry), env, registry) },
     registry,
     allowDeprecated: true, // the person named it, and its provider may still serve it
     store: accounts,
@@ -1190,7 +1272,17 @@ export function isKeylessFallbackRefusal(message: string): boolean {
 }
 
 /** `--backend openrouter --model openrouter:openrouter/free`: the model without the backend's name before the colon. */
-function modelIdAfterRepeatedBackend(backend: string | undefined, typed: string): string {
+function modelIdAfterRepeatedBackend(
+  backend: string | undefined,
+  typed: string,
+  env: NodeJS.ProcessEnv,
+  saved?: ChatConfig,
+): string {
+  const own =
+    backend === undefined || chatProviderVendor(backend) !== undefined
+      ? undefined
+      : idAfterOwnProvider(backend, typed.trim(), env, saved);
+  if (own !== undefined) return own;
   return /^[^/]*:/u.test(typed) ? (modelIdTypedForBackend(backend, typed) ?? typed) : typed;
 }
 
@@ -1223,7 +1315,12 @@ async function noneAllowed(
 import { noAllowedProviderMessage } from "./allowed-providers.js";
 import { providerAtSetAddress } from "./managed-settings.js";
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
-import { modelIdTypedForBackend, withWholeModelId } from "../providers/typed-model-id.js";
+import {
+  modelIdAsProviderSpells,
+  modelIdTypedForBackend,
+  withWholeModelId,
+  type KnownModelIds,
+} from "../providers/typed-model-id.js";
 import {
   modelRetryOption,
   resolveExplicitMaxRetries,
@@ -1466,3 +1563,39 @@ import { removeSavedModel } from "./config.js";
 function unnamedGatewayLaunchModel(env: NodeJS.ProcessEnv, baseUrl: string): string {
   return resolveGatewayDefault({ ...env, OMEGA_MODEL_BASE_URL: baseUrl }, () => undefined, (id) => ({ id }) as unknown as ModelProvider, true).model;
 }
+
+/**
+ * `--backend my-proxy --model my-proxy/<model>` for a provider the person added: the model without the provider's name. The
+ * whole text is the name when that provider lists it, and when it is the model saved with that provider.
+ */
+function idAfterOwnProvider(
+  backend: string,
+  typed: string,
+  env: NodeJS.ProcessEnv,
+  saved?: ChatConfig,
+): string | undefined {
+  const id = backend.trim().toLowerCase();
+  if (!/^[/:]\S/u.test(typed.slice(id.length)) || typed.slice(0, id.length).toLowerCase() !== id)
+    return undefined;
+  if (saved?.model === typed && saved.backend?.trim().toLowerCase() === id) return undefined;
+  const provider = loadCustomProviders(env).find((added) => added.id.toLowerCase() === id);
+  const listed = provider === undefined ? [] : [provider.defaultModel, ...provider.models];
+  return provider === undefined ||
+    listed.some((model) => model.toLowerCase() === typed.toLowerCase())
+    ? undefined
+    : typed.slice(id.length + 1);
+}
+
+/** `ref` with the id in its provider's spelling. An endpoint the person named has models of its own. */
+function asProviderSpells(
+  ref: ModelRef,
+  env: NodeJS.ProcessEnv,
+  registry: KnownModelIds,
+): ModelRef {
+  return ref.endpointId !== undefined
+    ? ref
+    : { ...ref, modelId: modelIdAsProviderSpells(ref.providerId, ref.modelId, env, registry) };
+}
+import { loadCustomProviders } from "./custom-providers/with-overlay.js";
+import { localOnlyRemoteRefusal } from "../local-only-guard.js";
+import type { ModelRef } from "@omega/core";

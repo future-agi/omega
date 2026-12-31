@@ -2189,7 +2189,7 @@ async function runChatCommand(
   const startBackgroundTask = backgroundRuntime.startBackgroundTask;
   autonomyTools.attachBackgroundRuntime(helpersForModel(backgroundRuntime, wordsOfChats.admitsHelper, () => treesForModel().map(({ task }) => task)));
   const resumeBackgroundTask = backgroundRuntime.resumeBackgroundTask;
-  const pinnedContexts: ChatPinnedContext[] = restorePinnedContexts(sessionRecord);
+  const pinnedContexts: ChatPinnedContext[] = restorePinnedContexts(sessionRecord); openEditHistory(sessionStore, sessionRecord.id, sessionRecord, { undoStack: editUndoStack, redoStack: editRedoStack });
 
   const healthRuntime = createChatHealthRuntime({
     workspaceRoot,
@@ -3187,7 +3187,7 @@ async function runChatCommand(
     const turnWorkTrace = createCommittedToolTrace((message) => message), turnWorkResults: ToolResult[] = []; // the steps as the model saw them, for a turn that is stopped
     // The working tree before the turn's first step that can change files, so the verify receipt counts only this turn's changes.
     const turnDiffBaseline = turnDiffBaselineOf(workspaceRoot, () => verifyTreeController.getMode() !== "off");
-    const verifyGateSetting = oneShot ? chatVerifyGateSetting(args, config) : "off";
+    const verification = oneShot ? chatVerificationInFolder({ args, config, env: io.env ?? process.env, workspaceRoot }) : undefined, verifyGateSetting = verification?.setting ?? "off";
     const ownOutputLimit = outputLimit.tokens(outputLimitInUse());
     const oneShotPidController = oneShot
       ? new PidBudgetController(
@@ -3279,7 +3279,7 @@ async function runChatCommand(
           ...(headlessContractVerifier.contractVerifier === undefined
             ? { completionContract: { checkClaimedFiles: true, maxContinuations: 0 } }
             : {}),
-          ...chatHeadlessVerifyGateOption({ oneShot, setting: verifyGateSetting, workspaceRoot }),
+          ...chatHeadlessVerifyGateOption({ oneShot, setting: verifyGateSetting, workspaceRoot, refusal: verification?.refusal }),
           ...(workspaceTransactions !== undefined ? { workspaceTransactions } : {}), ...(oneShot ? { ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...headlessContractVerifier } : ownOutputLimit === undefined ? {} : { modelSettings: { maxOutputTokens: ownOutputLimit } }), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
           signal: hooks.signal, ...(slashTurnInput === undefined && io.messageOnly !== true && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
           runContext: json || io.oneShot === true || !isInteractiveChatIo(io) ? {} : { explorationBudget: createChatExplorationBudget(turnInquiryText) }, // a script reads as often as it asks to, as in 1.9.0
@@ -3699,8 +3699,8 @@ async function runChatCommand(
     // DEFECT 2 — fail-closed final answer (live audit 2026-08-05, case 2e): an elastic/society-route
     // task-tree turn that ends with the tree still OPEN must never present the model's mid-deliberation
     // reasoning as the answer — close with an honest could-not-assemble receipt instead.
-    const content = guardTaskTreeTurnFinalAnswer(
-      eventStream !== undefined ? contentToText(run.content) : chooseAssistantContent(contentToText(run.content), completedContent),
+    const withFirstSummary = (answer: string): string => oneShot && outputSchemaFlag.schema === undefined ? answerWithFirstSummary(answer, run.messages) : answer; const content = guardTaskTreeTurnFinalAnswer(
+      withFirstSummary(eventStream !== undefined ? contentToText(run.content) : chooseAssistantContent(contentToText(run.content), completedContent)),
       {
         expected: workflowReceipt.execution.taskTree.expected,
         engaged: workflowReceipt.execution.taskTree.toolCalled,
@@ -3931,7 +3931,7 @@ async function runChatCommand(
         ? { trajectDbWarning: `TrajectDB turn span dropped (${trajectDbBridge.getStatus().lastRemoteError ?? "ingest failed"})` }
         : {})
     });
-    const changedRow = eventStream !== undefined || json || oneShot || !isTty || !isTypedAtTerminal(io) ? undefined : changedFilesRow({ undoStack: editUndoStack, redoStack: editRedoStack, reply: () => editReply }, workspaceRoot, turnFilesChanged); if (changedRow !== undefined) writeOut(io, `  ${changedRow}\n`);
+    const changedRow = eventStream !== undefined || json || oneShot || !isTty || !isTypedAtTerminal(io) ? undefined : changedFilesRow({ undoStack: editUndoStack, redoStack: editRedoStack, reply: () => editReply }, workspaceRoot, turnFilesChanged); if (changedRow !== undefined) writeOut(io, `  ${changedRow}\n`); if (verification?.isWithheld === true && turnFilesChanged.length > 0) (io.stderr ?? process.stderr).write(VERIFICATION_WITHHELD);
     await emitLineModeNotification("turn-complete", content); const sharedNotice = json || oneShot ? undefined : takeSharedSessionNotice(sessionStore, liveChatSessionRef(sessionStore)?.recordId ?? sessionRecord.id); if (sharedNotice !== undefined) writeOut(io, `  ${sharedNotice}\n`);
     legacyTurnAwaitingRecord = undefined;
     {
@@ -4334,7 +4334,7 @@ import { maskEchoedSpan, maskEchoedField } from "./environment-variable-name.js"
 import { changedFilesRow } from "./chat/undo-plan.js"; import { typedInputOption } from "./chat/typed-input.js"; import { FilesReadInWindow } from "./chat/files-read.js"; import { didBefore } from "./chat/finished-steps.js"; import { textToSearchWith } from "./chat/recalled-facts.js"; import { turnRecallQuery } from "./chat/turn-recall-query.js"; import { PassedMessages } from "./chat/passed-messages.js"; import { beginReply, undoKeepsDeletedFile } from "./chat/edit-history-recorder.js"; import { mergedEdits } from "./chat/background-merge-receipt.js";
 // (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
 import { withChatMemoryBlockSection } from "./chat/memory-block-send.js"; import { standingSectionReader } from "./chat/standing-section.js"; import { putFactsPlace, withPutFacts } from "./chat/put-facts.js"; import { fewFacts, openingOf, withoutFactsInBlock } from "./chat/few-facts.js"; import { chatRules } from "./chat/rules.js";  import { resolveChatMemoryBlockSend } from "./chat/memory-block-flag.js";
-import { chatHeadlessVerifyGateOption, chatVerifyGateLaunchError, chatVerifyGateSetting } from "./chat/headless-verify-gate.js"; // appended so no line above moves
+import { openEditHistory } from "./chat/saved-edit-history.js"; import { VERIFICATION_WITHHELD, answerWithFirstSummary, chatHeadlessVerifyGateOption, chatVerificationInFolder, chatVerifyGateLaunchError } from "./chat/headless-verify-gate.js"; // appended so no line above moves
 
 // Appended so no line above moves.
 import { EpistemicLedger, PidBudgetController, WorkspaceTransactionManager, createWorkspaceSnapshotTool, resolvePidBudgetControllerOptionsFromEnv, type ClthFusionTelemetry, type ToolDefinition } from "@omega/core";

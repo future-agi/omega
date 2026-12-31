@@ -269,6 +269,26 @@ test("dispatch families: first literal is canonical, aliases follow, and no name
   ]);
 });
 
+test("dispatch families: a condition that the formatter set over several lines keeps its aliases", () => {
+  const source = [
+    "export async function main(argv) {",
+    "  if (",
+    '    command === "setup" ||',
+    '    command === "connect" ||',
+    '    (command === "onboard" && argv.length > 0)',
+    "  ) {",
+    '    if (args[1] === "other" || command === "not-a-branch-of-its-own") return;',
+    "  }",
+    '  if (command === "run") return;',
+    "  throw new Error(`Unknown command: ${command}`);",
+    "}"
+  ].join("\n");
+  assert.deepEqual(readDispatchFamilies(source), [
+    { dispatchName: "setup", aliases: ["connect", "onboard"] },
+    { dispatchName: "run", aliases: [] }
+  ]);
+});
+
 test("dispatch reader refuses a source it cannot find main() in", () => {
   assert.throws(() => readDispatchFamilies("export function other() {}"), /main\(\) dispatch/);
 });

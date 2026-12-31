@@ -139,7 +139,7 @@ describe("v3.2 resid-N2N4: omega memory delete --verify of an id that is not liv
     const ana = (await putRecord(TEXT)).record;
     const bo = (await putRecord("an unrelated note", [`see ${ana.id}: ${TEXT}`])).record;
     expect(
-      (await json(["delete", ana.id, "--store", storePath])).deleted,
+      await new FileMemoryStore(storePath).delete(ana.id), // as an earlier version did: the log keeps the text
       "fixture: the plain delete",
     ).toBe(true);
     const before = await held(bo.id);
@@ -224,7 +224,7 @@ describe("v3.2 resid-N2N4: omega memory delete --verify of an id that is not liv
     const ana = (await putRecord(TEXT)).record;
     await putRecord("an unrelated note", ["unrelated"]);
     expect(
-      (await json(["delete", ana.id, "--store", storePath])).deleted,
+      await new FileMemoryStore(storePath).delete(ana.id), // as an earlier version did: the log keeps the text
       "fixture: the plain delete",
     ).toBe(true);
     // v3.8 H3/H4: the 521a7cdd assertion, byte for byte (an un-edit; was verified:false under 0537f419 V3 + f3235d83, unplaced). fi-security f3235d83 #1

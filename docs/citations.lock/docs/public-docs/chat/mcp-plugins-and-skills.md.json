@@ -50,7 +50,7 @@
       "packages/cli/src/chat/skill-files.ts:562-603": [{ "text": "/** A project SKILL.md that directory trust withholds: named by its folder and path; the file is not opened. */", "sha": "ed2019755f2b" }],
       "packages/cli/src/chat/subagents.ts:33-117": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "d5d55df3de17" }],
       "packages/cli/src/chat/subagents.ts:82-84": [{ "text": "const named = descriptor.toolNames === undefined ? tools.filter((tool) => tool.name !== TOOL_SEARCH_TOOL_NAME) : tools.filter((tool) => descriptor.toolNames!.includes(tool.name));", "sha": "a10d7ddff9b7" }],
-      "packages/cli/src/chat/tui/App.tsx:6711-6746": [{ "text": "const vendorsToRemove = [...candidateVendors.values()];", "sha": "26e241be4958" }],
+      "packages/cli/src/chat/tui/App.tsx:6727-6762": [{ "text": "const vendorsToRemove = [...candidateVendors.values()];", "sha": "26e241be4958" }],
       "packages/cli/src/chat/tui/live-controller.ts:10296-10297": [{ "text": "const forgeRefusals = strictTaskToolCap ? [] : forgedToolStore.takeRefused();", "sha": "4358891306e9" }],
       "packages/cli/src/chat/tui/live-controller.ts:10477-10492": [{ "text": "const forged = strictTaskToolCap ? [] : parseForgedTools(society.text);", "sha": "f68864b23794" }],
       "packages/cli/src/chat/tui/live-controller.ts:5300-5306": [{ "text": "fixes: [\"Choose Ollama or LM Studio, or unset OMEGA_LOCAL_ONLY before starting chat.\"],", "sha": "ef611d1749d8" }],

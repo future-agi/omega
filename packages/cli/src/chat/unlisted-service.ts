@@ -8,6 +8,7 @@ import { nameUnlistedModels, unlistedProvider } from "../connect/model-registry-
 import { firstEnvKeyVendor } from "./backend-resolution.js";
 import { chatProviderCatalogEntryForBackend } from "./provider-catalog-data.js";
 import { unnamedRoutePermitted } from "./unnamed-model.js";
+import { localOnlyRemoteRefusal } from "../local-only-guard.js";
 
 /** How long a start waits for the list. */
 const START_WAIT_MS = 2_000;
@@ -52,8 +53,9 @@ export function ownAddress(id: string, env: NodeJS.ProcessEnv): UnlistedService 
  * have the name of a provider Omega knows, to which the text could go.
  */
 export function firstUnlistedService(env: NodeJS.ProcessEnv): UnlistedService | undefined {
-  for (const { id, layer } of loadModelRegistry({ env }).providers) {
+  for (const { id, layer, baseUrl } of loadModelRegistry({ env }).providers) {
     if (layer !== "global" || chatProviderCatalogEntryForBackend(id) !== undefined) continue;
+    if (localOnlyRemoteRefusal({ env, provider: id, baseUrl }) !== undefined) continue;
     const service = unlistedService(id, env);
     if (service !== undefined && missingVariable(id, env) === undefined && isPermitted(id, env))
       return service;
@@ -85,6 +87,13 @@ export async function modelForUnlisted(
         ? firstUnlistedService(env)
         : undefined;
   if (service === undefined || !isPermitted(service.id, env)) return undefined;
+  const entry = loadModelRegistry({ env }).providers.find((provider) => provider.id === service.id);
+  const localOnly = localOnlyRemoteRefusal({
+    env,
+    provider: service.id,
+    ...(entry?.baseUrl !== undefined ? { baseUrl: entry.baseUrl } : {}),
+  });
+  if (localOnly !== undefined) return { ...service, refusal: localOnly };
   const variable = missingVariable(service.id, env);
   if (variable !== undefined)
     return { ...service, refusal: `${service.name} is not configured; set ${variable}.` };

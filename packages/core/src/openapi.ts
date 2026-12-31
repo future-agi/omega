@@ -305,7 +305,7 @@ interface OpenApiExecutedPage {
  */
 export function importOpenApiTools(document: JsonObject, options: OpenApiImportOptions = {}): ToolDefinition[] {
   const context: OpenApiImportContext = {
-    document,
+    document: parsedDocument(document),
     title: stringValue(objectValue(document.info)?.title) ?? "OpenAPI API",
     version: stringValue(objectValue(document.info)?.version) ?? stringValue(document.openapi) ?? "unknown",
     baseUrl: options.baseUrl !== undefined
@@ -917,7 +917,7 @@ function applyAuth(
     if (hasAnonymousAlternative) {
       return;
     }
-    throw new Error(`Missing OpenAPI credentials for required auth scheme(s): ${Array.from(missingSchemes).sort().join(", ")}`);
+    throw new Error(`Missing OpenAPI credentials for required auth scheme(s): ${Array.from(missingSchemes).sort().join(", ")}. ${credentialHints(missingSchemes, { ...context.credentials, ...runtimeCredentials })}`);
   }
   if (cookies.length) {
     headers.set("cookie", cookies.join("; "));
@@ -2220,3 +2220,29 @@ function escapeRegExp(value: string): string {
 import { staysPublic } from "./public-url-guard.js";
 import { withoutSecretsOfServer } from "./runtime-tool-result-screen.js";
 import { redactSecretValuesInText } from "./secret-redaction.js";
+
+/** The document, or an error that says what to pass: a URL, YAML text or a promise has no `paths`, and used to give no tools and no word. */
+function parsedDocument(document: unknown): JsonObject {
+  const parsed = objectValue(document);
+  const kind = Object.prototype.toString.call(document).slice(8, -1); // "Object", "URL", "Promise", "Response", ...
+  if (parsed !== undefined && (kind === "Object" || parsed.paths !== undefined)) return parsed;
+  const given = typeof document === "string" ? (/^https?:\/\//iu.test(document.trim()) ? "a URL" : "text")
+    : Array.isArray(document) ? "an array" : document === undefined || document === null ? String(document) : `a ${kind}`;
+  throw new TypeError(`apiTools needs the parsed OpenAPI document as an object, and got ${given}. Load it first: await (await fetch(url)).json(), or JSON.parse(text); parse YAML with a YAML library.`);
+}
+
+/**
+ * What to set or pass for each scheme without a credential. The model reads this text, and `env` can hold the key itself
+ * by mistake, so it is shown only when nothing but a variable's name looks like that: words of capital letters.
+ */
+function credentialHints(schemes: ReadonlySet<string>, bindings: Readonly<Record<string, OpenApiCredentialBinding>>): string {
+  return Array.from(schemes).sort().map((scheme) => {
+    const binding = bindings[scheme];
+    if (typeof binding !== "object" || binding.value !== undefined || binding.env === undefined) {
+      return `Pass credentials: { ${JSON.stringify(scheme)}: { env: "YOUR_VARIABLE" } } to apiTools.`;
+    }
+    return /^[A-Z]+(?:_[A-Z]+)+$/u.test(binding.env)
+      ? `Set the environment variable ${binding.env} for ${scheme}.`
+      : `Set the environment variable that env names in the credentials for ${scheme}; env takes the variable's name, not the key.`;
+  }).join(" ");
+}

@@ -264,6 +264,7 @@ export const REMOTE_LOCAL_ONLY_POLICY_FIELDS = {
   confineShell: "refuse", unattended: "ignore",
   extraWritablePaths: "refuse",
   extraReadOnlyPaths: "refuse",
+  toolOutputDir: "refuse",
   kernelReadableProtectedPaths: "refuse", kernelReadableProtectedIdentities: "refuse",
   confinedDeletePrograms: "refuse",
   tempDirectory: "ignore",
