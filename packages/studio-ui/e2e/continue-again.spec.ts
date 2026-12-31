@@ -6,6 +6,8 @@
 //   an ordinary stop (SIGTERM): the step is named as well
 //   a loop: the step that had been done in the pass before is asked about; two side by side: the ones that are paid twice are named
 //   a page that was open all along: it asks from the first moment
+//   omega dev as it is, with its own journal: after a kill Continue asks, and then still pays nobody twice, the card says so, and
+//   Retry pays; after an ordinary stop it asks, and pays nothing before the answer; a run that began with no journal is asked about
 //   a double click asks once: its second press neither closes the question nor answers it, also where the two lie on each other
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -83,8 +85,9 @@ describe.each(e2eEngines())("Continue after a stop in a payment, in %s", (engine
   });
 
   const paid = () => (existsSync(book) ? readFileSync(book, "utf8").trim().split("\n") : []);
-  const start = async (port?: number) => {
-    dev = await startDev(ws.project, { ...ws.env, PAYDAY_BOOK: book }, port);
+  // The question is for a project whose calls are not kept: an empty OMEGA_TOOL_JOURNAL_DIR keeps none.
+  const start = async (port?: number, kept: NodeJS.ProcessEnv = { OMEGA_TOOL_JOURNAL_DIR: "" }) => {
+    dev = await startDev(ws.project, { ...ws.env, PAYDAY_BOOK: book, ...kept }, port);
   };
 
   /** Starts a run of `entry` and waits until `book` holds `until`, in any order. */
@@ -138,13 +141,15 @@ describe.each(e2eEngines())("Continue after a stop in a payment, in %s", (engine
     entry = "payday",
     until: readonly string[] = ["Ana", "Ben"],
     settle = 0,
+    kept?: NodeJS.ProcessEnv,
+    began = kept,
   ) {
-    await start();
+    await start(undefined, began);
     const hash = await payUntil(entry, until);
     await new Promise((resolve) => setTimeout(resolve, settle));
     dev.child.kill(signal);
     await dev.exited;
-    await start();
+    await start(undefined, kept);
     const opened = await openAt(hash, width);
     await opened.page.getByTestId("interrupted-line").waitFor();
     return opened;
@@ -181,6 +186,69 @@ describe.each(e2eEngines())("Continue after a stop in a payment, in %s", (engine
     await page.waitForSelector('[data-testid="turn"][data-status="succeeded"]', {
       timeout: 30_000,
     });
+    expect(paid()).toEqual(["Ana", "Ben", "Ben", "Cleo"]);
+    await close();
+  }, 120_000);
+
+  it.each(["SIGINT", "SIGTERM"] as const)(
+    "asks after %s where omega dev keeps the calls too, and pays nothing before the answer",
+    async (signal) => {
+      const { page, close } = await cutOff(signal, 1440, "payday", ["Ana", "Ben"], 0, {});
+      await press(page);
+      await page.getByTestId("continue-again").waitFor();
+      expect(await page.getByTestId("continue-again").innerText()).toContain("Pay Ben");
+      await page.getByTestId("continue-again-keep").click();
+      expect(paid()).toEqual(["Ana", "Ben"]);
+      await press(page);
+      await page.getByTestId("continue-again-confirm").click();
+      await finished(page);
+      expect(paid()).toEqual(["Ana", "Ben", "Ben", "Cleo"]);
+      await close();
+    },
+    120_000,
+  );
+
+  it("asks about a run that began with no journal, though omega dev keeps the calls by now", async () => {
+    const { page, close } = await cutOff(
+      "SIGKILL",
+      1440,
+      "payday",
+      ["Ana", "Ben"],
+      0,
+      {},
+      {
+        OMEGA_TOOL_JOURNAL_DIR: "",
+      },
+    );
+    await press(page);
+    await page.getByTestId("continue-again").waitFor();
+    expect(await page.getByTestId("continue-again").innerText()).toContain("Run Pay Ben again?");
+    await page.getByTestId("continue-again-keep").click();
+    await page.waitForTimeout(1_000);
+    expect(paid()).toEqual(["Ana", "Ben"]);
+    await close();
+  }, 120_000);
+
+  it("pays nobody twice after a kill where omega dev keeps the calls, and says what is not known", async () => {
+    const { page, close } = await cutOff("SIGKILL", 1440, "payday", ["Ana", "Ben"], 0, {});
+    await press(page);
+    await page.getByTestId("continue-again").waitFor();
+    expect(paid()).toEqual(["Ana", "Ben"]);
+    await page.getByTestId("continue-again-confirm").click();
+    const card = page.getByTestId("failure-card");
+    await card.waitFor();
+    expect(await card.getAttribute("data-cause")).toBe("unknown-outcome");
+    expect(await card.innerText()).toContain(
+      "This call had begun when the run was cut off, and whether it was done is not known. It was not sent again.",
+    );
+    expect(await card.innerText()).toContain("Look whether it was done before you run it again.");
+    if (engine !== "webkit")
+      await page.screenshot({
+        path: path.join(artifactsDir(), `continue-kept-${engine}.png`),
+      });
+    expect(paid()).toEqual(["Ana", "Ben"]);
+    await card.getByTestId("retry-step").click();
+    await finished(page);
     expect(paid()).toEqual(["Ana", "Ben", "Ben", "Cleo"]);
     await close();
   }, 120_000);

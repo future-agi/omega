@@ -2228,6 +2228,12 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$",
           "description": "Runs only the rows of this split."
+        },
+        "passMark": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "The part of its score a row needs to pass (default 1: every check is met in full). Below 1 a judge is required only when it says required: true."
         }
       },
       "required": [
@@ -2533,6 +2539,11 @@
         "split": {
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+        },
+        "passMark": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
         }
       },
       "required": [
@@ -2660,6 +2671,11 @@
         "split": {
           "type": "string",
           "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+        },
+        "passMark": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1
         },
         "evaluators": {
           "type": "array",

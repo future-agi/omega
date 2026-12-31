@@ -128,7 +128,7 @@ export function CompareDrawer({ close, runId, run, graph }: DrawerProps): ReactE
   return <aside className="drawer checkpoint-diff" style={place} ref={root} role="dialog" aria-modal="true" aria-label={COMPARE_LABEL}>
     <header className="drawer-head"><h2 className="panel-title">{COMPARE_LABEL}</h2>
       <SheetClose label="Close" testId="checkpoint-compare-close" close={closeAndUnlink} /></header>
-    <div className="drawer-body"><Comparison key={runId ?? ""} runId={runId ?? ""} live={live} initial={opened.runId === runId ? opened.pair : undefined} stepName={stepName} /></div>
+    <div className="drawer-body"><Comparison key={runId ?? ""} runId={runId ?? ""} live={live} initial={opened.runId === runId || opened.runId === undefined ? opened.pair : undefined} stepName={stepName} /></div>
   </aside>;
 }
 

@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { studioCallCostUsd, type StudioModelCall, type StudioNodeCall, type StudioNodeCalls, type StudioNodeToolCall } from "@omega/studio-protocol/client";
 import { CallsTab, emptyWords, ModelDetails, type CallsLineage } from "./CallsTab.js";
-import { costWords } from "./call-words.js";
+import { costWords, exactCostWords } from "./call-words.js";
 
 const model = (content: StudioModelCall["content"]): Extract<StudioNodeCall, { kind: "model" }> => ({
   kind: "model", seq: 1, at: "2026-10-13T12:00:00.000Z",
@@ -32,6 +32,16 @@ it("labels a failed model request rather than saying the model replied", () => {
   const details = renderToStaticMarkup(<ModelDetails call={call} />);
   expect(details).toContain("No model response was recorded.");
   expect(details).not.toContain("content lane off");
+});
+
+it("says of a call that is still open that it was cut off once its run is not at work, and Running while it is", () => {
+  const open = { ...tool({ path: "a.md" }) } as Extract<StudioNodeCall, { kind: "tool" }>;
+  const calls: StudioNodeCalls = { runId: "run_1", nodeId: "assist", contentLane: "local", throughSeq: 2, streaming: null,
+    calls: [{ ...open, call: { ...open.call, status: "running", durationMs: null } }] };
+  const at = (running: boolean) => renderToStaticMarkup(<CallsTab state={{ calls, live: null, problem: undefined }} running={running} />);
+  expect(at(true)).toContain(">Running</span>");
+  expect(at(false)).toContain(">Cut off</span>");
+  expect(at(false)).not.toContain("Running");
 });
 
 describe("M04 M05", () => {
@@ -147,7 +157,7 @@ describe("a priced model call, opened", () => {
   it("shows the tokens with thinking, the two rates, and how the cost was worked out", () => {
     expect(shown("call-tokens")).toBe("272 in · 34 out · 593 thinking tokens");
     expect(shown("call-price")).toBe("$1.50 in · $9.00 out, per million tokens; thinking is billed as output");
-    expect(shown("call-cost")).toBe(`${costWords(record.costUsd)} = 272 × $1.50 + 627 × $9.00, per million tokens`);
+    expect(shown("call-cost")).toBe(`$0.006051 = 272 × $1.50 + 627 × $9.00, per million tokens`);
     expect(html).toContain('<span class="quiet" data-testid="call-cost-work"> = 272 × $1.50 + 627 × $9.00, per million tokens</span>');
   });
 
@@ -156,7 +166,10 @@ describe("a priced model call, opened", () => {
     const rates = shown("call-price").match(/\$(\d+(?:\.\d+)?)/g)!.map((rate) => Number(rate.slice(1)));
     const [input, output, thinking] = tokens as [number, number, number];
     const worked = (input * rates[0]! + (output + thinking) * rates[1]!) / 1e6;
-    expect(shown("call-cost").startsWith(costWords(worked))).toBe(true);
+    // To the last digit: from one cent on it was rounded to whole cents, with an "=" behind it.
+    expect(Number(shown("call-cost").split(" = ")[0]!.slice(1))).toBeCloseTo(worked, 12);
+    expect(costWords(0.0123)).toBe("$0.01");
+    expect([0.0123, 0.5, 2, 0.000231, 0].map(exactCostWords)).toEqual(["$0.0123", "$0.50", "$2.00", "$0.000231", "$0.00"]);
     expect(worked).toBeCloseTo(record.costUsd!, 12);
   });
 

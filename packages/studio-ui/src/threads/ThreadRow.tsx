@@ -47,6 +47,9 @@ export interface ThreadRowProps {
   /** Replaces the thread's metadata; rejects with the server's refusal. */
   readonly saveMetadata: (thread: StudioThread, metadata: StudioThread["metadata"]) => Promise<void>;
   readonly copyUnavailable?: string | undefined;
+  /** Saves the chat as a file that another Studio opens (chat-file.ts); not offered without it. */
+  readonly saveFile?: ((thread: StudioThread) => void) | undefined;
+  readonly saveUnavailable?: string | undefined;
   /** The state field (dot path) the list shows under each conversation. */
   readonly shownField?: string | undefined;
   /** What the row reads and when it last changed (thread-words.ts threadLabels); the name alone without it. */
@@ -92,8 +95,9 @@ export function ThreadRow(props: ThreadRowProps): ReactElement {
   useEffect(() => {
     if (feedback === undefined) return;
     const away = (event: MouseEvent) => { if (!root.current?.contains(event.target as Node)) setCopyResult(undefined); };
-    document.addEventListener("mousedown", away);
-    return () => document.removeEventListener("mousedown", away);
+    // Not on the press: the rows below would move up under the pointer, and the browser would make no click of it.
+    document.addEventListener("click", away, true);
+    return () => document.removeEventListener("click", away, true);
   }, [feedback]);
   useEffect(() => { if (current) setOpen(true); }, [current]);
   const name = props.name ?? threadName(thread);
@@ -129,6 +133,7 @@ export function ThreadRow(props: ThreadRowProps): ReactElement {
               { label: "Metadata", testId: "thread-metadata-open", act: () => setShowMetadata(true) },
               { label: "Copy", testId: "thread-copy", unavailable: props.copyUnavailable, act: () => props.copy(thread) },
               { label: "Copy link to this chat", testId: "thread-copy-link", act: () => { void copyLink(); } },
+              ...(props.saveFile === undefined ? [] : [{ label: "Save as a file", testId: "thread-save-file", unavailable: props.saveUnavailable, act: () => props.saveFile!(thread) }]),
               { label: "Delete…", testId: "thread-delete", refused: deleteRefused, act: () => props.askDelete(thread) }
             ]} />
           )}

@@ -12,6 +12,7 @@
 //   ...&view=graph                                an agent entry's graph instead of its chat (chat/)
 //   ...&view=transcript                           a bridge entry's run as a read-only conversation (chat/BridgeChatScreen.tsx)
 //   ...&subagent=<session>                        the run's Subagents drawer, open at that session (subagentDeepLink)
+//   ...&focus=<node>&item=<node>,<n>,...          a step's own graph, and which of its runs is shown: item 2 of a list is 2
 //
 // The 10x spec's paths (STUDIO-10X §5.1) open the same screens and are accepted as links, from docs or from Future
 // AGI: `#/a/<agent>` is an entry, `#/a/<agent>/c/<conversation>` a thread (the thread names its own entry). Links the
@@ -38,7 +39,12 @@ export const STEP_TABS: ReadonlySet<PanelTab> = new Set<PanelTab>(["state", "dif
 /** One saved checkpoint of one run. */
 export interface CheckpointRef { readonly runId: string; readonly checkpointId: string }
 /** The two checkpoints a comparison shows: `left` is the From side, `right` the To side. */
-export interface CheckpointPair { readonly left: CheckpointRef; readonly right: CheckpointRef }
+export interface CheckpointPair {
+  readonly left: CheckpointRef;
+  readonly right: CheckpointRef;
+  /** Shown in Compare saved points, with a sentence for each change (`cmpas=points`); absent: in Compare checkpoints across runs. */
+  readonly points?: true | undefined;
+}
 /** A comparison link: both checkpoints, or the left one alone while the right side is cleared. */
 export type CompareLink = CheckpointPair | { readonly left: CheckpointRef; readonly right?: undefined };
 
@@ -53,11 +59,15 @@ export interface RouteSelection {
   readonly nodeId?: string | undefined;
   /** The workflow/map whose child graph is shown, independent of the selected node. */
   readonly focusId?: string | undefined;
+  /** Which run of a repeated step is shown, by the step's node id: an item of a map, or a call of a bridged graph (0 is the first). Absent: the last one. */
+  readonly items?: Readonly<Record<string, number>> | undefined;
   readonly tab?: PanelTab | undefined;
   /** An agent graph, a bridge transcript, or a read-only run trace. */
   readonly view?: "graph" | "transcript" | "trace" | undefined;
   /** Two checkpoints compared side by side (`cmp=<run>,<checkpoint>,<run>,<checkpoint>`, each part encoded), or the left one alone (`cmp=<run>,<checkpoint>,,`). */
   readonly compare?: CompareLink | undefined;
+  /** The run whose comparison with the run it came from is open under its turn (`origin=<run id>`). */
+  readonly origin?: string | undefined;
   /** The waiting question whose card is open, of several in one run (`ask=<interrupt id>`): a row of the waiting list opens its own. */
   readonly ask?: string | undefined;
   /** A subagent of the selected run (its session id or row id): the Subagents drawer opens at it (`subagent=<id>`). */
@@ -152,7 +162,7 @@ function decoded(text: string): string | undefined {
   try { return decodeURIComponent(text); } catch { return undefined; }
 }
 
-function parseCompare(text: string | null): CompareLink | undefined {
+function parseCompare(text: string | null, as: string | null): CompareLink | undefined {
   const parts = (text ?? "").split(",").map(decoded);
   if (parts.length !== 4 || parts.some((part) => part === undefined)) return undefined;
   const [leftRun, leftCheckpoint, rightRun, rightCheckpoint] = parts as [string, string, string, string];
@@ -160,7 +170,20 @@ function parseCompare(text: string | null): CompareLink | undefined {
   const left = { runId: leftRun, checkpointId: leftCheckpoint };
   // Both right parts empty: the left side alone, its right side cleared.
   if (rightRun === "" && rightCheckpoint === "") return { left };
-  return rightRun === "" || rightCheckpoint === "" ? undefined : { left, right: { runId: rightRun, checkpointId: rightCheckpoint } };
+  return rightRun === "" || rightCheckpoint === "" ? undefined : { left, right: { runId: rightRun, checkpointId: rightCheckpoint }, ...(as === "points" ? { points: true } : {}) };
+}
+
+/** `<node>,<n>,<node>,<n>`, each node encoded and n from 1; undefined when it is anything else. */
+function parseItems(text: string | null): Readonly<Record<string, number>> | undefined {
+  const parts = text === null || text === "" ? [] : text.split(",");
+  if (parts.length === 0 || parts.length % 2 !== 0 || parts.length > 2 * MAX_XRAY) return undefined;
+  const items: [string, number][] = [];
+  for (let at = 0; at < parts.length; at += 2) {
+    const id = decoded(parts[at]!), nth = Number(parts[at + 1]);
+    if (id === undefined || id === "" || !Number.isInteger(nth) || nth < 1 || nth > MAX_STEP) return undefined;
+    items.push([id, nth - 1]);
+  }
+  return Object.fromEntries(items);
 }
 
 function parseSelection(params: URLSearchParams, readFrom: boolean): RouteSelection {
@@ -171,7 +194,9 @@ function parseSelection(params: URLSearchParams, readFrom: boolean): RouteSelect
   const node = params.get("node");
   const focus = params.get("focus");
   const tab = params.get("tab");
-  const compare = parseCompare(params.get("cmp"));
+  const items = parseItems(params.get("item"));
+  const compare = parseCompare(params.get("cmp"), params.get("cmpas"));
+  const origin = params.get("origin");
   const subagent = params.get("subagent");
   const ask = params.get("ask");
   const from = readFrom ? fromOf(params.get("from")) : undefined;
@@ -186,9 +211,11 @@ function parseSelection(params: URLSearchParams, readFrom: boolean): RouteSelect
     ...(Number.isInteger(pass) && pass >= 1 && pass <= MAX_STEP ? { pass } : {}),
     nodeId: node === null || node === "" ? undefined : node,
     focusId: focus === null || focus === "" ? undefined : focus,
+    ...(items === undefined ? {} : { items }),
     tab: tab !== null && (PANEL_TABS as readonly string[]).includes(tab) ? tab as PanelTab : undefined,
     ...(view === undefined ? {} : { view }),
     ...(compare === undefined ? {} : { compare }),
+    ...(origin === null || origin === "" ? {} : { origin }),
     ...(ask === null || ask === "" ? {} : { ask }),
     ...(subagent === null || subagent === "" ? {} : { subagent }),
     ...(from === undefined ? {} : { from })
@@ -217,6 +244,8 @@ export function routeHash(route: StudioPageRoute): string {
   if (route.pass !== undefined) params.set("pass", String(route.pass));
   if (route.nodeId !== undefined) params.set("node", route.nodeId);
   if (route.focusId !== undefined) params.set("focus", route.focusId);
+  const items = Object.entries(route.items ?? {});
+  if (items.length > 0) params.set("item", items.flatMap(([id, item]) => [encodeURIComponent(id), String(item + 1)]).join(","));
   if (route.tab !== undefined) params.set("tab", route.tab);
   if (route.xray > 0) params.set("xray", String(route.xray));
   if (route.view !== undefined) params.set("view", route.view);
@@ -224,7 +253,9 @@ export function routeHash(route: StudioPageRoute): string {
     const { left, right } = route.compare;
     const parts = [left.runId, left.checkpointId, right?.runId ?? "", right?.checkpointId ?? ""];
     params.set("cmp", parts.map(encodeURIComponent).join(","));
+    if (right !== undefined && "points" in route.compare && route.compare.points === true) params.set("cmpas", "points");
   }
+  if (route.origin !== undefined && route.origin !== "") params.set("origin", route.origin);
   if (route.ask !== undefined && route.ask !== "") params.set("ask", route.ask);
   if (route.subagent !== undefined && route.subagent !== "") params.set("subagent", route.subagent);
   if (route.from !== undefined && route.from !== "") params.set("from", route.from);

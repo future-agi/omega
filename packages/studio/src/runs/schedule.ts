@@ -1,6 +1,7 @@
 // Runs that wait to start: one concern. A run waits, `queued`, while its delay (`afterSeconds`) has not passed,
 // while its thread is busy when it was enqueued there (`multitaskStrategy: enqueue`: it starts once no other run
-// of the thread runs or waits ahead of it), or while the server already executes `--max-concurrent-runs` runs.
+// of the thread runs or waits ahead of it), while the server already executes `--max-concurrent-runs` runs, or, under
+// `omega dev`, while a saved change is not loaded yet: it starts on the new code.
 // A queued run is real from the moment it is accepted: it has its id, its index row, its thread link and its
 // policy, so it is listed, streamed (from its first event once it starts), joined and cancelled like any run.
 // Its first event takes the row over with that same id. A server that stops leaves its queued runs to the next
@@ -18,6 +19,8 @@ import type { StudioServerState } from "../routes/route.js";
 import type { StudioDevStore } from "../store/dev-store.js";
 import type { StudioStoredRunPolicy } from "./durability.js";
 import { restoreStudioAskHandleBinding, studioAskPrincipalOfPolicy } from "./ask-handle-scope.js";
+import { keepReplicaIncarnation } from "./replica-lease.js";
+import { entryExecution } from "./entry-execution.js";
 import type { StudioRunRegistry } from "../active-runs.js";
 import { studioRunOwnerAliveSync } from "./interrupted-recovery.js";
 import { rollbackOwed } from "./owed-rollback.js";
@@ -114,9 +117,12 @@ export class StudioRunScheduler {
 
   constructor(private readonly state: StudioServerState, private readonly start: StudioExecutionStarter, readonly maxConcurrentRuns: number | undefined) {}
 
-  /** Whether a new run must wait: a delay, an enqueue on a busy thread, or no free slot. */
+  /** A saved change is not loaded yet (`omega dev`): what is accepted now starts on the new code. */
+  private changing(): boolean { return this.state.dev?.changing?.() === true; }
+
+  /** Whether a new run must wait: a delay, an enqueue on a busy thread, a change that is not loaded yet, or no free slot. */
   mustWait(options: { readonly afterSeconds?: number; readonly afterThread: boolean }): boolean {
-    return (options.afterSeconds ?? 0) > 0 || options.afterThread || this.atCapacity() || this.blockedOnCapacity();
+    return (options.afterSeconds ?? 0) > 0 || options.afterThread || this.changing() || this.atCapacity() || this.blockedOnCapacity();
   }
 
   /** Commit admission, row and caller metadata together; only then attach and pump. */
@@ -323,9 +329,11 @@ export class StudioRunScheduler {
     if (this.external) { void this.pumpExternal(); return; }
     if (this.timer !== undefined) { clearTimeout(this.timer); this.timer = undefined; }
     if (this.state.reads.registry.closing) return;
+    const changing = this.changing();
     for (const run of [...this.waiting.values()]) {
       // Cancelled meanwhile by another server sharing the store: it never starts.
       if (this.state.devStore.index.get(run.runId)?.status !== "queued") { this.waiting.delete(run.runId); continue; }
+      if (changing) continue;
       if (this.state.controls.deploymentStop.state().stopped !== null) continue;
       if (run.startAfter !== undefined && Date.now() < run.startAfter) continue;
       if (run.threadId !== null && this.dispatchHolds.has(run.threadId)) continue;
@@ -366,6 +374,7 @@ export class StudioRunScheduler {
       if (this.waiting.get(run.runId) !== run) continue; // cancelled or started while the row was read
       // Cancelled meanwhile by another server sharing the store: it never starts.
       if (status !== "queued") { this.waiting.delete(run.runId); continue; }
+      if (this.changing()) continue;
       if (this.state.controls.deploymentStop.state().stopped !== null) continue;
       if (run.startAfter !== undefined && Date.now() < run.startAfter) continue;
       if (run.threadId !== null && this.dispatchHolds.has(run.threadId)) continue;
@@ -398,6 +407,17 @@ export class StudioRunScheduler {
     void started.catch(() => undefined);
   }
 
+  /** What a run that waited starts with: its entry as it is loaded now, where the code was changed since the run was accepted. */
+  private asNow(run: StudioQueuedRun): StudioExecutionContext {
+    const entryId = this.state.dev?.changing === undefined ? undefined : this.state.devStore.threads.linkOf(run.runId)?.entryId;
+    if (entryId === undefined || entryId === null) return run.execution;
+    const now = entryExecution(this.state, entryId), was = run.execution;
+    if (now.fixture === was.fixture) return was;
+    const bound = restoreStudioAskHandleBinding(this.state, now, run.threadId, studioAskPrincipalOfPolicy(this.state.devStore.policies.get(run.runId)));
+    return keepReplicaIncarnation<StudioExecutionContext>({ ...bound, ...(was.runtime === undefined ? {} : { runtime: was.runtime }),
+      ...(was.traceParent === undefined ? {} : { traceParent: was.traceParent }) }, now);
+  }
+
   private async startQueued(run: WaitingStudioRun): Promise<void> {
     const controllers: AbortController[] = [];
     try {
@@ -426,7 +446,7 @@ export class StudioRunScheduler {
       const before = new Set(this.state.reads.registry.controllers);
       const start = () => {
         stop.assertRunning();
-        return this.start(run.execution, { kind: "run", request }, {
+        return this.start(this.asNow(run), { kind: "run", request }, {
           queued: {
             runId: run.runId, createdAt: run.createdAt,
             // On a run store URL a managed start of this queued run is gated on the policy's queuedBy, read from where the policy lives.
@@ -447,11 +467,11 @@ export class StudioRunScheduler {
         if (run.threadId === null) linkKeptPauseThread(this.state, run.runId, stamp);
       }, () => undefined);
       void execution.completed.catch((error: unknown) => {
-        if (!isStudioDeploymentStopped(error)) { this.failed(run, error); return; }
+        if (!isStudioDeploymentStopped(error)) { this.failed(run, error, true); return; }
         const status = this.statusOf(run.runId);
         if (typeof status === "object") return status.then((now) => { if (now === "queued") this.waiting.set(run.runId, run); else this.failed(run, error); });
         if (status === "queued") this.waiting.set(run.runId, run);
-        else this.failed(run, error);
+        else this.failed(run, error, true);
       }).finally(() => this.pump());
       await execution.started.then(() => undefined, () => undefined);
     } catch (error) {
@@ -483,8 +503,9 @@ export class StudioRunScheduler {
   }
 
   private recordSeedError(runId: string, diagnostic: { readonly code: string; readonly message: string } | undefined): void {
+    // No event of the run can say why it did not start (its entry does not load any more), so its policy does.
     const policy = diagnostic === undefined ? undefined : this.state.devStore.policies.get(runId);
-    if (policy?.seedFromThreadState === true) this.state.devStore.policies.set({ ...policy, threadStateError: diagnostic! });
+    if (policy !== undefined) this.state.devStore.policies.set({ ...policy, threadStateError: diagnostic! });
   }
 
   private finishQueued(run: StudioQueuedRun, status: "failed" | "cancelled", at: string,
@@ -513,7 +534,7 @@ export class StudioRunScheduler {
     });
   }
 
-  /** finishQueued on a run store URL: the row ends in Postgres, and the local file's copy of its policy records a seed error. */
+  /** finishQueued on a run store URL: the row ends in Postgres, and the local file's copy of its policy and the one in Postgres say why it failed. */
   private async finishQueuedExternal(run: StudioQueuedRun, status: "failed" | "cancelled", at: string,
     diagnostic?: { readonly code: string; readonly message: string }): Promise<boolean> {
     const runId = Object.hasOwn(run, "runId") ? run.runId : undefined;
@@ -526,13 +547,13 @@ export class StudioRunScheduler {
       : status === "failed" ? await index.failQueued(runId, at) : await index.cancelUnowned(runId, ["queued"], at);
     if (changed) {
       this.recordSeedError(runId, diagnostic);
-      if (diagnostic !== undefined) await this.state.devStore.records.policies?.markSeedError(runId, diagnostic, given === undefined ? undefined : copyRuntimeIdentity(given));
+      if (diagnostic !== undefined) await this.state.devStore.records.policies?.markSeedError(runId, diagnostic, at, given === undefined ? undefined : copyRuntimeIdentity(given));
     }
     return changed;
   }
 
   /** Runs executing here now (running, or starting): what `--max-concurrent-runs` limits. Read-only. */
-  executing(): number { return this.state.reads.registry.active.size + this.starting.size; }
+  executing(): number { return this.state.reads.registry.active.size + this.starting.size + (places.get(this)?.size ?? 0); }
   private atCapacity(): boolean { return this.maxConcurrentRuns !== undefined && this.executing() >= this.maxConcurrentRuns; }
   /** A run waits only for a slot: a new run queues behind it rather than taking the next slot first. */
   private blockedOnCapacity(): boolean {
@@ -565,6 +586,21 @@ export class StudioRunScheduler {
     }
     return false;
   }
+}
+
+/** The places of runs let through at once that no first event counts as active yet (takePlace). */
+const places = new WeakMap<StudioRunScheduler, Set<symbol>>();
+
+/**
+ * A place for a run that starts at once, taken in the step in which it is asked for: requests that arrive together would
+ * otherwise all see the same free one. Undefined when the run must wait. Give it back as the run becomes active, or when it
+ * did not start; a second time does nothing.
+ */
+export function takePlace(scheduler: StudioRunScheduler, options: { readonly afterSeconds?: number; readonly afterThread: boolean }): (() => void) | undefined {
+  if (scheduler.mustWait(options)) return undefined;
+  const place = Symbol("place"), taken = places.get(scheduler) ?? new Set<symbol>();
+  places.set(scheduler, taken.add(place));
+  return () => { taken.delete(place); };
 }
 
 /** How often a running server repeats the orphan sweep (default 30 s). */

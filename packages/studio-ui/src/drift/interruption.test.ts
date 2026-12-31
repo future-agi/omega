@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { StudioDevEvent } from "@omega/studio-protocol/client";
 import { applyDevEvent, initialDevState, replayIsWhole, restartBegan, restartEnded, RESTARTS_KEPT, WORKER_START_MS, type DevState } from "./dev-state.js";
-import { interruptedLead, interruptedNote, interruption, interruptionCause, interruptionWords } from "./interruption.js";
+import { filesSavedSince, interruptedLead, interruptedNote, interruption, interruptionCause, interruptionWords } from "./interruption.js";
 
 const t = (seconds: number) => new Date(Date.UTC(2026, 9, 18, 7, 30, seconds)).toISOString();
 const reloading = (seconds: number): StudioDevEvent => ({ kind: "studio.worker.reloading", at: t(seconds), files: ["entries/support-tools.ts"], inFlight: 1, graceMs: 10_000 });
@@ -80,6 +80,22 @@ describe("why a turn was interrupted", () => {
 
   it("inside an exit's restart: the worker exited", () => {
     expect(interruptionCause(t(40), saved)).toBe("crash");
+  });
+
+  it("says how the worker ended, and with several runs going that any of them may have ended it", () => {
+    const after = (event: Partial<Extract<StudioDevEvent, { kind: "studio.worker.exited" }>>) =>
+      interruptionWords(interruption(t(4), apply(initialDevState(undefined), { ...exited(4), ...event } as StudioDevEvent)));
+    expect(after({ code: 3 })).toBe("the worker running your code exited with code 3");
+    expect(after({ code: null, signal: "SIGKILL", inFlight: 2 })).toBe(
+      "the worker running your code exited (SIGKILL) (2 runs were going: any of them may have ended it)");
+  });
+
+  it("knows the files that were saved after a turn began, each once", () => {
+    const state = apply(saved, reloading(50), { ...reloading(60), files: ["b.ts", "entries/support-tools.ts"] } as StudioDevEvent);
+    expect(filesSavedSince(t(20), apply(saved, reloading(50), reloaded(51, "files", 4), { ...reloading(60), files: ["b.ts", "entries/support-tools.ts"] } as StudioDevEvent)))
+      .toEqual(["b.ts", "entries/support-tools.ts"]);
+    expect(filesSavedSince(t(55), state)).toEqual([]);
+    expect(filesSavedSince(undefined, state)).toEqual([]);
   });
 
   it("outside every restart, with this omega dev's whole history: omega dev stopped; without it, no cause", () => {

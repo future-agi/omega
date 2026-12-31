@@ -23,6 +23,7 @@ import { seconds } from "../story/run-line.js";
 import { AnswerView } from "../story/AnswerView.js";
 import { answerFromRawText, graphRejectionWords, isLangGraphWait } from "./answer-schema.js";
 import { useLangGraphEntry } from "./langgraph-entry.js";
+import { LangGraphQuestion } from "./langgraph-question.js";
 import { actorWords, childStepName, decisionBackWords, decisionTitle, handoffWords, isHandoffGate, stepReason, toolInterruptAsk, toolReason } from "./decision-words.js";
 import { rejectedGate } from "../run/status.js";
 import { ApprovalForm, ToolDecisionForm, WaitForm, waitCommandFor, offersReviewDecision } from "./DecisionForms.js";
@@ -39,6 +40,7 @@ import { refusedReason } from "../connection/caller-may.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
 import { DecisionRefusal, refusedLineId } from "./decision-refused.js";
+import { asksQuestions } from "./approval-calls.js";
 import { approvalInputSchemaOf } from "./approval-edit.js";
 import { splitUnenforcedGuardrails } from "./unenforced-guardrails.js";
 import { UnenforcedGuardrailNotes } from "./UnenforcedGuardrailNotes.js";
@@ -84,7 +86,7 @@ const ASKS_REFUSED = { ...ASKS, approval: "needs approval" } as const;
 export function askWords(interrupt: StudioInterrupt, canApprove: boolean, canReject: boolean): string {
   if (interrupt.kind === "tool" && interrupt.tool?.toolName !== undefined) return `wants to run ${interrupt.tool.toolName}`;
   if (interrupt.kind === "approval" && !canApprove && canReject) return "is a reject-only gate";
-  return ASKS[interrupt.kind];
+  return ASKS[asksQuestions(interrupt) ? "wait" : interrupt.kind];
 }
 
 /**
@@ -194,7 +196,7 @@ export function decidedWords(interrupt: StudioInterrupt, resolution: StudioInter
   const edited = resolution.edits === undefined || typeof interrupt.input !== "object" || interrupt.input === null ? []
     : Object.keys(resolution.edits).filter((key) => JSON.stringify((resolution.edits as Record<string, unknown>)[key]) !== JSON.stringify((interrupt.input as Record<string, unknown>)[key]));
   return [
-    `${WORD[resolution.decision]} by ${who}`, interrupt.tool?.toolName ?? childStepName(interrupt) ?? interrupt.label ?? undefined, clock(resolution.resolvedAt),
+    `${WORD[asksQuestions(interrupt) && resolution.decision === "approve" ? "answer" : resolution.decision]} by ${who}`, interrupt.tool?.toolName ?? childStepName(interrupt) ?? interrupt.label ?? undefined, clock(resolution.resolvedAt),
     edited.length === 0 ? undefined : `${edited.join(", ")} edited`,
     resolution.decision === "answer" ? answerWords(resolution.answer) : undefined
   ].filter((part): part is string => part !== undefined && part !== "").join(" · ");
@@ -314,7 +316,7 @@ export function DecisionCard({
       <p className="decided-line" data-testid="decided" data-receipt-id={resolution.receiptId} data-elsewhere={elsewhere} data-decision={resolution.decision}>
         <Icon name={resolution.decision === "reject" || resolution.decision === "respond" ? "cross" : "check"} size={14} className={resolution.decision === "reject" || resolution.decision === "respond" ? "tone-error" : "tone-success"} />
         <span>{elsewhere ? elsewhereWords(resolution) : decidedWords(interrupt, resolution)}</span>
-        {elsewhere && resolution.reason !== null && <span className="quiet">“{resolution.reason}”</span>}
+        {resolution.reason !== null && resolution.reason.trim() !== "" && <span className="quiet" data-testid="decided-reason">“{resolution.reason}”</span>}
         {rejected !== undefined && <span className="tone-error" data-testid="graph-rejected">{rejected}</span>}
         {!elsewhere && resolution.decision !== "reject" && (turnStatus === "running" || turnStatus === "starting") && (
           <span className="quiet" role="status" data-testid="decided-continuing">The run is working on it…</span>
@@ -378,7 +380,7 @@ export function DecisionCard({
     if (event.key === "Escape" && typing) { event.preventDefault(); event.stopPropagation(); card.current?.focus(); return; }
     // ⌘↵ (Ctrl+Enter outside macOS) sends a typed answer from anywhere on its card, a field included, through the same
     // checks as Send answer; the page's own ⌘↵ (Continue, the composer) never sees it.
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && interrupt.kind === "wait") {
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && (interrupt.kind === "wait" || asksQuestions(interrupt))) {
       event.preventDefault();
       event.stopPropagation();
       card.current?.querySelector<HTMLButtonElement>('[data-testid="decision-answer"]')?.click();
@@ -430,6 +432,7 @@ export function DecisionCard({
             )}
           </div>
         )}
+        <LangGraphQuestion interrupt={interrupt} inLangGraphEntry={inLangGraphEntry} />
         {ownInput && !inputInForm && (
           <div className="decision-approving" data-testid="decision-approving">
             <span className="field-label">{onlyLooks() ? "What is to be decided on" : canApprove ? "What you are approving" : "What you are reviewing"}</span>
@@ -461,7 +464,7 @@ export function DecisionCard({
         {interrupt.kind === "wait" && state.resumed && <p className="decision-led" data-testid="decision-sent">{COMMAND_SENT_WORDS}</p>}
         {/* The cause card's own quiet line (failure/failure.css), as the map's place says it. */}
         {back !== undefined && <p className="code-not-loading-note quiet" data-testid="decision-comes-back">{back}</p>}
-        {back === undefined && (refusal === null && focus.held === true ? <p className="decision-keys quiet" role="status" data-testid="decision-keys-held">This card is new: click it before its keys work.</p> : refusal === null ? <DecisionKeys busy={state.busy} kind={interrupt.kind} destructive={destructive} canApprove={canApprove} canReject={canReject} />
+        {back === undefined && (refusal === null && focus.held === true ? <p className="decision-keys quiet" role="status" data-testid="decision-keys-held">This card is new: click it before its keys work.</p> : refusal === null ? <DecisionKeys busy={state.busy} kind={asksQuestions(interrupt) ? "wait" : interrupt.kind} destructive={destructive} canApprove={canApprove} canReject={canReject} />
           : <p className="decision-keys" id={refusal.line} data-testid="decision-refused"><RefusedNote reason={refusal.reason} /></p>)}
         {state.problem !== undefined && <p className="problem" role="alert" data-testid="decision-error">{state.problem}</p>}
       </div>

@@ -5,6 +5,7 @@ import { Fragment, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudioClient, type StudioAnnotationQueue } from "@omega/studio-protocol/client";
 import { ActionHost, change, click, controls, deferred } from "../presets/actions.test-helpers.js";
+import { markupText } from "../testing/markup-text.js";
 import { QueueReviewer } from "./QueueReviewer.js";
 
 const h = vi.hoisted(() => ({ openDrawer: vi.fn(), onBack: vi.fn() }));
@@ -36,7 +37,7 @@ const runView = (id: string, input: string, output: string) => ({
 type Reply = { status: number; body?: unknown };
 let calls: { method: string; path: string; search: string; body: unknown }[] = [];
 let claims: Reply[] = [];
-let doneItems: { id: string; runId: string }[] = [];
+let doneItems: { id: string; runId: string; reviewer?: string; reviewedAt?: string }[] = [];
 let feedbackByRun: Record<string, unknown[]> = {};
 let views: Record<string, unknown> = {};
 const json = (reply: Reply) => reply.body === undefined ? new Response(null, { status: reply.status }) : new Response(JSON.stringify(reply.body), { status: reply.status, headers: { "content-type": "application/json" } });
@@ -97,6 +98,17 @@ describe("Queue reviewed list", () => {
     const text = listText();
     expect(text).toMatch(/Thumbs down/i);
     expect(text).toContain("Too curt");
+  });
+
+  it("says who reviewed each run, and names a thumb once", async () => {
+    doneItems = [{ id: "item_x", runId: "run_x" }];
+    feedbackByRun = { run_x: [feedbackOf("run_x", "thumbs", false, null)] };
+    await mount();
+    await settle();
+    const by = controls(host!.tree, "reviewer-reviewed-by").map((line) => markupText(renderToStaticMarkup(line)));
+    expect(by).toHaveLength(1);
+    expect(by[0]).toMatch(/^By alex · /);
+    expect(listText()).not.toMatch(/Thumbs: Thumbs/);
   });
 
   it("lists a run just reviewed in this session with its verdict and note", async () => {

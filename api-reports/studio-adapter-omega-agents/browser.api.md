@@ -12,6 +12,16 @@ import { StudioClient } from '@omega/studio-protocol/client';
 // @public
 export function agentLabelOf(event: OmegaAgentObservation): string;
 
+// @public
+export function CallLine(input: {
+    readonly call: {
+        readonly toolName: string;
+        readonly arguments: unknown;
+    };
+    readonly at: number;
+    readonly count: number;
+}): ReactElement;
+
 // @public (undocumented)
 export function observationOf(value: unknown): OmegaAgentObservation | undefined;
 
@@ -44,6 +54,11 @@ export type OmegaAgentOutputTruncation = {
 
 // @public
 export function outputTruncationOf(events: readonly OmegaAgentObservation[]): OmegaAgentOutputTruncation | undefined;
+
+// @public
+export function PendingRequests(input: {
+    readonly input: unknown;
+}): ReactElement;
 
 // (No @packageDocumentation comment for this package)
 

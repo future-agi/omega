@@ -38,7 +38,7 @@ Put a deployed agent behind a Gmail mailbox. Gmail publishes mailbox changes to 
 
 <details><summary>Source</summary>
 
-The channel is `createGmailChannelMount` (`packages/agent-server/src/serve/mounts/channels-gmail.ts:125-127`), and the Gmail mount factory is `packages/agent-server/src/serve/mounts/channels-gmail.ts:117`. `startAgentServer` mounts Gmail from its `gmail` option (`packages/agent-server/src/serve/agent-server.ts:134-135`, `packages/agent-server/src/serve/agent-server.ts:297`, `packages/agent-server/src/serve/agent-server.ts:310`, `packages/agent-server/src/serve/agent-server.ts:496`, `packages/agent-server/src/serve/agent-server.ts:547`). The push check is `packages/gateway/src/adapters/gmail.ts:268-284`. The route is `packages/agent-server/src/serve/mounts/channels-gmail.ts:320`.
+The channel is `createGmailChannelMount` (`packages/agent-server/src/serve/mounts/channels-gmail.ts:125-127`), and the Gmail mount factory is `packages/agent-server/src/serve/mounts/channels-gmail.ts:117`. `startAgentServer` mounts Gmail from its `gmail` option (`packages/agent-server/src/serve/agent-server.ts:134-135`, `packages/agent-server/src/serve/agent-server.ts:297`, `packages/agent-server/src/serve/agent-server.ts:310`, `packages/agent-server/src/serve/agent-server.ts:497`, `packages/agent-server/src/serve/agent-server.ts:548`). The push check is `packages/gateway/src/adapters/gmail.ts:268-284`. The route is `packages/agent-server/src/serve/mounts/channels-gmail.ts:320`.
 
 </details>
 

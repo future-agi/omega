@@ -22,6 +22,7 @@ import type { CanvasOverlay, CardFacts } from "./flow.js";
 import { mapMoment, recordsUpTo, stepNumber, type MapSelection } from "./map-moment.js";
 import { editedPreview, errorLine, previewLine, shownEdit, type StepRecord } from "./node-preview.js";
 import { nodeRunsByNode, runCounts, runningPass } from "./node-runs.js";
+import { isRunExecuting } from "../run/status.js";
 import { nodeTime, seconds, type NodeTotalsSource } from "./node-times.js";
 import { nodeTimings } from "./node-timing.js";
 import { STOPPED_SAID_MS } from "../story/run-line.js";
@@ -72,7 +73,10 @@ export function mapOverlay({ run, graph = NO_GRAPH, selection, totals, entryMode
   // A step that ran more than once by the moment: ×N and the sum of its times (Aggregated), or each run (Expanded). A
   // wait for a person and the run it resumed count once.
   const counted = oneRunPerWait(recordsUpTo(run, moment.superstep), totals);
-  const repeated = nodeRunsByNode(counted.records, graph, moment.taken, counted.totals);
+  // How many times each step ran in the whole turn (not the moment), so an Expanded map keeps its slots while you scrub.
+  const repeats = runCounts(oneRunPerWait(recordsUpTo(run, undefined), undefined).records);
+  const over = run !== undefined && !isRunExecuting(run.status) && run.status !== "waiting" && run.status !== "paused";
+  const repeated = nodeRunsByNode(counted.records, graph, moment.taken, counted.totals, over ? repeats : undefined);
   const solo = soloAgent(totals, graph);
   for (const [nodeId, { record, occurrence }] of moment.records) {
     const found = nodeTime(totals, nodeId, occurrence);
@@ -112,8 +116,7 @@ export function mapOverlay({ run, graph = NO_GRAPH, selection, totals, entryMode
     cards,
     timings: nodeTimings(run, graph, moment),
     ...(run?.status === "paused" && moment.superstep === undefined ? { pausedRun: true } : {}),
-    // How many times each step ran in the whole turn (not the moment), so an Expanded map keeps its slots while you scrub.
-    repeats: runCounts(oneRunPerWait(recordsUpTo(run, undefined), undefined).records),
+    repeats,
     ...(fork ? { edited: new Set(unchanged ? [] : lineage.editedNodeIds), inherited: new Set(lineage.inheritedNodeIds) } : {}),
     ...(fork && !unchanged && usesEdit !== undefined && usesEdit.length > 0 ? { usesEdit: new Set(usesEdit) } : {}),
     // Only a node the run shows paused is Paused before, and only a finished one carries ⏸ after: a pause read before

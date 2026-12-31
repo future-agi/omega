@@ -9,7 +9,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { BOOT_FALLBACK } from "./boot-fallback.mjs";
-import { checkStudioUiBudgets, initialFiles } from "./budgets.mjs";
+import { AGENT_MODULES, checkStudioUiBudgets, initialFiles } from "./budgets.mjs";
 import { inlineWorkspaceSubchunks, prunedClientMethods, pureVendorTables, scriptRunBarrelPlugin } from "./page-plugins.mjs";
 import { unlinkedStyleCopies } from "./page-styles.mjs";
 import { thirdPartyNotices } from '../../../scripts/release/third-party-notices.mjs';
@@ -85,12 +85,15 @@ export async function buildStudioUiApp({ packageRoot, appDir }) {
   if (entry.cssBundle === undefined) throw new Error("esbuild produced no entry style for the Studio page");
   // The chunks index.html preloads (modulepreload), each counted as initial: the ones Home's modules start with import()
   // as they load, so Home requests them before it is interactive.
-  const preloads = PRELOADED_MODULES.map((module) => {
+  const chunkOf = (module) => {
     const found = Object.entries(outputs).find(([, output]) => output.entryPoint === module);
-    if (found === undefined) throw new Error(`esbuild produced no chunk for the preloaded module ${module}`);
+    if (found === undefined) throw new Error(`esbuild produced no chunk of its own for ${module}`);
     return found[0];
-  });
+  };
+  const preloads = PRELOADED_MODULES.map(chunkOf);
   const initial = new Set([...initialFiles(result.metafile, entryFile, preloads)].map(relative));
+  // What the page of an agent asks for as it opens, beyond the initial load.
+  const agent = new Set([...initialFiles(result.metafile, entryFile, [...preloads, ...AGENT_MODULES.map(chunkOf)])].map(relative).filter((name) => !initial.has(name)));
   // The entry's static graph loads through #studio-module (its failures go to BOOT_FALLBACK), so it carries no import
   // index; preloaded chunks are still started with import() and may be retried, so they keep theirs.
   const bootGraph = new Set([...initialFiles(result.metafile, entryFile)].map(relative));
@@ -110,7 +113,7 @@ export async function buildStudioUiApp({ packageRoot, appDir }) {
       body = Buffer.from(bootGraph.has(name) ? source : indexImports(ts, name, source));
       writeFileSync(asset, body);
     }
-    return { name, contentType: type, bytes: body.byteLength, gzipBytes: gzipSync(body, { level: 9 }).byteLength, initial: initial.has(name) };
+    return { name, contentType: type, bytes: body.byteLength, gzipBytes: gzipSync(body, { level: 9 }).byteLength, initial: initial.has(name), ...(agent.has(name) ? { agent: true } : {}) };
   }).sort((a, b) => a.name.localeCompare(b.name));
   // The loader looks up the hashed module URL by entry basename after a fetch fails.
   const chunkFiles = new Map();

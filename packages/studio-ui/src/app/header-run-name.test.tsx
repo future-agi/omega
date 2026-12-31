@@ -36,4 +36,10 @@ describe("the open run's name", () => {
     expect(pageTitle({ run: undefined, thread: undefined, entry: undefined, project: undefined }) === "Studio", "bare title is the product").toBe(true);
     expect(/run-|key|token/i.test(title), "title carries no id or key").toBe(false);
   });
+
+  it("says first in the tab that something waits for a person, and nothing when nothing does", () => {
+    const at = { run: undefined, thread: undefined, entry: "Support", project: "support-desk" };
+    expect(pageTitle({ ...at, waiting: 2 })).toBe("2 waiting — Support — support-desk — Studio");
+    expect(pageTitle({ ...at, waiting: 0 })).toBe("Support — support-desk — Studio");
+  });
 });

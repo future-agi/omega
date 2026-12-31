@@ -56,18 +56,17 @@ export function MemoryList({ memory, query = "", scope = "", prefiltered = false
   if (!memory.available) return <p>{memory.reason}</p>;
   const records = prefiltered ? memory.records : filterMemories(memory.records, query, scope);
   const summary = prefiltered && memory.searchMode !== undefined
-    ? `${memory.searchMode === "semantic" ? "Semantic search" : "Lexical fallback"} · ${records.length} ${records.length === 1 ? "match" : "matches"}`
+    ? `${memory.searchMode === "semantic" ? "Semantic search" : "Word search"} · ${records.length} ${records.length === 1 ? "match" : "matches"}`
     : `${records.length} of ${memory.records.length}`;
   return <><p className="receipt-who" role="status" data-testid="memory-count">{summary}</p>
     {records.length === 0 ? <p>{query.trim() !== "" || scope !== "" || memory.records.length > 0 ? "No memories match." : "No memories for this conversation yet."}</p> :
       <ul className="receipts">{records.map((record) => {
         const changeable = !Object.hasOwn(record, "changeable") || record.changeable !== false;
-        const score = Object.hasOwn(record, "score") && typeof record.score === "number" ? record.score : undefined;
         const inlineEditing = editingId === record.id && changeable && onUpdate !== undefined;
         return <li className="receipt" key={record.id}>
           {inlineEditing ? <InlineMemoryEditor record={record} onUpdate={onUpdate} gate={gate} close={() => setEditingId(undefined)} /> : <>
             <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{record.content}</p>
-            <p className="receipt-who">Scope: {Object.hasOwn(record, "scope") ? record.scope : ""}{score !== undefined && <span className="memory-score" data-testid="memory-score"> · {`${Math.round(score * 100)}% match`}</span>}</p>
+            <p className="receipt-who">Scope: {Object.hasOwn(record, "scope") ? record.scope : ""}</p>
             <p className="receipt-why" style={{ overflowWrap: "anywhere" }}>{record.tags.join(" · ")}</p>
             <time className="receipt-why" dateTime={record.createdAt}>{record.createdAt}</time>
             <div className="memory-card-actions">
@@ -174,7 +173,7 @@ function MemoryCreate({ scopes, onCreate, close, gate }: { readonly scopes: read
 }
 
 type SearchMemory = (query: StudioRunMemoryQuery & { readonly q: string; readonly mode: StudioMemorySearchMode }) => Promise<StudioRunMemory>;
-type BrowserSearchMode = "filter" | "semantic";
+type BrowserSearchMode = "filter" | "search";
 
 export function MemoryBrowser({ memory, onDelete, onUpdate, onCreate, onSearch, gate = OPEN_GATE }: {
   readonly memory: StudioRunMemory; readonly onDelete?: DeleteMemory | undefined; readonly onUpdate?: UpdateMemory | undefined;
@@ -191,7 +190,10 @@ export function MemoryBrowser({ memory, onDelete, onUpdate, onCreate, onSearch, 
   searchFn.current = onSearch;
   const searchSeq = useRef(0);
   const trimmedQuery = query.trim();
-  const semanticActive = searchMode === "semantic" && onSearch !== undefined && trimmedQuery !== "";
+  // Search asks the store: by meaning where it can compare meanings, else by words, and the choice says which.
+  const byMeaning = memory.available && Object.hasOwn(memory, "semanticSearch") && memory.semanticSearch === true;
+  const storeMode: StudioMemorySearchMode = byMeaning ? "semantic" : "lexical";
+  const semanticActive = searchMode === "search" && onSearch !== undefined && trimmedQuery !== "";
   const semanticKey = semanticActive ? `${trimmedQuery}\0${scope}` : "";
   useEffect(() => {
     const runSearch = searchFn.current;
@@ -201,12 +203,12 @@ export function MemoryBrowser({ memory, onDelete, onUpdate, onCreate, onSearch, 
     const key = semanticKey;
     setSemanticState({ key, loading: true });
     const scoped = scope === "" ? undefined : scope as StudioMemoryRecord["scope"];
-    void runSearch({ q: trimmedQuery, mode: "semantic", ...(scoped === undefined ? {} : { scope: scoped }) }).then(
+    void runSearch({ q: trimmedQuery, mode: storeMode, ...(scoped === undefined ? {} : { scope: scoped }) }).then(
       (result) => { if (active && id === searchSeq.current) setSemanticState({ key, loading: false, result }); },
       (error: unknown) => { if (active && id === searchSeq.current) setSemanticState({ key, loading: false, error: serverRefusedWords(error) ?? "Could not search memories. Try again." }); }
     );
     return () => { active = false; };
-  }, [semanticActive, semanticKey, trimmedQuery, scope, memory]);
+  }, [semanticActive, semanticKey, trimmedQuery, scope, memory, storeMode]);
   const activeSemantic = semanticActive && semanticState?.key === semanticKey ? semanticState : undefined;
   const shownMemory = semanticActive && activeSemantic?.result !== undefined ? activeSemantic.result : memory;
   const selected = shownMemory.available ? shownMemory.records.find((record) => record.id === selectedId) : undefined;
@@ -235,12 +237,12 @@ export function MemoryBrowser({ memory, onDelete, onUpdate, onCreate, onSearch, 
         aria-describedby={gate.refused === null ? undefined : "memory-add-why"} onClick={() => { if (gate.refused === null) setAdding(true); }}>Add memory</button>
       <RefusedNote reason={gate.refused} id="memory-add-why" className="refused-line" /></span>}
     <div className={onSearch !== undefined ? "memory-controls memory-controls-search" : "memory-controls"}>
-      <label>Search memories<input ref={search} className="filter" type="search" value={query} placeholder={searchMode === "semantic" ? "Search by meaning" : "Search content and tags"}
+      <label>Search memories<input ref={search} className="filter" type="search" value={query} placeholder={searchMode === "filter" ? "Search content and tags" : byMeaning ? "Search by meaning" : "Search by words"}
         title="Search memories ( / )" aria-keyshortcuts="/" onChange={(event) => { setQuery(event.target.value); setSelectedId(undefined); }} /></label>
-      {onSearch !== undefined && <label>Search mode<select aria-label="Search mode" data-testid="memory-search-mode" className="select" value={searchMode}
-        onChange={(event) => { setSearchMode(event.target.value === "semantic" ? "semantic" : "filter"); setSelectedId(undefined); }}>
+      {onSearch !== undefined && <label>Search mode<select aria-label="Search mode" data-testid="memory-search-mode" className="select" value={searchMode === "filter" ? "filter" : storeMode}
+        onChange={(event) => { setSearchMode(event.target.value === "filter" ? "filter" : "search"); setSelectedId(undefined); }}>
         <option value="filter">Filter</option>
-        <option value="semantic">Semantic</option>
+        <option value={storeMode}>{byMeaning ? "Semantic" : "Words"}</option>
       </select></label>}
       <label>Scope<select className="select" value={scope} onChange={(event) => { setScope(event.target.value); setSelectedId(undefined); }}>
         <option value="">All</option>{memoryScopes(memory.records).map((value) => <option key={value} value={value}>{value}</option>)}

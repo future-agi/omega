@@ -33,6 +33,7 @@ import { changedFields, editedValue, shownEdit } from "../graph/node-preview.js"
 import type { ChildStep } from "../graph/subgraph-status.js";
 import { attemptLine, failureState, nodeRecord, shownStatus, stepDuration, type NodeStepRecord } from "../node-panel/node-record.js";
 import { NodeAbout } from "../node-panel/NodeAbout.js";
+import { TeamAgentMay } from "../team/TeamAgentAbout.js";
 import { NodeGear, useHasNodeGear } from "../presets/NodeGear.js";
 import type { RunModel } from "../run/run-model.js";
 import { stepCheckpoints } from "../run/run-model.js";
@@ -51,7 +52,7 @@ import { TryCallButton } from "../try-call/TryCallButton.js";
 import { refusedReason } from "../connection/caller-may.js";
 import { takeOpenCall, usePendingCall } from "./open-call.js";
 import { callsHeading, outputCall, recordCalls, tryableCalls } from "./step-calls.js";
-import { givenByCall, inputWords, toldText, usedWords } from "./step-words.js";
+import { calledWith, givenByCall, inputWords, toldText, usedWords } from "./step-words.js";
 import { StepMenu, type StepMenuItem } from "./StepMenu.js";
 import { StepLink } from "./StepLink.js";
 import type { GraphRoute } from "../router/routes.js";
@@ -60,6 +61,7 @@ import { clampText } from "../threads/history-value.js";
 import "../compare/compare.css";
 import { StateDiff } from "./StateDiff.js";
 import { diffState } from "./state-diff.js";
+import { edgeText } from "../graph/model.js";
 import "./inspector.css";
 import "./edit-mark.css";
 
@@ -292,6 +294,7 @@ function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, vis
     child !== undefined ? "" : footOrigin(recordOrigin(run?.view?.lineage, record), parent)
   ].filter((part) => part !== "").join(" · ");
   const about = node === undefined || graph === undefined ? undefined : aboutLine(node, graph);
+  const wentTo = node?.kind !== "decision" || graph === undefined || after === undefined ? [] : routesTaken(graph, nodeId, after.matchedEdgeIds);
   // What the ⋯ shows, reset when another step is shown.
   const [raw, setRaw] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -367,11 +370,12 @@ function StepPage({ run, graph, nodeId, stepIndex, entryId, route, readOnly, vis
       )}
       {run !== undefined && calling && (
         <CallingParts run={run} node={node} nodeId={nodeId} record={record} child={child} cancelled={status === "cancelled"} callsOpen={callsOpen} openRunCalls={openRunCalls}
-          verbs={verbs} raw={raw} onTry={onTry} tryOff={tryOff} tryRefusal={tryRefusal} tryShown={tryShown} asked={asked} edited={edited} didEdit={didEdit} />
+          verbs={verbs} raw={raw} onTry={onTry} tryOff={tryOff} tryRefusal={tryRefusal} tryShown={tryShown} asked={asked} edited={edited} didEdit={didEdit}
+          may={node?.kind === "agent" && graph !== undefined ? <TeamAgentMay node={node} entryId={graph.entryId} /> : undefined} />
       )}
       {run !== undefined && !calling && record !== undefined && (
         <StepParts node={node} record={record} rows={[]} failedState={failedStateOf(run, record)} cancelled={status === "cancelled"} verbs={verbs} raw={raw} edited={edited} didEdit={didEdit}
-          started={inputStarter(run, record)} />
+          started={inputStarter(run, record)} wentTo={wentTo} />
       )}
       {after !== undefined && <StateDiff key={pointKey} before={checkpoints[afterIndex - 1]?.state} after={after.state} shown={changesShown} />}
       {record === undefined && verbs}
@@ -405,9 +409,9 @@ function useStoredChildRecord(threadId: string | null | undefined, child: ChildS
 /**
  * An agent's or a tool's step: its calls are read (and followed while the turn runs) for Why and What it used, and listed
  * whole under "LLM calls (N)" (a tool step: "Calls (N)"), each open, as the trace has them. Why, What it used and the call
- * Try this call opens first are the run shown's own calls; the list is every run's, as the story's row lists them.
+ * Try this call opens first are the run shown's own calls; an agent's list is every run's, as the story's row lists them.
  */
-function CallingParts({ run, node, nodeId, record, child, cancelled, openRunCalls, verbs, raw, onTry, tryOff, tryRefusal, tryShown, asked, edited, didEdit }: {
+function CallingParts({ run, node, nodeId, record, child, cancelled, openRunCalls, verbs, raw, onTry, tryOff, tryRefusal, tryShown, asked, edited, didEdit, may }: {
   readonly run: RunModel; readonly node: Node | undefined; readonly nodeId: string; readonly record: NodeStepRecord | undefined;
   /** A node of an open child graph: its calls are the child run's, made while its record ran. */
   readonly child: ChildStep | undefined;
@@ -416,7 +420,7 @@ function CallingParts({ run, node, nodeId, record, child, cancelled, openRunCall
   readonly callsOpen: boolean; readonly openRunCalls: ((runId: string) => void) | undefined; readonly verbs: ReactNode; readonly raw: boolean;
   readonly onTry: ((callId: string) => void) | undefined; readonly tryShown: boolean; readonly asked: AskedCall | undefined;
   readonly tryOff: string | null; readonly tryRefusal: string | undefined;
-  readonly edited: ReactNode; readonly didEdit: ReactNode;
+  readonly edited: ReactNode; readonly didEdit: ReactNode; readonly may: ReactNode;
 }): ReactElement {
   const status = run.nodes[nodeId];
   const inside = child === undefined ? undefined : { localId: node?.localId ?? nodeId, record, ns: child.ns };
@@ -424,6 +428,9 @@ function CallingParts({ run, node, nodeId, record, child, cancelled, openRunCall
   const rows = calls.calls?.calls ?? [];
   // The run shown's own calls (a step that ran more than once has every run's in `rows`).
   const own = record === undefined || child ? rows : recordCalls(rows, run.view, record);
+  // A tool's step in a loop lists the call of the round shown; Timing lists every round's. A call asked for elsewhere is always in the list.
+  const round = node?.kind === "tool" && own.length > 0 && own !== rows && (asked === undefined || own.some((row) => row.call.callId === asked.callId));
+  const listed = round ? { ...calls, calls: { ...calls.calls!, calls: own } } : calls;
   // The call the step's output came from is the one Try this call opens first (§6.6); its list's other calls are one select away there.
   const last = outputCall(own);
   const box = useRef<HTMLDivElement>(null);
@@ -453,17 +460,27 @@ function CallingParts({ run, node, nodeId, record, child, cancelled, openRunCall
   }, [onTry, last]);
   const list = (
     <div className="step-view-calls" ref={box} data-testid="step-view-calls">
-      <h3 className="step-view-part-title" data-testid="step-view-calls-heading">{callsHeading(node?.kind, calls.calls?.calls)}</h3>
+      <h3 className="step-view-part-title" data-testid="step-view-calls-heading">{callsHeading(node?.kind, listed.calls?.calls)}</h3>
       {(onTry !== undefined || tryOff !== null) && tryShown && last !== undefined && (
         <TryCallButton onTry={() => onTry?.(last.call.callId)} refused={tryOff} refusal={tryRefusal} />
       )}
-      <NodeCalls run={run} nodeId={nodeId} state={calls} openParent={openRunCalls} expanded inside={inside} />
+      <NodeCalls run={run} nodeId={nodeId} state={listed} openParent={openRunCalls} expanded inside={inside} />
     </div>
   );
   // Before the step has a record (it runs now, or has not run yet) its calls are listed all the same.
   if (record === undefined) return list;
   return <StepParts node={node} record={record} rows={own} extra={list} failedState={failedStateOf(run, record)} cancelled={cancelled} verbs={verbs} raw={raw} edited={edited} didEdit={didEdit}
-    started={inputStarter(run, record)} />;
+    started={inputStarter(run, record)} may={may} />;
+}
+
+interface RouteTaken { readonly id: string; readonly to: string; readonly when: string | undefined }
+
+/** The ways a decision took at its saved point: the step each leads to and the condition that led there, in the map's words. */
+function routesTaken(graph: Pick<StudioGraphDocument, "nodes" | "edges">, nodeId: string, matched: readonly string[]): readonly RouteTaken[] {
+  return graph.edges.filter((edge) => edge.source === nodeId && matched.includes(edge.id)).map((edge) => {
+    const to = graph.nodes.find((node) => node.id === edge.target);
+    return { id: edge.id, to: to === undefined ? edge.target : nodeName(to), when: edgeText(edge)?.full };
+  });
 }
 
 /** The state when a failed step failed (its `failed` checkpoint, else the one before), for Show raw events. */
@@ -490,7 +507,7 @@ function notKept(what: "given" | "returned", known: KeptValue | undefined): stri
 }
 
 /** What it did (with the verbs under it), Why, What it used, and the raw record when the ⋯ shows it. */
-function StepParts({ node, record, rows, extra, failedState, cancelled = false, verbs, raw, edited, didEdit, started }: {
+function StepParts({ node, record, rows, extra, failedState, cancelled = false, verbs, raw, edited, didEdit, started, wentTo = [], may }: {
   readonly node: Node | undefined; readonly record: NodeStepRecord; readonly rows: readonly StudioNodeCall[]; readonly extra?: ReactNode;
   readonly failedState?: unknown;
   /** A cancel stopped it (the turn's own words; its record says failed, with the cancel as its error). */
@@ -504,17 +521,24 @@ function StepParts({ node, record, rows, extra, failedState, cancelled = false, 
   readonly didEdit?: ReactNode;
   /** The input step's caller (inputStarter), said under Why. */
   readonly started?: { readonly runId: string; readonly starter: StudioRunStarter } | undefined;
+  /** Where a decision sent the turn, and on which condition. */
+  readonly wentTo?: readonly RouteTaken[];
+  /** What an agent has beside what it used: its tools and whom it may hand work to. */
+  readonly may?: ReactNode;
 }): ReactElement {
   const declaredModel = typeof node?.config?.model === "string" ? node.config.model : undefined;
   const used = usedWords(rows, declaredModel);
   const told = node?.kind === "agent" ? toldText(rows) : undefined;
-  const given = node?.kind === "agent" ? givenByCall(rows) ?? inputWords(record.input) : inputWords(record.input);
+  const given = (node?.kind === "agent" ? givenByCall(rows) : node?.kind === "tool" ? calledWith(rows) : undefined) ?? inputWords(record.input);
   const tool = node?.kind === "tool" && typeof node.config?.tool === "string" ? node.config.tool : undefined;
   const lost = notKept("given", graphStepValues(record)?.given);
   return (
     <>
       <Part title="What it did" testId="step-did">
         {!cancelled && record.status !== "failed" && didEdit}
+        {!cancelled && record.status !== "failed" && wentTo.map((route) => (
+          <p key={route.id} data-testid="step-went-to">Went to <strong>{route.to}</strong>{route.when === undefined ? "" : `: ${route.when}`}</p>
+        ))}
         {cancelled ? <p className="quiet" data-testid="step-did-cancelled">Stopped before it finished.</p>
           : record.status === "failed" ? <p className="problem" data-testid="step-did-error">{record.error ?? "It failed."}</p>
           : record.status === "waiting" && graphStepValues(record) !== undefined ? <p className="quiet">It has returned nothing yet: it waits for you.</p>
@@ -538,6 +562,7 @@ function StepParts({ node, record, rows, extra, failedState, cancelled = false, 
           {tool !== undefined && <p>Tool {tool}</p>}
           {used.model !== undefined && <p data-testid="step-used-model">{used.model}</p>}
           {used.tools.length > 0 && <ul className="step-view-tools">{used.tools.map((line, index) => <li key={index}>{line}</li>)}</ul>}
+          {may}
         </Part>
       )}
       {extra}

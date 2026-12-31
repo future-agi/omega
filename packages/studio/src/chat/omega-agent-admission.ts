@@ -7,10 +7,11 @@ import type { StudioRunIndexEntry } from "../runs/run-index.js";
 import type { StudioRunEventStore, StudioRunIndexStore } from "../runs/run-store.js";
 import { StudioChatTree } from "./transcript.js";
 import { omegaAgentHistoryMismatch, omegaAgentLedgerRevision } from "./omega-agent-revision.js";
+import { ownField } from "../own-fields.js";
 
 /** A queued request can fail/cancel before execution. Only an actually recorded start admits its input. */
 export async function omegaAgentRunWasAdmitted(events: StudioRunEventStore, runId: string): Promise<boolean> {
-  return (await events.list(runId)).some(({ event }) => event.kind === "workflow.started");
+  return (await events.list(runId, 0, ["workflow.started"])).length > 0;
 }
 
 /** The adapter's execution envelope, also used by route admission and Chat projection. */
@@ -24,9 +25,10 @@ export async function omegaAgentSessionRuns(
   index: StudioRunIndexStore, events: StudioRunEventStore, workflowId: string, sessionId: string
 ): Promise<StudioRunIndexEntry[]> {
   const rows: StudioRunIndexEntry[] = [];
-  for (const row of await index.list()) {
-    if (row.workflowId === workflowId && Object.hasOwn(row.input, "sessionId") && row.input.sessionId === sessionId &&
-      await omegaAgentRunWasAdmitted(events, row.id)) rows.push(row);
+  for (const { id, workflowId: ran, input } of await index.heads()) {
+    if (ran !== workflowId || ownField(input, "sessionId") !== sessionId || !await omegaAgentRunWasAdmitted(events, id)) continue;
+    const row = await index.get(id);
+    if (row !== undefined) rows.push(row);
   }
   return rows;
 }

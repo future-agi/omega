@@ -1,10 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioCheckpointState, StudioClient, StudioHistoryPage, StudioRunView } from "@omega/studio-protocol/client";
 import { STUDIO_DRAWERS, STUDIO_MENU_ITEMS } from "../app/registry.js";
 import { ActionHost, click, controls, deferred } from "../presets/actions.test-helpers.js";
 import { runFromView, startingRun } from "../run/run-model.js";
 import { runMenuItems } from "../run-options/RunMenu.js";
+import { loadDrawer } from "../app/drawer-load.test-helpers.js";
 
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
 vi.mock("../app/useModalFocus.js", () => ({ useModalFocus: () => undefined }));
@@ -53,6 +54,7 @@ function mount() {
 }
 const html = () => renderToStaticMarkup(<>{host!.tree}</>);
 const rows = () => controls(host!.tree, "thread-history-checkpoint").map((row) => renderToStaticMarkup(row));
+beforeAll(() => loadDrawer("thread-history"));
 beforeEach(() => { vi.clearAllMocks(); connectionState.epoch = 1; threadId = "thread-one"; selected = model(); });
 afterEach(() => { host?.unmount(); host = undefined; });
 

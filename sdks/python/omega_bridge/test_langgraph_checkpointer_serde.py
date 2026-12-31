@@ -441,7 +441,7 @@ def cases():
 
         def test_serde_pickle_refused_layout_h(self):
             # The host passes the flag to a child that runs under its own identity; the child refuses before any project import:
-            # the one fixed discovery refusal, with the project's marker absent, and the registry names the key and echoes no value.
+            # the one refusal of the whole catalog, with the project's marker absent, in the registry's words, which name the key and echo no value.
             with restricted_child_env():
                 with self.project({"pickle_fallback": True}) as root:
                     with S.child(root) as runtime:
@@ -450,7 +450,8 @@ def cases():
                     self.assertEqual(described["entries"], [{
                         "id": "discovery-error", "label": "Adapter discovery failed", "framework": None, "state": "replay", "streams": [],
                         "interrupts": False, "requiredEnv": [],
-                        "loadError": {"code": "discovery_failed", "message": "Adapter discovery failed", "hint": None}}])
+                        "loadError": {"code": "discovery_failed", "message": described["entries"][0]["loadError"]["message"], "hint": None}}])
+                    self.assertIn("refused in a hosted deployment", described["entries"][0]["loadError"]["message"])
                     self.assertFalse((root / "boxes.py.marker").exists())
             message = self.refused_with({"checkpointer": {"serde": {"pickle_fallback": True}}}, "pickle_fallback", restricted=True)
             self.assertIn("refused in a hosted deployment", message)

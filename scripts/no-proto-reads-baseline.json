@@ -39390,15 +39390,6 @@
       "reason": "row is node:sqlite's fixed projection including r.status at run-index.ts:454; returned rows own the column, missing rows return at line 462, and webhook/context JSON does not replace row."
     },
     {
-      "file": "packages/studio/src/runs/run-index.ts",
-      "fn": "entryFromRow",
-      "category": "proto-read",
-      "field": "status",
-      "site": "row.status",
-      "inventory": null,
-      "reason": "approval gate file: an inherited status can pass, fail or narrow a state or trust check (the PP-51 / PP-59 class); open"
-    },
-    {
       "file": "packages/studio/src/society/watch.ts",
       "fn": "StudioSocietyWatch.run",
       "category": "proto-read",

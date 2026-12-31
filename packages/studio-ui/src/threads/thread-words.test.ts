@@ -26,6 +26,14 @@ describe("threads in the rail", () => {
     expect(withinRecency(threads, "day", now)).toHaveLength(2);
     expect(withinRecency(threads, "any", now)).toHaveLength(3);
   });
+  it("reaches a state value inside another by a dot path, as the shown field does", () => {
+    const values = (stateKey: string, stateValue: string) => threadQuery("support", { ...NO_FILTERS, stateKey, stateValue }).values;
+    expect(values("state.title", "Original title")).toBe('{"state":{"title":"Original title"}}');
+    expect(values(" input.order.id ", "17")).toBe('{"input":{"order":{"id":17}}}');
+    expect(values("title", "Original title")).toBe('{"title":"Original title"}');
+    // No path: it is taken as it stands.
+    expect(values("a..b", "x")).toBe('{"a..b":"x"}');
+  });
   it("sends a state key = value pair as values, and a valid shown field as extract under the alias shown", () => {
     const f = { ...NO_FILTERS, stateKey: "topic", stateValue: "billing", shownField: "items.0" } as never;
     expect(threadQuery("checkout", f)).toEqual({

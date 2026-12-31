@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { StudioInfo, StudioThread, StudioThreadList } from "@omega/studio-protocol/client";
+import { StudioClientError, type StudioInfo, type StudioThread, type StudioThreadList } from "@omega/studio-protocol/client";
 import type { useConnection } from "../connection/ConnectionProvider.js";
 import { StudioConnection } from "../connection/connection.js";
 import { EMPTY_PROJECT_STORE } from "../changes/project-store.js";
@@ -18,10 +18,11 @@ vi.mock("../app/hooks.js", () => ({ useLoad: () => ({ state: "ready", value: [] 
 vi.mock("../drift/DevEvents.js", () => ({ useDevState: () => ({ generation: 0 }) }));
 vi.mock("../run/shown-run.js", () => ({ useToolWaitingRuns: () => new Set<string>() }));
 vi.mock("./ThreadRow.js", () => ({
-  ThreadRow: ({ shown, rename, askDelete }: { shown: RailThread; rename: (thread: StudioThread, name: string) => void; askDelete: (thread: StudioThread) => void }) => (
+  ThreadRow: ({ shown, rename, askDelete, copy }: { shown: RailThread; rename: (thread: StudioThread, name: string) => void; askDelete: (thread: StudioThread) => void; copy: (thread: StudioThread) => void }) => (
     <li>{shown.thread.name}
       <button data-testid="do-rename" onClick={() => rename(shown.thread, "Billing")} />
       <button data-testid={`do-rename-${shown.thread.id}`} onClick={() => rename(shown.thread, "Billing")} />
+      <button data-testid="do-copy" onClick={() => copy(shown.thread)} />
       <button data-testid="do-delete" onClick={() => askDelete(shown.thread)} />
     </li>)
 }));
@@ -194,5 +195,33 @@ describe("conversation list words", () => {
     click(host!, "do-rename-thread_3"); await settle();
     await settle(); await settle();
     expect(order()).toEqual(["1", "2", "3"]);
+  });
+});
+
+describe("a copy that is refused", () => {
+  it("speaks of copying, and is not said again in the delete dialog of another chat", async () => {
+    list.mockResolvedValue({ threads: [thread(1), thread(2)], total: 2, nextOffset: null });
+    vi.spyOn(context.connection.api, "copyThread").mockRejectedValue(new StudioClientError(409, "thread_busy", "busy"));
+    vi.stubGlobal("document", { activeElement: null });
+    await mount();
+    controls(host!.tree, "do-copy")[0]!.props.onClick!(); await settle();
+    expect(html()).toContain("This chat can&#x27;t be copied while a turn runs or waits for you. Answer it or stop it, then copy the chat.");
+    expect(html()).not.toMatch(/delete the thread|Something went wrong/);
+    controls(host!.tree, "do-delete")[1]!.props.onClick!(); await settle();
+    expect(html()).toContain('data-testid="delete-thread"');
+    expect(html()).not.toContain('data-testid="delete-thread-problem"');
+  });
+});
+
+describe("an empty list in Chat", () => {
+  it("is hidden for a new agent only: what a search or a filter emptied says so", async () => {
+    const css = readFileSync(new URL("../chat/chat.css", import.meta.url), "utf8");
+    expect(css).toContain('.chat-workspace [data-testid="rail-empty"]:not([data-filtered])');
+    expect(css).not.toMatch(/\[data-testid="rail-empty"\][,\s{]/);
+    list.mockResolvedValue({ threads: [], total: 0, nextOffset: null });
+    await mount();
+    expect(html()).toMatch(/data-testid="rail-empty">/);
+    change(host!, "thread-search", "R-2002"); await settle();
+    expect(html()).toMatch(/data-testid="rail-empty" data-filtered="true">/);
   });
 });

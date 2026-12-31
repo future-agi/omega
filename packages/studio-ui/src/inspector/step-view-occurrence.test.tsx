@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { ActionHost, click } from "../presets/actions.test-helpers.js";
 
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
-vi.mock("../connection/ConnectionProvider.js", () => ({ useConnection: () => ({ connection: { info: { capabilities: [] } } }) }));
+vi.mock("../connection/ConnectionProvider.js", () => ({ useConnection: () => ({ connection: { info: { capabilities: [] } }, gate: { kind: "offline" } }) }));
 vi.mock("../fork/useParentRun.js", () => ({ useParentRun: () => undefined }));
 vi.mock("../drift/useRunDrift.js", () => ({ useRunDrift: () => undefined }));
 vi.mock("./open-call.js", () => ({ usePendingCall: () => 0, takeOpenCall: () => undefined }));
@@ -83,6 +83,25 @@ const routed = (error: string, status: string) => ({
   ]
 }) as unknown as StudioRunView;
 
+// The same router, with a way back and a way on: each run says which one it took, by its own saved point.
+const forkedGraph = {
+  ...routerGraph,
+  nodes: [...routerGraph.nodes, node("reply", "output", "Reply")],
+  edges: [
+    { id: "again", source: "route", target: "lookup", label: null, condition: { path: "output.found", equals: false } },
+    { id: "on", source: "route", target: "reply", label: "found it", condition: null }
+  ]
+} as unknown as StudioGraphDocument;
+const forked = {
+  ...routed("", "succeeded"),
+  checkpoints: [["again"], ["again"], ["on"]].map((matchedEdgeIds, index) => ({ ...cp(`c${index + 1}`, "after_superstep", index + 1, []), matchedEdgeIds })),
+  steps: [
+    step("route", "decision", "succeeded", 1, 1, 1.5, { output: { found: false } }),
+    step("lookup", "tool", "succeeded", 2, 2, 2.5, { output: { status: "late" } }),
+    step("route", "decision", "succeeded", 3, 3, 3.5, { output: { found: true } })
+  ]
+} as unknown as StudioRunView;
+
 // A draft that ran three times, a check between each run; each run's calls began while it ran (the fixture's times).
 const draftGraph = {
   nodes: [
@@ -109,6 +128,13 @@ const stepPage = (run: RunModel, graph: StudioGraphDocument, nodeId: string, ste
     close={() => undefined} openFork={() => undefined} />
 );
 const stepView = (...args: Parameters<typeof stepPage>) => renderToStaticMarkup(stepPage(...args));
+
+it("says where each run of a decision sent the turn, and on which condition", () => {
+  const wentTo = (stepIndex: number) => /data-testid="step-went-to">(.*?)<\/p>/.exec(stepView(runFromView(forked), forkedGraph, "route", stepIndex))?.[1];
+  expect(wentTo(0)).toBe("Went to <strong>Look up order</strong>: output.found = false");
+  expect(wentTo(2)).toBe("Went to <strong>Reply</strong>: found it");
+  expect(stepView(runFromView(forked), forkedGraph, "lookup", 1)).not.toContain("step-went-to");
+});
 const changedStepView = (...args: Parameters<typeof stepPage>) => {
   host = new ActionHost(() => stepPage(...args));
   click(host, "step-menu");

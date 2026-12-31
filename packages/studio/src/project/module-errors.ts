@@ -9,14 +9,15 @@ import type { StudioEntryLoadError } from "@omega/studio-protocol";
 const OMEGA_CORE_PACKAGES = new Set(["@future-agi/omega-core", "@omega/core"]);
 
 export function importLoadError(error: unknown, entry: { readonly id: string; readonly module: string; readonly root: string }): StudioEntryLoadError {
+  if (error instanceof StudioLoadTooLong) return tooLongLoadError(error, entry);
   const code = (error as NodeJS.ErrnoException | undefined)?.code;
   const message = error instanceof Error ? error.message : String(error), named = namedLoadError(error, entry); if (named !== undefined) return named;
   if (code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND") {
     const pkg = message.match(/Cannot find package '([^']+)'/)?.[1];
     if (pkg !== undefined) {
-      const hint = OMEGA_CORE_PACKAGES.has(pkg)
-        ? `Install it (for example \`pnpm add ${pkg}\` or \`npm install ${pkg}\`), or in an Omega source checkout scaffold with \`omega init\` (or link \`@omega/core\` to the checkout's \`packages/core\`), then restart omega dev.`
-        : `Install it (for example \`pnpm add ${pkg}\` or \`npm install ${pkg}\`), then restart omega dev.`;
+      const hint = installHint(pkg, OMEGA_CORE_PACKAGES.has(pkg)
+        ? ", or in an Omega source checkout scaffold with `omega init` (or link `@omega/core` to the checkout's `packages/core`)"
+        : "");
       return {
         code: "missing_dependency",
         message: `Entry "${entry.id}" needs the package "${pkg}", which is not installed in this project (imported from ${entry.module}).`,
@@ -34,7 +35,7 @@ export function importLoadError(error: unknown, entry: { readonly id: string; re
         return {
           code: "module_failed",
           message: `Entry "${entry.id}": ${entry.module} imports ${shown}, which does not exist; its TypeScript source ${sourceShown} does. omega dev runs TypeScript with Node's type stripping, which does not map a ${path.extname(file)} import to the ${path.extname(source)} file.`,
-          hint: `Import ${sourceShown} instead of ${shown} (TypeScript allows it with "allowImportingTsExtensions" and "noEmit" or "rewriteRelativeImportExtensions"), then restart omega dev.`
+          hint: `Import ${sourceShown} instead of ${shown} (TypeScript allows it with "allowImportingTsExtensions" and "noEmit" or "rewriteRelativeImportExtensions"), then save the file or restart omega dev.`
         };
       }
       return {
@@ -116,3 +117,5 @@ function typeScriptSourceOf(missing: string): string | undefined {
 
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { namedLoadError } from "./entry-errors.js";
+import { installHint } from "./install-name.js";
+import { StudioLoadTooLong, tooLongLoadError } from "./load-limit.js";

@@ -60,12 +60,12 @@ async function loaded(described: Record<string, unknown>) {
   return { root, entry: project.entries[0]! };
 }
 
-async function serve(described: Record<string, unknown>) {
+async function serve(described: Record<string, unknown>, declarations?: StudioProjectEntry["presetDeclarations"]) {
   const { root, entry } = await loaded(described);
   const workflow = defineWorkflow({ id: "omega", name: "Omega", steps: [inputStep("input"), outputStep("output")],
     edges: [workflowEdge("input", "output")] }).workflow;
   const omega: StudioProjectEntry = { id: "omega", kind: "workflow", label: "Omega", source: { module: "omega", export: "workflow" },
-    inputSchema: { type: "object" }, body: { workflow, agents: [], tools: [], fixture: { workflow } } };
+    inputSchema: { type: "object" }, ...(declarations === undefined ? {} : { presetDeclarations: declarations }), body: { workflow, agents: [], tools: [], fixture: { workflow } } };
   const devStore = await StudioDevStore.open({ location: path.join(root, "studio.sqlite") });
   cleanups.push(() => devStore.close());
   const server = await startStudioServer({ project: { name: "bridge-schemas-fixture", root, source: "manifest", secretValues: [],
@@ -97,6 +97,17 @@ it("keeps the schemas off the run envelope, so they never change a run's workflo
   const [{ entry: described }, { entry: plain }] = [await loaded({ schemas: { input, output, state, config } }), await loaded({})];
   expect(described.body?.workflow).toEqual(plain.body?.workflow);
   expect(JSON.stringify(described.body?.workflow)).not.toContain("LangGraphState");
+});
+
+it("serves the context schema and the settings that omega.studio.json declares for an Omega entry", async () => {
+  const client = await serve({ schemas: {} }, { contextSchema: context, configurable: { temperature: { type: "number", maximum: 1 } } });
+  expect(await client.entrySchemas("omega")).toMatchObject({
+    context: { source: "manifest", schema: context },
+    config: { source: "manifest", schema: { type: "object", properties: { temperature: { type: "number", maximum: 1 } } } }
+  });
+  const contextOnly = await (await serve({ schemas: {} }, { contextSchema: context })).entrySchemas("omega");
+  expect(contextOnly).toHaveProperty("context");
+  expect(contextOnly).not.toHaveProperty("config");
 });
 
 it("leaves an Omega workflow entry's schemas exactly as before", async () => {

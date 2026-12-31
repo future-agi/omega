@@ -121,7 +121,7 @@ See [Answer an approval over HTTP](../deploy/answer-an-approval.md#approve-or-re
 - `packages/core/src/runtime.ts:9604-9614`
 - `packages/core/src/runtime.ts:8351-8358`
 - `packages/core/src/workflow.ts:3881-3912`
-- `packages/studio/src/interrupts/decision.ts:31-34`
+- `packages/studio/src/interrupts/decision.ts:32-35`
 - `packages/studio/src/interrupts/routes.ts:157-170`
 - `examples/docs/components/approvals-and-hitl/reject-result.ts`
 
@@ -302,7 +302,7 @@ export async function main(approveTool: ToolApprovalHandler = freezeProd) {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/components/approvals-and-hitl/edit-a-call-output.ts -->
 ```text
 ran: {"deployed":"2.4.0 to staging"}
-model reads: {"approval":"edited","reason":"Prod is frozen until Thursday; deployed to staging instead.","arguments":{"version":"2.4.0","environment":"staging"},"result":{"deployed":"2.4.0 to staging"}}
+model reads: {"approval":"edited","note":"A person changed this call before approving it. The call ran with the arguments below, and they replace what was asked for before. Keep the change: do not undo it and do not ask for the old version again. If it does not fit the rest of the task, say so and ask the person.","reason":"Prod is frozen until Thursday; deployed to staging instead.","arguments":{"version":"2.4.0","environment":"staging"},"result":{"deployed":"2.4.0 to staging"}}
 trace: approved=true argumentsEdited=true changedArgumentKeys=["environment"]
 answer: 2.4.0 is on staging, not prod: prod is frozen until Thursday.
 an edit to "dev": {"approval":"rejected","reason":"The approver's edited arguments do not match the tool's input schema: input.environment must be one of \"staging\", \"prod\"."}
@@ -314,7 +314,7 @@ The call ran on staging, and the model reported the edit. See [ToolApprovalDecis
 
 <details><summary>Source</summary>
 
-The handler gets a copy of the call's arguments (`packages/core/src/runtime.ts:11034`). The decision is kept, and an edit checked against the schema, by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:54-78`), called at `packages/core/src/runtime.ts:11140`; the trace's edit fields are added at `packages/core/src/runtime.ts:11154-11166`. A `beforeTool` middleware edits the call before approval (`packages/core/src/runtime.ts:7304-7318`). The tool loop runs the edited call (`packages/core/src/runtime.ts:7854-7856`) and gives it to `afterTool` (`packages/core/src/runtime.ts:8570-8602`), marks its result (`packages/core/src/runtime.ts:8607`, `packages/core/src/approval-arguments.ts:108-127`) and builds what the model reads (`packages/core/src/runtime.ts:8693-8697`, `packages/core/src/approval-arguments.ts:133-144`). The Future AGI exporter reads the arguments of `tool.started` (`packages/core/src/futureagi-spans.ts:326`).
+The handler gets a copy of the call's arguments (`packages/core/src/runtime.ts:11034`). The decision is kept, and an edit checked against the schema, by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:54-78`), called at `packages/core/src/runtime.ts:11140`; the trace's edit fields are added at `packages/core/src/runtime.ts:11154-11166`. A `beforeTool` middleware edits the call before approval (`packages/core/src/runtime.ts:7304-7318`). The tool loop runs the edited call (`packages/core/src/runtime.ts:7854-7856`) and gives it to `afterTool` (`packages/core/src/runtime.ts:8570-8602`), marks its result (`packages/core/src/runtime.ts:8607`, `packages/core/src/approval-arguments.ts:108-127`) and builds what the model reads (`packages/core/src/runtime.ts:8693-8697`, `packages/core/src/approval-arguments.ts:134-146`). The Future AGI exporter reads the arguments of `tool.started` (`packages/core/src/futureagi-spans.ts:326`).
 
 </details>
 

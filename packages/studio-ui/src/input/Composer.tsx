@@ -18,14 +18,13 @@ import type { Json } from "../state/json-patch.js";
 import type { FormField } from "./form-schema.js";
 import { draftFromValue, draftHolding, draftValue, editedDraftValue, emptyDraft, formValue, setDraft, textPath, valueProblems, type Draft } from "./form-value.js";
 import {
-  composerShape, foldedSummary, PLAIN_MESSAGE_SHAPE, jsonRows, messageBack, messageInput, messageOf, notJsonMessage, plainText, plainTextHint, textHome, type InputSchema
-} from "./composer-shape.js";
+  composerShape, foldedSummary, PLAIN_MESSAGE_SHAPE, jsonRows, messageBack, messageInput, messageOf, notJsonMessage, plainText, plainTextHint, textHome, type InputSchema, type TextHome } from "./composer-shape.js";
 import { ComposerBar, type ComposerPhase } from "./ComposerBar.js";
 import { ComposerBox } from "./ComposerBox.js";
 import { jsonProblem, jsonProblemWords, lineRange, sendsNote } from "./json-problem.js";
-import { fieldsHint, fitProblem, schemaField } from "./json-fit.js";
+import { fieldsHint, fitProblem, fitRemark, schemaField } from "./json-fit.js";
 import { RecentInputs } from "./RecentInputs.js";
-import { rememberInput } from "./recall.js";
+import { rememberInput, useRecallList } from "./recall.js";
 import { commandKeyLabel } from "../app/platform-keys.js";
 import { fieldId, SchemaForm } from "./SchemaForm.js";
 import { clearSent, markSent } from "./send-focus.js";
@@ -33,6 +32,7 @@ import { useCancelKey } from "./useCancelKey.js";
 import { useUnsentText, type Unsent } from "./carried-text.js";
 import { useMessageBox } from "./useMessageBox.js";
 import { useRecall } from "./useRecall.js";
+import { useLangGraphEntry } from "../interrupts/langgraph-entry.js";
 import "./input.css";
 import { STATELESS_NOTE } from "./stateless-words.js";
 import { touchFirst } from "./touch-first.js";
@@ -60,6 +60,7 @@ export interface ComposerProps {
   readonly onSend: (input: Json) => void | Promise<boolean>;
   readonly onCancel: () => void;
   readonly onContinue: () => void;
+  readonly onRunAgain?: (() => void) | undefined;
   readonly busy: boolean;
   /** Why the last action did not go through, in words. */
   readonly problem: string | undefined;
@@ -69,6 +70,10 @@ export interface ComposerProps {
   readonly stateless?: boolean;
   /** The run options that differ from the defaults, in words (run-options/run-options.ts runOptionsNote): said under the box. */
   readonly runNote?: string | undefined;
+  /** What Run settings say to do when this chat is busy, where that sends the next turn while one runs: Run stays beside Stop and says it. */
+  readonly whenBusy?: string | undefined;
+  /** The next message carries the conversation's earlier answers, so it waits for the running turn's (story/StoryColumn.tsx). */
+  readonly needsAnswer?: boolean;
   /** Opens Run settings for the next turns (STUDIO-10X §6.4 composer footer); absent where they cannot change. */
   readonly onRunSettings?: (() => void) | undefined;
   /** Opens Run several inputs (one background run per pasted line). */
@@ -137,6 +142,7 @@ export function sendNote(stateless: boolean, runNote: string | undefined): strin
 }
 
 type Mode = "message" | "form" | "raw";
+const MESSAGES_EXAMPLE = '{"messages": [{"role": "user", "content": "Hello"}]}';
 
 
 export function Composer(props: ComposerProps): ReactElement {
@@ -145,16 +151,21 @@ export function Composer(props: ComposerProps): ReactElement {
   return <ComposerEditor key={props.entryId} {...props} schema={props.schema} />;
 }
 
-function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, where, phase, onSend, onCancel, busy, problem: actionProblem, secondary = false, stateless = false, runNote, onRunSettings, onRunMany, extra,
+function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, where, phase, onSend, onCancel, busy, problem: actionProblem, secondary = false, stateless = false, runNote, whenBusy, needsAnswer = false, onRunSettings, onRunMany, extra,
   inspecting = false, onStopAndUndo, earlierMessages = false, messageAgent = false, startsFresh = notAMessage, startsConversation = false }: ComposerProps & { readonly schema: InputSchema | null }): ReactElement {
   const shape = messageAgent && schema === null ? PLAIN_MESSAGE_SHAPE : composerShape(schema, lastInput);
   const plain = shape.kind === "message" && shape.plain === true;
+  const byMessage = plain || (shape.kind === "message" && shape.list === true);
   // What the JSON box is checked against and its hint names: the declared schema's fields (any shape of composer).
-  const checked = schemaField(schema);
+  // A LangGraph graph starts with any part of its state.
+  const graphState = useLangGraphEntry() === true;
+  const checked = schemaField(schema, graphState);
   const field: FormField | undefined = shape.kind === "form" ? checked : undefined;
   // Where a sentence typed in the JSON box goes, and the mode that takes it as it is (none with no schema). A form's
   // example is a sketch of the fields it asks for.
-  const home = textHome(shape.kind === "message" && !plain ? shape.key : undefined, field, undefined, lastInput);
+  const written = textHome(shape.kind === "message" && !plain ? shape.key : undefined, field, field === undefined && graphState && lastInput === undefined ? { messages: [{ role: "user", content: "…" }] } : undefined, lastInput);
+  // A LangGraph graph is started with an object, never with a text: the hint names no text it would refuse.
+  const home: TextHome = graphState && written.kind === "whole" ? { kind: "fields", example: MESSAGES_EXAMPLE } : written;
   const textAt = field === undefined ? undefined : textPath(field);
   const textMode: Mode | undefined = shape.kind === "message" ? "message" : textAt !== undefined ? "form" : undefined;
   const initial: Mode = shape.kind === "message" ? "message" : field !== undefined ? "form" : "raw";
@@ -219,7 +230,7 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
   rowsSeen.current = Math.max(rowsSeen.current, jsonRows(raw));
   const running = phase.kind === "running";
   // ⌘. is the Stop button, wherever the cursor is, the ask box included (its title says so).
-  useCancelKey(running, onCancel);
+  useCancelKey(running && refused === null, onCancel);
   const clear = () => { setProblems(new Map()); setProblem(undefined); setMore(false); };
   // The JSON box and the form start from the conversation's last input; it can arrive after the composer (a page opened
   // on a conversation reads its turns first). Until someone edits them, they follow it, so the note "this is the last
@@ -229,18 +240,20 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
   useEffect(() => {
     if (touched.current || lastKey === undefined) return;
     const value = JSON.parse(lastKey) as Json;
-    setRaw(JSON.stringify(value, null, 2));
+    // A box that holds this input already stays as it is: writing it anew would drop what the person has selected in it.
+    const text = JSON.stringify(value, null, 2);
+    setRaw((now) => formatJson(now) === text ? now : text);
     const shown = field === undefined ? undefined : draftFromValue(field, value);
     if (shown !== undefined) { setDraftState(shown); setEditing(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new last input moves them
   }, [lastKey]);
 
-  // A graph that declares nothing is found to take messages once its last input is read: the box becomes a message box,
+  // An agent that declares nothing is found to take messages once its last input is read: the box becomes a message box,
   // unless the person has already begun typing JSON.
   useEffect(() => {
-    if (shape.kind === "message" && shape.list === true && mode === "raw" && !touched.current) setMode("message");
+    if (byMessage && mode === "raw" && !touched.current) setMode("message");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only the shape moving matters
-  }, [shape.kind === "message" && shape.list === true]);
+  }, [byMessage]);
 
   const unsentHere = (): Unsent | undefined => {
     if (mode === "message" && shape.kind === "message") {
@@ -274,6 +287,7 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
     setMode(typed.mode); writeMessage(typed.text); setDraftState(typed.draft); setRaw(typed.raw); clear();
   }, [writeMessage]);
   const recall = useRecall(entryId, show, restore);
+  const recallTo = useRecallList(entryId);
 
   // The box takes focus when the conversation is ready for a message (and nobody is typing elsewhere). A form just sent
   // is not ready: it folds to its summary once the turn's input is read, and its first field taking focus meanwhile held
@@ -291,7 +305,7 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
   const send = (event?: FormEvent) => {
     event?.preventDefault();
     if (busy || refused !== null) return;
-    if (running) { setProblem("This turn is still running: wait for it to end, or Stop it."); return; }
+    if (running && whenBusy === undefined) { setProblem(needsAnswer ? "The next message goes with this turn's answer: wait for it to end, or Stop it." : "This turn is still running: wait for it to end, or Stop it."); return; }
     let value: Json;
     if (mode === "message" && shape.kind === "message") {
       const said = readMessage().trim();
@@ -307,6 +321,12 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
         return;
       }
       value = result.value;
+      if (graphState && Object.keys(value as object).length === 0) {
+        // Any part of a graph's state starts it, but not none.
+        setEditing(true); setProblem("Fill in at least one field.");
+        box.current?.querySelector<HTMLElement>(".composer-form textarea, .composer-form input, .composer-form select")?.focus();
+        return;
+      }
     } else {
       try { value = JSON.parse(raw) as Json; } catch (error) {
         // Said at the box, and the box takes focus back: the fix is typed there.
@@ -320,7 +340,7 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
     clear();
     const unsent = unsentHere();
     touched.current = false;
-    rememberInput(entryId, value);
+    rememberInput(recallTo, value);
     // The box keeps focus for the next message, yet a card this turn raises may take it until the box is used again
     // (send-focus.ts, K5). Marked before the send: the turn can fail before the send's answer is in.
     markSent(box.current, document.activeElement);
@@ -374,8 +394,10 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
     const target = event.target as HTMLElement;
     // Esc leaves the box, so the story's single keys (d, w, /) work again.
     if (event.key === "Escape" && target.matches("textarea, input")) { (target as HTMLElement).blur(); return; }
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); send(); return; }
-    if (event.key === "Enter" && !event.shiftKey && !event.altKey && mode === "message" && target.matches("textarea")) { event.preventDefault(); send(); return; }
+    // A key held down on Run is one send: the browser repeats its click for as long as it is down.
+    if (event.key === "Enter" && event.repeat && target.closest('[data-testid="run-submit"]') !== null) { event.preventDefault(); return; }
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (!event.repeat) send(); return; }
+    if (event.key === "Enter" && !event.shiftKey && !event.altKey && mode === "message" && target.matches("textarea")) { event.preventDefault(); if (!event.repeat) send(); return; }
     // ⌘↑ / ⌘↓ (Ctrl outside macOS): earlier and later inputs; plain ↑ on the first line of the message box too. Not in a box the
     // caller's role may not send from: a recalled input would be written into a read-only box.
     if (refused !== null) return;
@@ -400,14 +422,15 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
   const live = problem === undefined && found !== undefined && !found.unfinished ? jsonProblemWords(found) : undefined;
   const unfinished = problem === undefined && found !== undefined && found.unfinished && paused === raw ? jsonProblemWords(found) : undefined;
   const fit = mode === "raw" && found === undefined && typedText === undefined ? fitProblem(agent, raw, plain, checked) : undefined;
+  const remark = mode === "raw" && found === undefined && typedText === undefined && fit === undefined ? fitRemark(raw, checked) : undefined;
   const sends = mode === "raw" && found === undefined && typedText === undefined && !plain ? sendsNote(raw) : undefined;
   const formatted = mode === "raw" && raw.trim() !== "" && found === undefined && typedText === undefined ? formatJson(raw) : undefined;
   // JSON that is more than a message, for an entry that takes one: the mode is said, with the one click back.
   const back = mode === "raw" && shape.kind === "message" && !inspecting ? messageBack(raw, shape.key) : undefined;
-  const rawDescribed = problem !== undefined ? "composer-problem" : live !== undefined ? "composer-json-live" : hint !== undefined ? "composer-json-hint" : fit !== undefined ? "composer-json-fit" : undefined;
+  const rawDescribed = problem !== undefined ? "composer-problem" : live !== undefined ? "composer-json-live" : hint !== undefined ? "composer-json-hint" : fit !== undefined ? "composer-json-fit" : remark !== undefined ? "composer-json-remark" : undefined;
   // The box is marked invalid (and red) only when Run is stopped by what it says; the quiet note for an Agent that takes one
-  // message (Run still goes) only describes it.
-  const rawInvalid = rawDescribed !== undefined && !(rawDescribed === "composer-json-fit" && plain);
+  // message, and the remark on a format (Run still goes), only describe it.
+  const rawInvalid = rawDescribed !== undefined && rawDescribed !== "composer-json-remark" && !(rawDescribed === "composer-json-fit" && plain);
   // What else the next turn can be: inline beside Send, or, in an Agent entry's Graph, behind its one Options button.
   const choices = (
     <>
@@ -455,7 +478,7 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
       )}
       {mode === "form" && field !== undefined && !folded && (
         <div className="composer-form">
-          <SchemaForm field={field} draft={draft} problems={problems} readOnly={refused !== null} collapseOptional
+          <SchemaForm field={field} draft={draft} problems={problems} readOnly={refused !== null} collapseOptional={!graphState}
             onChange={(path, next) => { touched.current = true; setDraftState((current) => setDraft(current, path, next)); recall.leave(); }} />
         </div>
       )}
@@ -506,6 +529,7 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
             : unfinished !== undefined ? <p key="unfinished" id="composer-json-unfinished" className="quiet composer-note" data-testid="input-json-unfinished">{unfinished}</p>
               : hint !== undefined ? <p key="hint" id="composer-json-hint" className="form-problem" data-testid="input-json-hint">{hint}</p>
                 : fit !== undefined ? <p key="fit" id="composer-json-fit" className={plain ? "quiet composer-note" : "form-problem"} role={plain ? "status" : undefined} data-testid="input-json-shape">{fit}</p>
+                : remark !== undefined ? <p key="remark" id="composer-json-remark" className="quiet composer-note" role="status" data-testid="input-json-remark">{remark} It is sent as it is.</p>
                 : sends !== undefined && <p key="sends" id="composer-send-note" className="quiet composer-note" data-testid="input-send-note">{sends}</p>}
       </div>}
       {offered !== undefined && (
@@ -529,16 +553,19 @@ function ComposerEditor({ entryId, thread, agent, schema, lastInput, example, wh
         options={messageAgent ? choices : undefined}
         actions={<>
           {!messageAgent && choices}
-        {running && onStopAndUndo !== undefined && <StopAndUndo testId="run-stop-undo" onUndo={onStopAndUndo} />}
+        {running && refused === null && onStopAndUndo !== undefined && <StopAndUndo testId="run-stop-undo" onUndo={onStopAndUndo} />}
         {running
-          ? <button type="button" className="button" data-variant="secondary" data-testid="run-action" data-part="send" onClick={onCancel} title="Stop this turn (⌘.)">Stop</button>
-          : <button type="submit" className="button" data-variant={secondary ? "secondary" : "primary"} data-testid="run-submit" data-part="send" aria-busy={busy}
-            disabled={refused !== null} title={refused ?? `${words} (${mode === "message" ? "Enter" : "⌘↵"})`} {...(refused === null ? {} : { "data-refused": "true" })}>
+          && <button type="button" className="button" data-variant="secondary" data-testid="run-action" data-part="send" onClick={refused === null ? (event?: { readonly detail: number }) => { if ((event?.detail ?? 1) <= 1) onCancel(); } : undefined}
+            title={refused ?? "Stop this turn (⌘.)"} {...(refused === null ? {} : { "aria-disabled": true, "data-refused": "true" })}>Stop</button>}
+        {(!running || whenBusy !== undefined)
+          // A double click is one send: with a choice for a busy chat, its second click would send the same input once more.
+          && <button type="submit" onClick={(event) => { if (event.detail > 1) event.preventDefault(); }} className="button" data-variant={secondary || running ? "secondary" : "primary"} data-testid="run-submit" data-part="send" aria-busy={busy}
+            disabled={refused !== null} title={refused ?? (running ? whenBusy : `${words} (${mode === "message" ? "Enter" : "⌘↵"})`)} {...(refused === null ? {} : { "data-refused": "true" })}>
             {words} <span aria-hidden="true">↵</span></button>}
         </>}
         note={refused !== null ? <p id="composer-refused" className="quiet composer-note" data-testid="composer-refused"><RefusedNote reason={refused} /></p> : undefined} />
       {actionProblem !== undefined && <p className="form-problem" role="alert" data-testid="run-problem">{actionProblem}</p>}
-      {earlierMessages && startsFresh(mode === "raw" ? rawValue(raw) : mode === "message" && shape.kind === "message" ? messageInput(shape, "message") : {}) && <p className="quiet composer-note" data-testid="run-fresh-note">{FRESH_RUN_NOTE}</p>}
+      {earlierMessages && startsFresh(mode === "raw" ? rawValue(raw) : mode === "message" && shape.kind === "message" ? messageInput(shape, "message") : field?.kind === "text" ? "message" : {}) && <p className="quiet composer-note" data-testid="run-fresh-note">{FRESH_RUN_NOTE}</p>}
       {sendNote(stateless, runNote) !== undefined && <p className="quiet composer-note" data-testid="run-note">{sendNote(stateless, runNote)}</p>}
     </form>
   );

@@ -70,7 +70,7 @@ export async function contextForRun(state: StudioServerState, runId: string): Pr
     const own = linked === null || linked === undefined ? undefined : state.executions.get(linked);
     if (own !== undefined && sameStudioContinuationWorkflow(workflow, own.fixture.workflow)) return admitted(own);
     for (const context of state.executions.values()) if (sameStudioContinuationWorkflow(workflow, context.fixture.workflow)) return admitted(context);
-    throw new StudioProtocolError("invalid_run", `Run ${runId} ran a graph no entry of this project declares any more`, 409, { runId });
+    throw new StudioProtocolError("invalid_run", `Run ${runId} ran a graph no entry of this project declares any more.${linked !== null && linked !== undefined && state.entries.has(linked) ? ` ${linked} was changed since, so the run cannot go on where it stopped: run it again from the beginning.` : ""}`, 409, { runId });
   }
   throw new StudioProtocolError("not_found", `run ${runId} was not found`, 404);
 }

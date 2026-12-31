@@ -6,7 +6,7 @@ import { ActionHost, change, click, controls } from "../presets/actions.test-hel
 import { RunsSheet, type RunsDrill } from "./RunsSheet.js";
 
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
-vi.mock("../connection/ConnectionProvider.js", () => ({ useConnection: () => ({ connection, epoch: 0, gate: { kind: "ready" } }) }));
+vi.mock("../connection/ConnectionProvider.js", () => ({ useOptionalConnection: () => undefined, useConnection: () => ({ connection, epoch: 0, gate: { kind: "ready" } }) }));
 vi.mock("../app/useModalFocus.js", () => ({ useModalFocus: vi.fn() }));
 vi.mock("../receipts/AuditDrawer.js", () => ({ AuditDrawer: ({ close, runId, threadId }: import("../app/registry.js").DrawerProps) =>
   <button type="button" data-testid="record-stub" data-run={runId} data-thread={threadId} onClick={close}>Back to Runs</button> }));

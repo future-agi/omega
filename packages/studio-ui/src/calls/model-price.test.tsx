@@ -7,6 +7,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { StudioModelPrice, StudioPriceTable, StudioTraceModelCall, StudioTraceTree } from "@omega/studio-protocol/client";
+import { parseRate } from "./ModelPrice.js";
 import { TraceDetails, type TraceActions } from "./TraceDetails.js";
 
 const f = vi.hoisted(() => ({
@@ -84,8 +85,8 @@ describe("pricing a model from its call in the trace", () => {
     await act(async () => { button(page, "Set a price")!.click(); });
     const input = field(page, "Input");
     const output = field(page, "Output");
-    expect(input?.type).toBe("number");
-    expect(output?.type).toBe("number");
+    // A number field drops a decimal comma while it is typed ("2,5" became 25): the rates are text, with a phone's number keys.
+    for (const item of [input, output]) expect([item?.type, item?.inputMode]).toEqual(["text", "decimal"]);
     await act(async () => { type(input!, "0.3"); type(output!, "2.5"); });
     await act(async () => { button(page, "Save price")!.click(); });
     await settle();
@@ -94,6 +95,27 @@ describe("pricing a model from its call in the trace", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(page.textContent).toContain(`Saved your price for ${MODEL_ID}.`);
     expect(button(page, "Remove this price")).toBeDefined();
+  });
+
+  it("takes a decimal comma, and saves nothing a reader could mean two ways", async () => {
+    expect(["2.5", "2,5", " 0,075 ", ",5", "0", "1000", "10,25"].map(parseRate)).toEqual([2.5, 2.5, 0.075, 0.5, 0, 1000, 10.25]);
+    expect(["", ".", "-1", "1e3", "0x10", "1,000", "2,500", "1.000,5", "1,000.5", "2,5,5", "2 5", "two"].map(parseRate)).toEqual(Array(12).fill(undefined));
+    f.answer = (method, _path, body) => (method === "PUT" ? table({ ...row("you"), ...(body as object) }) : table());
+    const page = await show(UNPRICED, { refresh: vi.fn() });
+    await act(async () => { button(page, "Set a price")!.click(); });
+    const save = async (input: string, output: string) => {
+      await act(async () => { type(field(page, "Input")!, input); type(field(page, "Output")!, output); });
+      await act(async () => { button(page, "Save price")!.click(); });
+      await settle();
+    };
+    await save("2,5", "1,000");
+    expect(page.querySelector('[role="alert"]')?.textContent).toBe("1,000 can be read two ways. Write 1000 or 1.000.");
+    await save("2,5", "ten");
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain("like 2.5 or 2,5.");
+    expect(f.sent.filter((item) => item.method === "PUT")).toEqual([]);
+    await save("2,5", "10");
+    expect(f.sent.at(-1)).toEqual({ method: "PUT", path: PATH, body: { inputPerMillionUsd: 2.5, outputPerMillionUsd: 10 } });
+    expect(page.textContent).toContain("Your price: $2.50 in · $10.00 out");
   });
 
   it("'Remove this price' only on a custom price", async () => {

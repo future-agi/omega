@@ -6,10 +6,12 @@ import { useModalFocus } from "../app/useModalFocus.js";
 import { ownsModalFocus } from "../app/modal-stack.js";
 import { CopyButton } from "../connection/CopyButton.js";
 import { SNIPPET_DESCRIPTION } from "./snippet-menu.js";
-import { buildRunSnippets, type SnippetLanguage } from "./snippet-code.js";
+import { buildRunSnippets, STUDIO_CLIENT_PUBLISHED_MODULE, type SnippetLanguage } from "./snippet-code.js";
 import "./run-options.css";
 
 const tabs: readonly SnippetLanguage[] = ["curl", "typescript", "python"];
+/** What the code imports that a project may not have yet. */
+const needs = { curl: undefined, typescript: `npm install ${STUDIO_CLIENT_PUBLISHED_MODULE.replace(/\/client$/, "")}`, python: "pip install httpx" };
 const labels = { curl: "curl", typescript: "TypeScript", python: "Python" };
 export function SnippetSheet({ view, origin, close }: {
   readonly view: StudioRunView | undefined; readonly origin: string; readonly close: () => void;
@@ -39,6 +41,7 @@ export function SnippetSheet({ view, origin, close }: {
               aria-controls={`${id}-${tab}-panel`} aria-selected={language === tab} tabIndex={language === tab ? 0 : -1} onClick={() => setLanguage(tab)}>{labels[tab]}</button>)}
           </div>
           {tabs.map((tab) => <section key={tab} role="tabpanel" id={`${id}-${tab}-panel`} aria-labelledby={`${id}-${tab}-tab`} hidden={language !== tab}>
+            {needs[tab] !== undefined && <p className="quiet">Install what it needs first: <code>{needs[tab]}</code></p>}
             <pre tabIndex={0}><code>{snippets[tab]}</code></pre>
             <CopyButton text={snippets[tab]} label="Copy" testId={`copy-code-${tab}`} />
           </section>)}

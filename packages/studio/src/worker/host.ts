@@ -8,6 +8,7 @@
 import type { ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import type { AgentWorkflowRunOutput, RunSteerOutcome } from "@omega/core";
+import { forgetBridgeScan } from "@omega/studio-adapter-bridge";
 import {
   StudioProtocolError, type StudioDevEvent, type StudioReloadMode,
   type StudioWorkerFailure, type StudioWorkerInfo, type StudioWorkerState
@@ -28,7 +29,11 @@ import { STUDIO_PYTHON_DEBUG_VARIABLE } from "./python-debug.js";
 import { chooseStudioTypeScript, type StudioTypeScriptChoice } from "./typescript.js";
 import { studioProjectContextRepairPolicyEnv } from "./context-repair-policy-env.js";
 import { studioTypeScriptPlan } from "./native-launch.js";
+import { studioDevToolJournalDir } from "./dev-tool-journal.js";
 import { projectEntryUi, withEntryUi } from "../ui/project-ui.js";
+import { keepProjectKeys } from "../keys/project-keys.js";
+import { STUDIO_SERVER_VERSION } from "../routes/info.js";
+import { linkedCoreRefusal } from "./linked-core.js";
 import type { StudioWorkerLaunchMode } from "./launch-policy.js";
 import { modelRefusalAnswers, type StudioModelRefusal } from "./model-policy.js";
 import type { StudioObservationOptions, StudioObservationSession } from "./observation-carrier.js";
@@ -37,6 +42,8 @@ export const DEFAULT_RELOAD_GRACE_MS = 10_000;
 const READY_WAIT_MS = 60_000;
 const RECENT_EVENTS = 50;
 const SHUTDOWN_MS = 3_000;
+/** A project that still loads after this long is given up for the next save: it may wait for something that never comes. */
+const SLOW_LOAD_MS = 2_000;
 /** A worker that exits on its own this many times within the window is not started again until a file changes. */
 const CRASH_LIMIT = 3;
 const CRASH_WINDOW_MS = 30_000;
@@ -50,6 +57,10 @@ export interface StudioWorkerHostOptions {
   readonly root: string;
   readonly reload?: StudioReloadMode;
   readonly graceMs?: number;
+  /** How long a request waits for a worker that starts (tests). */
+  readonly readyWaitMs?: number;
+  /** How long a module of the project may take to load under `omega dev` (tests; default 30 s). Serve has no limit: nothing would load it again. */
+  readonly importLimitMs?: number;
   /** --inspect: the worker's inspector port on 127.0.0.1 (0: any free one). */
   readonly inspectPort?: number;
   /** --debug-port / --wait-for-client: carried to the worker as OMEGA_STUDIO_PYTHON_DEBUG, read by the project loader. */
@@ -99,11 +110,13 @@ export class StudioWorkerHost implements StudioDevControl {
   // after close. The J06 carrier lines that perform the assignment stay byte-equal.
   private stateValue: StudioWorkerState = "starting";
   private readonly startControllers = new Set<AbortController>();
+  /** The worker start that is under way, and when it began. */
+  private loading: { readonly controller: AbortController; readonly since: number } | undefined;
   private readonly pendingStarts = new Set<Promise<void>>();
   private get state(): StudioWorkerState { return this.stateValue; }
   private set state(next: StudioWorkerState) {
     this.stateValue = next;
-    if (next === "stopped") { clearTimeout(this.retryTimer); for (const controller of this.startControllers) controller.abort(); }
+    if (next === "stopped") { this.open(); clearTimeout(this.retryTimer); for (const controller of this.startControllers) controller.abort(); }
   }
   private problem: string | null = null;
   private failure: StudioWorkerFailure | null = null;
@@ -111,8 +124,18 @@ export class StudioWorkerHost implements StudioDevControl {
   private loaded!: StudioProject;
   private fingerprints = new Map<string, string | null>();
   private ready: Promise<void> = Promise.resolve();
+  /** While requests wait for the next worker: lets them go on. */
+  private openReady: (() => void) | undefined;
+  /** Settled unless a save waits for the runs that are going: from then on the next worker starts. */
+  private runsEnded: Promise<void> = Promise.resolve();
   private reloading: Promise<void> | undefined;
+  /** While runs that are going have a time limit after a save: takes the limit away for this restart. */
+  private liftGrace: (() => void) | undefined;
   private reloadAgain: string[] | undefined;
+  /** When the newest worker began to load the project. */
+  private loadBegan = 0;
+  /** Changed files that a run may have written (run-data.ts), until no run is going or code is loaded for another file. */
+  private runData: { readonly files: Set<string>; readonly loaded: Promise<void> } | undefined;
   private eventId = 0;
   private readonly recent: StudioDevEventRecord[] = [];
   private readonly eventListeners = new Set<(record: StudioDevEventRecord) => void>();
@@ -153,6 +176,8 @@ export class StudioWorkerHost implements StudioDevControl {
   /** Starts the first worker; a project that cannot be loaded fails here with its message. */
   static async start(options: StudioWorkerHostOptions): Promise<StudioWorkerHost> {
     const host = new StudioWorkerHost(options);
+    // A new start looks at every Python file again; the workers after this one, at each save, do not.
+    forgetBridgeScan(options.root, options.env ?? process.env);
     await host.startWorker();
     return host;
   }
@@ -195,9 +220,17 @@ export class StudioWorkerHost implements StudioDevControl {
     if (this.options.observation !== undefined && this.observationFailure !== undefined) return Promise.reject(this.observationFailure);
     if (this.stopped) return this.observationClose ?? Promise.resolve();
     if (this.reloading !== undefined) {
-      this.reloadAgain = [...(this.reloadAgain ?? []), ...files];
+      this.reloadAgain = [...new Set([...(this.reloadAgain ?? []), ...files])];
+      if (files.some((file) => !this.mayBeRunData(file))) this.leaveSlowLoad();
       return this.reloading;
     }
+    if (this.options.observation === undefined && files.length > 0 && files.every((file) => this.mayBeRunData(file))) {
+      // Told of late, a file that the worker running now has loaded as it is.
+      files = files.filter((file) => changedSince(statsOf(path.join(this.options.root, file)), this.loadBegan));
+      if (files.length === 0) return Promise.resolve();
+      if (this.attempts.size > 0) return this.reloadAfterRuns(files);
+    }
+    if (this.runData !== undefined) { files = [...new Set([...files, ...this.runData.files])]; this.runData = undefined; }
     // Register the observed reload before it can emit an event whose listener calls close().
     const work = this.options.observation === undefined ? this.runReload(files) : Promise.resolve().then(() => this.runReload(files));
     this.reloading = work.finally(() => {
@@ -209,9 +242,50 @@ export class StudioWorkerHost implements StudioDevControl {
         if (this.options.observation !== undefined) void next.catch(() => undefined); // Refusal remains sticky on the host.
         else void next;
       }
+      // A save that came while the new code loaded: what waits goes on waiting, for the code after it.
+      if (this.reloading === undefined) this.open();
     });
     return this.reloading;
   }
+
+  private mayBeRunData(file: string): boolean { return mayBeRunData(file, this.loaded.entries.map((entry) => entry.source.module)); }
+
+  /** The runs that are going are not stopped for a file that one of them may have written, and new ones start meanwhile. */
+  private reloadAfterRuns(files: readonly string[]): Promise<void> {
+    if (this.runData !== undefined) { for (const file of files) this.runData.files.add(file); return this.runData.loaded; }
+    process.stderr.write(`${waitsForRunsLine(files)}\n`);
+    const loaded = this.attempts.whenIdle().then(() => {
+      const waiting = this.runData;
+      if (waiting === undefined || waiting.loaded !== loaded) return this.reloading;
+      this.runData = undefined;
+      return this.reload([...waiting.files].sort());
+    });
+    this.runData = { files: new Set(files), loaded };
+    return loaded;
+  }
+
+  /** A save while the project still loads: its files are read by a worker of their own, which does not wait for a load that hangs. */
+  private leaveSlowLoad(): void {
+    const loading = this.loading;
+    if (loading === undefined || this.options.observation !== undefined) return;
+    setTimeout(() => { if (this.loading === loading && this.reloadAgain !== undefined) loading.controller.abort(); },
+      Math.max(0, loading.since + SLOW_LOAD_MS - Date.now())).unref();
+  }
+
+  /** A save whose code is not loaded yet (dev-control.ts). */
+  changing(): boolean { return this.reloading !== undefined; }
+
+  /** After a save: the runs that are going may finish, however long they take, before the changed code is loaded (dev-control.ts). */
+  letRunsFinish(): number | undefined {
+    if (this.liftGrace === undefined) return undefined;
+    const runs = this.attempts.size;
+    this.liftGrace();
+    return runs;
+  }
+
+  /** Requests wait from here on, until `open`. */
+  private hold(): void { if (this.openReady === undefined) this.ready = new Promise<void>((resolve) => { this.openReady = resolve; }); }
+  private open(): void { const open = this.openReady; this.openReady = undefined; open?.(); }
 
   /** Sets (or, with null, removes) variables for the worker running now and every worker started later. */
   async applySessionEnv(values: Readonly<Record<string, string | null>>, options: { readonly sessionKeys?: boolean } = {}): Promise<void> {
@@ -273,11 +347,13 @@ export class StudioWorkerHost implements StudioDevControl {
   private trackStart(launch: (signal: AbortSignal) => Promise<StudioSpawnedWorker>): Promise<StudioSpawnedWorker> {
     const controller = new AbortController();
     this.startControllers.add(controller);
+    const loading = { controller, since: Date.now() };
+    this.loading = loading;
     const started = launch(controller.signal);
     // Registered before the caller's await, so this sees a stop that lands before the start is taken over.
     const settled: Promise<void> = started.then(
       (spawned) => (controller.signal.aborted ? ended(spawned.child).then(() => undefined) : undefined), () => undefined
-    ).finally(() => { this.startControllers.delete(controller); this.pendingStarts.delete(settled); });
+    ).finally(() => { if (this.loading === loading) this.loading = undefined; this.startControllers.delete(controller); this.pendingStarts.delete(settled); });
     this.pendingStarts.add(settled);
     return started;
   }
@@ -331,16 +407,31 @@ export class StudioWorkerHost implements StudioDevControl {
 
   private async runReload(files: readonly string[]): Promise<void> {
     if (this.options.observation !== undefined && this.stopped) return;
-    let release!: () => void;
-    this.ready = new Promise<void>((resolve) => { release = resolve; });
+    this.hold();
+    let ended!: () => void;
+    this.runsEnded = new Promise<void>((resolve) => { ended = resolve; });
     this.state = "reloading";
     const graceMs = this.mode === "defer" ? null : this.options.graceMs ?? DEFAULT_RELOAD_GRACE_MS;
     this.emit({ kind: "studio.worker.reloading", at: now(), files: files.slice(0, 20), inFlight: this.attempts.size, graceMs });
     try {
       const idle = this.attempts.whenIdle();
-      if (graceMs === null) await idle;
-      else await Promise.race([idle, new Promise((resolve) => setTimeout(resolve, graceMs).unref())]);
+      if (graceMs === null || this.attempts.size === 0) await idle;
+      else {
+        const late = new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, graceMs);
+          timer.unref();
+          this.liftGrace = () => {
+            clearTimeout(timer);
+            this.liftGrace = undefined;
+            this.emit({ kind: "studio.worker.reloading", at: now(), files: files.slice(0, 20), inFlight: this.attempts.size, graceMs: null });
+          };
+        });
+        try { await Promise.race([idle, late]); } finally { this.liftGrace = undefined; }
+      }
+      ended();
       if (this.stopped) return;
+      // A worker that starts after a crash is not waited for either: the one below reads what is saved now.
+      if (this.options.observation === undefined) this.loading?.controller.abort();
       if (this.current !== undefined) {
         const current = this.current; const errors = await this.stopWorker(current, "reload");
         if (current.observation !== undefined && errors.length > 0) {
@@ -350,8 +441,10 @@ export class StudioWorkerHost implements StudioDevControl {
       }
       if (this.options.observation !== undefined && this.stopped) return;
       this.crashes = [];
+      // The worker that starts now reads every file saved so far: those saves need no worker of their own.
+      this.reloadAgain = undefined;
       await this.startWorker("files");
-    } finally { release(); }
+    } finally { ended(); }
   }
 
   /** Register observed startup before it can call out; close joins it even with no current worker. */
@@ -371,14 +464,18 @@ export class StudioWorkerHost implements StudioDevControl {
     // Ledger L10 seam: a stopped host starts nothing (and never leaves "stopped" for "starting").
     if (this.stopped) return;
     const generation = ++this.generation;
-    this.state = "starting";
+    this.state = "starting"; this.loadBegan = Date.now();
     let spawned;
+    let givenUp: AbortSignal | undefined;
     try {
       if (this.observationFailure !== undefined) throw this.observationFailure;
-      spawned = await this.trackStart((signal) => spawnStudioWorker({
+      spawned = await this.trackStart((signal) => { givenUp = signal; return spawnStudioWorker({
         entry: this.entry, target: this.options.target, typescript: this.typescript, timeoutMs: READY_WAIT_MS,
         generationId: String(generation), signal, sessionRevision: this.sessionRevision,
         ...(this.options.startupMode === undefined ? {} : { startupMode: this.options.startupMode }),
+        // omega serve journals into its run store instead (tool-journal.ts).
+        ...(this.options.startupMode === "serve" ? {} : { toolJournalDir: studioDevToolJournalDir(this.options.root) }),
+        ...(this.options.startupMode === "serve" ? {} : { importLimitMs: this.options.importLimitMs ?? DEFAULT_IMPORT_LIMIT_MS }),
         ...(this.options.inspectPort === undefined ? {} : { inspectPort: this.options.inspectPort }),
         ...(this.options.execArgv === undefined ? {} : { execArgv: this.options.execArgv }),
         ...(this.workerEnv() === undefined ? {} : { env: this.workerEnv()! }),
@@ -403,7 +500,7 @@ export class StudioWorkerHost implements StudioDevControl {
           } while (revision !== this.sessionRevision);
           return null;
         });
-      }));
+      }); });
     } catch (error) {
       if (this.options.observation !== undefined) {
         this.observationFailure ??= new Error("Studio observation: generation startup refused");
@@ -412,9 +509,16 @@ export class StudioWorkerHost implements StudioDevControl {
         // reject the initiating reload AND any close waiting for this startup.
         throw this.observationFailure;
       }
+      // omega serve makes its own refusal of the general sentence (cli serve-project-core.ts), so that one stays as it is there.
+      if (error instanceof Error && this.options.startupMode !== "serve" && (error as { readonly code?: unknown }).code === "ERR_OMEGA_MODULE_SCOPE"
+        && error.message.startsWith("Studio refused this project's own Omega core")) {
+        error.message = linkedCoreRefusal(this.options.root, STUDIO_SERVER_VERSION) ?? error.message;
+      }
       if (reason === undefined) throw error;
       // Ledger L10 seam: a start revoked by close reports nothing after close.
       if (this.stopped) return;
+      // Given up for a later save, whose worker says how it went.
+      if (givenUp?.aborted === true) return;
       this.fail("load", error instanceof Error ? error.message : String(error), generation);
       return;
     }
@@ -561,6 +665,7 @@ export class StudioWorkerHost implements StudioDevControl {
         } catch { return { status: "failed" }; } // A read is never replayed into a replacement generation.
         finally { clearTimeout(timer); }
       }), entryUi);
+    keepProjectKeys(this.loaded, spawned.project.keyEnv);
     this.fingerprints = projectFingerprints(this.loaded);
     this.generationFingerprints.set(generation, this.fingerprints);
     this.state = "ready";
@@ -622,9 +727,8 @@ export class StudioWorkerHost implements StudioDevControl {
 
   /** The worker is gone: start the next one now; requests wait for it. */
   private replaceWorker(): void {
-    let release!: () => void;
-    this.ready = new Promise<void>((resolve) => { release = resolve; });
-    void this.startWorker("crash").finally(() => release());
+    this.hold();
+    void this.startWorker("crash").finally(() => { if (this.reloading === undefined) this.open(); });
   }
 
   /** Production serve, where nobody saves a file to start a worker again. */
@@ -655,9 +759,12 @@ export class StudioWorkerHost implements StudioDevControl {
   }
 
   private async whenReady(): Promise<void> {
-    const deadline = new Promise<never>((_, reject) => setTimeout(() => reject(new StudioProtocolError("worker_unavailable",
-      "Studio's worker did not become ready within a minute.", 503)), READY_WAIT_MS).unref());
-    await Promise.race([this.ready, deadline]);
+    // The minute is for the start of the worker. Before it, the runs that may finish first take the time they take.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = this.runsEnded.then(() => new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new StudioProtocolError("worker_unavailable",
+      "Studio's worker did not become ready within a minute.", 503)), this.options.readyWaitMs ?? READY_WAIT_MS); timer.unref(); }));
+    // A timer keeps the run it was started for (its async context) until it is over.
+    try { await Promise.race([this.ready, late]); } finally { clearTimeout(timer); }
     if (this.state === "stopped") throw new StudioProtocolError("server_closing", "Studio is closing", 503);
     if (this.state === "failed" || this.current === undefined) throw new StudioProtocolError("worker_unavailable", this.unavailable(), 503);
   }
@@ -806,3 +913,7 @@ function effectiveTypeScriptLoader(choice: StudioTypeScriptChoice): StudioTypeSc
 
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { withMaskedLoadErrors } from "../project/load-error-mask.js";
+import { DEFAULT_IMPORT_LIMIT_MS } from "../project/load-limit.js";
+import path from "node:path";
+import { changedSince, statsOf } from "../watch/watcher.js";
+import { mayBeRunData, waitsForRunsLine } from "./run-data.js";

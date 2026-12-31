@@ -4,9 +4,11 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { StudioClient, type StudioCheckpointState, type StudioThread } from "@omega/studio-protocol";
-import type { AgentWorkflow } from "@omega/core";
+import { agent, createOmega, InMemoryTraceSink, type AgentWorkflow } from "@omega/core";
+import { functionModel } from "@omega/core/testing";
+import { loadChatAgentEntry } from "../chat/agent-kind.js";
 import type { StudioProjectEntry } from "../project/types.js";
 import { startStudioServer } from "../server.js";
 import { StudioDevStore } from "../store/dev-store.js";
@@ -18,6 +20,16 @@ const workflow: AgentWorkflow = { id: "echo", name: "Echo", entryNodeIds: ["inpu
   nodes: [{ id: "input", kind: "input" }, { id: "final", kind: "output" }], edges: [{ id: "e", source: "input", target: "final" }] };
 const echo = (id = "echo", kind = "workflow"): StudioProjectEntry => ({ id, kind, label: id, source: { module: "./echo.ts", export: "workflow" },
   body: { workflow, agents: [], tools: [], fixture: { workflow } } });
+/** An agent that answers with the number of the question it was asked, counted from the conversation it was given. */
+function helper(): StudioProjectEntry {
+  const model = functionModel({ id: "import-model", stream: true, respond: (request) => {
+    const asked = request.messages.filter((message) => message.role === "user").map((message) => typeof message.content === "string" ? message.content : JSON.stringify(message.content));
+    return `${asked.length}: ${asked.at(-1)}`;
+  } });
+  const own = agent({ id: "helper", name: "Helper", model: model.id, instructions: "Help.", memory: false });
+  const app = createOmega({ providers: [model], agents: [own], trace: new InMemoryTraceSink() });
+  return { id: "helper", kind: "agent", label: "helper", source: { module: "./helper.ts", export: "helper" }, body: loadChatAgentEntry(own, { module: { app }, where: "./helper.ts#helper" }) };
+}
 const broken: StudioProjectEntry = { id: "broken", kind: "workflow", label: "broken", source: { module: "./broken.ts", export: "workflow" },
   loadError: { code: "module_failed", message: "SyntaxError: Unexpected token", hint: null } };
 
@@ -27,7 +39,7 @@ async function studio(name: string) {
   const root = await mkdtemp(path.join(scratch, `import-${name}-`));
   const devStore = await StudioDevStore.open({ location: path.join(root, "runs.sqlite") });
   const server = await startStudioServer({ devStore, project: { name, root, source: "manifest", secretValues: [],
-    entries: [echo(), echo("agent", "omega-agent"), broken] } });
+    entries: [echo(), echo("agent", "omega-agent"), helper(), broken] } });
   cleanups.push(async () => { await server.close(); devStore.close(); await rm(root, { recursive: true, force: true }); });
   const client = new StudioClient({ baseUrl: server.url, token: server.token });
   const post = (body: string, headers: Record<string, string> = {}) => fetch(server.url + "/studio/v1/threads/import", {
@@ -87,6 +99,64 @@ describe("POST /studio/v1/threads/import", () => {
     const record = await local.devStore.runs.get(thread.runs[0]!.id);
     expect(record?.input.sessionId).toBe(thread.id);
     expect(record?.metadata).toMatchObject({ importedFrom: { url: remote.url, threadId: source.id, runId: history.at(-1)!.runId } });
+    // What each run was given and did stands in its last checkpoint: the run says it as its own.
+    expect(record?.input.input).toBe("first");
+    const run = await local.client.getRun(thread.runs[1]!.id);
+    expect(run.steps.map((step) => [step.nodeId, step.status, step.output])).toEqual([["input", "succeeded", "second"], ["final", "succeeded", "second"]]);
+  });
+
+  it("shows the turns of an imported chat, with its branches, and the next message is answered with them in mind", async () => {
+    const remote = await studio("chat-remote");
+    const source = await remote.client.createThread({ entryId: "helper" });
+    await remote.client.sendChatMessage(source.id, { message: "one" });
+    const second = await remote.client.sendChatMessage(source.id, { message: "two" });
+    await remote.client.retryChatReply(source.id, second.id);
+    const there = await remote.client.chat(source.id);
+    const history = await wholeHistory(remote.client, source.id);
+
+    const local = await studio("chat-local");
+    const thread = await importThread(local.client, importBody(remote.url, source.id, history, { entryId: "helper" }));
+    const here = await local.client.chat(thread.id);
+    const words = (chat: typeof here) => chat.transcript.map((message) => [message.role, message.text]);
+    expect(words(here)).toEqual(words(there));
+    expect(words(here)).toEqual([["user", "one"], ["agent", "1: one"], ["user", "two"], ["agent", "2: two"]]);
+    // The second reply has two versions here as well, and every turn follows a run of this Studio.
+    const versions = (chat: typeof here) => chat.navigation.map((item) => [item.choices.length, item.index]);
+    expect(versions(here)).toEqual([[1, 0], [1, 0], [1, 0], [2, 1]]);
+    expect(versions(here)).toEqual(versions(there));
+    expect(JSON.stringify(here)).not.toContain(second.id);
+    // Its last reply can be written again, and its last step replayed: the agent is the one of the file.
+    const last = await local.client.getRun(thread.runs.at(-1)!.id);
+    const { plan } = await local.client.previewFork(last.id, { checkpointId: last.checkpoints[0]!.id });
+    expect(plan).toMatchObject({ willRun: expect.arrayContaining([expect.any(String)]) });
+    const again = await local.client.retryChatReply(thread.id, last.id);
+    expect(again.status).toBe("succeeded");
+    expect((await local.client.chat(thread.id)).navigation.at(-1)).toMatchObject({ index: 2, choices: [{}, {}, { id: again.id }] });
+    const next = await local.client.sendChatMessage(thread.id, { message: "three" });
+    expect(next.status).toBe("succeeded");
+    expect(words(await local.client.chat(thread.id)).slice(-2)).toEqual([["user", "three"], ["agent", "3: three"]]);
+  });
+
+  it("takes no steps that are not steps, says nothing of them to a log, and leaves an import without them as it was", async () => {
+    const said = (["log", "info", "warn", "error"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
+    const local = await studio("odd-steps");
+    const step = { nodeId: "input", kind: "input", status: "succeeded", superstep: 0, startedAt: "2026-11-19T10:00:00.000Z",
+      endedAt: "2026-11-19T10:00:01.000Z", input: null, output: "made-up-secret-7" };
+    const point = (state: unknown) => ({ id: "c", phase: "finished", superstep: 0, createdAt: "2026-11-19T10:00:02.000Z", completedNodeIds: ["input"],
+      scheduledNodeIds: [], matchedEdgeIds: [], nextNodeIds: [], state });
+    const steps = async (state: unknown) => {
+      const response = await local.post(JSON.stringify({ entryId: "echo", source: { url: "https://agents.example.com", threadId: "t" }, runs: [{ runId: "r", checkpoints: [point(state)] }] }));
+      expect(response.status).toBe(201);
+      return (await local.client.getRun(((await response.json()) as StudioThread).runs[0]!.id)).steps;
+    };
+    expect(await steps({ steps: [step] })).toHaveLength(1);
+    for (const odd of [{}, { steps: "made-up-secret-7" }, { steps: [step, null] }, { steps: [step, { ...step, kind: "shell" }] },
+      { steps: [{ ...step, status: "waiting" }] }, { steps: [{ ...step, startedAt: "soon" }] }, { steps: [{ ...step, superstep: -1 }] }, { steps: [{ ...step, error: { made: "up" } }] }])
+      expect(await steps(odd)).toEqual([]);
+    // A field that no step has does not get in.
+    expect(JSON.stringify(await steps({ steps: [{ ...step, surprise: "made-up-secret-8" }] }))).not.toContain("surprise");
+    expect(JSON.stringify(said.flatMap((spy) => spy.mock.calls))).not.toContain("made-up-secret");
+    vi.restoreAllMocks();
   });
 
   it("takes a body larger than the server's usual limit, answers 201 with the thread's location and leaves a receipt", async () => {

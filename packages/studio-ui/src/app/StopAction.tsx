@@ -22,7 +22,7 @@ export function StopAction(): ReactElement | null {
   // list refuses Deploy has DeployAction's own Stop or resume in the header: one Stop control, not two.
   const deployRefused = useCallerRefusal("deployment:deploy") !== null;
   const offered = served(connection.info) && !deployRefused;
-  useEffect(() => { if (offered) StopSheet.load(); }, [offered]);
+  useEffect(() => { if (offered) void StopSheet.load(); }, [offered]);
   if (!offered) return null;
   return <>
     <button type="button" className="button header-stop" data-variant="secondary" aria-haspopup="dialog"

@@ -12,6 +12,7 @@ import { runMenuItems } from "../run-options/RunMenu.js";
 const h = vi.hoisted(() => ({ readOnly: false, ready: true, deletesRuns: true, close: vi.fn(), openDrawer: vi.fn() }));
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
 vi.mock("../connection/ConnectionProvider.js", () => ({ useOptionalConnection: () => undefined, useConnection: () => ({ connection, epoch: 0, gate: { kind: h.ready ? "ready" : "unreachable" } }) }));
+vi.mock("./RetentionNote.js", () => ({ RetentionNote: ({ of, rule }: { of: string; rule: boolean }) => <i>{`kept:${of}:${rule}`}</i> }));
 vi.mock("../app/useModalFocus.js", () => ({ useModalFocus: () => undefined }));
 vi.mock("../interrupts/drawer-events.js", async (original) => ({ ...(await original<typeof import("../interrupts/drawer-events.js")>()), openStudioDrawer: h.openDrawer }));
 
@@ -104,6 +105,14 @@ describe("Runs sheet", () => {
     expect(visible).not.toContain("thread-1");
     expect(visible).not.toContain(stateless.createdAt);
     expect(visible).toMatch(/ago|yesterday|Nov/);
+  });
+
+  it("says how long runs are kept under the list, and only what went when none is left", async () => {
+    await mount();
+    expect(html()).toContain("kept:runs:true");
+    host!.unmount(); pages = {};
+    await mount();
+    expect(html()).toContain("kept:runs:false");
   });
 
   it("renders the exact start timestamp and relative time on the stateless row", async () => {

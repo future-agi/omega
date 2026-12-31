@@ -13,7 +13,6 @@ export interface ImportThreadSheetProps {
   readonly close: () => void;
   readonly navigate: Navigate;
   readonly onServe: boolean;
-  readonly serverOrigin: string;
   readonly importThread: (request: StudioThreadImportRequest) => Promise<StudioThread>;
 }
 
@@ -23,16 +22,16 @@ export const IMPORT_THREAD_ABILITIES = ["threads:create", "runs:create"] as cons
 /** The sheet as its own chunk, with the shell it shows while that chunk loads or after it failed to load. */
 export function importThreadChunk(load: (retry: boolean) => Promise<ComponentType<ImportThreadSheetProps>>) {
   return lazyChunk(load, {
-    label: "Open a deployment chat",
+    label: "Open a saved chat",
     Shell: ({ close, failed }) => <ImportThreadFrame close={close}>
-      <p className="sheet-text" role="status">{chunkLine("Chat import", "Loading chat import…", failed)}</p>
+      <p className="sheet-text" role="status">{chunkLine("This form", "Loading the form…", failed)}</p>
       <button type="button" className="button" data-variant="secondary" onClick={close} data-testid="import-thread-cancel">Cancel</button>
     </ImportThreadFrame>
   });
 }
 
 /**
- * The rail's "Open a deployment chat…": available on a connected omega dev or omega serve page. For a caller whose list refuses
+ * The rail's "Open a saved chat…": available on a connected omega dev or omega serve page. For a caller whose list refuses
  * either ability of IMPORT_THREAD_ABILITIES it is off in the one refused-control pattern, with the first reason.
  */
 export function ImportThreadLauncher({ navigate, Sheet }: {
@@ -49,11 +48,11 @@ export function ImportThreadLauncher({ navigate, Sheet }: {
   return <>
     <p className="rail-note"><span className="refused-control">
       <button type="button" className="link-button" onClick={() => setOpen(true)} data-testid="thread-import-open" disabled={refused !== null}
-        data-refused={refused !== null ? "true" : undefined} title={refused ?? undefined}>Open a deployment chat…</button>
+        data-refused={refused !== null ? "true" : undefined} title={refused ?? undefined}>Open a saved chat…</button>
       <RefusedNote reason={refused} className="refused-line" />
     </span></p>
     {open && refused === null && <Sheet close={() => setOpen(false)} navigate={navigate} onServe={name === "omega serve"}
-      serverOrigin={new URL(connection.pageLink("/")).origin} importThread={(request) => connection.call((api) => api.importThread(request))} />}
+      importThread={(request) => connection.call((api) => api.importThread(request))} />}
   </>;
 }
 
@@ -63,7 +62,7 @@ export function ImportThreadFrame({ close, children }: { readonly close: () => v
   return <div className="sheet-backdrop" onClick={close}>
     <div ref={root} className="sheet" role="dialog" aria-modal="true" aria-labelledby="import-thread-title"
       onClick={(event) => event.stopPropagation()} data-testid="import-thread">
-      <h2 id="import-thread-title" className="sheet-title">Open a deployment chat</h2>
+      <h2 id="import-thread-title" className="sheet-title">Open a saved chat</h2>
       {children}
     </div>
   </div>;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StudioDatasetSummary, StudioGraphDocument } from "@omega/studio-protocol/client";
 import { checkWords } from "../experiments/check-words.js";
-import { agentDatasets, keptFromWords, testAnswerWords, testInputWords } from "./test-words.js";
+import { agentDatasets, firstSetName, keptFromWords, newSetName, openDatasets, testAnswerWords, testInputWords } from "./test-words.js";
 
 const graph = {
   entryId: "support",
@@ -45,14 +45,30 @@ describe("the Tests sheet's words (verdict S1-r9 #3: no ids, no runtime record, 
     expect(keptFromWords(null, graph)).toBe("Written by hand");
   });
 
-  it("an agent's tests are the ones kept from it and the ones written by hand; another agent's are never offered", () => {
-    const list: StudioDatasetSummary[] = [
-      { name: "support-cases", rows: 1, updatedAt: null, entries: ["support"] },
-      { name: "by-hand", rows: 2, updatedAt: null, entries: [] },
-      { name: "research", rows: 1, updatedAt: null, entries: ["research-team"] }
-    ];
-    expect(agentDatasets(list, "research-team").map((item) => item.name)).toEqual(["by-hand", "research"]);
-    expect(agentDatasets(list, "support").map((item) => item.name)).toEqual(["support-cases", "by-hand"]);
+  it("an agent's tests are the ones kept from it and the written ones in a file with its name; another agent's are never offered", () => {
+    const set = (name: string, entries: string[] = []): StudioDatasetSummary => ({ name, rows: 1, updatedAt: null, entries });
+    const list = [set("support-cases", ["support"]), set("by-hand"), set("research", ["research-team"]), set("support"), set("support--2"), set("support--old"), set("research-team"),
+      set("support-tools"), set("a-b")];
+    const own = (entryId: string) => agentDatasets(list, entryId).map((item) => item.name);
+    expect(own("support")).toEqual(["support-cases", "support", "support--2"]);
+    expect(own("research-team")).toEqual(["research", "research-team"]);
+    expect(own("support-tools")).toEqual(["support-tools"]);
+    // A file with its name in which only another agent's tests are is that one's.
+    expect(own("research")).toEqual([]);
+    expect(own("a.b")).toEqual(["a-b"]);
+    expect(openDatasets(list, ["support", "research-team", "support-tools", "a.b"]).map((item) => item.name)).toEqual(["by-hand", "support--old"]);
+    expect(openDatasets(list, []).map((item) => item.name)).toContain("support");
+  });
+
+  it("an agent's first set has its name, or the next one that is free", () => {
+    const named = (...names: string[]) => names.map((name) => ({ name, rows: 1, updatedAt: null, entries: ["other"] }));
+    expect(firstSetName([], "support")).toBe("support");
+    expect(firstSetName(named("support"), "support")).toBe("support--2");
+    expect(firstSetName(named("support", "support--2"), "support")).toBe("support--3");
+    expect(newSetName("a.b")).toBe("a-b");
+    const long = "a".repeat(64), next = firstSetName(named(long), long);
+    expect(next).toHaveLength(61);
+    expect(agentDatasets([{ name: next, rows: 1, updatedAt: null, entries: [] }], long)).toHaveLength(1);
   });
 
   it("each check says what it asked and how the turn did, in words (never core's 'Workflow status was …')", () => {

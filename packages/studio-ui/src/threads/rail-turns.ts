@@ -12,9 +12,12 @@
 // same way: "3 turns · 3 branches", never a branch counted as a turn.
 
 import { runTree, type TreeRow, type TreeRun } from "../run-tree/run-tree.js";
-import { branchWord, turnsOf, versionName, type Turn, type TurnVersion } from "../story/turn-model.js";
+import { branchWord, listedTurns, versionName, type ChatPlace, type Turn, type TurnVersion } from "../story/turn-model.js";
 
-export type RailTurnRow<R extends TreeRun> = TreeRow<R> & {
+/** A run as the list holds it: with where its message stands, in a chat. */
+export type ListRun = TreeRun & { readonly chat?: ChatPlace | undefined };
+
+export type RailTurnRow<R extends ListRun> = TreeRow<R> & {
   /** "Turn 3" for a turn with one run, "Turn 3 · Branch 2" for a run of a turn that has branches. */
   readonly label: string;
   /** The words the conversations list row shows: the label, and "Original" after the as-written branch of a turn that has branches ("Turn 3 · Branch 1 · Original"). */
@@ -28,18 +31,24 @@ export type RailTurnRow<R extends TreeRun> = TreeRow<R> & {
 };
 
 /** The runs as the list shows them: in tree order, each named by its turn and version. */
-export function railTurnRows<R extends TreeRun>(runs: readonly R[]): RailTurnRow<R>[] {
+export function railTurnRows<R extends ListRun>(runs: readonly R[]): RailTurnRow<R>[] {
   // The list holds no times; its order is the order the runs were made, which is all turnsOf needs.
-  const turns = turnsOf(runs.map((run) => ({ id: run.id, createdMs: Number.NaN, parentRunId: run.parentRunId, relation: run.relation })));
+  const turns = listedTurns(runs);
   const place = new Map<string, { readonly turn: Turn; readonly version: TurnVersion }>();
   for (const turn of turns) for (const version of turn.versions) place.set(version.runId, { turn, version });
-  return runTree(runs).map((run) => {
+  // A message edited or answered again names no run that it came from: it stands under the one it is a branch of.
+  const placed = runs.map((run) => {
+    const { turn, version } = place.get(run.id)!;
+    const from = version.relation === "edit" || version.relation === "retry" ? turn.versions[(version.parentNumber ?? 1) - 1]?.runId : undefined;
+    return from === undefined ? run : { ...run, parentRunId: from };
+  });
+  return runTree(placed).map((run) => {
     const at = place.get(run.id)!;
     const turn = `Turn ${at.turn.number}`;
     if (at.turn.versions.length < 2) return { ...run, label: turn, rowName: turn, title: turn };
     const where = `${turn} · ${branchWord(at.version.number, at.turn.versions.length)}`;
     const label = `${turn} · Branch ${at.version.number}`;
-    const rowName = at.version.relation === "as-written" ? `${label} · ${versionName(at.version)}` : label;
+    const rowName = ["as-written", "edit", "retry"].includes(at.version.relation) ? `${label} · ${versionName(at.version)}` : label;
     return { ...run, parentNumber: at.version.parentNumber, place: where, label, rowName, title: `${where} · ${versionName(at.version)}` };
   });
 }
@@ -48,13 +57,13 @@ export function railTurnRows<R extends TreeRun>(runs: readonly R[]): RailTurnRow
  * A row's title once the page has read the run's full name (the words its row shows: "Fork: content changed at Research",
  * fork/fork-name.ts), so the tooltip and the row say one name: "Turn 3 · Branch 2 of 3 · Fork: content changed at Research".
  */
-export function railTitle(row: Pick<RailTurnRow<TreeRun>, "title" | "place">, name: string | undefined): string {
+export function railTitle(row: Pick<RailTurnRow<ListRun>, "title" | "place">, name: string | undefined): string {
   return name === undefined || row.place === undefined ? row.title : `${row.place} · ${name}`;
 }
 
 /** How many turns a conversation has, and how many branches (the runs of the turns that have more than one; 0 when none do). */
-export function threadCounts(runs: readonly TreeRun[]): { readonly turns: number; readonly branches: number } {
-  const turns = turnsOf(runs.map((run) => ({ id: run.id, createdMs: Number.NaN, parentRunId: run.parentRunId, relation: run.relation })));
+export function threadCounts(runs: readonly ListRun[]): { readonly turns: number; readonly branches: number } {
+  const turns = listedTurns(runs);
   return { turns: turns.length, branches: turns.reduce((sum, turn) => sum + (turn.versions.length > 1 ? turn.versions.length : 0), 0) };
 }
 

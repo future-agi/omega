@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { matrixProblems } from "../docs/update-deploy-matrix.mjs";
 import { DEFAULT_MATRIX_PATH, loadMatrixSpec } from "./check-framework-deploy-matrix.mjs";
 import {
   resolveStarterDir,
@@ -90,9 +91,8 @@ test("all 12 runnable framework starters declare pinned framework deps, real imp
     assert.ok(row, `matrix-results.json missing starter ${starter.id}`);
     assert.equal(row.starterDir, starter.starterDir);
     assert.equal(row.starterVerified, true);
-    assert.equal(row.liveVerified, false);
-    assert.equal(row.liveStatus, "Not yet");
   }
+  assert.deepEqual(matrixProblems(spec), []);
 });
 
 for (const starter of STARTER_REGISTRY) {

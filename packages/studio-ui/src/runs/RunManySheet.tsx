@@ -2,12 +2,14 @@
 // One concern: the text, the one batch it sends and the runs it started. Every line is held against the agent's declared
 // input before Run is there (batch-inputs.ts), so a wrong line starts nothing. The server parses every item before starting
 // any, so a refused line starts nothing either; any other failure may have started some, which is why one idempotency key
-// is kept per body and reused on a retry (a retry then starts nothing twice).
+// is kept per body and reused on a retry (a retry then starts nothing twice). The runs it started say how they stand as the
+// project's change stream tells it, and are there again when the sheet is opened anew (last-batch.ts).
 
 import { useRef, useState, type ReactElement } from "react";
-import { StudioClientError, type StudioInfo, type StudioPresetRef, type StudioRunPolicy, type StudioRunView } from "@omega/studio-protocol/client";
+import { StudioClientError, type StudioInfo, type StudioPresetRef, type StudioRunPolicy } from "@omega/studio-protocol/client";
 import { useModelGateContext } from "../add-model/useModelGate.js";
 import { SheetClose } from "../app/chunk-frame.js";
+import { useProject } from "../changes/ProjectProvider.js";
 import { useModalFocus } from "../app/useModalFocus.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { maxBodyBytes } from "../connection/request-limit.js";
@@ -16,9 +18,11 @@ import { RefusedNote } from "../connection/RefusedNote.js";
 import { composerShape, inputSummary, type InputSchema } from "../input/composer-shape.js";
 import { fieldsHint, schemaField } from "../input/json-fit.js";
 import "../presets/presets.css";
+import { useRecallList } from "../input/recall.js";
 import type { Json } from "../state/json-patch.js";
 import { entryRunBody } from "../threads/run-target.js";
 import { batchInputs } from "./batch-inputs.js";
+import { batchLooks, batchWords, keepBatch, lastBatch, type Batch } from "./last-batch.js";
 
 export interface RunManySheetProps {
   readonly entryId: string;
@@ -34,8 +38,6 @@ export interface RunManySheetProps {
   /** Opens a started run; without it the list is plain text. */
   readonly openRun?: ((runId: string) => void) | undefined;
 }
-
-interface Started { readonly inputs: readonly Json[]; readonly runs: readonly StudioRunView[] }
 
 const TOO_LARGE = "These inputs are too large to send together. Send fewer at once.";
 
@@ -56,13 +58,16 @@ export function RunManySheet({ entryId, agent, schema, policy, preset, project, 
   const heading = useRef<HTMLHeadingElement>(null);
   useModalFocus(root, close);
   const { connection } = useConnection();
+  const list = useRecallList(entryId);
   // Starting the runs is off, with the reason, for a caller the server's list refuses starting runs without a conversation.
   const refused = useCallerRefusal("runs:create");
   const gate = useModelGateContext();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
-  const [started, setStarted] = useState<Started | undefined>();
+  const [started, setStarted] = useState<Batch | undefined>(() => lastBatch(list));
+  const { project: live } = useProject();
+  const looks = started === undefined ? [] : batchLooks(started, live.runs);
   const busy = useRef(false);
   const kept = useRef<{ body: string; key: string } | undefined>(undefined);
   const shape = composerShape(schema);
@@ -94,9 +99,11 @@ export function RunManySheet({ entryId, agent, schema, policy, preset, project, 
     setSending(true);
     try {
       const result = await connection.call((api) => api.runBatch(runs, { idempotencyKey: key }));
-      const list = Object.hasOwn(result, "runs") && Array.isArray(result.runs) ? result.runs : [];
+      const begun = Object.hasOwn(result, "runs") && Array.isArray(result.runs) ? result.runs : [];
       kept.current = undefined;
-      setStarted({ inputs, runs: list });
+      const batch = { inputs, runs: begun };
+      keepBatch(list, batch);
+      setStarted(batch);
     } catch (error) {
       setProblem(batchRefusal(error, connection.info));
     } finally { setSending(false); }
@@ -130,11 +137,11 @@ export function RunManySheet({ entryId, agent, schema, policy, preset, project, 
             {started !== undefined && (
               <>
                 <p className="muted" role="status" data-testid="run-many-notice">
-                  {started.runs.length === 1 ? "Started 1 run." : `Started ${started.runs.length} runs.`} Each runs in the background; open one to follow it.
+                  {started.runs.length === 1 ? "Started 1 run." : `Started ${started.runs.length} runs.`} Now: {batchWords(looks)}. Open one to follow it.
                 </p>
                 <ul aria-label="Started runs">
                   {started.runs.map((run, index) => {
-                    const label = `Input ${index + 1} · ${inputSummary(started.inputs[index]).text} · Run ${run.id.slice(-8)} · ${run.status}`;
+                    const label = `Input ${index + 1} · ${inputSummary(started.inputs[index]).text} · Run ${run.id.slice(-8)} · ${looks[index]!.word}`;
                     return (
                       <li key={run.id}>
                         {openRun === undefined ? label : (

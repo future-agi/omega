@@ -1,7 +1,8 @@
 // The run's drawer, one open at a time: one concern. The ⋯ menu opens one (registry.ts lists them); anything else on
 // the page can ask for one (interrupts/drawer-events.ts: a decision's "run record" link opens the run record on its
 // entry, in the record of the turn the decision was made in, which may be an earlier turn than the one the page shows:
-// the story is left as it is). Selecting another run closes it. In the agent workspace Timing is not a drawer: it takes
+// the story is left as it is). Selecting another run closes it, except the chat's History: it is about the chat, not one run,
+// so it stays open while the page moves between the chat's runs (a message that is sent starts the next one). In the agent workspace Timing is not a drawer: it takes
 // the map's place (TimingView.tsx), and any other drawer asked for (as a decision's link does) replaces it.
 // Closing a focused drawer gives focus back to its opener (a turn's subagent chip, a ⋯ trigger, a link) if the opener
 // is still on the page and not covered by a modal. A drawer whose panel handles Esc itself (Subagents: an open row
@@ -54,6 +55,9 @@ export interface RunDrawerControl {
   readonly restoreFocus?: () => boolean;
 }
 
+/** Drawers about the whole chat: they stay, and are not opened afresh, while the page shows another run of it. */
+const CHAT_DRAWERS: ReadonlySet<string> = new Set(["thread-history"]);
+
 /** Drawers whose panel handles Esc itself (Subagents collapses an open row first, then closes). */
 export const DRAWERS_OWNING_ESCAPE: ReadonlySet<string> = new Set(["subagents"]);
 
@@ -69,18 +73,26 @@ function focusedNow(): HTMLElement | null {
   return typeof HTMLElement !== "undefined" && active instanceof HTMLElement && active !== document.body ? active : null;
 }
 
-export function useRunDrawer(runId: string | undefined): RunDrawerControl {
+export function useRunDrawer(runId: string | undefined, threadId?: string): RunDrawerControl {
   const [open, setOpen] = useState<OpenDrawer | undefined>(undefined);
   const opener = useRef<HTMLElement | null>(null);
   // The opener that was in a hidden pane when the drawer closed: focus goes back to it once the page shows that pane.
   const hiddenOpener = useRef<HTMLElement | null>(null);
   const show = useCallback((next: OpenDrawer) => { opener.current = focusedNow(); hiddenOpener.current = null; setOpen(next); }, []);
   useEffect(() => onDrawerRequest((request) => {
-    if (STUDIO_DRAWERS.some((drawer) => drawer.id === request.drawer)) show({ id: request.drawer, focus: request.focus, runId: request.runId,
+    if (!STUDIO_DRAWERS.some((drawer) => drawer.id === request.drawer)) return false;
+    show({ id: request.drawer, focus: request.focus, runId: request.runId,
       ...(Object.hasOwn(request, "threadId") ? { threadId: request.threadId } : {}) });
+    return true;
   }), [show]);
   // Another run closes the drawer, unless it is the run the drawer let the page move to (follow).
-  useEffect(() => { setOpen((current) => current !== undefined && current.stays !== undefined && current.stays === runId ? current : undefined); }, [runId]);
+  const chat = useRef({ before: threadId, now: threadId });
+  chat.current.now = threadId;
+  useEffect(() => {
+    const sameChat = chat.current.now !== undefined && chat.current.before === chat.current.now;
+    setOpen((current) => current !== undefined && (sameChat && CHAT_DRAWERS.has(current.id) || current.stays !== undefined && current.stays === runId) ? current : undefined);
+  }, [runId]);
+  useEffect(() => { chat.current.before = threadId; }, [threadId]);
   // Removing the focused drawer drops focus to the body; leave it alone if another surface has it. An opener in a hidden
   // pane gets focus back once the page shows that pane (restoreFocus).
   const wasOpen = useRef(false);
@@ -108,7 +120,7 @@ export function useRunDrawer(runId: string | undefined): RunDrawerControl {
   const openDrawer = useCallback((id: string, focus?: string, about?: string) => show(about === undefined ? { id, focus } : { id, focus, runId: about }), [show]);
   const close = useCallback((keepFocus?: boolean) => { if (keepFocus === true) opener.current = null; setOpen(undefined); }, []);
   const follow = useCallback((from: string | undefined, to: string) =>
-    setOpen((current) => current === undefined ? current : { ...current, runId: current.runId ?? from, stays: to }), []);
+    setOpen((current) => current === undefined || threadId !== undefined && CHAT_DRAWERS.has(current.id) ? current : { ...current, runId: current.runId ?? from, stays: to }), [threadId]);
   return { open, openDrawer, close, repoint: setOpen, follow, restoreFocus };
 }
 
@@ -160,10 +172,12 @@ export function RunDrawerHost({ control, entryId, runId, threadId, run, graph }:
   const about = drawerRunId(open, runId);
   if (about === runId) held.current = run;
   const thread = Object.hasOwn(open, "threadId") ? open.threadId ?? undefined : threadId;
+  // A drawer about a whole chat stays the same one while the page goes from run to run of it.
+  const of = CHAT_DRAWERS.has(drawer.id) && thread !== undefined ? `chat:${thread}` : about ?? "";
   const follow = control.follow === undefined ? undefined : (to: string) => control.follow!(about, to);
   return (
     <DrawerFollow.Provider value={follow}>
-      <drawer.Drawer key={`${drawer.id}:${about ?? ""}:${open.focus ?? ""}`} close={control.close} entryId={entryId} runId={about} threadId={thread}
+      <drawer.Drawer key={`${drawer.id}:${of}:${open.focus ?? ""}`} close={control.close} entryId={entryId} runId={about} threadId={thread}
         run={about === runId ? run : open.stays !== undefined && open.stays === runId ? held.current : undefined} focus={open.focus} graph={graph} />
     </DrawerFollow.Provider>
   );

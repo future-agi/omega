@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5663,
-    "variables": 716,
-    "documented": 537,
+    "filesScanned": 5714,
+    "variables": 717,
+    "documented": 538,
     "undocumented": 179,
     "namedOnly": 303,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
-    "literalOnlyNotShown": 147,
-    "readSites": 866,
-    "namedSites": 922
+    "literalOnlyNotShown": 148,
+    "readSites": 869,
+    "namedSites": 926
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -61,7 +61,8 @@
       "packages/core/src/child-env-scrub.ts:41"
     ],
     "LANGSMITH_API_KEY": [
-      "packages/core/src/child-env-scrub.ts:40"
+      "packages/core/src/child-env-scrub.ts:40",
+      "packages/studio/src/boundary/protected-project-loader.ts:118"
     ],
     "NOMIC_API_KEY": [
       "packages/cli/src/connect/project-provider-boundary.ts:74"
@@ -162,7 +163,7 @@
       "packages/core/src/anthropic-message-batches.ts:294",
       "packages/core/src/denied-tool-unavailable.ts:20",
       "packages/core/src/denied-tool-unavailable.ts:52",
-      "packages/studio/src/calls/model-calls.ts:312"
+      "packages/studio/src/calls/model-calls.ts:317"
     ],
     "OMEGA_DIALOG_FIRED": [
       "packages/core/src/spec-grounded-verify.ts:1438",
@@ -409,6 +410,9 @@
       "packages/core/src/store-encryption.ts:71",
       "packages/core/src/store-encryption.ts:172"
     ],
+    "OMEGA_STUDIO_DEV_WORKER": [
+      "packages/studio/src/worker/launch-policy.ts:8"
+    ],
     "OMEGA_STUDIO_PYTHON_DEBUG": [
       "packages/studio/src/worker/python-debug.ts:4"
     ],
@@ -626,7 +630,7 @@
         "packages/core/src/one-key-gateway.ts:611",
         "packages/core/src/one-key-gateway.ts:656",
         "packages/studio/src/keys/one-key.ts:377",
-        "packages/studio/src/keys/routes.ts:119"
+        "packages/studio/src/keys/routes.ts:120"
       ],
       "named": [
         "packages/cli/src/chat/backend-resolution.ts:464",
@@ -746,6 +750,8 @@
         "packages/cli/src/connect/vendor-metadata.ts:35",
         "packages/code-worker-adapter/src/claude-code-worker.ts:37",
         "packages/core/src/model-route-description.ts:106",
+        "packages/core/src/models.ts:7298",
+        "packages/core/src/models.ts:7304",
         "packages/studio-ui/src/story/echo-model.ts:17"
       ],
       "literals": [
@@ -760,10 +766,10 @@
         "packages/core/src/child-env-scrub.ts:15",
         "packages/core/src/model-registry/builtin-providers.ts:440",
         "packages/core/src/model-registry/builtin-providers.ts:577",
-        "packages/core/src/models.ts:7304",
         "packages/core/src/models.ts:7305",
         "packages/core/src/models.ts:10462",
         "packages/core/src/testing/live-matrix-vendors.ts:137",
+        "packages/studio/src/boundary/protected-project-loader.ts:117",
         "packages/studio/src/keys/providers.ts:50"
       ]
     },
@@ -1841,7 +1847,7 @@
         "@omega/studio"
       ],
       "reads": [
-        "packages/studio/src/keys/routes.ts:119"
+        "packages/studio/src/keys/routes.ts:120"
       ],
       "named": [],
       "literals": []
@@ -2147,7 +2153,7 @@
         "packages/core/src/sandbox-network-confinement.ts:316",
         "packages/studio-adapter-bridge/src/postgres-host.ts:56",
         "packages/studio-protocol/src/manifest.ts:282",
-        "packages/studio/src/boundary/protected-project-loader.ts:61"
+        "packages/studio/src/boundary/protected-project-loader.ts:63"
       ]
     },
     "HTTP_PROXY": {
@@ -2179,7 +2185,7 @@
         "packages/core/src/sandbox-network-confinement.ts:316",
         "packages/studio-adapter-bridge/src/postgres-host.ts:56",
         "packages/studio-protocol/src/manifest.ts:282",
-        "packages/studio/src/boundary/protected-project-loader.ts:61"
+        "packages/studio/src/boundary/protected-project-loader.ts:63"
       ]
     },
     "HUGGING_FACE_API_KEY": {
@@ -2482,7 +2488,7 @@
         "packages/core/src/sandbox-network-confinement.ts:324",
         "packages/studio-adapter-bridge/src/postgres-host.ts:56",
         "packages/studio-protocol/src/manifest.ts:282",
-        "packages/studio/src/boundary/protected-project-loader.ts:61"
+        "packages/studio/src/boundary/protected-project-loader.ts:63"
       ]
     },
     "NVIDIA_API_KEY": {
@@ -3026,7 +3032,7 @@
         "packages/cli/src/fleet-command.ts:1374",
         "packages/sdk/src/fleet.ts:744",
         "packages/sdk/src/remote/client.ts:123",
-        "packages/studio/src/keys/routes.ts:119"
+        "packages/studio/src/keys/routes.ts:120"
       ],
       "named": [],
       "literals": [
@@ -3315,7 +3321,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/studio-adapter-bridge/src/process.ts:961"
+        "packages/studio-adapter-bridge/src/process.ts:977"
       ],
       "literals": []
     },
@@ -3327,7 +3333,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/studio-adapter-bridge/src/process.ts:952"
+        "packages/studio-adapter-bridge/src/process.ts:968"
       ],
       "literals": []
     },
@@ -4426,7 +4432,7 @@
       "reads": [
         "packages/agent-server/src/serve/health.ts:70",
         "packages/core/src/trace-context/deployment-identity.ts:66",
-        "packages/studio/src/boundary/protected-project-loader.ts:162"
+        "packages/studio/src/boundary/protected-project-loader.ts:179"
       ],
       "named": [
         "packages/agent-server/src/deploy/protocol.ts:122",
@@ -5845,7 +5851,7 @@
         "packages/model-chat-provider/src/index.ts:228",
         "packages/model-response-provider/src/index.ts:126",
         "packages/model-response-provider/src/index.ts:231",
-        "packages/studio/src/keys/routes.ts:111"
+        "packages/studio/src/keys/routes.ts:112"
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:343",
@@ -7517,7 +7523,7 @@
         "@omega/studio"
       ],
       "reads": [
-        "packages/studio/src/keys/routes.ts:111"
+        "packages/studio/src/keys/routes.ts:112"
       ],
       "named": [],
       "literals": []
@@ -8277,6 +8283,20 @@
       ],
       "named": [
         "packages/studio/src/dev/seed-runs.ts:19"
+      ],
+      "literals": []
+    },
+    "OMEGA_STUDIO_RETENTION": {
+      "group": "Stores and paths",
+      "documented": true,
+      "packages": [
+        "@omega/studio"
+      ],
+      "reads": [
+        "packages/studio/src/store/retention-setting.ts:31"
+      ],
+      "named": [
+        "packages/studio/src/store/retention-setting.ts:6"
       ],
       "literals": []
     },
@@ -9168,14 +9188,18 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "@omega/core"
+        "@omega/core",
+        "@omega/studio"
       ],
       "reads": [
         "packages/core/src/tool-journal-default.ts:86",
-        "packages/core/src/tool-journal-default.ts:103"
+        "packages/core/src/tool-journal-default.ts:103",
+        "packages/studio/src/worker/dev-tool-journal.ts:22",
+        "packages/studio/src/worker/dev-tool-journal.ts:30"
       ],
       "named": [
-        "packages/core/src/tool-journal-default.ts:35"
+        "packages/core/src/tool-journal-default.ts:35",
+        "packages/studio/src/worker/dev-tool-journal.ts:9"
       ],
       "literals": []
     },
@@ -10066,6 +10090,7 @@
         "packages/core/src/model-registry/builtin-providers.ts:448",
         "packages/core/src/model-registry/builtin-providers.ts:578",
         "packages/core/src/testing/live-matrix-vendors.ts:136",
+        "packages/studio/src/boundary/protected-project-loader.ts:117",
         "packages/studio/src/keys/providers.ts:49"
       ]
     },
@@ -10105,7 +10130,8 @@
         "packages/cli/src/chat/saved-model-other-vendor.ts:36",
         "packages/cli/src/chat/saved-model-other-vendor.ts:37",
         "packages/cli/src/ide-command.ts:626",
-        "packages/cli/src/providers/live-key-check.ts:183"
+        "packages/cli/src/providers/live-key-check.ts:183",
+        "packages/studio/src/boundary/protected-project-loader.ts:117"
       ]
     },
     "OPENCODE_API_KEY": {

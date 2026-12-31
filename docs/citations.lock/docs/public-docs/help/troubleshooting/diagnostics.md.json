@@ -15,7 +15,7 @@
       "packages/cli/src/connect/models-dev.ts:177": [{ "text": "const cachePath = path.join(dir, CACHE_FILE);", "sha": "a4ab9219981e" }],
       "packages/cli/src/connect/redacted-secret.ts:63-69": [{ "text": "* Build the redacted preview for a secret: the label plus the last 4 chars (or `…` alone when the value is shorter than", "sha": "eb7173f4b41b" }],
       "packages/cli/src/connect/store.ts:53-91": [{ "text": "const CONNECT_VENDOR_IDS = [", "sha": "fb56574adf6a" }],
-      "packages/cli/src/dev/dev-print.ts:96": [{ "text": "print(`Runs are kept in ${storePath} (this machine only)`);", "sha": "b5c94f9b4982" }],
+      "packages/cli/src/dev/dev-print.ts:97": [{ "text": "print(`Runs are kept in ${storePath} (this machine only)`);", "sha": "b5c94f9b4982" }],
       "packages/cli/src/dev/dev-start.ts:204-205": [{ "text": "const moduleStore = worker.moduleStore();", "sha": "8e979b3edd81" }],
       "packages/cli/src/doctor/checks.ts:204-229": [{ "text": "export function checkCredentials(", "sha": "d1bb2cbcfd66" }, { "text": "export function checkCredentials(", "sha": "d1bb2cbcfd66" }],
       "packages/cli/src/doctor/checks.ts:241-268": [{ "text": "}", "sha": "b7e6babd176d" }],

@@ -1,4 +1,4 @@
-// The header's Deploy and Stop or resume sheets, the rail's "Open a deployment thread…" sheet and the DECISION panel's Answer all form stay out of the page's first load
+// The header's Deploy and Stop or resume sheets, the rail's "Open a saved chat…" sheet and the DECISION panel's Answer all form stay out of the page's first load
 // (build/budgets.mjs, 450 KB gzipped): each is its own chunk, reached only through a dynamic import the first time it opens. The
 // modules the first load does carry (the header's buttons, the rail's link) import none of the sheets' code statically, so esbuild
 // cannot pull it back into the initial chunk. The sheets still open: header-deployment-menu.test.tsx, caller-controls.test.tsx,
@@ -25,7 +25,7 @@ describe("sheets most visits never open stay out of the page's first load", () =
     expect(source("./StopSheet.tsx")).toMatch(/^export function StopSheet\(/m);
   });
 
-  it("the conversations rail's link loads the deployment thread sheet through a dynamic import, never a static one", () => {
+  it("the chats rail's link loads the saved chat sheet through a dynamic import, never a static one", () => {
     const rail = source("../threads/ThreadsRail.tsx");
     expect(staticImports(rail)).toContain("./ImportThreadAction.js");
     expect(staticImports(rail)).not.toContain("./ImportThread.js");

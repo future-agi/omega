@@ -61,6 +61,25 @@ describe("what the process is given", () => {
     })).rejects.toBeInstanceOf(BridgeCommandError);
   });
 
+  it("many processes at once add one exit listener, which ends every one that is left", async () => {
+    const root = project(), before = process.listeners("exit"), added = () => process.listeners("exit").filter((listener) => !before.includes(listener));
+    const start = () => startBridgeProcess({
+      command: { argv: [process.execPath, "-e", "setInterval(() => undefined, 1000)"], cwd: root, env: [] },
+      root, dataDir: path.join(root, ".omega", "bridge", "process"), environment: {}
+    });
+    const started = [];
+    for (let count = 0; count < 11; count++) started.push(await start());
+    expect(added()).toHaveLength(1);
+    started[0]!.stop();
+    await started[0]!.exited;
+    expect(added()).toHaveLength(1);
+    if (process.platform !== "win32") added()[0]!(0);
+    else for (const each of started) each.stop();
+    for (const each of started.slice(1)) if (process.platform !== "win32") expect((await each.exited).signal).toBe("SIGKILL");
+    await Promise.all(started.map((each) => each.exited));
+    expect(added()).toHaveLength(0);
+  }, 30_000);
+
   it("ROW28-S06 closes the output sink after both child pipes drain, even for a nonzero exit", async () => {
     const root = project();
     let seen = "";

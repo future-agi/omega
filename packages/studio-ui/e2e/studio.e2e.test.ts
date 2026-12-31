@@ -179,7 +179,7 @@ describe.each(e2eEngines())("Omega Studio page in %s (built omega dev; router us
       // The screen-reader outline lists every node with its status, and status changes were announced.
       await page.waitForFunction(() => document.querySelectorAll('[data-testid="outline"] button').length === 5);
       expect(await page.locator('[data-testid="outline"] button').count()).toBe(5);
-      expect(await page.locator('[data-testid="outline"]').textContent()).toContain("route, agent, Done");
+      expect(await page.locator('[data-testid="outline"]').textContent()).toContain("Route, agent, Done");
       await page.waitForFunction(() => (document.querySelector('[data-testid="announcer"]')?.textContent ?? "") !== "");
       expect(await page.locator('[data-testid="announcer"]').textContent()).not.toBe("");
       expectClean(watched);

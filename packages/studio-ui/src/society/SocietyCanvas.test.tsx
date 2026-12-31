@@ -285,9 +285,9 @@ describe("SocietyCanvas, members without a task", () => {
       ["Dee", "Waiting", "Unassigned"],
     ]);
     expect(teams()).toEqual([
-      "builder, 1 members, 1 no task yet",
-      "critic, 1 members, 1 running",
-      "unassigned, 1 members, 1 waiting",
+      "builder, 1 member, 1 no task yet",
+      "critic, 1 member, 1 running",
+      "unassigned, 1 member, 1 waiting",
     ]);
   });
 
@@ -299,9 +299,9 @@ describe("SocietyCanvas, members without a task", () => {
       ["Dee", "Not chosen", "Unassigned"],
     ]);
     expect(teams()).toEqual([
-      "builder, 1 members, 1 no task yet",
-      "critic, 1 members, 1 ok",
-      "unassigned, 1 members, 1 not chosen",
+      "builder, 1 member, 1 no task yet",
+      "critic, 1 member, 1 ok",
+      "unassigned, 1 member, 1 not chosen",
     ]);
     expect(panelStatus()).toBe("Not chosen");
   });

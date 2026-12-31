@@ -16,7 +16,8 @@
 .experiment-chip-button { text-decoration: none; color: inherit; }
 .experiment-chip-button:hover .status-word { text-decoration: underline; }
 
-.datasets-sheet { width: min(860px, calc(100% - 32px)); }
+/* Opened from the header's link it sits inside that link, whose text is one line: the sheet's own text wraps. */
+.datasets-sheet { width: min(860px, calc(100% - 32px)); white-space: normal; }
 .dataset-view { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .dataset-file { margin: 0; font-size: 12px; overflow-wrap: anywhere; word-break: break-all; }
 .dataset-view > .link-button { align-self: flex-start; }
@@ -70,7 +71,7 @@
 
 @media (max-width: 899px) {
   .dataset-row, .experiment-result { grid-template-columns: minmax(0, 1fr); }
-  .dataset-row-source, .experiment-judge-reasons, .experiment-result-error, .experiment-result-values { grid-column: auto; }
+  .dataset-row-source, .dataset-row-split, .experiment-judge-reasons, .experiment-result-error, .experiment-result-values { grid-column: auto; }
 }
 
 .experiment-compare { display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid var(--border); }
@@ -95,3 +96,5 @@
    and its reason in words on its own line under it. */
 :is(.dataset-view, .dataset-add) [data-refused]:disabled { color: var(--muted); cursor: not-allowed; text-decoration: none; opacity: 1; }
 :is(.dataset-view, .dataset-add) .refused-line { display: block; margin-top: 4px; }
+/* The sets that name no agent, under this agent's own. */
+.dataset-open-title { margin: 8px 0 0; font-size: 13px; }

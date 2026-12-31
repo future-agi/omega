@@ -41,14 +41,15 @@ function object(properties: Record<string, Schema>, optional: readonly string[] 
 
 const datasets = { const: STUDIO_DATASETS_PROTOCOL };
 const experiments = { const: STUDIO_EXPERIMENTS_PROTOCOL };
+const passMark: Schema = { type: "number", exclusiveMinimum: 0, maximum: 1 };
 const summary = {
   protocol: experiments, id: text, name: text, dataset: datasetName, datasetVersion: positiveInt, entryId, preset: nullable(ref("StudioRunPreset")),
   status: { enum: ["running", "completed", "interrupted", "cancelled"] }, total: count, done: count, scored: count, passed: count,
   score: nullable(ratio), createdAt: text, updatedAt: text, endedAt: nullableText, problem: nullableText,
   concurrency: { type: "integer", minimum: 1, maximum: STUDIO_EXPERIMENT_CONCURRENCY_MAX },
-  repetitions: { type: "integer", minimum: 1, maximum: STUDIO_EXPERIMENT_REPETITIONS_MAX }, split: splitName
+  repetitions: { type: "integer", minimum: 1, maximum: STUDIO_EXPERIMENT_REPETITIONS_MAX }, split: splitName, passMark
 };
-const summaryOptional = ["datasetVersion", "concurrency", "repetitions", "split"];
+const summaryOptional = ["datasetVersion", "concurrency", "repetitions", "split", "passMark"];
 
 export const STUDIO_DATASET_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
   StudioDatasetRowSource: object({ runId: text, nodeId: text, superstep: count, entryId: nullableText }),
@@ -95,8 +96,9 @@ export const STUDIO_DATASET_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> 
     evaluators: list({ anyOf: [ref("StudioExperimentEvaluator"), ref("StudioExperimentEvaluatorRef")] }), name: text,
     concurrency: { type: "integer", minimum: 1, maximum: STUDIO_EXPERIMENT_CONCURRENCY_MAX, description: "How many runs go at once (default 1)." },
     repetitions: { type: "integer", minimum: 1, maximum: STUDIO_EXPERIMENT_REPETITIONS_MAX, description: "How many times each row runs (default 1)." },
-    split: { ...splitName, description: "Runs only the rows of this split." }
-  }, ["datasetVersion", "preset", "evaluators", "name", "concurrency", "repetitions", "split"]),
+    split: { ...splitName, description: "Runs only the rows of this split." },
+    passMark: { ...passMark, description: "The part of its score a row needs to pass (default 1: every check is met in full). Below 1 a judge is required only when it says required: true." }
+  }, ["datasetVersion", "preset", "evaluators", "name", "concurrency", "repetitions", "split", "passMark"]),
   StudioExperimentJudgeScore: object({ id: text, kind: judgeKind, score: ratio, passed: bool, required: bool, weight: ratio, reason: str }),
   StudioExperimentResult: object({
     index: count, rowId: text, repetition: { type: "integer", minimum: 1 }, status: { enum: ["pending", "running", "waiting", "scored", "failed"] }, runId: nullableText, runStatus: nullableText,

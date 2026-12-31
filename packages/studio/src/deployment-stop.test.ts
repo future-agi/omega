@@ -38,6 +38,11 @@ const gatedFlow: AgentWorkflow = {
   nodes: [{ id: "input", kind: "input" }, { id: "answer", kind: "agent", config: { agentId: "agent" } }, { id: "final", kind: "output" }],
   edges: [{ id: "a", source: "input", target: "answer" }, { id: "b", source: "answer", target: "final" }]
 };
+const twoSteps: AgentWorkflow = {
+  id: "two-steps", name: "Two steps", entryNodeIds: ["input"], outputNodeId: "final",
+  nodes: [{ id: "input", kind: "input" }, { id: "first", kind: "agent", config: { agentId: "agent" } }, { id: "second", kind: "agent", config: { agentId: "agent" } }, { id: "final", kind: "output" }],
+  edges: [{ id: "a", source: "input", target: "first" }, { id: "b", source: "first", target: "second" }, { id: "c", source: "second", target: "final" }]
+};
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => { vi.restoreAllMocks(); for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 async function directory() {
@@ -52,12 +57,13 @@ async function start(givenDir?: string, options: Partial<StudioServerOptions> = 
   let entered!: () => void;
   const opened = new Promise<void>((resolve) => { release = resolve; });
   const started = new Promise<void>((resolve) => { entered = resolve; });
-  const model = functionModel({ id: "stop-gated-deterministic", respond: async () => { entered(); await opened; return "answered"; } });
+  let steps = 0;
+  const model = functionModel({ id: "stop-gated-deterministic", respond: async () => { steps += 1; entered(); await opened; return "answered"; } });
   const runtime = new OmegaRuntime({ providers: new ProviderRegistry().register(model) });
   const agents = [{ id: "agent", name: "Agent", model: model.id, instructions: "Answer", tools: [] }];
   const project: StudioProject = {
     name: "stop-fixture", root: dir, source: "manifest", secretValues: [],
-    entries: [echo, gatedFlow].map((workflow) => ({
+    entries: [echo, gatedFlow, twoSteps].map((workflow) => ({
       id: workflow.id, kind: "workflow", label: workflow.name, source: { module: "./fixture.ts", export: "workflow" },
       body: { workflow, agents: [], tools: [], fixture: { workflow, runnerOptions: workflow === echo ? {} : { runtime, agents } } }
     }))
@@ -67,7 +73,7 @@ async function start(givenDir?: string, options: Partial<StudioServerOptions> = 
   let closed = false;
   const close = async () => { if (closed) return; closed = true; release(); await server.close(); devStore.close(); };
   cleanups.push(close);
-  return { dir, devStore, server, close, release, started, client: new StudioClient({ baseUrl: server.url, token: server.token }) };
+  return { dir, devStore, server, close, release, started, steps: () => steps, client: new StudioClient({ baseUrl: server.url, token: server.token }) };
 }
 function snapshot(store: StudioDevStore) {
   const tables = store.sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all();
@@ -605,6 +611,28 @@ describe("deployment admission leases", () => {
       await stop.stop({ by: "operator" });
       expect((await log.list()).receipts[0]?.detail).not.toHaveProperty("leasesOutstanding");
     } finally { release(); vi.useRealTimers(); }
+  });
+
+  it.each(["at once", "while an ordinary stop waits for it"] as const)("cancels a run whose caller waits before anything else, so that no next step begins: %s", async (when) => {
+    const { client, server, started, release, steps } = await start();
+    const answered = request(server, "POST", "/studio/v1/runs", { entry: "two-steps", input: "pay" }).then(async (response) => ({ status: response.status, body: await response.json() as { id?: string; status?: string } }));
+    await started;
+    const began = Date.now();
+    const ordinary = when === "at once" ? undefined : request(server, "POST", "/studio/v1/deployment/stop", { reason: "maintenance" });
+    if (ordinary !== undefined) await vi.waitFor(async () => expect((await request(server, "POST", "/studio/v1/runs", { entry: "echo", input: "new" })).status).toBe(503));
+    const stop = await request(server, "POST", "/studio/v1/deployment/stop", { cancelInFlight: true, reason: "it does harm" });
+    expect(Date.now() - began).toBeLessThan(5_000);
+    expect(await stop.json()).toMatchObject({ stopped: { cancelInFlight: true, reason: "it does harm" } });
+    await ordinary;
+    // The step that was under way ends now. The run is over, and its next step does not begin.
+    release();
+    const { status, body } = await answered;
+    expect(status).toBeLessThan(500);
+    expect((await client.getRun((await client.listRuns()).runs[0]!.id)).status).toBe("cancelled");
+    expect(body.status ?? "cancelled").toBe("cancelled");
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(steps()).toBe(1);
+    expect((await receipts(client)).receipts.find((item) => item.action === "deployment.stop")).toMatchObject({ detail: { cancelInFlight: true, cancelled: 1, incomplete: 0 } });
   });
 
   it("keeps explicit cancel available while stopping and stopped", async () => {

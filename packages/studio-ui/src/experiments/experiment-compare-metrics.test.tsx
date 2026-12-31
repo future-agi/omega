@@ -53,7 +53,7 @@ async function renderCompare(comparison: StudioExperimentComparison) {
 }
 
 describe("ExperimentCompare metrics strip and withinNoise display", () => {
-  it("renders cost, tokens, duration deltas and withinNoise badge when noisy", async () => {
+  it("renders cost, tokens and duration deltas; a test that got worse is said before the noise of the mean", async () => {
     const host = await renderCompare({
       protocol: "studio-experiments/1",
       baselineId: "base",
@@ -105,9 +105,9 @@ describe("ExperimentCompare metrics strip and withinNoise display", () => {
     });
 
     expect(controls(host.tree, "compare-metrics")).toHaveLength(1);
-    expect(controls(host.tree, "compare-within-noise-badge")).toHaveLength(1);
-    expect(controls(host.tree, "compare-within-noise")).toHaveLength(1);
-    expect(textOf(host, "compare-within-noise")).toContain("within noise");
+    expect(textOf(host, "compare-worse")).toBe("1 test got worse. ");
+    expect(controls(host.tree, "compare-within-noise-badge")).toHaveLength(0);
+    expect(textOf(host, "compare-within-noise")).toContain("moved by no more than chance could move it");
     expect(textOf(host, "compare-before")).toContain("$0.0020");
     expect(textOf(host, "compare-after")).toContain("150 tok");
   });

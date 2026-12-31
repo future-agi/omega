@@ -55,13 +55,16 @@ function spanWords(window: Window, split: boolean, only: string | null): string 
 
 const hasNotices = (notices: MonitorNotices) => notices.groupsCutBuckets > 0 || notices.truncated !== null || notices.unreadable > 0;
 
+/** Old figures while new ones load. Only a read that takes a moment dims them: most are done before the eye would see it. */
+const dimmed = (loading: boolean): CSSProperties => loading ? { opacity: 0.5, transition: "opacity 120ms ease 200ms" } : { opacity: 1 };
+
 /** Caveats that affect more than one tile or chart. */
 function Notices({ notices, dim, tall, goToBreakdown }: {
   readonly notices: MonitorNotices; readonly dim: boolean; readonly tall: CSSProperties; readonly goToBreakdown: () => void;
 }): ReactElement {
   return <div role="note" aria-label="About these figures" data-testid="monitor-notices" style={{
     display: "flex", flexDirection: "column", gap: 6, padding: "10px 12px", background: "var(--warning-soft)", color: "var(--text)",
-    border: "1px solid var(--warning-line)", borderRadius: "var(--radius)", opacity: dim ? 0.5 : 1
+    border: "1px solid var(--warning-line)", borderRadius: "var(--radius)", ...dimmed(dim)
   }}>
     {notices.groupsCutBuckets > 0 && <>
       <p data-testid="monitor-groups-cut" style={{ margin: 0 }}>
@@ -244,7 +247,9 @@ function Report({ data, whole, by, view, setView, split, enableSplit, missingBuc
           <span style={{ display: "flex", flexDirection: "column" }}><span className="muted" style={statLabel}>Slowest run</span>{statDuration(total.latency.maxMs)}</span>
         </Stat>
         : <Stat id="latency" label="Latency" span>{latencyWords(total.latency)}</Stat>}
-      <Stat id="tokens" label="Tokens">{formatCount(total.tokens.total)}</Stat>
+      {/* The charts and the table draw input and output; the thinking tokens are the rest of this number. */}
+      <Stat id="tokens" label="Tokens" detail={total.tokens.reasoning === 0 ? undefined
+        : `${formatCount(total.tokens.input)} input, ${formatCount(total.tokens.output)} output, ${formatCount(total.tokens.reasoning)} thinking`}>{formatCount(total.tokens.total)}</Stat>
       <CostStat cost={total.cost} narrow={narrow} />
     </dl>
     {partialNote !== undefined && <p data-testid="monitor-partial" className="muted" style={{ margin: 0, fontSize: 12 }}>{partialNote}</p>}
@@ -409,16 +414,19 @@ export function MonitorSheet({ close, narrow = false }: { readonly close: () => 
           <h2 id="monitor-title" className="panel-title" style={{ margin: 0 }}>
             {typeof deployment === "string" && deployment !== "" ? `Monitor · ${deployment}` : "Monitor"}</h2>
           <p data-testid="monitor-subtitle" className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
-            {previousRange === undefined ? range : `Figures shown: ${previousRange}`}</p>
+            {/* On a phone the added words would wrap, and push the page down for as long as the figures load. */}
+            {previousRange === undefined ? range : <><span className={narrow ? "sr-only" : undefined}>Figures shown: </span>{previousRange}</>}</p>
         </div>
         <button ref={closeButton} type="button" className="button monitor-close" data-variant="secondary" data-testid="monitor-close" style={{ ...(narrow ? tall : undefined), flex: "none" }}
           onClick={close}>Close</button>
       </div>
       <MonitorControls query={query} onChange={changeQuery} now={() => new Date()} busy={loading} narrow={narrow}
         split={split} onSplit={changeSplit} splitFilter={chip} localWindowNote={localWindowNote} />
-      {/* Loading and clock changes are visible here; the scope of the answer is for screen readers. */}
+      {/* The first read and a clock change are visible here. While new figures load over old ones this line is for screen readers
+          alone, as the scope of the answer is: a line that came and went would push the charts down and up again. */}
       <p ref={statusLine} tabIndex={-1} role="status" data-testid="monitor-status"
-        className={loading || clockNote !== undefined ? undefined : "sr-only"} style={{ margin: clockNote === undefined ? 0 : "-12px 0 0" }}>
+        className={(loading && previousRange === undefined) || clockNote !== undefined ? undefined : "sr-only"}
+        style={(loading && previousRange === undefined) || clockNote !== undefined ? { margin: clockNote === undefined ? 0 : "-12px 0 0" } : undefined}>
         {loading ? <span data-testid="monitor-loading">{status}
           {previousRange !== undefined && <> <span id={RUN_LIST_LOADING_NOTE_ID}>{RUN_LIST_LOADING_REASON}</span></>}
         </span> : clockNote === undefined ? status : <>
@@ -449,7 +457,7 @@ export function MonitorSheet({ close, narrow = false }: { readonly close: () => 
         <Notices notices={notices} dim={loading} tall={tall} goToBreakdown={goToBreakdown} />}
       {(state === "ready" || state === "loading") && data !== undefined && notices !== undefined && !notices.empty &&
         <div data-testid="monitor-body" aria-busy={loading}
-          style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0, opacity: loading ? 0.5 : 1 }}>
+          style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0, ...dimmed(loading) }}>
           <Report legendOpen={focusNext?.to === "monitor-split-only"} data={data} whole={whole ?? data} by={by} view={view} setView={setView} split={split} enableSplit={() => changeSplit(true)}
             missingBuckets={drilled?.missingBuckets ?? 0} groupsCutBuckets={groupsCut} narrow={narrow} showOnly={showOnly} showAll={showAll} onViewRuns={onViewRuns}
             runsOpen={runs !== null} loading={loading} chartEscape={chartEscape} />

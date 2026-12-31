@@ -51,6 +51,8 @@ type Taking = Extract<StudioExecutionRequest, { readonly kind: "resume" | "conti
 type Taken = Pick<StudioExecution, "completed"> & { readonly update?: StudioDecisionUpdate };
 
 const NEVER = new AbortController().signal;
+/** A decision another process holds for longer than this was left behind. */
+const ABANDONED_MS = 30_000;
 /** How many decisions' actor displays a server keeps in memory (the oldest goes first). */
 const ACTOR_DISPLAYS_KEPT = 10_000;
 
@@ -94,6 +96,12 @@ export class StudioDecisions {
       if (row === undefined) throw new StudioProtocolError("interrupt_not_found", `No interrupt has the id ${JSON.stringify(interruptId)}`, 404);
       if (row.status === "resolving") {
         const winner = this.deciding.get(interruptId);
+        if (winner === undefined && row.claimId !== null && this.interrupts.external === undefined && Date.parse(row.updatedAt) < this.clock().getTime() - ABANDONED_MS) {
+          // Its process ended before the run took the decision. Core's claim on the run still lets only one of two answers through.
+          this.interrupts.store.release(row.id, row.claimId, this.now());
+          await this.interrupts.syncRun(row.runId);
+          continue;
+        }
         if (winner === undefined) {
           throw new StudioProtocolError("idempotency_in_flight", "Another decision on this interrupt is being taken; retry shortly", 409,
             { interruptId, retryable: true });
@@ -224,9 +232,25 @@ export class StudioDecisions {
       for (const [i, row] of rows.entries()) outcomes.push(await this.decide(state, row, request.resolutions[i]!, claims[i]!.receiptId, actor, execution, undefined, route, i === 0 ? goto : undefined));
       return outcomes;
     } catch (error) {
-      if (!taken) for (const claim of claims) await this.rows.release(claim.id, claim.receiptId, this.now());
+      if (!taken) await this.giveBack(state, rows, claims);
       throw error;
     } finally { release(); }
+  }
+
+  /**
+   * Gives the rows of one run back when their decision was refused. The run may have gone on, and stopped again, while they were
+   * taken: its sync then passed them over. So one that no longer waits is withdrawn now, else it would stay in the list, and
+   * nobody could answer it.
+   */
+  private async giveBack(state: StudioServerState, rows: readonly StudioInterruptRow[], claims: readonly { readonly id: string; readonly receiptId: string }[]): Promise<void> {
+    for (const claim of claims) await this.rows.release(claim.id, claim.receiptId, this.now());
+    const asked = rows.filter((row) => row.kind !== "tool");
+    if (asked.length === 0) return;
+    try {
+      const record = await state.devStore.runs.get(asked[0]!.runId);
+      const waits = record === undefined ? [] : interruptsOfRecord(record);
+      if (asked.some((row) => !waits.some((item) => samePendingDecision(row, item)))) await this.interrupts.syncRun(asked[0]!.runId);
+    } catch { /* the next look at the run withdraws it */ }
   }
 
   private async decide(
@@ -241,7 +265,8 @@ export class StudioDecisions {
       const update = execution.update;
       taken = true;
       const reason = typeof request.reason === "string" && request.reason.trim() !== "" ? request.reason.trim() : null;
-      const answer = request.answer ?? null;
+      // An answer to an agent's question goes to the agent alone (call-questions.ts); the record says that it was given.
+      const answer = row.kind === "approval" ? null : request.answer ?? null;
       const edits = (row.kind === "tool" || row.kind === "approval") && request.decision === "approve" ? editedArguments(row, request.edits) : undefined;
       // A tool call or approval answered in words (`respond`, or approvals-route `reject` with `response`): kept on the receipt and the row.
       const response = request.decision === "respond" && typeof request.response === "string" ? request.response.trim()
@@ -288,7 +313,7 @@ export class StudioDecisions {
       const decided = (await this.rows.get(row.id))!;
       return { interrupt: this.interrupts.external === undefined ? this.interrupts.view(decided) : await this.interrupts.viewRow(decided), receipt, execution, runId };
     } catch (error) {
-      if (!taken) await this.rows.release(row.id, receiptId, this.now());
+      if (!taken) await this.giveBack(state, [row], [{ id: row.id, receiptId }]);
       // A tool call nobody waits on any more (its attempt ended) never waits again: its row is withdrawn.
       if (!taken && row.kind === "tool" && this.tools?.waiting(row.id) !== true) this.tools?.forget(row.runId, row.id);
       throw error;

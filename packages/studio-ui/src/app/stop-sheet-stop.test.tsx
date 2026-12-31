@@ -233,6 +233,20 @@ describe("Stop sheet stop and resume", () => {
     expect(buttons("Resume deployment")).toHaveLength(1);
   });
 
+  it("says what an emergency stop does while it is under way, and no longer that new runs are accepted", async () => {
+    getDeploymentStop.mockResolvedValue(accepting);
+    const pending = deferred<StopState>(); stopDeployment.mockReturnValue(pending.promise);
+    await openStop();
+    expect(text(host!.tree)).toContain("accepting new runs");
+    await click("Emergency stop"); await click("Stop new work and running turns");
+    expect(text(host!.tree)).toContain("Stopping… New runs are refused. Running turns are being cancelled, then requests that are still open are waited for.");
+    expect(text(host!.tree)).not.toContain("accepting new runs");
+    getDeploymentStop.mockResolvedValue(emergency);
+    pending.resolve(emergency); await host!.settle();
+    expect(text(host!.tree)).toContain("running turns are stopped too");
+    expect(text(host!.tree)).not.toContain("Stopping…");
+  });
+
   it("shows neither control when the server cannot report a deployment stop state", async () => {
     getDeploymentStop.mockRejectedValue(new StudioClientError(404, "not_found", "No route"));
     await openStop();

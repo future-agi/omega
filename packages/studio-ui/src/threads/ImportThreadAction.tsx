@@ -1,6 +1,6 @@
-// The rail's "Open a deployment chat…" (ImportThread.tsx says what the sheet does). The link stands in the rail on a connected
-// omega dev or omega serve page; the sheet behind it, with the code that reads another deployment's chat, is its own chunk
-// (app/lazy-chunk.ts), so the page's first load does not carry a sheet most visits never open (build/budgets.mjs).
+// The rail's "Open a saved chat…" (ImportThread.tsx says what the sheet does). The link stands in the rail on a connected
+// omega dev or omega serve page; the sheet behind it is its own chunk (app/lazy-chunk.ts), so the page's first load does not
+// carry a sheet most visits never open (build/budgets.mjs).
 
 import type { ReactElement } from "react";
 import type { Navigate } from "../router/useRoute.js";

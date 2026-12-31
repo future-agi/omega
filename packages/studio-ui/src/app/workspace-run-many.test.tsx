@@ -18,6 +18,12 @@ vi.mock("../schemas/SchemasSheet.js", async (original) => {
 });
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
 vi.mock("../connection/ConnectionProvider.js", () => ({ useOptionalConnection: () => undefined, useConnection: () => ({ connection, epoch: 0, gate: { kind: "ready" } }) }));
+const stream = vi.hoisted(() => ({ runs: {} as Record<string, { id: string; status: string }> }));
+vi.mock("../changes/ProjectProvider.js", async (original) => {
+  const { EMPTY_PROJECT_STORE } = await import("../changes/project-store.js");
+  return { ...(await original<typeof import("../changes/ProjectProvider.js")>()),
+    useProject: () => ({ ...EMPTY_PROJECT_STORE, project: { ...EMPTY_PROJECT_STORE.project, runs: stream.runs } }) };
+});
 vi.mock("./hooks.js", async (original) => ({ ...(await original<typeof import("./hooks.js")>()), useMediaQuery: () => false }));
 vi.mock("./useModalFocus.js", () => ({ useModalFocus: () => undefined }));
 vi.mock("../drift/DevEvents.js", () => ({ useDevState: () => ({ generation: 1 }) }));
@@ -71,7 +77,7 @@ async function start() { click(host!, "run-many-start"); await new Promise((done
 async function type(value: string) { change(host!, "run-many-inputs", value); host!.render(); await host!.settle(); }
 
 beforeEach(() => {
-  sent = []; replies = [];
+  sent = []; replies = []; stream.runs = {};
   input = { entryId: "entry", agent: "Entry", graph: undefined, readOnly: false, canOpenRecord: true,
     openDrawer: vi.fn(), runAgain: vi.fn(), canListConversations: false, newConversation: undefined,
     runOptions: DEFAULT_RUN_OPTIONS, setRunOptions: vi.fn(), stateless: false, setStateless: vi.fn(),
@@ -110,6 +116,25 @@ describe("workspace Run several inputs", () => {
     click(host!, "run-many-run", 1); await host!.settle();
     expect(input.openRun).toHaveBeenCalledWith("run-2");
     expect(controls(host!.tree, "run-many-inputs")).toHaveLength(0);
+  });
+
+  it("Run several inputs says how each run stands now, and still lists them when one was opened and the sheet is opened again", async () => {
+    mount(); await openSheet();
+    await type("first\nsecond");
+    await start();
+    const rows = () => controls(host!.tree, "run-many-run").map((row) => String(row.props.children).split(" · ").at(-1));
+    expect(rows()).toEqual(["Queued", "Queued"]);
+    stream.runs = { "run-1": { id: "run-1", status: "succeeded" }, "run-2": { id: "run-2", status: "waiting" } };
+    host!.render();
+    expect(rows()).toEqual(["Done", "Waiting for you"]);
+    expect(text()).toContain("Started 2 runs. Now: 1 done, 1 waiting for you.");
+    click(host!, "run-many-run", 0); await host!.settle();
+    await openSheet();
+    expect(rows()).toEqual(["Done", "Waiting for you"]);
+    expect(controls(host!.tree, "run-many-start")).toHaveLength(0);
+    // Another agent's sheet does not list them.
+    mount({ entryId: "other" }); await openSheet();
+    expect(rows()).toEqual([]);
   });
 
   it("Run several inputs names the input the server refused and retries with the same key", async () => {

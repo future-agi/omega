@@ -7,6 +7,8 @@
 //    never sends `index`.
 //  - Search needs a namespace prefix (`[]` searches every namespace); the client always sends one.
 //  - 403 and also 404 can mean a policy refusal ("Store access refused."): a 404 alone does not mean "no store here".
+//  - PUT takes no condition, so an edit reads the item again first: one that the program wrote meanwhile is not replaced
+//    without a word.
 //  - A value is a JSON object; the key is 1 to 256 bytes; a namespace is up to 8 parts of 1 to 128 bytes; ttlSeconds is a
 //    whole number from 1 to 31536000.
 
@@ -16,6 +18,7 @@ import type { DrawerProps } from "../app/registry.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { refusedOnAttempt, refusedReason, SERVER_REFUSED_WORDS } from "../connection/caller-may.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
+import { jsonEqual, type Json } from "../state/json-patch.js";
 import { DrawerLine, KEYED_STORE_LOADING, KeyedStoreFrame } from "./memory-frame.js";
 import "../receipts/receipts.css";
 import "./memory.css";
@@ -41,7 +44,9 @@ const dotted = (namespace: readonly string[]) => namespace.join(".");
 const json = (value: JsonObject) => JSON.stringify(value, null, 2);
 
 type View = { readonly kind: "loading" } | { readonly kind: "not-served" } | { readonly kind: "refused" } | { readonly kind: "failed" }
-  | { readonly kind: "ready"; readonly namespaces: readonly (readonly string[])[]; readonly items: readonly StudioKeyedStoreItem[] };
+  | { readonly kind: "ready"; readonly namespaces: readonly (readonly string[])[]; readonly items: readonly StudioKeyedStoreItem[];
+    /** The items answer a prefix, a text or a filter: none of them does not mean that the store is empty. */
+    readonly narrowed: boolean };
 
 function classify(error: unknown): View {
   if (error instanceof StudioClientError) {
@@ -73,6 +78,8 @@ interface Form {
   readonly namespace: string; readonly key: string; readonly value: string; readonly ttl: string;
   /** An edited item whose expiry has passed: it has nothing left to save over. */
   readonly expired: boolean;
+  /** What the store holds under this key now, once a save found it written or deleted since the form was filled. */
+  readonly now?: { readonly item: StudioKeyedStoreItem | undefined };
 }
 const EMPTY_FORM: Form = { item: undefined, namespace: "", key: "", value: "{}", ttl: "", expired: false };
 
@@ -82,6 +89,13 @@ function formFor(item: StudioKeyedStoreItem): Form {
   return { item, namespace: dotted(item.namespace), key: item.key, value: json(item.value), expired: left !== null && left <= 0,
     ttl: left === null ? "" : String(Math.max(1, left)) };
 }
+
+/** Whether the program wrote the item since the form was filled: another value, or another time of writing where both are known. */
+function rewritten(before: StudioKeyedStoreItem, now: StudioKeyedStoreItem): boolean {
+  return !jsonEqual(before.value as Json, now.value as Json) || (typeof before.updated_at === "string" && typeof now.updated_at === "string" && before.updated_at !== now.updated_at);
+}
+
+const isGone = (error: unknown): boolean => error instanceof StudioClientError && error.status === 404 && error.code === "not_found" && error.message !== REFUSED;
 
 /** What Save would send, or the one line that says what to fix. */
 function putOf(form: Form): { readonly namespace: readonly string[]; readonly key: string; readonly value: JsonObject; readonly ttlSeconds?: number } | string {
@@ -132,7 +146,8 @@ export function KeyedStoreSheet({ close }: Pick<DrawerProps, "close">): ReactEle
     const search: StudioKeyedStoreSearch = typeof checked === "string" ? { limit: 20 } : checked;
     const settle = (next: View) => { if (active.current && ticket === asked.current) setView(next); };
     return Promise.all([connection.call((api) => api.listStoreNamespaces({ limit: NAMESPACE_CAP })), connection.call((api) => api.searchStoreItems(search))])
-      .then(([namespaces, found]) => settle({ kind: "ready", namespaces, items: found.items }), (error: unknown) => settle(classify(error)));
+      .then(([namespaces, found]) => settle({ kind: "ready", namespaces, items: found.items,
+        narrowed: (search.namespacePrefix ?? []).length > 0 || search.query !== undefined || search.filter !== undefined }), (error: unknown) => settle(classify(error)));
   };
   useEffect(() => { void read({ limit: 20 }); }, [connection, epoch]);
 
@@ -149,6 +164,12 @@ export function KeyedStoreSheet({ close }: Pick<DrawerProps, "close">): ReactEle
     if (typeof put === "string") { setNote(put); return; }
     working.current = true; setNote(""); setRefusal(undefined);
     try {
+      const { item: filled } = form;
+      if (filled !== undefined && form.now === undefined) {
+        const now = await connection.call((api) => api.getStoreItem(filled.namespace, filled.key)).catch((error: unknown) => { if (isGone(error)) return undefined; throw error; });
+        if (!active.current) return;
+        if (now === undefined || rewritten(filled, now)) { setForm((open) => open?.item === filled ? { ...open, now: { item: now } } : open); return; }
+      }
       await connection.call((api) => api.putStoreItem(put));
       if (!active.current) return;
       setForm(undefined); setNote(`Saved ${put.key} in ${dotted(put.namespace)}.`);
@@ -171,7 +192,7 @@ export function KeyedStoreSheet({ close }: Pick<DrawerProps, "close">): ReactEle
     } catch (error) {
       if (!active.current) return;
       setConfirm(undefined);
-      if (error instanceof StudioClientError && error.status === 404 && error.code === "not_found" && error.message !== REFUSED) {
+      if (isGone(error)) {
         setNote("This item was already gone."); await read();
       } else {
         const said = refusedWords(error);
@@ -192,6 +213,7 @@ export function KeyedStoreSheet({ close }: Pick<DrawerProps, "close">): ReactEle
     return () => document.removeEventListener("keydown", onKey);
   }, [close, layered]);
 
+  const showAll = () => { setPrefix(""); setText(""); setFilter(""); setNote(""); setConfirm(undefined); void read({ limit: 20 }); };
   const shown = view.kind === "ready" ? view : undefined;
   const line = view.kind === "not-served" ? NOT_SERVED : view.kind === "refused" ? REFUSED_LINE : view.kind === "failed" ? FAILED_READ : note;
   const edit = (patch: Partial<Form>) => setForm((before) => before === undefined ? before : { ...before, ...patch });
@@ -227,11 +249,17 @@ export function KeyedStoreSheet({ close }: Pick<DrawerProps, "close">): ReactEle
           <label>Value<textarea aria-label="Value" value={form.value} rows={8} data-testid="keyed-store-value" onChange={(event) => edit({ value: event.target.value })} /></label>
           <label>Keep for (seconds)<input aria-label="Keep for (seconds)" value={form.ttl} inputMode="numeric" data-testid="keyed-store-ttl" onChange={(event) => edit({ ttl: event.target.value })} /></label>
           <p className="receipt-who">Saving replaces the whole item. Leave Keep for empty to keep it until it is deleted.</p>
-          <button type="button" data-testid="keyed-store-save" onClick={() => { void save(); }}>Save</button></>}
+          {form.now !== undefined && <div role="alert" data-testid="keyed-store-changed">
+            <p>{form.now.item === undefined ? "This item was deleted since you opened it. Nothing was saved." : "This item was changed since you opened it. Nothing was saved. It now holds:"}</p>
+            {form.now.item !== undefined && <pre className="memory-content">{json(form.now.item.value)}</pre>}
+            {form.now.item !== undefined && <button type="button" data-testid="keyed-store-use-current" onClick={() => { setNote(""); setForm(formFor(form.now!.item!)); }}>Edit the value it holds now</button>}
+          </div>}
+          <button type="button" data-testid="keyed-store-save" onClick={() => { void save(); }}>{form.now === undefined ? "Save" : form.now.item === undefined ? "Add it again" : "Replace it anyway"}</button></>}
         <button type="button" data-testid="keyed-store-cancel" onClick={() => { setForm(undefined); setNote(""); }}>Cancel</button>
       </div>}
       <p className="receipt-who" role="status" data-testid="keyed-store-status">{refusal === undefined ? line : <RefusedNote reason={refusal} />}</p>
-      {shown.items.length === 0 ? <p>No items yet. {refused === null ? "Add one with Add item." : "Your role can read the keyed store here, not add to it."}</p> : <ul className="receipts">{shown.items.map((item) => {
+      {shown.items.length === 0 && shown.narrowed ? <p data-testid="keyed-store-no-match">No items match this search. <button type="button" className="link-button" data-testid="keyed-store-show-all" onClick={showAll}>Show all items</button></p>
+        : shown.items.length === 0 ? <p>No items yet. {refused === null ? "Add one with Add item." : "Your role can read the keyed store here, not add to it."}</p> : <ul className="receipts">{shown.items.map((item) => {
         const id = identity(item), until = expires(item);
         return <li className="receipt" key={id}>
           <p className="receipt-who" style={{ overflowWrap: "anywhere" }}>{dotted(item.namespace)}</p>
@@ -243,12 +271,12 @@ export function KeyedStoreSheet({ close }: Pick<DrawerProps, "close">): ReactEle
               <p>Delete {item.key} from {dotted(item.namespace)}? This can't be undone.</p>
               <button type="button" data-testid="keyed-store-confirm-delete" onClick={() => { void remove(item); }}>Delete</button>
               <button type="button" data-testid="keyed-store-keep" onClick={() => setConfirm(undefined)}>Keep</button></div>
-            : <>
+            : <div className="memory-card-actions">
               <button type="button" className="link-button" data-testid="keyed-store-edit" disabled={refused !== null} title={refused ?? undefined}
                 aria-describedby={refused === null ? undefined : "keyed-store-why"} onClick={() => { if (refused !== null) return; setRefusal(undefined); const next = formFor(item); setConfirm(undefined); setForm(next); setNote(next.expired ? "This item has expired." : ""); }}>Edit</button>
               <button type="button" className="link-button" data-testid="keyed-store-delete" disabled={refused !== null} title={refused ?? undefined}
                 aria-describedby={refused === null ? undefined : "keyed-store-why"}
-                onClick={() => { if (refused !== null) return; setForm(undefined); setNote(""); setRefusal(undefined); setConfirm(id); }}>Delete</button></>)}
+                onClick={() => { if (refused !== null) return; setForm(undefined); setNote(""); setRefusal(undefined); setConfirm(id); }}>Delete</button></div>)}
         </li>;
       })}</ul>}
     </section>}

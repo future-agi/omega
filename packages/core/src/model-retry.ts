@@ -20,7 +20,7 @@ import { modelProviderDeclaration } from "./model-provider-declaration.js";
 import { inheritedThroughPlainLayers, retryPhysicalMaps } from "./model-provider-physical-map.js";
 import { isModelStreamInterruptedError, ModelStreamInterruptedError } from "./model-stream-integrity.js";
 import { MODEL_STREAM_STALL_RETRY_STATUS, MODEL_STREAM_STALLED_ERROR_CODE, ModelStreamStalledError, modelStreamStalledErrorOf, notifyModelStreamStallRetry } from "./model-stream-stall.js";
-import { modelRequestDispatchState } from "./model-provider-http-error.js";
+import { isRefusedModelRequest, modelRequestDispatchState } from "./model-provider-http-error.js";
 import { createModelNoSendAttempt, isModelResendVetoed } from "./model-no-send.js";
 import { ownField } from "./own-fields.js"; import { CLIENT_ERROR_MESSAGE_PATTERN, TRANSIENT_MESSAGE_PATTERN } from "./model-error-words.js";
 import { createOneKeyGatewayReplayScope, isOneKeyReplayForbidden } from "./one-key-gateway-evidence.js";
@@ -536,7 +536,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
   if (inner.stream !== undefined) {
     const innerStream = inner.stream;
     const retryingStream = async function* (request: ModelRequest): AsyncIterable<ModelStreamEvent> {
-      const callerRequest = request; request = maskModelRequestForProvider(request); let lastErr: unknown; const truncationScope = createTruncationDispatchScope(); try {
+      const callerRequest = request; request = maskModelRequestForProvider(request); let lastErr: unknown; let heldFailure: ModelStreamEvent | undefined; const truncationScope = createTruncationDispatchScope(); try {
       const maxRetries = modelCallRetriesLeft(policy.maxRetries); const cutChain = streamCutResendChain();
       const cutRun = streamCutResendRun(); const gatewayCall: GatewayErrorCall = { resends: 0, run: gatewayErrorResendRun() }; const connectionCall: ConnectionCall = { resends: 0 };
       const cutCap = Math.min(STREAM_CUT_RESENDS_PER_CALL, maxRetries);
@@ -549,7 +549,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
         let output: "none" | "reasoning" | "committed" = "none";
         // What the stream-cut resend counts as model output: any output state above, a usage delta, and any raw frame
         // other than a Chat Completions frame that carries nothing (a role-only frame). It leaves the replay state as it is.
-        let cutOutput = false;
+        let cutOutput = false; let begun = false; heldFailure = undefined; // `begun`: a frame came that shows work of the model (see isOpeningFrame)
         let suppressPrefix = replacingReasoning;
         let yieldingToConsumer = false;
         let noSend: ReturnType<typeof createModelNoSendAttempt> | undefined;
@@ -562,8 +562,8 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           // Scope iterator construction, pulls and cleanup, not only the generator factory.
           for await (const event of truncationScope.iterate(() => attemptNoSend.iterate(gatewayReplay.iterate(
             attemptNoSend.run(() => gatewayReplay.run(() => allowance.iterate(() => innerStream.call(inner, physicalRequest)))))))) {
-            const kind = ownField(event, "kind");
-            if (kind === "model.stream.reasoning") {
+            const kind = ownField(event, "kind"); if (heldFailure !== undefined) { const failure = heldFailure; heldFailure = undefined; output = "committed"; yieldingToConsumer = true; yield failure; yieldingToConsumer = false; } if (kind === "model.stream.raw") begun ||= !isOpeningFrame(ownField(event, "raw"), field(ownField(event, "metadata"), "api"));
+            if (kind === "model.stream.failed" && output === "none" && !begun) { heldFailure = event; continue; } /* a refusal may be sent again, and then nobody is told of a failure */ if (kind === "model.stream.reasoning") {
               if (suppressPrefix) continue;
               if (output === "none") output = "reasoning";
             } else if (kind === "model.stream.raw") {
@@ -585,12 +585,12 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
             yield event;
             yieldingToConsumer = false;
           }
-          return;
+          if (heldFailure !== undefined) { const failure = heldFailure; heldFailure = undefined; yieldingToConsumer = true; yield failure; } return;
         } catch (caught) {
           attempt += allowance.taken();
           // Decide inside the catch: the replay-gate census inspects this clause's order.
           proof = noSend?.finish(); const error = gatewayReplay.failure(caught);
-          lastErr = error;
+          lastErr = error; if (heldFailure !== undefined && !isRefusedModelRequest(error)) output = "committed";
           // A stall is resent once, and not past a replay veto (one-key evidence, `replaySafe: false`) or a ruling
           // already made by an inner layer (its own retry spent, `attempts` at 2).
           const stalled = yieldingToConsumer || isProviderMaskRefusal(error) || request.signal?.aborted === true || isOneKeyReplayForbidden(error) ||
@@ -642,7 +642,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
               (output === "committed" && !postOutputCutGrant) ||
               !(granted = postOutputCutGrant ? true : replaySafe(error, proof, output === "reasoning", noSend, cutGrant)) ||
               attempt >= maxRetries || !transient(error) || tooLong(error) ||
-              (!postOutputCutGrant && granted === "gateway" && (output !== "none" || cutOutput))) throw markModelTransportFinal(error, attempt > 0);
+              (!postOutputCutGrant && granted === "gateway" && (output !== "none" || begun))) throw markModelTransportFinal(error, attempt > 0);
           const own = postOutputCutGrant ? undefined : connectionResendOf(connectionBackoff, connectionCall, granted, granted === true && connectRefusedOnly(error, proof), granted === true && connectionResetOnly(error, proof, noSend), error);
           const gatewayTicket = postOutputCutGrant ? undefined : yield* takeResend(granted, gatewayCall, gatewayGrant, connectCaps, connectionTicketKind(granted === true && connectRefusedOnly(error, proof), own), error, inner.id, true); const connection = own ?? (postOutputCutGrant ? undefined : callerRuleDropOf(connectionBackoff, connectionCall, granted, error, noSend, options.isAdditionalReplaySafe, server));
           if (granted === "cut" && cutRun !== undefined && cutRun.resends >= resendStreamCutRunBudget) {
@@ -696,7 +696,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           noSend?.finish(); if (noSend?.answered() === true) server.reached = true;
         }
       }
-      throw lastErr; } finally { truncationScope.close(); }
+      throw lastErr; } catch (ended) { if (heldFailure !== undefined) yield heldFailure; throw ended; } finally { truncationScope.close(); }
     };
     wrapped.stream = (request: ModelRequest) => withStreamCutResendChain(() => retryingStream(request));
   }
@@ -1427,4 +1427,17 @@ export function unmarkModelTransportRetriesExhausted(error: unknown): void {
     if (property(entry, MODEL_TRANSPORT_RETRIES_EXHAUSTED_KEY) !== true) continue;
     Object.defineProperty(entry, MODEL_TRANSPORT_RETRIES_EXHAUSTED_KEY, { value: false, enumerable: false, configurable: true });
   }
+}
+
+const RESPONSES_OPENING = new Set(["response.created", "response.queued", "response.in_progress", "error", "response.failed"]);
+
+/**
+ * A frame that shows no work of the model: an empty Chat Completions frame, and in a Responses stream the ones that open an answer, and the one that says it failed, with no
+ * output item and no usage in it. A server that has no room sends the first two and then says so.
+ */
+function isOpeningFrame(raw: unknown, api: unknown): boolean {
+  if (isEmptyChatFrame(raw, api)) return true;
+  if (api !== "responses" || rawCarriesUsage(raw)) return false;
+  const type = field(raw, "type"), output = field(field(raw, "response"), "output");
+  return typeof type === "string" && RESPONSES_OPENING.has(type) && (output == null || (Array.isArray(output) && output.length === 0));
 }

@@ -6,6 +6,7 @@ import { datasetRoutes } from "../datasets/routes.js";
 import { evaluatorRoutes } from "../evaluators/routes.js";
 import { runEvaluationRoutes } from "../runs/evaluations.js";
 import { runFeedbackRoutes } from "../runs/feedback.js";
+import { verdictRoutes } from "../runs/verdicts.js";
 import { scriptRunRoutes } from "../script-runs/routes.js";
 import { scriptApprovalRoutes } from "../approvals/script-approval-routes.js";
 import { projectRoutes } from "../projects/routes.js";
@@ -73,6 +74,7 @@ export const STUDIO_ROUTES: readonly StudioRoute[] = [
   ...societyControlRoutes,
   ...runEvaluationRoutes,
   ...runFeedbackRoutes,
+  ...verdictRoutes,
   ...scriptRunRoutes,
   ...projectRoutes,
   ...annotationQueueRoutes,

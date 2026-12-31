@@ -31,7 +31,7 @@ Creating a registry entry stores a definition; it does not run a judge or call a
 
 <details><summary>Source</summary>
 
-Creation validates and stores the definition: `packages/studio/src/evaluators/routes.ts:27-33`, `packages/studio/src/evaluators/store.ts:22-37`. JavaScript methods and types: `packages/sdk/src/remote/client.ts:600-622`, `packages/sdk/src/remote/types.ts:266-308`. Python methods: `sdks/python/omega_client/src/omega_client/__init__.py:481-515`.
+Creation validates and stores the definition: `packages/studio/src/evaluators/routes.ts:27-33`, `packages/studio/src/evaluators/store.ts:23-38`. JavaScript methods and types: `packages/sdk/src/remote/client.ts:600-622`, `packages/sdk/src/remote/types.ts:266-308`. Python methods: `sdks/python/omega_client/src/omega_client/__init__.py:481-515`.
 
 </details>
 
@@ -72,7 +72,7 @@ export async function createDefinitions(client: RemoteAgentClient) {
 
 <details><summary>Source</summary>
 
-Names and judge validation: `packages/studio-protocol/src/evaluator-registry.ts:56-59`, `packages/studio-protocol/src/evaluator-registry.ts:66-79`. Initial version: `packages/studio/src/evaluators/store.ts:29-29`.
+Names and judge validation: `packages/studio-protocol/src/evaluator-registry.ts:56-59`, `packages/studio-protocol/src/evaluator-registry.ts:66-79`. Initial version: `packages/studio/src/evaluators/store.ts:30-30`.
 
 </details>
 
@@ -102,7 +102,7 @@ export async function reviseDefinition(client: RemoteAgentClient, first: RemoteE
 
 <details><summary>Source</summary>
 
-Version allocation and comparison: `packages/studio/src/evaluators/store.ts:19-37`. Canonical judge identity: `packages/studio-protocol/src/evaluator-registry.ts:106-113`. HTTP 201 for a new version, 200 for an unchanged definition: `packages/studio-protocol/src/conformance/openapi-evaluators.ts:20-26`.
+Version allocation and comparison: `packages/studio/src/evaluators/store.ts:20-38`. Canonical judge identity: `packages/studio-protocol/src/evaluator-registry.ts:106-113`. HTTP 201 for a new version, 200 for an unchanged definition: `packages/studio-protocol/src/conformance/openapi-evaluators.ts:20-26`.
 
 </details>
 
@@ -122,7 +122,7 @@ export async function readVersions(client: RemoteAgentClient, first: RemoteEvalu
 
 <details><summary>Source</summary>
 
-Version reads: `packages/studio/src/evaluators/store.ts:38-44`, `packages/studio-protocol/src/conformance/openapi-evaluators.ts:33-43`.
+Version reads: `packages/studio/src/evaluators/store.ts:39-45`, `packages/studio-protocol/src/conformance/openapi-evaluators.ts:33-43`.
 
 </details>
 
@@ -147,7 +147,7 @@ export async function listPages(client: RemoteAgentClient) {
 
 <details><summary>Source</summary>
 
-Paging defaults and validation: `packages/studio/src/evaluators/routes.ts:34-40`, `packages/studio/src/evaluators/routes.ts:7-12`. Name ordering and count: `packages/studio/src/evaluators/store.ts:45-51`. Zero limit: `packages/studio-protocol/src/conformance/openapi-evaluators.ts:27-32`.
+Paging defaults and validation: `packages/studio/src/evaluators/routes.ts:34-40`, `packages/studio/src/evaluators/routes.ts:7-12`. Name ordering and count: `packages/studio/src/evaluators/store.ts:46-52`. Zero limit: `packages/studio-protocol/src/conformance/openapi-evaluators.ts:27-32`.
 
 </details>
 
@@ -189,7 +189,7 @@ export async function deleteDefinitions(
 
 <details><summary>Source</summary>
 
-Deletion and response: `packages/studio/src/evaluators/store.ts:52-56`, `packages/studio/src/evaluators/routes.ts:41-45`.
+Deletion and response: `packages/studio/src/evaluators/store.ts:53-57`, `packages/studio/src/evaluators/routes.ts:41-45`.
 
 </details>
 
@@ -236,7 +236,7 @@ It checks version changes, unchanged-definition reuse, historical reads, paging 
 
 ## If something goes wrong
 
-- **400 `invalid_evaluator`.** Check the name, judge and description. A description allows at most 500 printable characters.
+- **400 `invalid_evaluator`.** Check the name, judge and description. A judge with a setting that its kind does not read, or without one it needs, is refused when it is saved. A description allows at most 500 printable characters.
 - **413 `payload_too_large`.** Keep the serialized judge JSON within 65,536 UTF-8 bytes.
 - **413 `body_too_large`.** Keep the entire request body within the server's configured request-body limit.
 - **404 `evaluator_not_found`.** The name does not exist, or all its versions were deleted.
@@ -245,7 +245,7 @@ It checks version changes, unchanged-definition reuse, historical reads, paging 
 
 <details><summary>Source</summary>
 
-Judge size limit: `packages/studio-protocol/src/evaluator-registry.ts:7`. Validation errors and HTTP statuses: `packages/studio-protocol/src/evaluator-registry.ts:10`, `packages/studio-protocol/src/evaluator-registry.ts:16-24`. Judge size and description validation: `packages/studio-protocol/src/evaluator-registry.ts:75-77`. Missing names and versions: `packages/studio/src/evaluators/store.ts:7-7`, `packages/studio/src/evaluators/store.ts:38-44`. Request-body limit: `packages/studio/src/evaluators/routes.ts:28-28`. Oversized declared and streamed bodies return `body_too_large`: `packages/studio/src/http/body.ts:43-48`, `packages/studio/src/http/body.ts:78-82`. Authentication responses: `packages/studio-protocol/src/conformance/openapi-evaluators.ts:4-7`.
+Judge size limit: `packages/studio-protocol/src/evaluator-registry.ts:7`. Validation errors and HTTP statuses: `packages/studio-protocol/src/evaluator-registry.ts:10`, `packages/studio-protocol/src/evaluator-registry.ts:16-24`. Judge size and description validation: `packages/studio-protocol/src/evaluator-registry.ts:75-77`. Missing names and versions: `packages/studio/src/evaluators/store.ts:8-8`, `packages/studio/src/evaluators/store.ts:39-45`. Request-body limit: `packages/studio/src/evaluators/routes.ts:28-28`. Oversized declared and streamed bodies return `body_too_large`: `packages/studio/src/http/body.ts:43-48`, `packages/studio/src/http/body.ts:78-82`. Authentication responses: `packages/studio-protocol/src/conformance/openapi-evaluators.ts:4-7`.
 
 </details>
 

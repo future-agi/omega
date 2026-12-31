@@ -7,7 +7,7 @@ import { STUDIO_DOCS_PATH, STUDIO_OPENAPI_PATH } from "../info.js";
 import { STUDIO_ENTRY_ID_PATTERN } from "../manifest.js";
 import { STUDIO_COMPONENT_SCHEMAS } from "./components.js";
 import type { StudioJsonSchema } from "./json-schema.js";
-import { studioModuleOperations, studioModuleTags } from "./openapi-modules.js";
+import { studioModuleOperations, studioModuleTags, studioMountedOperations } from "./openapi-modules.js";
 import { applyStudioDocumentVoice, type StudioDocumentIdentity } from "./openapi-voice.js";
 
 export interface StudioOperationResponse {
@@ -37,7 +37,7 @@ export interface StudioOperationParameter {
 
 /** A core tag, or one a module of the index declares (openapi-modules.ts). */
 export type StudioOperationTag = "Server" | "Entries" | "Threads" | "Runs" | "State" | "Decisions" | "Meta"
-  | "Datasets" | "Prompts" | "Annotation queues" | "Memory";
+  | "Datasets" | "Prompts" | "Annotation queues" | "Memory" | "Store";
 
 export interface StudioOperation {
   readonly operationId: string;
@@ -185,7 +185,7 @@ const META_OPERATIONS: readonly StudioOperation[] = [
   }
 ];
 
-/** Every operation: the core ones here, then each module's from the module index (openapi-modules.ts). */
+/** Every operation of Studio's own routes: the core ones here, then each module's from the module index (openapi-modules.ts). The document has the mounted ones too (openapi-mounted.ts). */
 export const STUDIO_OPERATIONS: readonly StudioOperation[] = [
   ...ENTRY_OPERATIONS, ...studioModuleOperations("before-meta"), ...META_OPERATIONS, ...studioModuleOperations("after-meta")
 ];
@@ -218,7 +218,7 @@ const DESCRIPTION = [
  */
 export function studioOpenApiDocument(identity?: StudioDocumentIdentity): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {};
-  for (const operation of STUDIO_OPERATIONS) {
+  for (const operation of [...STUDIO_OPERATIONS, ...studioMountedOperations()]) {
     paths[operation.path] = { ...(paths[operation.path] ?? {}), [operation.method]: renderOperation(operation) };
   }
   const document = JSON.parse(JSON.stringify({

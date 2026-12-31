@@ -58,7 +58,7 @@ describe.each(e2eEngines())("Start from a sample in %s (built omega dev; an empt
     expect(await page.locator('button[data-variant="primary"]').count(), "no filled button before the question").toBe(0);
     // Using another framework? lists what Studio can't do yet, one click away.
     await page.locator('[data-testid="not-yet"] summary').click();
-    expect(await page.locator('[data-testid="not-yet"] li').first().textContent()).toContain("Opening a LangGraph config with dotted module selectors");
+    expect(await page.locator('[data-testid="not-yet"] li').first().textContent()).toContain("Opening every langgraph.json");
     for (const size of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(size);
       const found = await density(page);

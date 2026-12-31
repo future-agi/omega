@@ -171,8 +171,8 @@ describe("omega dev threads, runs, auth and resumable streams (built CLI, functi
     expect(readFileSync(tokenFile, "utf8").trim()).toBe(dev.token);
     expect(statSync(tokenFile).mode & 0o777).toBe(0o600);
     // The token is in no file the dev store keeps.
-    for (const name of readdirSync(path.dirname(storeOf(dir)))) {
-      expect(readFileSync(path.join(path.dirname(storeOf(dir)), name)).includes(dev.token), name).toBe(false);
+    for (const item of readdirSync(path.dirname(storeOf(dir)), { recursive: true, withFileTypes: true })) {
+      if (item.isFile()) expect(readFileSync(path.join(item.parentPath, item.name)).includes(dev.token), item.name).toBe(false);
     }
     // A plain restart keeps the project's key (OD-1 b); --new-key replaces it, and the old one is refused.
     const kept = await (async () => { await stop(dev); return startDev(dir); })();

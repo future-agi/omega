@@ -10,6 +10,7 @@ import type { StudioClient, StudioPreset, StudioPresetCatalog, StudioPresetRef }
 import type { StudioConnection } from "../connection/connection.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { recordRefusal } from "../connection/refusals-seen.js";
+import { onDeletedPreset } from "./deleted-preset.js";
 import { splitCatalog, type HiddenPreset } from "./preset-reduced.js";
 
 interface EntryPresets {
@@ -53,6 +54,12 @@ async function readCatalog(connection: StudioConnection, entryId: string): Promi
     throw error;
   }
 }
+
+onDeletedPreset((connection, entryId, presetId) => {
+  const name = state.get(entryId)?.catalog?.presets.find((preset) => preset.id === presetId)?.name;
+  void readCatalog(connection, entryId).catch(() => undefined);
+  return name;
+});
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);

@@ -14,10 +14,10 @@ import { mapMoment } from "./map-moment.js";
 import { mapOverlay } from "./map-overlay.js";
 import { hasRepeats, MapModeToggle } from "./MapModeToggle.js";
 import { NodeCardBody } from "./NodeCardBody.js";
-import { expandedHeight, RUN_ROW_HEIGHT, runningPass } from "./node-runs.js";
+import { expandedHeight, nodeRunsByNode, RUN_ROW_HEIGHT, runningPass } from "./node-runs.js";
 import { kindWord } from "./node-words.js";
 import type { RunModel } from "../run/run-model.js";
-import { gedge, gnode, graphDoc } from "./map-test-runs.js";
+import { gedge, gnode, graphDoc, step } from "./map-test-runs.js";
 import { approvedAtPass2, DRAFT_REVIEW, LOOP_EDGE, LOOP_TOTALS, writingPass2 } from "./loop-test-runs.js";
 
 const none: { step: number | undefined; nodeId: string | undefined } = { step: undefined, nodeId: undefined };
@@ -76,8 +76,8 @@ describe("the map's loops in a run", () => {
     expect(write.expanded).toBe(true);
     const look = cardLook(write);
     expect(look.runs?.map((run) => [run.label, run.line?.short, run.time])).toEqual([
-      ["Pass 1 of 3", "Draft v1: We now open on weekends.", "1.2 s"],
-      ["Pass 2 of 3", "Draft v2: Open Saturdays and Sundays, 10 to 4.", "0.9 s"]
+      ["Pass 1 of 2", "Draft v1: We now open on weekends.", "1.2 s"],
+      ["Pass 2 of 2", "Draft v2: Open Saturdays and Sundays, 10 to 4.", "0.9 s"]
     ]);
     expect(html(write)).toContain('data-testid="node-runs"');
     // A step that ran once is not expanded.
@@ -88,12 +88,22 @@ describe("the map's loops in a run", () => {
     expect(nodesOf("expanded", { step: 1, nodeId: undefined }).write!.facts?.runs).toBeUndefined();
   });
 
-  it("while the writer runs its second pass: the card says pass 2 of 3, and only the loop edge runs into it", () => {
+  it("counts the passes that ran, not the most the loop may take, and names no number of them while the turn goes on", () => {
+    const labels = (run: RunModel, step?: number) => mapOverlay({ run, graph: DRAFT_REVIEW, selection: { step, nodeId: undefined } }).cards?.get("write")?.runs?.runs.map((item) => item.label);
+    expect(labels(approvedAtPass2())).toEqual(["Pass 1 of 2", "Pass 2 of 2"]);
+    expect(labels({ ...approvedAtPass2(), status: "running" })).toEqual(["Pass 1", "Pass 2"]);
+    // A loop inside a loop: its passes begin anew with each round of the outer one.
+    const steps = [1, 2, 1, 2].map((pass, index) => ({ ...step("write", "agent", index + 1, "Draft"), loopPasses: [{ edgeId: "outer", pass: index < 2 ? 1 : 2, maxPasses: 9 }, { edgeId: LOOP_EDGE, pass, maxPasses: 900 }] }));
+    const runs = nodeRunsByNode(steps as never, DRAFT_REVIEW, new Set(), undefined, new Map([["write", 4]])).get("write")!;
+    expect(runs.runs.map((item) => item.label)).toEqual(["Pass 1", "Pass 2", "Pass 1", "Pass 2"]);
+  });
+
+  it("while the writer runs its second pass: the card says pass 2 and the most it may take, and only the loop edge runs into it", () => {
     const run = writingPass2();
     const overlay = mapOverlay({ run, graph: DRAFT_REVIEW, selection: none });
     expect([...(overlay.running ?? [])]).toEqual([LOOP_EDGE]);
-    expect(overlay.cards?.get("write")?.pass).toBe("pass 2 of 3");
-    expect(html({ node: DRAFT_REVIEW.nodes[1]!, graph: DRAFT_REVIEW, status: "running", facts: overlay.cards!.get("write")! })).toContain("pass 2 of 3");
+    expect(overlay.cards?.get("write")?.pass).toBe("pass 2 · max 3");
+    expect(html({ node: DRAFT_REVIEW.nodes[1]!, graph: DRAFT_REVIEW, status: "running", facts: overlay.cards!.get("write")! })).toContain("pass 2 · max 3");
     expect(runningPass({ edgeId: LOOP_EDGE, maxPasses: 3 }, { ...run.checkpoints[0]!, state: {} })).toBeUndefined();
   });
 

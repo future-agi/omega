@@ -4,13 +4,13 @@
   "docs": {
     "docs/public-docs/deploy/metrics.md": {
       "packages/agent-server/README.md:474-488": [{ "text": "| Metric | Meaning |", "sha": "bd5220055f1e" }],
-      "packages/agent-server/src/serve/auth/actions.ts:241-272": [{ "text": "deletePromptTag: { resource: \"prompts\", action: \"delete\" }", "sha": "96c4e6c971c6" }],
-      "packages/agent-server/src/serve/auth/actions.ts:305-315": [{ "text": "", "sha": "d21f167d96b9" }],
-      "packages/agent-server/src/serve/auth/actions.ts:404-414": [{ "text": "const scope = boundedRecord(decision.filter);", "sha": "e2be51e9b351" }],
-      "packages/agent-server/src/serve/auth/actions.ts:522-530": [{ "text": "const filter = boundedRecord(decision.filter);", "sha": "1adb6d4dd683" }],
-      "packages/agent-server/src/serve/auth/actions.ts:585-645": [{ "text": "if (row === undefined || !Object.hasOwn(row, \"operatorOnly\") || row.operatorOnly !== true) return undefined;", "sha": "20c75b360290" }],
-      "packages/agent-server/src/serve/auth/actions.ts:594-599": [{ "text": "* Run analytics' second decision (getRunAnalytics as runs:read) asks the `getRunAnalytics` key first; its runs:search decision does not.", "sha": "66c8fc78a93d" }],
-      "packages/agent-server/src/serve/auth/actions.ts:652-659": [{ "text": "}", "sha": "54fc38dcf5e9" }],
+      "packages/agent-server/src/serve/auth/actions.ts:243-274": [{ "text": "deletePromptTag: { resource: \"prompts\", action: \"delete\" }", "sha": "96c4e6c971c6" }],
+      "packages/agent-server/src/serve/auth/actions.ts:307-317": [{ "text": "", "sha": "d21f167d96b9" }],
+      "packages/agent-server/src/serve/auth/actions.ts:406-416": [{ "text": "const scope = boundedRecord(decision.filter);", "sha": "e2be51e9b351" }],
+      "packages/agent-server/src/serve/auth/actions.ts:524-532": [{ "text": "const filter = boundedRecord(decision.filter);", "sha": "1adb6d4dd683" }],
+      "packages/agent-server/src/serve/auth/actions.ts:587-647": [{ "text": "if (row === undefined || !Object.hasOwn(row, \"operatorOnly\") || row.operatorOnly !== true) return undefined;", "sha": "20c75b360290" }],
+      "packages/agent-server/src/serve/auth/actions.ts:596-601": [{ "text": "* Run analytics' second decision (getRunAnalytics as runs:read) asks the `getRunAnalytics` key first; its runs:search decision does not.", "sha": "66c8fc78a93d" }],
+      "packages/agent-server/src/serve/auth/actions.ts:654-661": [{ "text": "}", "sha": "54fc38dcf5e9" }],
       "packages/agent-server/src/serve/front-server.ts:1417-1432": [{ "text": "// Run list items name projects within the caller's projects read decision.", "sha": "366f38b5c79b" }],
       "packages/agent-server/src/serve/front-server.ts:1556-1563": [{ "text": "function sendJson(res: ServerResponse, status: number, value: unknown, headOnly = false, headers: Record<string, string> = {},", "sha": "4385a3fb9a6d" }],
       "packages/agent-server/src/serve/front-server.ts:1565-1567": [{ "text": "function sendError(res: ServerResponse, status: number, code: string, message: string, headers: Record<string, string> = {}, details?: { readonly decision: string }): void {", "sha": "90b4933b109b" }],
@@ -36,7 +36,7 @@
       "packages/agent-server/src/serve/runtime-metrics.ts:138-141": [{ "text": "omega_http_responses_aborted_total: [\"counter\", \"Responses closed before completion on this front-server instance; excludes metrics scrapes.\"],", "sha": "05b3d228aaf8" }],
       "packages/agent-server/src/serve/runtime-metrics.ts:70-103": [{ "text": "observe(req: IncomingMessage, res: ServerResponse): void {", "sha": "01880cab8b71" }],
       "packages/cli/src/runs-cost.ts:413-421": [{ "text": "export interface RunsReportRefusal { readonly code: \"RUNS_REPORT_UNREADABLE\"; readonly cause: string; readonly next: string }", "sha": "d3fce4fcb691" }],
-      "packages/studio-protocol/src/run-analytics-aggregate.ts:114-141": [{ "text": "/**", "sha": "65d1f83e09d8" }],
+      "packages/studio-protocol/src/run-analytics-aggregate.ts:114-141": [{ "text": "/**", "sha": "9a0bbeb1fa75" }],
       "packages/studio-protocol/src/run-analytics-aggregate.ts:143-168": [{ "text": "selected.get(key)?.push({ row: member.row, usage: usage.length ? usage : member.usage });", "sha": "078a14eb5d8e" }],
       "packages/studio-protocol/src/run-analytics-aggregate.ts:72-112": [{ "text": "function slice(members: readonly Member[]): StudioRunAnalyticsSlice {", "sha": "91b0dafebf6f" }],
       "packages/studio-protocol/src/run-analytics.ts:105-175": [{ "text": "};", "sha": "58ea0833e056" }],
@@ -47,8 +47,8 @@
       "packages/studio/src/runs/run-stats.ts:27-66": [{ "text": "/** Test seam: lower the cut, the time budget or the read fan-out without having to start thousands of runs. */", "sha": "6c37c667ceb7" }],
       "packages/studio/src/runs/run-stats.ts:75-81": [{ "text": "/** This server's worker capacity: the scheduler's limit and executing runs, or the running registry before any scheduler exists. */", "sha": "1ae5beb0cb8b" }],
       "packages/studio/src/runs/run-stats.ts:9-25": [{ "text": "export const studioRunInstant = (value: unknown): number => protocol.isStudioIsoInstant(value) ? Date.parse(value) : NaN;", "sha": "de3023d44251" }],
-      "packages/studio/src/summary/run-totals.ts:151-157": [{ "text": "let modelTally = modelTallies.get(call.model);", "sha": "5988468f10b7" }],
-      "packages/studio/src/summary/run-totals.ts:200": [{ "text": "byModel: Array.from(modelTallies, ([model, t]) => ({ model, calls: t.modelCalls, tokens: tokensOf(t), cost: costOf(t, input.pricedNow) })),", "sha": "fb6bb0f6cc53" }]
+      "packages/studio/src/summary/run-totals.ts:153-159": [{ "text": "let modelTally = modelTallies.get(call.model);", "sha": "5988468f10b7" }],
+      "packages/studio/src/summary/run-totals.ts:207": [{ "text": "byModel: Array.from(modelTallies, ([model, t]) => ({ model, calls: t.modelCalls, tokens: tokensOf(t), cost: costOf(t, input.pricedNow) })),", "sha": "fb6bb0f6cc53" }]
     }
   }
 }

@@ -31,6 +31,16 @@ export interface StudioDevControl {
   subscribe(listener: (record: StudioDevEventRecord) => void): () => void;
   /** What the project's code printed (output-log.ts). Absent: nothing is kept (content capture off, or an observed session). */
   readonly output?: StudioOutputReader | undefined;
+  /**
+   * Lets the runs that are going finish before the changed code is loaded, however long they take: this restart only. How many
+   * there are; undefined where none is about to be stopped. Absent on a host that watches no files.
+   */
+  letRunsFinish?(): number | undefined;
+  /**
+   * Whether files were saved whose code is not loaded yet: the runs that are going may finish first, or the new worker starts. A run
+   * accepted meanwhile waits in the queue and starts on the new code (runs/schedule.ts). Absent on a host that watches no files.
+   */
+  changing?(): boolean;
   /** Called with the new project once a new worker loaded it. Returns the unsubscribe. */
   onProject(listener: (project: StudioProject) => void): () => void;
   /** Called at a new run's first event (after the server recorded it). Returns the unsubscribe. */

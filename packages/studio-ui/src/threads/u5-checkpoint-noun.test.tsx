@@ -1,12 +1,12 @@
 // One noun for one concept: what the server keeps after a step is a "checkpoint" in the UI, as the docs say ("Compare
-// checkpoints"). History's own Swap control and the import refusal that counts a thread's checkpoints say "checkpoint",
+// checkpoints"). History's own Swap control and the refusal of a saved chat that counts its checkpoints say "checkpoint",
 // not "saved point". Deterministic component renders; not browser evidence.
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type StudioCheckpointState, type StudioClient, type StudioHistoryPage } from "@omega/studio-protocol/client";
 import { ActionHost, click, controls } from "../presets/actions.test-helpers.js";
 import { ThreadHistoryDrawer } from "./ThreadHistoryDrawer.js";
-import { IMPORT_TOO_LARGE } from "./ImportThread.js";
+import { CHAT_FILE_TOO_LARGE } from "./chat-file.js";
 
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
 vi.mock("../app/useModalFocus.js", () => ({ useModalFocus: () => undefined }));
@@ -41,9 +41,9 @@ describe("checkpoint, one noun in time travel", () => {
     expect(renderToStaticMarkup(<>{swap}</>)).toContain(">Swap checkpoints<");
   });
 
-  it("the import refusal counts a thread's checkpoints", () => {
-    expect(IMPORT_TOO_LARGE).toMatch(/\d+ checkpoints a run, \d+ checkpoints and 2 MB/);
-    expect(IMPORT_TOO_LARGE).not.toMatch(/saved point/i);
+  it("the refusal of a chat that is too large counts its checkpoints", () => {
+    expect(CHAT_FILE_TOO_LARGE).toMatch(/\d+ checkpoints a turn, \d+ checkpoints and 2 MB/);
+    expect(CHAT_FILE_TOO_LARGE).not.toMatch(/saved point/i);
   });
 
 });

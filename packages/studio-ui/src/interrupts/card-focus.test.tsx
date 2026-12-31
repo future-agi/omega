@@ -281,3 +281,22 @@ describe("a card the person brought", () => {
     expect(h.sent).toEqual(["discount#7"]);
   });
 });
+
+it("leaves the keyboard on the branches' switcher, where the next key goes on to another branch", async () => {
+  const beside = document.body.appendChild(document.createElement("div"));
+  beside.innerHTML =
+    '<span class="version-switch"><button type="button">Next branch</button></span><button type="button" id="other">Other</button>';
+  try {
+    const next = beside.querySelector("button")!;
+    next.focus();
+    await show(ask("Refund", 1));
+    expect(host.querySelector('[data-testid="decision"]')).not.toBeNull();
+    expect(document.activeElement).toBe(next);
+    await show(undefined);
+    beside.querySelector<HTMLButtonElement>("#other")!.focus();
+    await show(ask("Refund", 2));
+    expect(document.activeElement).not.toBe(beside.querySelector("#other"));
+  } finally {
+    beside.remove();
+  }
+});

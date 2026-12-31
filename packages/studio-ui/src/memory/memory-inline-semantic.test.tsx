@@ -126,13 +126,13 @@ describe("Memory Drawer inline quick-edit", () => {
 });
 
 describe("Memory Drawer semantic search", () => {
-  it("queries server semantic search, shows relevance percentage badges, and drops stale responses", async () => {
+  it("queries server semantic search, shows no percentage, and drops stale responses", async () => {
     const first = deferred<StudioRunMemory>();
     const second = deferred<StudioRunMemory>();
     let searchCalls = 0;
     const api = setup({
       getRunMemory: async (_runId, query) => {
-        if (query === undefined) return { available: true, records: [editable, readonlyRecord] };
+        if (query === undefined) return { available: true, records: [editable, readonlyRecord], semanticSearch: true };
         searchCalls += 1;
         return searchCalls === 1 ? first.promise : second.promise;
       }
@@ -169,8 +169,28 @@ describe("Memory Drawer semantic search", () => {
 
     const rendered = html(host);
     expect(rendered).toContain("Semantic search · 1 match");
-    expect(rendered).toContain("91% match");
-    expect(rendered).not.toContain("42% match");
+    expect(rendered).not.toMatch(/\d+\s*%/);
     expect(rendered).not.toContain("Shared policy rule");
+  });
+
+  it("offers a search by words, not by meaning, where the store has no embedder", async () => {
+    const api = setup({
+      getRunMemory: async (_runId, query) => query === undefined ? { available: true, records: [editable, readonlyRecord] }
+        : { available: true, searchMode: "lexical", records: [{ ...editable, score: 1, matchMode: "lexical" }] }
+    });
+    const host = mountDrawer();
+    await host.settle();
+    const mode = () => renderToStaticMarkup(byTestId(host, "memory-search-mode")[0]!);
+    expect(mode()).not.toContain("Semantic");
+    byTestId(host, "memory-search-mode")[0]!.props.onChange!({ target: { value: "lexical", checked: false } });
+    host.render();
+    expect(mode()).toContain("Words");
+    expect(searchInput(host).props.placeholder).toBe("Search by words");
+    searchInput(host).props.onChange!({ target: { value: "updates", checked: false } });
+    host.render();
+    expect(api.getRunMemory).toHaveBeenLastCalledWith("run-1", { q: "updates", mode: "lexical" });
+    await host.settle();
+    expect(html(host)).toContain("Word search · 1 match");
+    expect(html(host)).not.toMatch(/meaning|\d+\s*%/i);
   });
 });

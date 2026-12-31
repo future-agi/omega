@@ -130,6 +130,7 @@ it("keeps the Evaluators list the same height when its rows arrive at 390 × 844
   const watched = await watchedContext(browser, { viewport: { width: 390, height: 844 } });
   watched.context.setDefaultTimeout(15_000);
   let release!: () => void;
+  let requested = false;
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });
@@ -138,7 +139,10 @@ it("keeps the Evaluators list the same height when its rows arrive at 390 × 844
     await page.route(
       (url) => url.origin === dev.url && url.pathname === registry,
       async (route) => {
-        if (route.request().method() === "GET") await held;
+        if (route.request().method() === "GET") {
+          requested = true;
+          await held;
+        }
         await route.fallback();
       },
     );
@@ -148,6 +152,7 @@ it("keeps the Evaluators list the same height when its rows arrive at 390 × 844
     await page.locator(S.runMenu).click();
     await page.getByRole("menuitem", { name: "Evaluators…", exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "Evaluators", exact: true });
+    await expect.poll(() => requested, { timeout: 10_000 }).toBe(true);
     await sheet.locator(".evaluator-skeleton").first().waitFor();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const list = sheet.locator(".preset-list");

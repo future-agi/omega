@@ -9,9 +9,12 @@
 //   1. ID provenance. Every value of every `idParams` argument must appear verbatim in an EARLIER TOOL RESULT of
 //      this conversation. A value only the user stated does not count: the agent has to look it up first.
 //   2. Confirm before write. The agent's previous text message named this action (it mentions the tool's name and,
-//      each as a whole token, the id or argument values the call binds) and the user's latest reply after it says
+//      every argument value of the call, those of `idParams` and all others) and the user's latest reply after it says
 //      yes: an affirmative word, with no refusal, no hedge (`not`, `can't`, `cannot`, `maybe`, `unsure`) and no
-//      trailing question mark. A tool opts out with `requiresConfirmation: false`; mutating tools default to true.
+//      trailing question mark. An argument the message states as `name: value` must have exactly that value in the
+//      call, and one it states so and the call leaves out refuses the call; an argument only told in prose needs its
+//      value to stand somewhere in the message. A tool opts out with `requiresConfirmation: false`; mutating tools
+//      default to true.
 //      There is no list of tools or policies here, only what each tool declares about itself.
 //   3. Repeated-read breaker. The same read call (same tool, same arguments) made by the model 3 times in a row is not
 //      run a third time; the call ends as a failed tool call whose error is a set note. The executions of one model
@@ -30,7 +33,7 @@
 // unless the host composes a guard into that runtime too.
 //
 // Tools without metadata are untouched: they run as before (their results still count as lookups for rule 1).
-// The guard is on unless the profile sets `writeGuard: false`; with `false` it is not built.
+// The guard is opt-in: it is built only when the profile sets `writeGuard: true`.
 //
 // Value matching (kept simple on purpose): a result contributes "atoms": every string and number found in its
 // JSON (numbers as their decimal text), plus the whitespace/punctuation-separated tokens of every string (and of
@@ -39,10 +42,23 @@
 // argument types are not checked. Nothing here reads, stores or logs the values themselves beyond that
 // in-memory set: the report holds counters and value-free events (tool, argument name, reason code).
 //
+// Stated arguments: a parameter's name (any case, underscores may be spaces) followed by `:` or `=`. Every such
+// statement of a parameter in the message counts, so two calls of one tool with different values need a message each. The
+// value stands bare, in quotes or in a code fence, a list or object as JSON (keys may be bare) and a list of plain
+// values also as `a, b`. It is compared whole and with its case.
+//
 // Limits, stated plainly: a failed tool result that echoes an id (an error message) still counts as having
-// returned it; "named the action" is a case-insensitive mention of the tool name (underscores may be spaces);
+// returned it; "named the action" is a case-insensitive mention of the tool name (underscores may be spaces). An
+// argument told only in prose or in a table is not bound to its parameter: each of its values counts when it stands
+// anywhere in the message, in any case, so after `transfer 50 from A-1 to A-2` the two ids may be swapped, and a second
+// number in the message may be taken for the first. A value without text of its own (`true`, `false`, `null`, an empty
+// string, list or object) is told there by its parameter's name, the innermost one, followed by it (`force is true`).
+// An argument told in prose and left out of the call is not noticed, nor is a stated one that the `properties` of the
+// tool's input schema do not list. A bare text ends at its line, its sentence or the next stated argument, so a longer
+// one is told whole only in quotes. A heading such as `Note:` reads as a statement of a parameter `note`. A
+// confirmation holds until the agent's next text message, so the same call may run again on it;
 // the latest later user-role message is read as the user's reply, including one the harness itself injected; a
-// bound value is named when it appears in the prompt not run into a letter, digit or `_`, directly or across a
+// value told in prose is named when it appears in the message not run into a letter, digit or `_`, directly or across a
 // joining `-./@:+,` (so `12` is not named by `123`, `B-12` or `12.5`, and `B-100.` at a sentence end names `b-100`).
 
 import type { JsonObject, Message, RuntimeMiddleware, ToolCall, ToolDefinition, ToolResult } from "@omega/core";
@@ -130,7 +146,7 @@ const TOKEN_JOINER = /[-./@:+,]/u;
 const refusalNotLookedUp = (param: string): string =>
   `Refused: ${param} was not returned by an earlier lookup in this conversation. Look it up first, then retry.`;
 const REFUSAL_UNCONFIRMED =
-  "Refused: state this action (name the tool and what it will change) in a message to the user and wait for their confirmation before calling it.";
+  "Refused: state this action (name the tool and every argument of this one call as `name: value`, with its exact value, texts in double quotes, lists and objects as JSON, and no argument the call leaves out) in a message to the user and wait for their confirmation before calling it.";
 const NOTE_REPEATED_READ =
   `Note: this identical read was repeated ${WRITE_GUARD_REPEAT_LIMIT} times in a row and was not run again. Use the earlier result or take a different step.`;
 
@@ -220,6 +236,52 @@ function argValues(value: unknown): string[] {
   return out;
 }
 
+/** `text` as a pattern that matches exactly it: every character with a meaning in a pattern is escaped, the backslash too. */
+function patternText(text: string): string {
+  return text.replace(/[\\^$.*+?()[\]{}|/]/gu, "\\$&");
+}
+
+// What may stand between a parameter's name and a value without text of its own: `force is true`, `| force | true |`.
+const NAMED_LITERAL = new Map(["true", "false", "null", '""', "[]", "{}"].map((literal) =>
+  [literal, new RegExp(`^[\\s"'\`*:=|]{0,8}(?:(?:is|to)\\s["'\`*]{0,2})?${patternText(literal)}(?![\\p{L}\\p{N}\\p{M}_])`, "u")] as const));
+const LITERAL_REACH = 24;
+
+/** Whether `text` names the parameter `name` (underscores may be spaces) followed by `literal`, one of `NAMED_LITERAL`. */
+function namesLiteral(text: string, name: string, literal: string, ends: ReturnType<typeof endsTokenFor>): boolean {
+  const pattern = NAMED_LITERAL.get(literal)!;
+  for (const spelling of new Set([name, name.replaceAll("_", " ")])) {
+    if (spelling === "") continue;
+    for (let at = text.indexOf(spelling); at >= 0; at = text.indexOf(spelling, at + 1)) {
+      const end = at + spelling.length;
+      if (ends.left(at - 1) && pattern.test(text.slice(end, end + LITERAL_REACH))) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * For an argument not stated as `name: value`: whether `text` (lower case) names every value in `value`, the argument `name`: a text or number as a whole token, a
+ * value without text of its own behind the name. A value nested deeper than 64 levels counts as not named.
+ */
+function namesArgument(text: string, name: string, value: unknown, ends: ReturnType<typeof endsTokenFor>, named: Set<string>, depth = 0): boolean {
+  if (depth > 64) return false;
+  if (typeof value === "string" || typeof value === "number") {
+    const wanted = String(value).trim().toLowerCase();
+    if (wanted === "") return namesLiteral(text, name, '""', ends);
+    if (!named.has(wanted) && !namesValue(text, wanted, ends)) return false;
+    named.add(wanted);
+    return true;
+  }
+  if (Array.isArray(value)) {
+    return value.length === 0 ? namesLiteral(text, name, "[]", ends) : value.every((item) => namesArgument(text, name, item, ends, named, depth + 1));
+  }
+  if (typeof value === "boolean" || value === null) return namesLiteral(text, name, String(value), ends);
+  if (typeof value !== "object") return true; // Not a JSON value (undefined): the call carries no argument here.
+  const members = Object.entries(value);
+  return members.length === 0 ? namesLiteral(text, name, "{}", ends)
+    : members.every(([key, member]) => namesArgument(text, key.toLowerCase(), member, ends, named, depth + 1));
+}
+
 /**
  * The text of one value as JSON writes it, or `undefined` when JSON leaves it out (an undefined, function or symbol
  * member). Objects list their own enumerable keys sorted by code unit. The text is built by concatenation so no
@@ -238,6 +300,115 @@ function keyText(value: unknown): string | undefined {
     if (text !== undefined) members.push(`${JSON.stringify(name)}:${text}`);
   }
   return `{${members.join(",")}}`;
+}
+
+const NAME_MARKS = "[\"'`*]{0,3}";
+const CLOSING_QUOTE = new Map([['"', '"'], ["'", "'"], ["`", "`"], ["\u201c", "\u201d"], ["\u2018", "\u2019"]]);
+
+/** Where the text or number (or flag, or `null`) `value` told at `at` ends, or -1 when something else stands there. */
+function scalarEnd(text: string, at: number, value: unknown): number {
+  const raw = String(value);
+  const plain = raw.trim();
+  if (text.startsWith("```", at)) {
+    const start = text.indexOf("\n", at) + 1;
+    const close = start === 0 ? -1 : text.indexOf("```", start);
+    return close >= 0 && text.slice(start, close).trim() === plain ? close + 3 : -1;
+  }
+  const closing = CLOSING_QUOTE.get(text[at] ?? "");
+  if (closing === undefined) {
+    const told = text.slice(at, at + plain.length);
+    return plain !== "" && (told === plain || (typeof value !== "string" && told.toLowerCase() === plain)) ? at + plain.length : -1;
+  }
+  for (const form of [raw, plain, ...(closing === '"' ? [raw, plain].map((each) => JSON.stringify(each).slice(1, -1)) : [])]) {
+    if (text.startsWith(form + closing, at + 1)) return at + 1 + form.length + closing.length;
+  }
+  return -1;
+}
+
+/** The JSON list or object that starts at `at` (keys may be bare) and where it ends, or `undefined` when none does. */
+function jsonAt(text: string, at: number): { readonly value: unknown; readonly end: number } | undefined {
+  let depth = 0;
+  let quoted = false;
+  for (let i = at; i < text.length; i += 1) {
+    const char = text[i]!;
+    if (quoted) { if (char === "\\") i += 1; else if (char === '"') quoted = false; continue; }
+    if (char === '"') quoted = true;
+    else if (char === "[" || char === "{") depth += 1;
+    else if ((char === "]" || char === "}") && (depth -= 1) === 0) {
+      const json = text.slice(at, i + 1);
+      for (const form of [json, json.replace(/([{,]\s*)([\p{L}_][\p{L}\p{N}_-]*)(\s*:)/gu, '$1"$2"$3')]) {
+        try { return { value: JSON.parse(form) as unknown, end: i + 1 }; } catch { /* the next form, or no JSON */ }
+      }
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+/** Where `value` told at `at` ends, or -1 when something else stands there. A list of plain values may also be told as `a, b`. */
+function toldEnd(text: string, at: number, value: unknown): number {
+  if (value === null || typeof value !== "object") return scalarEnd(text, at, value);
+  const bracket = text[at] === "[";
+  if (bracket || text[at] === "{") {
+    const told = jsonAt(text, at);
+    if (told !== undefined) return keyText(told.value) === keyText(value) ? told.end : -1;
+  }
+  if (!Array.isArray(value) || value.length === 0) return -1;
+  let end = bracket ? at + 1 : at;
+  for (const [index, item] of (value as readonly unknown[]).entries()) {
+    if (item !== null && typeof item === "object") return -1;
+    if (index > 0) {
+      const comma = /,\s*/uy;
+      comma.lastIndex = end;
+      if (!comma.test(text)) return -1;
+      end = comma.lastIndex;
+    }
+    end = scalarEnd(text, end, item);
+    if (end < 0) return -1;
+  }
+  return !bracket ? end : text[end] === "]" ? end + 1 : -1;
+}
+
+/**
+ * The arguments `text` states as `name: value`, each with the value it has in `args`; `undefined` when a statement gives
+ * another value, or names one of `parameters` (the names the tool's schema lists) that `args` does not hold.
+ */
+function statedArguments(text: string, args: ReadonlyMap<string, unknown>, parameters: Iterable<string>): Set<string> | undefined {
+  const plainName = (name: string): string => name.toLowerCase().replaceAll("_", " ");
+  const byName = new Map<string, string>();
+  for (const name of [...parameters, ...args.keys()]) if (name.trim() !== "" && name !== "callId") byName.set(plainName(name), name);
+  const stated = new Set<string>();
+  if (byName.size === 0) return stated;
+  const names = [...byName.values()].sort((a, b) => b.length - a.length)
+    .map((name) => patternText(name).replaceAll("_", "[_ ]")).join("|");
+  const statement = `(${names})${NAME_MARKS}\\s*(?::(?!//)|=(?!>))`;
+  const next = new RegExp(`(?:(?<=(?:^|\\s)--?)|(?<![\\p{L}\\p{N}\\p{M}_./-]))${statement}\\s*`, "giu");
+  // What may follow a value: the end of the line or sentence, a remark in brackets or behind a dash, the next statement.
+  const over = `[*"'\`)\\]}]*(?:\\s*$|[,;]?[^\\S\\n]*\\n|[.!?;]+(?=\\s|$)|\\s*[\u3002\uff0c\u3001\uff1b\uff1f\uff01]|\\s+\\(|\\s+[-\u2013\u2014|](?=\\s)|(?:[,;]\\s*|\\s+)(?:(?:and|with)\\s+)?-{0,2}${NAME_MARKS}${statement}`;
+  const ended = new RegExp(`${over})`, "iuy");
+  // A value that shows its own end (a number, an id, a path, a flag, anything quoted or in brackets) may also run on in the sentence
+  // or into the closing question (`, shall I proceed?`), not in a second value.
+  const runsOn = new RegExp(`${over}|[,;]\\s*(?:shall|should|may|can|ok|okay|proceed|right)\\b[^,;:?\\n]*\\?|[,;]\\s*(?!or\\b)[^,;:?=\\n\\d/@"'\`]*(?:\\?|\\bconfirm[^\\S\\n]*(?:[.!](?=\\s|$)|$|\\n))|,?\\s+(?:and|with|for|from|to|in|on|at|by|as|then)\\b(?!\\s+(?:["'\`]|\\S*[\\d/@])))`, "iuy");
+  for (let match = next.exec(text); match !== null; match = next.exec(text)) {
+    const name = byName.get(plainName(match[1]!))!;
+    if (!args.has(name)) return undefined;
+    const value = args.get(name);
+    const at = next.lastIndex;
+    let end = -1;
+    for (const start of new Set([at, at + /^\*{0,2}\s*/u.exec(text.slice(at, at + 8))![0].length])) {
+      const told = toldEnd(text, start, value);
+      if (told < 0) continue;
+      const form = text.slice(start, told);
+      const complete = (typeof value !== "string" && !Array.isArray(value)) || /^["'`[\u201c\u2018]/u.test(form) || (!/\s/u.test(form) && /[\d/@]/u.test(form));
+      const tail = complete ? runsOn : ended;
+      tail.lastIndex = told;
+      if (tail.test(text)) { end = told; break; }
+    }
+    if (end < 0) return undefined;
+    stated.add(name);
+    next.lastIndex = end;
+  }
+  return stated;
 }
 
 function callKey(name: string, input: JsonObject): string {
@@ -298,6 +469,8 @@ interface DeclaredMetadata {
   readonly mutating: boolean | undefined;
   readonly idParams: readonly unknown[];
   readonly requiresConfirmation: boolean;
+  /** The parameter names the input schemas list. */
+  readonly parameters: ReadonlySet<string>;
 }
 
 /**
@@ -307,13 +480,18 @@ interface DeclaredMetadata {
 function declaredOf(definitions: readonly ToolDefinition[]): DeclaredMetadata {
   const marks = definitions.map(mutatingOf);
   const idParams = new Set<unknown>();
+  const parameters = new Set<string>();
   for (const definition of definitions) {
     const declared = toolField(definition, "idParams");
     if (Array.isArray(declared)) for (const param of declared as readonly unknown[]) idParams.add(param);
+    const schema = toolField(definition, "inputSchema");
+    const properties = schema !== null && typeof schema === "object" ? toolField(schema, "properties") : undefined;
+    if (properties !== null && typeof properties === "object") for (const name of Object.keys(properties)) parameters.add(name);
   }
   return {
     mutating: marks.includes(true) ? true : marks.includes(false) ? false : undefined,
     idParams: [...idParams],
+    parameters,
     requiresConfirmation: !definitions.every((definition) => toolField(definition, "requiresConfirmation") === false)
   };
 }
@@ -355,32 +533,19 @@ export function createWriteGuard(): WriteGuard {
   const HEDGED_REPLY = /\b(?:not|unsure|uncertain|maybe|perhaps|cannot|cant|\w+n't)\b|\?[^\p{L}\p{N}?]*$/iu;
   const TYPOGRAPHIC_APOSTROPHE = /[\u2018\u2019\u02BC]/gu;
 
-  /** Extract target/argument tokens that the assistant's confirmation prompt must explicitly bind. */
-  const boundConfirmationValues = (declared: DeclaredMetadata, input: JsonObject): string[] => {
-    const out: string[] = [];
-    const seen = new Set<string>();
-    const add = (raw: unknown): void => {
-      for (const value of argValues(raw)) {
-        const trimmed = value.trim().toLowerCase();
-        if (trimmed.length === 0 || seen.has(trimmed)) continue;
-        seen.add(trimmed);
-        out.push(trimmed);
-      }
-    };
-    const record = input as Record<string, unknown>;
-    if (declared.idParams.length > 0) {
-      for (const param of declared.idParams as readonly string[]) {
-        add(record[param]);
-      }
-      return out;
-    }
-    for (const [key, value] of Object.entries(record)) {
-      if (key === "callId") continue;
-      if (typeof value === "string" || typeof value === "number" || Array.isArray(value)) {
-        add(value);
-      }
-    }
-    return out;
+  /** Whether the confirmation prompt tells every argument of the call, and states none otherwise than the call has it. */
+  const namesArguments = (prompt: string, declared: DeclaredMetadata, input: JsonObject): boolean => {
+    const args = new Map<string, unknown>();
+    // The id parameters are read as the provenance rule reads them; every other argument from the call's own members.
+    for (const param of declared.idParams as readonly string[]) args.set(String(param), (input as Record<string, unknown>)[param]);
+    for (const [key, value] of Object.entries(input)) if (key !== "callId") args.set(key, value);
+    for (const [key, value] of args) if (value === undefined) args.delete(key);
+    const stated = statedArguments(prompt, args, declared.parameters);
+    if (stated === undefined) return false;
+    const text = prompt.toLowerCase();
+    const ends = endsTokenFor(text);
+    const named = new Set<string>();
+    return [...args].every(([key, value]) => stated.has(key) || namesArgument(text, key.toLowerCase(), value, ends, named));
   };
 
   const confirmed = (
@@ -395,18 +560,13 @@ export function createWriteGuard(): WriteGuard {
       if (message.role === "assistant" && textOf(message).trim() !== "") { named = i; break; }
     }
     if (named < 0) return false;
-    const text = textOf(conversation[named]!).toLowerCase();
+    const prompt = textOf(conversation[named]!);
+    const text = prompt.toLowerCase();
     const name = toolName.toLowerCase();
     if (!text.includes(name) && !text.includes(name.replaceAll("_", " "))) return false;
-    // Bind target IDs / decision-relevant arguments to the assistant's confirmation prompt so confirming one
-    // target never authorizes mutating a different target or unstated arguments.
-    const requiredValues = boundConfirmationValues(declared, input);
-    if (requiredValues.length > 0) {
-      const ends = endsTokenFor(text);
-      for (const value of requiredValues) {
-        if (!namesValue(text, value, ends)) return false;
-      }
-    }
+    // Bind every argument to the assistant's confirmation prompt, so confirming one call never authorizes a call with
+    // another target or with arguments the user was not told.
+    if (!namesArguments(prompt, declared, input)) return false;
     const userReplies = conversation.slice(named + 1).filter((message) => message.role === "user");
     if (userReplies.length === 0) return false;
     const latestReply = textOf(userReplies[userReplies.length - 1]!).trim().replace(TYPOGRAPHIC_APOSTROPHE, "'");

@@ -217,7 +217,7 @@ function ForkTakeover({ graph, run, readOnly, close, openFork, openRun, index, n
           </section>
         )}
         {shownPreview.state !== "idle" && (
-          <ForkPreview preview={shownPreview} acknowledged={acknowledged} acknowledge={setAcknowledged} moveTo={moveTo}
+          <ForkPreview turnBegan={run?.view?.createdAt} preview={shownPreview} acknowledged={acknowledged} acknowledge={setAcknowledged} moveTo={moveTo}
             openRun={(runId, threadId) => openRun?.(runId, threadId)} retry={look} openStep={(step, before) => openFork?.(step - 1, before)}
             nameOf={(id) => { const found = graph?.nodes.find((item) => item.id === id); return found === undefined ? id : nodeName(found); }}
             refusalRole={refuseUpFront ? "status" : "alert"} copyEdit={copyEdit} />

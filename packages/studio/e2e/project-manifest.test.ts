@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { runStudioShapeSuite, STUDIO_OPERATIONS } from "@omega/studio-protocol";
+import { runStudioShapeSuite, STUDIO_OPERATIONS, studioMountedOperations } from "@omega/studio-protocol";
 import { linkStudioModules, WORKER_STARTUP_ENV } from "./project-node-modules.js";
 import { devKeyIn } from "./dev-key-file.js";
 import { spawnChild } from "./run-child.js";
@@ -292,7 +292,7 @@ describe("omega dev serves a project (built CLI, function model (deterministic))
     expect(broken.loadError).toEqual({
       code: "missing_dependency",
       message: 'Entry "broken" needs the package "@omega-fixture/not-installed", which is not installed in this project (imported from ./entries/broken.ts).',
-      hint: "Install it (for example `pnpm add @omega-fixture/not-installed` or `npm install @omega-fixture/not-installed`), then restart omega dev."
+      hint: "Install it (for example `pnpm add @omega-fixture/not-installed` or `npm install @omega-fixture/not-installed`), then save the file again or restart omega dev."
     });
     expect(broken.fingerprint).toBeNull();
     expect(list.body.entries.find((entry: any) => entry.id === "router")).toMatchObject({ kind: "workflow", runnable: true, default: true });
@@ -416,7 +416,7 @@ describe("omega dev serves a project (built CLI, function model (deterministic))
       const response = await page.goto(`${dev.url}/docs`);
       expect(response.status()).toBe(200);
       expect(await page.title()).toBe("Omega Studio API");
-      expect(await page.locator("article.op").count()).toBe(STUDIO_OPERATIONS.length);
+      expect(await page.locator("article.op").count()).toBe(STUDIO_OPERATIONS.length + studioMountedOperations().length);
       await page.getByText("StudioGraphDocument", { exact: true }).first().click();
       expect(elsewhere).toEqual([]);
       expect(loopback).toEqual([`${dev.url}/docs`]);

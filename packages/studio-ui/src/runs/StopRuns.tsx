@@ -41,7 +41,7 @@ export async function stopRuns(api: RunStopper, ids: readonly string[]): Promise
   let finished = 0;
   let elsewhere = 0;
   const failed = new Map<string, StudioClientError>();
-  /** `again`: a call for these runs ended at one of them before, so one that reads cancelled now was stopped by that call. */
+  /** `again`: a call for these runs stopped some of them before it ended, so one that reads cancelled now was stopped by that call. */
   const ask = async (
     runIds: readonly string[],
     again: boolean,
@@ -65,9 +65,11 @@ export async function stopRuns(api: RunStopper, ids: readonly string[]): Promise
   try {
     for (let from = 0; from < ids.length; from += AT_ONCE) {
       const part = ids.slice(from, from + AT_ONCE);
-      if ((await ask(part, false)) !== undefined) {
+      const ended = await ask(part, false);
+      if (ended !== undefined) {
         for (const id of part) {
-          const error = await ask([id], true);
+          // The server looks for every run before it stops the first: a call that ended at one that is gone stopped none.
+          const error = await ask([id], ended.status !== 404);
           if (error !== undefined) failed.set(id, error);
           settled += 1;
         }
@@ -127,6 +129,7 @@ const waitingWords = (waiting: number, all: number): string => {
 export function StopRuns({
   going,
   done,
+  onHold,
 }: {
   /** The ticked runs that can still be stopped; at least one. */
   readonly going: readonly StudioRunListItem[];
@@ -135,17 +138,27 @@ export function StopRuns({
    * ticks, and with them this question, go when the filter changes, and the runs are stopped all the same.
    */
   readonly done: (words: string, failed: readonly string[]) => void;
+  /** Called while the confirmation question or stop request is open, so the runs list does not shift underneath it. */
+  readonly onHold?: (held: boolean) => void;
 }): ReactElement {
   const { connection } = useConnection();
   const [asking, setAsking] = useState(false);
   const [stopping, setStopping] = useState(false);
+  const [chosen, setChosen] = useState<readonly StudioRunListItem[]>();
   const active = useRef(true);
   const busy = useRef<HTMLSpanElement>(null);
   const keep = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const asked = useRef(false);
-  const count = going.length;
-  const waiting = going.filter((run) => run.status === "waiting").length;
+  const shown = chosen ?? going;
+  const count = shown.length;
+  const waiting = shown.filter((run) => run.status === "waiting").length;
+  useEffect(() => {
+    onHold?.(asking || stopping);
+    return () => {
+      onHold?.(false);
+    };
+  }, [asking, stopping, onHold]);
   useEffect(() => {
     active.current = true;
     return () => {
@@ -164,7 +177,7 @@ export function StopRuns({
   }, [stopping]);
   const stop = async (): Promise<void> => {
     setStopping(true);
-    const ids = going.map((run) => run.id);
+    const ids = shown.map((run) => run.id);
     const result = await connection
       .call((api) => stopRuns(api, ids))
       .catch(
@@ -179,6 +192,7 @@ export function StopRuns({
     if (active.current) {
       setStopping(false);
       setAsking(false);
+      setChosen(undefined);
     }
     // A run that is gone is in no row any more: its tick goes with it.
     const still = [...result.failed].filter(([, error]) => error.status !== 404);
@@ -193,7 +207,10 @@ export function StopRuns({
           className="button"
           data-variant="secondary"
           data-testid="runs-stop"
-          onClick={() => setAsking(true)}
+          onClick={() => {
+            setChosen(going);
+            setAsking(true);
+          }}
         >
           Stop {runs(count)}
         </button>
@@ -230,7 +247,10 @@ export function StopRuns({
               className="button"
               data-variant="secondary"
               data-testid="runs-stop-keep"
-              onClick={() => setAsking(false)}
+              onClick={() => {
+                setAsking(false);
+                setChosen(undefined);
+              }}
             >
               Keep {count === 1 ? "it" : "them"} running
             </button>

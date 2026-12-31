@@ -38,21 +38,28 @@ export function approvalContinuation(
     throw new StudioProtocolError("invalid_run", "Resolve this harness approval in the DECISION panel; Continue cannot approve it", 409);
   }
   const calls = decision !== null && typeof decision === "object" && !Array.isArray(decision) && Object.hasOwn(decision, "calls") ? decision.calls : undefined;
+  // A call that asks a person takes an answer and no decision; without one the harness would refuse after the run was taken.
+  const asking = pending.requests.filter((request) => request.ask !== undefined).map((request) => request.callId);
+  const acting = pending.requests.filter((request) => request.ask === undefined).map((request) => request.callId);
+  const answers = object(decision) && Object.hasOwn(decision, "answers") ? decision.answers : undefined;
+  if (asking.length > 0 && !approved) throw approvalMismatch("The agent asks a question, which takes an answer and no rejection; nothing was run");
+  if (asking.length > 0 && (!object(answers) || Object.keys(answers).length !== asking.length || !asking.every((id) => Object.hasOwn(answers, id)))) {
+    throw approvalMismatch("Send one answer for every question this request asks; nothing was run");
+  }
   let decisions: Record<string, boolean>;
   if (calls === undefined) {
-    decisions = Object.fromEntries(pending.requests.map((request) => [request.callId, approved]));
+    decisions = Object.fromEntries(acting.map((id) => [id, approved]));
   } else {
     if (approved !== true) {
       throw new StudioProtocolError("invalid_run", "Per-call decisions come only with an approval; nothing was run", 409);
     }
     const sent = calls !== null && typeof calls === "object" && !Array.isArray(calls) ? calls : undefined;
-    const ids = pending.requests.map((request) => request.callId);
-    if (sent === undefined || Object.keys(sent).length !== ids.length || !ids.every((id) => Object.hasOwn(sent, id) && typeof sent[id] === "boolean")) {
+    if (sent === undefined || Object.keys(sent).length !== acting.length || !acting.every((id) => Object.hasOwn(sent, id) && typeof sent[id] === "boolean")) {
       throw new StudioProtocolError("invalid_run", "Send one decision for every call this approval lists; nothing was run", 409);
     }
-    decisions = Object.fromEntries(ids.map((id) => [id, sent[id] === true]));
+    decisions = Object.fromEntries(acting.map((id) => [id, sent[id] === true]));
   }
-  return { sessionId, resume: { approvalId: pending.approvalId, decisions },
+  return { sessionId, resume: { approvalId: pending.approvalId, decisions, ...(asking.length === 0 || !object(answers) ? {} : { answers }) },
     ...(options.signal === undefined ? {} : { signal: options.signal }) };
 }
 
@@ -83,9 +90,13 @@ function approvalMismatch(message: string, outcome?: "harness_advanced"): Studio
 
 /** One atomic harness suspension may contain several calls. The panel explicitly decides the whole set. */
 export function waitingApproval(pending: OmegaAgentPendingApproval): JsonObject {
+  const questions = pending.requests.filter((request) => request.ask !== undefined).length;
+  const calls = pending.requests.length - questions;
+  const count = (number: number, noun: string) => number === 0 ? [] : [`${number} ${noun}${number === 1 ? "" : "s"}`];
   return { kind: "approval", nodeId: "agent", approvalId: pending.approvalId,
-    label: `Omega Agents${pending.agent === "main" ? "" : ` (${pending.agent})`}: ${pending.requests.length} guarded call${pending.requests.length === 1 ? "" : "s"}`,
-    reason: "Approve or reject all of these exact calls once. Arguments cannot be edited.",
+    label: `Omega Agents${pending.agent === "main" ? "" : ` (${pending.agent})`}: ${[...count(calls, "guarded call"), ...count(questions, "question")].join(" and ")}`,
+    reason: questions === 0 ? "Approve or reject all of these exact calls once. Arguments cannot be edited."
+      : calls === 0 ? "The agent goes on with your answer." : "The agent goes on with your answer. Arguments of its calls cannot be edited.",
     input: { sessionId: pending.sessionId, agent: pending.agent, requests: pending.requests.map(({ ask, ...request }) =>
       ask === undefined ? { ...request } : { ...request, ask: { question: ask.question, schema: ask.schema } }) } };
 }

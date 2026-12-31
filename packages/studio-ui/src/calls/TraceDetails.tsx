@@ -29,7 +29,7 @@ import { ModelPrice } from "./ModelPrice.js";
 import { ProviderDefaults, ReasoningSummary } from "./ProviderDefaults.js";
 import { AskedRunLink, askedRunOf } from "./AskedRunLink.js";
 import { askCallTimeoutMs, askOutcomeWords } from "./ask-words.js";
-import { approvalWords, compact, costHint, costWorkWords, modelRequestFailed, NOTHING_BILLED_WORDS, priceWords, PROMPT_SOURCE_WORDS, ranOnThisMachine, RUNS_HERE_WORDS, tokenWords } from "./call-words.js";
+import { approvalWords, compact, costHint, costWorkWords, exactCostWords, modelRequestFailed, NOTHING_BILLED_WORDS, priceWords, PROMPT_SOURCE_WORDS, ranOnThisMachine, RUNS_HERE_WORDS, tokenWords } from "./call-words.js";
 import {
   isChildCall, offsetWords, statusWords, stepStatus, stepWords, tookWords, traceCostWords, traceTokenWords, unpricedWhy, waitWords, type DecisionActors
 } from "./trace-rows.js";
@@ -109,8 +109,8 @@ function ModelFacts({ call, tree, tryCall, pricing }: {
   readonly call: StudioTraceModelCall; readonly tree: StudioTraceTree; readonly tryCall: TraceActions["tryCall"];
   readonly pricing: { readonly refresh: TraceActions["refresh"] } | undefined;
 }): ReactElement {
-  const cost = traceCostWords(call.cost, 1, call.tokens.reportedCalls);
   const work = costWorkWords(call.call);
+  const cost = work !== undefined && call.call.costUsd !== null ? exactCostWords(call.call.costUsd) : traceCostWords(call.cost, 1, call.tokens.reportedCalls);
   const content = call.call.content;
   return (
     <>

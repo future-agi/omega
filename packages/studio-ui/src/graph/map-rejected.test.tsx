@@ -34,10 +34,11 @@ describe("a rejected approval on the map", () => {
   it("reads Rejected in the outline's words and its announcement", () => {
     const rejected = new Set(["refund"]);
     const text = renderToStaticMarkup(<Outline graph={doc} statuses={{ input: "done", refund: "failed", settle: "not-run" }} rejected={rejected} onSelectNode={() => undefined} />);
-    expect(text).toContain("refund, approval, Rejected");
+    expect(text).toContain("Refund, approval, Rejected");
     expect(text).not.toContain("Failed");
     expect(statusAnnouncement({}, { refund: "failed" }, rejected)).toBe("refund rejected");
     expect(statusAnnouncement({}, { refund: "failed" })).toBe("refund failed");
+    expect(statusAnnouncement({}, { refund: "failed" }, rejected, undefined, doc.nodes)).toBe("Refund rejected");
   });
 
   it("reads Rejected in the list that stands in for a map that cannot be drawn", () => {

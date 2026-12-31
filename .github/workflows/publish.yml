@@ -6,7 +6,7 @@
 # Supported targets (push to main + workflow_dispatch; zero PR/fork/schedule triggers):
 #   - publish_npm              -> https://registry.npmjs.org (@future-agi/omega + 31 @future-agi/omega-* via OIDC)
 #   - publish_pypi_client      -> https://pypi.org/project/omega-client (sdks/python/omega_client via OIDC)
-#   - publish_ghcr             -> ghcr.io/future-agi/omega-{cli,server,studio,sandbox,computer}:<version> (multi-arch linux/amd64,linux/arm64)
+#   - publish_ghcr             -> ghcr.io/future-agi/omega-{cli,server,studio,sandbox,computer}:<version> (multi-arch linux/amd64,linux/arm64; signed by digest with keyless cosign)
 #   - publish_github_release   -> GitHub Release v<version> (signed CLI bundle, SLSA provenance, digest-bound SBOM, release metadata, VS Code package, Homebrew formula, SHA256SUMS),
 #                                 then a pull request moving future-agi/homebrew-tap to that formula (publish-homebrew-tap)
 #   - publish_vscode           -> VS Code Marketplace (future-agi.omega-vscode .vsix), and Open VSX once the owner turns it on
@@ -447,6 +447,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/publish/verify-approval.mjs --environment ghcr-publish
 
+      # Before the pushes: when cosign cannot be installed, no image is pushed that would stay unsigned.
+      - name: Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
       # The images build the CLI from the workspace, and `omega --version` reads its package.json: a push
       # release's version is planned, never committed, so each workspace manifest carries it for the build.
       - name: Stamp the release version into the workspace manifests the images are built from
@@ -488,8 +492,10 @@ jobs:
           GH_ACTOR: ${{ github.actor }}
           OMEGA_POSTHOG_KEY: ${{ vars.OMEGA_POSTHOG_KEY }}
           OMEGA_POSTHOG_HOST: ${{ vars.OMEGA_POSTHOG_HOST }}
+          METADATA: ${{ runner.temp }}/image-metadata
         run: |
           set -euo pipefail
+          mkdir -p "$METADATA"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
           OWNER="${REPOSITORY%%/*}"
           REGISTRY="ghcr.io/${OWNER,,}"
@@ -529,6 +535,7 @@ jobs:
             docker buildx build \
               --platform linux/amd64,linux/arm64 \
               --push \
+              --metadata-file "$METADATA/$name.json" \
               --provenance=true \
               --sbom=true \
               --build-arg "OMEGA_VERSION=$VERSION" \
@@ -554,6 +561,17 @@ jobs:
           push omega-studio docker/studio.Dockerfile . "${TELEMETRY_ARGS[@]}"
           push omega-sandbox docker/sandbox.Dockerfile .
           push omega-computer docker/computer-use/Dockerfile docker/computer-use
+
+      # Keyless: this job's OIDC token is the signer, there is no key. By digest, never by tag.
+      - name: Sign the five images by digest and verify each signature
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+          REPOSITORY: ${{ github.repository }}
+          METADATA: ${{ runner.temp }}/image-metadata
+        run: |
+          set -euo pipefail
+          OWNER="${REPOSITORY%%/*}"
+          node scripts/ci/publish/sign-images.mjs --registry "ghcr.io/${OWNER,,}" --version "$VERSION" --metadata "$METADATA"
 
   publish-github-release:
     name: publish GitHub Release assets (CLI tarball, VS Code package, Homebrew formula)

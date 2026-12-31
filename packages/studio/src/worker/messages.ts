@@ -55,6 +55,8 @@ export interface StudioWorkerEntry extends StudioEntryDisplayMetadata {
   readonly configuredModels?: readonly ConfiguredModel[];
   /** Which step of core's precedence supplies this entry's tool journal (`omega serve /health` reports it; never a value). */
   readonly toolJournal?: "explicit" | "default" | "run-store" | "none";
+  /** That journal is in the worker's memory only, so it is gone with the worker. */
+  readonly toolJournalInMemory?: true;
 }
 
 /** The methods a `--workflow` module's own `store` export has (records then live in it, through the worker). */
@@ -68,6 +70,8 @@ export interface StudioWorkerProject {
   /** Manifest env values: never sent to a browser (the parent redacts them from every body). */
   readonly secretValues: readonly string[];
   readonly exactSecretValues?: readonly string[];
+  /** What the manifest env gives for the model providers' variables, when it gives one: never sent to a browser either. */
+  readonly keyEnv?: Readonly<Record<string, string>>;
   /** Config files found and not loaded (a langgraph.json Studio cannot run): fixed reason and fix text. */
   readonly skippedConfigs?: readonly StudioSkippedConfig[];
   /** Whether the worker, with the manifest env applied, sends traces to Future AGI. */

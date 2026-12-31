@@ -78,7 +78,7 @@ describe("installed Python callable runtime", () => {
     });
     if (second.ok) processes.push(second);
     expect(second.ok, "a shared data directory must have exactly one bridge child owner").toBe(false);
-    if (!second.ok) expect(second.loadError.message).toContain("bridge_data_already_owned");
+    if (!second.ok) expect(second.loadError.message).toMatch(/Last line: bridge_data_already_owned: another omega dev or omega serve already runs this project's Python code\. Use that one, or stop it first/);
     expect(await frames(first)).toHaveLength(1);
     first.process.stop();
     await first.process.exited;

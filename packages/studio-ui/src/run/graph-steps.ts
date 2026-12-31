@@ -44,13 +44,22 @@ export interface GraphStepValues {
   readonly returned: KeptValue;
   /** The times of its record are its own. The server has one time for runs of a node that went on at once. */
   readonly timed: boolean;
+  /** LangGraph's ids of the questions it asked. */
+  readonly asks?: string[];
 }
 const VALUES = "studioGraphStep";
 /** The two places every graph of LangGraph has besides its nodes. */
 const START = "__start__";
 const END = "__end__";
-const marked = (given: KeptValue, returned: KeptValue, timed: boolean) => ({
-  metadata: { [VALUES]: { given, returned, timed } },
+const marked = (
+  given: KeptValue,
+  returned: KeptValue,
+  timed: boolean,
+  asks: readonly string[] = [],
+) => ({
+  metadata: {
+    [VALUES]: { given, returned, timed, ...(asks.length === 0 ? {} : { asks: [...asks] }) },
+  },
 });
 
 /** How the values of a step record stand; undefined for a step that Studio ran itself, whose record holds them. */
@@ -72,6 +81,8 @@ interface Task {
   /** Its result came: with a value, or with a question that it waits on. */
   over: boolean;
   waits: boolean;
+  /** LangGraph's ids of the questions it waits on. */
+  asks: readonly string[];
   /** Only the start of its step was told so far: the event with its task fills it in. */
   bare: boolean;
 }
@@ -142,6 +153,9 @@ export class GraphTasks {
     const asks = own(told, "interrupts");
     task.over = true;
     task.waits = Array.isArray(asks) && asks.length > 0;
+    task.asks = Array.isArray(asks)
+      ? asks.map((ask) => own(ask, "id")).filter((id) => typeof id === "string")
+      : [];
     task.returned = has(told, "result") ? "kept" : "off";
     if (has(told, "result")) task.output = own(told, "result") as JsonValue;
   }
@@ -160,6 +174,7 @@ export class GraphTasks {
       returned: "missing",
       over: false,
       waits: false,
+      asks: [],
       bare,
     };
     this.tasks.push(task);
@@ -334,7 +349,12 @@ function taskSteps(
       endedAt: row?.endedAt ?? own.at(-1)?.endedAt ?? view.endedAt ?? view.updatedAt,
       input: task.input ?? null,
       ...(returned === "kept" && ending.status === "succeeded" ? { output: task.output } : {}),
-      ...marked(task.given === "missing" ? lost : task.given, returned, row !== undefined),
+      ...marked(
+        task.given === "missing" ? lost : task.given,
+        returned,
+        row !== undefined,
+        task.asks,
+      ),
       ...ending,
     } as Omit<StepRecord, "superstep">;
   });
@@ -461,6 +481,7 @@ export function withLiveGraph(
             task === undefined ? "reading" : task.given === "missing" ? tasks.lost : task.given,
             open ? "reading" : task.returned === "missing" ? tasks.lost : task.returned,
             true,
+            task?.asks,
           ),
         } as StepRecord,
       ];
@@ -468,19 +489,30 @@ export function withLiveGraph(
   };
 }
 
-/** The node that asked, for a question of such a graph: the server names the whole graph, which is no step of `shown`. */
+/**
+ * The node that asked, for a question of such a graph: the server names the whole graph, which is no step of `shown`. By
+ * LangGraph's own id of the question, which the key of one of several holds; without it by the time it came. Questions
+ * that came at once have the same time, so a step whose own question is known is never taken for another one's.
+ */
 export function askingNode(
   shown: StudioRunView | undefined,
   nodeId: string,
   askedAt: string,
+  key = "",
 ): string {
-  const waited =
-    shown?.steps.filter(
-      (step) => step.status === "waiting" && graphStepValues(step) !== undefined,
-    ) ?? [];
+  const asks = (step: StepRecord) => graphStepValues(step)?.asks ?? [];
+  const graph = shown?.steps.filter((step) => graphStepValues(step) !== undefined) ?? [];
+  const id = key.startsWith(ONE_OF_SEVERAL) ? key.slice(ONE_OF_SEVERAL.length) : undefined;
+  const named = id === undefined ? undefined : graph.find((step) => asks(step).includes(id));
+  if (named !== undefined) return named.nodeId;
+  const waited = graph.filter(
+    (step) => step.status === "waiting" && (id === undefined || asks(step).length === 0),
+  );
   const before = waited.filter((step) => time(step.startedAt) <= time(askedAt));
   return (before.at(-1) ?? waited[0])?.nodeId ?? nodeId;
 }
+/** The key of one of several questions of a run ends with LangGraph's id of it (studio/src/interrupts/langgraph-pause.ts). */
+const ONE_OF_SEVERAL = "langgraph:id:";
 
 /** The run is shown with the steps of a graph that ran in its own process, while it goes on or after it: no saved point is one of theirs. */
 export const hasGraphSteps = (view: StudioRunView | undefined): boolean =>

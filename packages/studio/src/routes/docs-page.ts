@@ -1,7 +1,7 @@
 // The `/docs` page: the OpenAPI document rendered on the server into one self-contained page. It has no
 // script, font, image or stylesheet from anywhere, and its Content-Security-Policy forbids loading any.
 
-import { STUDIO_OPERATIONS, type StudioOperation } from "@omega/studio-protocol";
+import { STUDIO_OPERATIONS, studioMountedOperations, type StudioOperation } from "@omega/studio-protocol";
 
 /** Nothing may load from anywhere; only the page's own inline styles apply. */
 export const STUDIO_DOCS_CSP = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
@@ -39,7 +39,7 @@ export function renderStudioDocsPage(document: Record<string, unknown>, options:
   const tags = (document.tags ?? []) as Array<{ name: string; description: string }>;
   const schemas = ((document.components as { schemas?: Record<string, unknown> } | undefined)?.schemas ?? {});
   const sections = tags.map((tag) => {
-    const operations = STUDIO_OPERATIONS.filter((operation) => operation.tag === tag.name).map((operation) => renderOperation(operation, document)).join("");
+    const operations = [...STUDIO_OPERATIONS, ...studioMountedOperations()].filter((operation) => operation.tag === tag.name).map((operation) => renderOperation(operation, document)).join("");
     return `<section><h2>${escape(tag.name)}</h2><p class="tag-note">${escape(tag.description)}</p>${operations}</section>`;
   }).join("");
   const schemaList = Object.entries(schemas).map(([name, schema]) =>

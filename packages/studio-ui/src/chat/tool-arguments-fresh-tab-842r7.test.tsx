@@ -2,8 +2,8 @@
 // round 7 (verifier, ARGUMENTS fallback): a tab opened after a decision holds only the pending requests in its
 // project snapshot, so a tool row of an earlier reply had no request to show arguments from: a call answered with an
 // instruction showed only "Not in this reply: …", and an approved call whose arguments the model did not stream said
-// "Not recorded". Opening such a row reads the run's decided approval requests (GET /studio/v1/interrupts?runId=…&status=all)
-// once per run and shows the arguments its request asked about; with no request found, the row keeps its honest words.
+// "Not recorded". Opening such a row reads the run's decided approval requests (GET /studio/v1/interrupts, the chat's
+// own list, else the run's) once and shows the arguments its request asked about; with no request found, the row keeps its honest words.
 // Deterministic fixtures only: no server and no model.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -108,9 +108,9 @@ describe("r7: a fresh tab's tool row reads its decided approval request", () => 
     held.view = viewWith([RESPONDED]);
     held.interrupts.mockReset().mockResolvedValue({ interrupts: [request("refund-2", "respond")] });
     await mount();
-    expect(held.interrupts).not.toHaveBeenCalled();
+    expect(held.interrupts).toHaveBeenCalledWith({ threadId: "thread_1", status: "all" });
     await expand("refund-2");
-    expect(held.interrupts).toHaveBeenCalledWith({ runId: "run_1", status: "all" });
+    expect(held.interrupts).toHaveBeenCalledTimes(1);
     const shown = text(row("refund-2"));
     expect(shown).toContain("As asked for approval:");
     expect(row("refund-2").querySelector('[data-testid="chat-call-asked-arguments"]')).not.toBeNull();

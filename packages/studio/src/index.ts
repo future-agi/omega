@@ -13,6 +13,7 @@ export { checkStudioRunStoreUrl, openStudioRunStoreUrl, StudioRunStoreUrlError, 
 export { MASK_KEY_ENV, mintStudioMaskKey, parseStudioMaskKey, studioSharedMaskScope, StudioMaskKeyError, type StudioSharedMasks } from "./runs/postgres-secret-masks.js";
 export { LEGACY_STUDIO_RUNS_PATH, LegacyStudioRuns } from "./runs/legacy-runs.js";
 export * from "./runs/crons.js";
+export { readStudioVerdict, recordStudioVerdict, type StudioVerdictInput } from "./runs/verdicts.js";
 export type { StudioWorkflowApp } from "./runs/executor.js";
 export { skippedConfigLine } from "./project/langgraph-refusal.js";
 export { discoverStudioProject, workflowModuleSource, NO_ENTRIES_MESSAGE, type StudioProjectSource } from "./project/manifest.js";
@@ -23,6 +24,7 @@ export { STUDIO_ENTRY_KINDS } from "./project/entry-kinds.js";
 export { STUDIO_OPTIONAL_ROUTE_GROUPS, type StudioRouteGroup } from "./routes/route.js";
 export { STUDIO_SERVER_VERSION } from "./routes/info.js";
 export { DEFAULT_STUDIO_RETENTION, type StudioRetentionPolicy, type StudioRetentionReport } from "./store/retention.js";
+export type { StudioRetentionRemoval } from "./store/retention-setting.js";
 /** Validates and normalizes an `--allow-origin` value (re-exported for the CLI). */
 export { normalizeStudioOrigin, studioPlatformLink } from "@omega/studio-protocol";
 export { StudioWorkerHost, DEFAULT_RELOAD_GRACE_MS, type StudioWorkerHostOptions } from "./worker/host.js";

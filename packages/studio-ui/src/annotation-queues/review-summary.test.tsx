@@ -39,6 +39,13 @@ describe("review summary on a run", () => {
     expect(shown).toMatch(/3 minutes ago|3 min/);
     expect(shown).not.toContain("answer_quality");
   });
+  it("shows the right answer a reviewer wrote", async () => {
+    vi.spyOn(api, "listRunFeedback").mockResolvedValue(list(item("f1", { value: false, score: 0, correction: "Your parcel leaves today." }), item("f2")));
+    await mount();
+    expect(controls(host!.tree, "right-answer")).toHaveLength(1);
+    expect(html()).toContain("Your parcel leaves today.");
+    expect(html()).not.toContain("It answered");
+  });
   it("reads again when a review is saved, so a fresh judgement shows without a reload", async () => {
     const spy = vi.spyOn(api, "listRunFeedback").mockResolvedValueOnce(list()).mockResolvedValue(list(item("f1")));
     vi.stubGlobal("window", new EventTarget());
@@ -51,6 +58,11 @@ describe("review summary on a run", () => {
       expect(spy).toHaveBeenCalledTimes(2);
       expect(html()).toContain("Reviewed");
     } finally { vi.unstubAllGlobals(); }
+  });
+  it("names a thumb once, without its key", async () => {
+    vi.spyOn(api, "listRunFeedback").mockResolvedValue(list(item("f1", { key: "thumbs", value: false, score: 0 })));
+    await mount();
+    expect(html()).toContain("<p><strong>Thumbs down</strong></p>");
   });
   it("opens the Review sheet from its button", async () => {
     vi.spyOn(api, "listRunFeedback").mockResolvedValue(list(item("f1")));

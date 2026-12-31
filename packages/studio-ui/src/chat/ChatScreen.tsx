@@ -17,6 +17,7 @@ import { useDevState } from "../drift/DevEvents.js";
 import { entryLoadProblem } from "../failure/load-problem.js";
 import type { GraphRoute, StudioPageRoute } from "../router/routes.js";
 import type { Navigate } from "../router/useRoute.js";
+import { CallsUnseenScope } from "../story/calls-unseen.js";
 import { keptEntryLabel } from "../story/agent-name.js";
 import { runDefaults } from "../story/run-defaults.js";
 import { useStepCalls } from "../story/useStepCalls.js";
@@ -71,7 +72,10 @@ export function ChatScreen(props: EntryViewProps): ReactElement {
   const load = entryLoadProblem(entry.value);
   if (!graph) {
     const name = title ?? entry.value.label;
-    return <ChatView {...props} title={name} runnable={entry.value.runnable} onGraph={toggle} appendOnly={omegaAgent} load={load} />;
+    // An Omega agent's harness makes its model calls itself: Studio is told of its steps, not of these calls.
+    return <CallsUnseenScope value={omegaAgent}>
+      <ChatView {...props} title={name} runnable={entry.value.runnable} onGraph={toggle} appendOnly={omegaAgent} load={load} />
+    </CallsUnseenScope>;
   }
   if (omegaAgent) return <OmegaAgentObserved key={observedKey} client={connection.api} runId={route.runId} onChat={toggle}
     decision={<DecisionPanel inline selection={{ kind: "decision" }} entryId={entryId} graph={undefined} runId={route.runId}

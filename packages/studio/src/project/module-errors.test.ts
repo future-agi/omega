@@ -36,7 +36,7 @@ describe("importLoadError for a .js import of a TypeScript source (omega dev, No
       'Entry "workflow": ./quickstart.ts imports ./tools.js, which does not exist; its TypeScript source ./tools.ts does. omega dev runs TypeScript with Node\'s type stripping, which does not map a .js import to the .ts file.',
     );
     expect(error.hint).toBe(
-      'Import ./tools.ts instead of ./tools.js (TypeScript allows it with "allowImportingTsExtensions" and "noEmit" or "rewriteRelativeImportExtensions"), then restart omega dev.',
+      'Import ./tools.ts instead of ./tools.js (TypeScript allows it with "allowImportingTsExtensions" and "noEmit" or "rewriteRelativeImportExtensions"), then save the file or restart omega dev.',
     );
   });
 

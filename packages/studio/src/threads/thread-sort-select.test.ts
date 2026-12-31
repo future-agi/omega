@@ -61,6 +61,16 @@ it("sorts by status with ties broken by id, and pages stably", async () => {
   expect((await client.listThreads({ sort: "status", order: "desc" })).threads.map((t) => t.id)).toEqual(["w1", "i2", "i1"]); // the id tie-break flips with the order, as it does for every sort
 });
 
+it("select=updatedAt,lastRunId gives the time and the last run of each thread, oldest first, and null before any run", async () => {
+  const client = await start();
+  for (const id of ["r1", "n1"]) await client.createThread({ threadId: id, entryId: "echo" });
+  await client.runOnThread("r1", { input: "first" });
+  const last = await client.runOnThread("r1", { input: "second" });
+  const { threads } = await client.listThreads({ entry: "echo", select: "updatedAt,lastRunId", sort: "updatedAt", order: "asc", limit: "100", offset: "0" });
+  const time = expect.any(String) as unknown as string;
+  expect(threads).toEqual([{ id: "n1", updatedAt: time, lastRunId: null }, { id: "r1", updatedAt: time, lastRunId: last.id }]);
+});
+
 it("select=values equals the thread state values, and is null before any run", async () => {
   const client = await start();
   await client.createThread({ threadId: "r1", entryId: "echo" });

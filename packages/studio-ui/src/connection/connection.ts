@@ -6,7 +6,8 @@
 import { isStudioToken, StudioClient, StudioClientError, withStudioToken, type StudioInfo } from "@omega/studio-protocol/client";
 import { isEmbedded } from "./embed.js";
 import { gateForFailure, gateForInfo, refusedOnSharedLink, serverOfRefusal, type GateState, type ServerKind } from "./gate.js";
-import { accountOf, setActiveAccount } from "./account.js";
+import { accountOf, setActiveAccount } from "./account.js"; import { noAnswer } from "./no-answer.js";
+import { setActiveProject } from "./project-scope.js";
 import { SERVE_TOKEN_META } from "./key-facts-copy.js";
 import { loadKeyFacts } from "./key-facts-load.js";
 import { sharedRunStreams } from "./shared-run-stream.js";
@@ -228,12 +229,14 @@ export class StudioConnection {
     if (embedded) return this.set({ kind: "no-token" });
     const facts = await loadKeyFacts();
     if (client !== this.client) return this.current;
+    // The project's own sign-in: the card asks for the person's access key, never for the server's token.
+    if (serveMeta === "sign-in") return this.set({ kind: "no-token", served: true });
     if (serveMeta.length > 0) return this.set({ kind: "no-token", via: "serve" });
     const read = await facts?.readServer(this.baseUrl);
     if (client !== this.client) return this.current;
-    if (read?.refusal !== undefined && refusedOnSharedLink(read.refusal)) return this.set({ kind: "no-token", shared: true });
+    if (read?.refusal !== undefined && refusedOnSharedLink(read.refusal.message)) return this.set({ kind: "no-token", shared: true });
     // A server that names itself in its refusal gets its own card, as after a refused request (gateForFailure).
-    const via = read?.refusal === undefined ? undefined : serverOfRefusal(read.refusal);
+    const via = read?.refusal === undefined ? undefined : serverOfRefusal(read.refusal.message, read.refusal.expects);
     return this.set({ kind: "no-token", ...(via === undefined ? { server: read?.server ?? "dev" } : { via }) });
   }
 
@@ -295,7 +298,7 @@ export class StudioConnection {
    */
   async fetchText(path: string, signal?: AbortSignal): Promise<string> {
     return this.call(async () => {
-      const response = await fetch(this.baseUrl + path, withStudioToken(this.key ?? "", { method: "GET", ...(signal === undefined ? {} : { signal }) }));
+      const response = await this.fetch(this.baseUrl + path, withStudioToken(this.key ?? "", { method: "GET", ...(signal === undefined ? {} : { signal }) }));
       if (!response.ok) throw new StudioClientError(response.status, "invalid_request", `Request failed (${String(response.status)})`);
       return response.text();
     });
@@ -361,7 +364,7 @@ export class StudioConnection {
     // Set before any listener reads the project: who opened a shared link is not told that something waits for them.
     if (gate.kind === "ready") setLooksOnly(onSharedLink(gate.info));
     // What this browser keeps per account follows the caller info names; a refused key reads as no one's.
-    if (gate.kind === "ready") setActiveAccount(accountOf(this.baseUrl, gate.info));
+    if (gate.kind === "ready") { setActiveProject(gate.info, !wasReady); setActiveAccount(accountOf(this.baseUrl, gate.info)); }
     else if (gate.kind === "no-token" || gate.kind === "rejected" || gate.kind === "forbidden") setActiveAccount(accountOf(this.baseUrl, undefined));
     if (gate.kind === "ready" && !wasReady) this.generation += 1;
     for (const listener of this.listeners) listener(gate, this.generation);
@@ -377,12 +380,18 @@ export class StudioConnection {
     if (init.body !== undefined && !headers.has("content-type")) {
       headers.set("content-type", "application/json");
     }
-    return fetch(`${this.baseUrl}${path}`, { ...init, headers });
+    return this.fetch(`${this.baseUrl}${path}`, { ...init, headers });
+  }
+
+  /** Every request of the page: one that got no answer says so in the page's words. */
+  private async fetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+    try { return await fetch(input, init); }
+    catch (error) { throw noAnswer(error, this.server, init?.method); }
   }
 
   private makeClient(): StudioClient {
     // The page's own client: the runs it starts are stamped as a person's Studio start, not an API client's (startedBy).
-    const client = new StudioClient({ baseUrl: this.baseUrl, token: this.key ?? "", fetch: (input, init) => fetch(input, init), startedIn: "graph" });
+    const client = new StudioClient({ baseUrl: this.baseUrl, token: this.key ?? "", fetch: (input, init) => this.fetch(input, init), startedIn: "graph" });
     // Every part of the page that follows a run reads one server stream of it (shared-run-stream.ts).
     client.streamRun = sharedRunStreams(client.streamRun.bind(client));
     return client;

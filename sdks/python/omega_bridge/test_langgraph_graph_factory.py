@@ -20,7 +20,7 @@ import secrets
 import sys
 import uuid
 
-SELECTION_SHA256 = "b3887e43bd6873d04f4665d22331948b4aba21923b443639e8695bc80f940d58"
+SELECTION_SHA256 = "c1895894372b4f77b87caddfea5024e961a4592430e6d3c22fe5593cb30a2424"
 S = None
 
 # Model-free graphs. Each factory records exactly the configurable it was called with.
@@ -431,13 +431,13 @@ def cases():
                 self.assertIn({"kind": "discovery-read", "result": None}, calls(root))
             with S.project(S.GRAPH_SOURCE + FACTORY_SOURCE, {"chosen": "./selected.py:make_discovery_write"}) as root:
                 with S.child(root) as runtime:
-                    self.failure(runtime)
+                    self.graph_failure(runtime, "chosen", "PermissionError: The Store is read-only while a graph is described (selected.py:")
 
     class GraphFactoryControls(S.Assertions):
         def refused(self, graphs, source=None):
             with S.project((source or S.GRAPH_SOURCE + FACTORY_SOURCE), graphs) as root:
                 with S.child(root) as runtime:
-                    self.failure(runtime)
+                    self.graph_failure(runtime, "chosen", "Graph factor")
                 return root
 
         def test_factory_results_that_are_not_compiled_graphs_are_refused(self):

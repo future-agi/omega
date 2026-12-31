@@ -25,7 +25,8 @@ import { PostgresRunRevision, type AdmittedRunRecord, type QueuedRevisionWork } 
 import type { QueuedRevisionRequest, ThreadAdmissionInput, ThreadAdmissionReservation } from "../store/revision-work.js";
 import { PostgresStudioRuntimeLeases } from "./postgres-runtime-leases.js";
 import {
-  entryFromRow, json, ownIncarnation, startMetadataJson, StudioRunOwnershipLost, type StudioRunAttachment, type StudioRunClaimOptions, type StudioRunIndexEntry,
+  entryFromRow, headFromRow, json, ownedFromRow, ownIncarnation, RUN_HEAD_COLUMNS, RUN_OWNER_COLUMNS, startMetadataJson, StudioRunOwnershipLost,
+  type StudioRunAttachment, type StudioRunClaimOptions, type StudioRunIndexEntry, type StudioRunIndexHead, type StudioRunOwned,
   type StudioRunOwner, type StudioRunProgress, type StudioRunStart
 } from "./run-index.js";
 import type { StudioGatedRunWrites, StudioRevisionGates, StudioRunIndexStore } from "./run-store.js";
@@ -94,8 +95,14 @@ export class PostgresStudioRunIndexStore implements StudioRunIndexStore {
     return new Map((await this.sql("SELECT id, attempt FROM studio_runs")).rows.map((row) => [String(row.id), Number(row.attempt)]));
   }
 
-  async running(): Promise<StudioRunIndexEntry[]> {
-    return (await this.sql("SELECT * FROM studio_runs WHERE status = 'running'")).rows.map(entryFromRow);
+  async heads(ids?: readonly string[]): Promise<StudioRunIndexHead[]> {
+    const { rows } = ids === undefined ? await this.sql(`SELECT ${RUN_HEAD_COLUMNS} FROM studio_runs ORDER BY created_at ${C} DESC, id ${C} ASC`)
+      : await this.sql(`SELECT ${RUN_HEAD_COLUMNS} FROM studio_runs WHERE id = ANY($1::text[])`, [[...ids]]);
+    return rows.map(headFromRow);
+  }
+
+  async running(): Promise<StudioRunOwned[]> {
+    return (await this.sql(`SELECT ${RUN_OWNER_COLUMNS} FROM studio_runs WHERE status = 'running'`)).rows.map(ownedFromRow);
   }
 
   async start(start: StudioRunStart, owner: StudioRunOwner | undefined): Promise<void> {

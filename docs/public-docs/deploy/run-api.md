@@ -8,8 +8,8 @@ The captures below come from `omega serve` on loopback, with a bearer token read
 <details><summary>Source</summary>
 
 - Route table: `packages/studio/src/routes/runs.ts:472` (`POST /studio/v1/runs`) and `packages/studio/src/routes/runs.ts:491` (`POST /studio/v1/runs/{runId}/cancel`).
-- Request parser: `packages/studio-protocol/src/thread.ts:504-552`; run request type: `packages/studio-protocol/src/thread.ts:378-440`; parser allowlist and policy keys: `packages/studio-protocol/src/thread.ts:516-521` and `packages/studio-protocol/src/stream-modes.ts:149`.
-- Run record type: `packages/studio-protocol/src/thread.ts:305-337`.
+- Request parser: `packages/studio-protocol/src/thread.ts:507-555`; run request type: `packages/studio-protocol/src/thread.ts:381-443`; parser allowlist and policy keys: `packages/studio-protocol/src/thread.ts:519-524` and `packages/studio-protocol/src/stream-modes.ts:149`.
+- Run record type: `packages/studio-protocol/src/thread.ts:308-340`.
 
 </details>
 
@@ -100,10 +100,10 @@ The `Location` header names the run's URL. `studio-receipt-id` names the receipt
 
 <details><summary>Source</summary>
 
-- Wait or not: `packages/studio/src/threads/run-start.ts:54-66` (`Prefer` is matched case-insensitively as one comma-separated token).
-- 200 or 202 with `Location`: `packages/studio/src/threads/run-start.ts:551-562`.
+- Wait or not: `packages/studio/src/threads/run-start.ts:55-67` (`Prefer` is matched case-insensitively as one comma-separated token).
+- 200 or 202 with `Location`: `packages/studio/src/threads/run-start.ts:552-563`.
 - Receipt header: `packages/studio/src/receipts/write-receipts.ts:204` and `packages/studio/src/receipts/write-receipts.ts:274`; header name `packages/studio-protocol/src/receipt.ts:21`.
-- Record fields: `packages/studio-protocol/src/run.ts:122-151` and `packages/studio-protocol/src/thread.ts:305-337`.
+- Record fields: `packages/studio-protocol/src/run.ts:122-151` and `packages/studio-protocol/src/thread.ts:308-340`.
 
 </details>
 
@@ -150,11 +150,11 @@ If a deployment stop blocks a run start, see the [`503 deployment_stopped` respo
 <details><summary>Source</summary>
 
 - Invalid JSON: `packages/studio/src/http/body.ts:95`.
-- `invalid_run` for the body shape, input and unknown keys: `packages/studio-protocol/src/thread.ts:511` and `packages/studio-protocol/src/thread.ts:516-521`; `packages/studio-protocol/src/run.ts:233`.
+- `invalid_run` for the body shape, input and unknown keys: `packages/studio-protocol/src/thread.ts:514` and `packages/studio-protocol/src/thread.ts:519-524`; `packages/studio-protocol/src/run.ts:237`.
 - 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:527-531`.
 - 403 origin: `packages/agent-server/src/serve/front-server.ts:508-510`.
-- `entry_not_found` and `entry_unavailable`: `packages/studio/src/threads/run-start.ts:599-610`; no default entry: `packages/studio/src/threads/run-start.ts:226`.
-- `project_not_found`: `packages/studio/src/threads/run-start.ts:226`; `webhook_unavailable`: `packages/studio/src/threads/run-start.ts:525-536`.
+- `entry_not_found` and `entry_unavailable`: `packages/studio/src/runs/entry-execution.ts:12-45`; no default entry: `packages/studio/src/threads/run-start.ts:227`.
+- `project_not_found`: `packages/studio/src/threads/run-start.ts:227`; `webhook_unavailable`: `packages/studio/src/threads/run-start.ts:526-537`.
 
 </details>
 
@@ -379,7 +379,7 @@ The response is one JSON object, about 450 KB on this server, with the keys `ope
 }
 ```
 
-The document had 119 paths and 284 schemas on the server of this capture. The checked-in copy, `packages/studio-protocol/openapi/studio-v1.openapi.json`, grows as operations are added: with the [orchestration script run](#orchestration-script-runs) operations it has 139 paths and 339 schemas. The `createRun` operation lists the responses `200, 202, 400, 401, 403, 404, 409, 422`, and `cancelRun` lists `200, 202, 400, 401, 403, 404, 409, 503`. Every operation uses the `studioToken` bearer scheme.
+The document had 119 paths and 284 schemas on the server of this capture. The checked-in copy, `packages/studio-protocol/openapi/studio-v1.openapi.json`, grows as operations are added, such as the [orchestration script run](#orchestration-script-runs) operations. The `createRun` operation lists the responses `200, 202, 400, 401, 403, 404, 409, 422`, and `cancelRun` lists `200, 202, 400, 401, 403, 404, 409, 503`. Every operation uses the `studioToken` bearer scheme.
 
 <details><summary>Source</summary>
 
@@ -397,6 +397,25 @@ The document had 119 paths and 284 schemas on the server of this capture. The ch
 | `getRunFile` | `curl -sOJ -H "authorization: Bearer $TOKEN" http://127.0.0.1:18080/studio/v1/runs/$RUN_ID/files/0` | 200: the file's bytes with `content-disposition: attachment`, `x-content-type-options: nosniff` and `cache-control: no-store`; markup is sent as `application/octet-stream` | 404 `not_found` (`{"error":{"code":"not_found","message":"Not found"}}`: unknown run, a run not `succeeded`, a bad, missing or unknown index, a link entry), 404 `run_file_not_served` (`details.index`, `details.reason`: `too_many`, `too_large`, `total_too_large`, `damaged`), 401, 403 (a caller refused the run gets what `GET /studio/v1/runs/{runId}` gives it), 503 `storage_unavailable` (the masks of a shared run store could not be loaded) |
 
 If a call fails, check the run view first: its `status` must be `succeeded` and the index must be in `files`. The route is authorized as `runs:read`, like `GET /studio/v1/runs/{runId}`. Code: `packages/studio-protocol/src/conformance/openapi-runs.ts:275-284`.
+
+## Read why a candidate run was promoted
+
+A promotion gate can compare a candidate's run with a baseline's run. `GET /studio/v1/verdicts/{verdictId}` answers that comparison. The id is the promotion decision's id, which the candidate's run record names as `runRecord.promotionDecisionId`.
+
+The answer holds:
+
+- `verdictId`: the promotion decision's id.
+- `candidateRunId` and `baselineRunId`: the two runs that were compared.
+- `candidateScore` and `baselineScore`: their scores.
+- `metric`: what the scores measure, for example `accuracy`.
+- `bar`: the score the candidate had to reach.
+- `decision` and `reason`: what the gate decided, and why.
+
+`decision` is `promoted` or `rejected`, as the gate decided. A gate can reject a candidate whose score reached the bar. `metric` is absent when it was not recorded.
+
+The route is authorized as `runs:read`, and the caller must be able to read both runs. A caller who may read only one of them gets the same 404 as for an unknown id. Deleting either run deletes the verdict.
+
+No route stores a verdict, and `omega serve` does not store one by itself. The program that runs the gate calls `recordStudioVerdict(store, { decision, candidateRunId, baselineRunId, metric })` from `@omega/studio`, with a decision that carries a `candidateVerdict` and two runs of that store. Verdicts are not yet stored with `--run-store-url`: the route answers 404 there.
 
 ## Orchestration script runs
 

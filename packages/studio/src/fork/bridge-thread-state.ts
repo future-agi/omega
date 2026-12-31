@@ -19,6 +19,7 @@ import { busyRunsOf, threadBusyRefusal } from "../runs/multitask.js";
 import { runState } from "../threads/history-view.js";
 import { threadFromState } from "../threads/run-start.js";
 import { readRunView } from "../threads/run-views.js";
+import { isRefusedNativeEdit } from "../threads/thread-head.js";
 import { admitOnThread } from "../threads/thread-admission.js";
 import { studioServerAuthUser, withStudioServerAuthUser } from "../receipts/auth-user.js";
 
@@ -282,12 +283,12 @@ export async function updateBridgeThreadState(context: StudioRouteContext, threa
   } finally { release(); }
 }
 
-/** The newest checkpoint of the thread's newest run that has one, or undefined. */
+/** The newest checkpoint of the thread's newest run that has one and is not an edit the graph refused (that wrote nothing), or undefined. */
 async function currentHeadCheckpoint(state: StudioServerState, threadId: string): Promise<StudioRunView["checkpoints"][number] | undefined> {
   for (const runId of [...state.devStore.threads.runsOf(threadId)].reverse()) {
     const view = await readRunView(state, runId);
     const last = view.checkpoints.at(-1);
-    if (last !== undefined) return last;
+    if (last !== undefined && !isRefusedNativeEdit(view)) return last;
   }
   return undefined;
 }
