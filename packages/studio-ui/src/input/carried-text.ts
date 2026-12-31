@@ -54,6 +54,25 @@ const keptOf = (connection: object, { entry, identity, thread, text, input, raw 
 export function takeReloaded(connection: object, identity: SendIdentity): void {
   for (const { entry, thread, text, input, raw } of takeWaiting(() => ownerOf(connection, identity))) holdText(connection, identity, entry, thread, { text, input: input as JsonValue, raw });
 }
+/** A project by its name, source and stored place, without its server, whose version an update changes; undefined where nothing is stored that tells it from another. */
+function storedProject(identity: SendIdentity): string | undefined {
+  try {
+    const parts = (JSON.parse(identity.project) as unknown[]).slice(1);
+    return typeof parts[3] === "string" ? JSON.stringify(parts) : undefined;
+  } catch { return undefined; }
+}
+/**
+ * After a lost connection the same key is accepted at the same stored project again: what was typed there for a new conversation
+ * stands on its card again, the newest of an agent's. What a send took (`sent`) stays with that send, and a card with newer text keeps it.
+ */
+export function takeReturned(connection: object, identity: SendIdentity, sent: (item: HeldText) => boolean): void {
+  const list = heldText(connection), project = storedProject(identity);
+  if (project === undefined) return;
+  for (const item of [...list].reverse()) {
+    if (item.identity === identity || item.thread !== undefined || item.identity.api !== identity.api || storedProject(item.identity) !== project || sent(item)) continue;
+    if (indexOf(list, identity, item.entry.id, undefined) < 0) list.splice(list.indexOf(item), 1, { ...item, identity });
+  }
+}
 /** Once the page asks for a key, somebody else can be the one who signs in: what waited over a Reload is let go. */
 export function useKeyAskedLetsTextGo(gate: string): void {
   const asks = gate === "no-token" || gate === "rejected" || gate === "forbidden";

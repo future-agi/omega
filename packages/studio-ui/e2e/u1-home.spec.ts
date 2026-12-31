@@ -87,7 +87,7 @@ describe.each(e2eEngines())("U1 Home in %s (built omega dev; function models, de
     await page.locator('[data-testid="attention-summary"]').click();
     const problem = await page.locator('[data-testid="attention-item"][data-entry-id="broken"]').textContent();
     expect(problem).toContain("@omega-fixture/not-installed");
-    expect(problem).toContain("then restart omega dev");
+    expect(problem).toContain("then save the file again or restart omega dev");
     await page.locator('[data-testid="attention-summary"]').click();
     expect(await page.locator('[data-testid="home-recent"]').count()).toBe(0);
     expect(await page.locator('[data-testid="home-waiting"]').count()).toBe(0);

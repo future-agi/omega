@@ -106,7 +106,7 @@ export function namesOf({ threads, views }: Read, stepName?: (id: string) => str
       const view = views.get(run.id);
       const lineage = view !== undefined && Object.hasOwn(view, "lineage") ? view.lineage : undefined;
       return {
-        id: run.id, createdMs: Number.NaN, parentRunId: run.parentRunId, relation: run.relation,
+        id: run.id, createdMs: Number.NaN, parentRunId: run.parentRunId, relation: run.relation, chat: run.chat,
         ...(lineage === undefined ? {} : { editedNodeIds: lineage.editedNodeIds, parentStep: lineage.parentStep,
           edits: forkEdits(view, views.get(lineage.parentRunId)), unchanged: forkUnchanged(view, views.get(lineage.parentRunId)) })
       };

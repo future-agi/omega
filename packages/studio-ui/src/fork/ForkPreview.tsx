@@ -6,6 +6,8 @@
 import { useEffect, useState, type ReactElement } from "react";
 import type { StudioForkPlan } from "@omega/studio-protocol/client";
 import { previewLines, stepBeforeWords, type NodeNamer, type StepBefore } from "./fork-words.js";
+import { useDevState } from "../drift/DevEvents.js";
+import { filesSavedSince } from "../drift/interruption.js";
 import { ThreadBusyNote, type ThreadBusy } from "./ThreadBusyNote.js";
 
 export interface ForkRefusal {
@@ -25,6 +27,8 @@ export interface ForkPreviewProps {
     | { readonly state: "ready"; readonly plan: StudioForkPlan }
     | { readonly state: "drift"; readonly nodeIds: readonly string[]; readonly reason: string }
     | { readonly state: "refused"; readonly refusal: ForkRefusal };
+  /** When the turn began that the fork is made from. */
+  readonly turnBegan?: string | undefined;
   readonly acknowledged: boolean;
   readonly acknowledge: (on: boolean) => void;
   readonly moveTo: (step: number) => void;
@@ -42,13 +46,14 @@ export interface ForkPreviewProps {
   readonly copyEdit?: string | undefined;
 }
 
-export function ForkPreview({ preview, acknowledged, acknowledge, moveTo, nameOf = (id) => id, openRun, retry, openStep, refusalRole = "alert", copyEdit }: ForkPreviewProps): ReactElement {
+export function ForkPreview({ preview, turnBegan, acknowledged, acknowledge, moveTo, nameOf = (id) => id, openRun, retry, openStep, refusalRole = "alert", copyEdit }: ForkPreviewProps): ReactElement {
+  const savedSince = filesSavedSince(turnBegan, useDevState());
   return (
     <section className="fork-stage" aria-label="Preview" data-testid="fork-preview-lines" data-state={preview.state}>
       {preview.state === "loading" && <p className="muted" aria-busy="true">Working out what would run…</p>}
       {preview.state === "ready" && (
         <ul className="fork-lines">
-          {previewLines(preview.plan, nameOf).map((line) => (
+          {previewLines(preview.plan, nameOf, savedSince).map((line) => (
             <li key={line.id} className={line.tone === "warn" ? "fork-line tone-warning" : "fork-line"} data-line={line.id}>
               {line.pieces.map((piece, at) => piece.code === true
                 ? <code key={at}>{piece.strong === true ? <strong>{piece.text}</strong> : piece.text}</code>

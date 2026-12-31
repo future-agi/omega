@@ -140,7 +140,7 @@ The reasons are `too_many` (a run serves its first 10 inline files; links do not
 
 An embedder can read the same list from `@omega/core/run-output-files` (experimental tier). `runOutputFileListing(output)` returns `{ files, droppedUrls }`, and `runOutputFiles(output)` returns the files alone. `runOutputFileBytes(output, index)` returns `{ name, mediaType, data }` for an inline file that can be served, and `undefined` for anything else. The functions do no I/O and fetch nothing.
 
-Source: `packages/core/src/run-output-files.ts:286-320` (`RunOutputFileNotServable`, `RunOutputFile` and the listing and bytes types), `packages/core/src/run-output-files.ts:356` (`runOutputFileListing`), `packages/core/src/run-output-files.ts:362` (`runOutputFiles`), `packages/core/src/run-output-files.ts:367` (`runOutputFileBytes`), `packages/studio-protocol/src/thread.ts:333-336` (`files` and `filesDroppedUrls`), `packages/studio-protocol/src/conformance/openapi-runs.ts:275-284` (the `getRunFile` operation and its 404 text). The exact bodies are asserted in `packages/studio/src/routes/run-files.test.ts`.
+Source: `packages/core/src/run-output-files.ts:286-320` (`RunOutputFileNotServable`, `RunOutputFile` and the listing and bytes types), `packages/core/src/run-output-files.ts:356` (`runOutputFileListing`), `packages/core/src/run-output-files.ts:362` (`runOutputFiles`), `packages/core/src/run-output-files.ts:367` (`runOutputFileBytes`), `packages/studio-protocol/src/thread.ts:336-339` (`files` and `filesDroppedUrls`), `packages/studio-protocol/src/conformance/openapi-runs.ts:275-284` (the `getRunFile` operation and its 404 text). The exact bodies are asserted in `packages/studio/src/routes/run-files.test.ts`.
 
 ## Related
 

@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { discoverStudioProject } from "../project/manifest.js";
-import { createProtectedProjectLoaderForTest, stopProtectedProjectBridges } from "./protected-project-loader.js";
+import { createProtectedProjectLoaderForTest, LANGGRAPH_OPTIONAL_ENV, stopProtectedProjectBridges } from "./protected-project-loader.js";
 
 vi.mock("./private-runtime-bridge.js", async (importOriginal) => ({
   ...await importOriginal<typeof import("./private-runtime-bridge.js")>(),
@@ -59,4 +59,58 @@ it.each([1, 2])("passes inline values and shell overrides to %i selected Node La
     await stopProtectedProjectBridges({} as never, {} as never);
     await rm(root, { recursive: true, force: true });
   }
+});
+
+it("hands a JavaScript graph the model keys a Python graph gets, with their addresses, and nothing else of the shell", async () => {
+  const names = ["OPENAI_API_KEY", "OPENAI_BASE_URL", "ANTHROPIC_API_KEY", "ANTHROPIC_BASE_URL", "LANGSMITH_API_KEY", "LANGSMITH_TRACING", "SEARCH_API_KEY", "DATABASE_URL", "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN"];
+  const seen = async (setUp: () => void, env?: Record<string, string>) => {
+    vi.unstubAllEnvs();
+    vi.stubEnv("OMEGA_DEPLOY_NAME", "");
+    vi.stubEnv("OMEGA_BRIDGE_ENV_PASSTHROUGH", undefined);
+    vi.stubEnv("OMEGA_STUDIO_DEV_WORKER", "1");
+    for (const name of names) vi.stubEnv(name, undefined);
+    setUp();
+    const root = await realpath(await mkdtemp(path.join(tmpdir(), "studio-langgraph-node-model-key-")));
+    try {
+      await writeFile(path.join(root, "langgraph.json"), JSON.stringify({ graphs: { agent: "./graph.mjs:graph" }, ...(env === undefined ? {} : { env }) }));
+      await writeFile(path.join(root, "graph.mjs"), `
+        import { writeFileSync } from 'node:fs';
+        writeFileSync("env.json", JSON.stringify(Object.fromEntries(${JSON.stringify(names)}.filter((name) => name in process.env).map((name) => [name, process.env[name]]))));
+      `);
+      const loader = createProtectedProjectLoaderForTest({} as never, { ...process.env });
+      const beforeImport = vi.fn(async (_values: readonly string[]) => undefined);
+      await loader.load({} as never, discoverStudioProject(root), { beforeImport });
+      return { got: JSON.parse(await readFile(path.join(root, "env.json"), "utf8")) as Record<string, string>, masked: beforeImport.mock.calls.flatMap(([values]) => [...values]) };
+    } finally {
+      await stopProtectedProjectBridges({} as never, {} as never);
+      await rm(root, { recursive: true, force: true });
+    }
+  };
+  const shell = () => {
+    vi.stubEnv("OPENAI_API_KEY", "synthetic-openai-key");
+    vi.stubEnv("OPENAI_BASE_URL", "https://gateway.example.com/v1");
+    vi.stubEnv("LANGSMITH_TRACING", "true");
+    vi.stubEnv("ANTHROPIC_API_KEY", "");
+    for (const other of ["SEARCH_API_KEY", "DATABASE_URL", "AWS_SECRET_ACCESS_KEY", "GITHUB_TOKEN"]) vi.stubEnv(other, `synthetic-other-${other}`);
+  };
+  const plain = await seen(shell);
+  expect(plain.got).toEqual({ OPENAI_API_KEY: "synthetic-openai-key", OPENAI_BASE_URL: "https://gateway.example.com/v1", LANGSMITH_TRACING: "true" });
+  expect(plain.masked).toContain("synthetic-openai-key");
+  expect(plain.masked, "a setting is no secret").not.toContain("true");
+  // What langgraph.json names is as before: the shell's value first, else its own.
+  expect((await seen(shell, { OPENAI_API_KEY: "", SEARCH_API_KEY: "" })).got).toMatchObject({ OPENAI_API_KEY: "synthetic-openai-key", SEARCH_API_KEY: "synthetic-other-SEARCH_API_KEY" });
+  expect((await seen(() => undefined, { OPENAI_API_KEY: "synthetic-own-key" })).got).toEqual({ OPENAI_API_KEY: "synthetic-own-key" });
+  expect((await seen(() => undefined)).got).toEqual({});
+  // omega serve hands over none of the server's own by itself: langgraph.json names what a graph gets there.
+  const server = () => { shell(); vi.stubEnv("OMEGA_STUDIO_DEV_WORKER", undefined); };
+  expect((await seen(server)).got).toEqual({});
+  expect((await seen(server, { OPENAI_API_KEY: "" })).got).toEqual({ OPENAI_API_KEY: "synthetic-openai-key" });
+  // A server whose operator limits what a project gets hands over none of them by itself.
+  expect((await seen(() => { shell(); vi.stubEnv("OMEGA_BRIDGE_ENV_PASSTHROUGH", "SEARCH_API_KEY"); })).got).toEqual({});
+}, 60_000);
+
+it("names the same variables as the Python LangGraph adapter", async () => {
+  const adapter = await readFile(new URL("../../../../sdks/python/omega_bridge/adapters/langgraph.py", import.meta.url), "utf8");
+  const listed = /^OPTIONAL_ENV = \(([^)]*)\)/m.exec(adapter)![1]!;
+  expect([...listed.matchAll(/"([A-Z_]+)"/g)].map(([, name]) => name)).toEqual([...LANGGRAPH_OPTIONAL_ENV]);
 });

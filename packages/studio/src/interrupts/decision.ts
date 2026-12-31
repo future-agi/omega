@@ -15,6 +15,7 @@ import {
 import { checkResponse, checkReviewAllowance, checkToolDecision, editProblems } from "../tool-approvals/decide.js";
 import { editedArguments } from "../tool-approvals/registry.js";
 import { approvalDecisions, approvalRules, matchesApprovalFallback, type StudioApprovalRules } from "./approval-rules.js";
+import { callAnswerProblems, callQuestions } from "./call-questions.js";
 import { toolReviewAllowance, type StudioInterruptRow } from "./interrupt-store.js";
 import { isLangGraphPauseOf } from "./langgraph-pause.js";
 
@@ -57,8 +58,10 @@ export function checkDecision(
     checkApprovalKey(record, workflowRunApprovalRequests(record), row.approvalBinding ?? row.key,
       request.decision === "respond" ? "respond" : request.decision === "approve", edits);
   }
+  const questions = row.kind === "approval" ? callQuestions(row.input) : [];
+  if (questions.length > 0) checkCallAnswers(row, request, questions);
   if (request.decision === "reject") refuseRejectWithoutReason(request.reason);
-  if (row.kind !== "wait" && request.answer !== undefined) {
+  if (row.kind !== "wait" && questions.length === 0 && request.answer !== undefined) {
     throw new StudioProtocolError("invalid_decision", `Only a wait takes an answer; this is ${article(row.kind)}`, 422, { field: "answer" });
   }
   if (row.kind !== "tool" && row.kind !== "approval" && request.edits !== undefined) {
@@ -100,6 +103,20 @@ export function listedCallIds(input: JsonValue): string[] | undefined {
   return ids;
 }
 
+/** An agent's question takes an answer that fits its schema, and nothing else: its run cannot go on without one. */
+function checkCallAnswers(
+  row: Pick<StudioInterruptRow, "label" | "nodeId">, request: StudioInterruptResolveRequest, questions: ReturnType<typeof callQuestions>
+): void {
+  if (request.decision !== "approve") {
+    throw new StudioProtocolError("invalid_decision", "The agent asks a question here, which takes an answer and no rejection: approve with the answer", 422,
+      { field: "decision", allowed: ["approve"] });
+  }
+  const problems = callAnswerProblems(questions, request.answer);
+  if (problems.length === 0) return;
+  throw new StudioProtocolError("invalid_answer", `The answer does not fit ${row.label ?? row.nodeId}: ${problems[0]!.path} ${problems[0]!.message}. Send answer as an object with one answer per call id`, 422,
+    { field: "answer", problems: problems as unknown as JsonValue[] });
+}
+
 /** Receipt verdict for a review that selected each call individually. */
 export function callDecisionVerdict(calls: Readonly<Record<string, boolean>>): "approve" | "reject" | "mixed" {
   const results = Object.values(calls);
@@ -111,7 +128,8 @@ function checkCalls(row: Pick<StudioInterruptRow, "kind" | "input">, request: St
   const refuse = (message: string) => new StudioProtocolError("invalid_decision", message, 422, { field: "calls" });
   if (row.kind !== "approval") throw refuse(`Only an approval that lists separate calls takes per-call decisions; this is ${article(row.kind)}`);
   if (request.decision !== "approve") throw refuse("Reject denies every call; to deny only some, approve with those calls unchecked");
-  const listed = listedCallIds(row.input);
+  const asking = new Set(callQuestions(row.input).map((item) => item.callId));
+  const listed = listedCallIds(row.input)?.filter((id) => !asking.has(id));
   if (listed === undefined) throw refuse("This approval does not list separate calls");
   const sent = Object.keys(calls);
   const missing = listed.filter((id) => !sent.includes(id));
@@ -119,7 +137,7 @@ function checkCalls(row: Pick<StudioInterruptRow, "kind" | "input">, request: St
   if (missing.length > 0 || extra.length > 0) {
     throw refuse(`Send one decision for each listed call: ${[...missing.map((id) => `missing ${id}`), ...extra.map((id) => `unknown ${id}`)].join(", ")}`);
   }
-  if (sent.every((id) => calls[id] === false)) throw refuse("Every call is denied: reject instead, with a reason");
+  if (asking.size === 0 && sent.every((id) => calls[id] === false)) throw refuse("Every call is denied: reject instead, with a reason");
 }
 
 /** Where an answer breaks its schema (`$` is the answer itself); empty when it fits or no schema is declared. */
@@ -145,8 +163,10 @@ export function decisionEffect(
   const approved = request.decision === "approve";
   const reason = hasDecisionReason(request.reason) ? request.reason.trim() : undefined;
   const reviewed = reviewerValue(row, request, reason);
-  const value: JsonValue = reviewed !== undefined ? reviewed : Object.hasOwn(request, "calls") && request.calls !== undefined && row.kind === "approval"
-    ? { approved: true, calls: { ...request.calls }, ...(reason === undefined ? {} : { reason }) }
+  const calls = Object.hasOwn(request, "calls") && request.calls !== undefined && row.kind === "approval" ? { calls: { ...request.calls } } : undefined;
+  const answers = row.kind === "approval" && approved && request.answer !== undefined ? { answers: request.answer } : undefined;
+  const value: JsonValue = reviewed !== undefined ? reviewed : calls !== undefined || answers !== undefined
+    ? { approved: true, ...calls, ...answers, ...(reason === undefined ? {} : { reason }) }
     : reason === undefined ? approved : { approved, reason };
   return { kind: "resume", request: { checkpointId, metadata: { workflowApprovals: { [row.approvalBinding ?? row.key]: value } } } };
 }
@@ -167,6 +187,7 @@ export function decisionSummary(
   switch (request.decision) {
     case "approve": {
       if (row.kind === "approval" && editedArguments(row, request.edits) !== undefined) return `Approved ${name} with edited input`;
+      if (row.kind === "approval" && request.answer !== undefined) return `Answered ${name}`;
       if (!Object.hasOwn(request, "calls") || request.calls === undefined) return `Approved ${name}`;
       const decided = Object.values(request.calls);
       return `Approved ${decided.filter(Boolean).length} of ${decided.length} calls in ${name}`;

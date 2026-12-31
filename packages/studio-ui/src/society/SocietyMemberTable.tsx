@@ -5,13 +5,16 @@ import type {
   StudioSocietyMemberFold,
 } from "@omega/studio-protocol/client";
 import { lastBoardLine } from "./society-model.js";
-import { boardMemberWord } from "./society-words.js";
+import type { MemberTeam } from "./society-controls.js";
+import { boardMemberWord, spendWords } from "./society-words.js";
 
 export interface SocietyMemberTableProps {
   readonly board: SocietyBoardView;
   /** The society's own members by id: their names, and what a member without a task is doing. */
   readonly folded?: ReadonlyMap<string, StudioSocietyMemberFold>;
   readonly ended?: boolean;
+  /** Each member's teams, for a member that is paused in one of them. */
+  readonly teams?: ReadonlyMap<string, readonly MemberTeam[]> | undefined;
   readonly selectedMemberId: string | undefined;
   readonly onSelect: (memberId: string) => void;
   readonly onPage?: (offset: number) => void;
@@ -21,6 +24,7 @@ export function SocietyMemberTable({
   board,
   folded,
   ended = false,
+  teams,
   selectedMemberId,
   onSelect,
   onPage,
@@ -51,6 +55,7 @@ export function SocietyMemberTable({
               member={member}
               folded={folded?.get(member.id)}
               ended={ended}
+              teams={teams?.get(member.id)}
               selected={member.id === selectedMemberId}
               onSelect={onSelect}
             />
@@ -91,12 +96,14 @@ function MemberRow({
   member,
   folded,
   ended,
+  teams,
   selected,
   onSelect,
 }: {
   readonly member: SocietyBoardMember;
   readonly folded: StudioSocietyMemberFold | undefined;
   readonly ended: boolean;
+  readonly teams: readonly MemberTeam[] | undefined;
   readonly selected: boolean;
   readonly onSelect: (id: string) => void;
 }): ReactElement {
@@ -125,13 +132,13 @@ function MemberRow({
           aria-pressed={selected}
           onClick={() => onSelect(member.id)}
         >
-          {boardMemberWord(member, folded, ended)}
+          {boardMemberWord(member, folded, ended, teams)}
         </button>
       </td>
       <td>{member.role ?? "Unassigned"}</td>
       <td title={member.task ?? ""}>{member.task ?? "—"}</td>
       <td>{elapsed(member)}</td>
-      <td>{formatSpend(member)}</td>
+      <td>{spendWords(member.spend)}</td>
       <td>{member.placement ?? "local"}</td>
       <td className="society-last-line" title={lastBoardLine(member)}>
         {lastBoardLine(member)}
@@ -146,8 +153,4 @@ function elapsed(member: SocietyBoardMember): string {
   if (!Number.isFinite(start) || !Number.isFinite(end)) return "—";
   const seconds = Math.max(0, Math.round((end - start) / 1000));
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-}
-
-function formatSpend(member: SocietyBoardMember): string {
-  return `$${member.spend.usd.toFixed(4)} · ${member.spend.tokens.toLocaleString("en-US")} tok`;
 }

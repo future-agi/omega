@@ -51,6 +51,25 @@ The test (`examples/docs/deploy/docker/container-command.test.ts`) checks the st
 
 </details>
 
+## Verify an image
+
+The release workflow signs the five images on GitHub Container Registry by digest with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) (keyless: the signer is the workflow itself, and the signature is in the public Rekor log). To check that an image was published by this repository's release, with cosign 3 and the version you run:
+
+<!-- verified-by: scripts/ci/publish/sign-images.test.mjs -->
+```sh
+OMEGA_VERSION=x.y.z   # the release you run
+cosign verify \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github\.com/future-agi/omega/\.github/workflows/publish\.yml@refs/(heads/main|tags/v.+)$' \
+  "ghcr.io/future-agi/omega-server:$OMEGA_VERSION"
+```
+
+It prints the signed digest and exits 0. Do the same for `omega-cli`, `omega-studio`, `omega-sandbox` and `omega-computer`. To be sure that you run the image you checked, pull it by that digest: `ghcr.io/future-agi/omega-server@sha256:<digest>`.
+
+- `no signatures found`: the image is not signed. Releases published before signing was added carry no signature.
+- `no matching CertificateIdentity found`: something other than this repository's release workflow signed it. Do not run it.
+- Only `ghcr.io/future-agi` holds signed images. Copies on Docker Hub are not signed.
+
 ## What the image contains
 
 | Part | In the image |
@@ -66,6 +85,6 @@ To update, rebuild the image from a newer checkout. The container is not a git c
 
 <details><summary>Source</summary>
 
-The install is classified as a git checkout only when its entry script is inside a git repository (`packages/cli/src/update/update-command.ts:84-110`), and `.dockerignore` leaves `.git` out. The release server has no default; a valid environment URL takes precedence over the persisted `releaseBaseUrl` (`packages/cli/src/update/release-source.ts:29`, `packages/cli/src/update/release-source.ts:114-121`, `packages/cli/src/update/release-source.ts:371-379`). An installer-recorded source is a fallback only for an install whose ownership check accepts it (`packages/cli/src/update/installer-release-source.ts:54-88`). With no source, a user-invoked update exits 1 (`packages/cli/src/update/update-command.ts:470-476`, `packages/cli/src/update/update-command.ts:378-379`). The default help command prints and returns (`packages/cli/src/cli-main.ts:825-833`); `omega web` opens its HTTP listener (`packages/cli/src/web-command.ts:676-678`, `packages/cli/src/web-command.ts:1927-1952`), `omega serve` starts the agent server (`packages/cli/src/serve-command.ts:234-243`, `packages/agent-server/src/serve/agent-server.ts:504-519`), and `omega dev` starts Studio (`packages/cli/src/dev/dev-command.ts:308-317`, `packages/cli/src/dev/dev-start.ts:206-217`).
+The install is classified as a git checkout only when its entry script is inside a git repository (`packages/cli/src/update/update-command.ts:84-110`), and `.dockerignore` leaves `.git` out. The release server has no default; a valid environment URL takes precedence over the persisted `releaseBaseUrl` (`packages/cli/src/update/release-source.ts:29`, `packages/cli/src/update/release-source.ts:114-121`, `packages/cli/src/update/release-source.ts:371-379`). An installer-recorded source is a fallback only for an install whose ownership check accepts it (`packages/cli/src/update/installer-release-source.ts:54-88`). With no source, a user-invoked update exits 1 (`packages/cli/src/update/update-command.ts:470-476`, `packages/cli/src/update/update-command.ts:378-379`). The default help command prints and returns (`packages/cli/src/cli-main.ts:825-833`); `omega web` opens its HTTP listener (`packages/cli/src/web-command.ts:676-678`, `packages/cli/src/web-command.ts:1927-1952`), `omega serve` starts the agent server (`packages/cli/src/serve-command.ts:234-243`, `packages/agent-server/src/serve/agent-server.ts:505-520`), and `omega dev` starts Studio (`packages/cli/src/dev/dev-command.ts:309-318`, `packages/cli/src/dev/dev-start.ts:206-217`).
 
 </details>

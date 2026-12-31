@@ -22,7 +22,7 @@
 //   POST   /studio/v1/crons/{cronId}/run         start a background run now (202), without changing the schedule
 //   DELETE /studio/v1/crons/{cronId}             delete
 
-import { PRESET_DECISION_HEADER } from "./preset-decision.js";
+import { PRESET_DECISION_HEADER } from "./preset-decision.js"; import { cronWebhookRefusal } from "./cron-webhook-refusal.js"; import type { ServeRunEventsState } from "./run-events/config.js";
 import { createHash, randomUUID } from "node:crypto";
 import { findProviderFileReference, PROVIDER_FILE_ID_NOT_ALLOWED_CODE, PROVIDER_FILE_ID_NOT_ALLOWED_MESSAGE } from "@omega/core";
 import type { IncomingMessage } from "node:http";
@@ -50,10 +50,6 @@ const COUNT_CRONS = `${CRONS_PATH}/count`;
 const THREAD_CRONS = /^\/studio\/v1\/threads\/([^/]+)\/crons$/;
 const MAX_BODY_BYTES = 200_000;
 
-/** The run events contract's sentence for a run or cron create that names a webhook where no run events are sent. */
-export const SERVE_CRON_WEBHOOK_UNAVAILABLE =
-  "Run webhooks are not available on this deployment. They are delivered by Future AGI: deploy this agent on Future AGI to use them, or send the run again with \"webhook\": null.";
-
 export interface ServeCronsOptions {
   readonly devStore: StudioDevStore;
   /** Enabled tenant from verified dispatch configuration; absent means delegated schedules cannot fire. */
@@ -66,6 +62,10 @@ export interface ServeCronsOptions {
   readonly auth?: ServeAuthHandlers | undefined;
   /** The server sends run events: a cron may name a webhook. */
   readonly runEvents: boolean;
+  /**
+   * Without run events: why, so that a cron naming a webhook is refused with the reason (cron-webhook-refusal.ts).
+   */
+  readonly runEventsOff?: ServeRunEventsState | "dev";
   /** Studio's loopback address and its own token: where each firing's run starts. */
   readonly upstream: { readonly host: string; readonly port: number; readonly token: string };
   /** A check container (OMEGA_RUN_SOURCE=check): the routes answer, nothing fires. */
@@ -438,7 +438,7 @@ function serveCronsMount(store: StudioCronStoreLike, postgres: ReturnType<NonNul
     threadStamp: Readonly<Record<string, string>> | undefined, scope: Readonly<Record<string, string>> | undefined, thread: { readonly id: string; readonly entryId: string | null } | undefined): StudioCronCreateInput => {
     // A webhook nothing here could deliver is refused before the cron exists, as a run's is.
     if (parseStudioRunWebhook(parsedCron.runBody) !== undefined && !options.runEvents) {
-      throw new StudioProtocolError("webhook_unavailable", SERVE_CRON_WEBHOOK_UNAVAILABLE, 400);
+      throw new StudioProtocolError("webhook_unavailable", cronWebhookRefusal(options.runEventsOff), 400);
     }
     if (threadId !== null && thread === undefined) throw threadNotFound(threadId);
     const project = options.project();
@@ -636,7 +636,7 @@ function serveCronsMount(store: StudioCronStoreLike, postgres: ReturnType<NonNul
       // deployment-specific; an update obeys the current deployment's create rules for the webhook it leaves in place or sets.
       const effective = Object.hasOwn(patch, "webhook") ? { ...existing.request, webhook: patch.webhook ?? null } : existing.request;
       if (parseStudioRunWebhook(effective) !== undefined && !options.runEvents) {
-        throw new StudioCronError("invalid_cron", SERVE_CRON_WEBHOOK_UNAVAILABLE);
+        throw new StudioCronError("invalid_cron", cronWebhookRefusal(options.runEventsOff));
       }
     }
     const row = await store.update(id, patch);

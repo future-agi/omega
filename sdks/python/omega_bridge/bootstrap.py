@@ -22,7 +22,8 @@ watch_parent(); sys.stdout.reconfigure(line_buffering=True)  # Each line that th
 from omega_bridge._orjson_compat import ensure_orjson
 ensure_orjson()
 from omega_bridge.store_migrate import migrate as migrate_legacy_stores, project_store
-from omega_bridge.registry import (ThreadCopySourceEmpty, UnsafeThreadPath, keep_pause_as_thread, kept_pause_expired, checkpoint_rollback, copy_thread, discover, erase_deployment, forget_thread, json_value,
+from omega_bridge._load_errors import LoadRefused, _refusal, asked_for, load_error
+from omega_bridge.registry import (ContractError, ThreadCopySourceEmpty, UnsafeThreadPath, keep_pause_as_thread, kept_pause_expired, checkpoint_rollback, copy_thread, discover, erase_deployment, forget_thread, json_value, shown_path,
                                    load_adapters, recover_checkpoint_rollbacks, state_parts, supports_native_replay, supports_pending_interrupts, supports_thread_copy, supports_thread_fork, ThreadForkRefused,
                                    supports_state_edit_continue,
                                    thread_scope, thread_state, content_free_native, valid_checkpoint_namespace, valid_replay_namespace, valid_configurable, valid_recursion_limit, validate_frame,
@@ -53,7 +54,8 @@ def acquire_data_owner():
     # reservations are safe only when one child owns this native data directory. POSIX locks the directory
     # itself, so owning it adds no file (a refused request still leaves the directory empty). msvcrt cannot
     # lock a directory handle, so Windows locks a marker file inside it that must never be unlinked.
-    refused = "bridge_data_already_owned: stop the other bridge child before opening this data directory"
+    refused = ("bridge_data_already_owned: another omega dev or omega serve already runs this project's Python code. "
+               "Use that one, or stop it first and then start this one again.")
     if os.name == "nt":
         import msvcrt
         owner = (DATA_ROOT / ".owner.lock").open("a+b")
@@ -65,7 +67,7 @@ def acquire_data_owner():
             msvcrt.locking(owner.fileno(), msvcrt.LK_NBLCK, 1)
         except OSError:
             owner.close()
-            raise RuntimeError(refused) from None
+            raise SystemExit(refused) from None
         return owner
     import fcntl
     owner = os.open(DATA_ROOT, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))  # Not inherited by subprocesses.
@@ -73,7 +75,7 @@ def acquire_data_owner():
         fcntl.flock(owner, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         os.close(owner)
-        raise RuntimeError(refused) from None
+        raise SystemExit(refused) from None
     return owner
 
 
@@ -81,7 +83,7 @@ DATA_OWNER = acquire_data_owner()
 PROJECT_ROOT = Path.cwd().resolve()
 from omega_bridge import persistence
 from omega_bridge import store_filter
-from omega_bridge._error_text import error_text, one_line, run_strings
+from omega_bridge._error_text import error_text, one_line, own_words, run_strings
 persistence.configure(os.environ, DATA_ROOT)  # the database URI is the process's own: read once, then hidden
 # `omega dev --debug-port <n> [--wait-for-client]`: read before the scrub below deletes every OMEGA_* name.
 DEBUG_PORT = os.environ.get("OMEGA_BRIDGE_DEBUG_PORT") or None  # "" is no debug port
@@ -136,14 +138,29 @@ try:
         if not callable(invoke):
             raise TypeError("Export is not callable")
     else:
-        catalog = discover(PROJECT_ROOT, adapters)
+        catalog = discover(PROJECT_ROOT, adapters, DATA_ROOT / "scan.json")
         for entry_id, (selected, adapter, agent) in catalog.items():
             if "loadError" not in selected and hasattr(adapter, "own_store_notice"):
                 adapter.own_store_notice(entry_id, agent)
-except Exception:
-    entry["loadError"] = ({"code": "module_failed", "message": "Callable import failed",
-                           "hint": "Check the module and exported callable in the project."} if explicit else
-                          {"code": "discovery_failed", "message": "Adapter discovery failed", "hint": None})
+except (Exception, SystemExit) as error:
+    if explicit:
+        entry["loadError"] = {"code": "module_failed", "message": "Callable import failed",
+                              "hint": "Check the module and exported callable in the project."}
+    elif isinstance(error, ContractError):
+        entry["loadError"] = {"code": "discovery_failed", "message": "Adapter discovery failed", "hint": None}
+    else:
+        entry["loadError"] = (error, None)
+# The exceptions of discovery become words here. They hold no text of the error; the masking is for the name of a file or a folder.
+for selected, _, _ in catalog.values():
+    if isinstance(selected.get("loadError"), tuple):
+        error, subject = selected["loadError"]
+        asked = None if isinstance(error, (LoadRefused, ModuleNotFoundError, SyntaxError, SystemExit)) else asked_for(error)
+        selected["loadError"] = {key: value if key == "code" or value is None else own_words(value)
+                                 for key, value in load_error(PROJECT_ROOT, error, subject, asked).items()}
+        if selected is entry:
+            entry["loadError"]["code"] = "discovery_failed"  # The reason of the whole catalog, not of one graph.
+            if entry["loadError"]["hint"] is None and not isinstance(error, LoadRefused) and _refusal(error) is None:
+                entry["loadError"]["message"] = "Adapter discovery failed"  # No line of the project and no check of ours had a part in it.
 
 CONTROL = Lock()
 from omega_bridge._event_loop import run_on_bridge_loop as _run_on_bridge_loop
@@ -416,7 +433,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise asyncio.CancelledError
             if "loadError" in selected:
                 code = selected["loadError"]["code"]
-                terminal = ("error", {"message": "Callable is unavailable" if explicit else "Adapter discovery failed",
+                terminal = ("error", {"message": "Callable is unavailable" if explicit else selected["loadError"]["message"],
                                       "code": code})
             elif explicit:
                 output = invoke(body)
@@ -552,7 +569,7 @@ class Handler(BaseHTTPRequestHandler):
                     entries.append(described)
             except Exception:
                 return self.reply(500, {"error": "describe_failed"})
-            self.reply(200, {"protocol": PROTOCOL, "agent": {"language": "python", "version": sys.version.split()[0]}, "entries": entries})
+            self.reply(200, {"protocol": PROTOCOL, "agent": {"language": "python", "version": sys.version.split()[0], "path": shown_path(PROJECT_ROOT, sys.executable)}, "entries": entries})
         elif self.path == "/omega-bridge/v1/health":
             self.reply(200, {"ready": True})  # Transport ready; describe carries entry load failures.
         else:

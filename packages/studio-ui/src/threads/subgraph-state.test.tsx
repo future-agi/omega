@@ -130,6 +130,27 @@ describe("Thread state history: subgraph state of a saved checkpoint", () => {
     expect(h.close).toHaveBeenCalledOnce();
   });
 
+  it("keeps the editor, what was typed and the reason when the graph refuses the change, which makes the thread busy meanwhile", async () => {
+    const usual = h.fetch.getMockImplementation()!;
+    let answer!: () => void;
+    const refused = new Promise<Response>((resolve) => { answer = () => resolve(json({ error: { code: "invalid_request", message: "Invalid LangGraph state update, node or checkpoint" } }, 422)); });
+    h.fetch.mockImplementation((input, init) => init?.method === "POST" ? refused : usual(input, init));
+    mount(); await host!.settle();
+    click(host!, "thread-history-subgraphs"); await host!.settle();
+    click(host!, "subgraph-edit-state"); await host!.settle();
+    change(host!, "state-json", '{"rebate":150}'); click(host!, "subgraph-save");
+    h.lastRunStatus = "running"; host!.render(); await host!.settle();
+    expect(controls(host!.tree, "subgraph-save")).toHaveLength(1);
+    answer(); await host!.settle();
+    h.lastRunStatus = "failed"; host!.render(); await host!.settle();
+    expect(renderToStaticMarkup(<>{host!.tree}</>)).toContain("Nothing was saved: the graph refused this change. sub&#x27;s state shows no rebate. It has steps.");
+    expect(controls(host!.tree, "subgraph-save")[0]!.props.disabled).toBe(false);
+    expect(h.navigate).not.toHaveBeenCalled();
+    h.fetch.mockImplementation(usual);
+    click(host!, "subgraph-save"); await host!.settle();
+    expect(JSON.parse(String(posts().at(-1)![1]?.body)).values).toEqual({ rebate: 150 });
+  });
+
   it("offers no subgraph edit when the entry is not a bridge, the thread is busy, or the child has no next step", async () => {
     for (const [set, make] of [
       [() => { h.bridge = false; }, undefined], [() => { h.lastRunStatus = "running"; }, undefined],

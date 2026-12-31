@@ -41,7 +41,9 @@ Omega: **Available** — `omega.studio.json` describes native project entries in
 }
 ```
 
-Full `langgraph.json` configuration mapping is **In progress**; metadata import does not apply environment files, custom authentication, store, HTTP or webhook settings.
+A project with a `langgraph.json` at its root runs without conversion: `omega dev`, `omega serve` and `omega deploy` read the file themselves. They take its `graphs` and `env`, and for Python graphs also `store`, `auth`, `http` and `checkpointer`; some of these apply under `omega serve` only. [Describe a LangGraph project](../../deploy/langgraph-json.md) says for each setting what it does here and what is refused.
+
+`omega deploy import` is different: it records the graphs' metadata only and does not apply environment files, custom authentication, store, HTTP or webhook settings.
 
 See [Deployment quickstart](../../deploy/quickstart.md#before-you-start) and [Describe a LangGraph project](../../deploy/langgraph-json.md#configuration-and-environment).
 

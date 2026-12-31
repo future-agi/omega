@@ -105,7 +105,7 @@ describe.each(e2eEngines())("U2 the conversation story in %s (built omega dev; f
     await page.locator('[data-testid="turn-menu"]').click();
     const items = (await page.locator('.turn-menu-list [role="menuitem"]').allInnerTexts()).map((text) => text.replace(/\s+/g, " ").trim());
     const own = ["Copy answer", "Copy local access link", "Run record", "Timing", "Share…", "Run this turn again", "Export turn", "Show every step", "Show raw events"];
-    const at = own.map((label) => items.findIndex((text) => text.split(" d")[0] === label));
+    const at = own.map((label) => items.findIndex((text) => text === label || text.startsWith(`${label} `)));
     expect(at.every((i, n) => i >= 0 && (n === 0 || i > at[n - 1]!)), `the turn's own items, in order: ${items.join(" | ")}`).toBe(true);
     expect(/^Show chats/.test(items.at(-1) ?? ""), "the last item shows chats").toBe(true);
     // Run settings sit in the composer's footer (§6.4), never in ⋯.

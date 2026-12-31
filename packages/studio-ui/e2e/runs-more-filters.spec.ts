@@ -295,6 +295,19 @@ describe.each(e2eEngines())("the Runs page's filters in %s", (engine) => {
       await at(page, "runs-status").focus();
       expect(new URL(page.url()).hash).toBe("#/runs");
 
+      // One press takes a chip off, also from a field that holds typed text; that text is taken as well. Clear all takes both.
+      await at(page, "runs-entry").selectOption("(none)");
+      await at(page, "runs-feedback-key").click();
+      await page.keyboard.type("no-such-key");
+      await at(page, "runs-chip-remove-entry").click();
+      await expect.poll(() => new URL(page.url()).hash).toBe("#/runs?feedbackKey=no-such-key");
+      await at(page, "runs-started").selectOption("between");
+      await at(page, "runs-since").fill("2026-01-02T03:04");
+      await at(page, "runs-filters-clear").click();
+      await later();
+      expect(new URL(page.url()).hash).toBe("#/runs");
+      expect(await at(page, "runs-feedback-key").inputValue()).toBe("");
+
       // The models are asked for once, however often the fields are opened: the answer is dear with many runs.
       for (let n = 0; n < 3; n += 1) {
         await at(page, "runs-more-filters").click();

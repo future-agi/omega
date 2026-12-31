@@ -18,8 +18,16 @@ function argText(value: unknown): string {
   try { return JSON.stringify(value) ?? String(value); } catch { return String(value); }
 }
 
+/** The first part of arguments that were too long to be kept whole, with how long they were: `{"body": "… 37,856 characters`. */
+export function cutArguments(value: StudioNodeToolCall["arguments"] | undefined): string | undefined {
+  if (value === null || value === undefined || !Object.hasOwn(value, "studioTruncated") || value.studioTruncated !== true || typeof value.preview !== "string") return undefined;
+  return `${value.preview}… ${typeof value.characters === "number" ? `${value.characters.toLocaleString("en-US")} characters` : ""}`.trim();
+}
+
 /** `name(key: value, …)` in full (the title) and shortened (the column). */
 export function toolCallText(call: Pick<StudioNodeToolCall, "toolName" | "arguments">): { readonly full: string; readonly short: string } {
+  const cut = cutArguments(call.arguments);
+  if (cut !== undefined) return { full: `${call.toolName}(${cut})`, short: `${call.toolName}(${short(cut)})` };
   const entries = Object.entries(call.arguments ?? {});
   const full = `${call.toolName}(${entries.map(([key, value]) => `${key}: ${argText(value)}`).join(", ")})`;
   const shortened = `${call.toolName}(${entries.map(([key, value]) => `${key}: ${short(argText(value))}`).join(", ")})`;
@@ -31,7 +39,7 @@ export interface RowMeta {
   readonly title: string;
 }
 
-/** The meta of a step's row from its calls; undefined when it has none to say. */
+/** The meta of a step's row from the calls of that run of it; undefined when it has none to say. */
 export function rowMeta(nodeKind: string, calls: readonly StudioNodeCall[] | undefined, totals: TurnStepTotals | undefined): RowMeta | undefined {
   if (calls === undefined) return undefined;
   if (nodeKind === "tool") {

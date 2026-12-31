@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { parseStudioEvaluatorList, parseStudioEvaluatorVersion, STUDIO_RECEIPT_HEADER, withStudioToken } from "@omega/studio-protocol";
+import { parseStudioEvaluatorList, parseStudioEvaluatorVersion, STUDIO_RECEIPT_HEADER, studioEvaluatorJudgeKey, withStudioToken } from "@omega/studio-protocol";
 import { startStudioServer } from "../server.js";
 import { StudioDevStore } from "../store/dev-store.js";
 import { STUDIO_ROUTES } from "../routes/index.js";
@@ -106,6 +106,33 @@ describe("versioned evaluator registry over Studio HTTP", () => {
   ])("refuses an invalid body with invalid_evaluator and its path", async (body, at) => {
     const { call } = await serve();
     await refusal(await call("POST", ROOT, body), 400, "invalid_evaluator", String(at));
+  });
+
+  it.each([
+    [{ kind: "output.contains", params: { txt: "hello" } }, '$.judge.params.txt: output.contains does not read "txt"; it takes text, all or any'],
+    [{ kind: "workflow.status", params: { state: "succeeded" } }, '$.judge.params.state: workflow.status does not read "state"; it takes status'],
+    [{ kind: "workflow.max_supersteps", params: { max: "ten" } }, "$.judge.params.max: must be a number of at least 0"],
+    [{ kind: "output.contains" }, "$.judge.params: output.contains needs text, all or any"]
+  ])("refuses a check whose settings its kind does not read when it is saved, and keeps nothing: %j", async (spec, message) => {
+    const { call } = await serve();
+    const body = await refusal(await call("POST", ROOT, { ...request, judge: spec }), 400, "invalid_evaluator");
+    expect(body.error.message).toBe(message);
+    expect(parseStudioEvaluatorList(await (await call("GET")).json())).toEqual({ evaluators: [], total: 0 });
+    // The name is still free for the right one, which becomes version 1; a reference check needs no text of its own.
+    expect(await create(call)).toMatchObject({ version: 1 });
+    expect(await create(call, { name: "same-answer", judge: { kind: "output.exact", usesReference: true } })).toMatchObject({ version: 1 });
+  });
+
+  it("still lists and reads a check with a misspelled setting that was kept before, and takes the repaired one as the next version", async () => {
+    const { call, store } = await serve();
+    await create(call);
+    const wrong = { kind: "output.contains", params: { txt: "hello" } };
+    store.sqlite.prepare("UPDATE studio_evaluators SET judge_json = ?, judge_key = ? WHERE name = ?").run(JSON.stringify(wrong), studioEvaluatorJudgeKey(wrong as never), request.name);
+    expect(parseStudioEvaluatorList(await (await call("GET")).json())).toMatchObject({ total: 1, evaluators: [{ version: 1, judge: wrong }] });
+    // Sent again as it is, it is the version that is there: nothing is written, so nothing is refused.
+    expect(await create(call, { ...request, judge: wrong }, 200)).toMatchObject({ version: 1 });
+    await refusal(await call("POST", ROOT, { ...request, judge: { ...wrong, params: { txt: "bye" } } }), 400, "invalid_evaluator", "$.judge.params.txt");
+    expect(await create(call)).toMatchObject({ version: 2, judge });
   });
 
   it("refuses mcpServers inside judge.params with 400 mcp_servers_not_allowed", async () => {

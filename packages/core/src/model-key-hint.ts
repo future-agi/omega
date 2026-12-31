@@ -31,6 +31,56 @@ interface KeyHint {
 const hints = new WeakMap<object, KeyHint>();
 
 /**
+ * Set by the worker of `omega dev` and `omega serve` alone (`packages/studio/src/worker/worker-env.ts`), before a
+ * project loads. For the variables a route reads its key from, it answers the key Studio left there (`now`) and those
+ * that a key given or forgotten in Studio's page took the place of (`replaced`; `""`: there was none), and undefined
+ * when the page changed none of them. A value that the project's own code wrote is in neither. A symbol of the process,
+ * so it reaches the project's own copy of this package.
+ */
+const STUDIO_KEYS = Symbol.for("omega.studio.sessionModelKeys");
+
+type KeyEnvironment = Readonly<Record<string, string | undefined>>;
+type StudioKeys = (keyEnv: readonly string[]) => { readonly now: string; readonly replaced: ReadonlySet<string> } | undefined;
+
+function studioKeys(): StudioKeys | undefined {
+  return (globalThis as unknown as Record<symbol, StudioKeys | undefined>)[STUDIO_KEYS];
+}
+
+/** True for a route that read its key from the process environment itself, in a process whose keys Studio's page can change. */
+function followsStudioKeys(options: { readonly apiKey?: string | undefined }, env: KeyEnvironment): boolean {
+  return ownField(options, "apiKey") === undefined && env === process.env && studioKeys() !== undefined;
+}
+
+/**
+ * The key a route sends with this call. It is `built`, the one the route was made with, except when a key given or
+ * forgotten in Studio's page took the place of that very key: then it is the one Studio left there. The variable itself
+ * is not read again, for the project's code may have put another customer's key into it: a key that code chose, or was
+ * given in its options, never changes and never reaches another route. With no key left in place of the one the route
+ * was made with, it throws the plain "No API key for ..." and nothing is sent; a route made without one answers `""`.
+ */
+export function keyForCall(
+  built: string, options: { readonly apiKey?: string | undefined }, env: KeyEnvironment, keyEnv: readonly string[], providerId: string
+): string {
+  const studio = followsStudioKeys(options, env) ? studioKeys()?.(keyEnv) : undefined;
+  if (studio === undefined || !studio.replaced.has(built.trim())) return built;
+  if (studio.now === "" && built !== "") throw noKeyError(providerId, keyEnv);
+  return studio.now;
+}
+
+/** The bearer key options of a route: its `apiKey`, or under Studio a `token` read at each call ({@link keyForCall}). */
+export function bearerKey(
+  apiKey: string | undefined, options: { readonly apiKey?: string | undefined }, env: KeyEnvironment, keyEnv: readonly string[], providerId: string
+): { readonly apiKey?: string; readonly token?: () => string } {
+  if (followsStudioKeys(options, env)) return { token: () => keyForCall(apiKey ?? "", options, env, keyEnv, providerId) };
+  return apiKey !== undefined ? { apiKey } : {};
+}
+
+/** Status 401 and `dispatched` false: nothing was sent, so no retry sends it again. */
+function noKeyError(providerId: string, keyEnv: readonly string[]): ModelProviderHttpError {
+  return new ModelProviderHttpError(missingKeyMessage(vendorOf(providerId), keyEnv), 401, undefined, undefined, undefined, undefined, { dispatched: false });
+}
+
+/**
  * Marks `provider` (built by `createProviderFromModel` for the route `providerId`) so its 401 and 403 errors read as
  * the plain key sentence: "No API key for ..." when the route was built with no key (`keySent` false), "The model
  * provider refused the key (...)" when it sent one. Returns `provider` itself.
@@ -45,21 +95,22 @@ export function registerKeyHint<P extends object>(provider: P, providerId: strin
  * with the plain "No API key for ..." {@link ModelProviderHttpError} (status 401, dispatched `false`, so no retry sends
  * it again), unless the `fetch` it would call is a test stand-in marked with `markTestFetch` (a recorded replay from `@omega/core/testing` is one), which answers the call
  * itself and reaches no vendor. With a key, the caller's own `fetch`, or nothing so the provider picks its default.
+ * `laterKey` answers the key that Studio's page has put in place since ({@link keyForCall}): with one, the call is sent.
  */
 export function keyRouteFetch(
   fetchImpl: typeof fetch | undefined,
   keyMissing: boolean,
   providerId: string,
-  keyEnv: readonly string[]
+  keyEnv: readonly string[],
+  laterKey?: () => string
 ): { readonly fetch?: typeof fetch } {
   if (!keyMissing) return fetchImpl !== undefined ? { fetch: fetchImpl } : {};
   // A recorded replay in place answers the call itself and reaches no vendor: the provider keeps the fetch it has, so it treats the call as it does under a replay.
   if (isTestFetch(fetchImpl ?? globalModelFetch())) return fetchImpl !== undefined ? { fetch: fetchImpl } : {};
-  const message = missingKeyMessage(vendorOf(providerId), keyEnv);
   const refuse: typeof fetch = async (input, init) => {
     const current = fetchImpl ?? globalModelFetch();
-    if (isTestFetch(current)) return current(input, init);
-    throw new ModelProviderHttpError(message, 401, undefined, undefined, undefined, undefined, { dispatched: false });
+    if (isTestFetch(current) || (laterKey !== undefined && laterKey() !== "")) return current(input, init);
+    throw noKeyError(providerId, keyEnv);
   };
   return { fetch: refuse };
 }
@@ -107,7 +158,8 @@ export function withKeyErrorMessage<E extends ModelProviderHttpError>(
   } catch {
     vendorReply = `Model provider reply withheld: it could not be masked (status ${status}).`;
   }
-  const message = hint.keySent ? refusedKeyMessage(vendorName(hint.vendor), status, reason, hint.keyEnv) : missingKeyMessage(hint.vendor, hint.keyEnv);
+  const keySent = hint.keySent || (studioKeys()?.(hint.keyEnv)?.now ?? "") !== "";
+  const message = keySent ? refusedKeyMessage(vendorName(hint.vendor), status, reason, hint.keyEnv) : missingKeyMessage(hint.vendor, hint.keyEnv);
   error.message = message;
   const stack = ownField(error, "stack");
   if (typeof stack === "string") error.stack = restacked(stack, previous, message);

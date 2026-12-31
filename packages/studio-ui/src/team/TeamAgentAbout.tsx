@@ -59,6 +59,27 @@ export function TeamAgentAbout({ node, graph }: { readonly node: StudioGraphNode
   );
 }
 
+/** In a finished step, beside what it used: the tools the agent has and whom it may hand work to, also an agent outside this graph. */
+export function TeamAgentMay({ node, entryId }: { readonly node: StudioGraphNode; readonly entryId: string }): ReactElement | null {
+  const handoffs = useHandoffGraph(entryId, node.kind === "agent" && node.parentId === null);
+  const doc = handoffs.state === "ready" ? handoffs.value : undefined;
+  const agent = doc?.agents?.find((item) => item.nodeIds.includes(node.id));
+  if (doc === undefined || agent === undefined) return null;
+  const targets = agent.handoffs.map((id) => {
+    const known = doc.agents.find((item) => item.agentId === id);
+    const locked = [...doc.routes.filter((route) => route.fromNodeId === node.id), ...doc.elsewhere.filter((route) => route.fromAgentId === agent.agentId)]
+      .some((route) => route.toAgentId === id && route.requireApproval);
+    const notes = [...(locked ? ["needs approval"] : []), ...(known === undefined ? ["not in this graph"] : [])];
+    return `${known?.name ?? id}${notes.length === 0 ? "" : ` (${notes.join(", ")})`}`;
+  });
+  return (
+    <div className="quiet" data-testid="step-agent-may">
+      <p>{agent.tools === null ? "It has every tool the app registers." : agent.tools.length === 0 ? "It has no tools." : `Tools it has: ${agent.tools.join(", ")}`}</p>
+      {targets.length > 0 && <p>May hand work to: {targets.join(", ")}</p>}
+    </div>
+  );
+}
+
 /** The first sentence (or line) of the instructions, whole when it is short enough. */
 export function instructionsSummary(instructions: string): string {
   const text = instructions.trim().replace(/\s+/g, " ");

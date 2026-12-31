@@ -7,7 +7,7 @@
       "packages/agent-server/src/deploy/local-langgraph-js.live.test.ts:72-77": [{ "text": "describe.skipIf(!LIVE)(\"an unmodified LangGraph.js project on local Docker\", () => {", "sha": "76d0a8b42ed3" }],
       "packages/agent-server/src/deploy/local-langgraph-js.live.test.ts:88-118": [{ "text": "it(\"deploys it and answers LangGraph runs with the graph's channel values\", async () => {", "sha": "a3f493a96f74" }],
       "packages/agent-server/src/serve/langgraph-wire-js-values.test.ts:57-69": [{ "text": "it.each([\"/runs/wait\", \"/threads/thread-one/runs/wait\"])(\"answers JavaScript graph channel values on %s\", async pathname => {", "sha": "f3fa4464f698" }],
-      "packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:90-110": [{ "text": "test('a thread restores checkpointed messages across child processes', options, async t => {", "sha": "297f3c418e13" }],
+      "packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:90-110": [{ "text": "test('a thread restores checkpointed messages across child processes', options, async t => {", "sha": "070b62cd4eaa" }],
       "sdks/python/omega_bridge/fixtures/claude-agent-sdk-python/README.md:75-82": [{ "text": "## Final-only runtime command", "sha": "297580f8b9ae" }],
       "sdks/python/omega_bridge/fixtures/claude-agent-sdk-python/project/requirements.txt:1": [{ "text": "claude-agent-sdk==0.2.182", "sha": "b28741c92c2f" }],
       "sdks/python/omega_bridge/fixtures/claude-agent-sdk-python/runtime_child_check.py:480-496": [{ "text": "first = start()", "sha": "8b8f13ab775f" }],

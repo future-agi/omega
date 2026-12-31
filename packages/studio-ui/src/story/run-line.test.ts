@@ -62,10 +62,30 @@ describe("run line words", () => {
     expect(runLine({ status: "failed", totals: undefined, failedAt: "Sync to CRM" }).word).toBe("Failed at Sync to CRM");
   });
 
+  it("says no figure of a turn that nothing was measured of: a chat from a file has its words only", () => {
+    const none = totals({ wallMs: 0, agentMs: 0, humanWaitMs: 0, waits: 0, modelCalls: 0, toolCalls: 0, models: [], cost: { usd: null, pricedCalls: 0, unpriced: [] } });
+    expect(runLine({ status: "succeeded", totals: none })).toEqual({ status: "succeeded", word: "Done", parts: [], costHint: undefined });
+  });
+
   it("lists the numbers in order, the sum the server derived", () => {
     expect(runLine({ status: "succeeded", totals: totals() }).parts).toEqual(["2.2 s run · 4.1 s waiting for you", "2 model calls", "355 tokens", "$0.001"]);
     expect(runLine({ status: "succeeded", totals: totals({ modelCalls: 0, cost: { usd: null, pricedCalls: 0, unpriced: [] } }) }).parts)
       .toEqual(["2.2 s run · 4.1 s waiting for you", "did not call a model"]);
+    for (const status of ["cancelled", "interrupted"] as const) {
+      expect(runLine({ status, totals: totals({ status, modelCalls: 0, cost: { usd: null, pricedCalls: 0, unpriced: [] } }) }).parts[1]).toBe("no model call had ended");
+    }
+  });
+
+  it("ends with what the turn used together with the agents it asked, and says nothing of them otherwise", () => {
+    const asked = { runs: 1, modelCalls: 2, tokens: { input: 1100, output: 123, reasoning: 0, total: 1223, reportedCalls: 2 }, cost: { usd: 0.0043, pricedCalls: 2, unpriced: [] } };
+    const line = (over: Partial<TurnTotals>) => runLine({ status: "succeeded", totals: totals(over) });
+    expect(line({ asked }).parts).toEqual(["2.2 s run · 4.1 s waiting for you", "2 model calls", "355 tokens", "$0.001", "with asked agents: 4 model calls, 1578 tokens, $0.0053"]);
+    // One without a price: the sum says how many calls it covers, and the hover why.
+    const free = line({ asked: { ...asked, cost: { usd: null, pricedCalls: 0, unpriced: [{ model: "house", calls: 2, reason: "no-price", pricedNow: false }] } } });
+    expect(free.parts.at(-1)).toBe("with asked agents: 4 model calls, 1578 tokens, cost: 2 of 4 calls priced ($0.001)");
+    expect(free.costHint).toContain("No price set for house");
+    expect(line({ modelCalls: 0, tokens: { input: 0, output: 0, reasoning: 0, total: 0, reportedCalls: 0 }, cost: { usd: null, pricedCalls: 0, unpriced: [] }, asked }).parts.at(-1)).toBe("with asked agents: 2 model calls, 1223 tokens, $0.0043");
+    expect(line({ asked: { ...asked, modelCalls: 0 } }).parts).toHaveLength(4);
   });
 
   it("says Waiting for you as a state, with no time, while the turn waits", () => {

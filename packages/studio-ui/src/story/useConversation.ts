@@ -17,6 +17,8 @@ import { readRunTotals, readThreadTotals, servesRunTotals, servesThreadTotals, t
 import { isRunExecuting } from "../run/status.js";
 import type { RunPhase } from "../run/status.js";
 import { forkEdits, forkUnchanged } from "../fork/fork-edits.js";
+import { chatPlace } from "../chat/chat-turn.js";
+import { shownInput } from "./shown-input.js";
 import { turnsOf, type ConversationRun, type Turn } from "./turn-model.js";
 
 export interface ConversationRunRecord {
@@ -181,7 +183,7 @@ export function useConversation(threadId: string | undefined, routeRunId: string
         runId, status, view, live: mine,
         // Totals of an older attempt are not this one's: shown only while the run is where they were read.
         totals: cached !== undefined && cached.key === keyOf(runId) ? cached.totals : undefined,
-        decisions: decisions.filter((item) => item.runId === runId).map((item) => { const nodeId = askingNode(view, item.nodeId, item.createdAt); return nodeId === item.nodeId ? item : { ...item, nodeId }; })
+        decisions: decisions.filter((item) => item.runId === runId).map((item) => { const nodeId = askingNode(view, item.nodeId, item.createdAt, item.key); return nodeId === item.nodeId ? item : { ...item, nodeId }; })
           .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
         unread: view === undefined && !notRead.current.has(runId)
       });
@@ -192,6 +194,8 @@ export function useConversation(threadId: string | undefined, routeRunId: string
       conversationRuns.push({
         id: runId, createdMs: at,
         parentRunId: threadRun?.parentRunId ?? lineage?.parentRunId, relation: threadRun?.relation ?? lineage?.relation,
+        // An older server does not list a message's place: the run's own input has it.
+        chat: threadRun?.chat ?? chatPlace(shownInput(view)),
         ...(lineage === undefined ? {} : { editedNodeIds: lineage.editedNodeIds, parentStep: lineage.parentStep,
           edits: forkEdits(view, cache.current.get(lineage.parentRunId)?.view),
           unchanged: forkUnchanged(view, cache.current.get(lineage.parentRunId)?.view) })

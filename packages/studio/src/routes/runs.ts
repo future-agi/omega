@@ -294,7 +294,7 @@ async function deleteRun(context: StudioRouteContext): Promise<void> {
     }
     if (legacy !== undefined || !state.devStore.ownsCoreRecords ||
       (record?.metadata !== undefined && Object.hasOwn(record.metadata, "importedFrom"))) {
-      throw new StudioProtocolError("run_not_deletable", "Studio cannot delete records in an external or legacy store", 409, { status });
+      throw new StudioProtocolError("run_not_deletable", keptElsewhere(legacy !== undefined), 409, { status });
     }
     const workflow = indexed?.workflow ?? record?.workflow;
     if (workflow !== undefined && (isOmegaAgentWorkflow(workflow) || isBridgeWorkflow(workflow))) {
@@ -360,7 +360,7 @@ async function deleteRunOnUrl(context: StudioRouteContext, runId: string): Promi
     }
     const metadata = facts.core?.metadata;
     if (legacy !== undefined || (isJsonObject(metadata) && Object.hasOwn(metadata, "importedFrom"))) {
-      throw new StudioProtocolError("run_not_deletable", "Studio cannot delete records in an external or legacy store", 409, { status });
+      throw new StudioProtocolError("run_not_deletable", keptElsewhere(legacy !== undefined), 409, { status });
     }
     const workflow = (facts.run?.workflow ?? facts.core?.workflow) as Parameters<typeof isOmegaAgentWorkflow>[0] | undefined;
     if (workflow !== undefined && (isOmegaAgentWorkflow(workflow) || isBridgeWorkflow(workflow))) {
@@ -495,3 +495,9 @@ export const runsRoutes: readonly StudioRoute[] = [
 export const runSteerRoutes: readonly StudioRoute[] = [
   { method: "POST", path: "/studio/v1/runs/{runId}/steer", group: "api", operationId: "steerRun", handle: steerRunRoute }
 ];
+
+/** Why Studio does not delete a run that another store keeps. */
+function keptElsewhere(inOldFile: boolean): string {
+  return inOldFile ? "This run is in an old run file, which Studio only reads, so Studio can't delete it"
+    : "Studio cannot delete records in an external or legacy store";
+}

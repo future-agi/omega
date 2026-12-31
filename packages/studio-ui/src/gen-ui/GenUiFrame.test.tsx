@@ -2,6 +2,7 @@
 // The sandboxed generative-UI frame. The parent fetches the entry's bundle with Studio's authenticated client (the
 // supplied loader), posts it into a sandbox="allow-scripts" iframe (no allow-same-origin) and then the props; it accepts
 // only typed messages from that frame's own window; it never runs component code itself.
+import { readFileSync } from "node:fs";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -289,6 +290,16 @@ describe("GenUiFrame's placeholders", () => {
     expect(note?.textContent).toContain("src/ui.tsx");
     expect(iframe()).toBeNull();
     expect(loadBundle).not.toHaveBeenCalled();
+  });
+
+  it("does not blame the file where this install of Omega cannot build any", async () => {
+    const source = readFileSync("../studio/src/ui/bundle-unavailable.ts", "utf8");
+    const said = /\$\{printable\(file\)\}: ([^`]+)`/.exec(source)?.[1];
+    expect(said).toBeDefined();
+    await mount({ ui: { bundles: [], errors: [{ name: "graph", file: "src/ui.tsx", message: `src/ui.tsx: ${said}` }] } });
+    expect(placeholder()?.getAttribute("data-reason")).toBe("no-bundler");
+    expect(placeholder()?.textContent).toContain("This install of Omega can't build components");
+    expect(placeholder()?.textContent).not.toMatch(/src\/ui\.tsx|did not build/);
   });
 
   it("shows a placeholder when the bundle fails to load, without echoing the failure's internals", async () => {

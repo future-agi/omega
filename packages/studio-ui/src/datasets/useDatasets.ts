@@ -4,7 +4,7 @@
 // which shows how far it is while the page goes on being used.
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import type { StudioClient, StudioDatasetList, StudioExperiment } from "@omega/studio-protocol/client";
+import type { StudioClient, StudioDatasetList, StudioExperiment, StudioExperimentSummary } from "@omega/studio-protocol/client";
 import { useLoad, type Loaded } from "../app/hooks.js";
 import { refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
@@ -24,6 +24,8 @@ export function refusedProps(reason: string | null): { disabled?: true; title?: 
 
 /** How often a running experiment is read again. */
 export const EXPERIMENT_POLL_MS = 400;
+/** How often the list of test runs is read again while one of them runs. */
+export const EXPERIMENT_LIST_POLL_MS = 2_000;
 
 let version = 0;
 const started = new Map<string, string>();
@@ -85,6 +87,38 @@ export function useExperiment(experimentId: string | undefined): StudioExperimen
     return () => { live = false; if (timer !== undefined) clearTimeout(timer); };
   }, [connection, epoch, ready, experimentId, at]);
   return experiment;
+}
+
+/**
+ * This agent's test runs on a set, newest first; undefined until read. Read again after every write, and while one of them runs,
+ * so an open list says how far each one is and how it ended. A read that fails keeps what is shown and is tried again.
+ */
+export function useExperimentList(dataset: string, entryId: string): readonly StudioExperimentSummary[] | undefined {
+  const { connection, epoch, gate } = useConnection();
+  const [read, setRead] = useState<{ readonly of: string; readonly list: readonly StudioExperimentSummary[] }>();
+  const at = useDatasetsVersion();
+  const ready = gate.kind === "ready";
+  const of = JSON.stringify([dataset, entryId]);
+  useEffect(() => {
+    if (!ready) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const again = (ms: number) => { timer = setTimeout(load, ms); };
+    const load = () => {
+      connection.call((api) => api.experiments({ dataset, entry: entryId })).then(({ experiments }) => {
+        if (!live) return;
+        setRead({ of, list: experiments });
+        if (experiments.some((item) => item.status === "running")) again(EXPERIMENT_LIST_POLL_MS);
+      }, () => {
+        if (!live) return;
+        setRead((current) => (current?.of === of ? current : { of, list: [] }));
+        again(EXPERIMENT_LIST_POLL_MS * 5);
+      });
+    };
+    load();
+    return () => { live = false; if (timer !== undefined) clearTimeout(timer); };
+  }, [connection, epoch, ready, dataset, entryId, of, at]);
+  return read?.of === of ? read.list : undefined;
 }
 
 export interface DatasetWrite {

@@ -157,17 +157,16 @@ describe("App Deploy custody guards", () => {
     expect(elements(host!.tree, (element) => element.type === "a").map((element) => element.props.href)).toContain(done.url);
   });
 
-  it("reports a fixed failure category when a deployment fails without a structured refusal reason", async () => {
+  it("says which step failed, and where the reason is, when a deployment fails without a structured refusal reason", async () => {
     send.mockImplementation((method) => Promise.resolve(method === "GET" ? { ...running, state: "failed" } : running));
     await mount(); await click("Deploy");
-    expect(text(host!.tree)).toContain("The deployment did not finish. Failure category: image build failure.");
-    expect(text(host!.tree)).not.toContain("The omega dev terminal says why.");
+    expect(text(host!.tree)).toContain("The deployment did not finish: the image could not be built. The terminal that runs omega dev says why.");
   });
 
   it("only retries a failed deployment on an explicit click", async () => {
     send.mockImplementation((method) => Promise.resolve(method === "GET" ? { ...running, state: "failed" } : running));
     await mount(); await click("Deploy");
-    expect(text(host!.tree)).toContain("The deployment did not finish.");
+    expect(text(host!.tree)).toContain("The deployment did not finish: the image could not be built.");
     await vi.advanceTimersByTimeAsync(10_000); await host!.settle(); expect(posts()).toEqual([]);
     await click("Try again"); expect(posts()).toEqual([["POST", "/studio/v1/deploy", {}]]);
   });

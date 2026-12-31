@@ -3426,33 +3426,38 @@ async def _stateless_checkpoints(saver, thread_state, keep=None):
     if thread_state["threadId"] is not None and not kept_thread:
         yield
         return
-    import asyncio
-
     await saver.setup()
     if "dataDir" in thread_state:
         await _expire_kept_pauses(thread_state)
     try:
         yield
-    finally:
+    except BaseException:
         if keep["paused"]:
-            return
-        if "dataDir" in thread_state:
-            (Path(thread_state["dataDir"]) / _KEPT_PAUSE).unlink(missing_ok=True)  # Answered or ended: no pause is left.
-        # Keep deletion alive through every cancellation that arrives while cleanup
-        # is running; propagate the cancellation only once deletion has settled.
-        cleanup = asyncio.create_task(saver.adelete_thread(thread_state["threadId"] or thread_state["runId"]))
-        cancelled = None
-        while True:
-            try:
-                await asyncio.shield(cleanup)
-                break
-            except asyncio.CancelledError as error:
-                if cleanup.done():
-                    cleanup.result()  # A deletion failure outranks the cancellation that raced it.
-                    raise
-                cancelled = error
-        if cancelled is not None:
-            raise cancelled
+            return  # The pause is kept already: it stands, also when the run is cut off in its last steps.
+        await _delete_stateless_rows(saver, thread_state)
+        raise
+    if not keep["paused"]:
+        await _delete_stateless_rows(saver, thread_state)
+
+
+async def _delete_stateless_rows(saver, thread_state):
+    if "dataDir" in thread_state:
+        (Path(thread_state["dataDir"]) / _KEPT_PAUSE).unlink(missing_ok=True)  # Answered or ended: no pause is left.
+    # Keep deletion alive through every cancellation that arrives while cleanup
+    # is running; propagate the cancellation only once deletion has settled.
+    cleanup = asyncio.create_task(saver.adelete_thread(thread_state["threadId"] or thread_state["runId"]))
+    cancelled = None
+    while True:
+        try:
+            await asyncio.shield(cleanup)
+            break
+        except asyncio.CancelledError as error:
+            if cleanup.done():
+                cleanup.result()  # A deletion failure outranks the cancellation that raced it.
+                raise
+            cancelled = error
+    if cancelled is not None:
+        raise cancelled
 
 
 async def run(agent: object, input: object, thread_state: dict[str, object], *, on_start=None, on_state_edit=None):

@@ -31,6 +31,8 @@ export interface StudioRunDrift {
   /** "Ran on an older graph · 2 nodes changed" when `graph` is `older`; null otherwise. */
   readonly label: string | null;
   readonly checkpoints: readonly StudioCheckpointDrift[];
+  /** Whether Continue can take the run up where it stopped: an entry still declares the graph it ran on. Absent from an older server. */
+  readonly continues?: boolean;
 }
 
 /** The run bar's words for a run on an older graph. */

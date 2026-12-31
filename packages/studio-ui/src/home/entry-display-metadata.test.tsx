@@ -15,7 +15,7 @@ interface DisplayFields {
   readonly optionalEnv?: readonly string[];
   readonly interrupts?: boolean;
   readonly streams?: readonly ("message" | "update" | "custom")[];
-  readonly runtime?: { readonly language: string; readonly version: string | null };
+  readonly runtime?: { readonly language: string; readonly version: string | null; readonly path?: string };
 }
 const NOW = Date.parse("2026-10-16T12:00:00.000Z");
 const fields: DisplayFields = {
@@ -46,6 +46,10 @@ describe("entry display metadata", () => {
       "Support Workflow Framework: Example framework State: save Required env: REQUIRED_ONE, REQUIRED_TWO Optional env: OPTIONAL_ONE Ask Support Never run Open"
     );
     expect(card(entry)).not.toContain("./support.ts");
+  });
+
+  it("names the program an agent process runs in, when it says so", () => {
+    expect(text(card(makeEntry({ runtime: { language: "python", version: "3.12.4", path: ".venv/bin/python" } })))).toContain("Runtime: python 3.12.4 (.venv/bin/python)");
   });
 
   it("shows what the agent process says about itself: runtime, pauses and streams", () => {

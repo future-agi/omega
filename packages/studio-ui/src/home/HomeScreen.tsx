@@ -11,7 +11,7 @@
 
 import { refusedOnAttempt, onSharedLink } from "../connection/caller-may.js";
 import { useComposerRefusal } from "../input/composer-refusal.js";
-import { heldText, holdText, takeReloaded, type HeldText } from "../input/carried-text.js";
+import { heldText, holdText, takeReloaded, takeReturned, type HeldText } from "../input/carried-text.js";
 import { Suspense, useEffect, useRef, useState, type ReactElement } from "react"; import { lazyPart } from "../app/lazy-part.js";
 import type { StudioClient, StudioEntry, StudioEntryRunRequest, StudioRunOptions } from "@omega/studio-protocol/client";
 import type { JsonValue } from "@omega/studio-protocol";
@@ -23,6 +23,8 @@ import { noteDeploymentStopRefusal } from "../deployment/stop-state.js";
 import { deploymentRefusal, servedBy, STOP_REFUSED_AFTER_UNKNOWN, STOP_REFUSED_AFTER_UNKNOWN_SERVER, stopRefusalText } from "../deployment/stop-words.js";
 import { serveOwnStop } from "../app/header-actions.js";
 import { useDevState } from "../drift/DevEvents.js";
+import { interruptionCause, withdrawnLead } from "../drift/interruption.js";
+import { WaitLine } from "../drift/ReloadLine.js";
 import { releaseBootShell } from "../app/boot-shell.js";
 import { HOME_ORIENTATION_KEY, STUDIO_GUIDE_URL } from "../app/help-content.js";
 import type { Navigate } from "../router/useRoute.js";
@@ -32,6 +34,7 @@ import { EmptyProject } from "./EmptyProject.js";
 const LazyStartFromSample = lazyPart("Start from a sample", () => import("./StartFromSample.js").then((module) => module.StartFromSample));
 import { loadingView, NOTE_AFTER_MS, SKELETON_AFTER_MS } from "./loading-note.js";
 import { AttentionSection, RecentSection, WaitingSection } from "./HomeSections.js";
+import { switchedModelOf } from "../presets/useModelChoice.js";
 import { createConversationIntent, isSendRejection, sendNeedsReview, SEND_CHANGED, SEND_REVIEW, startConversation, type ConversationIntent } from "./start-conversation.js";
 import { captureSendIdentity, sendIdentityCurrent, type SendIdentity } from "./send-identity.js";
 import { HomeHistory } from "./HomeHistory.js";
@@ -70,6 +73,9 @@ function bookFor(connection: object): HomeBook {
   if (book === undefined) { book = { sends: [], drafts: heldText(connection), listeners: new Set() }; homeBooks.set(connection, book); }
   return book;
 }
+/** Whether this text went out with a send that is still kept for review. */
+const sentBy = (book: HomeBook, draft: HeldText): boolean =>
+  book.sends.some((send) => send.identity === draft.identity && send.entry.id === draft.entry.id && send.asked === draft.text.trim());
 function changed(book: HomeBook): void { for (const listener of book.listeners) listener(); }
 function forgetConfirmed(book: HomeBook, send: PendingSend): void {
   const index = book.sends.indexOf(send);
@@ -85,7 +91,7 @@ function chatClient(api: StudioClient): StudioClient {
   let chat = chatClients.get(api);
   if (chat === undefined) {
     const runOnThread = (threadId: string, request: StudioEntryRunRequest, options?: StudioRunOptions) => api.sendChatMessage(threadId,
-      { message: typeof request.input === "string" ? request.input : JSON.stringify(request.input), after: null }, options);
+      { message: typeof request.input === "string" ? request.input : JSON.stringify(request.input), after: null, ...(request.model === undefined ? {} : { model: request.model }) }, options);
     chat = Object.create(api, { runOnThread: { value: runOnThread } }) as StudioClient;
     chatClients.set(api, chat);
   }
@@ -121,6 +127,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
   const [historyAsked, setHistoryAsked] = useState(0);
   const [problem, setProblem] = useState<(HomeProblem & { identity: SendIdentity }) | undefined>();
   const identity = captureSendIdentity(connection); takeReloaded(connection, identity);
+  if (connection.gate.kind === "ready") takeReturned(connection, identity, (draft) => sentBy(book, draft));
   const pending = book.sends.find((send) => !send.reviewOnly && sendIdentityCurrent(connection, send.identity));
   const sending = pending?.busy === true ? pending.entry.id : undefined;
   // The loading words count only while the page can reach omega dev: stopped, nothing is loading.
@@ -182,6 +189,8 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
       }
       if (!current()) throw new Error(SEND_CHANGED);
       setProblem(undefined);
+      if (send.intent.model === undefined) send.intent.model = await connection.call((api) => switchedModelOf(api, entry.id)) ?? null;
+      if (!current()) throw new Error(SEND_CHANGED);
       const started = await connection.call((api) => startConversation(send.chat ? chatClient(api) : api, entry.id, input as JsonValue,
         asked, `${entry.label} chat`, send.intent, current));
       if (!current()) throw new Error(SEND_CHANGED);
@@ -244,12 +253,12 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
     </section>
   );
 
-  // No durable project UUID is available: even a same-descriptor reacceptance gets a new, empty send field.
-  // Retired drafts stay separately selectable/copyable, including when their original card no longer exists.
+  // After a lost connection a draft is on its card again where the same key opens the same stored project (takeReturned); no send
+  // is ever taken over. Every other retired draft gets a new, empty send field. Retired drafts stay separately selectable/copyable, including when their original card no longer exists.
   // Submitted text already retained by the pending-send review is shown there, not as a second recovery record.
   const savedDrafts = book.drafts.filter((draft) =>
     (draft.identity !== identity || !live || !agents.some((entry) => entry.id === draft.entry.id))
-    && !book.sends.some((send) => send.identity === draft.identity && send.entry.id === draft.entry.id && send.asked === draft.text.trim()));
+    && !sentBy(book, draft));
   const wordsOf = (draft: HeldText) => draft.text !== "" ? draft.text : draft.raw ?? JSON.stringify(draft.input, null, 2);
   const draftReview = savedDrafts.length === 0 ? null : (
     <section className="home-section" data-testid="home-draft-review" aria-label="Saved input">
@@ -314,11 +323,12 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
     <main className="home-page" data-testid="entries-home" data-state={agents.length === 0 && attention.length === 0 ? "empty" : "ready"} data-live={live}
       ref={page}>
       <div className="home-column">
+        {live && <div className="home-reload" role="status" aria-live="polite"><WaitLine /></div>}
         {recovery}
         {live && <DeploymentStopNotice />}
         {live && historyEntry !== undefined && <HomeHistory entryId={historyEntry} asked={historyAsked} navigate={navigate} />}
         {agents.length === 0 && attention.length === 0 ? (
-          <EmptyProject project={projectName} found={connection.info?.project.found ?? []} skipped={connection.info?.project.skipped ?? []}
+          <EmptyProject project={projectName} found={connection.info?.project.found ?? []} skipped={connection.info?.project.skipped ?? []} python={connection.info?.project.python}
             start={<Suspense fallback={null}><LazyStartFromSample project={projectName} /></Suspense>} />
         ) : (
           <>
@@ -327,7 +337,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
               <section className="home-orientation" data-testid="home-orientation" aria-label="Getting started">
                 <p className="home-orientation-copy">
                   {onSharedLink(connection.info) ? "Look at the agents and runs of this project."
-                    : <>New to Omega Studio? Ask any agent below to start a chat, switch to Graph to set pause points (⏸) or fork from a checkpoint, or press <kbd>?</kbd> anytime for help and shortcuts.</>}
+                    : <>New to Omega Studio? Ask any agent below to start a chat, switch to Graph to set pause points (⏸) or fork from a checkpoint, or press <kbd>?</kbd> for help and shortcuts.</>}
                 </p>
                 {live && (
                   <div className="home-orientation-actions">
@@ -346,7 +356,7 @@ export function HomeScreen({ navigate, beforeSend, onHelp }: { readonly navigate
                 )}
               </section>
             )}
-            <WaitingSection items={decisions} agentOf={(id) => (id === null ? "An agent" : labels.get(id) ?? "An agent")} titleOfThread={threadTitle}
+            <WaitingSection items={decisions} withdrawn={home.withdrawn?.map((item) => ({ item, why: withdrawnLead(interruptionCause(item.updatedAt, dev)) }))} agentOf={(id) => (id === null ? "An agent" : labels.get(id) ?? "An agent")} titleOfThread={threadTitle}
               now={home.now} live={live} known={home.known} />
             {agents.length > 0 && (
               <section className="home-section" aria-labelledby="home-agents">

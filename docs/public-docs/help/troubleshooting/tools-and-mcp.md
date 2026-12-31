@@ -343,6 +343,8 @@ refund_order ok=false error=Tool approval is required, but no approval handler i
 
 **Why.** The tool's annotations say a call needs approval, here `destructive: true`, and the run has no `approveTool` handler. The call is refused, not thrown, so the run goes on, and the model may answer without having done the work.
 
+**In Omega Studio.** Studio asks when `app` is a function: `(studio = {}) => createOmega({ ...studio, agents, providers })`.
+
 **Fix.** Pass an `approveTool` handler that decides, or that asks a person:
 
 <!-- include: examples/docs/help/troubleshooting/hl1/tools-and-mcp/order-desk.ts#L11-L39 -->

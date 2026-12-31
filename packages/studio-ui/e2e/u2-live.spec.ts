@@ -188,7 +188,7 @@ describe.skipIf(samplesFolder() === undefined).each(e2eEngines().slice(0, 1))("U
     const sheet = page.locator('[data-testid="add-model"]');
     await sheet.waitFor({ timeout: 30_000 });
     expect(await page.locator("#add-model-title").innerText()).toBe("Support needs a model");
-    expect(await page.locator(".add-model-need").innerText()).toBe("Support is written for vertex:gemini-3.5-flash. Studio found no Google Vertex AI credentials on this machine.");
+    expect(await page.locator(".add-model-need").innerText()).toBe("Support is written for vertex:gemini-3.5-flash. Studio found no Google Vertex AI credentials in the environment it runs in.");
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "detached" });
     // Stopped: nothing started, and the message is still in the box.

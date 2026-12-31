@@ -37,7 +37,7 @@ describe("a deleted project, as the server marks it", () => {
   });
 
   it("the confirm is one short sentence, and the card keeps its plain count while it is open", async () => {
-    expect(deleteConfirmWords(project("p", "Billing triage", { runCount: 2 }))).toBe('Delete Billing triage? Its 2 runs are kept and show "Was in Billing triage (deleted)".');
+    expect(deleteConfirmWords(project("p", "Billing triage", { runCount: 2 }))).toBe('Delete Billing triage? Its 2 runs are kept and show "Was in Billing triage (deleted)" for 10 minutes, in which you can undo it; after that they have no project.');
     fixture.projects = [project("proj_1", "Billing triage", { runCount: 2 })];
     host = new ActionHost(() => <ProjectsScreen navigate={vi.fn()} />); await settle();
     click(host, "project-delete");

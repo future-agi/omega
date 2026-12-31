@@ -69,12 +69,12 @@ describe("Studio project loading", () => {
     expect(byId.get("nodeps")!.loadError).toEqual({
       code: "missing_dependency",
       message: 'Entry "nodeps" needs the package "@omega-fixture/not-installed", which is not installed in this project (imported from ./nodeps.mjs).',
-      hint: "Install it (for example `pnpm add @omega-fixture/not-installed` or `npm install @omega-fixture/not-installed`), then restart omega dev."
+      hint: "Install it (for example `pnpm add @omega-fixture/not-installed` or `npm install @omega-fixture/not-installed`), then save the file again or restart omega dev."
     });
     expect(byId.get("badpath")!.loadError!.message).toContain("imports ./missing-helper.mjs, which does not exist");
     expect(byId.get("throws")!.loadError!.message).toContain("TypeError: boom at load");
     expect(byId.get("noexport")!.loadError!.hint).toBe("It exports `workflow`.");
-    expect(byId.get("mismatch")!.loadError!.message).toBe('Entry "mismatch" is declared as a agent, but ./good.mjs#workflow is a workflow.');
+    expect(byId.get("mismatch")!.loadError!.message).toBe('Entry "mismatch" is declared as an agent, but ./good.mjs#workflow is a workflow.');
     expect(loaded).toMatchObject({ name: "demo", source: "manifest", root: dir });
   });
 
@@ -180,7 +180,7 @@ describe("Studio project loading", () => {
     expect(loaded.entries[0]?.loadError?.hint).toContain("pnpm add @future-agi/omega-core");
     expect(loaded.entries[0]?.loadError?.hint).toContain("omega init");
     expect(loaded.entries[0]?.loadError?.hint).toContain("@omega/core");
-    expect(loaded.entries[0]?.loadError?.hint).toContain("then restart omega dev.");
+    expect(loaded.entries[0]?.loadError?.hint).toContain("then save the file again or restart omega dev.");
   });
 
   it("parses dotenv files the usual way", () => {

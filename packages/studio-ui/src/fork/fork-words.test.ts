@@ -27,6 +27,14 @@ const plan = (over: Partial<StudioForkPlan>): StudioForkPlan => ({
 const text = (lines: ReturnType<typeof previewLines>) => lines.map((line) => line.pieces.map((piece) => piece.text).join(""));
 
 describe("the fork takeover's words", () => {
+  it("names the files that were saved since the turn, where something of the turn is reused", () => {
+    const said = (files: readonly string[], over: Partial<StudioForkPlan> = {}) => text(previewLines(plan(over), undefined, files)).filter((line) => line.includes("changed since"));
+    expect(said(["tools/price.ts"])).toEqual(["A file changed since this turn: tools/price.ts. What is reused comes from the code before."]);
+    expect(said(["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"])).toEqual(["Files changed since this turn: a.ts, b.ts, c.ts and 2 more. What is reused comes from the code before."]);
+    expect(said([])).toEqual([]);
+    expect(said(["a.ts"], { inheritedNodeIds: [] })).toEqual([]);
+  });
+
   it("an output is editable only at the step its node finished in, after a step, and never a decision's", () => {
     expect(editability(view, steps, 1, { id: "route", kind: "agent" })).toEqual({ kind: "ok", output: { content: FAST } });
     expect(editability(view, steps, 0, { id: "route", kind: "agent" })).toEqual({ kind: "elsewhere", step: 2 });

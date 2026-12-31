@@ -9,7 +9,7 @@ Your process must speak `omega-bridge/1`. Follow [Deploy an agent written in any
 
 Implementation references were reviewed at commit `9593e18091bf97a0082d857dbf7bbb3595d4e6d7`; the recorded Go execution below uses its separately named commit.
 
-- `packages/studio-protocol/src/manifest.ts:430-483`: The image supplements the required bridge command.
+- `packages/studio-protocol/src/manifest.ts:436-489`: The image supplements the required bridge command.
 - `packages/agent-server/src/deploy/container-dockerfile.ts:18-48`: Omega composes the image with its runtime and project.
 
 </details>
@@ -35,7 +35,7 @@ Install system dependencies into the image before recording its digest. Combinin
 - `packages/agent-server/src/deploy/container-dockerfile.ts:7-48`: Build-list refusals, reserved paths, runtime copying and non-root checks.
 - `packages/agent-server/src/deploy/local-images.ts:111-116`: Project builds select the container composition.
 - `packages/agent-server/src/deploy/dockerfile.ts:178-201`: Project bundle and service command.
-- `packages/studio-adapter-bridge/src/process.ts:847-860`: Explicit process launch without a shell.
+- `packages/studio-adapter-bridge/src/process.ts:863-876`: Explicit process launch without a shell.
 - `packages/studio-adapter-bridge/fixtures/container-go/main.go:51-61`: The root-only fixture's exit behavior.
 
 </details>
@@ -78,8 +78,8 @@ The project sits at `/srv/omega/app` in the composed image; an executable instal
 
 <details><summary>Source</summary>
 
-- `packages/studio-protocol/src/manifest.ts:189`; `packages/studio-protocol/src/manifest.ts:430-483`: Required entries, image syntax and bridge fields.
-- `packages/studio-adapter-bridge/src/process.ts:124-127`; `packages/studio-adapter-bridge/src/process.ts:226-284`; `packages/studio-adapter-bridge/src/process.ts:847-860`: Argument limits, environment construction, project-relative working directory and launch.
+- `packages/studio-protocol/src/manifest.ts:189`; `packages/studio-protocol/src/manifest.ts:436-489`: Required entries, image syntax and bridge fields.
+- `packages/studio-adapter-bridge/src/process.ts:124-127`; `packages/studio-adapter-bridge/src/process.ts:242-300`; `packages/studio-adapter-bridge/src/process.ts:863-876`: Argument limits, environment construction, project-relative working directory and launch.
 - `packages/agent-server/src/deploy/dockerfile.ts:13-87`; `packages/agent-server/src/deploy/image-build.ts:246-257`: Image paths and bridge runtime contract.
 - `packages/studio-adapter-bridge/fixtures/container-go/smoke.mjs:43-45`: Fixture executable path.
 
@@ -121,7 +121,7 @@ omega deploy --project ./container-agent --local-docker \
 <details><summary>Source</summary>
 
 - `packages/studio-adapter-bridge/fixtures/container-go/smoke.mjs:43-91`: Deployment flags and the fixture's reuse and changed-setting checks.
-- `packages/studio-adapter-bridge/src/process.ts:264-284`: Only named and standard variables pass through the bridge environment builder.
+- `packages/studio-adapter-bridge/src/process.ts:280-300`: Only named and standard variables pass through the bridge environment builder.
 - `packages/agent-server/src/deploy/local-docker.ts:1410-1431`; `packages/agent-server/src/deploy/local-docker.ts:2925-2940`: Reuse fingerprint and strict entry readiness.
 - `packages/agent-server/src/deploy/local-docker.ts:2839-2849`: Loopback publishing and the data volume.
 
@@ -168,7 +168,7 @@ These are bounded source behaviors, not a compatibility matrix for all images.
 
 <details><summary>Source</summary>
 
-- `packages/studio-protocol/src/manifest.ts:442-462`: Image and command validation.
+- `packages/studio-protocol/src/manifest.ts:448-468`: Image and command validation.
 - `packages/agent-server/src/deploy/container-dockerfile.ts:7-48`: Composition refusals and runtime checks.
 - `packages/studio-adapter-bridge/fixtures/container-go/main.go:51-61`: Fixture-specific non-root refusal.
 

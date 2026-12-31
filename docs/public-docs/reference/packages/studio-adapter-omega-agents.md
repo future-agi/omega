@@ -17,7 +17,7 @@ npm install @future-agi/omega-studio-adapter-omega-agents@1.9.0
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
 | `@omega/studio-adapter-omega-agents` | No module comment. | `packages/studio-adapter-omega-agents/src/index.ts` | `packages/studio-adapter-omega-agents/dist/index.js` | 5 |
-| `@omega/studio-adapter-omega-agents/browser` | Browser-only entry: no runtime import of the harness or Node modules. | `packages/studio-adapter-omega-agents/src/browser.tsx` | `packages/studio-adapter-omega-agents/dist/browser.js` | 4 |
+| `@omega/studio-adapter-omega-agents/browser` | Browser-only entry: no runtime import of the harness or Node modules. | `packages/studio-adapter-omega-agents/src/browser.tsx` | `packages/studio-adapter-omega-agents/dist/browser.js` | 6 |
 
 ## `@omega/studio-adapter-omega-agents` value exports
 
@@ -33,7 +33,9 @@ npm install @future-agi/omega-studio-adapter-omega-agents@1.9.0
 
 | Export | Kind | Summary | Declared in |
 | --- | --- | --- | --- |
+| `CallLine` | function | One call beside its checkbox: its number and title as in the words above, and the first argument of one that is no file change, so that the box and the words are seen to be about the same call. | `packages/studio-adapter-omega-agents/src/approvals/pending-requests.tsx` |
 | `OmegaAgentObserved` | function | Observations, not a forecast graph. SSE replays the durable log before delivering live events. | `packages/studio-adapter-omega-agents/src/browser.tsx` |
+| `PendingRequests` | function | The waiting calls of one interrupt, then the exact request as it was sent. | `packages/studio-adapter-omega-agents/src/approvals/pending-requests.tsx` |
 | `agentLabelOf` | function | Who an event belongs to: the delegation path, else the agent the observation names (a requesting specialist or the active handoff target), else "main". | `packages/studio-adapter-omega-agents/src/browser.tsx` |
 | `observationOf` | function | — | `packages/studio-adapter-omega-agents/src/browser.tsx` |
 | `outputTruncationOf` | function | The answer cut (R605: the provider's output-limit stop, or Omega's byte cap) the run's finished observation carries, or undefined: read, never inferred. | `packages/studio-adapter-omega-agents/src/browser.tsx` |

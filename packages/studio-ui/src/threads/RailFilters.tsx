@@ -83,13 +83,13 @@ export function RailFilters({ filters, change, open, toggle, searchRef }: RailFi
           <div className="rail-filter">
             <span>State</span>
             <div className="rail-metadata-filter">
-              <input className="filter rail-field" type="text" aria-label="State key" placeholder="Key" value={filters.stateKey}
+              <input className="filter rail-field" type="text" aria-label="State key" placeholder="Key, like topic or state.topic" value={filters.stateKey}
                 onChange={(event) => change({ ...filters, stateKey: event.target.value })} data-testid="thread-state-key" />
               <input className="filter rail-field" type="text" aria-label="State value" placeholder="Value" value={filters.stateValue}
                 title="A number, true, false or null matches as that; other text matches as text"
                 onChange={(event) => change({ ...filters, stateValue: event.target.value })} data-testid="thread-state-value" />
             </div>
-            <p className="quiet">Matches the chat's current state from its State tab. A chat with no turns has no state.</p>
+            <p className="quiet">Matches the chat's current state from its State tab. A dot reaches a value inside another: in an Omega workflow the state is under state and the input under input, so write state.topic or input.question. A chat with no turns has no state.</p>
           </div>
           <div className="rail-filter">
             <span>Show in list</span>

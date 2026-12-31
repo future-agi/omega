@@ -138,7 +138,7 @@ describe("delete a project", () => {
     click(host!, "project-delete");
     expect(controls(host!.tree, "project-delete-confirm")).toHaveLength(1);
     expect(html()).toContain("Delete Support triage?");
-    expect(html()).toContain("Its 3 runs are kept and show &quot;Was in Support triage (deleted)&quot;.");
+    expect(html()).toContain("Its 3 runs are kept and show &quot;Was in Support triage (deleted)&quot; for 10 minutes, in which you can undo it; after that they have no project.");
     expect(writes("DELETE")).toHaveLength(0);
     click(host!, "project-delete-keep");
     expect(controls(host!.tree, "project-delete-confirm")).toHaveLength(0);

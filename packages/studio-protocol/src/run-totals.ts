@@ -89,6 +89,16 @@ export interface StudioModelTotals {
   readonly cost: StudioCostTotals;
 }
 
+/** What the agents that a run asked (`ask_agent`), and the ones that those asked, used in runs of their own: in no other number of the run. */
+export interface StudioAskedTotals {
+  readonly runs: number;
+  readonly modelCalls: number;
+  readonly toolCalls: number;
+  readonly byModel: readonly StudioModelTotals[];
+  readonly tokens: StudioTokenTotals;
+  readonly cost: StudioCostTotals;
+}
+
 /** `GET /studio/v1/runs/{runId}/totals`: the run line's numbers and the step rows they add up from. */
 export interface StudioRunTotals {
   readonly runId: string;
@@ -113,6 +123,8 @@ export interface StudioRunTotals {
   readonly byModel?: readonly StudioModelTotals[];
   readonly tokens: StudioTokenTotals;
   readonly cost: StudioCostTotals;
+  /** Absent when the run asked no agent, and from an older server. */
+  readonly asked?: StudioAskedTotals;
   /** In the order the steps began; calls, tokens and cost of the rows add up to the run's. */
   readonly steps: readonly StudioStepTotals[];
 }
@@ -137,6 +149,8 @@ export interface StudioThreadTotals {
   readonly toolCalls: number;
   readonly tokens: StudioTokenTotals;
   readonly cost: StudioCostTotals;
+  /** The sum of its runs' `asked`; absent when none of them asked an agent. */
+  readonly asked?: StudioAskedTotals;
 }
 
 const count: StudioJsonSchema = { type: "integer", minimum: 0 };
@@ -163,17 +177,20 @@ export const STUDIO_RUN_TOTALS_COMPONENT_SCHEMAS: Readonly<Record<string, Studio
     tokens: ref("StudioTokenTotals"), cost: ref("StudioCostTotals")
   }),
   StudioModelTotals: strict({ model: { type: "string" }, calls: count, tokens: ref("StudioTokenTotals"), cost: ref("StudioCostTotals") }),
+  StudioAskedTotals: strict({
+    runs: count, modelCalls: count, toolCalls: count, byModel: { type: "array", items: ref("StudioModelTotals") }, tokens: ref("StudioTokenTotals"), cost: ref("StudioCostTotals")
+  }),
   StudioRunTotals: strict({
     runId: { type: "string", minLength: 1 }, status: { type: "string", minLength: 1 }, live: { type: "boolean" }, startedAt: nullableText,
     endedAt: nullableText, wallMs: ms, agentMs: ms, humanWaitMs: ms, idleMs: ms, waits: count, modelCalls: count, toolCalls: count,
     models: { type: "array", items: { type: "string" } }, byModel: { type: "array", items: ref("StudioModelTotals") },
-    tokens: ref("StudioTokenTotals"), cost: ref("StudioCostTotals"),
+    tokens: ref("StudioTokenTotals"), cost: ref("StudioCostTotals"), asked: ref("StudioAskedTotals"),
     steps: { type: "array", items: ref("StudioStepTotals") }
-  }, ["byModel"]),
+  }, ["byModel", "asked"]),
   StudioThreadTotals: strict({
     threadId: { type: "string", minLength: 1 }, turns: count, truncated: { type: "boolean" }, running: count, wallMs: ms, agentMs: ms, humanWaitMs: ms, modelCalls: count, toolCalls: count,
-    tokens: ref("StudioTokenTotals"), cost: ref("StudioCostTotals")
-  })
+    tokens: ref("StudioTokenTotals"), cost: ref("StudioCostTotals"), asked: ref("StudioAskedTotals")
+  }, ["asked"])
 };
 
 const failure = (description: string): StudioOperationResponse => ({ description, body: "StudioErrorBody" });
@@ -185,7 +202,7 @@ export const STUDIO_RUN_TOTALS_OPERATIONS: readonly StudioOperation[] = [
     parameters: [{ name: "runId", in: "path", description: "The run id.", schema: { type: "string", minLength: 1 } }],
     summary: "The run line's numbers, derived from what Studio recorded: wall time split into agent time, time a person took and " +
       "idle time (they add up exactly); model and tool calls; tokens reported; cost over the priced calls, with the models " +
-      "left unpriced and why; and the step rows they add up from.",
+      "left unpriced and why; and the step rows they add up from. What agents that the run asked used in runs of their own is in `asked` alone.",
     responses: {
       200: { description: "The run's totals.", body: "StudioRunTotals" },
       401: failure("No valid token: open Studio from the link omega dev printed."),

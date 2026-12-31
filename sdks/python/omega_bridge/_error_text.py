@@ -208,5 +208,12 @@ def error_repr(error, caller_values=()):
     return f"{type(error).__name__}({', '.join(parts)})"
 
 
+def own_words(text):
+    """A line of ours that names files of the project: a folder or a file can have a key, or the value of a credential, in its name.
+    Only variables with a credential's name count here, because the path of the project itself stands in other ones."""
+    values = [value for name, value in os.environ.items() if len(value) >= 6 and _ENV_CRED_NAME_RE.search(name)]
+    return one_line(_hide_shapes(_hide(text, values)[0]))
+
+
 def one_line(text):
     return re.sub(r"[\x00-\x1f\x7f]", " ", " ".join(text.splitlines())).strip()

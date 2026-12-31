@@ -41,6 +41,7 @@ const fakeFetch = async (input: string, init?: RequestInit): Promise<Response> =
     lastCheckpointId: null, threadId: null, entryId: "support-agent", project: null, startedAt: "x", endedAt: "y", output: "ok", supersteps: 1, checkpoints: [],
     steps: [{ nodeId: "reply", kind: "agent", status: "succeeded", superstep: 0, startedAt: "x", endedAt: "y", input: "Cancel my order", output: "ok" }]
   });
+  if (method === "GET" && url.pathname === "/studio/v1/runs/run_waits_cccc3333") return json(200, { id: "run_waits_cccc3333", status: "waiting", threadId: null, entryId: "support-agent", steps: [] });
   return json(404, { error: { code: "not_found", message: "Not in this fixture" } });
 };
 const api = new StudioClient({ baseUrl: "http://studio.test", token: "fixture-only", fetch: fakeFetch });
@@ -65,6 +66,51 @@ beforeEach(() => {
 afterEach(() => { host?.unmount(); host = undefined; vi.restoreAllMocks(); });
 
 describe("AddToQueue picker", () => {
+  it("leaves out the runs that have not ended, says so, and adds the others", async () => {
+    addAnswer = { status: 200, body: { protocol: PROTOCOL, added: 1, skipped: [] } };
+    host = new ActionHost(() => <AddToQueue runIds={["run_done", "run_waits"]} unfinished={new Set(["run_waits"])} onDone={h.onDone} />);
+    await host.settle();
+    expect(controls(host.tree, "aq-left-out").map((line) => line.props.children)).toEqual([
+      "1 run has not ended, so it has no answer to review yet. It is left out."
+    ]);
+    expect(controls(host.tree, "aq-add")[0]!.props.children).toBe("Add 1 run to queue");
+    click(host, "aq-add");
+    await host.settle();
+    expect(adds().map((call) => call.body)).toEqual([{ runIds: ["run_done"] }]);
+    expect(h.onDone.mock.calls[0]?.[0]).toBe("Added 1 to Support review. 1 run has not ended, so it has no answer to review yet. It is left out.");
+  });
+
+  it("adds nothing when no chosen run has ended", async () => {
+    host = new ActionHost(() => <AddToQueue runIds={["run_a", "run_b"]} unfinished={new Set(["run_a", "run_b"])} />);
+    await host.settle();
+    expect(html()).toContain("2 runs have not ended, so they have no answer to review yet. They are left out.");
+    expect(controls(host.tree, "aq-add")[0]!.props.disabled).toBe(true);
+    click(host, "aq-add");
+    await host.settle();
+    expect(adds()).toEqual([]);
+  });
+
+  it("says the rule for a queue's name before anything is sent", async () => {
+    queues = [];
+    await mountPicker();
+    change(host!, "aq-new-name", "Refund answers, week 52");
+    click(host!, "aq-add");
+    await host!.settle();
+    expect(html()).toContain("A queue name is 1 to 128 letters, digits, spaces or . _ : -, starting with a letter or digit. Please change the name.");
+    expect(creates()).toEqual([]);
+    change(host!, "aq-new-name", "Refund answers week 52");
+    click(host!, "aq-add");
+    await host!.settle();
+    expect(creates()).toHaveLength(1);
+  });
+
+  it("the sheet for one run reads whether it has ended", async () => {
+    host = new ActionHost(() => <AddToQueueSheet close={h.close} runId="run_waits_cccc3333" />);
+    await host.settle();
+    expect(html()).toContain("1 run has not ended, so it has no answer to review yet. It is left out.");
+    expect(controls(host.tree, "aq-add")[0]!.props.disabled).toBe(true);
+  });
+
   it("lists the queues (limit 100) in a select and labels the button with the run count", async () => {
     await mountPicker(["run_aaaa1111"]);
     const reads = calls.filter((call) => call.method === "GET");
@@ -273,8 +319,11 @@ describe("the queue fields are styled", () => {
     }
   });
   it("the queue name rule is in plain words, not a pattern", () => {
-    const source = readFileSync(new URL("./ReviewSheet.tsx", import.meta.url), "utf8");
+    // Both places that make a queue say the one rule of queue-words.ts.
+    const source = readFileSync(new URL("./queue-words.ts", import.meta.url), "utf8");
     expect(source).not.toMatch(/\^\[A-Za-z0-9\]/);
     expect(source).toContain("A queue name is 1 to 128 letters");
+    for (const file of ["./ReviewSheet.tsx", "./AddToQueue.tsx"])
+      expect(readFileSync(new URL(file, import.meta.url), "utf8")).toContain("queueNameProblem(");
   });
 });

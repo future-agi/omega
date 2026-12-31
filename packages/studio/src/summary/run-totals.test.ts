@@ -52,6 +52,14 @@ describe("run totals: time", () => {
     expect([docs.agentMs, docs.humanWaitMs, docs.toolCalls]).toEqual([600, 2000, 1]);
   });
 
+  it("a run that was cut off counts until the cut, not until its last event, and so does the step at work", () => {
+    const events = [ev(0, "workflow.started"), ev(10, "workflow.step.started", { nodeId: "slow" }), ev(300, "studio.tool.progress", { nodeId: "slow" })];
+    const cut = totals(events, { status: "interrupted", cutAt: T0 + 13_000 });
+    expect(cut).toMatchObject({ wallMs: 13_000, agentMs: 13_000, idleMs: 0, endedAt: at(13_000) });
+    expect(cut.steps[0]).toMatchObject({ status: "interrupted", agentMs: 12_990 });
+    expect(totals(events, { status: "interrupted" }).wallMs).toBe(300);
+  });
+
   it("time between an interrupted attempt and its Continue is idle, not agent time", () => {
     const events = [
       ev(0, "workflow.started"), ev(10, "workflow.step.started", { nodeId: "slow" }), ev(500, "studio.tool.progress", { nodeId: "slow" }),

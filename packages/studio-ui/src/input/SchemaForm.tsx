@@ -4,12 +4,12 @@
 // and a problem shows under the field it concerns. Optional fields say so; nothing is greyed out. In the composer
 // (`collapseOptional`, STUDIO-10X §6.4) the top level's optional fields wait behind "+ N optional", so a form at rest
 // asks only for what the agent needs; one that holds a value of its own (typed, or recalled from the last input) or a
-// problem is never hidden.
+// problem is never hidden, and a form that needs nothing shows them all.
 
 import { useRef, useState, type ReactElement } from "react";
 import { Icon } from "../icons/icons.js";
 import { atPath, type FormField } from "./form-schema.js";
-import { draftAt, emptyDraft, type Draft } from "./form-value.js";
+import { draftAt, emptyDraft, formatRemark, type Draft } from "./form-value.js";
 
 export interface SchemaFormProps {
   readonly field: FormField;
@@ -45,14 +45,15 @@ function ObjectFields(props: SchemaFormProps & { readonly field: Extract<FormFie
   // A field once shown stays shown while this form lives: clearing a recalled value never makes it vanish under the cursor.
   const kept = useRef(new Set<string>());
   for (const property of field.properties) if (!property.required && optionalShown(property.field, draft, problems)) kept.current.add(property.key);
-  const hidden = collapseOptional && !more
-    ? field.properties.filter((property) => !property.required && !kept.current.has(property.key)) : [];
   const optional = field.properties.filter((property) => !property.required).length;
+  const folds = collapseOptional && optional < field.properties.length;
+  const hidden = folds && !more
+    ? field.properties.filter((property) => !property.required && !kept.current.has(property.key)) : [];
   return (
     <div className="form-fields">
       {field.properties.filter((property) => !hidden.includes(property))
         .map((property) => <Field key={property.key} {...props} field={property.field} required={property.required} />)}
-      {collapseOptional && (hidden.length > 0 || more) && (
+      {folds && (hidden.length > 0 || more) && (
         <button type="button" className="text-button form-optional-toggle" aria-expanded={more} data-testid="form-optional-toggle"
           onClick={() => setMore(!more)}>
           {more ? `Hide ${optional} optional` : `+ ${hidden.length} optional`}
@@ -69,15 +70,21 @@ function Field(props: SchemaFormProps & { readonly required: boolean; readonly l
   const value = draftAt(draft, field.path);
   const id = fieldId(field.path) + idScope;
   const problem = problems.get(field.path);
-  const described = [field.description === undefined ? "" : `${id}-about`, problem === undefined ? "" : `${id}-problem`].filter(Boolean).join(" ");
+  // Said once the field is left, not at each key of a date being typed; Run goes on with the value as it is.
+  const [typing, setTyping] = useState(false);
+  const remark = field.kind === "text" && !typing && problem === undefined && typeof value === "string" ? formatRemark(field.rules, value) : undefined;
+  const leaves = { onFocus: () => setTyping(true), onBlur: () => setTyping(false) };
+  const asJson = field.kind === "json" ? `Write this one as JSON: its schema ${field.reason}.` : undefined;
+  const described = [field.description === undefined && asJson === undefined ? "" : `${id}-about`, problem === undefined ? "" : `${id}-problem`, remark === undefined ? "" : `${id}-remark`].filter(Boolean).join(" ");
   const common = {
     id, "data-field": field.path, "aria-invalid": problem !== undefined, ...(marked ? { "aria-required": true } : {}),
     ...(described === "" ? {} : { "aria-describedby": described })
   } as const;
   const notes = (
     <>
-      {field.description !== undefined && <span id={`${id}-about`} className="field-about">{field.description}</span>}
+      {(field.description !== undefined || asJson !== undefined) && <span id={`${id}-about`} className="field-about">{[field.description, asJson].filter(Boolean).join(" ")}</span>}
       {problem !== undefined && <span id={`${id}-problem`} className="form-problem" role="alert">{problem}</span>}
+      {remark !== undefined && <span id={`${id}-remark`} className="field-about" role="status">This {remark}. It is sent as it is.</span>}
     </>
   );
   const requiredWord = marked ? <span className="field-required"> (required)</span> : null;
@@ -94,7 +101,7 @@ function Field(props: SchemaFormProps & { readonly required: boolean; readonly l
           <div className="field">
             {label}
             <textarea {...common} className="text-field text-box" rows={Math.min(8, Math.max(3, lines + 1))} value={typeof value === "string" ? value : ""}
-              readOnly={readOnly} spellCheck={false} onChange={(event) => onChange(field.path, event.target.value)} />
+              readOnly={readOnly} spellCheck={false} {...leaves} onChange={(event) => onChange(field.path, event.target.value)} />
             {notes}
           </div>
         );
@@ -105,6 +112,16 @@ function Field(props: SchemaFormProps & { readonly required: boolean; readonly l
         <div className="field">
           {label}
           <input {...common} className="text-field" type="text" inputMode={field.kind === "number" ? (field.integer ? "numeric" : "decimal") : undefined}
+            value={typeof value === "string" ? value : ""} readOnly={readOnly} autoComplete="off" spellCheck={false} {...leaves}
+            onChange={(event) => onChange(field.path, event.target.value)} />
+          {notes}
+        </div>
+      );
+    case "json":
+      return (
+        <div className="field">
+          {label}
+          <textarea {...common} className="json-field" rows={Math.min(8, Math.max(2, typeof value === "string" ? value.split("\n").length : 1))}
             value={typeof value === "string" ? value : ""} readOnly={readOnly} autoComplete="off" spellCheck={false}
             onChange={(event) => onChange(field.path, event.target.value)} />
           {notes}

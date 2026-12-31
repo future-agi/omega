@@ -11,6 +11,7 @@ import { isStudioPublicPath, STUDIO_AUTH_CHALLENGE, StudioProtocolError } from "
 import { studioRequestForbiddenReason } from "../http/local-guard.js";
 import { isSharedRunRequest } from "../shares/routes.js";
 import type { StudioOriginPolicy } from "./origins.js";
+import { langGraphClientRefusal, otherHostWays, otherOriginWay } from "./other-clients.js";
 import type { StudioTokenCheck } from "./token.js";
 import { servingVisitor, VISITOR_NO_KEY } from "./visitors.js";
 
@@ -18,6 +19,8 @@ export interface StudioRequestGateOptions {
   readonly bindHost: string;
   readonly token: StudioTokenCheck;
   readonly origins: StudioOriginPolicy;
+  /** `omega serve` runs this server behind its own front: the refusals then name nothing that omega dev offers. */
+  readonly served?: boolean;
   /** Called once for each allowed origin other than this server's own the first time a request from it is authenticated. */
   readonly onAuthenticatedOrigin?: (origin: string) => void;
 }
@@ -34,7 +37,7 @@ export class StudioRequestGate {
   check(req: IncomingMessage, res: ServerResponse, pathname: string): StudioGateOutcome {
     const host = typeof req.headers.host === "string" ? req.headers.host : undefined;
     const hostRefusal = studioRequestForbiddenReason({ bindHost: this.options.bindHost, host });
-    if (hostRefusal !== undefined) throw new StudioProtocolError(hostRefusal.code, hostRefusal.message, 403);
+    if (hostRefusal !== undefined) throw new StudioProtocolError(hostRefusal.code, this.withWay(hostRefusal.message, () => otherHostWays(req.socket?.localPort)), 403);
     const origin = typeof req.headers.origin === "string" ? req.headers.origin : undefined;
     const embedder = req.method === "OPTIONS" && origin !== undefined ? this.options.origins.embeds(origin) : undefined;
     if (embedder !== undefined && isPageLoadPreflight(req, pathname)) {
@@ -44,7 +47,8 @@ export class StudioRequestGate {
     }
     const allowed = origin === undefined ? undefined : this.allowedOrigin(origin, host);
     if (origin !== undefined && allowed === undefined) {
-      throw new StudioProtocolError("origin_forbidden", `Origin ${JSON.stringify(origin)} is not this local server or an allowed origin`, 403);
+      throw new StudioProtocolError("origin_forbidden",
+        this.withWay(`Origin ${JSON.stringify(origin)} is not this local server or an allowed origin`, () => otherOriginWay(origin)), 403);
     }
     if (allowed !== undefined && allowed.cross) this.options.origins.decorate(res, allowed.origin);
     if (req.method === "OPTIONS") {
@@ -58,7 +62,8 @@ export class StudioRequestGate {
     if (isSharedRunRequest(req.method, pathname)) return "continue";
     if (!this.options.token.accepts(typeof req.headers.authorization === "string" ? req.headers.authorization : undefined)) {
       res.setHeader("www-authenticate", STUDIO_AUTH_CHALLENGE);
-      throw new StudioProtocolError("unauthorized", studioKeyRefusal(host), 401);
+      const langGraph = this.options.served === true || servingVisitor() ? undefined : langGraphClientRefusal(pathname);
+      throw new StudioProtocolError("unauthorized", langGraph ?? studioKeyRefusal(host), 401);
     }
     this.accepted.add(req);
     // Studio's own page is not news; another origin using this server is worth a line in the terminal.
@@ -71,6 +76,11 @@ export class StudioRequestGate {
 
   /** True when `check` accepted this request's token (a public path, which skips the token, is not accepted). */
   tokenAccepted(req: IncomingMessage): boolean { return this.accepted.has(req); }
+
+  /** The refusal, with what works instead; a visitor of a shared link can do none of it. */
+  private withWay(refusal: string, way: () => string): string {
+    return this.options.served === true || servingVisitor() ? refusal : `${refusal}. ${way()}`;
+  }
 
   // Same origin (this server, plain http) or an allowlisted one.
   private allowedOrigin(origin: string, host: string | undefined): { readonly origin: string; readonly cross: boolean } | undefined {

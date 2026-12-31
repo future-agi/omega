@@ -1,4 +1,4 @@
-import type { Turn } from "../story/turn-model.js";
+import { newestRunOf, type Turn } from "../story/turn-model.js";
 
 /**
  * The turn the header's conversation crumb names, once the conversation has more than one: the turn of the run in the
@@ -6,7 +6,7 @@ import type { Turn } from "../story/turn-model.js";
  */
 export function crumbTurn(turns: readonly Turn[], routeRun: string | undefined): Turn | undefined {
   if (turns.length < 2) return undefined;
-  if (routeRun === undefined) return turns.reduce((latest, turn) => turn.number > latest.number ? turn : latest);
+  if (routeRun === undefined) { const newest = newestRunOf(turns); return turns.find((turn) => turn.versions.some((version) => version.runId === newest)); }
   return turns.find((turn) => turn.versions.some((version) => version.runId === routeRun));
 }
 

@@ -37,7 +37,7 @@ import { isSwarmApproval, swarmApprovalOf } from "../approvals/swarm-approvals.j
 
 const WRITES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 /** Routes that write their own receipts (a fork: none for its dry run), or write nothing. */
-const SELF = new Set(["createRunBatch", "cancelRuns", "steerRun", "controlSociety", "controlSocietyMember", "pruneThreads", "resolveInterrupt", "resolveInterrupts", "decideApproval", "verifyReceipts", "countThreads", "searchPresets", "countPresets", "forkRun", "updateThreadState", "stopDeployment", "resumeDeployment", "awaitScriptApproval"]);
+const SELF = new Set(["createRunBatch", "cancelRuns", "steerRun", "controlSociety", "controlSocietyMember", "pruneThreads", "resolveInterrupt", "resolveInterrupts", "decideApproval", "verifyReceipts", "countThreads", "searchPresets", "countPresets", "forkRun", "updateThreadState", "stopDeployment", "resumeDeployment", "awaitScriptApproval", "letRunsFinish"]);
 /** Writes that keep their own Idempotency-Key (W2b): receipted here, keyed there. */
 const STREAM_STARTS = new Set(["createRunStream", "createThreadRunStream"]);
 const OWN_KEYS = new Set(["createRun", "createRunBatch", "createThreadRun", "createThread", ...STREAM_STARTS]);

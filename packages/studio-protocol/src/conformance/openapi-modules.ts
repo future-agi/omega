@@ -36,6 +36,7 @@ import { STUDIO_PRESET_COMPONENT_SCHEMAS } from "./components-presets.js";
 import { STUDIO_RUN_COMPONENT_SCHEMAS } from "./components-runs.js";
 import { STUDIO_RUN_EVALUATION_COMPONENT_SCHEMAS } from "./components-run-evaluations.js";
 import { STUDIO_RUN_EVALUATION_OPERATIONS } from "./openapi-run-evaluations.js";
+import { STUDIO_VERDICT_COMPONENT_SCHEMAS, STUDIO_VERDICT_OPERATIONS } from "./openapi-verdicts.js";
 import { STUDIO_PROJECT_COMPONENT_SCHEMAS } from "./components-projects.js";
 import { STUDIO_PROJECT_OPERATIONS } from "./openapi-projects.js";
 import { STUDIO_RUN_FEEDBACK_COMPONENT_SCHEMAS } from "./components-run-feedback.js";
@@ -46,6 +47,7 @@ import { STUDIO_ANNOTATION_QUEUE_COMPONENT_SCHEMAS } from "./components-annotati
 import { STUDIO_ANNOTATION_QUEUE_OPERATIONS } from "./openapi-annotation-queue.js";
 import { STUDIO_RUN_SHARE_COMPONENT_SCHEMAS } from "./components-run-share.js";
 import { STUDIO_RUN_SHARE_OPERATIONS } from "./openapi-run-share.js";
+import { STUDIO_MOUNTED_CRON_OPERATIONS, STUDIO_MOUNTED_STORE_OPERATIONS, STUDIO_MOUNTED_STORE_SCHEMAS, studioMountedCronSchemas } from "./openapi-mounted.js";
 import type { StudioJsonSchema } from "./json-schema.js";
 import { STUDIO_CHAT_OPERATIONS } from "./openapi-chat.js";
 import { STUDIO_DATASET_OPERATIONS } from "./openapi-datasets.js";
@@ -76,6 +78,8 @@ export interface StudioOpenApiModule {
    * document's own two routes, `after-meta` behind them. Only the order of the generated file depends on it.
    */
   readonly place?: "before-meta" | "after-meta";
+  /** Its operations are answered by a mount beside Studio's routes (openapi-mounted.ts): in the document, not in STUDIO_OPERATIONS. */
+  readonly mounted?: true;
 }
 
 /** The name of the fragment that holds the core operations and schemas (openapi.ts, components.ts). */
@@ -117,6 +121,7 @@ export const STUDIO_OPENAPI_MODULES: readonly StudioOpenApiModule[] = [
   { name: "evaluators", operations: STUDIO_EVALUATOR_OPERATIONS, schemas: STUDIO_EVALUATOR_COMPONENT_SCHEMAS, place: "after-meta" },
   { name: "projects", operations: STUDIO_PROJECT_OPERATIONS, schemas: STUDIO_PROJECT_COMPONENT_SCHEMAS, place: "after-meta" },
   { name: "run-evaluations", operations: STUDIO_RUN_EVALUATION_OPERATIONS, schemas: STUDIO_RUN_EVALUATION_COMPONENT_SCHEMAS, place: "after-meta" },
+  { name: "verdicts", operations: STUDIO_VERDICT_OPERATIONS, schemas: STUDIO_VERDICT_COMPONENT_SCHEMAS, place: "after-meta" },
   { name: "run-feedback", operations: STUDIO_RUN_FEEDBACK_OPERATIONS, schemas: STUDIO_RUN_FEEDBACK_COMPONENT_SCHEMAS, place: "after-meta" },
   {
     name: "annotation-queues", operations: STUDIO_ANNOTATION_QUEUE_OPERATIONS, schemas: STUDIO_ANNOTATION_QUEUE_COMPONENT_SCHEMAS, place: "after-meta",
@@ -133,12 +138,22 @@ export const STUDIO_OPENAPI_MODULES: readonly StudioOpenApiModule[] = [
   },
   { name: "thread-import", operations: STUDIO_THREAD_IMPORT_OPERATIONS, schemas: STUDIO_THREAD_IMPORT_COMPONENT_SCHEMAS, place: "after-meta" },
   { name: "local-deployments", operations: STUDIO_LOCAL_DEPLOYMENT_OPERATIONS, schemas: STUDIO_LOCAL_DEPLOYMENT_COMPONENT_SCHEMAS, place: "after-meta" },
+  { name: "cron-reads", operations: STUDIO_MOUNTED_CRON_OPERATIONS, schemas: studioMountedCronSchemas(STUDIO_RUN_COMPONENT_SCHEMAS.StudioCronView!), mounted: true },
+  {
+    name: "keyed-store", operations: STUDIO_MOUNTED_STORE_OPERATIONS, schemas: STUDIO_MOUNTED_STORE_SCHEMAS, mounted: true,
+    tags: [{ name: "Store", description: "The keyed store: JSON values under a namespace and a key, which the project's graphs and API callers share." }]
+  },
   { name: "thread-prune", operations: STUDIO_THREAD_PRUNE_OPERATIONS, schemas: STUDIO_THREAD_PRUNE_COMPONENT_SCHEMAS, place: "after-meta" },
 ];
 
 /** The listed modules' operations that sit ahead of (`before-meta`) or behind (`after-meta`) the document's routes. */
 export function studioModuleOperations(place: "before-meta" | "after-meta"): StudioOperation[] {
-  return STUDIO_OPENAPI_MODULES.filter((module) => (module.place ?? "before-meta") === place).flatMap((module) => module.operations);
+  return STUDIO_OPENAPI_MODULES.filter((module) => module.mounted !== true && (module.place ?? "before-meta") === place).flatMap((module) => module.operations);
+}
+
+/** The listed modules' operations that a mount beside Studio's routes answers (`mounted`). */
+export function studioMountedOperations(): StudioOperation[] {
+  return STUDIO_OPENAPI_MODULES.filter((module) => module.mounted === true).flatMap((module) => module.operations);
 }
 
 /** Every listed module's component schemas, in module order. */

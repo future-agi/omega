@@ -117,10 +117,11 @@ describe.each(e2eEngines())("U2 calm across turns in %s (built omega dev; functi
     const { watched, page } = await openPage("#/e/support-tools");
     await failedTurn(page, "calm-1.txt");
     await oneFilled(page, watched, "turn1-failed", "Retry this step");
-    // Given: the value Sync to CRM was given (Export report's), never the tool result's id, name or timing; never cut.
+    // Given: the arguments Sync to CRM was called with (never the tool result's id, name or timing; never cut).
     await page.locator('[data-testid="failure-given-toggle"]').click();
+    await page.locator('[data-testid="failure-card"] .value-text').waitFor({ timeout: 10_000 });
     const given = await page.locator('[data-testid="failure-card"] .value-text').innerText();
-    expect(given).toContain("calm-1.txt");
+    expect(given).toContain('"fail": true');
     expect(given).not.toMatch(/tool_call_|durationMs|"ok"|export_report/);
     expect(await page.locator('[data-testid="story"]').innerText()).not.toMatch(/tool_call_[0-9a-f-]+/);
     expect(await page.locator('[data-testid="failure-card"] .value-text').evaluate((pre) => getComputedStyle(pre).textOverflow)).not.toBe("ellipsis");

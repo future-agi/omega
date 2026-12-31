@@ -21,6 +21,9 @@ export interface SubgraphStatus {
   readonly stored?: StoredChildRun;
 }
 
+/** Which run of a repeated step on the way to the focused graph is read, of how many. */
+export interface ItemPlace { readonly item: number; readonly count: number; readonly calls: boolean }
+
 /** A nested run the server keeps saved points of: `GET .../history?checkpointNs=<namespace>` lists them (threads/stored-child.ts). */
 export interface StoredChildRun { readonly runId: string; readonly namespace: string }
 
@@ -46,21 +49,23 @@ export function subgraphStatus(
 }
 
 /**
- * `subgraphStatus` and the focused child run's namespace (`outer`, `fan[2]`, then deeper): what its steps' live text is
- * tagged with. Undefined when the focus is no readable child graph.
+ * `subgraphStatus`, the focused child run's namespace (`outer`, `fan[2]`, then deeper): what its steps' live text is tagged
+ * with, undefined when the focus is no readable child graph; and which run of each repeated step on the way was read.
  */
 export function readSubgraph(
   run: RunModel | undefined, graph: StudioGraphDocument | undefined, focusId: string | undefined,
   instances: Readonly<Record<string, number>> = {}, step?: number, live: LiveSubgraphs = []
-): { readonly status: SubgraphStatus; readonly ns: readonly string[] | undefined } {
+): { readonly status: SubgraphStatus; readonly ns: readonly string[] | undefined; readonly places: ReadonlyMap<string, ItemPlace> } {
   let reached: readonly string[] | undefined;
-  const status = readStatus(run, graph, focusId, instances, step, live, (ns) => { reached = ns; });
-  return { status, ns: reached };
+  const places = new Map<string, ItemPlace>();
+  const status = readStatus(run, graph, focusId, instances, step, live, (ns) => { reached = ns; }, places);
+  return { status, ns: reached, places };
 }
 
 function readStatus(
   run: RunModel | undefined, graph: StudioGraphDocument | undefined, focusId: string | undefined,
-  instances: Readonly<Record<string, number>>, step: number | undefined, live: LiveSubgraphs, reach: (ns: readonly string[]) => void
+  instances: Readonly<Record<string, number>>, step: number | undefined, live: LiveSubgraphs, reach: (ns: readonly string[]) => void,
+  places: Map<string, ItemPlace>
 ): SubgraphStatus {
   if (graph === undefined || focusId === undefined) return blank();
   if (run === undefined) return blank("Declared child graph.");
@@ -133,6 +138,7 @@ function readStatus(
       const selected = typeof requested === "number" && Number.isInteger(requested) && requested >= 0 && requested < size
         && (!following || known.includes(requested)) ? requested : Math.max(0, size - 1);
       if (parent.id === focusId) { count = size; item = selected; }
+      if (size > 1) places.set(parent.id, { item: selected, count: size, calls: true });
       ns.push(`${parent.localId}[${selected}]`);
       source = candidates.find((row) => row.ns.length === ns.length && row.ns.at(-1) === ns.at(-1));
       const row = savedRuns.find((candidate) => candidate.ns[at] === ns.at(-1));
@@ -160,6 +166,7 @@ function readStatus(
       && (!following || parent.kind !== "map" || (inherited && requested < children.length) || indices.includes(requested))
       ? requested : Math.max(0, size - 1);
     if (parent.id === focusId) { count = parent.kind === "map" ? size : 0; item = selected; }
+    if (size > 1 && parent.kind === "map") places.set(parent.id, { item: selected, count: size, calls: false });
     ns.push(parent.kind === "map" ? `${parent.localId}[${selected}]` : parent.localId);
     source = candidates.find((row) => row.ns.length === ns.length && row.ns.at(-1) === ns.at(-1));
     if (source?.run !== undefined) inherited = source.resumed === true;

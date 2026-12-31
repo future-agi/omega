@@ -166,6 +166,18 @@ describe("Deploy panel stop and resume", () => {
     expect(buttons("Resume deployment")).toHaveLength(1);
   });
 
+  it("says that new runs are refused while the stop is under way, not that they are accepted", async () => {
+    getDeploymentStop.mockResolvedValue(accepting);
+    const pending = deferred<StopState>(); stopDeployment.mockReturnValue(pending.promise);
+    await openPanel();
+    await click("Stop deployment"); await click("Stop whole-project");
+    expect(text(host!.tree)).toContain("Stopping… New runs are refused. Requests that are still open are waited for, and runs already in progress keep going.");
+    expect(text(host!.tree)).not.toContain("accepting new runs");
+    getDeploymentStop.mockResolvedValue(halted);
+    pending.resolve(halted); await host!.settle();
+    expect(text(host!.tree)).toContain("New runs are refused until you resume it.");
+  });
+
   it("shows neither control when the server cannot report a deployment stop state", async () => {
     getDeploymentStop.mockRejectedValue(new StudioClientError(404, "not_found", "No route"));
     await openPanel();

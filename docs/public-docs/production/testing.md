@@ -189,7 +189,7 @@ The turns share a session, not a transcript. Each turn is a new run whose reques
 
 <details><summary>Source</summary>
 
-The shorthand becomes a scenario in `simulationScenario` (`packages/core/src/framework.ts:3613-3641`). `SimulationRunner` picks the session, runs each turn and applies the pass rule (`packages/core/src/simulation.ts:104-222`); the persona goes to the run metadata and the trace (`packages/core/src/simulation.ts:111-125`, `packages/core/src/simulation.ts:130-143`).
+The shorthand becomes a scenario in `simulationScenario` (`packages/core/src/framework.ts:3613-3641`). `SimulationRunner` picks the session, runs each turn and applies the pass rule (`packages/core/src/simulation.ts:104-222`); the persona goes to the run metadata and the trace (`packages/core/src/simulation.ts:111-125`, `packages/core/src/simulation.ts:130-144`).
 
 </details>
 

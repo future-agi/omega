@@ -197,7 +197,7 @@
       "packages/core/src/models.ts:3480-3485": [{ "text": "/**", "sha": "d9fc5c3218c5" }],
       "packages/core/src/models.ts:4777-4780": [{ "text": "/** Always `false`. @deprecated The provider adds no system text in any auth mode. */", "sha": "69b7f26ad81b" }],
       "packages/core/src/models.ts:5241-5270": [{ "text": "private async buildHeaders(stream: boolean): Promise<{ headers: Record<string, string>; token: string }> {", "sha": "e3cb4bb4e82f" }],
-      "packages/core/src/models.ts:7335": [{ "text": "...(apiKey !== undefined ? { apiKey } : {}),", "sha": "ea1ebfb9cf3c" }],
+      "packages/core/src/models.ts:7335": [{ "text": "...bearerKey(apiKey, options, env, keyEnv, modelSpec),", "sha": "f7301cb27738" }],
       "packages/core/src/multi-goal-rsi.ts:51-67": [{ "text": "/** What a capability plane's `publish` may resolve: the id it keeps the capability under, its canonical id. */", "sha": "4923d4b58f08" }],
       "packages/core/src/nested-tool-call.ts:178-310": [{ "text": "export async function runNestedRuntimeToolCall(", "sha": "c8687e433b7d" }],
       "packages/core/src/nested-tool-call.ts:82-97": [{ "text": "export async function runNestedToolCall(", "sha": "096cd10523e2" }],

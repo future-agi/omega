@@ -187,6 +187,17 @@ describe("a mounted rate-limit failure requires an explicit retry", () => {
     expect(card.props.onRetried).not.toHaveBeenCalled();
   });
 
+  it("names no Retry this step where the step cannot be retried", async () => {
+    const failed = { nodeId: "draft", nodeKind: "agent", error: "No API key provided.", attempts: 1, declared: 1, step: 1, input: undefined, durationMs: 100 };
+    expect(renderToStaticMarkup((await mount({ failed })).tree)).toContain("then press Retry this step: the steps before it are reused.");
+    fixture.api.previewFork.mockRejectedValue(new Error("the run keeps no checkpoint"));
+    for (const card of [await mount({ failed }), await mount({ failed, canRetry: false })]) {
+      const html = renderToStaticMarkup(card.tree);
+      expect(html).toContain("Set the model&#x27;s key for omega dev, then run it again from the start.");
+      expect(html).not.toContain("Retry this step");
+    }
+  });
+
   it("still forks exactly once when the person presses Retry this step", async () => {
     const card = await mount();
     const button = retryButton(card.tree);

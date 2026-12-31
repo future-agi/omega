@@ -3,11 +3,12 @@
 // the run it came from, and at phone width both compare dialogs are a full sheet with Studio's own select chevron.
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudioClientError, type StudioCheckpoint, type StudioCheckpointState, type StudioRunView } from "@omega/studio-protocol/client";
 import { STUDIO_DRAWERS } from "../app/registry.js";
 import { CompareDrawer } from "./CompareDrawer.js";
 import { ActionHost, change, controls } from "../presets/actions.test-helpers.js";
+import { loadDrawer } from "../app/drawer-load.test-helpers.js";
 
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
 vi.mock("../app/useModalFocus.js", () => ({ useModalFocus: () => undefined }));
@@ -80,6 +81,7 @@ const markupOf = (id: string) => renderToStaticMarkup(<>{controls(host!.tree, id
 const value = (id: string) => controls(host!.tree, id)[0]?.props.value;
 const wordsOn = (iso: string) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(Date.parse(iso));
 
+beforeAll(() => loadDrawer("compare-run-checkpoints"));
 beforeEach(() => {
   vi.clearAllMocks();
   connectionState.connection.call.mockImplementation((callback: (client: typeof api) => Promise<unknown>) => callback(api));

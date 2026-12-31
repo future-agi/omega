@@ -34,7 +34,11 @@ function localAddress(value: string): string | null {
     return null;
   }
 }
-export function createStudioDeploy(run?: StudioDeploy, target?: "self-hosted") {
+export function createStudioDeploy(
+  run?: StudioDeploy,
+  target?: "self-hosted",
+  refusal?: () => DeployRefusalReason | undefined,
+) {
   let accessToken: string | undefined;
   let closed = false;
   let current: StudioDeploySnapshot = {
@@ -44,8 +48,15 @@ export function createStudioDeploy(run?: StudioDeploy, target?: "self-hosted") {
     logs: [],
     url: null,
   };
+  /** Before the first deploy: why none can start here now, looked up at each read. */
+  const refused = () => {
+    const reason = !closed && current.state === "idle" ? refusal?.() : undefined;
+    const failureReason = reason === undefined ? undefined : formatDeployRefusal({ reason });
+    return failureReason === undefined ? {} : { failureReason };
+  };
   const read = (): StudioDeploySnapshot => ({
     ...current,
+    ...refused(),
     ...(target === undefined ? {} : { target }),
     logs: [...current.logs],
   });
@@ -304,7 +315,7 @@ const REFUSAL_MESSAGES: Readonly<
   unsupported_package_manager: () =>
     "Cannot deploy: bun lockfiles are not supported for deploys. Run npm install to write package-lock.json and set packageManager to npm, then deploy again.",
   docker_missing: () =>
-    "Cannot deploy: Docker is not installed or not on PATH. Install Docker, then deploy again.",
+    "Cannot deploy: Docker is not installed or not on PATH. Install Docker, then deploy again. Without Docker, omega serve runs the project.",
   docker_permission_denied: () =>
     "Cannot deploy: Docker refused access to the Docker daemon socket. Grant your user access to Docker (for example, add your user to the docker group), then deploy again.",
   docker_unreachable: () =>

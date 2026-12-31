@@ -68,7 +68,7 @@ const REFUSED: ReadonlyArray<readonly [string, unknown, readonly string[], strin
     "Unsupported LangGraph dependencies; only [\".\"] at the project root is supported.", "use [\".\"]."],
   ["dockerfile_lines", { ...GRAPH, dockerfile_lines: ["RUN echo do-not-echo"] }, ["agent.mjs"],
     "Unsupported LangGraph execution setting: dockerfile_lines.", `${HINT_SETTING}.`],
-  ["api_version", { ...GRAPH, api_version: "0.2" }, ["agent.mjs"],
+  ["api_version", { ...GRAPH, api_version: "do-not-echo-version" }, ["agent.mjs"],
     "Unsupported LangGraph execution setting: api_version.", `${HINT_SETTING}.`]
 ];
 
@@ -157,7 +157,7 @@ describe("omega deploy --control-plane checks a root langgraph.json before it up
 
 describe("omega deploy --local-docker keeps refusing what omega serve cannot run", () => {
   it("names image_distro as unsupported and gives the fix", async () => {
-    const f = project({ ...GRAPH, image_distro: "wolfi" });
+    const f = project({ ...GRAPH, image_distro: "alpine" });
     const err: string[] = [];
     const code = await deployCommand(["--project", f.dir, "--local-docker", "--name", "walk"], { env: {}, print: () => undefined, printError: (line) => err.push(line) });
     expect(code).toBe(1);

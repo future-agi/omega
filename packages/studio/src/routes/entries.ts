@@ -50,6 +50,7 @@ export function studioEntryView(state: StudioServerState, entry: StudioProjectEn
     // Likewise the edited-fork capability: a state-edit fork the process applies and continues (the fork panel's gate).
     ...(stateChannels === undefined ? {} : { stateChannels }),
     ...(agents === undefined ? {} : { agents }),
+    ...(entry.toolJournal === undefined ? {} : { toolJournal: entry.toolJournalInMemory === true ? "none" as const : entry.toolJournal }),
     ...(entry.kind === BRIDGE_ENTRY_KIND && takesBridgeEditedFork(state.executions.get(entry.id)?.fixture.workflow.metadata)
       ? { [STUDIO_BRIDGE_STATE_EDIT_CONTINUE_FIELD]: true as const } : {})
   };

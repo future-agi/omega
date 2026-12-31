@@ -5,7 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { countStudioOperations, STUDIO_OPERATIONS } from "@omega/studio-protocol";
+import { countStudioOperations, STUDIO_OPERATIONS, studioMountedOperations } from "@omega/studio-protocol";
 import { StudioClient } from "@omega/studio-protocol/client";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { startAgentServer, type AgentServerHandle } from "./agent-server.js";
@@ -52,7 +52,7 @@ describe("omega serve describes itself", () => {
     const text = await document.text();
     expect(text).not.toMatch(/omega dev/i);
     const parsed = JSON.parse(text) as Record<string, unknown>;
-    expect(countStudioOperations(parsed)).toBe(STUDIO_OPERATIONS.length);
+    expect(countStudioOperations(parsed)).toBe(STUDIO_OPERATIONS.length + studioMountedOperations().length);
     expect(countStudioOperations(parsed)).toBeGreaterThanOrEqual(52);
     expect((parsed.info as { description: string }).description).toContain("deployment `support-bot`, revision r7");
     const docs = await fetch(`${handle.url}/docs`);

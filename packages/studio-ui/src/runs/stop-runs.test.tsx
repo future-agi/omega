@@ -115,6 +115,17 @@ describe("stopRuns", () => {
     );
   });
 
+  it("does not count them either when one of the ticked runs is gone: that call stopped none", async () => {
+    const server = new Server(new Map(ids(3).map((id) => [id, "running"])));
+    server.before = (call) => {
+      if (call === 1) server.status.delete("run_0");
+      if (call === 1) server.status.set("run_1", "cancelled");
+    };
+    expect(stopResultWords(await stopRuns(server, ids(3)))).toBe(
+      "Stopped 1 run. 1 run had already ended or been stopped. Couldn't stop 1 run: it is gone, or you may not stop it.",
+    );
+  });
+
   it("says what was done before the connection broke, between two calls and among single ones", async () => {
     const server = new Server(new Map(ids(130).map((id) => [id, "running"])));
     server.before = (call) => {

@@ -318,6 +318,57 @@
         }
       }
     },
+    "/studio/v1/dev/reload/wait": {
+      "post": {
+        "operationId": "letRunsFinish",
+        "summary": "After a save, lets the runs that are going finish: the changed code is loaded when they have ended, not after the ten seconds they had. For this one restart; new runs wait for the changed code too. It takes no body.",
+        "tags": [
+          "Server"
+        ],
+        "responses": {
+          "200": {
+            "description": "How many runs the changed code waits for.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioReloadWaits"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "No run is about to be stopped for changed code; always under omega serve, which watches no files.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/studio/v1/runs/{runId}/drift": {
       "get": {
         "operationId": "getRunDrift",
@@ -464,6 +515,19 @@
         "state",
         "logs",
         "url"
+      ],
+      "additionalProperties": false
+    },
+    "StudioReloadWaits": {
+      "type": "object",
+      "properties": {
+        "runs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "runs"
       ],
       "additionalProperties": false
     },
@@ -674,6 +738,9 @@
           "items": {
             "$ref": "#/components/schemas/StudioCheckpointDrift"
           }
+        },
+        "continues": {
+          "type": "boolean"
         }
       },
       "required": [

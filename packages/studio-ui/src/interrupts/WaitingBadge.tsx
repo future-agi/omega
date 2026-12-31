@@ -2,7 +2,7 @@
 // it waits for the person at the machine). It opens the waiting
 // list: one row per pending decision across runs (what waits, which run, how long it has waited); a row opens
 // that run with its decision panel. Esc or a click elsewhere closes the list. A row names its step as the decision card
-// does (its label, else its id in words), with the name of its chat, and, for a tool step's question (workflowInterrupt), quotes the question.
+// does (its label, else its id in words), with the name of its chat, and, for the question of a tool step (workflowInterrupt) or of a LangGraph graph (interrupt), quotes it.
 
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { StudioInterrupt, StudioThread } from "@omega/studio-protocol/client";

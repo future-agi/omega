@@ -180,7 +180,7 @@ The first two calls did not reach `execute`. The third was refused for its size.
 
 <details><summary>Source</summary>
 
-A decision with `response` or `result` answers the call, and the tool does not run (`packages/core/src/runtime.ts:7801-7812`). The checks, including the 16 KiB limits, the `outputSchema` match and the ban on `arguments` or both fields together, are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. `examples/docs/how-to/tools/ht2/answer-in-the-tools-place.test.ts` runs the command above.
+A decision with `response` or `result` answers the call, and the tool does not run (`packages/core/src/runtime.ts:7801-7812`). The checks, including the 16 KiB limits, the `outputSchema` match and the ban on `arguments` or both fields together, are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:279-288`. `examples/docs/how-to/tools/ht2/answer-in-the-tools-place.test.ts` runs the command above.
 
 </details>
 

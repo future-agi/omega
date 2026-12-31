@@ -357,8 +357,8 @@ export interface StudioEntryDisplayMetadata {
   readonly interrupts?: boolean;
   /** The frame kinds the entry says it streams (advisory: another kind may still arrive). */
   readonly streams?: readonly ("message" | "update" | "custom")[];
-  /** The language and version the entry's process runs on, as it reports them. */
-  readonly runtime?: { readonly language: string; readonly version: string | null };
+  /** The language and version the entry's process runs on, as it reports them, and the program itself: from the project folder, or from the home folder after "~/". */
+  readonly runtime?: { readonly language: string; readonly version: string | null; readonly path?: string };
 }
 
 /** The entry field that says a LangGraph bridge entry takes a native state edit (`POST /threads/{id}/state`), and its one value. */
@@ -407,6 +407,12 @@ export interface StudioEntry extends StudioEntryDisplayMetadata {
    * code that lets the entry's agents ask it). Omitted when the entry carries none.
    */
   readonly agents?: readonly StudioEntryAgent[];
+  /**
+   * Whether the entry's tool calls are kept in a journal, so that a call with an unknown outcome is not sent again when a run
+   * goes on: the project's own (`explicit`), the process's (`default`), the run store's (`run-store`), or `none`. Core's
+   * in-memory journal is `none` here: it is gone with the process. Absent when the server cannot tell.
+   */
+  readonly toolJournal?: "explicit" | "default" | "run-store" | "none";
 }
 
 /** One declared shared state channel of a native workflow. */

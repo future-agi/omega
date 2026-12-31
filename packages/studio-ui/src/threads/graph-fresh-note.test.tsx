@@ -32,4 +32,11 @@ describe("a Graph message that falls back to a fresh run", () => {
     const schema = { type: "object", properties: { message: { type: "string" } }, required: ["message"] };
     expect(noted(composer({ schema })), "schema message").toBe(true);
   });
+  it("is not said for an agent whose schema is a plain text: its form sends the chat's next message", () => {
+    const starts = (input: unknown) => startsFreshRun(input, thread, { chat: true });
+    const text = { schema: { type: "string", minLength: 1 }, lastInput: "Where is my order?" };
+    expect(noted(composer({ ...text, startsFresh: starts })), "text").toBe(false);
+    expect(noted(composer({ ...text, startsFresh: (input: unknown) => startsFreshRun(input, thread, { chat: true, policy: { maxSteps: 3 } as never }) })), "with a run option").toBe(true);
+    expect(noted(composer({ schema: { type: "object", properties: { order: { type: "string" }, days: { type: "number" } } }, startsFresh: starts })), "fields").toBe(true);
+  });
 });

@@ -76,7 +76,10 @@ const DIGESTS: Record<string, string> = {
   // Re-pinned at the 4cd port (orchestrator, B1 checkpoint): these 275 lines sit on port 4b's re-recorded family, and
   // exactly 2 of them (i=29 and i=88, both fetch_url) differ from 02d2b5c89's, carrying port 4a's fetch_url outcome.
   // Both cited: port 4b's re-recording 21d289086f, and port 4a's fetch_url change (L02-F01, in 7368f77b2).
-  shapes: "d6c039ad5c7f3cdb9f682c26ae6af36309455770c63cc262523c50da8bf8f277",
+  // Re-recorded for the note that a person changed a call: exactly 4 of 275 shapes lines differ, all calls approved with edits, and
+  // only by the added `note` before `arguments` in the message to the model and in its record; so do 3 of 85 shapesTrap lines.
+  // Before: d6c039ad, 16330c24.
+  shapes: "aeb14c10e4f52d4991b170b1b72b455225a1624d7a616c5d8ceb6baef510dd51",
   // Re-recorded for the versioned web_fetch contract: 64 of 160 lines differ only by the added
   // `"protocol":"omega-web-fetch/v1"` and stable `code` fields, and 2 invalid-query lines by the
   // `web_fetch:` (no longer `web_fetch failed:`) prefix. Every other line is unchanged. Before: 1de39004.
@@ -94,7 +97,7 @@ const DIGESTS: Record<string, string> = {
   // v1.0.0's (2e036f70c0), its evidence diff now marking that neither side ends in a newline. The same change moved 3
   // toolInputs and 4 shapes lines, and the find_files rg argument changes (4033975443, 7c43bd78f) 18 more toolInputs
   // lines: the 32e8bf60ce baseline above. The failing `shapes` check hid this one until it was re-pinned. Before: 3dc672cf.
-  shapesTrap: "16330c2415c94d13cf55f19e168acea7657ae30cac1be09902cb667d0be3d552"
+  shapesTrap: "a6b665d64284f9edf477969dc706ebdb84c7175c43c1155c7f11bc8364781966"
 };
 
 function mulberry32(seed: number): () => number {

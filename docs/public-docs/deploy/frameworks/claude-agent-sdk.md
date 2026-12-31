@@ -112,8 +112,8 @@ resource lifecycles with documented SDK IO methods patched.
 <details>
 <summary>Source</summary>
 
-- Cooperative task cancellation and responses: `sdks/python/omega_bridge/bootstrap.py:170-175`, `sdks/python/omega_bridge/bootstrap.py:941-981`.
-- Thread forget and scoped cleanup: `sdks/python/omega_bridge/bootstrap.py:495-498`, `sdks/python/omega_bridge/bootstrap.py:1530-1551`, `sdks/python/omega_bridge/registry.py:1391-1414`.
+- Cooperative task cancellation and responses: `sdks/python/omega_bridge/bootstrap.py:187-192`, `sdks/python/omega_bridge/bootstrap.py:958-998`.
+- Thread forget and scoped cleanup: `sdks/python/omega_bridge/bootstrap.py:512-515`, `sdks/python/omega_bridge/bootstrap.py:1547-1568`, `sdks/python/omega_bridge/registry.py:1564-1587`.
 
 </details>
 
@@ -159,7 +159,7 @@ exported options object. Two separate project changes are disclosed:
 <details>
 <summary>Source</summary>
 
-Declaration fields and authoritative selection: `packages/bridge-runtime-node/src/registry.mjs:87-146`. Supported option values and explicit export selection: `packages/bridge-runtime-node/src/adapters/claude-agent-sdk.ts:22-80`.
+Declaration fields and authoritative selection: `packages/bridge-runtime-node/src/registry.mjs:88-149`. Supported option values and explicit export selection: `packages/bridge-runtime-node/src/adapters/claude-agent-sdk.ts:22-80`.
 
 </details>
 

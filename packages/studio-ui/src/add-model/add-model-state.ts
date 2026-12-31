@@ -1,7 +1,7 @@
 // The Add a model sheet's state (STUDIO-10X §6.16): one concern, pure. Three ways on: paste a key for this session,
 // run on a model whose key Studio found, or set it up yourself and look again. Each Continue says what happened:
 // "Checking…" while the provider is asked, a refusal with the provider's name, or that the provider could not be
-// reached (the key is kept; Continue tries again). A saved key's failed model read offers Check again without a key.
+// asked (the key is kept: Send anyway uses it, Continue checks it again). A saved key's failed model read offers Check again without a key.
 
 import { oneKeyProblem, type KeyCheck, type StudioModelNeed } from "./model-access.js";
 
@@ -63,8 +63,8 @@ export function phaseLine(phase: Phase, need: StudioModelNeed, problem?: string,
     case "readiness-failed": return "Your key is saved, but Studio could not check it just now.";
     case "checking": return "Checking…";
     case "refused": return problem ?? `${provider} refused this key.`;
-    case "unreachable": return problem ?? `Couldn't reach ${provider}. Your key is kept for this session; press Continue to try again.`;
-    case "still-missing": return oneKeyProblem(need) ?? (`Studio still finds no ${need.provider?.name ?? ""} credentials on this machine.`.replace("no  ", "no ") +
+    case "unreachable": return problem ?? `Couldn't check this key with ${provider} just now. It is kept for this session: press Send anyway to use it, or Continue to check it again.`;
+    case "still-missing": return oneKeyProblem(need) ?? (`Studio still finds no ${need.provider?.name ?? ""} credentials in the environment it runs in.`.replace("no  ", "no ") +
       (need.setupNeedsRestart === true ? " What the setup sets is read when omega dev starts: start it again, then open the link it prints." : ""));
     case "idle": return undefined;
   }
@@ -86,7 +86,7 @@ export function needLine(agent: string, need: StudioModelNeed, refused = false, 
   }
   const found = oneKeyProblem(need) ?? (refused
     ? `${provider ?? "The provider"} refused the credentials Studio found on this machine.`
-    : provider === undefined ? "Studio found no credentials for it on this machine." : `Studio found no ${provider} credentials on this machine.`);
+    : provider === undefined ? "Studio found no credentials for it in the environment it runs in." : `Studio found no ${provider} credentials in the environment it runs in.`);
   return `${agent} is written for ${need.model ?? "a model"}. ${found}`;
 }
 

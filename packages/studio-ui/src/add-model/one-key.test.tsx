@@ -62,7 +62,7 @@ describe("one-key refusals reach the person unchanged (PR3-2)", () => {
     const check = await access.giveSessionKey(api, "openai", KEY);
     expect(check).toBe("unreachable");
     expect(phaseLine(afterKeyCheck(initialSheet(vendor), check).phase, vendor))
-      .toBe("Couldn't reach OpenAI. Your key is kept for this session; press Continue to try again.");
+      .toBe("Couldn't check this key with OpenAI just now. It is kept for this session: press Send anyway to use it, or Continue to check it again.");
     const unauthorized = client(() => { throw new StudioClientError(401, "unauthorized", "no valid page token"); });
     await expect(access.giveSessionKey(unauthorized.api, "futureagi", KEY)).rejects.toMatchObject({ status: 401 });
   });

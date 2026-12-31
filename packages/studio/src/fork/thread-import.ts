@@ -1,12 +1,12 @@
 // `POST /studio/v1/threads/import` (omega dev and omega serve): one concern. A thread read from another Studio
 // server becomes a new local thread on one of this project's entries. Each source run is saved as a core run record
-// (through the run store, whichever it is) holding its checkpoints exactly as read, with no steps; then, in one
-// transaction, the thread and a link per run. No run index row and no lineage, as a copied run Studio never indexed:
-// history, state and the run views read the core record. Imported runs carry no steps, so the thread can be read and
-// continued but not forked step by step. Should the transaction fail after the records were saved, those records
+// (through the run store, whichever it is) holding its checkpoints exactly as read, with the input and the steps they hold
+// (imported-turns.ts); then, in one transaction, the thread and a link per run. No run index row and no lineage, as a copied
+// run Studio never indexed: history, state, the chat and the run views read the core record. Should the transaction fail
+// after the records were saved, those records
 // belong to no thread (GET /studio/v1/runs lists them) and nothing else changed.
 
-import { createId, type AgentWorkflowCheckpoint, type JsonObject, type WorkflowRunCreate } from "@omega/core";
+import { createId, type AgentWorkflowCheckpoint, type JsonObject, type JsonValue, type WorkflowRunCreate } from "@omega/core";
 import {
   parseStudioThreadImportRequest, STUDIO_THREAD_IMPORT_MAX_BYTES, StudioProtocolError, type StudioThreadImportRequest
 } from "@omega/studio-protocol";
@@ -20,6 +20,7 @@ import { sqliteTransaction } from "../store/sqlite.js";
 import { stampedMetadata, studioThreadStamp } from "../threads/thread-stamp.js";
 import { runSummaries } from "../threads/run-views.js";
 import { threadView } from "../threads/thread-views.js";
+import { importedInput, importedSteps } from "./imported-turns.js";
 
 export async function importStudioThread(context: StudioRouteContext): Promise<void> {
   const { reply, state } = context;
@@ -41,11 +42,10 @@ export async function importStudioThread(context: StudioRouteContext): Promise<v
     throw new StudioProtocolError("entry_unavailable", `Entry ${JSON.stringify(entry.id)} can't run here, so it can't hold an imported thread.`, 409, { entryId: entry.id });
   }
   const threadId = createId("thread");
-  const runIds: string[] = [];
-  for (const run of request.runs) {
-    const record = importedRecord(workflow, threadId, request, run);
-    await state.devStore.runs.save(record);
-    runIds.push(record.run.id);
+  const ids = new Map(request.runs.map((run) => [run.runId, createId("workflow_run")]));
+  const runIds = [...ids.values()];
+  for (const [at, run] of request.runs.entries()) {
+    await state.devStore.runs.save(importedRecord(workflow, threadId, request, run, runIds[at]!, importedInput(run, ids, runIds[at - 1] ?? null)));
   }
   const at = new Date().toISOString();
   if (state.devStore.runStoreExternal) {
@@ -86,18 +86,19 @@ export async function readThreadImportBody(req: StudioRouteContext["req"]): Prom
   }
 }
 
-/** Core's record of one source run: its checkpoints as given, no steps, failed when its last checkpoint failed. */
+/** Core's record of one source run: its checkpoints as given, what they say it was given and did, failed when its last checkpoint failed. */
 function importedRecord(
-  workflow: WorkflowRunCreate["workflow"], threadId: string, request: StudioThreadImportRequest, run: StudioThreadImportRequest["runs"][number]
+  workflow: WorkflowRunCreate["workflow"], threadId: string, request: StudioThreadImportRequest, run: StudioThreadImportRequest["runs"][number],
+  id: string, input: JsonValue
 ): WorkflowRunCreate {
   const first = run.checkpoints[0]!, last = run.checkpoints.at(-1)!;
   const importedFrom: JsonObject = { url: request.source.url, threadId: request.source.threadId, runId: run.runId };
   return {
-    workflow, input: { input: null, sessionId: threadId }, streamEvents: [], metadata: { importedFrom },
+    workflow, input: { input, sessionId: threadId }, streamEvents: [], metadata: { importedFrom },
     run: {
-      id: createId("workflow_run"), workflowId: workflow.id, traceId: createId("trace"), status: last.phase === "failed" ? "failed" : "succeeded",
+      id, workflowId: workflow.id, traceId: createId("trace"), status: last.phase === "failed" ? "failed" : "succeeded",
       startedAt: first.createdAt, endedAt: last.createdAt, supersteps: Math.max(0, ...run.checkpoints.map((item) => item.superstep + 1)),
-      output: last.state, steps: [], checkpoints: run.checkpoints.map((item) => ({ ...item }) as AgentWorkflowCheckpoint)
+      output: last.state, steps: importedSteps(run), checkpoints: run.checkpoints.map((item) => ({ ...item }) as AgentWorkflowCheckpoint)
     }
   };
 }

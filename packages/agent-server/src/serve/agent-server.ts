@@ -409,7 +409,7 @@ async function startWithProjectAuth(
           runStore: {
             index: external.store.index, events: external.store.events, threads: external.store.threads, idempotency: external.store.idempotency,
             writeKeys: external.store.writeKeys, notices: external.store.notices, runProjects: external.store.runProjects, chatStarts: external.store.chatStarts,
-            graphs: external.store.graphs, lineage: external.store.lineage, askedRuns: external.store.askedRuns,
+            graphs: external.store.graphs, lineage: external.store.lineage, askedRuns: external.store.askedRuns, coreRunRows: external.store.coreRunRows,
             forks: external.store.forks, interrupts: external.store.interrupts, deletion: external.store.deletion,
             crons: (cronOptions) => external.store.crons(cronOptions),
             policies: external.store.policies, retention: external.store.retention, evaluations: external.store.evaluations,
@@ -441,7 +441,8 @@ async function startWithProjectAuth(
       // sent to the running worker and held in memory until the deployment restarts.
       sessionKeys: new StudioSessionKeys({ env, apply: (values, sink) => worker.applySessionEnv(values, sink) }),
       disabledRouteGroups: studioPage ? [] : ["ui"],
-      ...(options.tokenSource === undefined ? {} : {
+      // With the project's own sign-in the page says that a person signs in, and nothing of the server's token.
+      ...(authenticate !== undefined ? { serveTokenSource: { kind: "sign-in" as const } } : options.tokenSource === undefined ? {} : {
         serveTokenSource: options.tokenSource.kind === "env" ? { kind: "env" } : { kind: "file", file: path.resolve(options.tokenSource.file), project: root }
       }),
       ...(langGraphHttp?.configurableHeaders === undefined ? {} : { configurableHeaders: langGraphHttp.configurableHeaders }), identity: { mode: "serve", deployment: stamp, authHandlers: storePolicy !== undefined || serveHasAuthFunctions(auth) }, defaultMultitaskStrategy: "enqueue"
@@ -467,7 +468,7 @@ async function startWithProjectAuth(
       ...(dispatch !== undefined && Object.hasOwn(dispatch, "tenant") ? { dispatchTenant: dispatch.tenant } : {}),
       // The server a restart is: a deployed one by its name and revision (another revision on the store is another server).
       ...(options.crons?.server !== undefined ? { server: options.crons.server } : stamp === null ? {} : { server: `${stamp.name}@${stamp.revision}` }),
-      devStore, project: () => worker.project, tokenDigest, auth: boundAuth, runEvents: runEvents.notices !== undefined,
+      devStore, project: () => worker.project, tokenDigest, auth: boundAuth, runEvents: runEvents.notices !== undefined, runEventsOff: runEvents.state,
       upstream: studioUpstream, checkRun: (options.env ?? process.env).OMEGA_RUN_SOURCE === "check",
       onError: (error) => { process.stderr.write(`omega serve: a cron firing did not start a run: ${error instanceof Error ? error.message : String(error)}\n`); },
       ...(options.crons?.clock === undefined ? {} : { clock: options.crons.clock }), ...(options.crons?.tickMs === undefined ? {} : { tickMs: options.crons.tickMs })

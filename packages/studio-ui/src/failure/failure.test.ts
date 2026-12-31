@@ -20,6 +20,25 @@ describe("failureCause", () => {
     expect(failureDisplayText(error, cause)).toBe(error);
     expect(failureDisplayText(error, cause)).not.toContain("refused");
     expect(failureCause("Vertex credentials are required; set one of GOOGLE_APPLICATION_CREDENTIALS.", "agent").credentials).toBe("missing");
+    // The Support sample's (packages/studio/samples/support-desk/entries/house-model.ts).
+    expect(failureCause("vertex:gemini-3.5-flash needs model credentials, and none were found: set ANTHROPIC_API_KEY, OPENAI_API_KEY, or ...", "agent"))
+      .toMatchObject({ kind: "credentials", credentials: "missing", model: "vertex:gemini-3.5-flash" });
+  });
+
+  it("the key of another service, which a step's code did not find: that key and where to set it, never the model's", () => {
+    const cause = failureCause("Error: No API key provided. Set the SEARCH_API_KEY environment variable.", "agent", "openai:gpt-5");
+    expect(cause).toEqual({ kind: "step", headline: "This step did not find SEARCH_API_KEY.", waitSeconds: undefined,
+      next: 'Set SEARCH_API_KEY where the agent is started, and start it again. A LangGraph graph gets it only when langgraph.json names it under "env" too: "env": { "SEARCH_API_KEY": "" }.' });
+    for (const model of ["No API key for Groq. Set GROQ_API_KEY and run again.", "No API key provided. Set OPENAI_API_KEY or SEARCH_API_KEY.", "No API key provided.",
+      "Incorrect API key provided: SEARCH_API_KEY"]) expect(failureCause(model, "agent").kind, model).toBe("credentials");
+    expect(failureCause("No API key provided. Set the SEARCH_API_KEY environment variable.", "tool").kind).toBe("tool");
+  });
+
+  it("the key of a model provider with any name is the model's, as core says it", () => {
+    for (const [vendor, name] of [["moonshotai", "MOONSHOT_API_KEY"], ["cerebras", "CEREBRAS_API_KEY"], ["fireworks-ai", "FIREWORKS_API_KEY"], ["nvidia", "NVIDIA_API_KEY"], ["my-gateway", "MY_GATEWAY_TOKEN"]]) {
+      const said = `No API key for ${vendor}. Set ${name} and run again. See https://docs.example.com/models-and-keys#no-api-key.`;
+      expect(failureCause(said, "agent", `${vendor}:some-model`), vendor).toMatchObject({ kind: "credentials", credentials: "missing", model: `${vendor}:some-model` });
+    }
   });
 
   it("refused credentials: one sentence naming the provider and its own short reason, never its raw response; the node's model when the error names none", () => {
@@ -41,6 +60,17 @@ describe("failureCause", () => {
       failureCause('openai:gpt-5 failed: 401 {"error":{"message":"Incorrect API key provided"}}', "agent"))).toBe("OpenAI refused the credentials Studio found on this machine (Incorrect API key provided).");
   });
 
+  it("a key the provider turned down, in core's own sentence: the card offers another key, and shows the sentence as written", () => {
+    const error = "OpenAI refused the key (401: Incorrect API key provided). Set OPENAI_API_KEY to a valid key and run again. See https://docs.futureagi.com/x.";
+    const cause = failureCause(error, "agent", "openai:gpt-5");
+    expect(cause).toMatchObject({ kind: "credentials", credentials: "refused", model: "openai:gpt-5", headline: "openai:gpt-5 could not be reached with the credentials this machine has." });
+    expect(failureDisplayText(error, cause)).toBe(error);
+    expect(failureCause("Anthropic refused the key (403). Set ANTHROPIC_API_KEY to a valid key and run again.", "agent").credentials).toBe("refused");
+    // A tool that says the same of its own service, and a locksmith's order, are no matter of the model's key.
+    expect(failureCause("CRM refused the key (401: expired).", "tool").kind).toBe("tool");
+    expect(failureCause("The customer refused the key (4011) for flat 3.", "agent").kind).toBe("step");
+  });
+
   it("a key added from the card before the retry's plan is in runs the retry once the plan is in, never nothing", () => {
     expect(pendingRetry(false, "ready", false)).toBe("none");
     expect(pendingRetry(true, "loading", false)).toBe("wait");
@@ -57,6 +87,18 @@ describe("failureCause", () => {
     expect(credentialsNext(false, true))
       .toBe("Whoever runs this deployment sets the model's key in its environment and deploys again. Then press Retry this step: the steps before it are reused.");
     expect(failureCause("HTTP 403 Forbidden", "agent").next).toBe(credentialsNext(false));
+  });
+
+  it("a call whose outcome is not known, as the journal stopped it: what that means and to look first, for a tool's and an agent's step", () => {
+    const error = (status: string) => `Durable tool step tool-node-1f0c is ${status}; its external effect is indeterminate, so Omega will not execute it again.`;
+    for (const kind of ["tool", "agent"]) {
+      expect(failureCause(error("started"), kind)).toEqual({
+        kind: "unknown-outcome", waitSeconds: undefined, next: "Look whether it was done before you run it again.",
+        headline: "This call had begun when the run was cut off, and whether it was done is not known. It was not sent again."
+      });
+      expect(failureCause(error("failed"), kind).headline).toBe("This call failed before, and what it had done by then is not known. It was not sent again.");
+    }
+    expect(failureCause("The bank's answer is indeterminate.", "tool").kind).toBe("tool");
   });
 
   it("never reads a status code as a model id", () => {

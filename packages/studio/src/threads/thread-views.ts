@@ -6,8 +6,9 @@
 
 import { canonicalJson } from "@omega/core";
 import {
-  studioShownThread, studioThreadRunStates, type StudioRunLineage, type StudioRunSummary, type StudioThread, type StudioThreadQuery, type StudioThreadRunState, type StudioThreadSelected
+  studioShownThread, studioThreadRunStates, type StudioRunLineage, type StudioRunSummary, type StudioThread, type StudioThreadQuery, type StudioThreadSelected
 } from "@omega/studio-protocol";
+import type { ThreadRunEvidence } from "./run-views.js";
 import type { StudioThreadRow } from "./thread-store.js";
 
 /** Shared recency rule for API views and the synchronous expiry precondition. */
@@ -22,7 +23,7 @@ export function effectiveThreadUpdatedAt(row: Pick<StudioThreadRow, "updatedAt">
  */
 export function threadView(
   row: StudioThreadRow, runIds: readonly string[],
-  summaries: ReadonlyMap<string, StudioRunSummary & Pick<StudioThreadRunState, "nativeInterrupt" | "bridgeCheckpointAt">>, toolWaits: ReadonlySet<string>,
+  summaries: ReadonlyMap<string, StudioRunSummary & ThreadRunEvidence>, toolWaits: ReadonlySet<string>,
   lineage: ReadonlyMap<string, StudioRunLineage> = new Map()
 ): StudioThread {
   const known = runIds.flatMap((id) => {
@@ -31,7 +32,8 @@ export function threadView(
     if (summary === undefined) return [];
     return [{ id, status: summary.status, ...(summary.nativeInterrupt === undefined ? {} : { nativeInterrupt: summary.nativeInterrupt }),
       ...(summary.bridgeCheckpointAt === undefined ? {} : { bridgeCheckpointAt: summary.bridgeCheckpointAt }),
-      ...(from === undefined ? {} : { parentRunId: from.parentRunId, relation: from.relation }) }];
+      ...(from === undefined ? {} : { parentRunId: from.parentRunId, relation: from.relation }),
+      ...(summary.chat === undefined ? {} : { chat: summary.chat }) }];
   });
   const runs = studioThreadRunStates(known, toolWaits);
   const lastId = runIds.at(-1);

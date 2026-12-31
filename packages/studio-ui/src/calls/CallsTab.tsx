@@ -12,9 +12,10 @@ import { callsLineageWords, type NodeOrigins, type ParentRun } from "../fork/lin
 import { Icon } from "../icons/icons.js";
 import { SafeText } from "../render/SafeText.js";
 import {
-  approvalWords, compact, costHint, costWords, costWorkWords, durationWords, modelRequestFailed, modelSummary, priceWords, PROMPT_SOURCE_WORDS, tokenWords, toolSummary,
+  approvalWords, compact, costHint, costWords, costWorkWords, durationWords, exactCostWords, modelRequestFailed, modelSummary, priceWords, PROMPT_SOURCE_WORDS, tokenWords, toolSummary,
   TOOL_STATUS_WORDS, UNKNOWN_USAGE_COST
 } from "./call-words.js";
+import { couldNotAsk, CouldNotAsk } from "./CouldNotAsk.js";
 import { ProviderDefaults, ReasoningSummary } from "./ProviderDefaults.js";
 import { TAG_WORDS } from "./tool-decision.js";
 import { askCallTimeoutMs, askOutcomeWords } from "./ask-words.js";
@@ -64,7 +65,7 @@ export function CallsTab({ state, running, lineage, expanded = false }: CallsTab
       )}
       {calls.calls.length === 0 && live === null && nested.length === 0 && empty !== undefined && <p className="muted" data-testid="calls-empty">{empty}</p>}
       <ol className="call-list">
-        {calls.calls.map((row) => <CallRow key={`${row.kind}:${row.call.callId}`} row={row} expanded={expanded} />)}
+        {calls.calls.map((row) => <CallRow key={`${row.kind}:${row.call.callId}`} row={row} expanded={expanded} live={running} />)}
         {live !== null && (
           <li className="call" data-testid="call-streaming" data-turn={live.turn}>
             <div className="call-line">
@@ -125,7 +126,10 @@ function askRowStatus(ask: NonNullable<StudioNodeToolCall["ask"]>): StudioNodeTo
   return ask.status === "done" ? "succeeded" : ask.status === "failed" ? "failed" : "waiting";
 }
 
-function CallRow({ row, expanded }: { readonly row: StudioNodeCall; readonly expanded: boolean }): ReactElement {
+/** A call still open in a run that is not at work: the run was cut off during it, and its end was never recorded. */
+const CUT_OFF_WORDS = "Cut off";
+
+function CallRow({ row, expanded, live }: { readonly row: StudioNodeCall; readonly expanded: boolean; readonly live: boolean }): ReactElement {
   const [toggled, setOpen] = useState(false);
   const open = expanded || toggled;
   const model = row.kind === "model" ? row.call as StudioModelCall : undefined;
@@ -139,7 +143,7 @@ function CallRow({ row, expanded }: { readonly row: StudioNodeCall; readonly exp
         <span className="call-name">{model?.model ?? tool?.toolName}</span>
         {tool?.tag != null && <span className="tool-tag" data-tag={tool.tag} title={TAG_WORDS[tool.tag].about}>{TAG_WORDS[tool.tag].word}</span>}
         {tool !== undefined && (tool.ask === undefined
-          ? <span className="call-status" data-status={tool.status}>{TOOL_STATUS_WORDS[tool.status]}</span>
+          ? <span className="call-status" data-status={tool.status}>{!live && tool.status === "running" ? CUT_OFF_WORDS : TOOL_STATUS_WORDS[tool.status]}</span>
           : <span className="call-status" data-status={askRowStatus(tool.ask)} data-ask={tool.ask.status}>{askOutcomeWords(tool.ask, askCallTimeoutMs(tool), tool.toolName)}</span>)}
         <span className="call-time">{model !== undefined ? durationWords(model.durationMs) : tool!.status === "running" || tool!.status === "waiting"
           ? "" : durationWords(tool!.durationMs)}</span>
@@ -170,7 +174,7 @@ export function ModelDetails({ call }: { readonly call: StudioModelCall }): Reac
         <Fact term="Tokens" testId="call-tokens">{tokenWords(call.usage)}</Fact>
         {call.price !== undefined && <Fact term="Price" testId="call-price">{priceWords(call.price)}</Fact>}
         <Fact term="Cost" testId="call-cost" title={costHint(call)}>
-          {call.usage === null ? UNKNOWN_USAGE_COST : costWords(call.costUsd)}{work !== undefined && <span className="quiet" data-testid="call-cost-work"> = {work}</span>}
+          {call.usage === null ? UNKNOWN_USAGE_COST : work !== undefined && call.costUsd !== null ? exactCostWords(call.costUsd) : costWords(call.costUsd)}{work !== undefined && <span className="quiet" data-testid="call-cost-work"> = {work}</span>}
         </Fact>
         {call.toolCalls.length > 0 && <Fact term="Asked for">{call.toolCalls.map((tool) => tool.name).join(", ")}</Fact>}
         {call.appliedDefaults !== undefined && (
@@ -206,8 +210,10 @@ export function ModelDetails({ call }: { readonly call: StudioModelCall }): Reac
 }
 
 function ToolDetails({ call, plain }: { readonly call: StudioNodeToolCall; readonly plain: boolean }): ReactElement {
+  const unasked = couldNotAsk(call);
   return (
     <div className="call-body" data-testid="call-body">
+      {unasked && <CouldNotAsk tools={[call.toolName]} />}
       <dl className="facts">
         <Fact term="Called by">{call.source === "model" ? "The model" : "This step"}</Fact>
         {call.approval !== undefined && (
@@ -218,7 +224,7 @@ function ToolDetails({ call, plain }: { readonly call: StudioNodeToolCall; reado
         {!plain && <Fact term="Call id">{call.callId}</Fact>}
       </dl>
       <Section title="Arguments" testId="call-arguments">
-        {call.arguments === null ? <p className="muted">Not kept (content lane off), or none.</p> : <SafeText value={call.arguments} />}
+        {call.arguments === null ? <p className="muted">{unasked ? "Not kept: the call was refused before it ran." : "Not kept (content lane off), or none."}</p> : <SafeText value={call.arguments} />}
       </Section>
       {call.progress.length > 0 && (
         <Section title="Progress" testId="call-progress">

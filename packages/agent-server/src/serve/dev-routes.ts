@@ -51,8 +51,8 @@ export function serveDevRoutes(options: ServeDevRoutesOptions): ServeDevRoutes {
   const tickMs = options.crons !== undefined && Object.hasOwn(options.crons, "tickMs") ? options.crons.tickMs : undefined;
   const crons = serveCrons({
     devStore: options.devStore, project: options.project, tokenDigest: serveTokenDigest(options.studio.token),
-    // omega dev sends no run events, so a cron naming a webhook is refused with serve's own sentence.
-    runEvents: false, upstream: options.studio, checkRun: env.OMEGA_RUN_SOURCE === "check",
+    // omega dev sends no run events for a cron, so one naming a webhook is refused, with that reason.
+    runEvents: false, runEventsOff: "dev", upstream: options.studio, checkRun: env.OMEGA_RUN_SOURCE === "check",
     ...(options.onError === undefined ? {} : { onError: options.onError }),
     ...(clock === undefined ? {} : { clock }), ...(tickMs === undefined ? {} : { tickMs })
   });

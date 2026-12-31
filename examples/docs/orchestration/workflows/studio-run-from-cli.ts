@@ -58,7 +58,7 @@ export async function main() {
     const plain = omega("workflow", "list").stdout;
     const list = omega("workflow", "list", "--run-store", DEV_STORE).stdout;
     const get = omega("workflow", "get", started.id, "--run-store", DEV_STORE).stdout;
-    const show = (text: string) => text.split(started.id).join("<run id>").trim();
+    const show = (text: string) => text.split(started.id).join("<run id>").replace(/journal-claim_[0-9a-f-]+/g, "<journal claim id>").trim();
     for (const [command, text] of [["omega workflow list", plain], [`omega workflow list --run-store ${DEV_STORE}`, list],
       [`omega workflow get <run id> --run-store ${DEV_STORE}`, get]] as const) {
       console.log(`$ ${command}`);

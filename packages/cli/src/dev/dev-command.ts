@@ -270,7 +270,8 @@ export function studioDevHelp(): string {
     "No page may frame Studio unless --embed-origin names its origin,",
     "or Future AGI is configured (FI_APP_URL, or FI_API_KEY and FI_SECRET_KEY for https://app.futureagi.com); then the",
     "start also prints an \"Open in Future AGI\" link.",
-    "Ended runs older than 30 days, or beyond 2 GB, are removed; running, waiting, paused and interrupted runs are always kept.",
+    "Ended runs older than 30 days, or beyond 2 GB, are removed, a chat only as a whole, by the age of its last message; running,",
+    "waiting, paused and interrupted runs are always kept, and so is a chat with one of them.",
     "What calls say (prompts, model text, tool arguments and results) is kept in the dev store for the Calls",
     "tab; a tunnel lets authenticated remote clients read it. --content-lane=off drops it from call events and streams no model text.",
     "Run state is kept on either lane, because Continue and the audit trail need it: the run's input, each",
@@ -310,7 +311,7 @@ export async function studioDevCommand(args: readonly string[]): Promise<void> {
     // A person at a terminal gets the four lines, the browser and the o and q keys; a script gets the full listing.
     if (process.stdout.isTTY === true) { await runStudioDevInTerminal(handle, parsed, print); return; }
     printStudioDevStart(handle.server, parsed.storePath, print, parsed.tokenFile, handle.worker, {
-      key: handle.key.origin, keyNote: handle.key.note, keyShared: handle.key.shared,
+      key: handle.key.origin, keyNote: handle.key.note, keyShared: handle.key.shared, pageOff: pageIsOff(parsed),
       ...(parsed.platformOrigin === undefined ? {} : { platformOrigin: parsed.platformOrigin })
     });
     await handle.wait;
@@ -365,7 +366,7 @@ async function observedDevCommand(args: readonly string[]): Promise<void> {
     await withDevTunnel(parsed, print, async (started) => {
       handle = started;
       printStudioDevStart(started.server, parsed.storePath, print, parsed.tokenFile, started.worker, {
-        key: started.key.origin, keyNote: started.key.note, keyShared: started.key.shared,
+        key: started.key.origin, keyNote: started.key.note, keyShared: started.key.shared, pageOff: pageIsOff(parsed),
         ...(parsed.platformOrigin === undefined ? {} : { platformOrigin: parsed.platformOrigin })
       });
       await started.wait;
@@ -510,3 +511,6 @@ const STUCK_APPROVAL_RECOVERY_HELP = "A workflow approval can stay waiting after
   '"Workflow run <runId> is already being resumed by another caller.",\n' +
   'see "A worker exit can strand a workflow approval claim":\n' +
   omegaDocsUrl("help/known-issues#a-worker-exit-can-strand-a-workflow-approval-claim");
+
+// Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { pageIsOff } from "./dev-page-off.js";

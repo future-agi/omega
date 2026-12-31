@@ -6,25 +6,26 @@
 
 import type { JsonObject } from "@omega/core";
 import {
-  deriveRunRecord, studioShownRunStatus, type RunRecordControl, type RunRecordInterrupt, type RunRecordV1, type StudioRunListItem, type StudioRunView
+  deriveRunRecord, RUN_RECORD_EVENT_KINDS, studioShownRunStatus, type RunRecordControl, type RunRecordInterrupt, type RunRecordV1, type StudioRunListItem, type StudioRunView
 } from "@omega/studio-protocol";
 import type { StudioServerState } from "../routes/route.js";
-import { readRunView } from "../threads/run-views.js";
+import { readRunRecordViews, readRunView } from "../threads/run-views.js";
 import { isToolWaitRow, readRunInterruptRows } from "../calls/tool-waits.js";
 import { publicInterruptStatus } from "../interrupts/interrupt-store.js";
+import { verdictIdOfRun } from "../runs/verdicts.js";
 
 /** The most rows of one list page whose records are read at once. */
 const LIST_READS_AT_ONCE = 8;
 
 async function eventsOf(state: StudioServerState, runId: string): Promise<ReadonlyArray<{ readonly seq: number; readonly event: JsonObject }>> {
-  const logged = await state.devStore.runStore.events.list(runId);
-  if (logged.length > 0) return logged;
+  const { events } = state.devStore.runStore, logged = await events.list(runId, 0, RUN_RECORD_EVENT_KINDS);
+  if (logged.length > 0 || await events.count(runId) > 0) return logged;
   const record = (await state.devStore.runs.get(runId)) ?? (await state.reads.legacy?.get(runId));
   return (record?.streamEvents ?? []).map((event, index) => ({ seq: index + 1, event }));
 }
 
 /** The record of the run this view shows. */
-export async function studioRunRecord(state: StudioServerState, view: StudioRunView): Promise<RunRecordV1> {
+export async function studioRunRecord(state: StudioServerState, view: StudioRunView, recorded?: readonly JsonObject[]): Promise<RunRecordV1> {
   const rows = await readRunInterruptRows(state.controls?.interrupts, view.id);
   const status = studioShownRunStatus(view.status, rows.some(isToolWaitRow));
   const interrupts: RunRecordInterrupt[] = rows.map((row) => ({
@@ -34,7 +35,8 @@ export async function studioRunRecord(state: StudioServerState, view: StudioRunV
   }));
   const turn = view.threadId === null ? -1 : (await state.devStore.records.threads.runsOf(view.threadId)).indexOf(view.id);
   const { runRecord: _previous, ...run } = view;
-  const control = view.status === "cancelled" ? await stoppedByOf(state, view.id) : undefined; return deriveRunRecord({ ...run, status }, await eventsOf(state, view.id), { interrupts, ...(turn < 0 ? {} : { turnIndex: turn + 1 }), ...(control === undefined ? {} : { control }) });
+  const promotionDecisionId = verdictIdOfRun(state.devStore, view.id);
+  const control = view.status === "cancelled" ? await stoppedByOf(state, view.id) : undefined; return deriveRunRecord({ ...run, status }, recorded ?? await eventsOf(state, view.id), { interrupts, ...(turn < 0 ? {} : { turnIndex: turn + 1 }), ...(control === undefined ? {} : { control }), ...(promotionDecisionId === undefined ? {} : { promotionDecisionId }) });
 }
 
 /**
@@ -57,12 +59,14 @@ export async function readRunViewWithRecord(state: StudioServerState, runId: str
 /** One list page's rows, each with its run's record (the same one the run's detail carries), read a few at a time. */
 export async function withStudioRunRecords<R extends StudioRunListItem>(state: StudioServerState, rows: readonly R[]): Promise<R[]> {
   const out: R[] = new Array(rows.length);
+  const light = await readRunRecordViews(state, rows.map((row) => row.id));
   let next = 0;
   const work = async () => {
     for (let index = next++; index < rows.length; index = next++) {
       const row = rows[index]!;
       try {
-        out[index] = { ...row, runRecord: await studioRunRecord(state, await readRunView(state, row.id)) };
+        const read = light.get(row.id), { view, events } = read === undefined ? { view: await readRunView(state, row.id), events: undefined } : await read();
+        out[index] = { ...row, runRecord: await studioRunRecord(state, view, events) };
       } catch {
         out[index] = row;
       }

@@ -2,21 +2,24 @@
 // what it sent (in words), its score and verdict, what each check said (check-words.ts: the page's words, never core's
 // "Workflow status was …"), and a link to the turn it became (which opens that turn in the workspace). It is read
 // again while it runs. A test whose turn waits for a person says so ("Waiting for you"), never a score, until someone
-// answers it and it ends. Each test shows the turn's answer beside its reference output (the read-only value view),
+// answers it and it ends; the line above says how many do, and once only those are left the test run itself waits. Each test shows the turn's answer beside its reference output (the read-only value view),
 // once there is either; a test a reference check could not score says "Not scored: no reference output". A run that
 // repeated each test shows a test's repetitions together, each with its score, under the mean of them.
 
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import {
-  studioExperimentProgress, studioExperimentRowGroups, type StudioExperiment, type StudioExperimentEvaluator, type StudioExperimentResult, type StudioExperimentStatus, type StudioGraphDocument
+  studioExperimentRowGroups, type StudioExperiment, type StudioExperimentEvaluator, type StudioExperimentResult, type StudioExperimentStatus, type StudioGraphDocument
 } from "@omega/studio-protocol/client";
 import { testInputWords } from "../datasets/test-words.js";
 import { checkWords } from "./check-words.js";
+import { startedWords } from "./started-words.js";
+import { stoppedWords, testRunProgress } from "./stopped.js";
 import { routeHash } from "../router/routes.js";
 import { NODE_STATUS_LOOK, type StatusLook } from "../run/status.js";
 import { StatusMark } from "../run/StatusMark.js";
 import { ValueView } from "../state/ValueView.js";
 import type { StudioDatasetRow } from "@omega/studio-protocol/client";
+import { passMarkWords } from "./pass-mark.js";
 
 export interface ExperimentResultsProps {
   readonly experiment: StudioExperiment;
@@ -25,15 +28,19 @@ export interface ExperimentResultsProps {
   readonly openRun: (href: string) => void;
   /** The agent's map: a check names steps by their names. */
   readonly graph?: StudioGraphDocument | undefined;
+  /** What can be done with the test run, under how far it is. */
+  readonly actions?: ReactNode;
 }
 
 const PASSED: StatusLook = { word: "Passed", icon: "check", tone: "success" };
 const FAILED: StatusLook = { word: "Failed", icon: "cross", tone: "error" };
-const STATUS_WORD: Readonly<Record<StudioExperimentStatus, string>> = { running: "Running", completed: "Done", interrupted: "Interrupted", cancelled: "Cancelled" };
+const STATUS_WORD: Readonly<Record<StudioExperimentStatus, string>> = { running: "Running", completed: "Done", interrupted: "Interrupted", cancelled: "Stopped" };
 
-export function ExperimentResults({ experiment, rows, openRun, graph }: ExperimentResultsProps): ReactElement {
+export function ExperimentResults({ experiment, rows, openRun, graph, actions }: ExperimentResultsProps): ReactElement {
   const preset = experiment.preset === null ? "As written" : `${experiment.preset.name} v${experiment.preset.version}`;
-  const repetitions = experiment.repetitions ?? 1;
+  const repetitions = experiment.repetitions ?? 1, passMark = passMarkWords(experiment, experiment.evaluators.length);
+  const waiting = experiment.status === "running" ? experiment.results.filter((result) => result.status === "waiting").length : 0;
+  const onlyWaiting = waiting > 0 && waiting + experiment.done === experiment.total;
   const line = (result: StudioExperimentResult, label?: string) => (
     <ResultLine key={result.index} result={result} entryId={experiment.entryId} row={rows.find((row) => row.id === result.rowId)} openRun={openRun}
       evaluators={experiment.evaluators} graph={graph} {...(label === undefined ? {} : { label })} />
@@ -42,16 +49,20 @@ export function ExperimentResults({ experiment, rows, openRun, graph }: Experime
     <section className="experiment" data-testid="experiment" data-experiment-id={experiment.id} data-status={experiment.status}>
       <h4 className="section-title">{experiment.name}</h4>
       <p className="experiment-line" role="status">
-        <span data-testid="experiment-status">{STATUS_WORD[experiment.status]}</span>
-        <span className="experiment-progress" data-testid="experiment-done">{studioExperimentProgress(experiment)}</span>
+        <span data-testid="experiment-status">{onlyWaiting ? "Waiting for you" : STATUS_WORD[experiment.status]}</span>
+        <span className="experiment-progress" data-testid="experiment-done">{testRunProgress(experiment)}</span>
+        {waiting > 0 && <span data-testid="experiment-waiting">{`${waiting} ${waiting === 1 ? "waits" : "wait"} for you`}</span>}
+        <time className="quiet" dateTime={experiment.createdAt} title={experiment.createdAt} data-testid="experiment-started">{startedWords(experiment, [])}</time>
         {experiment.datasetVersion !== undefined && <span className="quiet" data-testid="experiment-dataset-version">{`Dataset v${experiment.datasetVersion}`}</span>}
         <span className="quiet">{preset}</span>
         {repetitions > 1 && <span className="quiet" data-testid="experiment-repetitions-note">{`${repetitions} repetitions each`}</span>}
         {(experiment.concurrency ?? 1) > 1 && <span className="quiet">{`${experiment.concurrency} at a time`}</span>}
+        {passMark !== undefined && <span className="quiet" data-testid="experiment-pass-mark-note">{passMark}</span>}
         {experiment.split !== undefined && <span className="quiet">{`Split ${experiment.split}`}</span>}
         {experiment.score !== null && <span data-testid="experiment-score">Mean score {experiment.score.toFixed(2)} · {experiment.passed} passed</span>}
       </p>
-      {experiment.problem !== null && <p className="quiet">{experiment.problem}</p>}
+      {actions}
+      {experiment.problem !== null && experiment.status !== "cancelled" && <p className="quiet">{experiment.problem}</p>}
       <ol className="experiment-results" aria-label="Results">
         {repetitions > 1
           ? (experiment.rows ?? studioExperimentRowGroups(experiment.results)).map((group) => {
@@ -100,7 +111,9 @@ function ResultLine({ result, entryId, row, openRun, evaluators, graph, label }:
         </ul>
       )}
       {(Object.hasOwn(result, "output") || Object.hasOwn(result, "reference")) && <ResultValues result={result} />}
-      {result.error !== null && !Object.hasOwn(result, "notScored") && <p className="problem experiment-result-error">{result.error}</p>}
+      {result.error !== null && !Object.hasOwn(result, "notScored") && (
+        <p className={`${stoppedWords(result) === undefined ? "problem" : "quiet"} experiment-result-error`}>{stoppedWords(result) ?? result.error}</p>
+      )}
     </li>
   );
 }
@@ -136,7 +149,7 @@ function verdict(result: StudioExperimentResult): ReactElement | string {
   // Its run stopped for a person (an approval): open it to answer; it is scored once it ends.
   if (result.status === "waiting") return <StatusMark look={NODE_STATUS_LOOK.waiting} compact />;
   if (Object.hasOwn(result, "notScored")) return "Not scored: no reference output";
-  if (result.status === "failed" || result.score === null) return "Did not run";
+  if (result.status === "failed" || result.score === null) return result.runId !== null && stoppedWords(result) !== undefined ? "Stopped" : "Did not run";
   return `${result.score.toFixed(2)} · ${result.passed === true ? "passed" : "failed"}`;
 }
 

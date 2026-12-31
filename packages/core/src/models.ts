@@ -58,7 +58,7 @@ import {
   providerSupportsToolResultMedia,
   toolResultMessageToSafeText
 } from "./model-provider-media.js";
-import { keyRouteFetch, registerKeyHint, withKeyErrorMessage } from "./model-key-hint.js";
+import { bearerKey, keyForCall, keyRouteFetch, registerKeyHint, withKeyErrorMessage } from "./model-key-hint.js";
 import { cleanMcpApprovalReason } from "./mcp-approval-reason.js";
 import { hostedChatRouteReadsImages, openAiApiRefusesTemperature } from "./model-registry/transport-flags.js"; import { withKnownImageInput } from "./model-registry/route-image-input.js";
 import { imageDimensionsFromBase64, responsesImageTokenUpperBound } from "./image-token-bound.js";
@@ -76,7 +76,7 @@ import { createOneKeyGatewayReplayScope, isOneKeyResendForbidden, oneKeyGatewayE
 import { modelCall, modelCallDeadlineOptions, type ModelCall } from "./model-call-deadline.js";
 import { isLocalModelBaseUrl } from "./model-stream-stall.js";
 import { registerAnthropicBatchRoute } from "./anthropic-batch-route.js";
-import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesStreamError, sentInsteadOfEvents, streamErrorChunk } from "./model-stream-integrity.js";
+import { ModelStreamInterruptedError, anthropicStreamError, isModelStreamInterruptedError, isStreamTransportCutError, responsesFailedError, responsesStreamError, sentInsteadOfEvents, streamErrorChunk } from "./model-stream-integrity.js";
 import { modelProviderStreamIntegrityGate, type ModelProviderStreamIntegrityOptions } from "./model-stream-integrity-kit.js";
 export type { ModelProviderStreamIntegrityOptions, ModelProviderStreamIntegrityWire } from "./model-stream-integrity-kit.js";
 import { createRetryingModelProvider, modelErrorHttpStatus, type ModelRetryOptions } from "./model-retry.js";
@@ -7295,13 +7295,13 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
       id: modelSpec,
       model,
       authMode: "apiKey",
-      token: () => apiKey,
+      token: () => keyForCall(apiKey, options, env, ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"], modelSpec),
       ...(customAnthropicBaseUrl ? { baseUrl: customAnthropicBaseUrl } : {}),
       ...native,
       ...deadlines,
       ...providerDefaultsFor(options, ["serverTools", "promptCacheTtl", "contextManagement"]),
       ...(anthropicServerToolsSwitchedOff(env) ? { serverTools: false as const } : {}),
-      ...keyRouteFetch(options.fetch, apiKey === "", modelSpec, ["ANTHROPIC_API_KEY"])
+      ...keyRouteFetch(options.fetch, apiKey === "", modelSpec, ["ANTHROPIC_API_KEY"], () => keyForCall("", options, env, ["ANTHROPIC_API_KEY"], modelSpec))
     })), modelSpec, ["ANTHROPIC_API_KEY"], apiKey !== "");
   }
   const route = Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) ? MODEL_VENDOR_ROUTES[vendor] : undefined;
@@ -7332,13 +7332,13 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
       supportsOriginalImageDetail: openAiApiSupportsOriginalImageDetail(model),
       // The built-in registry marks models that reject `temperature` (400 "Unsupported parameter").
       ...(openAiApiRefusesTemperature(model) ? { supportsTemperature: false } : {}),
-      ...(apiKey !== undefined ? { apiKey } : {}),
+      ...bearerKey(apiKey, options, env, keyEnv, modelSpec),
       ...native,
       ...deadlines, keepsTurnHints: true, // A turn hint stays in `input` where it was shown, so the cached `instructions` prefix holds.
       ...responsesOnlyOptionsSet(options),
       ...reasoning,
       ...providerDefaultsFor(options, ["serviceTier", "reasoningSummary"]),
-      ...keyRouteFetch(options.fetch, apiKey === undefined, modelSpec, keyEnv)
+      ...keyRouteFetch(options.fetch, apiKey === undefined, modelSpec, keyEnv, () => keyForCall("", options, env, keyEnv, modelSpec))
     })), modelSpec, keyEnv, apiKey !== undefined);
   }
   // The registry route's own limits, so a descriptor for this vendor's route wins over the model's
@@ -7351,7 +7351,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
     ...vendorChatCompletionsOptions(vendor, model),
     ...(vendor === "openrouter" ? openRouterProviderOption(options.openRouter, env) : {}),
     ...(limits !== undefined ? { limits } : {}),
-    ...(apiKey !== undefined ? { apiKey } : {}),
+    ...bearerKey(apiKey, options, env, keyEnv, modelSpec),
     ...native,
     ...deadlines,
     ...(reasoning.reasoningEffort !== undefined ? { reasoningEffort: reasoning.reasoningEffort } : {}),
@@ -7359,7 +7359,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
     ...(hostedChatRouteReadsImages(vendor, model) ? { toolResultImageBridge: "user-message" as const } : {}),
     // Gemini's compatible endpoint reads a PDF sent as an image_url data URL (it refuses a file part).
     ...((vendor === "google" || vendor === "gemini") && hostedChatRouteReadsImages(vendor, model) ? { pdfAsImageUrl: true } : {}),
-    ...keyRouteFetch(options.fetch, apiKey === undefined, modelSpec, keyEnv)
+    ...keyRouteFetch(options.fetch, apiKey === undefined, modelSpec, keyEnv, () => keyForCall("", options, env, keyEnv, modelSpec))
   }), modelSpec, keyEnv, apiKey !== undefined);
 }
 
@@ -9592,7 +9592,7 @@ class ResponsesStreamState {
     }
 
     if (type === "response.incomplete" || type === "response.failed" || type === "error") {
-      this.terminalError = new Error(responseErrorMessage(event));
+      this.terminalError = type === "response.failed" ? responsesFailedError(event, responseErrorMessage(event)) : new Error(responseErrorMessage(event));
       if (type === "response.incomplete" && isObject(response?.incomplete_details)
         && response.incomplete_details.reason === "content_filter") {
         markModelRefusalFailure(this.terminalError, "content_filter");
@@ -9602,7 +9602,7 @@ class ResponsesStreamState {
           kind: "model.stream.failed",
           error: this.terminalError.message,
           metadata: {
-            source: type
+            source: type, ...providerCodeOf(this.terminalError)
           }
         }
       ];
@@ -10792,3 +10792,9 @@ function anthropicFailureMask(response: Response): (text: string) => string {
 import { carryCappedCacheReport, noteCappedCacheReport } from "./spend-usage.js";
 import { wellFormedJson } from "./well-formed-json.js";
 import { textStart } from "./society-text-cut.js";
+
+/** The provider's own code of a failure, for the metadata of its event. */
+function providerCodeOf(error: Error): { readonly code?: string } {
+  const code = (error as { readonly providerCode?: unknown }).providerCode;
+  return typeof code === "string" ? { code } : {};
+}

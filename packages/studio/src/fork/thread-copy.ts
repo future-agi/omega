@@ -18,7 +18,8 @@ import {
 import { bridgeReplayCheckpointId, type BridgeThreadCopyResult } from "@omega/studio-adapter-bridge";
 import { parseJsonBody, readBody } from "../http/body.js";
 import { studioLineage } from "../lineage/lineage-store.js";
-import type { StudioRouteContext } from "../routes/route.js";
+import type { StudioRouteContext, StudioServerState } from "../routes/route.js";
+import { ownField } from "../own-fields.js";
 import { threadIdOf } from "../routes/threads.js";
 import { sqliteTransaction, type SqliteConnection } from "../store/sqlite.js";
 import { threadFromState } from "../threads/run-start.js";
@@ -136,6 +137,7 @@ async function copyAdmittedThread(context: StudioRouteContext, request: ReturnTy
     }
   }
   const ids = new Map<string, string>([[original.id, threadId], ...runIds.map((id) => [id, createId("workflow_run")] as [string, string])]);
+  if (state.identity.mode !== "serve") for (const runId of runIds) await renameToolJournal(state, runId, ids);
   const at = new Date().toISOString();
   if (external) {
     // One Postgres transaction writes the thread, every run's index row, events, graph, link and lineage, and core's records
@@ -345,6 +347,17 @@ function copiedRecord(record: WorkflowRunRecord, ids: ReadonlyMap<string, string
     workflow: copy.workflow, input: copy.input, run: copy.run, streamEvents: copy.streamEvents, createdAt: copy.createdAt,
     ...(Object.keys(metadata).length > 0 ? { metadata } : {})
   };
+}
+
+/**
+ * A copied run keeps its tool calls apart from its original's, as a fork does (fork-plan.ts withOwnToolJournal): under the same name
+ * in the journal, a question answered in both chats would send its call for the first one only.
+ */
+async function renameToolJournal(state: StudioServerState, runId: string, ids: Map<string, string>): Promise<void> {
+  for (const checkpoint of (await state.devStore.runs.get(runId))?.run.checkpoints ?? []) {
+    const name = ownField(checkpoint.state, "toolJournalRunId");
+    if (typeof name === "string" && !ids.has(name)) ids.set(name, createId("workflow_lineage"));
+  }
 }
 
 /** The value with every string that is exactly an original id replaced by its copy's. */

@@ -93,8 +93,14 @@ describe("LangGraph.js project settings", () => {
     expect(() => viaManifest(root)).toThrow("node_version 24 is not supported; the runtime image runs Node 22. Fix: set node_version to 22 or remove it.");
   });
 
-  it("refuses image_distro with the image build hint", () => {
-    const source = discoverStudioProject(project({ ...GRAPH, image_distro: "wolfi" }));
+  it.each(["image_distro", "api_version"])("leaves a valid %s aside, since Omega builds no image from it", (key) => {
+    const source = discoverStudioProject(project({ ...GRAPH, [key]: key === "image_distro" ? "wolfi" : "0.4" }));
+    expect(source.skippedConfigs).toBeUndefined();
+    expect(source.bridges).toMatchObject([{ id: "agent", env: [] }]);
+  });
+
+  it("refuses an image_distro langgraph-cli does not take, with the image build hint", () => {
+    const source = discoverStudioProject(project({ ...GRAPH, image_distro: "alpine" }));
     expect(source.bridges).toBeUndefined();
     expect(source.skippedConfigs).toEqual([{
       file: "langgraph.json",
@@ -121,10 +127,10 @@ describe("LangGraph.js project settings", () => {
     expect(source.bridges).toMatchObject([{ id: "agent", env: [] }]);
   });
 
-  it("selects the vendored LangGraph.js starter after removing image_distro", () => {
+  it("selects the vendored LangGraph.js starter as it is", () => {
     const fixture = fileURLToPath(new URL("../../../bridge-runtime-node/fixtures/langgraph-js/new-langgraphjs-project/", import.meta.url));
-    const { image_distro, ...config } = JSON.parse(readFileSync(path.join(fixture, "langgraph.json"), "utf8"));
-    expect(image_distro).toBe("wolfi");
+    const config = JSON.parse(readFileSync(path.join(fixture, "langgraph.json"), "utf8"));
+    expect(config.image_distro).toBe("wolfi");
     const root = project(config, { ".env": "GRAPH_TEST_VALUE=synthetic-starter-value\n" });
     cpSync(path.join(fixture, "src"), path.join(root, "src"), { recursive: true });
     cpSync(path.join(fixture, "package.json"), path.join(root, "package.json"));

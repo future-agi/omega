@@ -4,7 +4,7 @@
 // project sets its own. Core scopes an agent step's calls by run, node and step, so two runs, or two steps of one run,
 // never share a call key.
 import {
-  AgentWorkflowRunner, SqliteOmegaDurableTaskJournalStore, toolJournalSource, defaultToolJournalIsSet, requireToolJournal, setDefaultToolJournal,
+  AgentWorkflowRunner, InMemoryOmegaDurableTaskJournalStore, SqliteOmegaDurableTaskJournalStore, toolJournalSource, defaultToolJournalIsSet, requireToolJournal, setDefaultToolJournal,
   type OmegaDurableTaskJournalFilter, type OmegaDurableTaskJournalRecord, type OmegaDurableTaskJournalRecordInput,
   type OmegaDurableTaskJournalStore, type OmegaToolJournalDefaultContext, type OmegaToolJournalSource, type RuntimeJournalOptions
 } from "@omega/core";
@@ -51,6 +51,20 @@ export function installWorkerToolJournal(env: NodeJS.ProcessEnv = process.env): 
 /** The journal a no-app runner may fall back on: the serve store under the workflow's id. Undefined without an installed journal. */
 export function studioWorkflowJournal(workflowId: string): RuntimeJournalOptions | undefined {
   return journalStore === undefined ? undefined : { store: journalStore, runId: `workflow-${workflowId}` };
+}
+
+/**
+ * Whether the tool journal of an entry's runs lives in this process's memory only (core's in-memory store, whichever copy of core the
+ * project uses): it is empty after the process is gone, so it keeps no call of a run that is cut off with it.
+ */
+export function studioToolJournalInMemory(fixture: StudioWorkflowFixture): boolean {
+  try {
+    const app = fixture.app as { readonly runtime?: { readonly journal?: RuntimeJournalOptions } } | undefined;
+    const journal = app === undefined ? new AgentWorkflowRunner({ ...(fixture.runnerOptions ?? {}) }).toolJournalFor(fixture.workflow.id).journal : app.runtime?.journal;
+    return journal?.store.constructor.name === InMemoryOmegaDurableTaskJournalStore.name;
+  } catch {
+    return false;
+  }
 }
 
 const SOURCES: readonly string[] = ["explicit", "default", "run-store", "none"];

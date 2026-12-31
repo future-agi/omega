@@ -59,7 +59,7 @@
       "packages/core/src/harness-os/reality/oracle.ts:13-51": [{ "text": "/**", "sha": "359b36a2c72b" }],
       "packages/core/src/harness-os/reality/types.ts:55-72": [{ "text": "/** Un-normalized oracle definition passed to {@link createRealityOracle} / {@link RealityHarnessHandle.register}. */", "sha": "4013627d3980" }],
       "packages/core/src/harness-os/reality/types.ts:91-99": [{ "text": "/** Options for {@link createRealityHarness}. Injecting `now`/`newId` makes receipts deterministic. */", "sha": "91e6978a32aa" }],
-      "packages/core/src/harness-os/runtime/promotion-ledger.ts:133-238": [{ "text": "* is rehydrated from the last chained entry on disk, and each new decision is", "sha": "4c76bac9d12f" }],
+      "packages/core/src/harness-os/runtime/promotion-ledger.ts:133-238": [{ "text": "* is rehydrated from the last chained entry on disk, and each new decision is", "sha": "206b03062f07" }],
       "packages/core/src/harness-os/runtime/promotion-ledger.ts:69-74": [{ "text": "readonly prevHash: string;", "sha": "068f0e8cc6e6" }],
       "packages/core/src/harness-os/runtime/promotion-ledger.ts:90-131": [{ "text": "readonly brokenAtSeq?: number;", "sha": "1995176d4358" }],
       "packages/core/src/proof-receipt-store.ts:417-435": [{ "text": "function storedProofReceiptJson(receipt: OmegaProofReceiptRecord[\"receipt\"]): JsonObject {", "sha": "a269d2c57b67" }],

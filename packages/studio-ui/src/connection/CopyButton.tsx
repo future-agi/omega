@@ -6,7 +6,8 @@ import { Icon } from "../icons/icons.js";
 
 type Outcome = "idle" | "copied" | "refused";
 
-export function CopyButton({ text, label, testId }: { readonly text: string; readonly label?: string; readonly testId?: string }): ReactElement {
+export function CopyButton({ text, label, testId, look }: { readonly text: string; readonly label?: string; readonly testId?: string;
+  /** The class of the buttons it stands among, in place of its own; its title is then the label. */ readonly look?: string }): ReactElement {
   const [outcome, setOutcome] = useState<Outcome>("idle");
   useEffect(() => {
     if (outcome === "idle") return;
@@ -20,9 +21,9 @@ export function CopyButton({ text, label, testId }: { readonly text: string; rea
   };
   const word = outcome === "copied" ? "Copied" : outcome === "refused" ? "Select and copy" : label;
   return (
-    <button type="button" className={label === undefined ? "copy-button icon-only" : "copy-button"} onClick={copy} data-testid={testId}
-      data-outcome={outcome} aria-label={label === undefined ? `Copy ${text}` : undefined} title={`Copy ${text.split("\n")[0]}`}>
-      <Icon name={outcome === "copied" ? "check" : "copy"} size={14} />
+    <button type="button" className={look ?? (label === undefined ? "copy-button icon-only" : "copy-button")} onClick={copy} data-testid={testId}
+      data-outcome={outcome} aria-label={label === undefined ? `Copy ${text}` : undefined} title={look === undefined ? `Copy ${text.split("\n")[0]}` : label}>
+      {look === undefined && <Icon name={outcome === "copied" ? "check" : "copy"} size={14} />}
       {word !== undefined && <span aria-live="polite">{word}</span>}
     </button>
   );

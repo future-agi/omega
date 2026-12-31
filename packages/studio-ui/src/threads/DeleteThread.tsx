@@ -10,6 +10,7 @@
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import type { StudioThread, StudioThreadDeleteOptions } from "@omega/studio-protocol/client";
 import type { Loaded } from "../app/hooks.js";
+import { MemoryStays } from "../memory/MemoryStays.js";
 import { threadName } from "./thread-words.js";
 import { isRefusalWords, useCallerRefusal } from "../connection/caller-may.js";
 
@@ -93,6 +94,7 @@ export function DeleteThread({ thread, name: given, problem, executing, keepsRun
             {erase ? HARNESS_ERASED : HARNESS_KEPT} {HARNESS_MEMORY_KEPT} <code>{HARNESS_PURGE_MEMORY}</code>.
           </p>
         )}
+        {!harness && thread.lastRunId !== null && <MemoryStays runIds={[thread.lastRunId]} />}
         {harness && !executing && (
           <label className="sheet-check">
             <input type="checkbox" checked={erase} onChange={(event) => setErase(event.target.checked)} data-testid="delete-thread-erase" /> {HARNESS_ERASE_LABEL}

@@ -116,8 +116,8 @@ describe("imported Python LangGraph inspection", () => {
   });
 
   it("rejects an unsupported JS execution setting", () => {
-    const f = project({ graphs: { agent: "./agent.mjs:graph" }, image_distro: "wolfi" }, "langgraph.json", "agent.mjs");
-    expect(() => discoverStudioProject(f.root)).toThrow("Unsupported LangGraph execution setting: image_distro.");
+    const f = project({ graphs: { agent: "./agent.mjs:graph" }, dockerfile_lines: ["RUN true"] }, "langgraph.json", "agent.mjs");
+    expect(() => discoverStudioProject(f.root)).toThrow("Unsupported LangGraph execution setting: dockerfile_lines.");
     untouched(f);
   });
 });

@@ -36,6 +36,20 @@ describe("UX:home-getting-in-1 first-send delivery uncertainty", () => {
     });
   }
 
+  it("starts the chat with the model that the agent was switched to, the same one at a repeated send", async () => {
+    const runOnThread = vi.fn().mockRejectedValueOnce(new Error("response lost")).mockResolvedValue({ id: "run_1" });
+    const api = { createThread: vi.fn().mockResolvedValue(thread), runOnThread } as unknown as StudioClient;
+    const intent = { ...createConversationIntent(), model: "openai:gpt-6-luna" };
+    const send = (with_: typeof intent | ReturnType<typeof createConversationIntent>) => startConversation(api, "support", "Help", "Help", "Support conversation", with_);
+    await expect(send(intent)).rejects.toThrow("response lost");
+    await send(intent);
+    await send({ ...createConversationIntent(), model: null });
+    await send(createConversationIntent());
+    expect(runOnThread.mock.calls.map((call) => call[1])).toEqual([
+      { input: "Help", model: "openai:gpt-6-luna" }, { input: "Help", model: "openai:gpt-6-luna" }, { input: "Help" }, { input: "Help" }
+    ]);
+  });
+
   it.each(["confirmed", "uncertain"] as const)("retains %s delivery evidence when Home unmounts during the run POST", async (outcome) => {
     let mounted = true;
     let release: () => void = () => undefined;

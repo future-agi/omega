@@ -2,7 +2,7 @@
 import { Fragment, type ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudioClient, type StudioAnnotationQueue } from "@omega/studio-protocol/client";
-import { ActionHost, click, controls } from "../presets/actions.test-helpers.js";
+import { ActionHost, change, click, controls } from "../presets/actions.test-helpers.js";
 import { QueueReviewer } from "./QueueReviewer.js";
 
 const h = vi.hoisted(() => ({ openDrawer: vi.fn() }));
@@ -35,6 +35,8 @@ const stored = [
   { ...feedbackOf("run_y", "thumbs", true, "Oldest own"), id: "fb_own_old", mine: true, createdAt: "2026-11-19T11:00:00.000Z" }
 ];
 
+/** The right answer the newest own entry holds. */
+let right: unknown = null;
 let calls: { method: string; path: string; body: unknown }[] = [];
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const fakeFetch = async (input: string, init?: RequestInit): Promise<Response> => {
@@ -45,7 +47,7 @@ const fakeFetch = async (input: string, init?: RequestInit): Promise<Response> =
     const items = url.searchParams.get("status") === "done" ? [{ id: "item_y", runId: "run_y", status: "done", addedAt: "x", reviewedAt: "y", reviewer: "alex" }] : [];
     return json(200, { protocol: PROTOCOL, items, nextCursor: null });
   }
-  if (method === "GET" && url.pathname === "/studio/v1/runs/run_y/feedback") return json(200, { protocol: "studio-run-feedback/1", feedback: stored, nextCursor: null });
+  if (method === "GET" && url.pathname === "/studio/v1/runs/run_y/feedback") return json(200, { protocol: "studio-run-feedback/1", feedback: stored.map((entry) => entry.id === "fb_own_new" ? { ...entry, correction: right } : entry), nextCursor: null });
   if (method === "POST" && url.pathname === "/studio/v1/runs/run_y/feedback") {
     const sent = body as { key: string; value?: boolean; comment?: string };
     return json(201, { protocol: "studio-run-feedback/1", feedback: { ...feedbackOf("run_y", sent.key, sent.value ?? null, sent.comment ?? null), id: "fb_new", mine: true } });
@@ -64,7 +66,7 @@ let host: ActionHost | undefined;
 const settle = async () => { for (let i = 0; i < 6; i++) await host!.settle(); };
 const pressed = (id: string) => (controls(host!.tree, id)[0]?.props as { "aria-pressed"?: boolean } | undefined)?.["aria-pressed"];
 
-beforeEach(() => { vi.clearAllMocks(); calls = []; });
+beforeEach(() => { vi.clearAllMocks(); calls = []; right = null; });
 afterEach(() => { host?.unmount(); host = undefined; vi.restoreAllMocks(); });
 
 describe("Reopen with feedback from others and from elsewhere on the run", () => {
@@ -79,5 +81,25 @@ describe("Reopen with feedback from others and from elsewhere on the run", () =>
     expect(added.map((call) => call.body)).toEqual([{ key: "thumbs", value: true, score: 1, comment: "Newest own" }]);
     const deleted = calls.filter((call) => call.method === "DELETE").map((call) => call.path.split("/").pop()).sort();
     expect(deleted).toEqual(["fb_own_new", "fb_own_old"]);
+  });
+
+  it("fills in the right answer the review holds, and saves it again as it was, or as it is typed", async () => {
+    right = { total: 12 };
+    const saved = () => calls.filter((call) => call.method === "POST").map((call) => (call.body as { correction?: unknown }).correction);
+    const reopen = async () => {
+      host = new ActionHost(() => <Fragment><QueueReviewer queue={queue} onBack={() => undefined} /></Fragment> as ReactElement);
+      await settle();
+      click(host, "reviewer-reopen"); await settle();
+    };
+    await reopen();
+    expect((controls(host!.tree, "reviewer-correction")[0]!.props as { value: string }).value).toBe('{\n  "total": 12\n}');
+    click(host!, "reviewer-done"); await settle();
+    expect(saved()).toEqual([{ total: 12 }]);
+
+    host!.unmount(); calls = [];
+    await reopen();
+    change(host!, "reviewer-correction", " Your parcel leaves today. ");
+    click(host!, "reviewer-done"); await settle();
+    expect(saved()).toEqual(["Your parcel leaves today."]);
   });
 });

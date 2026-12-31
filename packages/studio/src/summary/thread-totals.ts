@@ -3,13 +3,12 @@
 // summed in whole picodollars (bigint), like a run's; the calls left unpriced keep their model and reason, merged across turns.
 
 import { threadFromRecords } from "../threads/thread-lookup.js";
-import { STUDIO_PICO_PER_USD, STUDIO_THREAD_TOTALS_MAX_RUNS, StudioProtocolError, type StudioCostTotals, type StudioRunTotals, type StudioThreadTotals, type StudioTokenTotals } from "@omega/studio-protocol";
+import { STUDIO_THREAD_TOTALS_MAX_RUNS, StudioProtocolError, type StudioRunTotals, type StudioThreadTotals } from "@omega/studio-protocol";
 import type { StudioRoute } from "../routes/route.js";
 import { threadIdOf } from "../routes/threads.js";
 import { threadFromState } from "../threads/run-start.js";
+import { sumAsked, sumCalls } from "./call-sums.js";
 import { readStudioRunTotals } from "./routes.js";
-
-type Unpriced = StudioCostTotals["unpriced"][number];
 
 /** The most runs the route reads. A test seam: tests lower it instead of starting hundreds of runs. */
 export const threadTotalsLimit = { maxRuns: STUDIO_THREAD_TOTALS_MAX_RUNS };
@@ -20,26 +19,12 @@ export const threadTotalsLimit = { maxRuns: STUDIO_THREAD_TOTALS_MAX_RUNS };
  */
 export function sumThreadTotals(threadId: string, read: readonly StudioRunTotals[], truncated = false): StudioThreadTotals {
   const runs = read.filter((run) => !run.live);
-  const tokens = { input: 0, output: 0, reasoning: 0, total: 0, reportedCalls: 0 };
-  const unpriced = new Map<string, Unpriced>();
-  let pico: bigint | null = null;
-  let pricedCalls = 0;
-  let wallMs = 0, agentMs = 0, humanWaitMs = 0, modelCalls = 0, toolCalls = 0;
-  for (const run of runs) {
-    wallMs += run.wallMs; agentMs += run.agentMs; humanWaitMs += run.humanWaitMs;
-    modelCalls += run.modelCalls; toolCalls += run.toolCalls;
-    for (const key of Object.keys(tokens) as Array<keyof StudioTokenTotals>) tokens[key] += run.tokens[key];
-    pricedCalls += run.cost.pricedCalls;
-    if (run.cost.usd !== null && Number.isFinite(run.cost.usd)) pico = (pico ?? 0n) + BigInt(Math.round(run.cost.usd * STUDIO_PICO_PER_USD));
-    for (const row of run.cost.unpriced) {
-      const key = JSON.stringify([row.model, row.reason]);
-      const before = unpriced.get(key);
-      unpriced.set(key, before === undefined ? row : { ...before, calls: before.calls + row.calls, pricedNow: before.pricedNow || row.pricedNow });
-    }
-  }
+  let wallMs = 0, agentMs = 0, humanWaitMs = 0;
+  for (const run of runs) { wallMs += run.wallMs; agentMs += run.agentMs; humanWaitMs += run.humanWaitMs; }
+  const { modelCalls, toolCalls, tokens, cost } = sumCalls(runs);
+  const asked = sumAsked(runs.flatMap((run) => run.asked === undefined ? [] : [run.asked]));
   return {
-    threadId, turns: runs.length, truncated, running: read.length - runs.length, wallMs, agentMs, humanWaitMs, modelCalls, toolCalls, tokens,
-    cost: { usd: pico === null ? null : Number(pico) / STUDIO_PICO_PER_USD, pricedCalls, unpriced: [...unpriced.values()] }
+    threadId, turns: runs.length, truncated, running: read.length - runs.length, wallMs, agentMs, humanWaitMs, modelCalls, toolCalls, tokens, cost, ...(asked === undefined ? {} : { asked })
   };
 }
 

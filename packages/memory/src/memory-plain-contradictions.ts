@@ -212,7 +212,7 @@ function extractNegatedValues(text: string): string[] {
 
 /** Extract structured metadata or plain-language subject/relation/value claims from one record. */
 export function extractPlainClaim(record: Pick<MemoryRecord, "content" | "metadata">): ExtractedPlainClaim | undefined {
-  const meta = record.metadata;
+  const meta = Object.hasOwn(record, "metadata") ? record.metadata : undefined;
   if (meta !== undefined) {
     const fact = ownField(meta, "fact");
     if (fact !== null && typeof fact === "object" && !Array.isArray(fact)) {

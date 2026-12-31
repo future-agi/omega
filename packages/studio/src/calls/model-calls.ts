@@ -5,8 +5,8 @@
 //
 // The prompt of a turn after the first is the transcript the runtime committed before it (`onTurnCommitted`,
 // system message included). A step's first call has no committed transcript yet, so its prompt is read as the
-// runtime builds it for an agent: the agent's instructions, then the step's input (`promptSource: "step-input"`;
-// recalled memory or skills the runtime adds are not in it). A streaming model's text also goes out while it streams,
+// runtime builds it for an agent: the agent's instructions, then the step's input, which for a chat turn is the
+// conversation, message by message (`promptSource: "step-input"`; recalled memory or skills the runtime adds are not in it). A streaming model's text also goes out while it streams,
 // as `studio.model.delta` events a few tokens at a time (flushed at most every DELTA_FLUSH_MS, and always before
 // the call's `studio.model.called`); a draft withdrawn or failed before it was sent is dropped. Content is always
 // produced here; the server keeps it only on the local content lane (content-lane/content-lane.ts strips it before
@@ -16,7 +16,10 @@
 // when you set no price for it (prices/priced-event.ts).
 
 import type { ContentPart, Message, ModelUsage, OmegaAppRunOptions, WorkflowAgentRunOptions, WorkflowAgentStepHookContext } from "@omega/core";
-import type { StudioAppliedDefaults, StudioGatewayRequest, StudioModelCall, StudioModelDelta, StudioModelUsage, StudioPromptMessage } from "@omega/studio-protocol";
+import {
+  studioChatTurnOf, type StudioAppliedDefaults, type StudioGatewayRequest, type StudioModelCall, type StudioModelDelta, type StudioModelUsage,
+  type StudioPromptMessage
+} from "@omega/studio-protocol";
 import { markedRunsOnThisMachine, runsOnThisMachine, type StudioProviderLookup } from "../prices/local-model.js";
 import { markedServedTier } from "../prices/service-tier.js";
 import { studioRunNamespace } from "../stream/modes/subgraph-tap.js";
@@ -51,7 +54,7 @@ export function modelCallRunOptions(
   const transcripts = new Map<string, readonly Message[]>();
   const sentAt = new Map<string, number>();
   // The reasoning summary text streamed for each runtime turn, until its response is recorded.
-  const reasonings = new Map<string, string>();
+  const reasonings = new Map<string, { readonly text: string; readonly part: string }>();
   const answers = new Map<string, number>();
   const responseRefusals = new Set<string>();
   type Context = { readonly runId: string; readonly model: string; readonly turn: number };
@@ -141,7 +144,9 @@ export function modelCallRunOptions(
       // The reasoning summary OpenAI streams apart from the answer (not other providers' raw thinking); the record keeps it on the local lane.
       if (event.kind === "model.stream.reasoning" && event.metadata?.source === "openai.responses.reasoning_summary" && event.metadata?.synthetic !== true && context.provisional !== true) {
         const piece = text(event.content);
-        if (piece !== "") reasonings.set(turnKey(context), (reasonings.get(turnKey(context)) ?? "") + piece);
+        // Each part of the summary is a paragraph, as in the whole text of a finished response.
+        const part = JSON.stringify([event.metadata.outputIndex ?? null, event.metadata.summaryIndex ?? null]), before = reasonings.get(turnKey(context));
+        if (piece !== "") reasonings.set(turnKey(context), { text: before === undefined ? piece : `${before.text}${before.part === part ? "" : "\n\n"}${piece}`, part });
         return;
       }
       // Synthetic deltas repeat the whole answer at once; the call's own event carries it.
@@ -181,7 +186,7 @@ export function modelCallRunOptions(
       answers.set(key, (answers.get(key) ?? 0) + 1);
       const begun = sentAt.get(key);
       sentAt.delete(key);
-      const streamedReasoning = reasonings.get(key);
+      const streamedReasoning = reasonings.get(key)?.text;
       reasonings.delete(key);
       if (owner !== undefined) await owner.emitted;
       for (const pendingKey of pending.keys()) await flush(pendingKey);
@@ -316,9 +321,13 @@ function refusedResponse(event: object): string | undefined {
 
 /** What an agent's first model call is sent, for an agent without recalled memory or skills. */
 function firstPrompt(instructions: string, ctx: WorkflowAgentStepHookContext): Message[] {
+  // A chat turn's run starts from the conversation (chat/chat-app.ts), never from the turn's own record.
+  const turn = studioChatTurnOf(ctx.input?.input);
   return [
     ...(instructions === "" ? [] : [{ role: "system" as const, content: instructions }]),
-    { role: "user", content: ctx.runInput.input }
+    ...(turn === undefined
+      ? [{ role: "user" as const, content: ctx.runInput.input }]
+      : [...turn.history.map(({ role, content }) => ({ role, content })), { role: "user" as const, content: turn.message }])
   ];
 }
 

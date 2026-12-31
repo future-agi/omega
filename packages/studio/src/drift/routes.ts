@@ -5,6 +5,7 @@ import type { AgentWorkflow } from "@omega/core";
 import { decodePathSegment } from "../http/body.js";
 import type { StudioRoute, StudioServerState } from "../routes/route.js";
 import { readRunView } from "../threads/run-views.js";
+import { sameStudioContinuationWorkflow } from "../runs/continue.js";
 import { computeRunDrift } from "./compare.js";
 
 async function storedGraph(state: StudioServerState, runId: string): Promise<AgentWorkflow | undefined> {
@@ -25,10 +26,14 @@ export const driftRoutes: readonly StudioRoute[] = [
       const runId = decodePathSegment(context.params.runId ?? "", "run id");
       const view = await readRunView(state, runId);
       const entryId = entryOf(state, view.entryId, view.workflowId);
-      context.reply.json(200, computeRunDrift({
-        runId, entryId, ranOn: await storedGraph(state, runId), recorded: await state.devStore.graphRecords.get(runId),
+      const ranOn = await storedGraph(state, runId);
+      const drift = computeRunDrift({
+        runId, entryId, ranOn, recorded: await state.devStore.graphRecords.get(runId),
         current: entryId === null ? undefined : state.entries.get(entryId), checkpoints: view.checkpoints
-      }));
+      });
+      // As Continue itself decides it (routes/run-actions.ts contextForRun).
+      const continues = ranOn !== undefined && [...state.executions.values()].some((context) => sameStudioContinuationWorkflow(ranOn, context.fixture.workflow));
+      context.reply.json(200, { ...drift, continues });
     }
   }
 ];

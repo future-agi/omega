@@ -10,9 +10,9 @@ cd "$repo" || exit 2
 commit=$(git rev-parse HEAD)
 # RED is the frozen tests-only baseline; refresh HEAD only with registry changes.
 registry_red=4d77cf5e76db0c15df5eb99730625665acd0f3db4af5ac8a5cf064d9e3efdbcf
-registry_head=32c22ab3c58594329ff8aec734d54da77e3a763d758ad2fe80d6ceb6b6a2e3e7
+registry_head=b262f7749ce7944f6321b69d0067b74871b2d655ef5b11f1d39d6c3f316c4ad5
 bootstrap_red=d0f38d624cdfa76f64f981832d6bc2435be6ddfec163f31e92c550aede8d6bc2
-bootstrap_head=c1cf6611110277d9dcf7202d7566cfa503899db3d81a7c60e22639e03c3cde89
+bootstrap_head=f1c506ce526d06696cc5c2216a3d7746ed4d9e157778da3cc1db512075550162
 if [ "$commit" = "$CORE_BASE" ]; then
   arm=RED
   registry_sha256=$registry_red

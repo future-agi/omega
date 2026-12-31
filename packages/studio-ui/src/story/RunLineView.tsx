@@ -12,6 +12,7 @@ import { ModelPrice } from "../calls/ModelPrice.js";
 import { runStatusLook, type RunPhase } from "../run/status.js";
 import { useOptionalConnection } from "../connection/ConnectionProvider.js";
 import { useShownTotals } from "../app/useShownTotals.js";
+import { useCallsUnseen } from "./calls-unseen.js";
 import { ECHO_NOTICE_TEXT, ECHO_RUN_COST_TEXT } from "./echo-model.js";
 import { runLine, type RunLine } from "./run-line.js";
 
@@ -26,7 +27,7 @@ export function ReplyRunLine({ runId, status, setting, entryId, threadId }: { re
 }
 
 function ReadReplyRunLine({ runId, status, setting, entryId, threadId }: { readonly runId: string; readonly status: RunPhase; readonly setting: string | undefined; readonly entryId?: string | undefined; readonly threadId?: string | undefined }): ReactElement {
-  return <RunLineView line={runLine({ status, totals: useShownTotals(runId, status) })} selected={false} setting={setting} entryId={entryId} threadId={threadId} noStatus={status !== "succeeded"} />;
+  return <RunLineView line={runLine({ status, totals: useShownTotals(runId, status), elsewhere: useCallsUnseen() })} selected={false} setting={setting} entryId={entryId} threadId={threadId} noStatus={status !== "succeeded"} />;
 }
 
 export interface SubagentModelFailure {

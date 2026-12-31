@@ -11,6 +11,7 @@ import {
 import { studioCaller } from "../receipts/caller.js";
 import { studioCapabilities } from "./capabilities.js";
 import type { StudioRoute, StudioServerState } from "./route.js";
+import { DEFAULT_STUDIO_RETENTION } from "../store/retention.js";
 
 /**
  * The version of the package this code ships in: the `version` of the nearest package.json at or above this module,
@@ -41,6 +42,15 @@ export function studioPackageVersion(moduleUrl: string = import.meta.url): strin
 /** The version `omega dev`/`omega serve` report (`/studio/v1/info`), read from the package, never a literal. */
 export const STUDIO_SERVER_VERSION: string = studioPackageVersion();
 
+/** What the timed clean-up does with this server's store; null when it removes nothing (told to, or a store it cannot delete from). */
+function retentionInfo({ retained, devStore }: StudioServerState): Pick<StudioInfo["store"], "retention"> {
+  if (retained === undefined) return {};
+  const cleans = !retained.keepsAll && (devStore.runStoreExternal ? devStore.records.retention !== undefined : devStore.ownsCoreRecords);
+  if (!cleans) return { retention: null };
+  const { maxAgeMs, maxBytes } = DEFAULT_STUDIO_RETENTION, { removed } = retained;
+  return { retention: { maxAgeDays: Math.round(maxAgeMs / 86_400_000), maxBytes, ...(removed === undefined ? {} : { removed: { at: removed.at, runs: removed.runs } }) } };
+}
+
 export function studioInfo(state: StudioServerState, caller?: StudioCaller | null): StudioInfo {
   const memory = state.devStore.location === ":memory:";
   const meta = !state.disabled.has("meta");
@@ -55,10 +65,10 @@ export function studioInfo(state: StudioServerState, caller?: StudioCaller | nul
       loadErrors: state.project.entries.filter((entry) => entry.loadError !== undefined).length,
       // Named only (Home says Studio does not open it yet); never read, never written.
       ...(state.project.skippedConfigs === undefined || state.project.entries.length > 0 ? {} : { skipped: state.project.skippedConfigs }),
-      found: STUDIO_FOREIGN_PROJECT_FILES.filter((file) => existsSync(path.join(state.project.root, file)))
+      ...pythonOf(state), found: STUDIO_FOREIGN_PROJECT_FILES.filter((file) => existsSync(path.join(state.project.root, file)))
     },
     capabilities: studioCapabilities(state),
-    store: { kind: memory ? "memory" : "sqlite", location: memory ? null : state.devStore.location, deletesRuns: state.devStore.ownsCoreRecords },
+    store: { kind: memory ? "memory" : "sqlite", location: memory ? null : state.devStore.location, deletesRuns: state.devStore.ownsCoreRecords, ...retentionInfo(state) },
     // Read now, after the manifest env was applied (by the worker, when one runs the code): on means traces go to Future AGI.
     tracing: { futureAgi: state.dev?.tracing() ?? (resolveFutureAgiTracingConfig(process.env) === undefined ? "off" : "on") },
     docs: { openapi: meta ? STUDIO_OPENAPI_PATH : null, html: meta ? STUDIO_DOCS_PATH : null },
@@ -77,3 +87,16 @@ export const infoRoutes: readonly StudioRoute[] = [
 
 // Imported last (imports are hoisted) so the cited line numbers above are unchanged.
 import { servingVisitor, visitorInfo } from "../auth/visitors.js";
+import { pythonSeen } from "../project/python-seen.js";
+
+/**
+ * Only where the page has no agent to show, on the developer's own machine. Discovery looks in Python files only without a manifest and
+ * without a langgraph.json (project/manifest.ts, foreign-sources.ts). A langgraph.json that was not loaded gives its own reason
+ * (`skipped`); beside a manifest only a framework without an adapter is worth a word, since the manifest is the way to run it.
+ */
+function pythonOf(state: StudioServerState): Pick<StudioInfo["project"], "python"> {
+  const { root, entries, source } = state.project;
+  if (state.identity.mode === "serve" || entries.length > 0 || existsSync(path.join(root, "langgraph.json"))) return {};
+  const python = pythonSeen(root);
+  return python === undefined || (source === "manifest" && python.frameworks.length === 0) ? {} : { python };
+}

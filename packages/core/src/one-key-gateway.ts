@@ -245,7 +245,7 @@ export class OneKeyGatewayRefusalError extends ModelProviderHttpError {
   }
 }
 
-/** Untyped one-key HTTP failure. False headers also release replay after a failed body read. */
+/** Untyped one-key HTTP failure. False headers also release replay after a failed body read, and so does a provider's refusal that cost nothing. */
 class OneKeyGatewayNoCodeError extends ModelProviderHttpError {
   readonly name = "OneKeyGatewayNoCodeError";
   // No gateway code was supplied: retain replay metadata without inventing a typed refusal code.
@@ -943,7 +943,7 @@ interface GatewayErrorAnswer {
   readonly accepted: boolean;
   readonly limitSource: unknown;
   readonly remedyHint: unknown;
-  readonly reason: unknown;
+  readonly reason: unknown; readonly providerStatus: unknown; readonly errorClass: unknown;
 }
 
 function gatewayErrorOf(text: string): GatewayErrorAnswer | undefined {
@@ -966,7 +966,7 @@ function gatewayErrorOf(text: string): GatewayErrorAnswer | undefined {
   }
   if (typeof code !== "string") return undefined;
   const metadata = objectField(error, "metadata");
-  return { code, accepted, limitSource: objectField(metadata, "limit_source"), remedyHint: objectField(metadata, "remedy_hint"), reason: objectField(metadata, "reason") };
+  return { code, accepted, limitSource: objectField(metadata, "limit_source"), remedyHint: objectField(metadata, "remedy_hint"), reason: objectField(metadata, "reason"), providerStatus: objectField(metadata, "provider_status"), errorClass: objectField(metadata, "error_class") };
 }
 
 function authReasonOf(value: unknown): OneKeyAuthReason | undefined {
@@ -1120,6 +1120,12 @@ async function settleGatewayAnswer(
       final
     });
     throw refusalKind === undefined ? refusal : markCoreRefusal(refusal, refusalKind);
+  }
+  if (!final && gatewayEvidence.dispatched === "unknown" && response.headers.get("x-agentcc-dispatched") === null
+    && answer !== undefined && !CHAT_REFUSALS.has(answer.code) && gatewayChargedNothing(response.headers)
+    && providerRefusedCall(answer, masked, retryAfterMsFromHeaders(response.headers))) {
+    // The call was sent, the provider had no room for it, and the gateway took nothing: asking again repeats nothing.
+    throw new OneKeyGatewayNoCodeError(response.status, retryAfterMsFromHeaders(response.headers), true, attempt.refusedUncharged(), masked, context.modelSpec);
   }
   if (body.complete && (answer === undefined || answer.code === "") && (response.status === 408 || response.status === 429 || (response.status >= 500 && response.status <= 599))) {
     // Only the final response headers are authoritative. Missing/invalid/combined dispatched values are unknown.
@@ -1289,3 +1295,18 @@ export async function withGatewayDispatchEvidence<T>(work: () => Promise<T>): Pr
 import { isModelConnectRefusedNow } from "./model-no-send.js";
 import { createOneKeyGatewayReplayScope } from "./one-key-gateway-evidence.js";
 import { maskSpelledOut } from "./sent-key-mask.js";
+
+/** What a provider answers when it did not take a call on. A 500, 502 or 504 is not here: the model may have worked. */
+const PROVIDER_REFUSALS: ReadonlySet<number> = new Set([408, 409, 429, 503, 529]);
+
+/**
+ * Whether the gateway's answer says that the provider refused the call for now. `metadata.provider_status` is the status the
+ * provider answered with. It is 0 for a refusal that came inside a stream before any output, whose status is in the code
+ * (`provider_529`). An account without credit is not cured by waiting.
+ */
+function providerRefusedCall(answer: GatewayErrorAnswer, body: string, retryAfterMs: number | undefined): boolean {
+  const status = answer.providerStatus === 0 ? Number(/^provider_(\d{3})$/.exec(answer.code)?.[1]) : answer.providerStatus;
+  return typeof status === "number" && PROVIDER_REFUSALS.has(status) && answer.errorClass !== "provider_credits"
+    && new ModelProviderHttpError(body, 429, retryAfterMs).refused; // no, when the words name a spent quota
+}
+import { gatewayChargedNothing } from "./one-key-gateway-evidence.js";

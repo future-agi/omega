@@ -50,7 +50,7 @@ export const SERVE_ACTION_TABLE: Readonly<Record<string, ServeOperationRow>> = {
   startDeploy: { resource: "dev", action: "create", operatorOnly: true },
   // Worker lifecycle only (pid, exit code or signal, and the failure text GET /info reports too); omega serve runs
   // its worker with --reload=off, so no file-change event carries a path. No source, environment or prompt.
-  streamDev: { resource: "dev", action: "stream" }, streamDevOutput: { resource: "dev", action: "stream", operatorOnly: true }, // what the project prints: kept under omega dev only, 409 here
+  streamDev: { resource: "dev", action: "stream" }, letRunsFinish: { resource: "dev", action: "update", operatorOnly: true }, streamDevOutput: { resource: "dev", action: "stream", operatorOnly: true }, // what the project prints: kept under omega dev only, 409 here
   streamChanges: { resource: "runs", action: "stream" },
   getPrices: { resource: "server", action: "read" },
   setPrice: { resource: "prices", action: "write" },
@@ -130,6 +130,8 @@ export const SERVE_ACTION_TABLE: Readonly<Record<string, ServeOperationRow>> = {
   deleteRun: { resource: "runs", action: "delete" },
   evaluateRun: { resource: "runs", action: "update" },
   listRunEvaluations: { resource: "runs", action: "read" },
+  // Compares two runs: the caller must be able to read both (thread-resources.ts), else it is a verdict that does not exist.
+  getVerdict: { resource: "runs", action: "read" },
   addRunFeedback: { resource: "runs", action: "update" },
   listRunFeedback: { resource: "runs", action: "read" },
   deleteRunFeedback: { resource: "runs", action: "update" },

@@ -28,7 +28,7 @@ async function serve() {
   return { api: new StudioClient({ baseUrl: server.url, token: TOKEN }), store };
 }
 type Loose = StudioExperiment & {
-  concurrency?: number; repetitions?: number; split?: string;
+  concurrency?: number; repetitions?: number; split?: string; passMark?: number;
   results: Array<StudioExperiment["results"][number] & { repetition?: number }>;
   rows?: Array<{ rowId: string; index: number; scores: Array<number | null>; mean: number | null }>;
 };
@@ -138,4 +138,20 @@ describe("Experiment controls", () => {
     expect(comparison.rows).toHaveLength(2);
     expect(comparison.rows.map((row) => [row.baseline?.score, row.candidate?.score])).toEqual([[1, 1], [1, 1]]);
   }, 120_000);
+
+  it("a test passes with the part of its checks that the pass mark asks for, but never without a required one", async () => {
+    const { api } = await serve();
+    await rowsOf(api, "marks", [{ input: question("a") }]);
+    const mentions = (text: string, more: object = {}) => ({ id: text, kind: "output.contains", params: { text }, ...more });
+    const never = "a word no answer has", nor = "nor this one";
+    const passed = async (evaluators: object[], more: object = {}) => {
+      const { experiment } = await settle(api, (await start(api, { dataset: "marks", entry: "router", preset: null, evaluators, ...more })).id);
+      return { passed: experiment.results[0]!.passed, score: experiment.results[0]!.score, passMark: experiment.passMark, count: experiment.passed };
+    };
+    const two = [STATUS, { kind: "workflow.no_failed_steps" }];
+    expect(await passed([...two, mentions(never)])).toEqual({ passed: false, score: 2 / 3, passMark: undefined, count: 0 });
+    expect(await passed([...two, mentions(never)], { passMark: 2 / 3 })).toEqual({ passed: true, score: 2 / 3, passMark: 2 / 3, count: 1 });
+    expect(await passed([STATUS, mentions(never), mentions(nor)], { passMark: 2 / 3 })).toMatchObject({ passed: false });
+    expect(await passed([...two, mentions(never, { required: true })], { passMark: 2 / 3 })).toMatchObject({ passed: false, score: 2 / 3 });
+  }, 60_000);
 });

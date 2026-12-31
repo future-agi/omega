@@ -27,11 +27,11 @@ npm install @future-agi/omega-studio-ui@1.9.0
 | `STUDIO_UI_ASSET_PREFIX` | const | The URL prefix of the page's hashed script and style files. | `packages/studio-ui/src/node/app-files.ts` |
 | `STUDIO_UI_EMBEDDERS_PLACEHOLDER` | const | Replaced in index.html's `studio-embedders` meta with the origins allowed to frame the page (often none). | `packages/studio-ui/src/node/app-files.ts` |
 | `STUDIO_UI_NONCE_PLACEHOLDER` | const | Replaced in index.html with a fresh nonce on every response (the page's Content-Security-Policy nonce). | `packages/studio-ui/src/node/app-files.ts` |
-| `STUDIO_UI_SERVE_TOKEN_PLACEHOLDER` | const | Replaced in index.html's `studio-serve-token` meta with where omega serve reads its token (empty under omega dev). | `packages/studio-ui/src/node/app-files.ts` |
+| `STUDIO_UI_SERVE_TOKEN_PLACEHOLDER` | const | Replaced in index.html's `studio-serve-token` meta with where omega serve reads its token, or that a person signs in (empty under omega dev). | `packages/studio-ui/src/node/app-files.ts` |
 | `findStudioUiApp` | function | The built page, or undefined when it was not built (or its manifest is unreadable). | `packages/studio-ui/src/node/app-files.ts` |
 | `studioUiAppCandidates` | function | The directories looked in, nearest first. | `packages/studio-ui/src/node/app-files.ts` |
 | `studioUiPageHtml` | function | index.html as one response sends it: each placeholder filled in one pass (a filled value is not read again). | `packages/studio-ui/src/node/app-files.ts` |
-| `studioUiServeTokenMeta` | function | The `studio-serve-token` meta's value: `file:` and the token file's path (relative to the project when the file is in it, prefixed with `./` when its first segment is `~`; else `~/` and its path relative to the home folder when the file is under a non-root home folder), `outside:` and the file's name only for a file elsewhere, `env` for OMEGA_SERVE_TOKEN, or empty when the server names no source (the card keeps its general words). | `packages/studio-ui/src/node/app-files.ts` |
+| `studioUiServeTokenMeta` | function | The `studio-serve-token` meta's value: `file:` and the token file's path (relative to the project when the file is in it, prefixed with `./` when its first segment is `~`; else `~/` and its path relative to the home folder when the file is under a non-root home folder), `outside:` and the file's name only for a file elsewhere, `env` for OMEGA_SERVE_TOKEN, `sign-in` where a person signs in with a key of their own, or empty when the server names no source (the card keeps its general words). | `packages/studio-ui/src/node/app-files.ts` |
 
 ## Documented in
 

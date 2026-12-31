@@ -24,7 +24,7 @@ import type { StudioRuntimeLeases } from "./runtime-leases.js";
 import type { StudioRunNoticeInsert } from "./run-store-records.js";
 import type { AdmittedRunRecord, QueuedRevisionWork } from "./postgres-run-revision.js";
 import type {
-  StudioRunAttachment, StudioRunClaimOptions, StudioRunIndexEntry, StudioRunOwner, StudioRunProgress, StudioRunStart
+  StudioRunAttachment, StudioRunClaimOptions, StudioRunIndexEntry, StudioRunIndexHead, StudioRunOwned, StudioRunOwner, StudioRunProgress, StudioRunStart
 } from "./run-index.js";
 
 /** Accepted work an adoption took over: the run and its replayable request. */
@@ -84,8 +84,10 @@ export interface StudioRunIndexStore {
   changeSignature(): Promise<string>;
   /** Every indexed run's execution attempts so far, by id. */
   attempts(): Promise<Map<string, number>>;
+  /** Every indexed run (or the ones named), without steps and checkpoints: what a list of runs reads, whatever the length of a run. Newest first (named ones: any order). */
+  heads(ids?: readonly string[]): Promise<StudioRunIndexHead[]>;
   /** Runs some process says it is executing right now. */
-  running(): Promise<StudioRunIndexEntry[]>;
+  running(): Promise<StudioRunOwned[]>;
   /** Records that `owner` executes the run from now on (a new run, or a resume under a core claim). */
   start(start: StudioRunStart, owner: StudioRunOwner | undefined): Promise<void>;
   /** Publishes only a new request's projection at its first event; fenced on the owner. */
@@ -154,8 +156,8 @@ export interface StudioRunEventStore {
   append(runId: string, ownerAttempt: string, event: JsonObject, approvalDispatch?: string): Promise<number>;
   /** `alongside` runs inside the same write. */
   completeUnsaved(runId: string, events: readonly StudioLoggedEvent[], alongside: () => void): Promise<void>;
-  /** The run's events after `afterSeq`, in seq order. */
-  list(runId: string, afterSeq?: number): Promise<StudioLoggedEvent[]>;
+  /** The run's events after `afterSeq` (only those of `kinds`, when given: the others are not read), in seq order. */
+  list(runId: string, afterSeq?: number, kinds?: readonly string[]): Promise<StudioLoggedEvent[]>;
   /** The indexed workflow containing a recorded agent run, when the evidence identifies exactly one. */
   workflowRunOfAgent?(agentRunId: string): Promise<string | undefined>;
   count(runId: string): Promise<number>;

@@ -90,6 +90,11 @@ export interface StudioExperimentCreateRequest {
   readonly repetitions?: number;
   /** Runs only the rows of this split. */
   readonly split?: string;
+  /**
+   * The part of its score a row needs to pass, above 0 and at most 1 (default 1: every check is met in full). Below 1 a judge is
+   * required only when it says `required: true`.
+   */
+  readonly passMark?: number;
 }
 
 /** `running` while rows remain; `completed` once every row has run; `interrupted` when Studio stopped first; `cancelled` when cancelled by a caller. */
@@ -125,7 +130,7 @@ export interface StudioExperimentResult {
   readonly runStatus: string | null;
   /** The weighted average of the judges' scores, once scored. */
   readonly score: number | null;
-  /** Every required judge passed and the score reached the pass threshold (1). */
+  /** Every required judge passed and the score reached the experiment's pass mark (1 when it names none). */
   readonly passed: boolean | null;
   readonly judges: readonly StudioExperimentJudgeScore[];
   readonly error: string | null;
@@ -170,6 +175,8 @@ export interface StudioExperimentSummary {
   readonly repetitions?: number;
   /** The split the rows were taken from; absent: every row. */
   readonly split?: string;
+  /** The part of its score a row needed to pass; absent: all of it. */
+  readonly passMark?: number;
   /** Runs that have ended (scored or failed). */
   readonly done: number;
   readonly scored: number;
@@ -215,7 +222,7 @@ export interface StudioExperimentRunTag {
   readonly repetition?: number;
 }
 
-const REQUEST_KEYS = ["dataset", "datasetVersion", "entry", "preset", "evaluators", "name", "concurrency", "repetitions", "split"];
+const REQUEST_KEYS = ["dataset", "datasetVersion", "entry", "preset", "evaluators", "name", "concurrency", "repetitions", "split", "passMark"];
 const EVALUATOR_KEYS = ["id", "kind", "weight", "threshold", "required", "params", "usesReference"];
 const NAME_LIMIT = 120;
 
@@ -245,13 +252,17 @@ export function parseStudioExperimentCreate(value: unknown): StudioExperimentCre
   const concurrency = control("concurrency", STUDIO_EXPERIMENT_CONCURRENCY_MAX);
   const repetitions = control("repetitions", STUDIO_EXPERIMENT_REPETITIONS_MAX);
   const split = Object.hasOwn(value, "split") ? parseStudioDatasetSplit(value.split) : undefined;
+  const passMark = Object.hasOwn(value, "passMark") ? value.passMark : undefined;
+  if (passMark !== undefined && !(typeof passMark === "number" && passMark > 0 && passMark <= 1)) {
+    throw badRequest("passMark must be a number above 0 and at most 1", { field: "passMark" });
+  }
   const preset = parseStudioPresetRef(value.preset, "preset");
   const evaluatorInput = Object.hasOwn(value, "evaluators") ? value.evaluators : undefined;
   const evaluators = evaluatorInput === undefined ? undefined : parseEvaluators(evaluatorInput, "request");
   return {
     dataset, ...(datasetVersion === undefined ? {} : { datasetVersion }), entry: value.entry, ...(preset === undefined ? {} : { preset }), ...(evaluators === undefined ? {} : { evaluators }),
     ...(typeof value.name === "string" ? { name: value.name.trim() } : {}),
-    ...(concurrency === undefined ? {} : { concurrency }), ...(repetitions === undefined ? {} : { repetitions }), ...(split === undefined ? {} : { split })
+    ...(concurrency === undefined ? {} : { concurrency }), ...(repetitions === undefined ? {} : { repetitions }), ...(split === undefined ? {} : { split }), ...(passMark === undefined ? {} : { passMark })
   };
 }
 

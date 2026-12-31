@@ -229,17 +229,18 @@ describe("R36 bridge thread search (scripted simulation, real HTTP and SQLite)",
     expect((await client.getThread(unrelated.id)).status).toBe(kind === "bridge" ? "interrupted" : "waiting");
   });
 
-  it("R36-SINGLE-LIST-PASS reuses waiting records without per-run reads", async () => {
+  it("R36-SINGLE-LIST-PASS never lists whole records, and reads each graph run's once while it does not change", async () => {
     const { client, devStore, interrupted } = await fourThreads();
     const list = vi.spyOn(devStore.runs, "list");
     const get = vi.spyOn(devStore.runs, "get");
     expect((await client.getThread(interrupted.id)).status).toBe("interrupted");
-    expect(list).toHaveBeenCalledTimes(1);
-    expect(get).not.toHaveBeenCalled();
-    list.mockClear();
+    const read = get.mock.calls.map(([id]) => id);
+    expect(new Set(read).size).toBe(read.length);
+    get.mockClear();
     expect(ids((await client.listThreads({ status: "interrupted" })).threads)).toEqual([interrupted.id]);
-    expect(list).toHaveBeenCalledTimes(1);
+    expect((await client.getThread(interrupted.id)).status).toBe("interrupted");
     expect(get).not.toHaveBeenCalled();
+    expect(list).not.toHaveBeenCalled();
   });
 
   it("R36-BUSY-WINS takes precedence over an older pending native interrupt through the newer turn's completion", async () => {

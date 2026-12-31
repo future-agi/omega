@@ -9,6 +9,7 @@ import { StudioProtocolError } from "./errors.js";
 import { isJsonObject, type JsonObject, type JsonValue } from "./json.js";
 import { STUDIO_ENTRY_ID_PATTERN } from "./manifest.js";
 import type { StudioAskOutcome } from "./calls.js";
+import type { StudioChatPosition } from "./chat.js";
 import type { RunOutputFile } from "@omega/core/run-output-files";
 import type { StudioInterrupt } from "./interrupt.js";
 import type { StudioRunLineage, StudioRunRelation } from "./fork.js";
@@ -66,6 +67,8 @@ export interface StudioThreadRun {
   /** The run it was forked, replayed or copied from (absent on a run started from its entry): the rail's run tree. */
   readonly parentRunId?: string;
   readonly relation?: StudioRunRelation;
+  /** Where its message stands in the thread's chat: messages with one `after` are versions of one turn. Absent on a run that is no chat turn, and from an older server. */
+  readonly chat?: StudioChatPosition;
 }
 
 export type StudioThreadTtl = { readonly strategy: "delete"; readonly ttlMinutes: number };
