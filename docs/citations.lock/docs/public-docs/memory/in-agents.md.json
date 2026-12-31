@@ -26,7 +26,7 @@
       "packages/core/src/runtime.ts:2607-2609": [{ "text": "return editors.filter((tool) => this.tools.get(tool.name) === undefined && !denied.has(tool.name)", "sha": "b4f52a0e89d5" }],
       "packages/core/src/runtime.ts:2867-2872": [{ "text": "}", "sha": "7f04e2667d26" }],
       "packages/core/src/runtime.ts:3652": [{ "text": "const docker = getObservedDockerExecutedVerificationAttempt(", "sha": "158dddc5337b" }],
-      "packages/core/src/runtime.ts:5103-5107": [{ "text": ": undefined;", "sha": "aef9a6520e59" }],
+      "packages/core/src/runtime.ts:5103-5107": [{ "text": ": undefined;", "sha": "5531781ff53b" }],
       "packages/core/src/runtime.ts:7337-7361": [{ "text": "})", "sha": "299ed257fce0" }],
       "packages/core/src/runtime.ts:7365": [{ "text": "name: result.name,", "sha": "fcd9db328d32" }],
       "packages/core/src/runtime.ts:8997-9011": [{ "text": "options.onToolExecutionSettled === undefined", "sha": "a18fa10479ad" }],

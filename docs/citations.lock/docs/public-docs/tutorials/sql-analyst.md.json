@@ -12,12 +12,12 @@
       "packages/core/src/runtime.ts:2368": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
       "packages/core/src/runtime.ts:5165-5176": [{ "text": "// own router if the caller also configured dual-process, or default to a safe neutral signal.", "sha": "f66c21c84630" }],
       "packages/core/src/runtime.ts:5307-5311": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
-      "packages/core/src/runtime.ts:6591-6599": [{ "text": "// turn into finalization/`OmegaFinalResponseRequiredError` instead of ever reaching here.", "sha": "eab4227c3056" }],
+      "packages/core/src/runtime.ts:6591-6599": [{ "text": "// turn into finalization/`OmegaFinalResponseRequiredError` instead of ever reaching here.", "sha": "932d6c6fb7ec" }],
       "packages/core/src/runtime.ts:7839-7853": [{ "text": "idempotencyKey,", "sha": "2f8488d07fe6" }],
       "packages/core/src/runtime.ts:8676-8683": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
       "packages/core/src/runtime.ts:8792-8841": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "48f19b7962cf" }],
       "packages/core/src/runtime.ts:8843-8849": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "7f3230f8dd6d" }],
-      "packages/core/src/tools.ts:955-991": [{ "text": "const failed: ToolResult = {", "sha": "b088897c6098" }]
+      "packages/core/src/tools.ts:994-1030": [{ "text": "const failed: ToolResult = {", "sha": "b088897c6098" }]
     }
   }
 }

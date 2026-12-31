@@ -5,9 +5,9 @@
     "docs/public-docs/concepts/workflow-execution.md": {
       "packages/core/src/framework.ts:2360-2369": [{ "text": "async runWorkflow(", "sha": "6201999fee9c" }],
       "packages/core/src/framework.ts:2440-2454": [{ "text": "const agents = asking.agents;", "sha": "53d3d3a67a60" }],
-      "packages/core/src/framework.ts:3803-3883": [{ "text": "runIds: uniqueStrings(result.turnResults.map((item) => item.runId)),", "sha": "394b017fde28" }],
-      "packages/core/src/framework.ts:3885-3923": [{ "text": "const earlier = handoff === \"transcript\" ? agents.slice(0, index).map((_, position) => position) : [index - 1];", "sha": "cc89f82a7661" }],
-      "packages/core/src/framework.ts:4255-4321": [{ "text": "", "sha": "6f54981043ea" }],
+      "packages/core/src/framework.ts:3816-3896": [{ "text": "runIds: uniqueStrings(result.turnResults.map((item) => item.runId)),", "sha": "394b017fde28" }],
+      "packages/core/src/framework.ts:3898-3936": [{ "text": "const earlier = handoff === \"transcript\" ? agents.slice(0, index).map((_, position) => position) : [index - 1];", "sha": "cc89f82a7661" }],
+      "packages/core/src/framework.ts:4268-4334": [{ "text": "", "sha": "6f54981043ea" }],
       "packages/core/src/tools.ts:681-689": [{ "text": "async execute(", "sha": "3b28d06b9acf" }],
       "packages/core/src/workflow-scheduling.ts:114-162": [{ "text": "export function evaluateCondition(condition: AgentWorkflowCondition, output: JsonValue | ContentPart[] | null): boolean {", "sha": "d6ac215e656b" }],
       "packages/core/src/workflow-scheduling.ts:64-88": [{ "text": "export function nodeIsReady(", "sha": "3fae7365fae4" }],

@@ -373,8 +373,8 @@ describe("chatSandboxPolicy here-document text", () => {
   });
 });
 
-describe("ReadRootSandbox containerFullAccess read-only scratch access", () => {
-  it("allows read-only access to /tmp scratch files while blocking writes and symlink escapes", async () => {
+describe("ReadRootSandbox containerFullAccess file reach", () => {
+  it("keeps scratch files read-only and blocks escapes when the shell has to stay confined", async () => {
     const { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } = await import("node:fs");
     const osMod = await import("node:os");
     const pathMod = await import("node:path");
@@ -388,7 +388,7 @@ describe("ReadRootSandbox containerFullAccess read-only scratch access", () => {
     writeFileSync(scratchFile, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
     symlinkSync("/etc/hosts", escapedLink);
     try {
-      const sb = createReadRootSandbox({ primaryRoot: ws, containerFullAccess: true });
+      const sb = createReadRootSandbox({ primaryRoot: ws, containerFullAccess: true, policyOptions: { confineShell: "required" } });
       const bytes = await sb.readFileBytes(scratchFile, 64);
       expect(bytes.byteLength).toBe(8);
       await expect(sb.writeFile(scratchFile, "nope")).rejects.toThrow(/escapes root/);

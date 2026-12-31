@@ -507,7 +507,7 @@ function buildTransport(input: {
         id,
         model: route.ref.modelId,
         authMode: material.kind === "oauth" ? "oauth" : "apiKey",
-        token,
+        token, ...personPacedRequests(),
         ...(material.kind === "oauth" ? { betas: [ANTHROPIC_OAUTH_BETA] } : {}),
         ...(signIn !== undefined ? { token: async () => { await signIn.ensureFresh(); return signIn.getToken(); }, onUnauthorized: async () => { await signIn.refreshOnUnauthorized(); } } : {}),
         ...(resolvedAnthropicBase !== undefined && resolvedAnthropicBase.length > 0 ? { baseUrl: resolvedAnthropicBase } : {}),
@@ -717,4 +717,19 @@ function everyModelSeesImages(ref: { readonly providerId: string; readonly model
     default:
       return false;
   }
+}
+
+/** A person reads and thinks between two messages of a chat, often for longer than a five-minute cache entry lives. */
+const PERSON_PAUSE_MS = 15 * 60_000;
+
+/**
+ * The gap between requests that a provider can expect, as an option for it. With a person at the terminal their pauses
+ * set it, so cached text is written for an hour. A script sends one request after the other and needs no more than the
+ * five-minute default.
+ */
+export function personPacedRequests(
+  stdin: { readonly isTTY?: boolean } = process.stdin,
+  stdout: { readonly isTTY?: boolean } = process.stdout,
+): { readonly expectedIdleMs?: number } {
+  return stdin.isTTY === true && stdout.isTTY === true ? { expectedIdleMs: PERSON_PAUSE_MS } : {};
 }

@@ -130,7 +130,7 @@ export function report(trace: InMemoryTraceSink) {
 
 <details><summary>Source</summary>
 
-Each `vendor:model` provider reads its vendor's key variable (`packages/core/src/models.ts:7238-7239`), and the retry wrapper makes at most three retries by default (`packages/core/src/model-retry.ts:41-46`). The router tries the routes in the policy's order, `"ordered"` by default, and records each failure as `<provider id>: <message>` before trying the next (`packages/core/src/framework.ts:4513-4540`, `packages/core/src/framework.ts:4968-4970`). Each route gets the caller's request with `metadata.modelRouter` added (`packages/core/src/framework.ts:4864-4885`). The answer carries the routing record (`packages/core/src/framework.ts:4887-4910`), and the runtime copies it onto `model.responded` (`packages/core/src/runtime.ts:6274`, `packages/core/src/runtime.ts:12013-12057`).
+Each `vendor:model` provider reads its vendor's key variable (`packages/core/src/models.ts:7238-7239`), and the retry wrapper makes at most three retries by default (`packages/core/src/model-retry.ts:41-46`). The router tries the routes in the policy's order, `"ordered"` by default, and records each failure as `<provider id>: <message>` before trying the next (`packages/core/src/framework.ts:4526-4553`, `packages/core/src/framework.ts:4981-4983`). Each route gets the caller's request with `metadata.modelRouter` added (`packages/core/src/framework.ts:4877-4898`). The answer carries the routing record (`packages/core/src/framework.ts:4900-4923`), and the runtime copies it onto `model.responded` (`packages/core/src/runtime.ts:6274`, `packages/core/src/runtime.ts:12013-12057`).
 
 </details>
 
@@ -216,7 +216,7 @@ export function cheapestFirst() {
 
 <details><summary>Source</summary>
 
-The route fields: `packages/core/src/framework.ts:1535-1551`. A policy scores each route and tries the highest score first, with ties in list order (`packages/core/src/framework.ts:1563-1567`); `"prefer-low-cost"` weighs cost fully and priority by a quarter (`packages/core/src/framework.ts:4745-4747`).
+The route fields: `packages/core/src/framework.ts:1535-1551`. A policy scores each route and tries the highest score first, with ties in list order (`packages/core/src/framework.ts:1563-1567`); `"prefer-low-cost"` weighs cost fully and priority by a quarter (`packages/core/src/framework.ts:4758-4760`).
 
 </details>
 
@@ -230,7 +230,7 @@ The route fields: `packages/core/src/framework.ts:1535-1551`. A policy scores ea
 
 <details><summary>Source</summary>
 
-By default the stream is collected into a list before any event is yielded (`packages/core/src/framework.ts:4594-4615`); `streamLive: true` yields each event as it arrives (`packages/core/src/framework.ts:4582-4622`). The routing decision is made again for every call (`packages/core/src/framework.ts:4513-4516`, `packages/core/src/framework.ts:4541-4544`), and `fallbackOnError: false` throws at the first failure (`packages/core/src/framework.ts:4533-4535`). A budget refusal is rethrown instead of recorded as a route failure (`packages/core/src/framework.ts:4954-4966`), and the budget wraps each route (`packages/core/src/framework.ts:4500-4506`).
+By default the stream is collected into a list before any event is yielded (`packages/core/src/framework.ts:4607-4628`); `streamLive: true` yields each event as it arrives (`packages/core/src/framework.ts:4595-4635`). The routing decision is made again for every call (`packages/core/src/framework.ts:4526-4529`, `packages/core/src/framework.ts:4554-4557`), and `fallbackOnError: false` throws at the first failure (`packages/core/src/framework.ts:4546-4548`). A budget refusal is rethrown instead of recorded as a route failure (`packages/core/src/framework.ts:4967-4979`), and the budget wraps each route (`packages/core/src/framework.ts:4513-4519`).
 
 </details>
 

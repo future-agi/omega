@@ -198,7 +198,7 @@ The agent stays the same. Only the command changes: set the vendor's key, and pa
 > A model string also turns on billed defaults:
 >
 > - OpenAI: a reasoning summary on a reasoning model with an effort set. Calls run at the standard service tier; the faster, higher-priced one is sent only when you ask for it.
-> - Anthropic: the web search and fetch tools, one-hour cache writes, and context management (clearing old tool results, and a compaction pass on long prompts).
+> - Anthropic: the web search and fetch tools, five-minute cache writes, and context management (clearing old tool results, and a compaction pass on long prompts).
 >
 > The keyless trace in step 3 shows what a real call would carry: it replays `openai:gpt-6-luna`, which carries no default, so it has no `Provider defaults` lines; other models carry some. To turn them all off, add `providerDefaults: false` to the agent object `hello.ts` passes to `runAgent`. [First real model](first-real-model.md#billed-defaults) lists each default, what it costs and how to turn it off, and shows how to cap what a run may spend.
 

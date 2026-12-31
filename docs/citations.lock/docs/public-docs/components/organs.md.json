@@ -6,7 +6,7 @@
       "packages/agent-harness/src/agent/create-harness-agent.ts:5-8": [{ "text": "// Per-task construction discipline (audited):", "sha": "0e2af70910b6" }],
       "packages/agent-harness/src/agent/create-harness-agent.ts:792-827": [{ "text": "}", "sha": "b0a2938faaba" }],
       "packages/agent-harness/src/agent/organs.ts:1-9": [{ "text": "// Cognitive organ construction — one concern: profile OrganToggles → the runtime's organ options.", "sha": "c4f19ccf370a" }],
-      "packages/agent-harness/src/agent/organs.ts:139-283": [{ "text": "export function buildOrgans(options: BuildOrgansOptions): OrganWiring {", "sha": "98c07c440762" }],
+      "packages/agent-harness/src/agent/organs.ts:139-283": [{ "text": "export function buildOrgans(options: BuildOrgansOptions): OrganWiring {", "sha": "99f9251cf76c" }],
       "packages/agent-harness/src/agent/organs.ts:200-220": [{ "text": "if (organs.foraging !== false) {", "sha": "eec4771a8dd6" }],
       "packages/agent-harness/src/agent/organs.ts:262-269": [{ "text": "verifier: withSkepticEligibility(createModelAdversarialVerifier({", "sha": "27c667f721b5" }],
       "packages/agent-harness/src/agent/organs.ts:292-302": [{ "text": "export function assertDeclaredIsolationPolicy(", "sha": "03d571124d91" }],
@@ -18,7 +18,7 @@
       "packages/agent-harness/src/agent/society.ts:1-9": [{ "text": "// Society mode — one concern: run one task as a SOCIETY whose members all execute through the SAME", "sha": "9991f754e5b1" }],
       "packages/cli/src/chat/omega-runtime.ts:1082-1095": [{ "text": "// no store unless --forged-tool-store names one, so nothing is written into the current directory.", "sha": "4f7b9579591e" }],
       "packages/cli/src/chat/omega-runtime.ts:223": [{ "text": "", "sha": "e3b0c44298fc" }],
-      "packages/cli/src/chat/omega-runtime.ts:297-316": [{ "text": "}", "sha": "57046bf8b13d" }],
+      "packages/cli/src/chat/omega-runtime.ts:297-316": [{ "text": "}", "sha": "114498d49aa4" }],
       "packages/cli/src/chat/omega-runtime.ts:466-468": [{ "text": "}", "sha": "406e7d8784ef" }],
       "packages/core/src/body-cycle.ts:53-73": [{ "text": "/**", "sha": "c661de1151ff" }],
       "packages/core/src/embodiment-profile.ts:416-418": [{ "text": "// --- Wire the organs ------------------------------------------------------", "sha": "3c3fb586ae0c" }],
@@ -52,7 +52,7 @@
       "packages/core/src/runtime.ts:3457-3512": [{ "text": "verdict.repair !== \"none\" &&", "sha": "88fe422cee99" }],
       "packages/core/src/runtime.ts:3489-3496": [{ "text": "attempt: adversarialVerifyRetries + 1,", "sha": "72cf5e6ecec8" }],
       "packages/core/src/runtime.ts:3609-3622": [{ "text": "messages.push({ role: \"assistant\", content: response.content, ...providerTurnMetadata(response) });", "sha": "e83dd4a18481" }],
-      "packages/core/src/runtime.ts:5019-5256": [{ "text": "// ── Embodiment: beforeTurn (DEFAULT-OFF) ────────────────────────────", "sha": "358fcdfbbeaa" }],
+      "packages/core/src/runtime.ts:5019-5256": [{ "text": "// ── Embodiment: beforeTurn (DEFAULT-OFF) ────────────────────────────", "sha": "4446abc87c22" }],
       "packages/core/src/runtime.ts:9409-9419": [{ "text": "// can checkpoint it (turn-atomic resume) and commit this turn's evidence/narration. Absent ⇒", "sha": "bc04fa267e12" }],
       "packages/core/src/runtime.ts:9440-9603": [{ "text": "// ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──", "sha": "dc53d8e46df7" }],
       "packages/core/src/runtime.ts:9478-9485": [{ "text": "// arg-keyed signatures the other organs use for repeat-detection. The per-topic error", "sha": "fbe1797adb83" }],
@@ -61,12 +61,12 @@
       "packages/core/src/runtime.ts:9690-9858": [{ "text": "// ── Context-manager: per-turn review (DEFAULT-OFF) ──────────────────", "sha": "003ce51111fa" }],
       "packages/core/src/runtime.ts:9860-10000": [{ "text": "// ── Curiosity: observe the turn (DEFAULT-OFF) ───────────────────────", "sha": "058696586b85" }],
       "packages/core/src/runtime.ts:9912-9918": [{ "text": "const focusText = typeof response.content === \"string\" ? response.content : JSON.stringify(response.content);", "sha": "518e44c69017" }, { "text": "const focusText = typeof response.content === \"string\" ? response.content : JSON.stringify(response.content);", "sha": "518e44c69017" }],
-      "packages/core/src/spec-grounded-verify.ts:2316-2338": [{ "text": "text = await options.generate([", "sha": "1a27d9e9c6fc" }],
-      "packages/core/src/spec-grounded-verify.ts:2916-2948": [{ "text": "export function createExecutedAdversarialVerifier(options: ExecutedAdversarialVerifierOptions): AdversarialVerifier {", "sha": "cd5abfa2e7fb" }],
+      "packages/core/src/spec-grounded-verify.ts:2317-2339": [{ "text": "text = await options.generate([", "sha": "1a27d9e9c6fc" }],
+      "packages/core/src/spec-grounded-verify.ts:2917-2949": [{ "text": "export function createExecutedAdversarialVerifier(options: ExecutedAdversarialVerifierOptions): AdversarialVerifier {", "sha": "cd5abfa2e7fb" }],
       "packages/core/src/surface-organ-posture.ts:20-45": [{ "text": "// PRECEDENCE, highest first, so an operator's explicit request is never silently overridden:", "sha": "61b27543f7df" }],
       "packages/core/src/tool-forge-loop.ts:452-469": [{ "text": "for (let round = 1; round <= maxRounds; round++) {", "sha": "16b5cd6f683c" }],
       "packages/core/src/tool-forge-loop.ts:607-619": [{ "text": "// Verdict is 'fail'. Record the attempt (without diagnosis yet).", "sha": "c0be2bf0e0c4" }],
-      "packages/core/src/web-search-providers.ts:745-798": [{ "text": "const env = options.env;", "sha": "00e8f27ce4e6" }]
+      "packages/core/src/web-search-providers.ts:756-809": [{ "text": "const env = options.env;", "sha": "00e8f27ce4e6" }]
     }
   }
 }

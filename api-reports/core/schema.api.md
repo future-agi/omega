@@ -2681,7 +2681,7 @@ export const omegaRuntimeAdapterSchema: {
         };
         RuntimeAdapterAuth: {
             type: string;
-            enum: ("none" | "api_key" | "oauth" | "webhook_secret" | "pairing" | "local_profile" | "service_account")[];
+            enum: ("none" | "oauth" | "api_key" | "webhook_secret" | "pairing" | "local_profile" | "service_account")[];
         };
         RuntimeAdapterRisk: {
             type: string;
@@ -2701,7 +2701,7 @@ export const omegaRuntimeAdapterSchema: {
         };
         RuntimeAdapterInvocationStatus: {
             type: string;
-            enum: ("accepted" | "succeeded" | "failed" | "waiting" | "running" | "proposed" | "cancelled" | "timed_out")[];
+            enum: ("failed" | "accepted" | "succeeded" | "waiting" | "running" | "proposed" | "cancelled" | "timed_out")[];
         };
         RuntimeAdapterCredentialKind: {
             type: string;

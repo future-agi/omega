@@ -208,7 +208,7 @@ function gatewayDefault(
   build: (model: string, window?: number) => ModelProvider
 ) {
   // The prompt its list price covers, unless the person set a window in OMEGA_CONTEXT_WINDOW or, in `build`, in the config.
-  const window = (model: string) => env.OMEGA_CONTEXT_WINDOW?.trim() ? undefined : defaultModelLimits("gateway", model).inputTokens?.value;
+  const window = (model: string) => ownEnvValue(env, "OMEGA_CONTEXT_WINDOW")?.trim() ? undefined : defaultModelLimits("gateway", model).inputTokens?.value;
   let told = false; // One line is enough when the start says why it does not use the default.
   const notice = (line: string) => { told = true; (onNotice ?? writeStderrNotice)(line); };
   const chosen = resolveGatewayDefault(env, notice, (model) => build(model, window(model)));
@@ -249,7 +249,7 @@ function tryCreateOneKeyGatewayProvider(
   }
 }
 
-export async function resolveChatBackend(
+async function resolveChatBackendRoute(
   io: ChatCommandIo,
   launchArgs: readonly string[],
   options?: { readonly config?: ChatConfig; readonly keylessScriptRefusal?: boolean; readonly chatTurns?: boolean; /** Where one-line notices go in an interactive chat (default: stderr). */ readonly onNotice?: (line: string) => void }, // chatTurns: the chat itself asks
@@ -303,7 +303,7 @@ export async function resolveChatBackend(
       return { ok: true, ...(named !== undefined ? { provider: build(model), model } : gatewayDefault(effectiveEnv, options?.onNotice, build)), resolvedCredentialVendor: "gateway", route: env.OMEGA_MODEL_BASE_URL?.trim() ? "gateway/sign-in" : "gateway" };
     }
   }
-  const slashed = slashedShortName(requestedModel, args); if (slashed !== undefined) return await resolveChatBackend(io, slashed, options);
+  const slashed = slashedShortName(requestedModel, args); if (slashed !== undefined) return await resolveChatBackendRoute(io, slashed, options);
   // CANONICAL SELECTION: `--model <provider>/[<endpoint>/]<model>` names a route outright and is
   // resolved through the registry + the multi-account credential store, so the returned provider
   // carries its resolved capabilities. A BARE `--model <id>` is untouched: it keeps resolving
@@ -872,3 +872,37 @@ function canonicalRoute(ref: { readonly providerId: string; readonly endpointId?
   const vendor = chatProviderVendor(ref.providerId) ?? ref.providerId;
   return ref.endpointId === undefined ? vendor : `${vendor}/${ref.endpointId}`;
 }
+
+/**
+ * The provider a chat starts with, with what the environment says about its route (`providers/route-overrides.ts`). A
+ * provider the caller passed in stays as the caller made it, but a modality list nobody can read stops that chat too.
+ */
+export async function resolveChatBackend(
+  ...[io, launchArgs, options]: Parameters<typeof resolveChatBackendRoute>
+): Promise<ChatBackendResolution> {
+  const env = io.env ?? process.env;
+  const reading = readRouteOverrides(env);
+  if (!reading.ok) return reading;
+  const resolution = await resolveChatBackendRoute(io, launchArgs, options);
+  if (!resolution.ok || io.provider !== undefined) return resolution;
+  if (options !== undefined && ownField(options, "chatTurns") === true) {
+    for (const notice of [...reading.notices, ...effortNotice(launchArgs, env)]) process.stderr.write(notice);
+  }
+  try {
+    return { ...resolution, provider: withRouteOverrides(resolution.provider, reading.overrides) };
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+/** One line for an OMEGA_REASONING_EFFORT that names no level, which the chat otherwise passes over without a word. */
+function effortNotice(args: readonly string[], env: NodeJS.ProcessEnv): readonly string[] {
+  const named = ownEnvValue(env, "OMEGA_REASONING_EFFORT")?.trim();
+  if (!named || args.includes("--effort") || args.includes("--reasoning-effort")) return [];
+  if (resolveLaunchReasoningEffort([], env) !== undefined) return [];
+  return ["omega chat: OMEGA_REASONING_EFFORT is NOT in force: it takes low, medium, high, xhigh, max or default.\n"];
+}
+
+import { ownField } from "../own-fields.js";
+import { ownEnvValue, readRouteOverrides, withRouteOverrides } from "../providers/route-overrides.js";
+import { resolveLaunchReasoningEffort } from "./atif-trajectory.js";

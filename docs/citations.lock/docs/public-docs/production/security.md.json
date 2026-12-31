@@ -7,7 +7,7 @@
       "packages/cli/src/chat/omega-runtime.ts:1310": [{ "text": "...(executedVerifierTaskEligibilityEnabled", "sha": "23c9bd0e0482" }],
       "packages/cli/src/chat/privacy-surface.ts:130-179": [{ "text": "", "sha": "aa9c1871241d" }],
       "packages/cli/src/chat/privacy-surface.ts:32-54": [{ "text": "const AUTOMATIC_NETWORK_CHECKS = [", "sha": "d495f3f76099" }],
-      "packages/cli/src/cli-main.ts:1536": [{ "text": "if (command === \"evaluators\") {", "sha": "064b9284e9fd" }],
+      "packages/cli/src/cli-main.ts:1546": [{ "text": "if (command === \"evaluators\") {", "sha": "064b9284e9fd" }],
       "packages/cli/src/index.ts:96": [{ "text": "* timer armed before records zero ticks, measured). Painting at these boundaries puts a rising figure", "sha": "c38e6f6893a9" }],
       "packages/cli/src/runtime-adapter-command.ts:1124-1165": [{ "text": "function runtimeAdapterCredentialProviderFromArgs(", "sha": "f0d99e24249e" }],
       "packages/cli/src/runtime-adapter-command.ts:631-647": [{ "text": "const dispatch = await dispatchOmegaRuntimeAdapterBridge(manifestRecord.manifest, cleanObject({", "sha": "ccee1b8a1f68" }],

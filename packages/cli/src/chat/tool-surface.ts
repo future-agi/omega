@@ -213,7 +213,7 @@ export interface ResolveChatToolSurfaceInput {
    */
   readonly oneShot?: boolean;
   /**
-   * Set when the assembly must keep its exact inventory: Terminal-Bench release and benchmark hard
+   * Set when the assembly must keep its exact inventory: the exact release mode and benchmark hard
    * isolation publish that inventory in receipts and parity attestations.
    */
   readonly exactInventoryReason?: string;

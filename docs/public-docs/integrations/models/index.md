@@ -139,7 +139,7 @@ Three more prefixes speak the vendor's own API, not Chat Completions. watsonx.ai
 
 <details><summary>Source</summary>
 
-`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6969-7152`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:10166-10212`.
+`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6969-7152`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:10172-10218`.
 
 </details>
 
@@ -705,7 +705,7 @@ These have no route in Omega today:
 
 <details><summary>Source</summary>
 
-The routes: `packages/core/src/models.ts:6969-6979`, `packages/core/src/models.ts:7198-7236`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1068-1070`. What each provider accepts: `packages/core/src/models.ts:1122-1123`, `packages/core/src/models.ts:1161`, `packages/core/src/models.ts:2388`, `packages/core/src/models.ts:4412`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5307-5316`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`. The OpenRouter Anthropic default: `packages/core/src/models.ts:10730-10753`, `packages/core/src/prompt-cache.ts:108-111`.
+The routes: `packages/core/src/models.ts:6969-6979`, `packages/core/src/models.ts:7198-7236`. The Chat Completions endpoint is `<baseUrl>/chat/completions` with no query: `packages/core/src/models.ts:1068-1070`. What each provider accepts: `packages/core/src/models.ts:1122-1123`, `packages/core/src/models.ts:1161`, `packages/core/src/models.ts:2388`, `packages/core/src/models.ts:4412`, `packages/core/src/vertex-gemini-stream.ts:209-210`. Cache markers: `packages/core/src/models.ts:5307-5316`, `packages/core/src/bedrock-converse.ts:145-157`, `packages/core/src/prompt-cache.ts:60-79`. The OpenRouter Anthropic default: `packages/core/src/models.ts:10736-10759`, `packages/core/src/prompt-cache.ts:108-111`.
 
 </details>
 

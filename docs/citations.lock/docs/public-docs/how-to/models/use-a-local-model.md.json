@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/models/use-a-local-model.md": {
       "packages/core/src/framework.ts:2991-2995": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
-      "packages/core/src/framework.ts:4358-4364": [{ "text": "hardBudget: provider.hardBudget,", "sha": "49ecdf5c999a" }],
+      "packages/core/src/framework.ts:4371-4377": [{ "text": "hardBudget: provider.hardBudget,", "sha": "49ecdf5c999a" }],
       "packages/core/src/model-registry/builtin-providers.ts:399-418": [{ "text": "{", "sha": "5d0db6f83b62" }],
       "packages/core/src/models.ts:1068-1070": [{ "text": "function chatCompletionsPostUrl(baseUrl: string): string {", "sha": "947544c02fe6" }],
       "packages/core/src/models.ts:1127": [{ "text": "// file content-part shape; advertising file here caused raw bytes to collapse into a text label.", "sha": "83a24028933c" }, { "text": "// file content-part shape; advertising file here caused raw bytes to collapse into a text label.", "sha": "83a24028933c" }],
@@ -16,7 +16,7 @@
       "packages/core/src/models.ts:6969-6979": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/models.ts:7198-7221": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "99eea28c0b24" }],
       "packages/core/src/models.ts:7222-7236": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-6-luna\"` and no `providers`", "sha": "58472270d932" }],
-      "packages/core/src/models.ts:8173-8187": [{ "text": "const inPlace = keepsReminders || messages.some(isTurnHint); /* a hint can reach a route built without the option */ const serialized: JsonValue[] = [];", "sha": "0c293f2d313d" }],
+      "packages/core/src/models.ts:8174-8188": [{ "text": "const inPlace = keepsReminders || messages.some(isTurnHint); /* a hint can reach a route built without the option */ const serialized: JsonValue[] = [];", "sha": "0c293f2d313d" }],
       "packages/core/src/models.ts:929-940": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/models.ts:941-946": [{ "text": "/**", "sha": "6bc3d8c74469" }],
       "packages/core/src/runtime.ts:5423-5430": [{ "text": "const pidCap = pidDecision?.maxOutputTokens;", "sha": "1cc31a18067f" }],

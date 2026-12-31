@@ -1,7 +1,7 @@
 /**
  * Omega Realtime Media Quality  (protocol: omega-realtime-media-quality/v0)
  *
- * Makes a LIVE CONVERSATION *measurable* the way Terminal-Bench makes a coding
+ * Makes a LIVE CONVERSATION *measurable* the way a task suite makes a coding
  * agent measurable: a pure, deterministic EVAL over a recorded conversation
  * event log. Given the `LiveConversationEvent[]` that a `LiveConversation`
  * surfaced (and nothing else), it scores the realtime media plane on the axes

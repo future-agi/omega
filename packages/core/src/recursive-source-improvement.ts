@@ -42,7 +42,7 @@ export interface ImproveOwnSourceInput {
   /**
    * The already-known evaluation of the current (prior) source. When provided, the prior source is NOT
    * re-evaluated — the caller has already measured it. This matters when `evaluate` is expensive (e.g. a
-   * multi-minute Terminal-Bench run): the recursive driver knows each generation's fitness from the prior
+   * multi-minute terminal run): the recursive driver knows each generation's fitness from the prior
    * iteration, so re-measuring the unchanged prior source is pure wasted spend. Omit it to evaluate fresh.
    */
   readonly priorEvaluation?: { readonly passes: boolean; readonly fitness: number };
@@ -70,7 +70,7 @@ export interface RecursiveSelfImproveOptions {
   /**
    * When the initial source ALREADY passes, return immediately without attempting any generation.
    * Opt-in (default false) because continuous-fitness callers legitimately keep improving a passing
-   * source; binary pass/fail callers (e.g. a Terminal-Bench task that already scores 1.0) set this to
+   * source; binary pass/fail callers (e.g. a graded task that already scores 1.0) set this to
    * avoid burning a codegen + evaluation that can never adopt.
    */
   readonly stopWhenInitialPasses?: boolean;

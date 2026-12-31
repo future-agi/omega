@@ -74,7 +74,7 @@ import type { ChatNativeReasoningEffort } from "./operator-effort.js";
 import { appendInteractiveWorkStyle } from "./interactive-work-style.js"; import { resolveRunContextRepairPolicies, runContextRepairPolicyOptions } from "../run-context-repair-policies.js";
 import path from "node:path"; import { chatForgeGovernedWithoutForgeWarning, createChatForgeWiring, type ChatForgeHostOptions } from "./chat-forge-wiring.js";
 import { bindChatForgeReceipts } from "./chat-forge-receipts.js";
-import { createOrchestrationRefusalStopMiddleware } from "./orchestration-script-refusal-stop.js";
+import { createOrchestrationRefusalStopMiddleware } from "./orchestration-script-refusal-stop.js"; import { chatReliabilityGuardOption } from "./finish-gate.js";
 import { ORCHESTRATION_SCRIPT_TOOL_NAME } from "./orchestration-script-tool.js";
 export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
   readonly args: readonly string[];
@@ -127,7 +127,7 @@ export interface ChatOmegaRuntimeOptions extends ChatForgeHostOptions {
    */
   readonly hardIsolationProven?: boolean;
   readonly trace: TraceSink;
-  /** Exact Terminal-Bench release mode only: use OmegaRuntime's real unbounded loop path. */
+  /** Exact release mode only: use OmegaRuntime's real unbounded loop path. */
   readonly unboundedTurns?: boolean;
   /**
    * The interactive surface's review of the run being verified: its reproducer commands, its
@@ -301,14 +301,14 @@ export function buildChatFlagshipOrgans(options: {
   readonly env?: NodeJS.ProcessEnv;
   readonly fetchImpl?: typeof fetch;
   readonly skipUnreadMetacognition?: boolean;
-  readonly toolSkillCautionsOnly?: boolean;
+  readonly toolSkillCautionsOnly?: boolean; readonly transcriptSummarizer?: TranscriptSummarizer;
 }): OrganWiring {
   return CHAT_ALPHA_PARITY_COMPOSITION.buildOrgans({
     provider: options.provider,
     ...(options.env !== undefined ? { env: options.env } : {}),
     ...(options.fetchImpl !== undefined ? { fetchImpl: options.fetchImpl } : {}),
     ...(options.skipUnreadMetacognition === true ? { skipUnreadMetacognition: true } : {}),
-    ...(options.toolSkillCautionsOnly === true ? { toolSkillCautionsOnly: true } : {}),
+    ...(options.toolSkillCautionsOnly === true ? { toolSkillCautionsOnly: true } : {}), ...(options.transcriptSummarizer !== undefined ? { transcriptSummarizer: options.transcriptSummarizer } : {}),
     agentIds: {
       metacognition: "chat-metacognition-monitor",
       forageRelevance: "chat-forage-relevance"
@@ -964,7 +964,7 @@ function createModelSkepticResolvedRuntimeManifest(options: {
 }
 
 export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOmegaRuntime {
-  // Terminal-Bench release runs are unbounded by construction, so a caller-supplied round budget
+  // Exact release runs are unbounded by construction, so a caller-supplied round budget
   // would be accepted and then ignored. Refuse it instead — the same rule the code-worker release
   // path already enforces.
   if (options.unboundedTurns === true && options.cfgArgs.includes("--max-turns")) {
@@ -1000,7 +1000,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     ? buildChatFlagshipOrgans({
         provider: organProvider,
         env: options.io.env ?? process.env,
-        ...(options.isTty ? {} : { skipUnreadMetacognition: true, toolSkillCautionsOnly: true }),
+        ...(options.isTty ? {} : { skipUnreadMetacognition: true, toolSkillCautionsOnly: true }), ...(benchmarkAssembly === undefined && runContextCompactionEnabled({ args: options.args, env: options.io.env ?? process.env, unattended: chatRunsUnattended({ json: options.json, isTty: options.isTty, oneShot: options.oneShot === true }) }) ? { transcriptSummarizer: createRunTranscriptSummarizer(organProvider) } : {}),
         ...(options.io.fetch !== undefined ? { fetchImpl: options.io.fetch } : {})
       })
     : {};
@@ -1111,7 +1111,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     for (const note of [...(forgeWiring?.startupNotes ?? []), ...(governedOff !== undefined ? [governedOff] : [])]) writeForgeNote(note);
   }
   if (forgeWiring !== undefined && (options.forgeHost?.writeReceipt !== undefined || options.forgeHost?.writeNote !== undefined || options.io.stdout !== undefined)) bindChatForgeReceipts(forgeWiring, options.forgeHost?.writeReceipt ?? writeForgeNote, options.json);
-  // The Terminal-Bench release path is unbounded and must remain byte-for-byte alpha parity. Normal
+  // The exact release path is unbounded and must remain byte-for-byte alpha parity. Normal
   // interactive isolated chat enables the declared answer-only eligibility optimization instead.
   const executedVerifierTaskEligibilityEnabled =
     executedVerifierSandboxAvailable && options.unboundedTurns !== true;
@@ -1224,7 +1224,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     ...(verifierSubstitution !== undefined ? { verifierSubstitution } : {})
   };
 
-  // Terminal-Bench release and benchmark hard isolation publish their exact tool inventory in
+  // The exact release mode and benchmark hard isolation publish their exact tool inventory in
   // receipts and parity attestations, so they keep the full surface whatever the environment says.
   const toolSurface = resolveChatToolSurface({
     env: options.io.env ?? process.env,
@@ -1340,7 +1340,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     ...(options.toolMaxTimeoutMs !== undefined ? { toolMaxTimeoutMs: options.toolMaxTimeoutMs } : {}),
     ...(options.toolMaxTimeoutMsByTool !== undefined ? { toolMaxTimeoutMsByTool: options.toolMaxTimeoutMsByTool } : {}),
     ...(options.unboundedTurns === true ? { unboundedTurns: true } : {}),
-    ...(CHAT_ALPHA_PARITY_COST_OPTIONS.compactTurnHints ? { compactTurnHints: true } : {}),
+    ...(CHAT_ALPHA_PARITY_COST_OPTIONS.compactTurnHints ? { compactTurnHints: true } : {}), ...(ownField(options, "unboundedTurns") === true ? {} : chatReliabilityGuardOption(options.cfgArgs, ownField(options.io, "env") ?? process.env)),
     toolConcurrency: CHAT_ALPHA_PARITY_PROFILE.toolConcurrency,
     approvalRiskThreshold: "high",
     controller: {
@@ -1353,7 +1353,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     },
     ...(preActionAuthorizer !== undefined ? { preActionAuthorizer } : {})
   });
-  bindChatRuntimeRunSignal(app, activeRunSignal, activeRunIdentity);
+  bindChatRuntimeRunSignal(app, activeRunSignal, activeRunIdentity); if (options.oneShot === true) keepPromptAcrossResumes(app.runtime, CHAT_AGENT_ID, options.getProvider ?? (() => options.provider));
   if (rewindCheckpoints !== undefined) {
     bindRewindCheckpointStoreToApp(app, rewindCheckpoints);
   }
@@ -1556,3 +1556,8 @@ function attachChatAutonomousRuntimeHooks(
     },
   };
 }
+import type { TranscriptSummarizer } from "@omega/core";
+import { createRunTranscriptSummarizer, runContextCompactionEnabled } from "./run-context-compaction.js";
+import { chatRunsUnattended } from "./unattended-run.js";
+import { keepPromptAcrossResumes } from "./stable-prompt.js";
+import { CHAT_AGENT_ID } from "./agent-runtime.js";

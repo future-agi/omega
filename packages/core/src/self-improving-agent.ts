@@ -189,3 +189,39 @@ export function selfImproveAgentSpec(input: SelfImproveAgentSpecInput): SelfImpr
     applied
   };
 }
+
+import {
+  createCandidatePatchEnvelope,
+  evaluateCertifiedHoldoutGate,
+  rollbackCandidatePatch,
+  type CandidatePatchEnvelope,
+  type CertifiedHoldoutGate,
+  type CertifiedHoldoutGateInput
+} from "./certified-self-improvement.js";
+
+/** A change to certify: the parent and candidate texts, how many bytes may differ, and the holdout results of both. */
+export interface CertifiedSelfImprovementInput {
+  readonly parent: string;
+  readonly candidate: string;
+  readonly maxChangedBytes: number;
+  readonly holdout: CertifiedHoldoutGateInput;
+}
+/** What a certification decided. `applied` is the text to go on with: the candidate once promoted, else the parent. */
+export interface CertifiedSelfImprovementOutcome {
+  readonly protocol: typeof import("./certified-self-improvement.js").OMEGA_CERTIFIED_SELF_IMPROVEMENT_PROTOCOL;
+  readonly envelope: CandidatePatchEnvelope;
+  readonly gate: CertifiedHoldoutGate;
+  readonly applied: string;
+  readonly rolledBack: boolean;
+}
+/**
+ * Certifies one candidate: puts the change in an envelope, runs the holdout gate on it, and returns the candidate when it is
+ * promoted or the parent when it is not. Holdout results that do not name the SHA-256 of these two texts never promote.
+ */
+export function certifySelfImprovementCandidate(input: CertifiedSelfImprovementInput): CertifiedSelfImprovementOutcome {
+  const envelope = createCandidatePatchEnvelope(input.parent, input.candidate, input.maxChangedBytes);
+  const evidenceBound = input.holdout.parentSha256 === envelope.parentSha256 && input.holdout.candidateSha256 === envelope.candidateSha256;
+  const gate = evaluateCertifiedHoldoutGate({ ...input.holdout, parentSha256: envelope.parentSha256, candidateSha256: envelope.candidateSha256, evidenceBound });
+  if (gate.decision === "promote") return { protocol: gate.protocol, envelope, gate, applied: input.candidate, rolledBack: false };
+  return { protocol: gate.protocol, envelope, gate, applied: rollbackCandidatePatch(input.candidate, envelope), rolledBack: true };
+}

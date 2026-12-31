@@ -75,8 +75,10 @@ async function settledMicroUsd(provider: ModelProvider, stream: boolean, priceTa
 describe("normalizeModelUsage, subset shape: the cached part of an OpenAI-compatible prompt", () => {
   it("subset: reads chat-completions prompt_tokens_details.cached_tokens as cacheReadInputTokens, inside inputTokens", () => {
     expect(normalizeModelUsage({ ...chatUsage, completion_tokens_details: { reasoning_tokens: 8 } })).toEqual({ ...reported, outputTokens: 12, reasoningTokens: 8 });
-    // A cache miss, or a count that is not a non-negative integer, adds no field.
-    for (const cached of [0, -1, 1.5, "5000", null]) {
+    // A reported miss stays 0. A count that is not a non-negative integer adds no field, as an unreported one.
+    expect(normalizeModelUsage({ prompt_tokens: 50, completion_tokens: 5, prompt_tokens_details: { cached_tokens: 0 } }))
+      .toEqual({ inputTokens: 50, outputTokens: 5, cacheReadInputTokens: 0 });
+    for (const cached of [-1, 1.5, "5000", null]) {
       expect(normalizeModelUsage({ prompt_tokens: 50, completion_tokens: 5, prompt_tokens_details: { cached_tokens: cached, audio_tokens: 0 } }))
         .toEqual({ inputTokens: 50, outputTokens: 5 });
     }

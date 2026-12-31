@@ -103,7 +103,7 @@ const maxPending = 64 * 1024;
 export function createEventStream(write: (line: string) => void, options: { approvals?: boolean; recordArguments?: boolean; refusalReason?: RefusalReason } = {}) {
   let root: string | undefined, traceId: string | undefined, sessionId: string | undefined, started = false, finished = false;
   let canBindRoot = true, completedBeforeTrace = false, respondedAt: string | undefined;
-  let outputTruncation: JsonObject | undefined, stopReason: string | undefined; // stopReason: why the run ended early, when it did
+  let outputTruncation: JsonObject | undefined, outcome: TerminalOutcome | undefined, stopReason: string | undefined; // outcome: how the runtime says the run ended; stopReason: why the run ended early, when it did
   let unregister: (() => void) | undefined;
   const warnings: JsonObject[] = [];
   const starts = new Map<string, number>();
@@ -321,9 +321,9 @@ export function createEventStream(write: (line: string) => void, options: { appr
               if (typeof n === "number" && Number.isSafeInteger(n) && n >= 0) outputTruncation[key] = n;
             }
           }
-          close(); heldBack = ""; break;
+          outcome = readTerminalOutcome(field("terminalOutcome")); close(); heldBack = ""; break;
         }
-        case "run.failed": close(); break;
+        case "run.failed": outcome = readTerminalOutcome(field("terminalOutcome")); close(); break;
       }
     },
     model(event: ModelStreamEvent): void {
@@ -370,7 +370,7 @@ export function createEventStream(write: (line: string) => void, options: { appr
       // No second answer took its place: the first one is the text of this run again.
       if (status !== "completed" && rejectedAnswer !== undefined) { emit("model.retracted"); pushText(rejectedAnswer); flushText(); emit("model.completed"); } else if (status === "failed" && heldBack !== "" && !heldAfterCut) { pushText(heldBack); flushText(); } // broke off: no model.completed
       for (const warning of warnings.splice(0)) emit("run.warning", { code: warning.code!, message: screen(warning.message!) });
-      emit("run.finished", { status, ...(stopReason !== undefined ? { stop_reason: stopReason } : {}), ...(status === "completed" && outputTruncation !== undefined ? { outputTruncation } : {}), ...(output !== undefined ? { output: screen(output) } : {}), ...(error !== undefined ? { error: screen(error) } : {}), ...(structuredOutput !== undefined ? { structured_output: screen(structuredOutput) } : {}) }, undefined, writeFinal);
+      emit("run.finished", { status, ...(outcome !== undefined && outcome !== "completed_with_output" ? { outcome } : {}), ...(stopReason !== undefined ? { stop_reason: stopReason } : {}), ...(status === "completed" && outputTruncation !== undefined ? { outputTruncation } : {}), ...(output !== undefined ? { output: screen(output) } : {}), ...(error !== undefined ? { error: screen(error) } : {}), ...(structuredOutput !== undefined ? { structured_output: screen(structuredOutput) } : {}) }, undefined, writeFinal);
       finished = true;
     },
     /** What ended the run before the model was done (RunOutput.stopReason, or a CLI limit); run.finished carries it. */
@@ -453,3 +453,4 @@ function approvalRefusalReason(data: JsonObject, refusalReason: RefusalReason | 
 // Imported last (hoisted) so the lines above keep their numbers.
 import { contentToText } from "./chat/utils.js";
 import { textStart } from "./society/text-start.js";
+import { readTerminalOutcome, type TerminalOutcome } from "@omega/core";

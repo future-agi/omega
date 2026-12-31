@@ -6,10 +6,176 @@ import {
   defineTool,
   type ToolExecutionContext
 } from "./index.js";
+import { createRunToolMediaWindow } from "./tool-media-window.js";
 
 const context = {} as ToolExecutionContext;
+const burstImage = (dataBytes: number, index: number) => ({
+  type: "image" as const,
+  mimeType: "image/png",
+  data: `${index}:${"A".repeat(dataBytes)}`
+});
+
+async function executeImageBurst(parts: readonly unknown[], resultMediaRetention?: "recent") {
+  const window = createRunToolMediaWindow();
+  const registry = new ToolRegistry().register(defineTool({
+    name: "image_burst",
+    description: "Emit one image burst.",
+    inputSchema: { type: "object" },
+    ...(resultMediaRetention === undefined ? {} : { annotations: { resultMediaRetention } }),
+    execute(_input, executionContext) {
+      executionContext.emitMedia?.(parts as never);
+      return { ok: true };
+    }
+  }));
+  return registry.execute("image_burst", { callId: `burst-${Math.random()}` }, context, {
+    mediaAdmission: window.admission
+  });
+}
+
+async function executeWithHeldAudio(
+  audio: { readonly type: "audio"; readonly mimeType: string; readonly data: string },
+  images: readonly ReturnType<typeof burstImage>[],
+  oneAtATime: boolean,
+  holdImage = false,
+) {
+  const window = createRunToolMediaWindow();
+  const registry = new ToolRegistry()
+    .register(defineTool({
+      name: "held_audio",
+      description: "Retain audio before the image burst.",
+      inputSchema: { type: "object" },
+      execute(_input, executionContext) {
+        const firstImage = images[0];
+        executionContext.emitMedia?.(holdImage && firstImage !== undefined ? [audio, firstImage] : [audio]);
+        return { ok: true };
+      }
+    }))
+    .register(defineTool({
+      name: "held_audio_image_burst",
+      description: "Emit images after audio is already held.",
+      inputSchema: { type: "object" },
+      execute(_input, executionContext) {
+        if (oneAtATime) {
+          for (const image of images) executionContext.emitMedia?.([image]);
+        } else {
+          executionContext.emitMedia?.(images);
+        }
+        return { ok: true };
+      }
+    }));
+  const held = await registry.execute("held_audio", { callId: "held-audio" }, context, {
+    mediaAdmission: window.admission
+  });
+  const burst = await registry.execute("held_audio_image_burst", { callId: "held-audio-images" }, context, {
+    mediaAdmission: window.admission
+  });
+  return { held, burst, window };
+}
 
 describe("tool media admission", () => {
+  it("keeps 15 small images when small audio is already held and images emit one by one", async () => {
+    const { held, burst } = await executeWithHeldAudio(
+      { type: "audio", mimeType: "audio/wav", data: "audio-kept" },
+      Array.from({ length: 16 }, (_, index) => burstImage(1, index)),
+      true,
+    );
+    expect(held.media?.some((part) => part.type === "audio")).toBe(true);
+    expect(burst.media?.filter((part) => part.type === "image")).toHaveLength(15);
+    expect(burst.media?.some((part) => part.type === "audio")).toBe(false);
+    expect(burst.metadata).toMatchObject({ mediaAdmissionOmitted: true, omittedMediaParts: 1 });
+  });
+
+  it("keeps five 2 MiB images when 4 MiB audio is already held and images emit one by one", async () => {
+    const { held, burst } = await executeWithHeldAudio(
+      { type: "audio", mimeType: "audio/wav", data: "A".repeat(4 * 1024 * 1024) },
+      Array.from({ length: 8 }, (_, index) => burstImage(2 * 1024 * 1024, index)),
+      true,
+    );
+    expect(held.media?.some((part) => part.type === "audio")).toBe(true);
+    expect(burst.media?.filter((part) => part.type === "image")).toHaveLength(5);
+    expect(burst.media?.some((part) => part.type === "audio")).toBe(false);
+    expect(burst.metadata).toMatchObject({ mediaAdmissionOmitted: true, omittedMediaParts: 3 });
+  });
+
+  it("keeps 15 new small images when small audio and one image are already held", async () => {
+    const { held, burst, window } = await executeWithHeldAudio(
+      { type: "audio", mimeType: "audio/wav", data: "audio-kept" },
+      Array.from({ length: 20 }, (_, index) => burstImage(1, index)),
+      true,
+      true,
+    );
+    expect(held.media?.some((part) => part.type === "audio")).toBe(true);
+    expect(burst.media?.filter((part) => part.type === "image")).toHaveLength(15);
+    expect(burst.media?.some((part) => part.type === "audio")).toBe(false);
+    expect(burst.metadata).toMatchObject({ mediaAdmissionOmitted: true, omittedMediaParts: 5 });
+    expect(window.admission.snapshot().admittedParts).toBe(16);
+  });
+
+  it("keeps 15 small images when small audio is already held in one batch", async () => {
+    const { held, burst } = await executeWithHeldAudio(
+      { type: "audio", mimeType: "audio/wav", data: "audio-kept" },
+      Array.from({ length: 16 }, (_, index) => burstImage(1, index)),
+      false,
+    );
+    expect(held.media?.some((part) => part.type === "audio")).toBe(true);
+    expect(burst.media?.filter((part) => part.type === "image")).toHaveLength(15);
+    expect(burst.media?.some((part) => part.type === "audio")).toBe(false);
+    expect(burst.metadata).toMatchObject({ mediaAdmissionOmitted: true, omittedMediaParts: 1 });
+  });
+
+  it("keeps five 2 MiB images when 4 MiB audio is already held in one batch", async () => {
+    const { held, burst } = await executeWithHeldAudio(
+      { type: "audio", mimeType: "audio/wav", data: "A".repeat(4 * 1024 * 1024) },
+      Array.from({ length: 8 }, (_, index) => burstImage(2 * 1024 * 1024, index)),
+      false,
+    );
+    expect(held.media?.some((part) => part.type === "audio")).toBe(true);
+    expect(burst.media?.filter((part) => part.type === "image")).toHaveLength(5);
+    expect(burst.media?.some((part) => part.type === "audio")).toBe(false);
+    expect(burst.metadata).toMatchObject({ mediaAdmissionOmitted: true, omittedMediaParts: 3 });
+  });
+
+  it("trims a 10-image 2 MiB burst by bytes while retaining seven or more images", async () => {
+    const result = await executeImageBurst(Array.from({ length: 10 }, (_, index) => burstImage(2 * 1024 * 1024, index)));
+    expect(result.ok).toBe(true);
+    expect(result.media?.filter((part) => part.type === "image").length).toBeGreaterThanOrEqual(7);
+    expect(result.metadata).toMatchObject({ mediaAdmissionOmitted: true, omittedMediaParts: 3 });
+    expect(result.media?.length).toBeLessThan(10);
+  });
+
+  it("trims a 20-image 1 MiB burst by bytes while retaining fifteen or more images", async () => {
+    const result = await executeImageBurst(Array.from({ length: 20 }, (_, index) => burstImage(1024 * 1024, index)));
+    expect(result.ok).toBe(true);
+    expect(result.media?.filter((part) => part.type === "image").length).toBeGreaterThanOrEqual(15);
+    expect(result.metadata).toMatchObject({ mediaAdmissionOmitted: true });
+    expect(Number(result.metadata?.omittedMediaParts)).toBeGreaterThanOrEqual(5);
+    expect(result.media?.length).toBeLessThan(20);
+  });
+
+  it("applies byte-aware FIFO trimming with recent image retention", async () => {
+    const result = await executeImageBurst(
+      Array.from({ length: 10 }, (_, index) => burstImage(2 * 1024 * 1024, index)),
+      "recent",
+    );
+    expect(result.ok).toBe(true);
+    expect(result.media?.filter((part) => part.type === "image").length).toBeGreaterThanOrEqual(7);
+    expect(result.metadata).toMatchObject({ mediaAdmissionOmitted: true });
+    expect(result.media?.length).toBeLessThan(10);
+  });
+
+  it("preserves audio while trimming a 2 MiB image burst to the byte limit", async () => {
+    const audio = { type: "audio" as const, mimeType: "audio/wav", data: "audio-kept" };
+    const result = await executeImageBurst([
+      audio,
+      ...Array.from({ length: 9 }, (_, index) => burstImage(2 * 1024 * 1024, index))
+    ]);
+    expect(result.ok).toBe(true);
+    expect(result.media?.some((part) => part.type === "audio")).toBe(true);
+    expect(result.media?.filter((part) => part.type === "image").length).toBeGreaterThanOrEqual(7);
+    expect(result.metadata).toMatchObject({ mediaAdmissionOmitted: true });
+    expect(result.media?.length).toBeLessThan(10);
+  });
+
   it("bounds encoded payload bytes and releases reservations idempotently", () => {
     const parts = [{
       type: "audio" as const,
@@ -39,6 +205,38 @@ describe("tool media admission", () => {
     first.release();
     expect(budget.snapshot()).toMatchObject({ admittedParts: 0, admittedEncodedBytes: 0 });
     expect(budget.reserve(parts).accepted).toBe(true);
+  });
+
+  it("does not evict committed images when a later failing call emits interim images", async () => {
+    const window = createRunToolMediaWindow({ maxParts: OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN, maxEncodedBytes: 16 * 1024 * 1024 });
+    const registry = new ToolRegistry()
+      .register(defineTool({
+        name: "committed_image",
+        description: "Emit one committed image.",
+        inputSchema: { type: "object" },
+        execute(_input, executionContext) {
+          executionContext.emitMedia?.([{ type: "image", mimeType: "image/png", data: "YQ==" }]);
+          return { ok: true };
+        }
+      }))
+      .register(defineTool({
+        name: "failing_burst",
+        description: "Emit a burst and fail.",
+        inputSchema: { type: "object" },
+        execute(_input, executionContext) {
+          for (let index = 0; index < OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN; index += 1) {
+            executionContext.emitMedia?.([{ type: "image", mimeType: "image/png", data: `burst-${index}` }]);
+          }
+          throw new Error("burst failed");
+        }
+      }));
+    for (let index = 0; index < OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN; index += 1) {
+      const result = await registry.execute("committed_image", { callId: `committed-${index}` }, context, { mediaAdmission: window.admission });
+      expect(result.ok).toBe(true);
+    }
+    const failed = await registry.execute("failing_burst", { callId: "failing-burst" }, context, { mediaAdmission: window.admission });
+    expect(failed.ok).toBe(false);
+    expect(window.admission.snapshot().admittedParts).toBe(OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN);
   });
 
   it("returns failed tools' reservations and never retains rejected generic media", async () => {

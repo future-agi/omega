@@ -11,10 +11,12 @@
  * first, then ignoring trailing whitespace, then ignoring indentation (re-anchoring the replacement
  * to the file's own indentation), then folding curly quotes / dashes / non-breaking spaces to ASCII.
  * A patch authored against slightly-drifted source lands instead of failing. Exact still wins first,
- * so nothing about the normal case changes.
+ * so nothing about the normal case changes. Where indentation is ignored, the lines must still be nested
+ * in the file as they are in the patch (edit-indentation.ts); otherwise the edit is refused, not guessed.
  *
  * Every edit in a batch is matched against the ORIGINAL body and the whole batch is all-or-nothing:
- * a six-hunk refactor is one call, one approval, one diff, and it never half-applies.
+ * a six-hunk refactor is one call, one approval, one diff, and it never half-applies. A refusal names
+ * every hunk that cannot be applied, so that one more call can correct them all.
  */
 import { assertFileEditText, canonicalEditText as canonicalizeFilePattern, fileEditTextMap } from "./file-edit-text.js";
 
@@ -38,13 +40,15 @@ export interface AppliedFileEdit {
 
 export type FileEditOutcome =
   | { readonly ok: true; readonly updated: string; readonly applied: readonly AppliedFileEdit[]; readonly editRanges?: readonly (readonly [number, number, number, number])[]; readonly skipped?: readonly number[] }
-  | { readonly ok: false; readonly error: string; readonly editIndex: number };
+  | { readonly ok: false; readonly error: string; readonly editIndex: number; readonly missingEdits?: readonly number[] }; // missingEdits: every edit that found no match, 0-based
 
 interface MatchRange {
   readonly start: number;
   readonly end: number;
   readonly replacement: string;
   readonly line: number;
+  /** The lines are there but nested differently, so the replacement's indentation has no certain place. */
+  readonly isNestedDifferently?: true;
 }
 
 const PUNCTUATION_FOLD: Readonly<Record<string, string>> = {
@@ -60,10 +64,6 @@ function foldPunctuation(text: string): string {
 
 function stripTrailing(line: string): string {
   return line.replace(/(?<![ \t])[ \t]+$/u, "");
-}
-
-function leadingWhitespace(line: string): string {
-  return /^[ \t]*/u.exec(line)?.[0] ?? "";
 }
 
 const COMPARATORS: Readonly<Record<Exclude<FileEditStrictness, "exact" | "quote-escape">, (line: string) => string>> = {
@@ -90,20 +90,6 @@ function lineNumberOf(starts: readonly number[], offset: number): number {
     else high = mid - 1;
   }
   return low + 1;
-}
-
-/** Re-anchor `text` from the pattern's indentation onto the file's own. */
-function reindent(text: string, patternIndent: string, bodyIndent: string): string {
-  if (patternIndent === bodyIndent) return text;
-  return text
-    .split("\n")
-    .map((line) => {
-      if (line.length === 0) return line;
-      if (patternIndent.length === 0) return `${bodyIndent}${line}`;
-      if (line.startsWith(patternIndent)) return `${bodyIndent}${line.slice(patternIndent.length)}`;
-      return line;
-    })
-    .join("\n");
 }
 
 function exactMatches(body: string, pattern: string, newString: string, starts: readonly number[]): MatchRange[] {
@@ -142,7 +128,6 @@ function lineSequenceMatches(
 ): MatchRange[] {
   const compare = COMPARATORS[level];
   const normalizedPattern = pattern.lines.map(compare);
-  const patternIndent = leadingWhitespace(pattern.lines[0] ?? "");
   const found: MatchRange[] = [];
   const span = normalizedPattern.length;
   for (let first = 0; first + span <= bodyLines.length; first += 1) {
@@ -159,9 +144,11 @@ function lineSequenceMatches(
     const contentEnd = (starts[lastIndex] ?? 0) + (bodyLines[lastIndex] ?? "").length;
     const end = pattern.consumesNewline && contentEnd < bodyLength ? contentEnd + 1 : contentEnd;
     const replacement = REINDENTING_LEVELS.has(level)
-      ? reindent(newString, patternIndent, leadingWhitespace(bodyLines[first] ?? ""))
+      ? reindentToFile(newString, pattern.lines, bodyLines, first)
       : newString;
-    found.push({ start, end, replacement, line: first + 1 });
+    found.push(replacement === undefined
+      ? { start, end, replacement: "", line: first + 1, isNestedDifferently: true }
+      : { start, end, replacement, line: first + 1 });
     first = lastIndex;
   }
   return found;
@@ -294,17 +281,11 @@ function planFileEdits(raw: string, edits: readonly FileEditRequest[], review?: 
       });
       continue;
     }
-    if (missingDiagnostics.length > 0) continue;
     const { matches, strictness } = located;
-    if (matches.length > 1 && declaredField(edit, "replaceAll") !== true) { // the edit's flag: one only Object.prototype holds is not set
-      const lines = matches.slice(0, 8).map((match) => match.line).join(", ");
-      return fail({
-        ok: false,
-        error:
-          `edit ${index + 1}: oldString matches ${matches.length} times (lines ${lines}${matches.length > 8 ? ", …" : ""}). ` +
-          `Include surrounding context to make it unique, or pass replaceAll:true.`,
-        editIndex: index
-      });
+    const refusal = refuseMatches(index, edit, matches, bodyLines);
+    if (refusal !== undefined) {
+      missingDiagnostics.push(refusal);
+      continue;
     }
     const chosen = declaredField(edit, "replaceAll") === true ? matches : [matches[0] as MatchRange];
     for (const range of chosen) planned.push({ range, editIndex: index, strictness });
@@ -314,7 +295,7 @@ function planFileEdits(raw: string, edits: readonly FileEditRequest[], review?: 
     const first = missingDiagnostics[0]!;
     const bodyText = missingDiagnostics.map((d) => d.error).join("\n");
     const combinedError = bodyText.includes("\n") ? `${bodyText}\nNo edit was applied; the file is unchanged.` : `${bodyText} No edit was applied; the file is unchanged.`;
-    return fail({ ok: false, error: combinedError, editIndex: first.index }, first.parts);
+    return fail({ ok: false, error: combinedError, editIndex: first.index, missingEdits: missingDiagnostics.map(({ index }) => index) }, first.parts);
   }
 
   planned.sort((a, b) => a.range.start - b.range.start);
@@ -382,7 +363,67 @@ function planFileEdits(raw: string, edits: readonly FileEditRequest[], review?: 
   return { ok: true, updated, applied, editRanges: raw.includes("\r") || updated.includes("\r") ? [] : editRanges, ...(skipped.length > 0 ? { skipped } : {}) };
 }
 
-function closestLineWindow(bodyLines: readonly string[], oldText: string, maxLines = 12): string | undefined {
+/** Why the places an edit matched cannot be used, or undefined when they can: more than one, or nested differently. */
+function refuseMatches(
+  index: number,
+  edit: FileEditRequest,
+  matches: readonly MatchRange[],
+  bodyLines: readonly string[]
+): { readonly index: number; readonly error: string; readonly parts: CoreReviewPart[] } | undefined {
+  const isReplaceAll = declaredField(edit, "replaceAll") === true; // the edit's flag: one only Object.prototype holds is not set
+  // The review shows text of the file only as a mapped span, so its part of the message holds none.
+  const refusal = (text: string, fromFile: string) => ({ index, error: `${text}\n${fromFile}`, parts: [{ kind: "literal" as const, text }] });
+  if (matches.length > 1 && !isReplaceAll) {
+    const shown = matches.slice(0, MAX_PLACES_SHOWN);
+    const lines = shown.map((match) => match.line).join(", ");
+    return refusal(
+      `edit ${index + 1}: oldString matches ${matches.length} times (lines ${lines}${matches.length > MAX_PLACES_SHOWN ? ", …" : ""}). ` +
+        `Include surrounding context to make it unique, or pass replaceAll:true.`,
+      shown.map(({ line }) => `  line ${line}, ${placeOf(line, bodyLines)}`).join("\n")
+    );
+  }
+  const nested = matches.find((match) => match.isNestedDifferently === true);
+  if (nested === undefined) return undefined;
+  return refusal(
+    `edit ${index + 1}: the lines of oldString are at line ${nested.line}, but the file nests them differently, so the ` +
+      `indentation of newString has no certain place. Copy the lines exactly as they are in the file.`,
+    numberedLines(bodyLines, nested.line - 1, canonicalizeFilePattern(edit.oldString).replace(/\n$/u, "").split("\n").length)
+  );
+}
+
+const MAX_PLACES_SHOWN = 8;
+const MAX_LINES_SHOWN = 12;
+
+/** What tells one match from another: the line that encloses it, else the line above it. */
+function placeOf(line: number, bodyLines: readonly string[]): string {
+  const depth = leadingWhitespace(bodyLines[line - 1] ?? "").length;
+  let above: string | undefined;
+  for (let at = line - 2; at >= 0; at -= 1) {
+    const text = bodyLines[at] ?? "";
+    if (text.trim() === "") continue;
+    above ??= text;
+    if (depth === 0) break;
+    if (leadingWhitespace(text).length < depth) return `inside ${quoted(text)}`;
+  }
+  return above === undefined ? "the first line with text" : `below ${quoted(above)}`;
+}
+
+function quoted(line: string): string {
+  const text = line.trim();
+  return JSON.stringify(text.length > 120 ? `${textStart(text, 120)}…` : text);
+}
+
+/** Up to {@link MAX_LINES_SHOWN} lines of the file with their numbers; a tab is shown as an arrow. */
+function numberedLines(bodyLines: readonly string[], from: number, count: number): string {
+  const to = Math.min(bodyLines.length, from + Math.min(count, MAX_LINES_SHOWN));
+  const width = String(to).length;
+  return bodyLines
+    .slice(from, to)
+    .map((line, k) => `${String(from + k + 1).padStart(width, " ")}| ${line.replace(/\t/gu, "→\t")}`)
+    .join("\n");
+}
+
+function closestLineWindow(bodyLines: readonly string[], oldText: string): string | undefined {
   const lineKey = (line: string): string => line.trim().replace(/\s+/gu, " ");
   const want = oldText.replace(/\n$/u, "").split("\n");
   const keys = want.map(lineKey);
@@ -409,14 +450,13 @@ function closestLineWindow(bodyLines: readonly string[], oldText: string, maxLin
     best = Math.max(0, at - anchor);
   }
   const from = Math.max(0, best);
-  const to = Math.min(bodyLines.length, from + Math.min(Math.max(want.length, 3), maxLines));
-  const width = String(to).length;
-  const shown = bodyLines.slice(from, to).map((line, k) => `${String(from + k + 1).padStart(width, " ")}| ${line.replace(/\t/gu, "→\t")}`);
+  const lineCount = Math.max(want.length, 3);
+  const to = Math.min(bodyLines.length, from + Math.min(lineCount, MAX_LINES_SHOWN));
   const sameOnTrim = bestScore === keys.length && bestScore > 0;
   const why = sameOnTrim
     ? "The same lines exist with different indentation or spacing"
     : `Closest lines (${bestScore}/${keys.length} lines match ignoring whitespace)`;
-  return `${why}, lines ${from + 1}-${to} (tabs shown as →):\n${shown.join("\n")}`;
+  return `${why}, lines ${from + 1}-${to} (tabs shown as →):\n${numberedLines(bodyLines, from, lineCount)}`;
 }
 
 // The read that never takes a field from Object.prototype (PPOLL-RUNTIME). At the end so that no line above it moves (the docs cite this file by line number).
@@ -563,3 +603,229 @@ export function applyFileEditsForReview(raw: string, edits: readonly FileEditReq
   }
 }
 import { textStart } from "./society-text-cut.js";
+
+
+/**
+ * Puts the replacement of an edit at the indentation of the file, when the edit was matched without looking at
+ * indentation. The matched lines say how: line by line, the indentation the patch uses stands for the one the file has.
+ *
+ * That works only while both nest the lines alike. A line that is inside a block in the patch and beside it in the file
+ * would come back in the wrong block, in some languages without any error. Then there is no answer, and the edit is
+ * refused.
+ */
+
+/** The spaces and tabs a line starts with. */
+export function leadingWhitespace(line: string): string {
+  return /^[ \t]*/u.exec(line)?.[0] ?? "";
+}
+
+/** One depth of the matched lines: its indentation in the patch and in the file, as text and in columns. */
+interface Level {
+  readonly from: string;
+  readonly to: string;
+  readonly fromColumns: number;
+  readonly toColumns: number;
+}
+
+const TAB_COLUMNS = 8;
+
+/** The column the text of a line starts in. */
+function columnsOf(indent: string): number {
+  let columns = 0;
+  for (const char of indent) columns += char === "\t" ? TAB_COLUMNS - (columns % TAB_COLUMNS) : 1;
+  return columns;
+}
+
+/**
+ * `newString` with the indentation of the file, for a match of `patternLines` at `fileLines[first]`; undefined when the
+ * file nests the matched lines differently, or when a new line stands at a depth that cannot be placed.
+ */
+export function reindentToFile(
+  newString: string,
+  patternLines: readonly string[],
+  fileLines: readonly string[],
+  first: number,
+): string | undefined {
+  const pairs = patternLines.flatMap((line, index): Pair[] =>
+    line.trim() === ""
+      ? []
+      : [{ from: leadingWhitespace(line), to: leadingWhitespace(fileLines[first + index] ?? "") }],
+  );
+  if (pairs.every(isSame)) return newString;
+  const style = styleOf(
+    newString,
+    patternLines,
+    fileLines.slice(first, first + patternLines.length),
+  );
+  if (style !== "patch") return style === "file" ? newString : undefined;
+
+  const lines = newString.split("\n");
+  const place = placer(
+    pairs,
+    lines.filter((line) => line.trim() !== "").map(leadingWhitespace),
+    fileLines,
+  );
+  if (place === undefined) return undefined;
+  const placed: string[] = [];
+  for (const line of lines) {
+    if (line.trim() === "") {
+      placed.push(line);
+      continue;
+    }
+    const indent = leadingWhitespace(line);
+    const target = place(indent);
+    if (target === undefined) return undefined;
+    placed.push(`${target}${line.slice(indent.length)}`);
+  }
+  return placed.join("\n");
+}
+
+/**
+ * Whose indentation `newString` is written in. It is the patch's, unless its first line stands where the file has the
+ * first matched line and the patch does not. Then the lines it keeps tell, and without one nothing does.
+ */
+function styleOf(
+  newString: string,
+  patternLines: readonly string[],
+  fileLines: readonly string[],
+): "patch" | "file" | undefined {
+  const hasText = (line: string) => line.trim() !== "";
+  const lines = newString.split("\n").filter(hasText);
+  const start = (from: readonly string[]) => leadingWhitespace(from.find(hasText) ?? "");
+  if (
+    lines.length === 0 ||
+    start(lines) === start(patternLines) ||
+    start(lines) !== start(fileLines)
+  )
+    return "patch";
+  const inPatch = new Set(patternLines.map((line) => line.trimEnd()));
+  const inFile = new Set(fileLines.map((line) => line.trimEnd()));
+  const kept = lines
+    .map((line) => line.trimEnd())
+    .filter((line) => inPatch.has(line) || inFile.has(line));
+  return kept.some((line) => !inPatch.has(line)) && kept.every((line) => inFile.has(line))
+    ? "file"
+    : undefined;
+}
+
+/** The indentation of one matched line in the patch and in the file. */
+interface Pair {
+  readonly from: string;
+  readonly to: string;
+}
+
+const isSame = ({ from, to }: Pair): boolean => from === to;
+
+/** The depths of the matched lines, shallowest first, or undefined when patch and file do not nest them alike. */
+function levelsOf(pairs: readonly Pair[]): Level[] | undefined {
+  const known = new Map<string, string>();
+  for (const { from, to } of pairs) {
+    if ((known.get(from) ?? to) !== to) return undefined;
+    known.set(from, to);
+  }
+  const levels = [...known]
+    .map(([from, to]) => ({ from, to, fromColumns: columnsOf(from), toColumns: columnsOf(to) }))
+    .sort((a, b) => a.fromColumns - b.fromColumns);
+  const isDeeper = (level: Level, index: number) => {
+    const above = levels[index - 1];
+    return (
+      above === undefined ||
+      (level.fromColumns > above.fromColumns && level.toColumns > above.toColumns)
+    );
+  };
+  return levels.every(isDeeper) ? levels : undefined;
+}
+
+/** Says for an indentation of the patch which one it is in the file; undefined when the two nest differently. */
+function placer(
+  pairs: readonly Pair[],
+  newIndents: readonly string[],
+  fileLines: readonly string[],
+): ((indent: string) => string | undefined) | undefined {
+  const [head, ...others] = pairs;
+  // Copied from where its text starts, the first line lost its indentation and the others kept theirs.
+  if (head?.from === "" && others.every(isSame) && others.some(({ from }) => from !== ""))
+    return (indent) => (indent === "" ? head.to : indent);
+
+  const levels = levelsOf(pairs);
+  const top = levels?.[0];
+  if (levels === undefined || top === undefined) return undefined;
+  const known = new Map(levels.map(({ from, to }) => [from, to]));
+  const shift = top.toColumns - top.fromColumns;
+  const isPlainShift =
+    levels.every((level) => level.toColumns - level.fromColumns === shift) &&
+    [...newIndents, ...levels.flatMap(({ from, to }) => [from, to])].every(
+      (indent) => !indent.includes("\t"),
+    );
+  const step = isPlainShift ? undefined : stepOf(levels, newIndents, fileLines);
+
+  return (indent) => {
+    const exact = known.get(indent);
+    if (exact !== undefined) return exact;
+    const columns = columnsOf(indent);
+    if (isPlainShift) return columns + shift >= 0 ? " ".repeat(columns + shift) : undefined;
+    if (step === undefined) return undefined;
+    const shallower = levels.filter(({ fromColumns }) => fromColumns < columns).at(-1);
+    if (shallower !== undefined) {
+      const extra = columns - shallower.fromColumns;
+      // What is left of a whole step lines text up, and is spaces in every style.
+      return (
+        shallower.to +
+        step.to.repeat(Math.floor(extra / step.fromColumns)) +
+        " ".repeat(extra % step.fromColumns)
+      );
+    }
+    const steps = (top.fromColumns - columns) / step.fromColumns;
+    if (!Number.isInteger(steps)) return undefined;
+    const removed = step.to.repeat(steps);
+    return top.to.endsWith(removed) ? top.to.slice(0, top.to.length - removed.length) : undefined;
+  };
+}
+
+/** One step of depth: its columns in the patch, and its text in the file. */
+function stepOf(
+  levels: readonly Level[],
+  newIndents: readonly string[],
+  fileLines: readonly string[],
+): { readonly fromColumns: number; readonly to: string } | undefined {
+  const top = levels[0];
+  if (top === undefined) return undefined;
+  const distances = [...levels.map(({ fromColumns }) => fromColumns), ...newIndents.map(columnsOf)]
+    .map((width) => Math.abs(width - top.fromColumns))
+    .filter((distance) => distance > 0);
+  const common = distances.reduce((a, b) => greatestCommonDivisor(a, b), 0);
+  // One column is no step: a line is lined up with the text above it. The even distances are left.
+  const fromColumns =
+    common === 1
+      ? distances
+          .filter((distance) => distance % 2 === 0)
+          .reduce((a, b) => greatestCommonDivisor(a, b), 0)
+      : common;
+  if (fromColumns === 0) return undefined;
+  const next = levels[1];
+  if (next === undefined) {
+    const to = top.to.includes("\t") ? "\t" : stepOfFile(fileLines);
+    return to === undefined ? undefined : { fromColumns, to };
+  }
+  const steps = (next.fromColumns - top.fromColumns) / fromColumns;
+  const added = next.to.startsWith(top.to) ? next.to.slice(top.to.length) : "";
+  const to = added.slice(0, added.length / steps);
+  return to !== "" && to.repeat(steps) === added ? { fromColumns, to } : undefined;
+}
+
+/** The least indentation in the file: a tab, or two or more spaces. */
+function stepOfFile(fileLines: readonly string[]): string | undefined {
+  let least: string | undefined;
+  for (const line of fileLines) {
+    if (line.trim() === "") continue;
+    const indent = leadingWhitespace(line);
+    if (indent.startsWith("\t")) return "\t";
+    if (indent.length > 1 && indent.length < (least?.length ?? Number.POSITIVE_INFINITY))
+      least = indent;
+  }
+  return least;
+}
+
+function greatestCommonDivisor(a: number, b: number): number {
+  return b === 0 ? a : greatestCommonDivisor(b, a % b);
+}

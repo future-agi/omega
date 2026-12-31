@@ -125,7 +125,7 @@ export interface TBReflectOnFailedAttemptInput {
 
 const REDACT_MARKERS = [
   // Common task-private prefixes / content patterns that should never leak.
-  /(?:solution|answer|expected output|hidden test|ground truth)[:=\s]/gi,
+  /(?:solution|answer|expected output|hidden test|private verification|ground truth)[:=\s]/gi,
   /\bsolution\.sh\b/gi,
   /\brun-tests\.sh\b/gi,
   /\bsecret\b/gi,
@@ -189,6 +189,18 @@ function hintFingerprint(
 // Failure class detection
 // ---------------------------------------------------------------------------
 
+/** Match a small ordered set of terms without a backtracking regular expression. */
+function containsTermsInOrder(value: string, terms: readonly string[]): boolean {
+  let cursor = 0;
+  for (const term of terms) {
+    const at = value.indexOf(term, cursor);
+    const between = at < 0 ? "" : value.slice(cursor, at);
+    if (at < 0 || between.includes("\n") || between.includes("\r")) return false;
+    cursor = at + term.length;
+  }
+  return true;
+}
+
 /**
  * Classify the failure signal into a `TBReflectionFailureClass`.
  *
@@ -220,8 +232,8 @@ export function classifyTBFailure(
     /timeout/.test(combined) ||
     /timed\s+out/.test(combined) ||
     /watchdog/.test(combined) ||
-    /exceeded.*ms/.test(combined) ||
-    /killed.*signal/.test(combined)
+    containsTermsInOrder(combined, ["exceeded", "ms"]) ||
+    containsTermsInOrder(combined, ["killed", "signal"])
   ) {
     return "timeout";
   }
@@ -244,7 +256,7 @@ export function classifyTBFailure(
     /importerror/.test(combined) ||
     /moduleerror/.test(combined) ||
     /missing\s+dependency/.test(combined) ||
-    /dependency.*missing/.test(combined) ||
+    containsTermsInOrder(combined, ["dependency", "missing"]) ||
     /package\s+not\s+installed/.test(combined)
   ) {
     return "dependency_missing";
@@ -265,13 +277,13 @@ export function classifyTBFailure(
 
   // Test assertion failure
   if (
-    /assertion.*failed/.test(combined) ||
+    containsTermsInOrder(combined, ["assertion", "failed"]) ||
     /assertionerror/.test(combined) ||
-    /test.*failed/.test(combined) ||
+    containsTermsInOrder(combined, ["test", "failed"]) ||
     /tests?\s+failed/.test(combined) ||
     /failing\s+test/.test(combined) ||
-    /expected.*received/.test(combined) ||
-    /exitcode.*1/.test(combined) ||
+    containsTermsInOrder(combined, ["expected", "received"]) ||
+    containsTermsInOrder(combined, ["exitcode", "1"]) ||
     /exit\s+code\s+[1-9]/.test(combined)
   ) {
     return "test_failed";
@@ -290,23 +302,23 @@ export function classifyTBFailure(
 
   // Asset grounding gap
   if (
-    /asset.*grounding/.test(combined) ||
-    /missing.*asset/.test(combined) ||
-    /asset.*missing/.test(combined) ||
-    /grounding.*gap/.test(combined) ||
-    /supplied.*asset/.test(combined)
+    containsTermsInOrder(combined, ["asset", "grounding"]) ||
+    containsTermsInOrder(combined, ["missing", "asset"]) ||
+    containsTermsInOrder(combined, ["asset", "missing"]) ||
+    containsTermsInOrder(combined, ["grounding", "gap"]) ||
+    containsTermsInOrder(combined, ["supplied", "asset"])
   ) {
     return "asset_grounding_gap";
   }
 
   // Missing artifact / verification absent
   if (
-    /missing.*field/.test(combined) ||
-    /verification.*missing/.test(combined) ||
-    /bridge.*verification.*absent/.test(combined) ||
-    /missing.*verification/.test(combined) ||
-    /missing.*artifact/.test(combined) ||
-    /artifact.*not\s+found/.test(combined)
+    containsTermsInOrder(combined, ["missing", "field"]) ||
+    containsTermsInOrder(combined, ["verification", "missing"]) ||
+    containsTermsInOrder(combined, ["bridge", "verification", "absent"]) ||
+    containsTermsInOrder(combined, ["missing", "verification"]) ||
+    containsTermsInOrder(combined, ["missing", "artifact"]) ||
+    containsTermsInOrder(combined, ["artifact", "not", "found"])
   ) {
     return "verification_missing";
   }
@@ -398,11 +410,11 @@ const FAILURE_PROFILES: Record<TBReflectionFailureClass, FailureProfile> = {
   },
   asset_grounding_gap: {
     diagnosis:
-      "The prior attempt did not exercise the real task contract against a supplied asset, so its output does not actually satisfy the grader. The proof gate is a symptom — the solution itself is incomplete or wrong.",
+      "The prior attempt did not exercise the real task contract against a supplied asset, so its output does not actually satisfy the independent verifier. The proof gate is a symptom — the solution itself is incomplete or wrong.",
     approach:
-      "Your files persist from the prior attempt — do NOT restart from scratch. Reconstruct the grader's real success criterion from the task spec and any supplied asset/fixture, write a concrete test that exercises that exact contract on real inputs, run it, and FIX the code until the real output matches. Treat the proof block as a thin final step after the solution genuinely works — not the goal.",
+      "Your files persist from the prior attempt — do NOT restart from scratch. Reconstruct the task's real success criterion from the task spec and any supplied asset/fixture, write a concrete test that exercises that exact contract on real inputs, run it, and FIX the code until the real output matches. Treat the proof block as a thin final step after the solution genuinely works — not the goal.",
     escalatedDiagnosis:
-      "The same gap recurred: the solution still does not satisfy the real contract. Continuing to re-emit proof without changing the implementation will keep failing the grader.",
+      "The same gap recurred: the solution still does not satisfy the real contract. Continuing to re-emit proof without changing the implementation will keep failing verification checks.",
     escalatedApproach:
       "Find the supplied asset/fixture (`find /app -maxdepth 3 -name '*.bpe' -o -name '*.pkl' -o -name 'vocab*' -o -name 'checkpoint*' -o -name 'test*'`), read a real sample, then debug the SOLUTION against it case by case: print expected vs actual on a concrete input, locate the first divergence, fix that code path, re-run. Keep iterating on the implementation until real output matches; only then emit proof."
   },
@@ -414,7 +426,7 @@ const FAILURE_PROFILES: Record<TBReflectionFailureClass, FailureProfile> = {
     escalatedDiagnosis:
       "The same failure recurred: the solution still does not pass a real check. The bottleneck is solution correctness, not proof wording.",
     escalatedApproach:
-      "Stop trying to satisfy the proof format. Run the task's own verifier (run-tests.sh / pytest / make test) or a probe that mirrors the grader, READ the failing output, fix the specific divergence in your implementation, and re-run that exact command until it passes. The proof block is the byproduct of a genuinely passing run — produce the passing run first."
+      "Stop trying to satisfy the proof format. Run the task's own verifier (run-tests.sh / pytest / make test) or a probe that mirrors the independent verifier, READ the failing output, fix the specific divergence in your implementation, and re-run that exact command until it passes. The proof block is the byproduct of a genuinely passing run — produce the passing run first."
   },
   future_intent: {
     diagnosis:

@@ -3,11 +3,13 @@
  * purpose, because it runs on every answer: a thinking block counts only before any answer text, a
  * `to=functions.x` marker only at the start of the message, a tool tag or chat-template header only at
  * the start of a line (a `<|name|>` one only before any answer text), a header ends at its line, and
- * nothing inside a markdown code span or fence is touched. A tool tag that never closes was prose, so its
- * text comes back as answer text. A special `<|name|>` token is never answer text, so one out of place is
- * dropped without hiding the text after it. Plain-text tokens such as
+ * nothing inside a markdown code span or fence is touched. A tool tag that never closes, or closes around
+ * words and no call, was prose, so its text comes back as answer text. A special `<|name|>` token is never answer text, so one out of place is
+ * dropped without hiding the text after it; when a call follows one after answer text, the result says so. Plain-text tokens such as
  * `<s>` or `[INST]` are left alone: they are also ordinary answer text (HTML strikethrough, prompt docs).
  */
+
+import { regExpTest } from "./own-fields.js";
 
 export const CHAT_COMPLETIONS_PROTOCOL_NOTICE = "Model protocol markup was hidden from the answer.";
 
@@ -68,6 +70,8 @@ export class ChatCompletionsOutputFilter {
   private codeDelimiter: string | undefined;
   /** The raw text of an open tool block that a tag started, kept until its close tag proves it a call. */
   private heldTool: string | undefined;
+  /** Where the first `<|tool_call…|>` token after answer text stood in `content`. */
+  private lateToolToken: number | undefined;
 
   accept(input: string): FilterDelta {
     const beforeContent = this.content.length;
@@ -107,6 +111,8 @@ export class ChatCompletionsOutputFilter {
         this.pending = "";
       }
     }
+    if (this.lateToolToken !== undefined && startsNamedCall(this.content.slice(this.lateToolToken)))
+      this.hiddenToolCall = true;
     return {
       content: this.content.slice(beforeContent),
       reasoning: this.reasoning.slice(beforeReasoning),
@@ -145,8 +151,11 @@ export class ChatCompletionsOutputFilter {
         const text = this.pending.slice(0, token.length);
         this.pending = this.pending.slice(token.length);
         if (this.honors(token.kind, text)) this.apply(token.kind, text);
-        else if (text.startsWith("<|")) this.protocolResidue = true;
-        else this.append(text);
+        else if (text.startsWith("<|")) {
+          this.protocolResidue = true;
+          if (token.kind === "tool-open" && this.mode === "content")
+            this.lateToolToken ??= this.content.length;
+        } else this.append(text);
         continue;
       }
       const atMessageStart = !this.answerStarted && this.mode === "content";
@@ -192,6 +201,13 @@ export class ChatCompletionsOutputFilter {
       this.heldTool = text;
       return;
     }
+    if (kind === "tool-close" && this.heldTool !== undefined && !holdsMarkup(this.heldTool)) {
+      const prose = this.heldTool + text;
+      this.mode = "content";
+      this.heldTool = undefined;
+      this.append(prose);
+      return;
+    }
     this.protocolResidue = true;
     if (kind === "think-open") {
       this.mode = "reasoning";
@@ -231,6 +247,24 @@ export class ChatCompletionsOutputFilter {
       }
     }
   }
+}
+
+/** Whether the text of a closed tool block, its open tag included, holds arguments: a name alone is no call. */
+function holdsMarkup(held: string): boolean {
+  if (["{", "<parameter", "<arg_key>"].some((mark) => held.includes(mark, 1))) return true;
+  const from = held.startsWith("<function=") ? 0 : 1;
+  return ["<function", "<invoke"].some((tag) => {
+    const open = held.indexOf(tag, from);
+    if (open < 0) return false;
+    const end = held.indexOf(">", open);
+    const body = end < 0 ? "" : held.slice(end + 1).trimStart();
+    return body !== "" && !body.startsWith("</");
+  });
+}
+
+/** Whether `text` starts with a call as `<|tool_call_begin|>` introduces it: `functions.name:0{…}`. */
+function startsNamedCall(text: string): boolean {
+  return regExpTest(/^\s*functions\.[A-Za-z0-9_.-]+(?::\d+)?\s*\{/u, text);
 }
 
 export function filterChatCompletionsOutput(text: string): ChatCompletionsOutputFilterResult {

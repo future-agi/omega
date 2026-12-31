@@ -122,7 +122,7 @@ export interface ModelRetryOptions {
    * When set, replaces the default retry count; an explicit finite maxRetries still caps attempts.
    * A wait that exceeds the remainder fails immediately, never shortening Retry-After. Budgeted waits
    * are rounded up to at least 1 ms, so zero backoff/jitter cannot cause an unbounded retry loop.
-   * Agent provider resolution and Harbor use 600000 ms; core library callers remain opt-in.
+   * Agent provider resolution and the task harness use 600000 ms; core library callers remain opt-in.
    * The agent budget covers typed retryable HTTP responses (429 and retryable 5xx/overloaded), honoring
    * Retry-After. `ECONNREFUSED`, `ENOTFOUND`, `EAI_AGAIN`, `EHOSTUNREACH`, `ENETUNREACH` and `ENETDOWN`
    * qualify only when Omega's private transport in `createModelHttpFetch()` proves that this attempt's single

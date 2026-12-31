@@ -1,7 +1,7 @@
 /**
  * The society planner (EMG-05).
  *
- * `runSociety` used to plan with the Terminal-Bench planner ("a task decomposition planner for a terminal
+ * `runSociety` used to plan with a terminal-task planner ("a task decomposition planner for a terminal
  * agent"), which plans executable work: a live society was told to "create and execute a benchmark script"
  * although its members were language models with no tools, one member invented tool calls, another wrote
  * "based on synthetic performance benchmarking", and the run reported `completed`. This planner:
@@ -14,9 +14,9 @@
  *   The objective itself is never rewritten: a fixed, admitted plan (fan-out admission) is matched against what
  *   ran by its exact objective text, so a rewritten objective would make an admitted lane read as substituted.
  *
- * It reuses the Terminal-Bench planner's parser, de-duplication and diagnostics unchanged by putting its own
+ * It reuses the terminal-task planner's parser, de-duplication and diagnostics unchanged by putting its own
  * prompt in front of the model, so a plan means the same thing to the runtime either way.
- * `tb-task-decomposition.ts` stays the Terminal-Bench harness's planner.
+ * `tb-task-decomposition.ts` stays the terminal-task harness's planner.
  *
  * @module society-goal-planner
  */
@@ -65,7 +65,7 @@ export interface SocietyPlannedOwner {
   readonly objective: string;
 }
 
-/** Input to {@link decomposeSocietyGoal}: the Terminal-Bench planner's input plus who the members are. */
+/** Input to {@link decomposeSocietyGoal}: the terminal-task planner's input plus who the members are. */
 export interface DecomposeSocietyGoalInput extends DecomposeTbTaskInput {
   /** The seated members. Listed in the prompt; a subtask's `owner` is kept only when it names one of them. */
   readonly members?: readonly SocietyPlannerMember[];
@@ -336,7 +336,7 @@ function replyObject(text: string): Record<string, unknown> | undefined {
     const parsed: unknown = JSON.parse(match[0]);
     return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) ? parsed as Record<string, unknown> : undefined;
   } catch {
-    // An unreadable reply plans nothing; the Terminal-Bench parser reports it the same way.
+    // An unreadable reply plans nothing; the terminal-task parser reports it the same way.
     return undefined;
   }
 }
@@ -394,7 +394,7 @@ function plannerModel(model: ModelProvider, system: string, replies: string[]): 
     ...(physicalMap !== undefined ? { [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: physicalMap } : {}),
     ...(spendBinding !== undefined ? { [OMEGA_MODEL_PROVIDER_SPEND_BINDING]: spendBinding } : {}),
     async generate(request: ModelRequest): Promise<ModelResponse> {
-      // Keep the Terminal-Bench planner's user turn (the goal, criteria and handoffs runSociety composed) and
+      // Keep the terminal-task planner's user turn (the goal, criteria and handoffs runSociety composed) and
       // replace only who the planner is told it is and what its members can do.
       const userTurns = request.messages.filter((message) => message.role !== "system");
       const response = await generateViaStream(model, {

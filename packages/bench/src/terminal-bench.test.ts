@@ -844,7 +844,7 @@ describe("Terminal-Bench adapter", () => {
       attemptFeedbackHint: "strategies=asset-verifier,spec-audit,adversarial-verifier,test-first;findings=official_asset_grounding_gap,official_generated_artifact_stub,official_bridge_verification_gap,official_local_verifier_overfit;metrics=private_probe_gap=1,local_verifier_overfit=1,asset_grounding_missing=1,asset_grounding_missing_tokens=2,generated_stub=1"
     });
 
-    expect(prompt).toContain("No-stub benchmark discipline");
+    expect(prompt).toContain("No-stub implementation discipline");
     expect(prompt).toContain("Never submit placeholder, simulated, mocked, canned, random, hardcoded-demo");
     expect(prompt).toContain("root test_*.py/*_test.py files");
     expect(prompt).toContain("Never rewrite, delete, chmod, move, or patch them");
@@ -861,17 +861,6 @@ describe("Terminal-Bench adapter", () => {
     expect(prompt).toContain("private /tmp/omega_probe");
     expect(prompt).toContain("non-implementation contract source");
     expect(prompt).toContain("model checkpoints, vocabularies, fixtures");
-    expect(prompt).toContain("fixed-zero weights");
-    expect(prompt).toContain("fake logits");
-    expect(prompt).toContain("checkpoint-byte/window samplers");
-    expect(prompt).toContain("checkpoint-float byte samplers");
-    expect(prompt).toContain("FNV/FNV-1a asset-hash token rotation");
-    expect(prompt).toContain("repeated-token continuations");
-    expect(prompt).toContain("single-matrix dot-product samplers");
-    expect(prompt).toContain("minimal byte-level tokenizers");
-    expect(prompt).toContain("tiny unigram/BPE-frequency heuristics");
-    expect(prompt).toContain("tiny embedding/logit surrogates");
-    expect(prompt).toContain("tiny matrix/bigram-prior surrogates");
     expect(prompt).toContain("Do not hide invalid or semantically wrong text by piping generated output through od");
     expect(prompt).toContain("wc -c");
     expect(prompt).toContain("If the task specifies a source, artifact, codegolf, byte-size");
@@ -896,13 +885,7 @@ describe("Terminal-Bench adapter", () => {
     expect(prompt).toContain("partial-vocabulary");
     expect(prompt).toContain("real asset-grounded loading or algorithmic behavior");
     expect(prompt).toContain("checkpoint-byte seeds");
-    expect(prompt).toContain("checkpoint-byte/window samplers");
-    expect(prompt).toContain("checkpoint-float byte samplers");
     expect(prompt).toContain("hash-scored token samplers");
-    expect(prompt).toContain("single-matrix dot-product samplers");
-    expect(prompt).toContain("repeated-token continuations");
-    expect(prompt).toContain("minimal byte-level tokenizers");
-    expect(prompt).toContain("tiny unigram/BPE-frequency heuristics");
     expect(prompt).toContain("byte-dump proofs");
     expect(prompt).toContain("output-length or wc -c proofs");
     expect(prompt).toContain("do not prove a surrogate sampler");
@@ -911,7 +894,7 @@ describe("Terminal-Bench adapter", () => {
     expect(prompt).toContain("stricter than an implementation-only smoke check");
     expect(prompt).toContain("Local-verifier-overfit signal");
     expect(prompt).toContain("passed bridge proof and a matched executed command");
-    expect(prompt).toContain("official grader still failed");
+    expect(prompt).toContain("an independent evaluator still failed");
     expect(prompt).toContain("Treat every prior green local check as insufficient");
     expect(prompt).toContain("at least two adversarial probes");
     expect(prompt).toContain("boundary/malformed/multiple-input/stateful/idempotence behavior");
@@ -1051,7 +1034,7 @@ describe("Terminal-Bench adapter", () => {
     expect(prompt).toContain("asset-backed behavior");
   });
 
-  it("adds a positive GPT-2 transformer contract when GPT-2 checkpoint assets are discovered", () => {
+  it("keeps discovered-asset guidance general for arbitrary binary and metadata files", () => {
     const prompt = createTerminalBenchCodeWorkerInstructions({
       selection: {
         id: "asset-verifier",
@@ -1059,23 +1042,15 @@ describe("Terminal-Bench adapter", () => {
         focus: "prove real supplied-asset behavior",
         instructions: ["Use supplied artifacts for every verification claim."]
       },
-      discoveredAssetTokens: ["gpt2-124M.ckpt", "vocab.bpe"]
+      discoveredAssetTokens: ["firmware.bin", "package.json", "gpt2-124M.ckpt", "vocab.bpe"]
     });
 
-    expect(prompt).toContain("GPT-2 checkpoint positive contract");
-    expect(prompt).toContain("BPE prompt encoding/decoding");
-    expect(prompt).toContain("checkpoint tensor loading");
-    expect(prompt).toContain("Compact GPT-2 implementation workflow");
-    expect(prompt).toContain("named embedding/layernorm/attention/MLP tensors");
-    expect(prompt).toContain("transformer-block operation path");
-    expect(prompt).toContain("vocabulary-wide logits");
-    expect(prompt).toContain("autoregressive context growth");
-    expect(prompt).toContain("direct decoded text output for at least two prompts");
-    expect(prompt).toContain("causal self-attention QKV/projection");
-    expect(prompt).toContain("MLP/GELU");
-    expect(prompt).toContain("A lone VxD matrix");
-    expect(prompt).toContain("do not write a placeholder");
-    expect(prompt).toContain("is not GPT-2 transformer computation");
+    expect(prompt).toContain("Omega-discovered supplied asset context");
+    expect(prompt).toContain("locate and open/load at least one sampled token");
+    expect(prompt).not.toContain("Model checkpoint contract");
+    expect(prompt).not.toContain("Compact model implementation workflow");
+    expect(prompt).not.toContain("GPT-2");
+    expect(prompt).not.toContain("checkpoint tensor loading");
   });
 
   it("adds high-cardinality data transformation fast-path guidance", () => {
@@ -9016,7 +8991,7 @@ describe("Terminal-Bench adapter", () => {
     expect(plan.repairLoop.validationCommand).toBe("bash run-tests.sh");
     expect(plan.repairLoop.antiLeakPolicy.forbiddenPaths).toContain("solution.sh");
     expect(plan.repairLoop.steps.flatMap((step) => step.evidence).join(" ")).not.toContain("solution");
-    expect(formatTerminalBenchRepairLoop(plan.repairLoop)).toContain("Terminal-Bench repair loop contract");
+    expect(formatTerminalBenchRepairLoop(plan.repairLoop)).toContain("Repair loop contract");
     expect(plan.benchmarkObjective).toContain("Max repair iterations");
     expect(plan.agent.instructions).toContain("Never read: solution.sh");
     expect(output.toolResults[0]?.ok).toBe(true);

@@ -79,7 +79,13 @@ const BARE_BACKGROUND = /\b(?:in|into)\s+(?:the\s+)?background\b(?!\s+(?:colou?r
 // Work verbs that may send a job "in the background". Inspection verbs are allowed here because
 // "inspect the repo in the background" asks for a background lane; "check background tasks" has no
 // preposition and stays a read-only status turn.
-const BACKGROUND_WORK_VERB = /\b(?:use|run|execute|do|start|launch|spawn|delegate|route|drive|review|inspect|audit|analy[sz]e|explore|check|scan|research|investigate|work|handle)\b/iu;
+/** The execution verb must govern the background phrase in the same sentence, in either word order. */
+const BACKGROUND_WORK_VERB = String.raw`(?:use|run|execute|do|start|launch|spawn|delegate|route|drive|check|review|inspect|audit|analy[sz]e|explore|scan|research|investigate|work|handle)`;
+const BACKGROUND_EXECUTION_BEFORE = new RegExp(String.raw`\b${BACKGROUND_WORK_VERB}\b[^.!?;\n]{0,240}\b(?:in|into)\s+(?:the\s+)?background\b`, "iu");
+const BACKGROUND_EXECUTION_AFTER = new RegExp(String.raw`\b(?:in|into)\s+(?:the\s+)?background\b[^.!?;\n]{0,240}\b${BACKGROUND_WORK_VERB}\b`, "iu");
+/** Visual or auditory descriptions use "background" as the subject matter, not a work lane. */
+const BACKGROUND_VISUAL_DESCRIPTION = /\b(?:identify|describe|inspect|explain)\b[^.!?;\n]{0,64}\b(?:person|people|landmark|building|logo|scene|sky|tree|wall)\b[^.!?;\n]{0,32}\b(?:in|into)\s+(?:the\s+)?background\b/iu;
+const BACKGROUND_AUDIO_DESCRIPTION = /\b(?:identify|describe|research|explain)\b[^.!?;\n]{0,64}\b(?:song|music|noise|sound|audio)\b[^.!?;\n]{0,32}\b(?:play(?:s|ed|ing)?|heard|in|into)\b[^.!?;\n]{0,24}\b(?:in|into)\s+(?:the\s+)?background\b/iu;
 /** "run the dev server in the background" is a shell job for the foreground agent, not a lane. */
 const SHELL_BACKGROUND_JOB = /\b(?:run|start|launch|spawn|keep|leave)\b[^.!?;\n]{0,60}\b(?:servers?|watch(?:er)?|daemon|process(?:es)?|commands?|scripts?|npm|pnpm|yarn|bun|docker|compose|tail|builds?|tests?|test\s+suite|jobs?)\b[^.!?;\n]{0,40}\bin\s+(?:the\s+)?background\b/iu;
 /** A preposition form ("in the task tree") needs a work verb; "show me what's in the task tree" is not a request. */
@@ -213,7 +219,11 @@ const TASK_TREE_ARMS: readonly RequestArm[] = [
   },
   {
     pattern: BARE_BACKGROUND,
-    accepts: (text) => hasAny(text, BACKGROUND_WORK_VERB) && !hasAny(text, SHELL_BACKGROUND_JOB),
+    accepts: (text, start, end) => {
+      const sentence = sentenceAround(text, start, end);
+      const governed = BACKGROUND_EXECUTION_BEFORE.test(sentence) || BACKGROUND_EXECUTION_AFTER.test(sentence);
+      return governed && !BACKGROUND_VISUAL_DESCRIPTION.test(sentence) && !BACKGROUND_AUDIO_DESCRIPTION.test(sentence) && !SHELL_BACKGROUND_JOB.test(sentence);
+    },
   },
 ];
 

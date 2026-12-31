@@ -62,7 +62,7 @@
       "packages/cli/src/chat/tui/slash.ts:162": [{ "text": "{ name: \"/forget\", summary: \"erase a remembered fact — /forget <what> (with deletion proof)\" },", "sha": "d027d501a7a0" }],
       "packages/cli/src/chat/tui/slash.ts:963-996": [{ "text": "if (hasReceiptFlag(trimmed)) return { kind: \"passthrough\", text: trimmed };", "sha": "7dac441d4618" }],
       "packages/cli/src/chat/tui/slash.ts:971-977": [{ "text": "if (hasReceiptFlag(trimmed)) return { kind: \"passthrough\", text: trimmed };", "sha": "6ff32a543065" }],
-      "packages/cli/src/cli-main.ts:1484": [{ "text": "return;", "sha": "8beaabe25ab7" }],
+      "packages/cli/src/cli-main.ts:1494": [{ "text": "return;", "sha": "8beaabe25ab7" }],
       "packages/cli/src/import/index.ts:1-12": [{ "text": "/**", "sha": "eae31d880e7f" }],
       "packages/cli/src/mcp-command.ts:1355": [{ "text": "const MCP_ADD_FLAGS: readonly string[] = [\"--scope\", \"--env\", \"--cwd\", \"--trusted\", \"--url\", \"--transport\", \"--auth-token-env\", \"--header\", ...MCP_OAUTH_FLAGS];", "sha": "c88d9edf6e90" }],
       "packages/cli/src/mcp-command.ts:1450-1460": [{ "text": "}", "sha": "be1c3a0050df" }],

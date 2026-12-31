@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { estimateContextTokens } from "./context-budget.js";
+import type { PrunePlan } from "./runtime-velocity/cache-economics.js";
 import type { JsonObject, JsonValue, Message } from "./types.js";
 
 export const COMMAND_OUTPUT_APEX_HEAD_SHARE = 0.33;
@@ -184,7 +185,10 @@ export class StepwiseToolResultPruner {
     return `[Output of ${toolName ?? "tool"} (${text.length} chars, ${lines} lines) archived to preserve working memory. Full text: ${file} (use file_read or grep -n). Ended with:\n${tail}]`;
   }
 
-  prune(messages: readonly Message[]): { readonly messages: Message[]; readonly stepped: boolean } {
+  prune(
+    messages: readonly Message[],
+    pays?: (plan: PrunePlan) => boolean,
+  ): { readonly messages: Message[]; readonly stepped: boolean } {
     if (!(this.atTokens > 0)) return { messages: [...messages], stepped: false };
     let current = this.applyExisting(messages);
     let stepped = false;
@@ -194,6 +198,20 @@ export class StepwiseToolResultPruner {
         if (current[i]!.role === "tool") toolIndices.push(i);
       }
       const cutoff = Math.max(0, toolIndices.length - this.keepRecent);
+      if (
+        pays !== undefined &&
+        !isPaidBack(
+          pays,
+          current,
+          toolIndices.slice(0, cutoff),
+          (m) =>
+            typeof m.content === "string" &&
+            m.content.length >= this.minChars &&
+            m.toolCallId !== undefined &&
+            !this.notes.has(m.toolCallId),
+        )
+      )
+        return { messages: current, stepped: false };
       for (let k = 0; k < cutoff; k += 1) {
         const m = current[toolIndices[k]!]!;
         const id = m.toolCallId;
@@ -387,5 +405,27 @@ export function resolveApexFeatureFlags(
     stagnationPivotEnabled: stagnationExplicit ?? (apexMode || chatSession),
     prematureStopGuardEnabled: stopGuardExplicit ?? apexMode,
     fileBackedStdioEnabled: stdioExplicit ?? (apexMode || !isTty),
+  };
+}
+
+/** Whether pruning is worth the prefix cache it throws away, as `pays` decides it; a step with nothing to prune is not taken. */
+function isPaidBack(
+  pays: (plan: PrunePlan) => boolean,
+  messages: readonly Message[],
+  older: readonly number[],
+  isPrunable: (message: Message) => boolean,
+): boolean {
+  const old = older.filter((index) => isPrunable(messages[index]!));
+  return old.length > 0 && pays(prunePlan(messages, old));
+}
+
+/** What replacing the messages at `old` by pointers does to the request: all behind the first of them is written to the cache again. */
+function prunePlan(messages: readonly Message[], old: readonly number[]): PrunePlan {
+  const droppedTokens = estimateContextTokens(old.map((index) => messages[index]!));
+  const behindFirst = estimateContextTokens(messages.slice(old[0]));
+  return {
+    usedTokens: estimateContextTokens(messages),
+    rewrittenTokens: Math.max(0, behindFirst - droppedTokens),
+    droppedTokens,
   };
 }

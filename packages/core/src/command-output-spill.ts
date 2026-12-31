@@ -31,7 +31,7 @@ import {
 } from "./command-output-view.js";
 import {
   collapseTerminalProgressAndRepeats,
-  extractSalientDiagnosticHunks
+  extractSalientDiagnosticHunks, type CollapsedStreamResult
 } from "./salience-output-compressor.js";
 import { redactSecretSpansKeepingLines } from "./runtime-tool-result-screen.js";
 import type { Sandbox } from "./types.js";
@@ -74,8 +74,8 @@ export interface SpillCommandOutputOptions {
   /** Redact secret-shaped spans in the saved copy (line breaks kept): set when the runtime redacts tool results. */
   readonly redactSecrets?: boolean;
   /**
-   * Enable salience-preserving compression: collapses carriage-return progress bars and repetitive
-   * template runs, and surfaces high-salience diagnostic hunks (with original 1-based line numbers)
+   * Enable salience-preserving compression for an output over its budget: collapses carriage-return progress bars and
+   * repetitive template runs, and surfaces high-salience diagnostic hunks (with original 1-based line numbers)
    * from any omitted middle span while saving the full raw lossless output. Default false.
    */
   readonly salienceCompression?: boolean;
@@ -91,7 +91,8 @@ export interface SpilledCommandOutput {
 
 /** The folder a sandbox's over-budget command output goes to: its `toolOutputDir`, else {@link COMMAND_OUTPUT_SPILL_DIR}. */
 export function commandOutputDirOf(sandbox: Sandbox): string {
-  const dir = sandbox.toolOutputDir?.replace(/\/+$/u, "") ?? "";
+  let dir = sandbox.toolOutputDir ?? "";
+  while (dir.endsWith("/")) dir = dir.slice(0, -1);
   return dir.length > 0 ? dir : COMMAND_OUTPUT_SPILL_DIR;
 }
 
@@ -106,18 +107,18 @@ export async function spillCommandOutput(
   options: SpillCommandOutputOptions
 ): Promise<SpilledCommandOutput> {
   const cut = sandboxCutNote(output, options.writtenBytes);
-  if (options.salienceCompression === true) {
+  if (options.salienceCompression === true && viewCommandOutput(output, options.budget) !== undefined) {
     const collapsed = collapseTerminalProgressAndRepeats(output);
-    const totalCollapsed = collapsed.progressFramesCollapsed + collapsed.repetitiveLinesCollapsed;
-    if (totalCollapsed > 0 && viewCommandOutput(collapsed.text, options.budget) === undefined) {
-      const note = totalCollapsed >= 5
-        ? `[Salience compressor collapsed ${collapsed.progressFramesCollapsed} progress frames and ${collapsed.repetitiveLinesCollapsed} repetitive lines.]\n`
-        : "";
-      return { text: `${note}${whole(collapsed.text, cut)}` };
+    const isShorter = collapsed.progressFramesCollapsed + collapsed.repetitiveLinesCollapsed > 0;
+    if (isShorter && viewCommandOutput(collapsed.text, options.budget) === undefined) {
+      const saved = await saveOutput(sandbox, output, options); // what is left out stays readable
+      const text = `[${collapsedNotice(sandbox, collapsed, saved, options, cut !== undefined)}]\n${whole(collapsed.text, cut)}`;
+      if (text.length >= output.length) return { text: whole(output, cut) };
+      return "path" in saved ? { text, savedTo: saved.path } : { text };
     }
   }
-  const view = isApexTailWeightEnabled() ? viewCommandOutputWithHeadShare(output, options.budget, COMMAND_OUTPUT_APEX_HEAD_SHARE) : viewCommandOutput(output, options.budget);
-  if (view === undefined) return { text: whole(output, cut) };
+  const view = isApexTailWeightEnabled() ? shapeCommandOutput(output, options.budget, COMMAND_OUTPUT_APEX_HEAD_SHARE) : shapeCommandOutput(output, options.budget);
+  if (view === undefined) return { text: whole(viewCommandOutput(output, options.budget) === undefined ? output : collapseCarriageReturns(output), cut) };
   const lines = view.firstOmittedLine === view.lastOmittedLine
     ? `line ${view.firstOmittedLine}`
     : `lines ${view.firstOmittedLine}-${view.lastOmittedLine}`;
@@ -279,7 +280,27 @@ export const COMMAND_OUTPUT_SANDBOX_KEEP_BYTES = 2 * COMMAND_OUTPUT_SAVE_MAX_BYT
 /** How the marker line of a sandbox's `maxOutputBytes` cut begins, and what follows the count (`sandbox-output-capture.ts`). */
 const SANDBOX_OUTPUT_MARKER_START = "[omega sandbox: ";
 const SANDBOX_OUTPUT_MARKER_KEPT = " omitted here; kept the first ";
+
+/** Says what a collapsed output left out, and where the full output is. */
+function collapsedNotice(
+  sandbox: Sandbox,
+  collapsed: CollapsedStreamResult,
+  saved: SavedOutput | { readonly failure: string },
+  options: SpillCommandOutputOptions,
+  sandboxCut: boolean
+): string {
+  const counts: ReadonlyArray<readonly [number, string]> = [
+    [collapsed.repetitiveLinesCollapsed, "repeated lines"],
+    [collapsed.progressFramesCollapsed, "progress-bar frames"]
+  ];
+  const what = `Output too long to show whole: ${counts.filter(([count]) => count > 0).map(([count, name]) => `${count} ${name}`).join(" and ")} left out.`;
+  if ("failure" in saved) return `${what} Saving the full output failed (${saved.failure}); rerun the command with its output redirected to a file in the workspace to read them.`;
+  const kept = sandboxCut ? "What the sandbox kept is" : "Full output";
+  const readable = typeof sandbox.readFileBytes === "function" && saved.savedBytes <= options.readLimitBytes;
+  return `${what} ${saved.savedBytes < saved.fullBytes ? `The first ${saved.savedBytes} bytes of it` : kept} saved to ${saved.path}.` +
+    (readable ? ` Read it with ${options.readToolName} ${JSON.stringify({ path: saved.path })}.` : "");
+}
 import { textStart } from "./society-text-cut.js";
 
 import { COMMAND_OUTPUT_APEX_HEAD_SHARE, isApexTailWeightEnabled } from "./omega-apex-organs.js";
-import { viewCommandOutputWithHeadShare } from "./command-output-view.js";
+import { collapseCarriageReturns, shapeCommandOutput } from "./runtime-velocity/output-shaping.js";

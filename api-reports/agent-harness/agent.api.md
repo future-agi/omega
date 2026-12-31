@@ -98,6 +98,7 @@ import type { TraceEvent } from '@omega/core';
 import { TraceSink } from '@omega/core';
 import { TrajectDB } from '@omega/core';
 import { TrajectSurface } from '@omega/core';
+import { TranscriptSummarizer } from '@omega/core';
 import { unknownSurfaceFact } from '@omega/core';
 import { VerifyBeforeFinishPolicy } from '@omega/core';
 import type { VerifyGatePolicy } from '@omega/core';
@@ -1038,6 +1039,11 @@ export interface BuildOrgansOptions {
     readonly provider: ModelProvider;
     readonly skipUnreadMetacognition?: boolean;
     readonly toolSkillCautionsOnly?: boolean;
+}
+
+// @public (undocumented)
+export interface BuildOrgansOptions {
+    readonly transcriptSummarizer?: TranscriptSummarizer;
 }
 
 // @public (undocumented)

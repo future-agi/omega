@@ -194,6 +194,14 @@ function requestWithContinuationControl(input: {
 }
 
 describe("workflow organism entry provider", () => {
+  it("does not put internal omega metadata on synthetic tool calls", async () => {
+    const inner = new CapturingProvider();
+    const provider = createWorkflowOrganismEntryProvider(inner);
+    const tools = [{ name: "run_task_tree", description: "run tree", inputSchema: { type: "object" } }];
+    const response = await provider.generate(requestWithControl({ tools }));
+    expect(response.toolCalls?.[0]).not.toHaveProperty("providerMetadata");
+    expect(response.toolCalls?.[0]).not.toHaveProperty("extra_content");
+  });
   it("preserves tool-result media support from the wrapped transport", () => {
     const inner: ModelProvider = {
       id: "media-capable",

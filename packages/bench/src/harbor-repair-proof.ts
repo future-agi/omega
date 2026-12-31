@@ -78,8 +78,8 @@ export function createTerminalBenchHarborRepairProof(
       repairIntegrityViolations: repair?.integrityViolations ?? 0,
       antiLeakNotes: [
         "This proof is benchmark-private and stores only redacted official evidence, selected trial refs, sidecar refs, and repair summaries.",
-        "A broad Harbor run is not ready until the selected failed trial has repair evidence with pristine grading and zero integrity violations unless explicitly waived.",
-        "Exact task instructions, hidden tests, solutions, raw logs, and task-private command trajectories must not be promoted from this proof."
+        "A broad Harbor run is not ready until the selected failed trial has repair evidence with pristine verification and zero integrity violations unless explicitly waived.",
+        "Exact task instructions, solutions, raw logs, and task-private command trajectories must not be promoted from this proof."
       ]
     },
     metadata: options.metadata

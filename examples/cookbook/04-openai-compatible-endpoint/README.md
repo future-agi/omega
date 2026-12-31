@@ -108,7 +108,7 @@ The runtime streams whenever a provider can, so each request carries `stream: tr
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4354-4364`. The request URL: `packages/core/src/models.ts:1068-1070`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1243-1248`. The streaming body fields: `packages/core/src/models.ts:1703-1719`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:10655`.
+`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4367-4377`. The request URL: `packages/core/src/models.ts:1068-1070`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1243-1248`. The streaming body fields: `packages/core/src/models.ts:1703-1719`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:10655`.
 
 </details>
 
@@ -216,7 +216,7 @@ The report's `Provider:` line names the endpoint kind, the model and the id: `Pr
 
 <details><summary>Source</summary>
 
-The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:7885-7898`. The gateway backend refuses without an endpoint: `packages/cli/src/chat/backend-resolution.ts:126-129`, `packages/cli/src/chat/backend-resolution.ts:419-430`.
+The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:7895-7908`. The gateway backend refuses without an endpoint: `packages/cli/src/chat/backend-resolution.ts:126-129`, `packages/cli/src/chat/backend-resolution.ts:419-430`.
 
 </details>
 
@@ -244,7 +244,7 @@ The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:
 
 <details><summary>Source</summary>
 
-The zero-config vendors: `packages/core/src/models.ts:10189`, with the native-protocol ones from `packages/core/src/native-protocol-routes.ts:32-43`. The provider declares `billing: "paid"` (`packages/core/src/models.ts:1126-1127`), and the budget refuses an unpriced paid provider (`packages/core/src/spend-budget.ts:1074-1081`). The default deadline: `packages/core/src/models.ts:277-285`.
+The zero-config vendors: `packages/core/src/models.ts:10195`, with the native-protocol ones from `packages/core/src/native-protocol-routes.ts:32-43`. The provider declares `billing: "paid"` (`packages/core/src/models.ts:1126-1127`), and the budget refuses an unpriced paid provider (`packages/core/src/spend-budget.ts:1074-1081`). The default deadline: `packages/core/src/models.ts:277-285`.
 
 </details>
 

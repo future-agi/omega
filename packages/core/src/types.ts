@@ -3021,3 +3021,12 @@ export interface ToolDefinition<TInput extends JsonObject = JsonObject, TOutput 
    */
   readonly isConcurrencySafe?: (input: JsonObject) => boolean;
 }
+
+// Declared last so the lines above keep their numbers (docs cite them).
+export interface ModelProvider {
+  /**
+   * Reads the cached prefix of a request that was already sent, without an answer, so that its lifetime starts again.
+   * Resolves to the read's usage, which is billed, or to undefined when the route cannot do it for this request.
+   */
+  readonly refreshPromptCache?: (request: ModelRequest) => Promise<ModelUsage | undefined>;
+}

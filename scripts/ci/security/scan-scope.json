@@ -9,8 +9,8 @@
       "reason": "pip requirement files of test fixtures (proof environments for framework bridges and ASGI/trace-relay runners, installed only inside a throwaway proof environment, never by the CLI, the SDKs or a published package) pin whatever versions the framework under test needs, so their advisories are not this product's dependencies. Product lockfiles (pnpm-lock.yaml, the SDK and bench requirements, the kit's own locks) stay scanned.",
       "owner": "nik13",
       "tracking": "pin each fixture to a release without a high or critical advisory (or hash-lock it) and delete this exclusion",
-      "accepted": "2026-11-30",
-      "expires": "2026-12-30"
+      "accepted": "2026-12-31",
+      "expires": "2027-01-30"
     }
   ]
 }

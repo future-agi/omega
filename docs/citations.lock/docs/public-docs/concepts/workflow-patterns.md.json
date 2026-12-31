@@ -4,13 +4,13 @@
   "docs": {
     "docs/public-docs/concepts/workflow-patterns.md": {
       "examples/cookbook/46-planner-solver-verifier-team/index.test.mjs:135-144": [{ "text": "test(\"a wrong quote is rejected by the verifier, but the team still reports succeeded\", async () => {", "sha": "1cfb618b7170" }],
-      "packages/cli/src/cli-main.ts:6390-6409": [{ "text": "stoppedReason = \"max-runs\";", "sha": "d3dac9130062" }],
+      "packages/cli/src/cli-main.ts:6400-6419": [{ "text": "stoppedReason = \"max-runs\";", "sha": "d3dac9130062" }],
       "packages/core/src/adversarial-verify.ts:414-579": [{ "text": "export function buildAdversarialVerifyPrompt(input: AdversarialVerifyInput): string {", "sha": "e91e7af6d733" }],
       "packages/core/src/delegate-society-tool.ts:115": [{ "text": "export const DELEGATE_SOCIETY_TOOL_NAME = \"delegate_to_society\" as const;", "sha": "0ae10c7f4c61" }],
       "packages/core/src/delegate-society-tool.ts:443-487": [{ "text": "/**", "sha": "d1f6204ca1d2" }],
       "packages/core/src/framework.ts:1940-1958": [{ "text": "// are built correctly; the prior transcript is carried via RunInput.history, and the caller's", "sha": "52d8f74cdecb" }],
       "packages/core/src/framework.ts:1985-2005": [{ "text": "};", "sha": "5804c147d532" }],
-      "packages/core/src/framework.ts:3803-3878": [{ "text": "runIds: uniqueStrings(result.turnResults.map((item) => item.runId)),", "sha": "2f1128a7daf4" }],
+      "packages/core/src/framework.ts:3816-3891": [{ "text": "runIds: uniqueStrings(result.turnResults.map((item) => item.runId)),", "sha": "2f1128a7daf4" }],
       "packages/core/src/runtime.ts:10961-11002": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"tool.result.injection_flagged\", {", "sha": "98a440400af5" }],
       "packages/core/src/runtime.ts:3283-3286": [{ "text": "}", "sha": "6f2d9475e562" }],
       "packages/core/src/runtime.ts:3391-3418": [{ "text": "toolCalls: executedCompletionToolEvidence.map((item) => adversarialVerifyToolCallRecord(", "sha": "58e3c12d14c1" }],

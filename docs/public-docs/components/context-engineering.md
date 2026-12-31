@@ -148,10 +148,13 @@ You can also call these components from your own loop. [Context engineering opti
 | `metacognitionTrigger` | [`MetacognitionTriggerPolicy`](#metacognitiontriggerpolicy) \| `"always"` | No | — | When the model-backed confidence check (`metacognition`) runs. By default it runs only when a cheap signal shows trouble; `"always"` runs it every turn. |
 | `metacognitionTimeoutMs` | `number` | No | `6000` | How long `reviewTurn` waits for one model confidence call, in milliseconds, before it gives up and uses the estimate. Cancelling the run always stops the wait. |
 | `skipUnreadMetacognition` | `boolean` | No | `false` | Skip consulting the model-backed `metacognition` port when no monitor threshold consumes feeling-of-knowing (`thresholds.lowConfidence === undefined`), keeping proxy FOK with zero extra model calls. |
+| `windowBudget` | `boolean` | No | — | Also compacts by the room a request really has: the window less the reply the route may write, less a safety margin. From three quarters of that room on it compacts when a `transcriptSummarizer` is set. Close to its end it always does, and without a working summarizer it keeps a short record of the goal, the changed files, the checks run and the open errors in place of the older turns. When absent, only `thresholds.compactAtTokenFraction` decides. |
 
 <!-- /fields -->
 
-`skipUnreadMetacognition` (default `false`): Skip consulting the model-backed `metacognition` port when no monitor threshold consumes feeling-of-knowing (`thresholds.lowConfidence === undefined`), keeping proxy FOK with zero extra model calls. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
+`skipUnreadMetacognition` (default `false`): Skip consulting the model-backed `metacognition` port when no monitor threshold consumes feeling-of-knowing (`thresholds.lowConfidence === undefined`), keeping proxy FOK with zero extra model calls.
+
+`windowBudget` (default `false`): Set `true` for long runs, so that compaction leaves room for the route's reply; unset, only the threshold counts.
 
 One manager instance counts fresh starts used and consecutive compactions that changed nothing, and through `goalStack` holds open subgoals. Without a relevance judge it also remembers where its view of each transcript starts, with the `[EARLIER IN THIS TASK]` digest of what that view leaves out ([The working set](#the-working-set-keeprecent-admittokenfraction-engagemintokens)).
 

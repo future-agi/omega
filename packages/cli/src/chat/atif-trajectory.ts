@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import {
+  cacheWriteTiers,
+  readTerminalOutcome,
   redactSecretsInText,
   registerTraceEventDetailConsumer,
   screenToolResultSecrets,
@@ -10,6 +12,7 @@ import {
   type JsonValue,
   type ModelReasoningBlock,
   type ModelUsage,
+  type TerminalOutcome,
   type ToolDefinition,
   type TraceEvent,
 } from "@omega/core";
@@ -20,11 +23,11 @@ import { contentToText, valueAfter } from "./utils.js";
 /**
  * Native ATIF-v1.8 (`trajectory.json`) exporter for `omega chat`.
  *
- * Emits trajectories strictly conforming to Harbor RFC 0001 (ATIF-v1.8),
+ * Emits trajectories strictly conforming to the ATIF-v1.8 trajectory format (RFC 0001),
  * compatible with:
- *   - `harbor.models.trajectories.Trajectory` / `TrajectoryValidator`
- *   - `harbor-framework/terminal-bench` `leaderboard.ci.static_analysis`
- *   - Hugging Face Harness Leaderboard (`harness-hub/harness-leaderboard`) + `huggingface/atif-scan`
+ *   - the format's own `Trajectory` model and `TrajectoryValidator`
+ *   - static analysis tools that read the format
+ *   - viewers and scanners that read the format
  */
 export const ATIF_SCHEMA_VERSION = "ATIF-v1.8" as const;
 export const ATIF_LICENSE = "Apache-2.0" as const;
@@ -128,10 +131,10 @@ export function resolveAtifPath(
   args: readonly string[],
   env: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
-  const fromFlag = valueAfter(args, "--atif-path")?.trim();
+  const trajectoryOutPath = requestTrajectoryOut(env), fromFlag = valueAfter(args, "--atif-path")?.trim();
   if (fromFlag && fromFlag.length > 0) return fromFlag;
-  const fromEnv = env["OMEGA_ATIF_PATH"]?.trim();
-  return fromEnv && fromEnv.length > 0 ? fromEnv : undefined;
+  const fromEnv = ownEnvValue(env, "OMEGA_ATIF_PATH")?.trim();
+  return fromEnv && fromEnv.length > 0 ? fromEnv : trajectoryOutPath;
 }
 
 /**
@@ -145,7 +148,7 @@ export function resolveLaunchReasoningEffort(
   const raw = (
     valueAfter(args, "--effort") ??
     valueAfter(args, "--reasoning-effort") ??
-    env["OMEGA_REASONING_EFFORT"]
+    ownEnvValue(env, "OMEGA_REASONING_EFFORT")
   )?.trim();
   if (!raw) return undefined;
   const lower = raw.toLowerCase();
@@ -168,7 +171,7 @@ export function resolvePositiveIntLaunchOption(
   const raw =
     rawFlag && rawFlag.length > 0
       ? rawFlag
-      : envNames.map((name) => env[name]?.trim()).find((v) => v !== undefined && v.length > 0);
+      : envNames.map((name) => ownEnvValue(env, name)?.trim()).find((v) => v !== undefined && v.length > 0);
   if (!raw) return undefined;
   const parsed = Number(raw);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined;
@@ -177,7 +180,7 @@ export function resolvePositiveIntLaunchOption(
 function scrubText(text: string): string {
   const redacted = redactSecretsInText(text);
   const masked = maskKnownSecretValuesInJson(redacted, "mask");
-  return typeof masked === "string" ? masked : redacted;
+  return maskApiKeyHeaders(typeof masked === "string" ? masked : redacted);
 }
 
 function scrubJsonValue(value: unknown): unknown {
@@ -187,7 +190,7 @@ function scrubJsonValue(value: unknown): unknown {
   try {
     const asJson = JSON.parse(JSON.stringify(value)) as JsonValue;
     const masked = maskKnownSecretValuesInJson(asJson, "mask");
-    return screenToolResultSecrets(masked).value;
+    return maskApiKeyHeadersInJson(screenToolResultSecrets(masked).value);
   } catch {
     return scrubText(String(value));
   }
@@ -274,8 +277,9 @@ function atifTokenCounts(
   return {
     // prompt_tokens includes cached_tokens, so it is never below them.
     ...(input !== undefined || cached !== undefined
-      ? { prompt_tokens: Math.max(input ?? 0, cached ?? 0), cached_tokens: cached ?? 0 }
+      ? { prompt_tokens: Math.max(input ?? 0, cached ?? 0) }
       : {}),
+    ...(cached !== undefined ? { cached_tokens: cached } : {}),
     ...(output !== undefined || reasoning !== undefined
       ? { completion_tokens: (output ?? 0) + (reasoning ?? 0) }
       : {}),
@@ -305,6 +309,7 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
   const toolStartArgs = new Map<string, Record<string, unknown>>();
   let activeRunId: string | undefined;
   let activeTraceId: string | undefined;
+  let terminalOutcome: TerminalOutcome | undefined;
   let stepCounter = 0;
   let turnHasAgentStep = false;
   let turnFallbackAddedCostUsd = 0;
@@ -312,7 +317,23 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
   let turnFallbackCompletionTokens = 0;
   let turnFallbackCachedTokens = 0;
 
+  const trajectoryOutPath = claimTrajectoryOut();
+  const trajectoryOut =
+    trajectoryOutPath === undefined
+      ? undefined
+      : createTrajectoryOut({
+          path: trajectoryOutPath,
+          build: () => build(),
+          scrub: scrubText,
+        });
+  // Without `--atif-path`, or with the same file for both, only the v1.7 document is written.
+  const writesOwnFile =
+    trajectoryOutPath === undefined || resolve(options.outputPath) !== trajectoryOutPath;
+
   const unregisterDetail = registerTraceEventDetailConsumer((event) => {
+    if (event.kind === "model.requested") {
+      return trajectoryOut?.wantsRequest() === true && event.runId === activeRunId;
+    }
     if (
       event.kind === "model.responded" ||
       event.kind === "tool.started" ||
@@ -330,6 +351,8 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
 
   const writeAtomic = (): void => {
     if (steps.length === 0) return;
+    trajectoryOut?.changed();
+    if (!writesOwnFile) return;
     const trajectory = build();
     const outPath = options.outputPath;
     mkdirSync(dirname(outPath), { recursive: true });
@@ -352,7 +375,7 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
     const totalPrompt = total("prompt_tokens", turnFallbackPromptTokens);
     const totalCompletion = total("completion_tokens", turnFallbackCompletionTokens);
     const totalCached = total("cached_tokens", turnFallbackCachedTokens);
-    // As in Harbor, one unpriced call leaves the whole cost unknown: a partial sum is not a total.
+    // As the format asks, one unpriced call leaves the whole cost unknown: a partial sum is not a total.
     const unpriced = steps.some(
       (step) => step.metrics !== undefined && step.metrics.cost_usd === undefined,
     );
@@ -392,6 +415,7 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
         omega_cli_version: options.agentVersion,
         ...(activeRunId !== undefined ? { run_id: activeRunId } : {}),
         ...(activeTraceId !== undefined ? { trace_id: activeTraceId } : {}),
+        ...(terminalOutcome !== undefined ? { terminal_outcome: terminalOutcome } : {}),
       },
     };
   };
@@ -407,12 +431,15 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
         source: "user",
         message: scrubText(userMessage),
       });
+      trajectoryOut?.beginTurn(steps.at(-1)!);
       writeAtomic();
     },
 
     observeTrace(event: TraceEvent): void {
       // The chat hands this recorder only its turn's foreground run, so every run.started is that run.
       // A retried attempt starts a new one; keeping the first id dropped every later step of the turn.
+      if (event.kind === "run.finished" || event.kind === "run.failed")
+        terminalOutcome = readTerminalOutcome(event.data?.terminalOutcome) ?? terminalOutcome;
       if (event.kind === "run.started") {
         activeRunId = event.runId;
         activeTraceId = event.traceId;
@@ -424,6 +451,14 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
 
       const data = event.data as JsonObject;
       const detail = traceEventDetail(event) as Record<string, unknown> | undefined;
+
+      if (event.kind === "model.requested") {
+        trajectoryOut?.request(
+          ownField(data, "providerId"),
+          detail === undefined ? undefined : systemPromptOf(ownField(detail, "messages")),
+        );
+        return;
+      }
 
       if (event.kind === "model.responded") {
         turnHasAgentStep = true;
@@ -453,6 +488,7 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
         const rawOutput = finiteNonNegInt(usageObj?.outputTokens);
         const rawCached = finiteNonNegInt(usageObj?.cacheReadInputTokens);
         const rawCacheWrite = finiteNonNegInt(usageObj?.cacheWriteInputTokens);
+        const rawCacheWrite1h = finiteNonNegInt(usageObj?.cacheWrite1hInputTokens);
         const rawReasoningTokens = finiteNonNegInt(usageObj?.reasoningTokens);
 
         const tokenCounts = atifTokenCounts(usageObj);
@@ -470,6 +506,7 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
               ...(rawOutput !== undefined ? { outputTokens: rawOutput } : {}),
               ...(rawCached !== undefined ? { cacheReadInputTokens: rawCached } : {}),
               ...(rawCacheWrite !== undefined ? { cacheWriteInputTokens: rawCacheWrite } : {}),
+              ...(rawCacheWrite1h !== undefined ? { cacheWrite1hInputTokens: rawCacheWrite1h } : {}),
               ...(rawReasoningTokens !== undefined ? { reasoningTokens: rawReasoningTokens } : {}),
             },
             responseModel, typeof data.serviceTier === "string" ? data.serviceTier : undefined
@@ -479,6 +516,12 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
 
         const metricsExtra: Record<string, unknown> = {};
         if (rawCacheWrite !== undefined) metricsExtra.cache_write_tokens = rawCacheWrite;
+        const tiers = cacheWriteTiers({
+          ...(rawCacheWrite !== undefined ? { cacheWriteInputTokens: rawCacheWrite } : {}),
+          ...(rawCacheWrite1h !== undefined ? { cacheWrite1hInputTokens: rawCacheWrite1h } : {}),
+        });
+        if (tiers.fiveMinute !== undefined) metricsExtra.cache_write_5m_tokens = tiers.fiveMinute;
+        if (tiers.oneHour !== undefined) metricsExtra.cache_write_1h_tokens = tiers.oneHour;
         if (rawReasoningTokens !== undefined) metricsExtra.reasoning_tokens = rawReasoningTokens;
 
         const hasUsage = Object.keys(tokenCounts).length > 0 || stepCostUsd !== undefined;
@@ -504,6 +547,7 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
           ...(metrics !== undefined ? { metrics } : {}),
         };
         steps.push(step);
+        trajectoryOut?.modelReplied(step);
         for (const tc of toolCalls) {
           callToStep.set(tc.tool_call_id, step);
         }
@@ -566,7 +610,7 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
           }
         } else {
           // Rare fallback if a tool finished before any model.responded was captured. The step carries
-          // the call too: Harbor rejects a source_call_id that names no tool call of its step.
+          // the call too: the format rejects a source_call_id that names no tool call of its step.
           steps.push({
             step_id: nextStepId(),
             timestamp: event.timestamp,
@@ -641,15 +685,74 @@ export function createAtifTrajectoryRecorder(options: AtifRecorderOptions): Atif
           turnFallbackCachedTokens += tokenCounts.cached_tokens ?? 0;
         }
       }
+      trajectoryOut?.endTurn(
+        fallback !== undefined && Object.prototype.hasOwnProperty.call(fallback, "status")
+          ? fallback.status
+          : undefined,
+        fallback !== undefined && Object.prototype.hasOwnProperty.call(fallback, "error")
+          ? fallback.error
+          : undefined,
+      );
       writeAtomic();
     },
 
     build,
-    flush: writeAtomic,
+    flush(): void {
+      writeAtomic();
+      trajectoryOut?.flush();
+    },
     dispose(): void {
       unregisterDetail();
+      trajectoryOut?.dispose();
       callToStep.clear();
       toolStartArgs.clear();
     },
   };
 }
+
+/** The system messages of a request as one text, or undefined when the request was not kept. */
+function systemPromptOf(messages: unknown): string | undefined {
+  if (!Array.isArray(messages)) return undefined;
+  return (messages as readonly Message[])
+    .filter((message) => message.role === "system")
+    .map((message) => contentToText(message.content))
+    .join("\n\n");
+}
+
+/**
+ * An API key in an HTTP header (`x-api-key: <value>`, `x-goog-api-key`, ...) has no shape of its own, so the header's name
+ * marks it. Matches the bare, quoted, JSON and escaped-JSON forms, `:`, `=` and `=>`. A quoted value runs to its closing
+ * quote on the line, a bare one to the next space, or to a quote or an escape that ends the text around it.
+ */
+const API_KEY_HEADER =
+  /(x[-_](?:[a-z0-9]{1,20}[-_]){0,3}api[-_]?key(?:\\*["'`])?\s*[:=]>?(?:\s|\\+[nrt])*(?:\[\s*(?=\\*["'`]))?)(?:(\\*["'`])(?:(?!\2)(?:\\.|[^\\\r\n]))+|((?:(?:bearer|basic|token)\s+)?)(?:\[redacted[^\]\r\n]{0,60}\]|[^\s"'`\\]|\\(?![nrt"'`\\\s]|$)|["'`](?=[a-z0-9]))+)/gi;
+const API_KEY_HEADER_NAME = /^x[-_](?:[a-z0-9]{1,20}[-_]){0,3}api[-_]?key$/i;
+
+/** Runs after the other masks: read first, it could take the BEGIN line that the private-key rule needs. */
+function maskApiKeyHeaders(text: string): string {
+  return regExpReplace(
+    text,
+    API_KEY_HEADER,
+    (_match, header: string, quote = "", scheme = "") => `${header}${quote}${scheme}[redacted]`,
+  );
+}
+
+/** {@link maskApiKeyHeaders} on every string in `value`, and on all of a header's value when that is a list. */
+function maskApiKeyHeadersInJson(value: unknown, ofHeader = false): unknown {
+  if (typeof value === "string") return ofHeader ? "[redacted]" : maskApiKeyHeaders(value);
+  if (Array.isArray(value)) return value.map((item) => maskApiKeyHeadersInJson(item, ofHeader));
+  if (value === null || typeof value !== "object") return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      maskApiKeyHeadersInJson(item, ofHeader || regExpTest(API_KEY_HEADER_NAME, key)),
+    ]),
+  );
+}
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { resolve } from "node:path";
+import type { Message } from "@omega/core";
+import { ownField, regExpReplace, regExpTest } from "../own-fields.js";
+import { ownEnvValue } from "../providers/route-overrides.js";
+import { claimTrajectoryOut, createTrajectoryOut, requestTrajectoryOut } from "./trajectory-out.js";

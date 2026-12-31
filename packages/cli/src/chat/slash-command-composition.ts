@@ -720,7 +720,7 @@ export function createChatSlashComposition(
       tools: input.tools,
       mcpToolNames: input.mcpToolNames,
       operator: operatorSnapshot(input.operatorState),
-      ...(input.sandboxPolicyOptions !== undefined ? { sandboxPolicyOptions: input.sandboxPolicyOptions } : {}),
+      ...(input.sandboxPolicyOptions !== undefined ? { sandboxPolicyOptions: input.sandboxPolicyOptions } : {}), ...(typeof input.mentionSandbox.describeConfinement === "function" ? { fileTools: input.mentionSandbox.describeConfinement().fileTools } : {}),
       ...(input.getEgressHosts !== undefined ? { egressHosts: input.getEgressHosts() } : {}),
       ...(input.getEgressHostEntries !== undefined ? { egressHostEntries: input.getEgressHostEntries() } : {}),
       ...(io.env !== undefined ? { env: io.env } : {}),

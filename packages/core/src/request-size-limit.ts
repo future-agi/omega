@@ -2,7 +2,7 @@
  * Request size limits of a model route: the most bytes one request body may carry, and the refusals a route answers
  * when a request is too large for it.
  *
- * A relay in front of a model often caps the request body. On a Terminal-Bench run through the one-key relay, requests
+ * A relay in front of a model often caps the request body. On a long run through the one-key relay, requests
  * reached about 108,000 to 130,000 tokens, passed the relay's 2 MiB body limit, and the run ended at "Model provider
  * failed: 413". A 413 is not transient, so the transport retry does not send the same body again. The context-overflow
  * guard (context-overflow-guard.ts) keeps each request under the route's body limit before it is sent, and answers a

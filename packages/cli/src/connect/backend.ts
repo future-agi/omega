@@ -131,7 +131,7 @@ export function defaultModelForVendor(vendor: ConnectVendor, authMode?: ConnectC
  * Raising it cannot overrun the caller's budget: `retryAttemptCost` charges the OUTER retry budget by
  * this transport's own `attempts` count, so total POSTs stay bounded by the turn-level `--max-retries`
  * exactly as before. Only failures carrying the proof consume it; everything else still throws on the
- * first attempt. Callers that need single-POST semantics (the Terminal-Bench release gate) set
+ * first attempt. Callers that need single-POST semantics (the exact release gate) set
  * `OMEGA_CODEX_FETCH_RETRIES=0` explicitly and are unaffected by this default.
  */
 export const DEFAULT_CODEX_TRANSPORT_MAX_RETRIES = 2;
@@ -1501,7 +1501,7 @@ function buildProvider(
         return tokenManager?.getToken() ?? apiKey;
       },
       ...(oauth ? { onUnauthorized: async () => { await tokenManager?.refreshOnUnauthorized(); } } : {}),
-      ...(oauth ? { betas: [ANTHROPIC_OAUTH_BETA] } : {}),
+      ...(oauth ? { betas: [ANTHROPIC_OAUTH_BETA] } : {}), ...personPacedRequests(),
       ...(customAnthropicBaseUrl !== undefined ? { baseUrl: customAnthropicBaseUrl } : {}),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
       ...(options.firstByteTimeoutMs !== undefined ? { firstByteTimeoutMs: options.firstByteTimeoutMs } : {}),
@@ -1975,3 +1975,4 @@ export async function accountSignIn(
 import type { ProviderAccount, ProviderSecretMaterial } from "../providers/account.js";
 import type { AccountSignIn } from "../providers/resolve-selection.js";
 import { keyInsteadOfSignIn, keyInsteadOfSignInLine } from "../sign-in-policy.js";
+import { personPacedRequests } from "../providers/resolve-selection.js";

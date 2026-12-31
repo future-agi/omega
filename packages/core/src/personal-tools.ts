@@ -1375,7 +1375,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           tool: "terminal_exec",
           readToolName,
           readLimitBytes: FILE_READ_MAX_BYTES,
-          redactSecrets: context.redactToolResultSecrets === true
+          redactSecrets: context.redactToolResultSecrets === true, ...(declaredField(options, "salienceCompression") === true ? { salienceCompression: true } : {}) // as `shell`, when the toolkit that holds both sets it
         };
         const stdout = await spillCommandOutput(context.sandbox, result.stdout, {
           ...spill,

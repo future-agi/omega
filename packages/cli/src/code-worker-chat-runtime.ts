@@ -131,11 +131,11 @@ export interface RunCodeWorkerChatRuntimeInput {
   /** Required for alpha attestation when the selected sandbox is supplied through an opaque factory. */
   readonly sandboxKind?: string;
   /**
-   * Execution-bound authority for an official Terminal-Bench alpha run. This permits only the
-   * typed source-dependency abstention to defer to Harbor's independent grader.
+   * Execution-bound authority for an official graded alpha run. This permits only the
+   * typed source-dependency abstention to defer to the independent grader.
    */
   readonly officialGraderAuthority?: typeof OMEGA_TERMINAL_BENCH_OFFICIAL_GRADER_RELEASE_AUTHORITY;
-  /** Package-issued, single-use authority for the exact live Harbor task container. */
+  /** Package-issued, single-use authority for the exact live task container. */
   readonly officialHarborRuntimeCapability?: TerminalBenchOfficialHarborRuntimeCapability;
   /**
    * Where the --forge-governed approval prompt reads and writes (it asks only when both are TTYs). Defaults to
@@ -307,7 +307,7 @@ async function runDefaultCodeWorkerChatRuntime(
     : input.provider;
   // Transient-fault resilience (always on, not an organ): a `fetch failed`/429/5xx blip retries in-place
   // with backoff instead of throwing → the process exiting → the harness collapsing a 40-turn run into a
-  // 3-turn recovery (the observed chess-best-move failure). --no-model-retry disables (e.g. for tests).
+  // 3-turn recovery (a failure that was observed). --no-model-retry disables (e.g. for tests).
   const transportPolicy = codeWorkerTransportRetryPolicy(input);
   const provider = codeWorkerModelProvider(input, trace, transportPolicy, taskProvider);
   // Durable shared mind (memory + governance + provenance + durable learning). It writes to DISK, so it
@@ -370,16 +370,16 @@ async function runDefaultCodeWorkerChatRuntime(
   // structural path (no per-turn model judging) for a cheaper run. These adapters make real model calls.
   const deepPorts = deepContext && input.args.includes("--deep-ports");
   // ORGANIZED CONTEXT COMPACTION (DEFAULT-OFF, gated on --context-compaction OR env
-  // OMEGA_TB_CONTEXT_COMPACTION): the lever that makes the deep-context manager's "compact"
+  // OMEGA_CONTEXT_COMPACTION): the lever that makes the deep-context manager's "compact"
   // decision actually REWRITE the persistent transcript into a well-organized bounded shape —
   // [system prompt] + [a model-written PROGRESS SUMMARY of older turns] + [the last N raw turns] —
   // instead of the historical no-op (where the transcript grew unbounded and only the per-turn
-  // assemble bounded what was SENT). The env var is the lever the TB2 bridge uses without editing
+  // assemble bounded what was SENT). The env var is the lever a bridge uses without editing
   // the bridge. Absent the flag AND env ⇒ summarizer undefined ⇒ "compact" stays a no-op
   // (byte-identical). The summarizer is dependency-injected + fail-soft: any error/empty summary
   // degrades to NO compaction (never blunt truncation), so a summarizer blip never crashes the solve.
   const contextCompactionOn =
-    deepContext && (input.args.includes("--context-compaction") || envFlagOn(process.env.OMEGA_TB_CONTEXT_COMPACTION));
+    deepContext && (input.args.includes("--context-compaction") || envFlagOn(process.env.OMEGA_CONTEXT_COMPACTION));
   const compactionKeepRecent = numberArg(input.args, "--context-compaction-keep-recent");
   const transcriptSummarizer = contextCompactionOn
     ? async (sumInput: { goal: string; transcript: string }): Promise<string> => {
@@ -680,7 +680,7 @@ async function runAlphaParityCodeWorkerChatRuntime(
   // `input.sandboxRoot` — the directory the operator chose, never a derived sandbox, per the
   // `directoryTrustAutoApprovalGate` docstring.
   //
-  // By their own policy NO tool this lane mounts reaches a gate: the Terminal-Bench tools
+  // By their own policy NO tool this lane mounts reaches a gate: the graded-task tools
   // (`bench/src/terminal-tools.ts`) declare `approval: { mode: "never" }`. In a REDUCED directory
   // `approvalRequired` (audit F-L02-01, build fix 3) sends every tool that reaches the network here
   // anyway: `terminal.exec` declares `openWorld`, so the run stops there, and the worker runs no command in a
@@ -1258,7 +1258,7 @@ function isCodeWorkerRunOutput(value: unknown): value is RunOutput {
 export const DEFAULT_CODE_WORKER_MAX_TURNS = 1_000;
 
 /**
- * This is deliberately not a generic environment bypass. The exact Terminal-Bench child-process
+ * This is deliberately not a generic environment bypass. The exact release child-process
  * capability is required before replacing the normal 1,000-turn code-worker cap with the runtime's
  * explicit unbounded mode. The current code-worker surface has no progress watchdog or
  * continuation cap; recording that fact makes it auditable with the applied limits.

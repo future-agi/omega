@@ -5318,6 +5318,11 @@ interface ModelProvider {
     readonly toolResultMedia?: readonly Modality[] | undefined;
 }
 
+// @public (undocumented)
+interface ModelProvider {
+    readonly refreshPromptCache?: (request: ModelRequest) => Promise<ModelUsage | undefined>;
+}
+
 // @public
 type ModelProviderBilling = "free" | "paid";
 
@@ -6094,7 +6099,7 @@ type OmegaAdversarialVerificationReceipt =
     readonly claim: string;
     readonly retries?: number;
 }
-/** Narrow Terminal-Bench deferral. Shape is load-bearing for the official-grader handoff guard. */
+/** Narrow official-grader deferral. Shape is load-bearing for the official-grader handoff guard. */
 | {
     readonly status: "deferred_to_official_grader";
     readonly authority: typeof OMEGA_TERMINAL_BENCH_OFFICIAL_GRADER_RELEASE_AUTHORITY;
@@ -6519,6 +6524,8 @@ interface OmegaRuntimeOptions extends RuntimeMiddlewareOptions, ContextRepairPol
     readonly proceduralInstructionApprovals?: Pick<MemoryPromotionQueue, "get" | "receipts">;
     readonly providers?: ProviderRegistry;
     readonly redactToolResultSecrets?: boolean;
+    // (undocumented)
+    readonly reliabilityGuard?: boolean | ReliabilityGuardOptions;
     readonly responsesChaining?: boolean;
     readonly rotDetector?: RotDetector;
     readonly routePolicyStore?: ModelRoutePolicyStore;
@@ -7221,6 +7228,13 @@ interface RelevanceJudgment {
 type RelevanceRecommendation = "admit-full" | "summarize" | "pointer" | "reject";
 
 // @public
+interface ReliabilityGuardOptions {
+    readonly maxFinishReminders?: number;
+    readonly remindUnchecked?: boolean;
+    readonly repeatedFailureThreshold?: number;
+}
+
+// @public
 interface RememberReceipt {
     readonly id: string;
     // (undocumented)
@@ -7449,6 +7463,11 @@ interface RuntimeContextManagerOptions {
     readonly thresholds: MonitorThresholds;
     readonly transcriptSummarizer?: TranscriptSummarizer;
     readonly windowMax?: number;
+}
+
+// @public (undocumented)
+interface RuntimeContextManagerOptions {
+    readonly windowBudget?: boolean;
 }
 
 // @public (undocumented)

@@ -150,10 +150,12 @@ describe("OpenRouter reported usage", () => {
       expect(response.usage ?? {}).not.toHaveProperty("cacheWriteInputTokens");
       expect(response.usage ?? {}).not.toHaveProperty("providerReportedCost");
     }
-    for (const cacheWrite of [undefined, null, -1, 0, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1, "20"]) {
+    for (const cacheWrite of [undefined, null, -1, NaN, Infinity, 1.5, Number.MAX_SAFE_INTEGER + 1, "20"]) {
       const { provider } = fixture({ prompt_tokens: 100, prompt_tokens_details: { cache_write_tokens: cacheWrite } });
       expect((await complete(provider)).usage).toEqual({ inputTokens: 100 });
     }
+    const zero = fixture({ prompt_tokens: 100, prompt_tokens_details: { cache_write_tokens: 0 } });
+    expect((await complete(zero.provider)).usage).toEqual({ inputTokens: 100, cacheWriteInputTokens: 0 });
   });
 
   it("another server's cache writes are read too, and its `cost` is not", async () => {

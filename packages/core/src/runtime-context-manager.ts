@@ -1232,7 +1232,7 @@ export class RuntimeContextManager {
           ? { dualProcessAgreement: input.dualProcessAgreement }
           : {})
       };
-      let decision = decideContextAction(monitorState, this.options.thresholds, fok);
+      let decision = decideContextAction(monitorState, this.options.thresholds, fok); const room = windowRoom(this.options, this.contextWindow.tokens, totalEstTokens, input.turn), forced = room?.action === "force"; if (room !== undefined && (forced || (room.action === "compact" && this.options.transcriptSummarizer !== undefined))) decision = { action: "compact", reason: `Context at ${totalEstTokens} of ${room.budgetTokens} tokens that fit beside the reply (${room.reason}); compacting older turns.` };
 
       // 4b. Precompute compaction so a PERSISTENTLY-FAILING compaction can't mask fixation forever.
       // Rule 1 (budget→compact) outranks Rule 3 (stuck/stall→freshStart) in the monitor ladder. If
@@ -1243,8 +1243,8 @@ export class RuntimeContextManager {
       // budget rule SUPPRESSED (estTokens forced to 0); if stuck/stall/rot would fire, escape to it.
       let precomputedCompaction: readonly Message[] | undefined;
       if (decision.action === "compact") {
-        if (this.options.transcriptSummarizer !== undefined) {
-          precomputedCompaction = await this.buildCompactedMessages(input);
+        if (this.options.transcriptSummarizer !== undefined || forced) {
+          precomputedCompaction = await this.buildCompactedMessages(input, forced);
           input.signal?.throwIfAborted();
         }
         if (precomputedCompaction === undefined) {
@@ -1285,7 +1285,7 @@ export class RuntimeContextManager {
       let freshStartBrief: FreshStartBrief | undefined;
       let compactedMessages: readonly Message[] | undefined;
 
-      if (decision.action === "compact" && this.options.transcriptSummarizer !== undefined) {
+      if (decision.action === "compact" && (this.options.transcriptSummarizer !== undefined || precomputedCompaction !== undefined)) {
         // ORGANIZED COMPACTION (DEFAULT-OFF: only when a transcriptSummarizer is injected).
         // The executor's "compact" effect is a no-op receipt; the persistent-transcript
         // rewrite is owned here. Fail-soft: on any summarizer error / empty summary / nothing
@@ -1401,10 +1401,10 @@ export class RuntimeContextManager {
    * — is documented atop the helpers in context-budget.ts.
    */
   private async buildCompactedMessages(
-    input: ContextReviewInput
+    input: ContextReviewInput, forced = false
   ): Promise<readonly Message[] | undefined> {
     const summarizer = this.options.transcriptSummarizer;
-    if (summarizer === undefined) return undefined;
+    if (summarizer === undefined && !forced) return undefined;
 
     const keepRecent = this.options.compactionKeepRecent ?? ORGANIZED_COMPACTION_DEFAULT_KEEP_RECENT;
     const { anchor, standing, priorSummary, toSummarize, recent } = partitionBehindStandingContext(input.messages, keepRecent);
@@ -1418,15 +1418,15 @@ export class RuntimeContextManager {
     // generation — they ride forward inside one merged summary.
     const transcript = renderCompactionTranscript(toSummarize, priorSummary);
 
-    let summary: string;
+    let summary: string | undefined;
     try {
-      summary = await awaitReviewPhase(input.signal, () => summarizer({ goal: input.anchor.goal, transcript }));
+      summary = await awaitReviewPhase(input.signal, async () => summarizer?.({ goal: input.anchor.goal, transcript }));
     } catch {
       input.signal?.throwIfAborted();
-      return undefined; // summarizer failed → degrade to no compaction
+      if (!forced) return undefined; // summarizer failed → degrade to no compaction
     }
     input.signal?.throwIfAborted();
-    if (typeof summary !== "string" || summary.trim().length === 0) return undefined;
+    if (typeof summary !== "string" || summary.trim().length === 0) { if (!forced) return undefined; summary = stateCapsuleSummary(input.anchor.goal, toSummarize) + (priorSummary === undefined ? "" : `\n\nEarlier: ${messageText(priorSummary)}`); }
 
     // Durable-memory pointers under the summary: prefer the human-readable
     // `recalledMemoryPointers` (ids/labels) wired from the run's recall; fall back to the
@@ -1560,4 +1560,23 @@ function backInPlace(view: readonly Message[], body: readonly Message[]): readon
     out.splice(after >= 0 ? after : out.length, 0, message);
   }
   return out;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+import { decideCompaction, stateCapsuleSummary, type CompactionDecision } from "./runtime-velocity/compaction-controller.js";
+export interface RuntimeContextManagerOptions {
+  /**
+   * Also compacts by the room a request really has: the window less the reply the route may write, less a safety margin.
+   * From three quarters of that room on it compacts when a `transcriptSummarizer` is set. Close to its end it always
+   * does, and without a working summarizer it keeps a short record of the goal, the changed files, the checks run and
+   * the open errors in place of the older turns. When absent, only `thresholds.compactAtTokenFraction` decides.
+   */
+  readonly windowBudget?: boolean;
+}
+
+/** Whether the room beside the reply asks for a compaction (`windowBudget`); undefined without that option. */
+function windowRoom(options: RuntimeContextManagerOptions, windowTokens: number, usedTokens: number, turn: number): CompactionDecision | undefined {
+  if (options.windowBudget !== true) return undefined;
+  const replyTokens = typeof options.model === "object" ? options.model.limits?.outputTokens?.value : undefined;
+  return decideCompaction({ windowTokens, usedTokens, expectedRequests: turn, replyTokens });
 }

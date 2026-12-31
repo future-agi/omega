@@ -29,7 +29,7 @@
  * REGEXP.PROTOTYPE IS NOT FROZEN. Any change to its shape, even `Object.preventExtensions`, takes
  * `String.prototype.replace` / `split` with a regular expression and global `match` off V8's fast path (7x, 12x and 3x
  * per call). Measured end to end (Node 22, median of 5 on one machine), freezing it cost 18% on a scripted `omega chat`
- * run, 29% CPU on a bench fixture run and 124% CPU on memory recall over LoCoMo, past the 3% the ruling allows, so it
+ * run, 29% CPU on a bench fixture run and 124% CPU on memory recall over long conversations, past the 3% the ruling allows, so it
  * stays as it is. What that leaves open: code running inside the process can still add to RegExp.prototype or replace
  * its methods (`exec`, `test`, `Symbol.replace`, ...), which changes what every regular-expression check in the process
  * answers. A read of a tenancy field on a plain object is not affected (it asks Object.prototype, which is frozen), and

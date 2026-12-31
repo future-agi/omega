@@ -4,7 +4,7 @@
  * verification should be proportional to the evidence the turn already holds?
  *
  * The benchmark predicate is the one the tool-surface lane introduced for its exact-inventory rule
- * (omega-runtime.ts): Terminal-Bench release is `unboundedTurns`; benchmark hard isolation is a
+ * (omega-runtime.ts): the exact release mode is `unboundedTurns`; benchmark hard isolation is a
  * proven hard-isolation workspace or an executed-verifier sandbox. Both the tool surface and the
  * completion audit read it from here, so the two can never disagree about what a benchmark is.
  */

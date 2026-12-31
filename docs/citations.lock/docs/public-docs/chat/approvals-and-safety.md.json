@@ -43,7 +43,7 @@
       "packages/cli/src/chat/operator-state.ts:60-62": [{ "text": "/** The Shift+Tab cycle order — `full-access` is intentionally EXCLUDED (reachable only via explicit `/mode", "sha": "8d3ff18083d3" }],
       "packages/cli/src/chat/operator-state.ts:83-119": [{ "text": "case \"auto-edit\": return \"auto-edit — file edits auto-approved; delete & shell still ask\";", "sha": "4bb8df827f36" }],
       "packages/cli/src/chat/organism-workflow-choice/decision.ts:60-77": [{ "text": "const featureInventory = signals.some((signal) => signal.id === \"feature_inventory\");", "sha": "647b348a27ea" }],
-      "packages/cli/src/chat/sandbox-policy.ts:377-394": [{ "text": "workspaceRoot: string,", "sha": "06311eaa7728" }],
+      "packages/cli/src/chat/sandbox-policy.ts:377-394": [{ "text": "workspaceRoot: string,", "sha": "9534dd47218b" }],
       "packages/cli/src/chat/sandbox-policy.ts:88-131": [{ "text": "", "sha": "1db953c3d78f" }],
       "packages/cli/src/chat/subagents.ts:32-92": [{ "text": "export const CHAT_SUBAGENTS: readonly ChatSubAgentDescriptor[] = [", "sha": "6af45eda5d01" }],
       "packages/cli/src/chat/subagents.ts:80-82": [{ "text": "const named = descriptor.toolNames === undefined ? tools : tools.filter((tool) => descriptor.toolNames!.includes(tool.name));", "sha": "0cc112de5e0d" }],

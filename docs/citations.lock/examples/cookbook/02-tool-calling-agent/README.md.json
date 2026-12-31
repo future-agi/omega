@@ -5,7 +5,7 @@
     "examples/cookbook/02-tool-calling-agent/README.md": {
       "packages/core/src/framework.ts:1757": [{ "text": "const appNodeCache: unknown = takeOwnAppOption(options, runtimeOptions, \"workflowNodeCache\");", "sha": "4b188f7579c3" }],
       "packages/core/src/framework.ts:1818-1820": [{ "text": "// Replaces the checks of an agent registered again under this id (none clears them).", "sha": "507817adaf8b" }],
-      "packages/core/src/framework.ts:5515-5527": [{ "text": "...(base.history !== undefined || options.history !== undefined ? { history: options.history ?? base.history } : {}),", "sha": "06b54af3dcc1" }],
+      "packages/core/src/framework.ts:5528-5540": [{ "text": "...(base.history !== undefined || options.history !== undefined ? { history: options.history ?? base.history } : {}),", "sha": "06b54af3dcc1" }],
       "packages/core/src/runtime.ts:1608-1612": [{ "text": "* Leading punctuation, symbols, emoji and list numbers before the decline are skipped.", "sha": "1b8f7fbb4213" }],
       "packages/core/src/runtime.ts:1668-1676": [{ "text": "readonly artifactAppName?: string;", "sha": "e1bf91208fa9" }],
       "packages/core/src/runtime.ts:2083-2094": [{ "text": "*", "sha": "b91144dfd763" }],

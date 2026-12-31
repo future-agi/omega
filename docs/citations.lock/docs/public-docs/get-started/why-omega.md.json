@@ -14,7 +14,7 @@
       "packages/core/src/forged-tool-persistence.ts:335": [{ "text": "export class FileForgedToolStore implements ForgedToolStore {", "sha": "81a751964d08" }],
       "packages/core/src/forged-tool-persistence.ts:528": [{ "text": "export class ToolHealthLedger implements ToolHealthSink {", "sha": "6597bbadbe94" }],
       "packages/core/src/forged-tool-versioning.ts:177": [{ "text": "export class VersionedFileForgedToolStore extends VersionedForgedToolLog implements ForgedToolStore {", "sha": "8f7c63eee091" }],
-      "packages/core/src/framework.ts:8279-8335": [{ "text": "/** The approval request's id (the one `approveHandoff` saw, when it deferred). */", "sha": "40c2f12a9bf0" }],
+      "packages/core/src/framework.ts:8301-8357": [{ "text": "/** The approval request's id (the one `approveHandoff` saw, when it deferred). */", "sha": "40c2f12a9bf0" }],
       "packages/core/src/harness-os/promotion/engine.ts:155": [{ "text": "export function decidePromotion(input: DecidePromotionInput): PromotionDecision {", "sha": "b1c07c4f4270" }],
       "packages/core/src/model-list-prices.ts:119-284": [{ "text": "export const OMEGA_MODEL_LIST_PRICES: readonly OmegaModelListPrice[] = Object.freeze([", "sha": "cea2979981b4" }],
       "packages/core/src/models.ts:6969-6979": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],

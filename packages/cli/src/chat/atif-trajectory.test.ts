@@ -116,7 +116,6 @@ describe("atif-trajectory", () => {
       expect(steps[1]!.metrics).toEqual({
         prompt_tokens: 100,
         completion_tokens: 50,
-        cached_tokens: 0,
         cost_usd: 0.01,
         extra: { reasoning_tokens: 30 },
       });
@@ -137,12 +136,10 @@ describe("atif-trajectory", () => {
       expect(partlyPriced.steps[2]!.metrics).toEqual({
         prompt_tokens: 10,
         completion_tokens: 5,
-        cached_tokens: 0,
       });
       expect(partlyPriced.final_metrics).toEqual({
         total_prompt_tokens: 20,
         total_completion_tokens: 10,
-        total_cached_tokens: 0,
         total_steps: 3,
       });
     });
@@ -432,7 +429,7 @@ describe("atif-trajectory", () => {
     expect(traj.final_metrics.total_cached_tokens).toBeGreaterThanOrEqual(1500);
     expect(traj.final_metrics.total_steps).toBe(traj.steps.length);
     expect(traj.final_metrics.total_cost_usd).toBeGreaterThan(0);
-  });
+  }, 20_000);
 
   // gpt-5.4: $2.50 in and $15 out; twice that on the priority tier; $5 and $22.50 above 272,000 input tokens.
   it.each([

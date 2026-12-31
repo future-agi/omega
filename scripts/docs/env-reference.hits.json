@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5714,
-    "variables": 717,
-    "documented": 538,
-    "undocumented": 179,
-    "namedOnly": 303,
+    "filesScanned": 5733,
+    "variables": 721,
+    "documented": 541,
+    "undocumented": 180,
+    "namedOnly": 306,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
-    "literalOnlyNotShown": 148,
-    "readSites": 869,
-    "namedSites": 926
+    "literalOnlyNotShown": 149,
+    "readSites": 872,
+    "namedSites": 937
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -285,7 +285,7 @@
     ],
     "OMEGA_MODEL_IMAGE_OUTPUT_REFUSED": [
       "packages/agent-server/src/serve/mounts/channel-send.ts:108",
-      "packages/core/src/models.ts:9082"
+      "packages/core/src/models.ts:9083"
     ],
     "OMEGA_MODEL_PROXY_VARIABLES_IGNORED": [
       "packages/core/src/model-http-fetch.ts:59"
@@ -553,6 +553,9 @@
     "OMEGA_TOOL_REPEAT_POLICY_INACTIVE": [
       "packages/core/src/tool-guards.ts:25"
     ],
+    "OMEGA_TOOL_RESULT_IMAGES": [
+      "packages/core/src/framework.ts:9731"
+    ],
     "OMEGA_TURN": [
       "packages/cli/src/delegated-work-mailbox-events.ts:53",
       "packages/code-worker-adapter/src/index.ts:292",
@@ -733,8 +736,8 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:1527",
         "packages/bridge-runtime-node/src/adapters/claude-agent-sdk.ts:14",
-        "packages/cli/src/cli-main.ts:8070",
-        "packages/cli/src/code-worker-provider-setup.ts:191",
+        "packages/cli/src/cli-main.ts:8080",
+        "packages/cli/src/code-worker-provider-setup.ts:212",
         "packages/cli/src/model-resolver.ts:101",
         "packages/core/src/builder.ts:310",
         "packages/core/src/models.ts:7289"
@@ -745,8 +748,8 @@
         "packages/cli/src/auth/oauth.ts:74",
         "packages/cli/src/chat/claude-code-backend.ts:69",
         "packages/cli/src/chat/managed-settings.ts:889",
-        "packages/cli/src/cli-main.ts:8067",
-        "packages/cli/src/code-worker-provider-setup.ts:187",
+        "packages/cli/src/cli-main.ts:8077",
+        "packages/cli/src/code-worker-provider-setup.ts:208",
         "packages/cli/src/connect/vendor-metadata.ts:35",
         "packages/code-worker-adapter/src/claude-code-worker.ts:37",
         "packages/core/src/model-route-description.ts:106",
@@ -758,7 +761,7 @@
         "packages/agent-server/src/acp-server.ts:1213",
         "packages/agent-server/src/acp-server.ts:1214",
         "packages/bench/src/memory-eval-provider.ts:41",
-        "packages/cli/src/cli-main.ts:1886",
+        "packages/cli/src/cli-main.ts:1896",
         "packages/cli/src/dev/dev-models.ts:19",
         "packages/cli/src/dev/dev-models.ts:20",
         "packages/cli/src/export-command.ts:17",
@@ -767,7 +770,7 @@
         "packages/core/src/model-registry/builtin-providers.ts:440",
         "packages/core/src/model-registry/builtin-providers.ts:577",
         "packages/core/src/models.ts:7305",
-        "packages/core/src/models.ts:10462",
+        "packages/core/src/models.ts:10468",
         "packages/core/src/testing/live-matrix-vendors.ts:137",
         "packages/studio/src/boundary/protected-project-loader.ts:117",
         "packages/studio/src/keys/providers.ts:50"
@@ -848,7 +851,7 @@
       ],
       "literals": [
         "packages/agent-server/src/acp-server.ts:1251",
-        "packages/cli/src/cli-main.ts:1898",
+        "packages/cli/src/cli-main.ts:1908",
         "packages/cli/src/memory-embedder-selection.ts:329",
         "packages/core/src/one-key-gateway.ts:413",
         "packages/core/src/testing/live-matrix-vendors.ts:150",
@@ -873,7 +876,7 @@
       ],
       "literals": [
         "packages/agent-server/src/acp-server.ts:1251",
-        "packages/cli/src/cli-main.ts:1898",
+        "packages/cli/src/cli-main.ts:1908",
         "packages/cli/src/first-run-checks.ts:92",
         "packages/cli/src/first-run-checks.ts:114",
         "packages/cli/src/memory-embedder-selection.ts:329",
@@ -924,7 +927,7 @@
         "packages/cli/src/chat/connector-recipes.generated.ts:219"
       ],
       "literals": [
-        "packages/cli/src/cli-main.ts:1898",
+        "packages/cli/src/cli-main.ts:1908",
         "packages/core/src/one-key-gateway.ts:416"
       ]
     },
@@ -1177,8 +1180,8 @@
         "packages/cli/src/agent-platform-tools.ts:160"
       ],
       "named": [
-        "packages/core/src/web-search-providers.ts:542",
-        "packages/core/src/web-search-providers.ts:544"
+        "packages/core/src/web-search-providers.ts:553",
+        "packages/core/src/web-search-providers.ts:555"
       ],
       "literals": []
     },
@@ -1380,7 +1383,7 @@
       ],
       "literals": [
         "packages/agent-server/src/acp-server.ts:1233",
-        "packages/cli/src/cli-main.ts:1893",
+        "packages/cli/src/cli-main.ts:1903",
         "packages/cli/src/cli-model-providers.ts:35",
         "packages/cli/src/export-command.ts:17",
         "packages/cli/src/memory-embedder-selection.ts:277",
@@ -1410,8 +1413,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:657",
-        "packages/core/src/web-search-providers.ts:659"
+        "packages/core/src/web-search-providers.ts:668",
+        "packages/core/src/web-search-providers.ts:670"
       ],
       "literals": []
     },
@@ -1548,7 +1551,7 @@
       "literals": [
         "packages/agent-server/src/acp-server.ts:1222",
         "packages/bench/src/memory-eval-provider.ts:49",
-        "packages/cli/src/cli-main.ts:1895",
+        "packages/cli/src/cli-main.ts:1905",
         "packages/cli/src/dev/dev-models.ts:26",
         "packages/cli/src/startup-fast-path.ts:71",
         "packages/core/src/child-env-scrub.ts:30",
@@ -1670,8 +1673,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:564",
-        "packages/core/src/web-search-providers.ts:566"
+        "packages/core/src/web-search-providers.ts:575",
+        "packages/core/src/web-search-providers.ts:577"
       ],
       "literals": []
     },
@@ -1706,8 +1709,8 @@
         "packages/cli/src/chat/connector-recipes.generated.ts:520",
         "packages/core/src/web-fetch-providers.ts:142",
         "packages/core/src/web-fetch-providers.ts:145",
-        "packages/core/src/web-search-providers.ts:553",
-        "packages/core/src/web-search-providers.ts:555"
+        "packages/core/src/web-search-providers.ts:564",
+        "packages/core/src/web-search-providers.ts:566"
       ],
       "literals": []
     },
@@ -1738,7 +1741,7 @@
       ],
       "literals": [
         "packages/agent-server/src/acp-server.ts:1225",
-        "packages/cli/src/cli-main.ts:1897",
+        "packages/cli/src/cli-main.ts:1907",
         "packages/cli/src/cli-model-providers.ts:34",
         "packages/cli/src/startup-fast-path.ts:78",
         "packages/core/src/child-env-scrub.ts:29",
@@ -1900,8 +1903,8 @@
         "packages/agent-server/src/acp-server.ts:1217",
         "packages/bench/src/memory-eval-provider.ts:43",
         "packages/bench/src/memory-eval-provider.ts:44",
-        "packages/cli/src/cli-main.ts:1887",
-        "packages/cli/src/cli-main.ts:1888",
+        "packages/cli/src/cli-main.ts:1897",
+        "packages/cli/src/cli-main.ts:1898",
         "packages/cli/src/dev/dev-models.ts:16",
         "packages/cli/src/dev/dev-models.ts:17",
         "packages/cli/src/memory-embedder-selection.ts:302",
@@ -1942,8 +1945,8 @@
       "literals": [
         "packages/agent-server/src/acp-server.ts:1216",
         "packages/agent-server/src/acp-server.ts:1217",
-        "packages/cli/src/cli-main.ts:1887",
-        "packages/cli/src/cli-main.ts:1888",
+        "packages/cli/src/cli-main.ts:1897",
+        "packages/cli/src/cli-main.ts:1898",
         "packages/cli/src/dev/dev-models.ts:16",
         "packages/cli/src/dev/dev-models.ts:17",
         "packages/cli/src/export-command.ts:17",
@@ -1979,7 +1982,7 @@
         "packages/core/src/vertex-credentials.ts:6"
       ],
       "literals": [
-        "packages/cli/src/cli-main.ts:1899",
+        "packages/cli/src/cli-main.ts:1909",
         "packages/cli/src/hub/hub-runner.ts:123"
       ]
     },
@@ -2038,7 +2041,7 @@
         "packages/core/src/vertex-anthropic-chat.ts:31"
       ],
       "literals": [
-        "packages/cli/src/cli-main.ts:1899"
+        "packages/cli/src/cli-main.ts:1909"
       ]
     },
     "GOOGLE_SEARCH_API_KEY": {
@@ -2049,8 +2052,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:587",
-        "packages/core/src/web-search-providers.ts:590"
+        "packages/core/src/web-search-providers.ts:598",
+        "packages/core/src/web-search-providers.ts:601"
       ],
       "literals": []
     },
@@ -2062,8 +2065,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:587",
-        "packages/core/src/web-search-providers.ts:591"
+        "packages/core/src/web-search-providers.ts:598",
+        "packages/core/src/web-search-providers.ts:602"
       ],
       "literals": []
     },
@@ -2089,7 +2092,7 @@
       "literals": [
         "packages/agent-server/src/acp-server.ts:1218",
         "packages/bench/src/memory-eval-provider.ts:45",
-        "packages/cli/src/cli-main.ts:1890",
+        "packages/cli/src/cli-main.ts:1900",
         "packages/cli/src/dev/dev-models.ts:21",
         "packages/cli/src/export-command.ts:17",
         "packages/cli/src/startup-fast-path.ts:68",
@@ -2366,7 +2369,7 @@
       "literals": [
         "packages/agent-server/src/acp-server.ts:1223",
         "packages/bench/src/memory-eval-provider.ts:50",
-        "packages/cli/src/cli-main.ts:1892",
+        "packages/cli/src/cli-main.ts:1902",
         "packages/cli/src/dev/dev-models.ts:22",
         "packages/cli/src/export-command.ts:17",
         "packages/cli/src/startup-fast-path.ts:72",
@@ -2972,7 +2975,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/omega-apex-organs.ts:380",
+        "packages/core/src/omega-apex-organs.ts:398",
         "packages/core/src/sandbox.ts:8910"
       ],
       "named": [],
@@ -2987,7 +2990,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/operator-apex.ts:31",
-        "packages/core/src/omega-apex-organs.ts:376"
+        "packages/core/src/omega-apex-organs.ts:394"
       ],
       "named": [],
       "literals": []
@@ -3001,7 +3004,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/operator-apex.ts:32",
-        "packages/core/src/omega-apex-organs.ts:377"
+        "packages/core/src/omega-apex-organs.ts:395"
       ],
       "named": [],
       "literals": []
@@ -3013,7 +3016,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/omega-apex-organs.ts:337"
+        "packages/core/src/omega-apex-organs.ts:355"
       ],
       "named": [],
       "literals": []
@@ -3109,10 +3112,10 @@
       "packages": [
         "@omega/cli"
       ],
-      "reads": [
-        "packages/cli/src/chat/atif-trajectory.ts:133"
+      "reads": [],
+      "named": [
+        "packages/cli/src/chat/atif-trajectory.ts:136"
       ],
-      "named": [],
       "literals": []
     },
     "OMEGA_AUTH_PYTHON": {
@@ -3280,8 +3283,8 @@
         "packages/cli/src/agent-platform-tools.ts:159"
       ],
       "named": [
-        "packages/core/src/web-search-providers.ts:542",
-        "packages/core/src/web-search-providers.ts:544"
+        "packages/core/src/web-search-providers.ts:553",
+        "packages/core/src/web-search-providers.ts:555"
       ],
       "literals": []
     },
@@ -3663,7 +3666,7 @@
       "reads": [
         "packages/cli/src/chat/omega-runtime.ts:469",
         "packages/cli/src/chat/omega-runtime.ts:1521",
-        "packages/core/src/omega-apex-organs.ts:375"
+        "packages/core/src/omega-apex-organs.ts:393"
       ],
       "named": [
         "packages/cli/src/chat-command.ts:4405"
@@ -3771,9 +3774,9 @@
         "packages/cli/src/chat/operator-apex.ts:111",
         "packages/cli/src/chat/tool-surface.ts:197",
         "packages/cli/src/chat/tool-surface.ts:226",
-        "packages/core/src/baseline-bash-tools.ts:928",
-        "packages/core/src/omega-apex-organs.ts:325",
-        "packages/core/src/omega-apex-organs.ts:371",
+        "packages/core/src/baseline-bash-tools.ts:932",
+        "packages/core/src/omega-apex-organs.ts:343",
+        "packages/core/src/omega-apex-organs.ts:389",
         "packages/core/src/sandbox.ts:8913"
       ],
       "named": [
@@ -3854,7 +3857,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:79",
+        "packages/cli/src/code-worker-provider-setup.ts:100",
         "packages/cli/src/connect/backend.ts:268"
       ],
       "named": [],
@@ -3879,7 +3882,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:154"
+        "packages/cli/src/code-worker-provider-setup.ts:175"
       ],
       "named": [],
       "literals": []
@@ -3891,8 +3894,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:115",
-        "packages/cli/src/code-worker-provider-setup.ts:171"
+        "packages/cli/src/code-worker-provider-setup.ts:136",
+        "packages/cli/src/code-worker-provider-setup.ts:192"
       ],
       "named": [],
       "literals": []
@@ -3904,8 +3907,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:111",
-        "packages/cli/src/code-worker-provider-setup.ts:172"
+        "packages/cli/src/code-worker-provider-setup.ts:132",
+        "packages/cli/src/code-worker-provider-setup.ts:193"
       ],
       "named": [],
       "literals": []
@@ -3917,7 +3920,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:146"
+        "packages/cli/src/code-worker-provider-setup.ts:167"
       ],
       "named": [],
       "literals": []
@@ -3929,7 +3932,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:152"
+        "packages/cli/src/code-worker-provider-setup.ts:173"
       ],
       "named": [],
       "literals": []
@@ -3954,8 +3957,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:112",
-        "packages/cli/src/code-worker-provider-setup.ts:170"
+        "packages/cli/src/code-worker-provider-setup.ts:133",
+        "packages/cli/src/code-worker-provider-setup.ts:191"
       ],
       "named": [],
       "literals": []
@@ -3967,7 +3970,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:221"
+        "packages/cli/src/code-worker-provider-setup.ts:242"
       ],
       "named": [],
       "literals": []
@@ -3979,7 +3982,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:222"
+        "packages/cli/src/code-worker-provider-setup.ts:243"
       ],
       "named": [],
       "literals": [
@@ -3993,7 +3996,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:220"
+        "packages/cli/src/code-worker-provider-setup.ts:241"
       ],
       "named": [],
       "literals": [
@@ -4007,8 +4010,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:116",
-        "packages/cli/src/code-worker-provider-setup.ts:160"
+        "packages/cli/src/code-worker-provider-setup.ts:137",
+        "packages/cli/src/code-worker-provider-setup.ts:181"
       ],
       "named": [],
       "literals": []
@@ -4020,7 +4023,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:237"
+        "packages/cli/src/code-worker-provider-setup.ts:258"
       ],
       "named": [],
       "literals": []
@@ -4139,8 +4142,23 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:657",
-        "packages/core/src/web-search-providers.ts:659"
+        "packages/core/src/web-search-providers.ts:668",
+        "packages/core/src/web-search-providers.ts:670"
+      ],
+      "literals": []
+    },
+    "OMEGA_CONTEXT_COMPACTION": {
+      "group": "Chat and the terminal CLI",
+      "documented": true,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/run-context-compaction.ts:27",
+        "packages/cli/src/code-worker-chat-runtime.ts:382"
+      ],
+      "named": [
+        "packages/cli/src/chat/run-context-compaction.ts:16"
       ],
       "literals": []
     },
@@ -4151,12 +4169,13 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/backend-resolution.ts:211",
         "packages/cli/src/chat/gateway-billed-cost.ts:601",
         "packages/cli/src/chat/gateway-billed-cost.ts:602"
       ],
       "named": [
-        "packages/cli/src/chat-command.ts:819"
+        "packages/cli/src/chat-command.ts:819",
+        "packages/cli/src/chat/backend-resolution.ts:211",
+        "packages/cli/src/providers/route-overrides.ts:48"
       ],
       "literals": []
     },
@@ -4718,8 +4737,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:564",
-        "packages/core/src/web-search-providers.ts:566"
+        "packages/core/src/web-search-providers.ts:575",
+        "packages/core/src/web-search-providers.ts:577"
       ],
       "literals": []
     },
@@ -4799,6 +4818,20 @@
       ],
       "literals": []
     },
+    "OMEGA_FINISH_GATE": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/finish-gate.ts:36"
+      ],
+      "named": [
+        "packages/cli/src/chat/finish-gate.ts:19"
+      ],
+      "literals": []
+    },
     "OMEGA_FIRECRAWL_API_KEY": {
       "group": "Web search",
       "documented": true,
@@ -4809,8 +4842,8 @@
       "named": [
         "packages/core/src/web-fetch-providers.ts:142",
         "packages/core/src/web-fetch-providers.ts:145",
-        "packages/core/src/web-search-providers.ts:553",
-        "packages/core/src/web-search-providers.ts:555"
+        "packages/core/src/web-search-providers.ts:564",
+        "packages/core/src/web-search-providers.ts:566"
       ],
       "literals": []
     },
@@ -5367,6 +5400,20 @@
         "packages/cli/src/init-command.ts:912"
       ]
     },
+    "OMEGA_INPUT_MODALITIES": {
+      "group": "Model endpoints",
+      "documented": true,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/providers/route-overrides.ts:58"
+      ],
+      "literals": [
+        "packages/core/src/framework.ts:9729"
+      ]
+    },
     "OMEGA_INTERRUPTS_SERVER": {
       "group": "Chat and the terminal CLI",
       "documented": true,
@@ -5673,7 +5720,8 @@
         "packages/cli/src/chat-command.ts:820",
         "packages/cli/src/chat-command/protecting-flag-values.ts:130",
         "packages/cli/src/chat/left-out-output-limit.ts:26",
-        "packages/cli/src/chat/left-out-output-limit.ts:60"
+        "packages/cli/src/chat/left-out-output-limit.ts:60",
+        "packages/cli/src/providers/route-overrides.ts:56"
       ],
       "literals": []
     },
@@ -5836,8 +5884,8 @@
         "packages/agent-server/src/acp-server.ts:1399",
         "packages/cli/src/chat/backend-resolution.ts:292",
         "packages/cli/src/chat/gateway-billed-cost.ts:479",
-        "packages/cli/src/cli-main.ts:8037",
-        "packages/cli/src/cli-main.ts:8065",
+        "packages/cli/src/cli-main.ts:8047",
+        "packages/cli/src/cli-main.ts:8075",
         "packages/cli/src/cli-model-providers.ts:124",
         "packages/cli/src/cli-model-providers.ts:133",
         "packages/cli/src/ide-command.ts:627",
@@ -5897,9 +5945,9 @@
         "packages/cli/src/bench-schedule-command.ts:544",
         "packages/cli/src/benchmark-readiness-next-commands.ts:4",
         "packages/cli/src/chat/provider-catalog-data.ts:47",
-        "packages/cli/src/cli-main.ts:6440",
-        "packages/cli/src/cli-main.ts:8038",
-        "packages/cli/src/cli-main.ts:12030",
+        "packages/cli/src/cli-main.ts:6450",
+        "packages/cli/src/cli-main.ts:8048",
+        "packages/cli/src/cli-main.ts:12040",
         "packages/cli/src/model-command.ts:401",
         "packages/cli/src/model-command.ts:981",
         "packages/cli/src/model-command.ts:1008",
@@ -5932,7 +5980,7 @@
         "packages/cli/src/chat/model-surface.ts:383",
         "packages/cli/src/chat/previous-default-model.ts:329",
         "packages/cli/src/chat/route-address.ts:43",
-        "packages/cli/src/cli-main.ts:8071",
+        "packages/cli/src/cli-main.ts:8081",
         "packages/cli/src/model-command.ts:979",
         "packages/cli/src/model-command.ts:1006",
         "packages/cli/src/model-policy.ts:200",
@@ -5964,6 +6012,21 @@
       "named": [],
       "literals": []
     },
+    "OMEGA_MODEL_CAPABILITIES_FILE": {
+      "group": "Model endpoints",
+      "documented": true,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [
+        "packages/core/src/framework.ts:9399",
+        "packages/core/src/model-registry/model-capabilities.ts:65"
+      ],
+      "named": [
+        "packages/core/src/model-registry/model-capabilities.ts:17"
+      ],
+      "literals": []
+    },
     "OMEGA_MODEL_CONTEXT_WINDOW": {
       "group": "Model endpoints",
       "documented": true,
@@ -5974,7 +6037,7 @@
       "reads": [
         "packages/cli/src/chat/gateway-billed-cost.ts:601",
         "packages/cli/src/chat/gateway-billed-cost.ts:604",
-        "packages/core/src/framework.ts:4395"
+        "packages/core/src/framework.ts:4408"
       ],
       "named": [
         "packages/cli/src/chat-command.ts:819"
@@ -6081,10 +6144,10 @@
         "packages/cli/src/chat/gateway-billed-cost.ts:650",
         "packages/cli/src/chat/retry-policy.ts:34",
         "packages/cli/src/chat/retry-policy.ts:64",
-        "packages/cli/src/cli-main.ts:12161",
+        "packages/cli/src/cli-main.ts:12171",
         "packages/cli/src/cli-model-providers.ts:164",
         "packages/cli/src/run-spec-file.ts:171",
-        "packages/core/src/framework.ts:4373",
+        "packages/core/src/framework.ts:4386",
         "packages/core/src/model-transient-retry.ts:288",
         "packages/core/src/models.ts:7252"
       ],
@@ -6173,7 +6236,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/cli-main.ts:1664",
+        "packages/cli/src/cli-main.ts:1674",
         "packages/cli/src/living-memory-hook.ts:51"
       ],
       "named": [],
@@ -6409,6 +6472,7 @@
       "reads": [
         "packages/agent-harness/src/bench/host-requirements.ts:77",
         "packages/cli/src/chat/trajectdb-bridge.ts:733",
+        "packages/cli/src/chat/unattended-run.ts:45",
         "packages/cli/src/connect/model-list-refresh.ts:184",
         "packages/cli/src/connect/models-dev.ts:183",
         "packages/cli/src/doctor/own-provider-online-check.ts:58",
@@ -6735,8 +6799,8 @@
         "packages/cli/src/agent-platform-tools.ts:156"
       ],
       "named": [
-        "packages/core/src/web-search-providers.ts:531",
-        "packages/core/src/web-search-providers.ts:533"
+        "packages/core/src/web-search-providers.ts:542",
+        "packages/core/src/web-search-providers.ts:544"
       ],
       "literals": []
     },
@@ -6894,7 +6958,7 @@
       "reads": [
         "packages/cli/src/chat/operator-apex.ts:33",
         "packages/cli/src/chat/operator-apex.ts:39",
-        "packages/core/src/omega-apex-organs.ts:378"
+        "packages/core/src/omega-apex-organs.ts:396"
       ],
       "named": [],
       "literals": []
@@ -7115,10 +7179,11 @@
       "packages": [
         "@omega/cli"
       ],
-      "reads": [
-        "packages/cli/src/chat/atif-trajectory.ts:148"
+      "reads": [],
+      "named": [
+        "packages/cli/src/chat/atif-trajectory.ts:151",
+        "packages/cli/src/chat/backend-resolution.ts:900"
       ],
-      "named": [],
       "literals": []
     },
     "OMEGA_RECEIPT_MCP_FILES": {
@@ -7165,7 +7230,7 @@
       ],
       "reads": [
         "packages/cli/src/chat-command.ts:1207",
-        "packages/cli/src/cli-main.ts:1651"
+        "packages/cli/src/cli-main.ts:1661"
       ],
       "named": [],
       "literals": []
@@ -7643,7 +7708,7 @@
       ],
       "reads": [
         "packages/cli/src/agent-platform-tools.ts:175",
-        "packages/core/src/web-search-providers.ts:748"
+        "packages/core/src/web-search-providers.ts:759"
       ],
       "named": [],
       "literals": []
@@ -7669,8 +7734,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:646",
-        "packages/core/src/web-search-providers.ts:648"
+        "packages/core/src/web-search-providers.ts:657",
+        "packages/core/src/web-search-providers.ts:659"
       ],
       "literals": []
     },
@@ -7682,8 +7747,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:635",
-        "packages/core/src/web-search-providers.ts:637"
+        "packages/core/src/web-search-providers.ts:646",
+        "packages/core/src/web-search-providers.ts:648"
       ],
       "literals": []
     },
@@ -7880,7 +7945,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/baseline-bash-tools.ts:222",
+        "packages/core/src/baseline-bash-tools.ts:224",
         "packages/core/src/personal-tools.ts:469",
         "packages/core/src/shell-resolution.ts:148"
       ],
@@ -7912,7 +7977,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/omega-apex-organs.ts:380",
+        "packages/core/src/omega-apex-organs.ts:398",
         "packages/core/src/sandbox.ts:8910"
       ],
       "named": [],
@@ -8440,7 +8505,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/cli-main.ts:9444",
+        "packages/cli/src/cli-main.ts:9454",
         "packages/cli/src/society-run-command.ts:1237",
         "packages/core/src/harness-os/machine/swarm-pool.ts:566"
       ],
@@ -8483,7 +8548,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:208"
+        "packages/cli/src/code-worker-provider-setup.ts:229"
       ],
       "named": [],
       "literals": []
@@ -8644,18 +8709,6 @@
       "named": [],
       "literals": []
     },
-    "OMEGA_TB_CONTEXT_COMPACTION": {
-      "group": "Benchmarks and Terminal-Bench (internal)",
-      "documented": true,
-      "packages": [
-        "@omega/cli"
-      ],
-      "reads": [
-        "packages/cli/src/code-worker-chat-runtime.ts:382"
-      ],
-      "named": [],
-      "literals": []
-    },
     "OMEGA_TB_DELEGATED_WORK_STORE": {
       "group": "Benchmarks and Terminal-Bench (internal)",
       "documented": true,
@@ -8734,7 +8787,7 @@
       ],
       "reads": [
         "packages/bench/src/official-harbor-runtime-capability.ts:118",
-        "packages/cli/src/code-worker-provider-setup.ts:146",
+        "packages/cli/src/code-worker-provider-setup.ts:167",
         "packages/cli/src/terminal-bench-release-policy.ts:32"
       ],
       "named": [
@@ -8780,7 +8833,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:221"
+        "packages/cli/src/code-worker-provider-setup.ts:242"
       ],
       "named": [
         "packages/cli/src/bench-official-campaign-command.ts:30"
@@ -8797,7 +8850,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:222"
+        "packages/cli/src/code-worker-provider-setup.ts:243"
       ],
       "named": [
         "packages/cli/src/bench-official-campaign-command.ts:31"
@@ -8815,7 +8868,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:220"
+        "packages/cli/src/code-worker-provider-setup.ts:241"
       ],
       "named": [
         "packages/cli/src/bench-official-campaign-command.ts:29"
@@ -8953,7 +9006,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:237"
+        "packages/cli/src/code-worker-provider-setup.ts:258"
       ],
       "named": [],
       "literals": []
@@ -9226,9 +9279,9 @@
         "packages/cli/src/chat/operator-apex.ts:16",
         "packages/cli/src/chat/tool-surface.ts:197",
         "packages/cli/src/chat/tool-surface.ts:226",
-        "packages/core/src/baseline-bash-tools.ts:928",
-        "packages/core/src/omega-apex-organs.ts:326",
-        "packages/core/src/omega-apex-organs.ts:371",
+        "packages/core/src/baseline-bash-tools.ts:932",
+        "packages/core/src/omega-apex-organs.ts:344",
+        "packages/core/src/omega-apex-organs.ts:389",
         "packages/core/src/sandbox.ts:8913"
       ],
       "named": [
@@ -9384,6 +9437,20 @@
         "packages/cli/src/chat-command.ts:1772",
         "packages/cli/src/chat-command.ts:1789",
         "packages/core/src/default-trace-sink.ts:122"
+      ],
+      "literals": []
+    },
+    "OMEGA_TRAJECTORY_OUT": {
+      "group": "Chat and the terminal CLI",
+      "documented": true,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/trajectory-out.ts:130"
+      ],
+      "named": [
+        "packages/cli/src/chat/trajectory-out.ts:119"
       ],
       "literals": []
     },
@@ -10025,8 +10092,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:575",
-        "packages/core/src/web-search-providers.ts:577"
+        "packages/core/src/web-search-providers.ts:586",
+        "packages/core/src/web-search-providers.ts:588"
       ],
       "literals": []
     },
@@ -10072,7 +10139,7 @@
         "packages/agent-server/src/deploy/project-check.ts:177",
         "packages/cli/src/auth/oauth.ts:62",
         "packages/cli/src/chat/managed-settings.ts:890",
-        "packages/cli/src/code-worker-provider-setup.ts:218",
+        "packages/cli/src/code-worker-provider-setup.ts:239",
         "packages/cli/src/connect/vendor-metadata.ts:44",
         "packages/cli/src/connect/vendor-metadata.ts:52",
         "packages/core/src/models.ts:7050",
@@ -10082,7 +10149,7 @@
         "packages/agent-server/src/acp-server.ts:1215",
         "packages/bench/src/memory-eval-provider.ts:42",
         "packages/bench/src/official-campaign-harbor.ts:101",
-        "packages/cli/src/cli-main.ts:1885",
+        "packages/cli/src/cli-main.ts:1895",
         "packages/cli/src/dev/dev-models.ts:18",
         "packages/cli/src/export-command.ts:17",
         "packages/cli/src/startup-fast-path.ts:66",
@@ -10112,7 +10179,7 @@
         "packages/cli/src/chat/unnamed-model.ts:243",
         "packages/cli/src/cli-model-providers.ts:136",
         "packages/cli/src/cli-model-providers.ts:146",
-        "packages/cli/src/code-worker-provider-setup.ts:111",
+        "packages/cli/src/code-worker-provider-setup.ts:132",
         "packages/cli/src/connect/backend.ts:1079",
         "packages/cli/src/connect/model-list-refresh.ts:449",
         "packages/cli/src/connect/own-address.ts:34",
@@ -10121,7 +10188,7 @@
         "packages/cli/src/providers/keys-before-accounts.ts:84",
         "packages/cli/src/providers/resolve-selection.ts:414",
         "packages/cli/src/providers/resolve-selection.ts:415",
-        "packages/core/src/models.ts:7326"
+        "packages/core/src/models.ts:7327"
       ],
       "named": [
         "packages/cli/src/startup-fast-path.ts:514"
@@ -10177,7 +10244,7 @@
       "literals": [
         "packages/agent-server/src/acp-server.ts:1219",
         "packages/bench/src/memory-eval-provider.ts:46",
-        "packages/cli/src/cli-main.ts:1889",
+        "packages/cli/src/cli-main.ts:1899",
         "packages/cli/src/dev/dev-models.ts:23",
         "packages/cli/src/startup-fast-path.ts:69",
         "packages/core/src/child-env-scrub.ts:19",
@@ -10531,8 +10598,8 @@
         "packages/cli/src/agent-platform-tools.ts:155"
       ],
       "named": [
-        "packages/core/src/web-search-providers.ts:531",
-        "packages/core/src/web-search-providers.ts:533"
+        "packages/core/src/web-search-providers.ts:542",
+        "packages/core/src/web-search-providers.ts:544"
       ],
       "literals": []
     },
@@ -10575,12 +10642,12 @@
         "packages/cli/src/chat/connector-recipes.generated.ts:926",
         "packages/cli/src/connect/vendor-metadata.ts:181",
         "packages/core/src/model-registry/builtin-providers.ts:192",
-        "packages/core/src/web-search-providers.ts:624",
-        "packages/core/src/web-search-providers.ts:626"
+        "packages/core/src/web-search-providers.ts:635",
+        "packages/core/src/web-search-providers.ts:637"
       ],
       "literals": [
         "packages/agent-server/src/acp-server.ts:1227",
-        "packages/cli/src/cli-main.ts:1896",
+        "packages/cli/src/cli-main.ts:1906",
         "packages/cli/src/startup-fast-path.ts:80",
         "packages/core/src/child-env-scrub.ts:32"
       ]
@@ -10818,8 +10885,8 @@
       "named": [
         "packages/cli/src/chat/connector-recipes.generated.ts:1076",
         "packages/cli/src/chat/connector-recipes.generated.ts:1080",
-        "packages/core/src/web-search-providers.ts:646",
-        "packages/core/src/web-search-providers.ts:648"
+        "packages/core/src/web-search-providers.ts:657",
+        "packages/core/src/web-search-providers.ts:659"
       ],
       "literals": []
     },
@@ -10831,8 +10898,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:635",
-        "packages/core/src/web-search-providers.ts:637"
+        "packages/core/src/web-search-providers.ts:646",
+        "packages/core/src/web-search-providers.ts:648"
       ],
       "literals": []
     },
@@ -10926,8 +10993,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:600",
-        "packages/core/src/web-search-providers.ts:602"
+        "packages/core/src/web-search-providers.ts:611",
+        "packages/core/src/web-search-providers.ts:613"
       ],
       "literals": []
     },
@@ -11048,7 +11115,7 @@
       ],
       "literals": [
         "packages/agent-server/src/acp-server.ts:1224",
-        "packages/cli/src/cli-main.ts:1894",
+        "packages/cli/src/cli-main.ts:1904",
         "packages/cli/src/cli-model-providers.ts:33",
         "packages/cli/src/startup-fast-path.ts:77",
         "packages/core/src/child-env-scrub.ts:28",
@@ -11236,7 +11303,7 @@
         "packages/agent-server/src/acp-server.ts:1221",
         "packages/bench/src/memory-eval-provider.ts:47",
         "packages/bench/src/memory-eval-provider.ts:48",
-        "packages/cli/src/cli-main.ts:1891",
+        "packages/cli/src/cli-main.ts:1901",
         "packages/cli/src/dev/dev-models.ts:24",
         "packages/cli/src/dev/dev-models.ts:25",
         "packages/cli/src/export-command.ts:17",
@@ -11280,8 +11347,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:575",
-        "packages/core/src/web-search-providers.ts:577"
+        "packages/core/src/web-search-providers.ts:586",
+        "packages/core/src/web-search-providers.ts:588"
       ],
       "literals": []
     },
@@ -11293,8 +11360,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:575",
-        "packages/core/src/web-search-providers.ts:577"
+        "packages/core/src/web-search-providers.ts:586",
+        "packages/core/src/web-search-providers.ts:588"
       ],
       "literals": []
     },

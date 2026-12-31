@@ -253,6 +253,30 @@ describe("reflectOnFailedAttempt", () => {
     expect(hint.correctedApproach).not.toContain("SOLUTION content here");
   });
 
+  it("redacts hidden-test markers supplied by a reflection port", async () => {
+    const hint = await reflectOnFailedAttempt({
+      failureReason: "test failed: assertion error",
+      attemptOrdinal: 0,
+      reflectionPort: async () => ({
+        diagnosis: "hidden test: private expected output",
+        correctedApproach: "Run the verification checks again."
+      })
+    });
+    expect(hint.diagnosis).toContain("[REDACTED]");
+    expect(hint.diagnosis).not.toContain("hidden test:");
+    expect(hint.diagnosis).not.toContain("private expected output");
+  });
+
+  it("uses neutral verification wording instead of grader-directed language", async () => {
+    const hint = await reflectOnFailedAttempt({
+      failureReason: "asset grounding gap: missing supplied asset",
+      attemptOrdinal: 1,
+      priorHint: makeHint({ failureClass: "asset_grounding_gap" })
+    });
+    expect(hint.diagnosis).toContain("verification checks");
+    expect(`${hint.diagnosis} ${hint.correctedApproach}`).not.toMatch(/failing the grader|grader will check/iu);
+  });
+
   // ---------------------------------------------------------------------------
   // Determinism
   // ---------------------------------------------------------------------------

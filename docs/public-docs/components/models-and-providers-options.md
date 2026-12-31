@@ -341,7 +341,7 @@ export async function main(thoughtSignatureFallback = true) {
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:678-941`. Headers, the endpoint and errors: `packages/core/src/models.ts:1378-1388`, `packages/core/src/models.ts:1417-1419`. The request body: `packages/core/src/models.ts:1608-1730`. The idle limit and the wall clock: `packages/core/src/models.ts:277-285`, `packages/core/src/model-call-deadline.ts:78-326`. Images and the bridge: `packages/core/src/models.ts:7866-8163`. The defaults of `chatCompletionsModel`: `packages/core/src/framework.ts:4384-4390`.
+The options: `packages/core/src/models.ts:678-941`. Headers, the endpoint and errors: `packages/core/src/models.ts:1378-1388`, `packages/core/src/models.ts:1417-1419`. The request body: `packages/core/src/models.ts:1608-1730`. The idle limit and the wall clock: `packages/core/src/models.ts:277-285`, `packages/core/src/model-call-deadline.ts:78-326`. Images and the bridge: `packages/core/src/models.ts:7867-8164`. The defaults of `chatCompletionsModel`: `packages/core/src/framework.ts:4397-4403`.
 
 </details>
 
@@ -544,7 +544,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:1745-2056`. The provider, its headers and `requireStream`: `packages/core/src/models.ts:2380-3067`. The request body: `packages/core/src/models.ts:3124-3300`. The `openai:` route: `packages/core/src/models.ts:6970`, `packages/core/src/models.ts:7240-7256`. The defaults of `structuredResponsesModel`: `packages/core/src/framework.ts:4683-4691`.
+The options: `packages/core/src/models.ts:1745-2056`. The provider, its headers and `requireStream`: `packages/core/src/models.ts:2380-3067`. The request body: `packages/core/src/models.ts:3124-3300`. The `openai:` route: `packages/core/src/models.ts:6970`, `packages/core/src/models.ts:7240-7256`. The defaults of `structuredResponsesModel`: `packages/core/src/framework.ts:4696-4704`.
 
 </details>
 
@@ -584,12 +584,13 @@ The options: `packages/core/src/models.ts:1745-2056`. The provider, its headers 
 | `defaultHeaders` | `Record<string, string>` | No | — | Extra HTTP headers sent on every request. They override the provider's own headers of the same name. |
 | `fetch` | `typeof fetch` | No | — | The `fetch` implementation to call the API with. When absent, `globalModelFetch()`: the global `fetch` as it is when the provider is built, sent through the undici global dispatcher with no 300 s limit on a silent response. You can pass `trackModelFetch(myFetch)`; each request is tracked once. |
 | `promptCaching` | `boolean` | No | `true` | Anthropic prompt caching, on unless `false`: marks the last system block, the last tool and the last cacheable message block on a request that offers tools or holds an assistant turn, so a single tool-less call never pays for a cache write. `true` marks every request; an agent opts out with `promptCaching: false` on its spec. Explicit `request.promptCache.breakpoints` replace the provider default; [] disables markers. Cache reads and writes show in the reported usage and cost. |
-| `promptCacheTtl` | `"5m"` \| `"1h"` \| `false` | No | `"1h" on Anthropic's own API and Vertex Anthropic; none elsewhere` | How long a prompt-cache marker keeps its entry: `"5m"` (Anthropic's default) or `"1h"`, which costs more per cache write but survives gaps of more than five minutes between requests. Every marker of a request carries the same value, so Anthropic's rule that longer lifetimes come before shorter ones holds. Unset, the markers carry `"1h"` on Anthropic's own API (`https://api.anthropic.com`) without a hard spend budget, and on Vertex Anthropic, and no `ttl` on any other `baseUrl`. A one-hour write costs twice the input rate (a spend budget prices it at `cacheWrite1hPerMillionUsd`, or twice the input rate when unset), and a cache read costs the same as with `"5m"`. `false` sends markers with no `ttl`, so Anthropic applies its five-minute default: the request is the one a provider without this option sends. Any other value throws a TypeError. No beta header is needed. It applies to this provider and to Vertex Anthropic, not to the five-minute markers OpenRouter's Anthropic route sends as they are. |
+| `promptCacheTtl` | `"5m"` \| `"1h"` \| `false` | No | `"5m" on Anthropic's own API, "1h" on Vertex Anthropic; none elsewhere` | How long a prompt-cache marker keeps its entry: `"5m"` (Anthropic's default) or `"1h"`, which costs more per cache write but survives gaps of more than five minutes between requests. Every marker of a request carries the same value, so Anthropic's rule that longer lifetimes come before shorter ones holds. Unset, the markers carry `"5m"` on Anthropic's own API (`https://api.anthropic.com`) without a hard spend budget (see `expectedIdleMs`), `"1h"` on Vertex Anthropic, and no `ttl` on any other `baseUrl`. A one-hour write costs twice the input rate (a spend budget prices it at `cacheWrite1hPerMillionUsd`, or twice the input rate when unset), and a cache read costs the same as with `"5m"`. `false` sends markers with no `ttl`, so Anthropic applies its five-minute default: the request is the one a provider without this option sends. Any other value throws a TypeError. No beta header is needed. It applies to this provider and to Vertex Anthropic, not to the five-minute markers OpenRouter's Anthropic route sends as they are. |
 | `toolChoiceControls` | `boolean` | No | `` true` when `baseUrl` is absent or is `https://api.anthropic.com` ({@link isAnthropicApiBaseUrl}); `false` for any other base URL, so a third-party server is refused rather than trusted unless the caller opts in. `` | Whether a named `toolChoice` (`{ type: "tool", name }`) and `parallelToolCalls` are sent: a named choice as `tool_choice: { type: "tool", name }`, and `parallelToolCalls: false` as `disable_parallel_tool_use: true` inside `tool_choice`. Anthropic's own API, Vertex AI and other Anthropic-hosted routes honor both. |
 | `toolSearch` | `"regex"` \| `"bm25"` \| `false` | No | `"regex" on a model and route that support tool search` | Anthropic's server-side tool search: when at least one request tool has `deferLoading: true`, the request adds one `tool_search_tool_regex_20251119` (`"regex"`) or `tool_search_tool_bm25_20251119` (`"bm25"`) tool, and the model loads deferred tools as it finds them. Unset, it is `"regex"` on the models Anthropic lists for tool search (Claude Opus 4.5 to 4.8, Sonnet 4.5 and 4.6, Haiku 4.5 and every Claude 5 model) when the request goes to Anthropic's API or a route `toolChoiceControls` trusts (Vertex AI, an `anthropic/...` registry route); on any other model or a third-party server, deferred tools are sent as plain tools. `false` always sends them as plain tools. Any other value throws a TypeError at construction. |
 | `citations` | `boolean` | No | `true on the Anthropic API, false on another server` | Citations for documents and `search_result` parts. `true` sends `citations: { enabled: true }` on each document and search result that does not set its own; `false` sends none. A request cannot mix documents with citations on and off: that throws a TypeError. Cited text blocks are reported in `response.metadata.citations`. |
 | `serverTools` | `AnthropicServerTools` \| `false` | No | `{ webSearch: {}, webFetch: {} } on Anthropic's own API without a hard spend budget; none elsewhere` | Anthropic's server tools, run on Anthropic's side: `webSearch` adds a `web_search` tool and `webFetch` a `web_fetch` tool after the request's own tools, with no `cache_control` and no beta header. Their blocks are kept and sent back unchanged, text citations are reported in `response.metadata.citations` as `{ url, title }`, and the `usage.server_tool_use` counts in `response.metadata.serverToolUse`. A hard spend budget refuses them: no price table holds the search fee, and the pages they add to the input are unknown before the call. Any malformed field throws a TypeError at construction. `codeExecution` adds the `code_execution_20250825` tool (Bash and file operations in a sandboxed container, no beta header). It is off unless set, because a container is billed per hour of use. Its blocks go back unchanged, each call is summarised without any command, output or file content in `response.metadata.codeExecutionCalls`, the ids of the files a command left in `$OUTPUT_DIR` are listed in `response.metadata.files` as `{ fileId }` (download them with the Files API), and the container is in `response.metadata.container` as `{ id, expiresAt }`. A later request of the same conversation, including the one that continues a `pause_turn`, sends that container's id back; `container` names one for the first request. |
 | `clientTools` | `Readonly<Record<string, AnthropicClientToolType \| false>>` \| `false` | No | — | Maps an Omega tool name to an Anthropic client tool type the model is trained on, so the request sends that tool as `{ type, name }` with no schema, in place of the tool's JSON-schema entry. A call comes back under the Omega name and runs as that tool, through its own approval, permission and sandbox path; no execution path is added. On by default toward Anthropic's API (or with `toolChoiceControls: true`) on the models the Anthropic docs list for these tools (Claude Opus, Sonnet and Haiku 4.5 and later, and the Claude 5 models): `shell` goes out as `bash_20250124` (the model calls it `bash`) and `edit_file` as `text_editor_20250728` (`str_replace_based_edit_tool`), each when the request has that tool with its usual input and no other tool takes the typed tool's name. Entries given here are added to the defaults on any model; a `false` entry sends that tool plain, and `clientTools: false` sends every tool plain. A tool with `deferLoading: true` is sent as a plain tool, not as its typed tool. The shell result is sent back as the command's output (stdout, then stderr, with the exit code when it is not 0). Omega's `shell` keeps no session between calls, so a `restart` call is refused by the tool's input check. The text editor's `str_replace` runs as `edit_file`, `view` as `file_read` (with line numbers) and `create` as `file_write` when the request sends those tools up front (not deferred); `insert` has no Omega tool and is refused by edit_file's input check. |
+| `expectedIdleMs` | `number` | No | — | The longest usual gap between the starts of two requests of one conversation, in milliseconds. It only chooses the lifetime when `promptCacheTtl` is unset: a gap of 5 to 60 minutes, as in a chat with a person, takes `"1h"`. |
 | `nativeStructuredOutput` | `boolean` | No | — | Sends the agent's output schema as the vendor's own structured-output field when a request carries one (an agent with `output`, or `runJson`): `text.format` on the Responses API, `response_format` on Chat Completions and Azure OpenAI, `output_config.format` on Anthropic, `format` on Ollama, `response_format` with a `json_schema` on Cohere (not on a turn that carries tools, which Cohere does not take together with it). A provider-level `responseFormat` (Azure OpenAI, Cohere) or `format` (Ollama) is a fixed choice for every call and wins over the per-request schema. A schema the vendor cannot express is not sent, and the contract in the instructions and `runJson`'s check apply either way. When absent, it is on for a Responses provider on `https://api.openai.com/v1` with a model that takes OpenAI's JSON-schema format (what `openai:` builds; not GPT-3.5, GPT-4, GPT-4 Turbo, `gpt-4o-2024-05-13`, `chatgpt-4o-latest`, `o1-preview` or `o1-mini`), for an Anthropic provider on `https://api.anthropic.com` with a Claude model from 4.5 on (what `anthropic:` and `claude:` build, with an API key; bearer-token mode sends none unless `nativeStructuredOutput: true`), and for every route `createProviderFromModel` builds on the Responses, Chat Completions or Anthropic Messages protocol, except a model the one-key gateway routes; it is off for a provider you construct yourself on another host (Azure OpenAI, Ollama and Cohere send it only when this is `true`). When the vendor refuses a format turned on this way with a 400 or 422 that names it, the request is sent once more without it; once that is accepted, the provider drops it. |
 
 <!-- /fields -->
@@ -602,7 +603,7 @@ The options: `packages/core/src/models.ts:1745-2056`. The provider, its headers 
 
 `AnthropicMessagesOptions.contextManagement` has Anthropic clear old tool uses and thinking blocks from the prompt on its side before the model reads it. Your own conversation is not edited. It is absent by default. Set it for long tool-heavy runs that outgrow the context window. `edits` is a non-empty list of `clear_tool_uses_20250919` and `clear_thinking_20251015` edits in the API's field names, and a `clear_thinking_20251015` edit must come first. The provider adds the `context-management-2025-06-27` beta for you and reports what the API cleared in `response.metadata.contextManagement`. A malformed value throws a `TypeError` when you build the provider.
 
-`AnthropicMessagesOptions.promptCacheTtl` sets how long a prompt-cache marker keeps its entry. It is unset by default, so the markers carry no `ttl` and Anthropic applies its five-minute default. Set `"1h"` when requests come more than five minutes apart. A one-hour write costs more than a five-minute one, and a spend budget prices it at `cacheWrite1hPerMillionUsd`, or twice the input rate when that is unset. Every marker of a request carries the same value. The option needs no beta header, and it also applies to Vertex Anthropic. It has no effect on OpenRouter's Anthropic route, which sends fixed five-minute markers. Any value other than `"5m"` or `"1h"` throws a `TypeError`.
+`AnthropicMessagesOptions.promptCacheTtl` sets how long a prompt-cache marker keeps its entry. It is unset by default, so on Anthropic's own API an entry lives five minutes, and one hour on Vertex Anthropic. Set `"1h"` when requests come more than five minutes apart, or set `expectedIdleMs`, the longest usual gap between two requests in milliseconds, and let it choose. A one-hour write costs more than a five-minute one, and a spend budget prices it at `cacheWrite1hPerMillionUsd`, or twice the input rate when that is unset. Every marker of a request carries the same value. The option needs no beta header, and it also applies to Vertex Anthropic. It has no effect on OpenRouter's Anthropic route, which sends fixed five-minute markers. Any value other than `"5m"` or `"1h"` throws a `TypeError`.
 
 - **`compactionContinue`** defaults to `true`: when Anthropic pauses after compaction, the run sends the compaction block back in another model call. That call counts toward `maxModelCalls` and the spend budget. Set `false` to stop at the pause. The run also skips the continuation when gateway evidence forbids a retry. A non-boolean setting throws a `TypeError` at construction.
 - **`topK`** limits sampling to the K most likely tokens. Omit it to send no `top_k`. The provider requires a non-negative safe integer at construction and rejects a request that combines `topK` with extended thinking before sending it.
@@ -836,9 +837,9 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:3432-3703`. Headers, the `401` refresh and errors: `packages/core/src/models.ts:4927-5193`. The request body, thinking and caching: `packages/core/src/models.ts:5329-5567`. The prefix route: `packages/core/src/models.ts:7198-7220`. Usage adds the cache counts to the input: `packages/core/src/models.ts:8843-8911`. The stream's `raw` keeps the vendor's usage: `packages/core/src/models.ts:6575-6585`. A spend budget prices cached tokens at their own rates when set: `packages/core/src/spend-budget.ts:46-106`, `packages/core/src/spend-budget.ts:555-585`.
+The options: `packages/core/src/models.ts:3432-3703`. Headers, the `401` refresh and errors: `packages/core/src/models.ts:4927-5193`. The request body, thinking and caching: `packages/core/src/models.ts:5329-5567`. The prefix route: `packages/core/src/models.ts:7198-7220`. Usage adds the cache counts to the input: `packages/core/src/models.ts:8844-8912`. The stream's `raw` keeps the vendor's usage: `packages/core/src/models.ts:6575-6585`. A spend budget prices cached tokens at their own rates when set: `packages/core/src/spend-budget.ts:46-106`, `packages/core/src/spend-budget.ts:555-585`.
 
-The replay's input and cache counts: `examples/docs/components/models-and-providers/options/AnthropicMessagesOptions/caching.test.ts:44-62`.
+The replay's input and cache counts: `examples/docs/components/models-and-providers/options/AnthropicMessagesOptions/caching.test.ts:65-104`.
 
 </details>
 
@@ -1170,7 +1171,7 @@ The options and the defaults: `packages/core/src/vertex-gemini-stream.ts:96-192`
 
 <details><summary>Source</summary>
 
-The inherited option and environment fields: `packages/core/src/framework.ts:1507-1532`, `packages/core/src/models.ts:686-773`; forwarding: `packages/core/src/framework.ts:4436-4457`; endpoint gating and validation: `packages/core/src/open-router-options.ts:161-380`; budget refusal: `packages/core/src/models.ts:1172-1186`.
+The inherited option and environment fields: `packages/core/src/framework.ts:1507-1532`, `packages/core/src/models.ts:686-773`; forwarding: `packages/core/src/framework.ts:4449-4470`; endpoint gating and validation: `packages/core/src/open-router-options.ts:161-380`; budget refusal: `packages/core/src/models.ts:1172-1186`.
 
 </details>
 
@@ -1194,7 +1195,7 @@ export async function main(env: Record<string, string | undefined> = process.env
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:1507-1532`, `packages/core/src/framework.ts:4413-4458`.
+`packages/core/src/framework.ts:1507-1532`, `packages/core/src/framework.ts:4426-4471`.
 
 </details>
 
@@ -1224,6 +1225,7 @@ A provider you write is an object with these fields. Only `id`, `supports` and `
 | `generate` | `(request: ModelRequest) => Promise<ModelResponse>` | Yes | — | Makes one model call and resolves with the whole response: text, tool calls, usage. |
 | `stream` | `(request: ModelRequest) => AsyncIterable<ModelStreamEvent>` | No | — | Makes one model call as a stream of events. Optional; the runtime's `streaming` option decides whether it is used. |
 | `countTokens` | `(request: ModelRequest) => Promise<{ inputTokens: number }>` | No | — | Counts the input tokens the provider would send for `request`, without making a model call. Optional; use `countModelInputTokens` to call it and get a typed error when it is absent. Wrappers forward it to the provider they wrap; counting uses no model-call limit, spend reservation or rate-limiter token. |
+| `refreshPromptCache` | `(request: ModelRequest) => Promise<ModelUsage \| undefined>` | No | — | Reads the cached prefix of a request that was already sent, without an answer, so that its lifetime starts again. Resolves to the read's usage, which is billed, or to undefined when the route cannot do it for this request. |
 | `[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]` | `(map: ModelProviderPhysicalMapper) => ModelProvider` | No | — | On a composite provider (retry, failover, router), rebuilds it with `map` applied to each provider it wraps, so a spend budget can meter every underlying call. Plain providers omit it. |
 | `[OMEGA_MODEL_PROVIDER_SPEND_BINDING]` | `ModelProviderSpendBinding` | No | — | The spend-budget ledger this provider is bound to, set by `createSpendBudgetedModelProvider` and kept by wrappers. |
 
@@ -1251,7 +1253,7 @@ Token counting: `packages/core/src/model-token-count.ts:40-48`.
 
 <details><summary>Source</summary>
 
-Funding declaration and preservation: `packages/core/src/types.ts:928-929`; `packages/core/src/model-provider-declaration.ts:31-68`. The one-key provider's managed declaration: `packages/core/src/models.ts:10331-10354`. Replay authority is independent of the declaration: `packages/core/src/one-key-gateway-evidence.ts:44-79`.
+Funding declaration and preservation: `packages/core/src/types.ts:928-929`; `packages/core/src/model-provider-declaration.ts:31-68`. The one-key provider's managed declaration: `packages/core/src/models.ts:10337-10360`. Replay authority is independent of the declaration: `packages/core/src/one-key-gateway-evidence.ts:44-79`.
 
 </details>
 
@@ -1328,7 +1330,7 @@ These fields describe a provider to other parts of Omega, and a provider you wri
 
 <details><summary>Source</summary>
 
-The interface: `packages/core/src/types.ts:881-967`. The symbol-keyed members and the wrappers that set them: `packages/core/src/types.ts:833-841`, `packages/core/src/model-retry.ts:485`, `packages/core/src/framework.ts:4503`, `packages/core/src/spend-budget.ts:1192-1199`. The budget's checks: `packages/core/src/spend-budget.ts:782-832`, `packages/core/src/spend-budget.ts:1062-1082`. A `warn` budget plans and settles without the provider: `packages/core/src/spend-budget.ts:449-464`, `packages/core/src/runtime.ts:5274-5282`, `packages/core/src/runtime.ts:5972-6002`. The input estimator: `packages/core/src/spend-budget.ts:268-291`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:11-25`, `packages/core/src/runtime.ts:4835-4839`.
+The interface: `packages/core/src/types.ts:881-967`. The symbol-keyed members and the wrappers that set them: `packages/core/src/types.ts:833-841`, `packages/core/src/model-retry.ts:485`, `packages/core/src/framework.ts:4516`, `packages/core/src/spend-budget.ts:1192-1199`. The budget's checks: `packages/core/src/spend-budget.ts:782-832`, `packages/core/src/spend-budget.ts:1062-1082`. A `warn` budget plans and settles without the provider: `packages/core/src/spend-budget.ts:449-464`, `packages/core/src/runtime.ts:5274-5282`, `packages/core/src/runtime.ts:5972-6002`. The input estimator: `packages/core/src/spend-budget.ts:268-291`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:11-25`, `packages/core/src/runtime.ts:4835-4839`.
 
 </details>
 
@@ -1386,7 +1388,7 @@ For Chat Completions, set `frequencyPenalty` and `presencePenalty` on a direct r
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:2701`, `packages/core/src/runtime.ts:5461`, `packages/core/src/runtime.ts:13110-13115`, `packages/core/src/models.ts:1290-1292`, `packages/core/src/models.ts:2517-2519`, `packages/core/src/models.ts:6329-6335`, `packages/core/src/models.ts:8976-8982`, `packages/core/src/models.ts:9276-9282`, `packages/core/src/models.ts:10452-10463`, `packages/core/src/models.ts:1490-1493`.
+`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:2701`, `packages/core/src/runtime.ts:5461`, `packages/core/src/runtime.ts:13110-13115`, `packages/core/src/models.ts:1290-1292`, `packages/core/src/models.ts:2517-2519`, `packages/core/src/models.ts:6329-6335`, `packages/core/src/models.ts:8977-8983`, `packages/core/src/models.ts:9277-9283`, `packages/core/src/models.ts:10458-10469`, `packages/core/src/models.ts:1490-1493`.
 
 </details>
 
@@ -1406,7 +1408,7 @@ For Chat Completions sent to `https://openrouter.ai/api/v1/chat/completions`, us
 
 <details><summary>Source</summary>
 
-The declaration: `packages/core/src/types.ts:2820-2833`; own-field handling and validation: `packages/core/src/prompt-cache.ts:5-25`; the OpenRouter Anthropic default, its gate and its placement: `packages/core/src/prompt-cache.ts:108`, `packages/core/src/prompt-cache.ts:109`, `packages/core/src/prompt-cache.ts:184-187`, `packages/core/src/prompt-cache.ts:195-201`, `packages/core/src/prompt-cache.ts:208-212`; the route decision and the `cacheWriteTtl` declaration: `packages/core/src/models.ts:1165`, `packages/core/src/models.ts:10730-10753`; the write rate: `packages/core/src/model-list-prices.ts:319-322`; Chat Completions and Responses serialization: `packages/core/src/models.ts:1701`, `packages/core/src/models.ts:3296`; Anthropic validation and placement: `packages/core/src/models.ts:4928`, `packages/core/src/models.ts:5307-5316`, `packages/core/src/models.ts:5324-5337`, `packages/core/src/models.ts:5163-5165`.
+The declaration: `packages/core/src/types.ts:2820-2833`; own-field handling and validation: `packages/core/src/prompt-cache.ts:5-25`; the OpenRouter Anthropic default, its gate and its placement: `packages/core/src/prompt-cache.ts:108`, `packages/core/src/prompt-cache.ts:109`, `packages/core/src/prompt-cache.ts:184-187`, `packages/core/src/prompt-cache.ts:195-201`, `packages/core/src/prompt-cache.ts:208-212`; the route decision and the `cacheWriteTtl` declaration: `packages/core/src/models.ts:1165`, `packages/core/src/models.ts:10736-10759`; the write rate: `packages/core/src/model-list-prices.ts:319-322`; Chat Completions and Responses serialization: `packages/core/src/models.ts:1701`, `packages/core/src/models.ts:3296`; Anthropic validation and placement: `packages/core/src/models.ts:4928`, `packages/core/src/models.ts:5307-5316`, `packages/core/src/models.ts:5324-5337`, `packages/core/src/models.ts:5163-5165`.
 
 </details>
 
@@ -1414,7 +1416,7 @@ The declaration: `packages/core/src/types.ts:2820-2833`; own-field handling and 
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:412-413`; serialization and validation: `packages/core/src/models.ts:1697`, `packages/core/src/models.ts:8913-8921`.
+Declaration: `packages/core/src/types.ts:412-413`; serialization and validation: `packages/core/src/models.ts:1697`, `packages/core/src/models.ts:8914-8922`.
 
 </details>
 
@@ -1422,7 +1424,7 @@ Declaration: `packages/core/src/types.ts:412-413`; serialization and validation:
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:408-409`; reader: `packages/core/src/models.ts:1697`, `packages/core/src/models.ts:8913-8921`.
+Declaration: `packages/core/src/types.ts:408-409`; reader: `packages/core/src/models.ts:1697`, `packages/core/src/models.ts:8914-8922`.
 
 </details>
 
@@ -1574,7 +1576,7 @@ export async function main(model = "openai:gpt-6-luna") {
 
 <details><summary>Source</summary>
 
-The request type: `packages/core/src/types.ts:337-468`. How the runtime builds each request: `packages/core/src/runtime.ts:5433-5469`; the transcript array it passes: `packages/core/src/runtime.ts:5436`; the metadata it strips: `packages/core/src/runtime.ts:424-449`, `packages/core/src/runtime.ts:2954`. The finalization call and the blank-answer retry: `packages/core/src/runtime.ts:5439-5442`, `packages/core/src/runtime.ts:6629-6639`. The first request's `initialToolChoice` and `initialReasoningEffort`: `packages/core/src/runtime.ts:1428-1445`, `packages/core/src/runtime.ts:5411-5416`; the refusal of `"required"`: `packages/core/src/models.ts:1628-1629`, `packages/core/src/models.ts:3276-3277`, `packages/core/src/models.ts:5410-5411`, `packages/core/src/models.ts:5477-5483`, `packages/core/src/vertex-gemini-stream.ts:869-874`. Tool schemas: `packages/core/src/tools.ts:610-628`. Tool names are not checked when a tool is registered: `packages/core/src/types.ts:58`, `packages/core/src/tools.ts:535-552`. The renaming and the map back: `packages/core/src/models.ts:8294-8314`, `packages/core/src/models.ts:8374-8394`, `packages/core/src/models.ts:1476`, `packages/core/src/models.ts:1332`, `packages/core/src/models.ts:5279-5285`, `packages/core/src/models.ts:4815-4816`, `packages/core/src/models.ts:4892-4895`. The native Gemini provider's names: `packages/core/src/vertex-gemini-stream.ts:891-900` (`sanitizeGeminiName`), `packages/core/src/vertex-gemini-stream.ts:867-872` and `packages/core/src/vertex-gemini-stream.ts:876-878` (the alias rules and the map builder), `packages/core/src/vertex-gemini-stream.ts:419` and `packages/core/src/vertex-gemini-stream.ts:436` (the forward map on the request), `packages/core/src/vertex-gemini-stream.ts:505` and `packages/core/src/vertex-gemini-stream.ts:555-560` (the reverse map on the reply), `packages/core/src/tool-wire-aliases.ts:168-187` and `packages/core/src/tool-wire-aliases.ts:189-200` (collision suffixes).
+The request type: `packages/core/src/types.ts:337-468`. How the runtime builds each request: `packages/core/src/runtime.ts:5433-5469`; the transcript array it passes: `packages/core/src/runtime.ts:5436`; the metadata it strips: `packages/core/src/runtime.ts:424-449`, `packages/core/src/runtime.ts:2954`. The finalization call and the blank-answer retry: `packages/core/src/runtime.ts:5439-5442`, `packages/core/src/runtime.ts:6629-6639`. The first request's `initialToolChoice` and `initialReasoningEffort`: `packages/core/src/runtime.ts:1428-1445`, `packages/core/src/runtime.ts:5411-5416`; the refusal of `"required"`: `packages/core/src/models.ts:1628-1629`, `packages/core/src/models.ts:3276-3277`, `packages/core/src/models.ts:5410-5411`, `packages/core/src/models.ts:5477-5483`, `packages/core/src/vertex-gemini-stream.ts:869-874`. Tool schemas: `packages/core/src/tools.ts:610-628`. Tool names are not checked when a tool is registered: `packages/core/src/types.ts:58`, `packages/core/src/tools.ts:535-552`. The renaming and the map back: `packages/core/src/models.ts:8295-8315`, `packages/core/src/models.ts:8375-8395`, `packages/core/src/models.ts:1476`, `packages/core/src/models.ts:1332`, `packages/core/src/models.ts:5279-5285`, `packages/core/src/models.ts:4815-4816`, `packages/core/src/models.ts:4892-4895`. The native Gemini provider's names: `packages/core/src/vertex-gemini-stream.ts:891-900` (`sanitizeGeminiName`), `packages/core/src/vertex-gemini-stream.ts:867-872` and `packages/core/src/vertex-gemini-stream.ts:876-878` (the alias rules and the map builder), `packages/core/src/vertex-gemini-stream.ts:419` and `packages/core/src/vertex-gemini-stream.ts:436` (the forward map on the request), `packages/core/src/vertex-gemini-stream.ts:505` and `packages/core/src/vertex-gemini-stream.ts:555-560` (the reverse map on the reply), `packages/core/src/tool-wire-aliases.ts:168-187` and `packages/core/src/tool-wire-aliases.ts:189-200` (collision suffixes).
 
 </details>
 
@@ -1606,7 +1608,7 @@ The request type: `packages/core/src/types.ts:337-468`. How the runtime builds e
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:708-712`; normalization and streaming accumulation: `packages/core/src/models.ts:8923-8927`, `packages/core/src/models.ts:9078-9085`; response attachment: `packages/core/src/models.ts:1302-1303`, `packages/core/src/models.ts:1336-1360`, `packages/core/src/models.ts:1492-1512`.
+Declaration: `packages/core/src/types.ts:708-712`; normalization and streaming accumulation: `packages/core/src/models.ts:8924-8928`, `packages/core/src/models.ts:9079-9086`; response attachment: `packages/core/src/models.ts:1302-1303`, `packages/core/src/models.ts:1336-1360`, `packages/core/src/models.ts:1492-1512`.
 
 </details>
 
@@ -1770,7 +1772,7 @@ A usage report has these fields:
 
 <details><summary>Source</summary>
 
-Compaction accounting: `packages/core/src/models.ts:7410-7435`, `packages/core/src/spend-usage.ts:15-19`.
+Compaction accounting: `packages/core/src/models.ts:7411-7436`, `packages/core/src/spend-usage.ts:15-19`.
 
 `packages/core/src/types.ts:501-505`, `packages/core/src/spend-budget.ts:81`, `packages/core/src/spend-budget.ts:332`.
 
@@ -1818,7 +1820,7 @@ A decline has these fields:
 
 <details><summary>Source</summary>
 
-The types: `packages/core/src/types.ts:470-733`. How each provider reads usage: `packages/core/src/models.ts:8843-8911`, `packages/core/src/vertex-gemini-stream.ts:795-827`. What the runtime does with a response: `packages/core/src/runtime.ts:6517-6583`; blank content: `packages/core/src/runtime.ts:986-995`; the summed usage: `packages/core/src/runtime.ts:4103-4115`; the decline on the result: `packages/core/src/runtime.ts:10383`. The finish reasons read from `raw`: `packages/core/src/model-finish-reason.ts:41-73`; the routing record: `packages/core/src/runtime.ts:12013-12057`. The error: `packages/core/src/runtime.ts:877-912`.
+The types: `packages/core/src/types.ts:470-733`. How each provider reads usage: `packages/core/src/models.ts:8844-8912`, `packages/core/src/vertex-gemini-stream.ts:795-827`. What the runtime does with a response: `packages/core/src/runtime.ts:6517-6583`; blank content: `packages/core/src/runtime.ts:986-995`; the summed usage: `packages/core/src/runtime.ts:4103-4115`; the decline on the result: `packages/core/src/runtime.ts:10383`. The finish reasons read from `raw`: `packages/core/src/model-finish-reason.ts:41-73`; the routing record: `packages/core/src/runtime.ts:12013-12057`. The error: `packages/core/src/runtime.ts:877-912`.
 
 </details>
 
@@ -1830,3 +1832,6 @@ The types: `packages/core/src/types.ts:470-733`. How each provider reads usage: 
 - [Streaming](streaming.md): which providers stream, and the events they emit.
 - [Cost and budgets](../production/cost-and-budgets.md): spend budgets and price tables.
 <!-- /cards -->
+
+
+**Refreshing prompt caches.** refreshPromptCache reads a provider's cached prefix while a long tool runs, when the provider supports refreshes. It is off by default and is ignored for hard spend budgets; enabling it adds billed cache reads.

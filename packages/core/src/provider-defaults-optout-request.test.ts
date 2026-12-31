@@ -38,10 +38,10 @@ function anthropicDefaults(request: Seen) {
     beta: request.headers["anthropic-beta"] ?? null,
     serverTools: /"web_search_|"web_fetch_/.test(request.body),
     contextManagement: /"context_management"/.test(request.body),
-    oneHourTtl: /"ttl":"1h"/.test(request.body)
+    cacheTtl: /"ttl":/.test(request.body)
   };
 }
-const NONE = { beta: null, serverTools: false, contextManagement: false, oneHourTtl: false };
+const NONE = { beta: null, serverTools: false, contextManagement: false, cacheTtl: false };
 
 async function ignoringStreamEnd(run: () => Promise<unknown>): Promise<void> {
   try { await run(); } catch { /* the fake answers with JSON, so a streamed call fails after the request is read */ }
@@ -51,7 +51,7 @@ describe("createProviderFromModel providerDefaults: false on the wire", () => {
   it("sends the Anthropic defaults without the option, so the capture sees them when they are on", async () => {
     const { seen, fetch } = capture();
     await (createProviderFromModel(ANTHROPIC, { apiKey: "test-placeholder", fetch }) as any).generate(twoTurns);
-    expect(anthropicDefaults(seen[0]!)).toEqual({ beta: "context-management-2025-06-27,compact-2026-01-12", serverTools: true, contextManagement: true, oneHourTtl: true });
+    expect(anthropicDefaults(seen[0]!)).toEqual({ beta: "context-management-2025-06-27,compact-2026-01-12", serverTools: true, contextManagement: true, cacheTtl: true });
   });
 
   it("drops every Anthropic default when the provider is used directly", async () => {

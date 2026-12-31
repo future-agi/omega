@@ -61,7 +61,7 @@ describe("omega contract --backend without an API key", { timeout: 30_000 }, () 
     expect(stderr).not.toContain("Provider unavailable");
     expect(stdout).toContain("Effective server tools: web_search, web_fetch\n");
     expect(stdout).toContain("Provider defaults for claude-sonnet-4-6:\n");
-    expect(stdout).toContain("- Prompt-cache TTL: 1h. One-hour cache writes cost twice the input rate. Turn off: providerDefaults.promptCacheTtl: false\n");
+    expect(stdout).toContain("- Prompt-cache TTL: 5m. Cache writes cost 1.25 times the input rate. Turn off: providerDefaults.promptCacheTtl: false\n");
     expect(stdout.split(WARNING)).toHaveLength(2);
     expect(stdout.trimEnd().endsWith(WARNING)).toBe(true);
   });

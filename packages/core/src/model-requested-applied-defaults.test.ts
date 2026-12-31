@@ -47,14 +47,14 @@ async function requested(provider: ReturnType<typeof createProviderFromModel>, m
 }
 
 describe("model.requested appliedDefaults", () => {
-  it("anthropic on its own API: betas, edits, a one-hour cache, server tools; toolCount counts them", async () => {
+  it("anthropic on its own API: betas, edits, a five-minute cache, server tools; toolCount counts them", async () => {
     const provider = createProviderFromModel("anthropic:claude-test", { apiKey: SECRET_KEY, fetch: anthropicFetch(), retry: false, env: {} });
     const event = await requested(provider, "anthropic:claude-test");
     expect(event.data.appliedDefaults).toEqual({
       provider: "anthropic",
       betas: ["context-management-2025-06-27", "compact-2026-01-12"],
       contextManagement: ["clear_thinking_20251015", "clear_tool_uses_20250919", "compact_20260112"],
-      cacheTtl: "1h",
+      cacheTtl: "5m",
       serverTools: ["web_search", "web_fetch"],
       optedOut: [],
       optOut: {
@@ -62,7 +62,7 @@ describe("model.requested appliedDefaults", () => {
         promptCacheTtl: "providerDefaults: { promptCacheTtl: false }",
         contextManagement: "providerDefaults: { contextManagement: false }"
       },
-      costs: providerDefaultCosts(["serverTools", "promptCacheTtl", "contextManagement"], ["web_search", "web_fetch"])
+      costs: providerDefaultCosts(["serverTools", "contextManagement"], ["web_search", "web_fetch"])
     });
     expect(event.data.toolCount).toBe(3);
     expect(event.data.serverToolCount).toBe(2);
@@ -84,7 +84,7 @@ describe("model.requested appliedDefaults", () => {
     const applied = (await requested(provider, "anthropic:claude-test")).data.appliedDefaults as Record<string, unknown>;
     expect(applied.serverTools).toEqual([]);
     expect(applied.optedOut).toEqual(["serverTools"]);
-    expect(applied.cacheTtl).toBe("1h");
+    expect(applied.cacheTtl).toBe("5m");
   });
 
   it("openai o4-mini with a reasoning effort: summary auto and no tier", async () => {

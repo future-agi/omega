@@ -231,7 +231,7 @@ export interface ChatConfig {
   readonly learning?: boolean; /** false keeps the project memory blocks out of each turn (`--no-memory-blocks`). */ readonly memoryBlocks?: boolean;
   /** Restrict which chat memory scopes and kinds are eligible for recall. */
   readonly memoryPolicy?: ChatMemoryPolicy;
-  /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off";
+  /** "off" turns off the verify gate of a one-shot run (`--verify-gate off`, chat/headless-verify-gate.ts). */ readonly verifyGate?: "on" | "off"; /** "off" is `--no-finish-gate`; "on" also asks for a check after every code change (chat/finish-gate.ts). */ readonly finishGate?: "on" | "off";
   /** OMEGA-VERIFY-TREE mode ("off" | "fast" | "deep"); defaults to "fast" for file-mutating turns. */
   readonly verifyMode?: ChatVerifyMode;
   /** Omega MCP v3.1 smart tool routing (auto-defers >12 MCP tools behind tool_search unless false). */
@@ -560,7 +560,7 @@ export function pickChatConfig(raw: Record<string, unknown> | undefined): ChatCo
   if (typeof chat.memoryBlocks === "boolean") out.memoryBlocks = chat.memoryBlocks;
   const memoryPolicy = Object.hasOwn(chat, "memoryPolicy") ? pickChatMemoryPolicy(chat.memoryPolicy) : undefined;
   if (memoryPolicy !== undefined) out.memoryPolicy = memoryPolicy;
-  if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; // verifyGate: chat/headless-verify-gate.ts
+  if (chat.verifyGate === "on" || chat.verifyGate === "off") out.verifyGate = chat.verifyGate; const finishGate = ownField(chat, "finishGate"); if (finishGate === "on" || finishGate === "off") out.finishGate = finishGate; // verifyGate: chat/headless-verify-gate.ts; finishGate: chat/finish-gate.ts
   if (Object.hasOwn(chat, "verifyMode") && (chat.verifyMode === "off" || chat.verifyMode === "fast" || chat.verifyMode === "deep")) {
     out.verifyMode = chat.verifyMode;
   }
@@ -1420,7 +1420,7 @@ export function augmentArgsWithConfig(
   }
   if (config.learning === false && !hasFlag(args, "--no-learning") && valueAfter(args, "--learning") === undefined) {
     out.push("--no-learning");
-  } // "memoryBlocks": false becomes --no-memory-blocks in chat/memory-block-flag.ts (omega chat alone reads it)
+  } if (Object.prototype.hasOwnProperty.call(config, "finishGate") && config.finishGate !== undefined) out.push(config.finishGate === "off" ? "--no-finish-gate" : "--finish-gate-on"); // read by chat/finish-gate.ts. "memoryBlocks": false becomes --no-memory-blocks in chat/memory-block-flag.ts (omega chat alone reads it)
   if (config.preactionDeny === true && !hasFlag(args, "--preaction-deny")) {
     out.push("--preaction-deny");
   }

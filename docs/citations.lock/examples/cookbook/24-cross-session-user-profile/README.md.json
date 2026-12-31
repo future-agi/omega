@@ -4,7 +4,7 @@
   "docs": {
     "examples/cookbook/24-cross-session-user-profile/README.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/framework.ts:7681-7683": [{ "text": "if (isWorkflowShape(value)) assertSerializableWorkflowReducers(value as unknown as AgentWorkflow);", "sha": "9be95fe62a79" }],
+      "packages/core/src/framework.ts:7698-7700": [{ "text": "if (isWorkflowShape(value)) assertSerializableWorkflowReducers(value as unknown as AgentWorkflow);", "sha": "9be95fe62a79" }],
       "packages/core/src/runtime-memory-write-screen.ts:24-35": [{ "text": "export function resolveRuntimeMemoryWriteGate(option: RuntimeMemoryWriteGateOption | undefined): MemoryWriteGate | undefined {", "sha": "47ef7941354f" }],
       "packages/core/src/runtime.ts:10901-10907": [{ "text": "/**", "sha": "e8549e1a0934" }],
       "packages/core/src/runtime.ts:12433-12445": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],

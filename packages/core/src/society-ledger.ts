@@ -6,7 +6,7 @@
  * itself instead of every handoff resetting context. Delete it and the agents' available actions change
  * (they can no longer share or accumulate knowledge), not just the words they read.
  *
- * It fixes two documented defects of the committee-style society (see docs/programs/omega-terminal-bench/
+ * It fixes two documented defects of the committee-style society (see the society design note,
  * EMERGENT-SOCIETY-DESIGN.md):
  *   1. CONTEXT FRAGMENTATION — ~18 separate workers, every handoff a context reset. With the ledger, a
  *      later member reads the accumulated findings/results/decisions/failures instead of re-deriving them.

@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -10,8 +11,10 @@ import {
 } from "@omega/core";
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { reportingOmegaSettings } from "./omega-folder.js";
-import { chatSandboxPolicy, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
+import { CHAT_FORBIDDEN_PATHS, chatOmegaVaultPaths, chatSandboxPolicy, resolveEffectiveChatShellConfinement, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
 import { type AskedSandbox, hasYesToLine, withYesToLine } from "./unfinished-line.js";
+
+const FILESYSTEM_ROOT = path.parse(process.cwd()).root;
 
 export interface ReadRootSandboxOptions {
   readonly primaryRoot: string;
@@ -19,6 +22,8 @@ export interface ReadRootSandboxOptions {
   /** Session-scoped roots granted file-tool writes by the operator. */
   readonly getExtraWritableDirs?: () => readonly string[];
   readonly containerFullAccess?: boolean;
+  /** The operator gave this chat full access in a trusted directory. */
+  readonly fullAccess?: boolean;
   readonly policyOptions?: ChatSandboxPolicyOptions;
   /** Named values selected for this chat session. Values never come from project files. */
   readonly chatSecretEnv?: Readonly<Record<string, string>>;
@@ -30,6 +35,8 @@ export class ReadRootSandbox extends LocalSandbox {
   readonly lines: object = Object.freeze({});
   readonly ownPaths: boolean;
   private readonly containerFullAccess: boolean;
+  /** Full access with an unconfined shell (a container, or confinement turned off): the file tools reach what the shell reaches. */
+  private readonly filesFollowShell: boolean;
   private readonly getExtraReadDirs: () => readonly string[];
   private readonly getExtraWritableDirs: () => readonly string[];
   private readonly policyOptions: ChatSandboxPolicyOptions;
@@ -44,6 +51,8 @@ export class ReadRootSandbox extends LocalSandbox {
     super(chatSandboxPolicy(primaryRoot, policyOptions));
     this.primaryRoot = primaryRoot;
     this.containerFullAccess = options.containerFullAccess === true;
+    const confinement = resolveEffectiveChatShellConfinement(policyOptions);
+    this.filesFollowShell = this.containerFullAccess ? confinement !== "required" : options.fullAccess === true && confinement === "off";
     this.getExtraReadDirs = options.getExtraReadDirs ?? (() => []);
     this.getExtraWritableDirs = options.getExtraWritableDirs ?? (() => []);
     this.policyOptions = policyOptions;
@@ -105,6 +114,11 @@ export class ReadRootSandbox extends LocalSandbox {
     return [this.primaryRoot, ...this.extraReadRoots()];
   }
 
+  /** The published write roots: the workspace, the operator's grants, and the whole filesystem where the file tools follow the shell. */
+  protected override fileToolWriteRoots(): readonly string[] {
+    return [this.primaryRoot, ...this.extraWritableRoots(), ...(this.filesFollowShell && this.primaryRoot !== FILESYSTEM_ROOT ? [FILESYSTEM_ROOT] : [])];
+  }
+
   /** The dynamic writable roots are explicit session grants, not the read-only `/add-dir` roots. */
   protected extraWritableRoots(): readonly string[] {
     const roots: string[] = [];
@@ -161,13 +175,47 @@ export class ReadRootSandbox extends LocalSandbox {
       : this.withExtraWritableRoot(root, this.absolutePath(dirPath), (sandbox, routedPath) => sandbox.deleteDirectory(routedPath, options));
   }
 
+  /**
+   * The rules for a root beside the workspace. One that holds the workspace (the whole filesystem, a scratch folder with
+   * the workspace in it) also keeps the workspace's protected paths closed. The Omega home of this session stays closed
+   * too, also when the workspace lies inside it or the operator added that home itself or a folder around it; only a
+   * folder the operator added inside that home is open.
+   */
+  private policyForRoot(root: string, options: ChatSandboxPolicyOptions = this.policyOptions): ReturnType<typeof chatSandboxPolicy> {
+    const policy = chatSandboxPolicy(root, options);
+    const realRoot = realPath(root);
+    const holdsWorkspace = isPathInsideRoot(realRoot, realPath(this.primaryRoot));
+    const openedInside = (vault: string): boolean => !this.isAutomaticRoot(root) && realRoot !== realPath(vault) && isPathInsideRoot(realPath(vault), realRoot);
+    return {
+      ...policy,
+      antiLeak: { ...policy.antiLeak, forbiddenPaths: [
+        ...(policy.antiLeak?.forbiddenPaths ?? []),
+        ...[this.policyOptions.env, process.env].flatMap((env) => chatOmegaVaultPaths(undefined, env)).filter((vault) => !openedInside(vault)),
+        ...(holdsWorkspace ? (this.containerFullAccess ? [".omega"] : CHAT_FORBIDDEN_PATHS).map((entry) => path.join(this.primaryRoot, entry)) : [])
+      ] }
+    };
+  }
+
+  /** A root nobody asked for: the scratch folders of a container and the whole filesystem. */
+  private isAutomaticRoot(root: string): boolean {
+    return !this.operatorRoots().includes(root);
+  }
+
+  private operatorRoots(): readonly string[] {
+    return [...this.getExtraReadDirs(), ...this.getExtraWritableDirs()]
+      .filter((entry) => entry.trim().length > 0)
+      .map((entry) => path.resolve(this.primaryRoot, entry));
+  }
+
   private absolutePath(requestedPath: string): string {
     return path.isAbsolute(requestedPath) ? path.resolve(requestedPath) : path.resolve(this.primaryRoot, requestedPath);
   }
 
   private writableRootFor(requestedPath: string): string | undefined {
     const resolved = this.absolutePath(requestedPath);
-    return this.extraWritableRoots().find((root) => isPathInsideRoot(root, resolved));
+    const own = isPathInsideRoot(this.primaryRoot, resolved);
+    // A file of the workspace keeps the workspace's rules when the operator added a folder around the workspace.
+    return this.extraWritableRoots().find((root) => isPathInsideRoot(root, resolved) && !(own && isPathInsideRoot(root, this.primaryRoot))) ?? (this.filesFollowShell && !own ? FILESYSTEM_ROOT : undefined);
   }
 
   private commonWritableRoot(from: string, to: string): string | undefined {
@@ -184,7 +232,7 @@ export class ReadRootSandbox extends LocalSandbox {
     if (!isPathInsideRoot(root, requestedPath)) {
       throw new Error(`Sandbox writable root escape: ${requestedPath}`);
     }
-    const sandbox = new LocalSandbox(chatSandboxPolicy(root, this.policyOptions));
+    const sandbox = new LocalSandbox(this.policyForRoot(root));
     try {
       return await operation(sandbox, path.relative(root, requestedPath));
     } finally {
@@ -324,9 +372,9 @@ export class ReadRootSandbox extends LocalSandbox {
 
   /** The operator's read dirs inside the primary root, each with the rules `file_read` applies in it. */
   private async allowedInsideWorkspace(): Promise<readonly { readonly root: string; readonly sandbox: LocalSandbox; readonly protection: SandboxSearchProtection | undefined }[]> {
-    const roots = this.extraReadRoots().filter((root) => isPathInsideRoot(this.primaryRoot, root));
+    const roots = this.extraReadRoots().filter((root) => !this.isAutomaticRoot(root) && isPathInsideRoot(this.primaryRoot, root));
     const allowed = await Promise.all(roots.map(async (root) => {
-      const sandbox = new LocalSandbox(chatSandboxPolicy(root, this.containerFullAccess ? { containerFullAccess: true } : {}));
+      const sandbox = new LocalSandbox(this.policyForRoot(root, this.containerFullAccess ? { containerFullAccess: true } : {}));
       try {
         return [{ root, sandbox, protection: await sandbox.searchProtection(root) }];
       } catch {
@@ -344,12 +392,13 @@ export class ReadRootSandbox extends LocalSandbox {
     let lastExtraError: unknown;
     for (const root of this.extraReadRoots()) {
       const routedPath = routePathInsideRoot(this.primaryRoot, root, requestedPath);
-      if (routedPath === undefined) {
+      // What the workspace's own rules refused is not read through a root nobody asked for instead.
+      if (routedPath === undefined || (this.isAutomaticRoot(root) && isPathInsideRoot(this.primaryRoot, routedPath))) {
         continue;
       }
       try {
         return await operation(
-          new LocalSandbox(chatSandboxPolicy(root, this.containerFullAccess ? { containerFullAccess: true } : {})),
+          new LocalSandbox(root === FILESYSTEM_ROOT ? this.policyForRoot(root) : this.policyForRoot(root, this.containerFullAccess ? { containerFullAccess: true } : {})),
           routedPath
         );
       } catch (error) {
@@ -371,6 +420,7 @@ export class ReadRootSandbox extends LocalSandbox {
     if (this.containerFullAccess) {
       candidates.push(os.tmpdir(), "/tmp");
     }
+    if (this.filesFollowShell) candidates.push(FILESYSTEM_ROOT);
     for (const entry of candidates) {
       if (entry.trim().length === 0) {
         continue;
@@ -460,8 +510,17 @@ function routePathInsideRoot(primaryRoot: string, root: string, requestedPath: s
   return isPathInsideRoot(root, resolved) ? resolved : undefined;
 }
 
+/** The path without links, or as it is when it is not there. */
+function realPath(target: string): string {
+  try {
+    return realpathSync(target);
+  } catch {
+    return target;
+  }
+}
+
 function isPathInsideRoot(root: string, resolved: string): boolean {
-  return resolved === root || resolved.startsWith(`${root}${path.sep}`);
+  return resolved === root || resolved.startsWith(root.endsWith(path.sep) ? root : `${root}${path.sep}`);
 }
 
 /**

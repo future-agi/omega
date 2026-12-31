@@ -244,7 +244,7 @@ Once the cap is reached, the next model request has `toolChoice: "none"`, so the
 
 <details><summary>Source</summary>
 
-The runtime option and its default of 1: `packages/core/src/runtime.ts:1877-1888`, `packages/core/src/runtime.ts:2398`. The agent override: `packages/core/src/types.ts:1161-1168`, applied at `packages/core/src/runtime.ts:8846-8849`. `maxToolCalls`: documented at `packages/core/src/runtime.ts:1454-1459`, checked at `packages/core/src/runtime.ts:2829-2831`, counted per plan at `packages/core/src/runtime.ts:6837-6845`, skipped calls at `packages/core/src/runtime.ts:6987-7035`, the answer turn at `packages/core/src/runtime.ts:6900-6919` and `packages/core/src/runtime.ts:5307-5311`. `app.run()` forwards the run options: `packages/core/src/framework.ts:1889-1893`, `packages/core/src/framework.ts:5227-5233`, and ends in `runtime.run()`: `packages/core/src/canonical-agent-controller.ts:173`.
+The runtime option and its default of 1: `packages/core/src/runtime.ts:1877-1888`, `packages/core/src/runtime.ts:2398`. The agent override: `packages/core/src/types.ts:1161-1168`, applied at `packages/core/src/runtime.ts:8846-8849`. `maxToolCalls`: documented at `packages/core/src/runtime.ts:1454-1459`, checked at `packages/core/src/runtime.ts:2829-2831`, counted per plan at `packages/core/src/runtime.ts:6837-6845`, skipped calls at `packages/core/src/runtime.ts:6987-7035`, the answer turn at `packages/core/src/runtime.ts:6900-6919` and `packages/core/src/runtime.ts:5307-5311`. `app.run()` forwards the run options: `packages/core/src/framework.ts:1889-1893`, `packages/core/src/framework.ts:5240-5246`, and ends in `runtime.run()`: `packages/core/src/canonical-agent-controller.ts:173`.
 
 </details>
 
@@ -258,7 +258,7 @@ The runtime option and its default of 1: `packages/core/src/runtime.ts:1877-1888
 
 <details><summary>Source</summary>
 
-Options that `app.run()` recognises: `packages/core/src/framework.ts:7727-7735`; an unknown agent id throws: `packages/core/src/framework.ts:1826-1840`. The count is kept per run and reserved when the plan arrives: `packages/core/src/runtime.ts:4549`, `packages/core/src/runtime.ts:6837-6845`.
+Options that `app.run()` recognises: `packages/core/src/framework.ts:7744-7752`; an unknown agent id throws: `packages/core/src/framework.ts:1826-1840`. The count is kept per run and reserved when the plan arrives: `packages/core/src/runtime.ts:4549`, `packages/core/src/runtime.ts:6837-6845`.
 
 </details>
 

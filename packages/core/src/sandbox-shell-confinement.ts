@@ -910,7 +910,7 @@ export function describeSandboxConfinement(
       : []),
     ...(mountNamespace !== undefined && mountNamespace.enforced ? [SANDBOX_MOUNT_NAMESPACE_SOCKET_SCOPE_NOTE] : [])
   ];
-  const fileToolClaim = `file tools: confined to ${input.fileToolWritableRoots.join(", ")}`;
+  const fileToolClaim = input.fileToolWritableRoots.some((root) => path.dirname(root) === root) ? "file tools: NOT confined to the workspace — they read and write the whole filesystem except protected paths" : `file tools: confined to ${input.fileToolWritableRoots.join(", ")}`;
   const kernelClaim = kernelRules === undefined ? "" : describeKernelRules(kernelRules, input.root);
   const summary = writeEnforced
     ? `${fileToolClaim} · ` +

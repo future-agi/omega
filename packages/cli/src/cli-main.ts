@@ -1143,7 +1143,17 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   }
 
   if (command === "chat") {
-    ({ chatCommand } = await import("./chat-command.js")); process.exitCode = await chatCommand(args.slice(1));
+    const { runChatWithTrajectoryOut } = await import("./chat/trajectory-out.js");
+    process.exitCode = await runChatWithTrajectoryOut(args.slice(1), async (chatArgs) => {
+      const { CHAT_FINISH_GATE_ENV, withoutNoFinishGateFlag } = await import("./chat/finish-gate.js");
+      const rest = withoutNoFinishGateFlag(chatArgs);
+      if (rest !== undefined) {
+        ({ chatCommand } = await import("./chat-command.js"));
+        return await chatCommand(rest, { env: { ...process.env, [CHAT_FINISH_GATE_ENV]: "off" } });
+      }
+      ({ chatCommand } = await import("./chat-command.js"));
+      return await chatCommand(chatArgs);
+    });
     return;
   }
 
@@ -8014,7 +8024,7 @@ export function createProvider(
   args: string[],
   env: Readonly<Record<string, string | undefined>> = process.env
 ): ProviderSetup {
-  const setup = createUncappedProvider(args, env);
+  const setup = withEnvironmentRoute(createUncappedProvider(args, env), env);
   const cap = parseMaxOutputTokens(valueAfter(args, "--max-output-tokens"));
   if (!cap.ok) throw new Error(cap.message);
   return cap.tokens === undefined ? setup : { ...setup, provider: withMaxOutputTokens(setup.provider, cap.tokens) };
@@ -11725,7 +11735,7 @@ let { verificationVerdictLine } = {} as typeof import("@omega/agent-harness/agen
 
 /** The raw printer is also tested without runMain's output masking boundary. */
 export { printWorkflowRun };
-/** The Terminal-Bench run summary printer, tested for its one Verification line. */
+/** The official run summary printer, tested for its one Verification line. */
 export { printBenchRun };
 
 /** Approval ids and reasons may literally be --reject; only an unconsumed option changes the decision. */
@@ -12380,4 +12390,13 @@ import { agentModelProviders, backendFlagsToRepeat, blockedAgentText, blockedNod
 /** The providers of `omega workflow run`, `eval`, `approve` and `resume` for the agents written in `files`. */
 function workflowProviders(args: string[], files: readonly unknown[]): Promise<AgentModelProviders> {
   return agentModelProviders({ args, files, backend: true, create: () => createProvider(args), infer: (model) => tryCreateProviderFromSpecModel(model, process.env) });
+}
+import { readRouteOverrides, withRouteOverrides } from "./providers/route-overrides.js";
+
+/** The `--provider` route with the window, output limit and input modalities the environment names for it. */
+function withEnvironmentRoute(setup: ProviderSetup, env: Readonly<Record<string, string | undefined>>): ProviderSetup {
+  const reading = readRouteOverrides(env);
+  if (!reading.ok) throw new Error(reading.message);
+  for (const notice of reading.notices) process.stderr.write(notice);
+  return { ...setup, provider: withRouteOverrides(setup.provider, reading.overrides) };
 }

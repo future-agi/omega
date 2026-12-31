@@ -17,7 +17,7 @@
       "packages/core/src/runtime.ts:5307-5311": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
       "packages/core/src/runtime.ts:5421": [{ "text": "// taken here; for any hard ledger the run cap rides as a default allowance, which the ledger lowers", "sha": "acf3d5063d27" }],
       "packages/core/src/runtime.ts:6049": [{ "text": "};", "sha": "df3982fd6101" }],
-      "packages/core/src/runtime.ts:6185-6272": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "0865d0df4e0d" }],
+      "packages/core/src/runtime.ts:6185-6272": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "b36b9145214a" }],
       "packages/core/src/runtime.ts:6400-6475": [{ "text": "(!actionFollowThroughRoomFinalization || actionFollowThroughHasAnswerRoom(turn));", "sha": "16ac996a66d9" }],
       "packages/core/src/runtime.ts:8212": [{ "text": "context", "sha": "ea7792a26f40" }],
       "packages/core/src/runtime.ts:868-869": [{ "text": "}", "sha": "412ca345ccf7" }],

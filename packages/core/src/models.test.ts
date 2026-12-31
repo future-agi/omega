@@ -2885,9 +2885,9 @@ describe("normalizeModelUsage", () => {
       cache_read_input_tokens: 900,
       cache_creation_input_tokens: 100
     })).toEqual({ inputTokens: 1030, outputTokens: 8, cacheReadInputTokens: 900, cacheWriteInputTokens: 100 });
-    // Zero cache counters change nothing.
+    // Zero cache counters change no total. They stay, because an absent count means that none was reported.
     expect(normalizeModelUsage({ input_tokens: 7, output_tokens: 3, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 }))
-      .toEqual({ inputTokens: 7, outputTokens: 3 });
+      .toEqual({ inputTokens: 7, outputTokens: 3, cacheReadInputTokens: 0, cacheWriteInputTokens: 0 });
   });
 
   it("does not add cache counts to a chat-completions prompt_tokens that already includes them", () => {

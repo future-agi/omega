@@ -36,7 +36,7 @@ import {
   type MetacognitionPort,
   type ModelProvider,
   type RotDetector,
-  type SearchFetch
+  type SearchFetch, type TranscriptSummarizer
 } from "@omega/core";
 import { DEFAULT_SIDE_CALL_CACHING, HARNESS_MONITOR_THRESHOLDS, type OrganToggles } from "./profiles.js";
 import { createSideCalls, type SideCallLedger, type SideCalls } from "./side-calls.js";
@@ -151,8 +151,8 @@ export function buildOrgans(options: BuildOrgansOptions): OrganWiring {
     const cfg = organs.contextManager;
     const largeWindow = cfg.windowMax === undefined && modelContextWindow(provider).tokens >= 500_000;
     wiring.contextManager = new RuntimeContextManager({
-      thresholds: HARNESS_MONITOR_THRESHOLDS,
-      model: provider,
+      thresholds: options.transcriptSummarizer === undefined ? HARNESS_MONITOR_THRESHOLDS : { ...HARNESS_MONITOR_THRESHOLDS, compactAtTokenFraction: largeWindow ? HARNESS_MONITOR_THRESHOLDS.compactAtTokenFraction : SUMMARIZE_AT_TOKEN_FRACTION }, windowBudget: true,
+      model: provider, ...(options.transcriptSummarizer !== undefined ? { transcriptSummarizer: options.transcriptSummarizer } : {}),
       ...(cfg.windowMax !== undefined ? { windowMax: cfg.windowMax } : {}),
       ...(largeWindow ? { admitTokenFraction: 0.78 } : {}),
       ...(cfg.metacognition
@@ -451,4 +451,20 @@ function priorTranscriptRanMutation(input: AdversarialVerifyInput & AdversarialV
   return toolkitDeclaresMutating === true
     ? priorHistoryToolCalls.some((call) => call.mutating === true)
     : priorHistoryToolCalls.some((call) => !call.readOnly);
+}
+
+/**
+ * With a summarizer, the transcript is summarized at this share of the window. It is below the 0.6 at which the working
+ * set starts to leave older turns out of a request, so the summary is written while the model could still read them.
+ * A window of 500,000 tokens or more keeps the usual 0.7, because its working set only starts to leave turns out at 0.78.
+ */
+const SUMMARIZE_AT_TOKEN_FRACTION = 0.55;
+
+// Declared last (interfaces merge) so the line numbers the docs cite above are unchanged.
+export interface BuildOrgansOptions {
+  /**
+   * Writes the summary that replaces older turns when the transcript nears the model's window. Absent, older turns
+   * are only left out of a request that would not fit, and nothing is summarized.
+   */
+  readonly transcriptSummarizer?: TranscriptSummarizer;
 }

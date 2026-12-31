@@ -188,7 +188,7 @@ Three things to read from it:
 > [!CAUTION]
 > These commands call the vendor's API with your key, and the vendor bills your account. The cap in `first-real-model.ts` refuses any call that would take the run past 5 US cents at the prices in `PRICE`.
 
-On Anthropic and OpenAI a model string also turns on provider defaults, and some of them bill: Anthropic's web search and fetch tools, one-hour cache writes and context management, and OpenAI's reasoning summary on a reasoning model with an effort set. The cap in this example is a hard budget, so the run leaves the server tools off; without one they are sent. [Billed defaults](#billed-defaults) lists each one; set `providerDefaults: false` on the agent to turn them all off.
+On Anthropic and OpenAI a model string also turns on provider defaults, and some of them bill: Anthropic's web search and fetch tools, five-minute cache writes and context management, and OpenAI's reasoning summary on a reasoning model with an effort set. The cap in this example is a hard budget, so the run leaves the server tools off; without one they are sent. [Billed defaults](#billed-defaults) lists each one; set `providerDefaults: false` on the agent to turn them all off.
 
 <!-- tabs sync=provider -->
 <!-- tab: OpenAI -->
@@ -323,7 +323,7 @@ A model string turns on defaults that change the bill. Each has an opt-out in `p
 | Default | Toward | Cost | Opt out |
 | --- | --- | --- | --- |
 | `web_search` and `web_fetch` server tools | `api.anthropic.com` | Each search is billed per search on top of tokens, and fetched pages add input tokens | `providerDefaults: { serverTools: false }`, or `OMEGA_ANTHROPIC_SERVER_TOOLS=off` |
-| One-hour prompt-cache TTL | `api.anthropic.com` | One-hour cache writes cost twice the input rate | `providerDefaults: { promptCacheTtl: false }` |
+| Five-minute prompt-cache TTL | `api.anthropic.com` | Cache writes cost 1.25 times the input rate | `providerDefaults: { promptCacheTtl: false }` |
 | Context management | `api.anthropic.com` | Old thinking and tool results are cleared, which changes the cached prefix, and past 150,000 input tokens a billed compaction pass reads the prompt again and writes a summary | `providerDefaults: { contextManagement: false }` |
 | Reasoning summary | `api.openai.com`, a reasoning model with an effort set on the provider, the agent or the run | A little more output text | `providerDefaults: { reasoningSummary: false }` |
 
@@ -360,7 +360,7 @@ Set `oneKey: false` to keep vendor routing, or `true` to use the gateway despite
 
 <details><summary>Source</summary>
 
-Option contract: `packages/core/src/models.ts:10308-10321`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
+Option contract: `packages/core/src/models.ts:10314-10327`. Default, forced and explicit routing: `packages/core/src/one-key-gateway.ts:518-579`. Catalogue admission before chat dispatch: `packages/core/src/one-key-gateway.ts:1006-1030`.
 
 </details>
 
@@ -368,7 +368,7 @@ Option contract: `packages/core/src/models.ts:10308-10321`. Default, forced and 
 
 <details><summary>Source</summary>
 
-Option shapes and unit-price meaning: `packages/core/src/models.ts:723-760`, `packages/core/src/models.ts:7024-7025`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7260-7265`, `packages/core/src/models.ts:10331-10337`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1183-1185`.
+Option shapes and unit-price meaning: `packages/core/src/models.ts:723-760`, `packages/core/src/models.ts:7024-7025`; direct-route forwarding and gateway rejection: `packages/core/src/models.ts:7260-7265`, `packages/core/src/models.ts:10337-10343`. Omission, wire fields and validation: `packages/core/src/open-router-options.ts:162-380`; hard-budget fallback refusal: `packages/core/src/models.ts:1183-1185`.
 
 </details>
 

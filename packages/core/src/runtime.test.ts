@@ -2701,12 +2701,10 @@ describe("OmegaRuntime", () => {
     const accepted = output.toolResults.filter((result) => result.ok);
     const rejected = output.toolResults.filter((result) => !result.ok);
     expect(state.maxObserved).toBeGreaterThan(1);
-    expect(accepted).toHaveLength(OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN);
-    expect(accepted.flatMap((result) => result.media ?? [])).toHaveLength(OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN);
-    expect(rejected).toHaveLength(totalCalls - OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN);
-    expect(rejected.every((result) => result.media === undefined)).toBe(true);
-    expect(rejected.every((result) => result.metadata?.mediaAdmissionRejected === true)).toBe(true);
-    expect(rejected.every((result) => result.error?.includes("Tool media budget exceeded for this run"))).toBe(true);
+    // FIFO image eviction keeps every tool call successful while the active provider context stays bounded.
+    expect(accepted).toHaveLength(totalCalls);
+    expect(accepted.flatMap((result) => result.media ?? [])).toHaveLength(totalCalls);
+    expect(rejected).toHaveLength(0);
 
     // The terminal request contains the complete multi-turn history. Its retained binary parts stay
     // bounded too, proving rejected payloads cannot amplify the provider request on later turns.
@@ -2723,10 +2721,10 @@ describe("OmegaRuntime", () => {
         message.content.includes("Tool media budget exceeded for this run")
     );
     expect(retainedMedia).toHaveLength(OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN);
-    expect(rejectionMessages).toHaveLength(totalCalls - OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN);
+    expect(rejectionMessages).toHaveLength(0);
   });
 
-  it("keeps over-budget optional-media tools successful while omitting excess request media", async () => {
+  it("keeps over-budget optional-media tools successful while evicting excess request media", async () => {
     const totalCalls = OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN + 4;
     const calls = Array.from({ length: totalCalls }, (_, tag) => ({
       id: `optional-media-${tag}`,
@@ -2784,13 +2782,12 @@ describe("OmegaRuntime", () => {
 
     expect(output.toolResults).toHaveLength(totalCalls);
     expect(output.toolResults.every((result) => result.ok)).toBe(true);
-    expect(output.toolResults.flatMap((result) => result.media ?? []))
-      .toHaveLength(OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN);
+    expect(output.toolResults.flatMap((result) => result.media ?? [])).toHaveLength(totalCalls);
     const omitted = output.toolResults.filter((result) => result.metadata?.mediaAdmissionOmitted === true);
-    expect(omitted).toHaveLength(totalCalls - OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN);
-    expect(omitted.every((result) =>
+    expect(omitted).toHaveLength(0);
+    expect(output.toolResults.every((result) =>
       (result.content as { usefulText: string }).usefulText.includes("summary") &&
-      (result.content as { mediaAccepted: boolean }).mediaAccepted === false
+      (result.content as { mediaAccepted: boolean }).mediaAccepted === true
     )).toBe(true);
 
     const terminalMessages = provider.requests.at(-1)!.messages;
@@ -2801,7 +2798,7 @@ describe("OmegaRuntime", () => {
       message.role === "tool" &&
       typeof message.content === "string" &&
       message.content.includes("snapshot")
-    )).toHaveLength(totalCalls - OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN);
+    )).toHaveLength(0);
   });
 
   it("projects a dynamic downgrade, hides media tools per turn, and denies a remembered hidden call", async () => {

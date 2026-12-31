@@ -1375,6 +1375,11 @@ interface ModelProvider {
     readonly toolResultMedia?: readonly Modality[] | undefined;
 }
 
+// @public (undocumented)
+interface ModelProvider {
+    readonly refreshPromptCache?: (request: ModelRequest) => Promise<ModelUsage | undefined>;
+}
+
 // @public
 type ModelProviderBilling = "free" | "paid";
 
@@ -1738,7 +1743,7 @@ type OmegaAdversarialVerificationReceipt =
     readonly claim: string;
     readonly retries?: number;
 }
-/** Narrow Terminal-Bench deferral. Shape is load-bearing for the official-grader handoff guard. */
+/** Narrow official-grader deferral. Shape is load-bearing for the official-grader handoff guard. */
 | {
     readonly status: "deferred_to_official_grader";
     readonly authority: typeof OMEGA_TERMINAL_BENCH_OFFICIAL_GRADER_RELEASE_AUTHORITY;

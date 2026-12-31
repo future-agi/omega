@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, pbkdf2Sync } from "node:crypto";
 import { nowIso, type JsonObject, type JsonValue } from "@omega/core";
 import type {
   TerminalBenchScoreLoopDecisionAction,
@@ -227,7 +227,7 @@ export function createTerminalBenchTop5PriorityPlan(
       rawTrialInstructionImported: false,
       promotionAllowed: false,
       antiLeakNotes: [
-        "Priority plans derive from redacted score-loop evidence and do not import task instructions, hidden tests, raw terminal logs, or solution files.",
+        "Priority plans derive from redacted score-loop evidence and do not import task instructions, raw terminal logs, or solution files.",
         "Use this plan to rank implementation modules for the no-UI Terminal-Bench milestone, not to promote benchmark-private memories globally.",
         "UI/UX work remains deferred unless it preserves an already-working no-UI benchmark artifact."
       ]
@@ -531,10 +531,10 @@ function top5PriorityCandidates(plan: TerminalBenchScoreLoopPlan): readonly Top5
       score: assetBlockers > 0 ? boundedScore(86 + assetBlockers * 5) : 0,
       blockerCount: assetBlockers,
       reason: assetGroundingMissingTrials > 0 && plan.taskFocus.generatedArtifactStubTaskIds.length > 0
-        ? `${plan.taskFocus.generatedArtifactStubTaskIds.length} generated-artifact stub signal${plan.taskFocus.generatedArtifactStubTaskIds.length === 1 ? "" : "s"} and ${assetGroundingMissingTrials} discovered-asset grounding miss${assetGroundingMissingTrials === 1 ? "" : "es"} indicate fake/simplified task behavior that hidden tests will punish.`
+        ? `${plan.taskFocus.generatedArtifactStubTaskIds.length} generated-artifact stub signal${plan.taskFocus.generatedArtifactStubTaskIds.length === 1 ? "" : "s"} and ${assetGroundingMissingTrials} discovered-asset grounding miss${assetGroundingMissingTrials === 1 ? "" : "es"} indicate fake or simplified task behavior that independent verification should reject.`
         : assetGroundingMissingTrials > 0
           ? `${assetGroundingMissingTrials} discovered-asset grounding miss${assetGroundingMissingTrials === 1 ? "" : "es"} show the verifier proof did not name required supplied model/data assets.`
-          : `${assetBlockers} generated-artifact stub signal${assetBlockers === 1 ? "" : "s"} indicate fake/simplified task behavior that hidden tests will punish.`,
+          : `${assetBlockers} generated-artifact stub signal${assetBlockers === 1 ? "" : "s"} indicate fake or simplified task behavior that independent verification should reject.`,
       evidenceRefs: taskEvidenceRefs(scoreLoopRef, [
         ...plan.taskFocus.generatedArtifactStubTaskIds,
         ...assetGroundingGapTaskIds
@@ -636,7 +636,7 @@ function top5PriorityCandidates(plan: TerminalBenchScoreLoopPlan): readonly Top5
         "memory promotion remains disabled for task-private content"
       ],
       nonGoals: [
-        "do not train or promote exact task instructions, hidden tests, or solutions",
+        "do not train or promote exact task instructions or solutions",
         "do not start model-weight learning before the benchmark factory is stable"
       ]
     }),
@@ -833,7 +833,13 @@ function cleanObject<T>(value: T): T {
 }
 
 function stableFingerprint(value: JsonValue): string {
-  return createHash("sha256").update(stableStringify(value)).digest("hex");
+  return pbkdf2Sync(
+    stableStringify(value),
+    "omega:top5-priority-fingerprint:v1",
+    4_096,
+    32,
+    "sha256"
+  ).toString("hex");
 }
 
 function stableStringify(value: JsonValue): string {

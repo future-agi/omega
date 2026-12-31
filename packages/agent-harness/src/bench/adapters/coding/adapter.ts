@@ -1,5 +1,5 @@
 // Coding bench adapter — one concern: turn a CodingTask into an AgentTaskInput and grade the finished
-// attempt by REAL execution. The grader never trusts prose: it builds a sandbox over the SAME workspace
+// attempt by REAL execution. The verifier never trusts prose: it builds a sandbox over the SAME workspace
 // the agent edited, writes any hidden (anti-peek) tests AFTER the attempt, runs the fixed verify command,
 // and the exit code is the verdict. A verify that never ran (a sandbox throw) is an honest FAIL, never a
 // pass — an ungradable attempt is a fail with a reason.
@@ -59,7 +59,7 @@ async function readArtifact(sandbox: Sandbox, expectedArtifact: string | undefin
 async function scoreByExecution(task: CodingTask, workdir: string): Promise<TaskScore> {
   const sandbox = createSandbox({ mode: "local", root: workdir, inheritEnv: true }); // benchmark runs keep the host environment
 
-  // Write hidden test files NOW — post-attempt — so the agent could never read or tamper with them.
+  // Write withheld verification files only after the attempt, so the agent cannot read or tamper with them.
   for (const file of task.hiddenTestFiles ?? []) {
     await sandbox.writeFile(file.path, file.contents);
   }

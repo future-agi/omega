@@ -255,7 +255,7 @@ A failing check that runs behaviour refutes; a failing shape or existence check 
 
 <details><summary>Source</summary>
 
-The verifier and its decision rules (`packages/core/src/spec-grounded-verify.ts:2870-3146`), the contract cache (`packages/core/src/spec-grounded-verify.ts:2919-2948`), strong and weak checks (`packages/core/src/spec-grounded-verify.ts:1084-1097`), the parser keeping only quotes of the task (`packages/core/src/spec-grounded-verify.ts:1612-1614`, `packages/core/src/spec-grounded-verify.ts:1808-1830`), the four acceptance cases (`packages/core/src/verification-gate.ts:52-71`).
+The verifier and its decision rules (`packages/core/src/spec-grounded-verify.ts:2871-3147`), the contract cache (`packages/core/src/spec-grounded-verify.ts:2920-2949`), strong and weak checks (`packages/core/src/spec-grounded-verify.ts:1084-1097`), the parser keeping only quotes of the task (`packages/core/src/spec-grounded-verify.ts:1613-1615`, `packages/core/src/spec-grounded-verify.ts:1809-1831`), the four acceptance cases (`packages/core/src/verification-gate.ts:52-71`).
 
 </details>
 

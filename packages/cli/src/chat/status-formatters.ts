@@ -4,7 +4,7 @@ import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { chatStyle, sectionRule, type ChatStyle } from "./theme.js"; import { countTranscriptTurns, type TranscriptTurnCount } from "./transcript-turns.js";
-import { chatSandboxReceipt, type ChatSandboxPolicyOptions } from "./sandbox-policy.js";
+import { chatSandboxReceipt, type ChatSandboxPolicyOptions, type ChatSandboxReceiptOptions } from "./sandbox-policy.js";
 import { parseWebFetchAllowedDomains } from "./web-fetch-egress-gate.js";
 import { formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
 import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./society-lane-tree.js";
@@ -2367,7 +2367,7 @@ export interface ChatPermissionsStatusInput {
   readonly operator: ChatOperatorSnapshot;
   readonly workflow?: ChatWorkflowCockpitSummary;
   /** The options the session's sandbox was made with. Unset, the receipt shows the defaults of a chat. */
-  readonly sandboxPolicyOptions?: ChatSandboxPolicyOptions;
+  readonly sandboxPolicyOptions?: ChatSandboxPolicyOptions; /** Where the running session's file tools reach ({@link ChatSandboxReceiptOptions.fileTools}). */ readonly fileTools?: ChatSandboxReceiptOptions["fileTools"];
   /** Test seam: the network-"none" host probes behind the receipt's `networkNone`. Unset, this host is asked. */
   readonly networkHost?: SandboxNetworkNoneHostInput;
   /** Session-granted or contacted `web_fetch` / `web_fetch_many` egress hosts (AC3). */
@@ -2448,7 +2448,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
   const { enforcement: confinement, tempDirectory, networkNone } = chatSandboxReceipt(
     input.workspaceRoot,
     input.operator.extraReadDirs,
-    { ...input.sandboxPolicyOptions, ...(input.networkHost !== undefined ? { networkHost: input.networkHost } : {}) }
+    { ...input.sandboxPolicyOptions, ...(input.fileTools !== undefined ? { fileTools: input.fileTools } : {}), ...(input.networkHost !== undefined ? { networkHost: input.networkHost } : {}) }
   );
   const network = ownField(confinement, "network");
   // without the mount namespace the approval gate holds back even a low-risk command, so say so.
@@ -2496,7 +2496,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     workspace: input.workspaceRoot,
     sandbox: {
       enabled: true,
-      writableRoot: input.workspaceRoot,
+      writableRoot: wholeFilesystemRoot(confinement.fileTools.writableRoots) ?? input.workspaceRoot,
       claimScope: "file-tools",
       enforcement: confinement,
       tempDirectory,
@@ -4547,3 +4547,9 @@ function protectedPathWords(confinement: SandboxConfinementReport): string {
     ? "no program can write to a protected path that is there, unless it is a link; reads of protected paths are checked by the text guard only"
     : "protected paths are checked by the text guard only";
 }
+
+/** The filesystem root among `roots`, when the file tools may write everywhere. */
+export function wholeFilesystemRoot(roots: readonly string[]): string | undefined {
+  return roots.find((root) => path.dirname(root) === root);
+}
+import path from "node:path";

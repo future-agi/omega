@@ -45,7 +45,7 @@ export function chatTimeoutFlagRefusal(args: readonly string[]): string | undefi
 /**
  * Resolve the interactive chat timeout policy. Nothing is limited unless the operator sets a value:
  * a long build, a delegated agent or a tool waiting on the user must not be cut off by a default.
- * The exact Terminal-Bench release mode keeps every timeout off.
+ * The exact release mode keeps every timeout off.
  */
 export function resolveChatToolTimeoutPolicy(
   args: readonly string[],

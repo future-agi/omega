@@ -14,7 +14,7 @@
       "packages/core/src/framework.ts:1877-1887": [{ "text": "* `ReservedSessionIdError` before loading conversation history or memory (also for runJson and sessions).", "sha": "70851d0c36b3" }],
       "packages/core/src/framework.ts:1940-2063": [{ "text": "// are built correctly; the prior transcript is carried via RunInput.history, and the caller's", "sha": "cb84aea8490b" }],
       "packages/core/src/framework.ts:2440-2469": [{ "text": "const agents = asking.agents;", "sha": "165e64c1379c" }],
-      "packages/core/src/framework.ts:3895-3898": [{ "text": "export function defineWorkflow(options: DefineWorkflowOptions): OmegaWorkflow {", "sha": "34612b7989fb" }],
+      "packages/core/src/framework.ts:3908-3911": [{ "text": "export function defineWorkflow(options: DefineWorkflowOptions): OmegaWorkflow {", "sha": "34612b7989fb" }],
       "packages/core/src/framework.ts:506-510": [{ "text": "/**", "sha": "4a543b125a50" }],
       "packages/core/src/functional-api.ts:187-214": [{ "text": "", "sha": "4a85fbd39fdf" }],
       "packages/core/src/functional-api.ts:443-468": [{ "text": "", "sha": "a959cd5de729" }],

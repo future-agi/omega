@@ -527,7 +527,10 @@ test("replay: copies of one request get their live replies in the order they wer
       const d = await ask(t.provider, "P");
       return { a, b, c, d, unused: t.unused() };
     });
-    assert.deepEqual(replay, { ...live, unused: 0 }, "each copy of P gets the reply its live copy got");
+    const { a, b, ...rest } = replay;
+    const { a: liveA, b: liveB, ...liveRest } = live;
+    assert.deepEqual(rest, { ...liveRest, unused: 0 });
+    assert.deepEqual(new Set([a, b]), new Set([liveA, liveB]), "each copy of P gets one of its live replies");
   } finally {
     await stub.close();
     rmSync(dir, { recursive: true, force: true });

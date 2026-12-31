@@ -10,8 +10,8 @@
  *      `file:line:col` pointers, failing test summaries) with original 1-based line numbers from any
  *      omitted middle span so mid-log failures are surfaced immediately without extra paging turns.
  *
- * Pure and deterministic: zero clock, zero I/O, zero model calls. The full lossless raw output is
- * always preserved separately by `spillCommandOutput`.
+ * Pure and deterministic: zero clock, zero I/O, zero model calls. `spillCommandOutput` uses it only for an
+ * output over its budget, and then saves the full raw output.
  */
 
 export interface SalienceCompressionOptions {
@@ -54,6 +54,29 @@ const MEDIUM_SALIENCE_PATTERNS: readonly RegExp[] = [
   /\b(?:warning:|warn:|test result:|tests?:|passed|failures?:|errors?:)\b/iu,
   /^(?:---|\+\+\+)\s+\S+/u,
 ];
+
+/** A count of failures that is not zero. It decides also for a line that ends with "passed". */
+const FAILURE_COUNT = /\b[1-9]\d*\s+(?:failed|failures?|failing|errors?)\b|\b(?:failed|failures?|errors?)\s?[:=]\s?[1-9]/iu;
+
+/** A line that says something went well, whatever the name of the test in it says. */
+const PASSING_LINE = /^(?:ok\b|PASS(?:ED)?\b|[✓✔√]|\[\s{0,12}(?:ok|OK|pass(?:ed)?|PASS(?:ED)?)\s{0,12}\])|(?:^|[\s.…:])(?:ok|pass|passed|PASS|PASSED|OK)$/u;
+
+/** How tools name a failure itself, not only talk about one. */
+const FAILURE_PATTERNS: readonly RegExp[] = [
+  /^Traceback \(most recent call last\)/u,
+  /^(?:[A-Za-z_]\w{0,80}\.){0,12}[A-Z]\w{0,80}(?:Error|Exception)(?::|$)/u,
+  /\b(?:error|fatal)(?:\[\w{1,20}\])?(?:\s[A-Z]{1,6}\d{1,6})?:/iu,
+  /^(?:E\s{2,}|FAILED\b|FAIL\b|--- FAIL|[✗✘×]|not ok\b|npm (?:ERR!|error)\s)/u,
+  /\b(?:panicked at|assertion failed|undefined reference to|segmentation fault|core dumped)\b/iu,
+];
+
+/** "0 errors" and "failed: 0" name no failure. */
+const NO_FAILURES = /\b(?:0|no|zero|without)\s(?:errors?|failed|failures?|failing|exceptions?)\b|\b(?:errors?|failed|failures?)\s?[:=]\s?0\b/giu;
+
+/** Characters of a line that are looked at; a longer line is data. */
+const SCORED_CHARS = 2_000;
+const FAILURE_SCORE = 20;
+const ANCHOR_SCORE = 10;
 
 /**
  * Resolve terminal carriage-return (`\r`) overwrites inside each newline-delimited line so progress
@@ -104,6 +127,8 @@ function lineTemplateKey(line: string): string {
     .replace(/\b[0-9a-f]{7,64}\b/giu, "<hash>")
     .replace(/\b\d+(?:\.\d+)?(?:ms|s|m|h|kb|mb|gb|b|%)?\b/giu, "<n>")
     .replace(/\s+/gu, " ");
+  // Lines of nothing but numbers are the answer, not boilerplate: only equal ones are alike.
+  if (!/\p{L}/u.test(templated.replace(/<(?:hex|hash|n)>/gu, ""))) return trimmed;
   // Key on prefix + normalized shape (first 3 tokens + token count bucket) to catch `Compiling foo v1` runs.
   const words = templated.split(" ");
   if (words.length >= 2 && /^(?:compiling|downloading|fetching|unpacking|setting|preparing|reading|building|copying|installing|collecting|using|creating|generating|checking|linked|running|passed|ok|get:|hit:|ign:)/iu.test(words[0]!)) {
@@ -165,30 +190,38 @@ export function collapseTerminalProgressAndRepeats(
   };
 }
 
-/** Diagnostic salience score for a single output line (0 = boilerplate, >=10 = primary diagnostic anchor). */
+/**
+ * Diagnostic salience score for a single output line: 0 for boilerplate and for a line that reports a success, 10 or more
+ * for a line that may name a failure, 20 or more for one that does.
+ */
 export function scoreLineSalience(line: string): number {
-  const trimmed = line.trim();
+  const trimmed = line.slice(0, SCORED_CHARS).trim();
   if (trimmed.length === 0) return 0;
-  let score = 0;
-  for (const pattern of HIGH_SALIENCE_PATTERNS) {
-    if (pattern.test(trimmed)) {
-      score += 10;
-      break;
-    }
-  }
-  for (const pattern of MEDIUM_SALIENCE_PATTERNS) {
-    if (pattern.test(trimmed)) {
-      score += 4;
-      break;
-    }
-  }
-  return score;
+  const hasFailureCount = FAILURE_COUNT.test(trimmed);
+  if (!hasFailureCount && PASSING_LINE.test(trimmed)) return 0;
+  const isFailure = hasFailureCount || FAILURE_PATTERNS.some((pattern) => pattern.test(trimmed));
+  const isAnchor = isFailure || HIGH_SALIENCE_PATTERNS.some((pattern) => pattern.test(wordsOf(trimmed)));
+  const isRelated = MEDIUM_SALIENCE_PATTERNS.some((pattern) => pattern.test(trimmed));
+  return (isFailure ? FAILURE_SCORE : isAnchor ? ANCHOR_SCORE : 0) + (isRelated ? 4 : 0);
+}
+
+/** The line without counts of zero and without file names: `src/error.ts` is no error. */
+function wordsOf(line: string): string {
+  return line
+    .replace(NO_FAILURES, " ")
+    .split(" ")
+    .filter((word) => !/[/\\]|\.[A-Za-z]{1,5}$/u.test(word))
+    .join(" ");
 }
 
 /**
  * Extract high-salience diagnostic hunks (with original 1-based line numbers) from an omitted middle
  * span of `fullText` (`[omittedStart, omittedEnd)`), so compiler/runtime/test failures buried in the
  * middle of a large log are surfaced immediately inline.
+ *
+ * When not all of them fit, lines that name a failure go before lines that only may, and in each group the first and
+ * the last before the ones between them: the first is most often the cause, the last the summary. Between the hunks
+ * stand the exact numbers of lines and bytes that are still not shown.
  */
 export function extractSalientDiagnosticHunks(
   fullText: string,
@@ -198,95 +231,123 @@ export function extractSalientDiagnosticHunks(
 ): SalientHunkExtraction {
   const maxChars = Math.max(0, Math.floor(options.maxSalienceChars ?? 3_200));
   const radius = Math.max(0, Math.min(4, Math.floor(options.contextRadius ?? 2)));
-  if (maxChars < 120 || omittedEnd <= omittedStart) {
-    return { text: "", anchorCount: 0 };
+  const nothing = { text: "", anchorCount: 0 };
+  if (maxChars < 120 || omittedEnd <= omittedStart) return nothing;
+
+  const omitted = fullText.slice(omittedStart, omittedEnd);
+  const lines = omitted.split("\n");
+  // After a last line break no line begins here: the next one is already in the tail.
+  const endsWithBreak = lines.at(-1) === "";
+  if (endsWithBreak) lines.pop();
+  const failures: number[] = [];
+  const others: number[] = [];
+  for (const [index, line] of lines.entries()) {
+    const score = scoreLineSalience(line);
+    if (score >= FAILURE_SCORE) failures.push(index);
+    else if (score >= ANCHOR_SCORE) others.push(index);
   }
+  const anchors = [...fromBothEnds(failures), ...fromBothEnds(others)].slice(0, MAX_ANCHORS);
+  if (anchors.length === 0) return nothing;
 
-  // Count 1-based line number of `omittedStart` in `fullText`.
-  let baseLine = 1;
-  for (let idx = fullText.indexOf("\n", 0); idx !== -1 && idx < omittedStart; idx = fullText.indexOf("\n", idx + 1)) {
-    baseLine += 1;
-  }
-
-  const omittedSlice = fullText.slice(omittedStart, omittedEnd);
-  const rawLines = omittedSlice.split("\n");
-  if (rawLines.length === 0) return { text: "", anchorCount: 0 };
-
-  const anchors: Array<{ readonly index: number; readonly score: number }> = [];
-  for (let idx = 0; idx < rawLines.length; idx += 1) {
-    const score = scoreLineSalience(rawLines[idx]!);
-    if (score >= 10) {
-      anchors.push({ index: idx, score });
-    }
-  }
-  if (anchors.length === 0) return { text: "", anchorCount: 0 };
-
-  // Prioritize earliest + latest + highest-score anchors (first root error + final summary error).
-  const selectedIndexes = new Set<number>();
-  const priorityOrder: number[] = [];
-  const pushUnique = (idx: number): void => {
-    if (!selectedIndexes.has(idx)) {
-      selectedIndexes.add(idx);
-      priorityOrder.push(idx);
-    }
+  const span: OmittedSpan = {
+    lines,
+    firstLine: countLineBreaks(fullText, omittedStart) + 1,
+    bytes: Buffer.byteLength(omitted, "utf8"),
+    endsWithBreak,
+    maxLineChars: Math.min(260, Math.floor(maxChars / 3)),
   };
-  // First 3 anchors (root cause), last 3 anchors (cascading summary), then highest-score remaining.
-  for (const a of anchors.slice(0, 3)) pushUnique(a.index);
-  for (const a of anchors.slice(-3)) pushUnique(a.index);
-  const byScore = [...anchors].sort((a, b) => b.score - a.score || a.index - b.index);
-  for (const a of byScore) {
-    if (priorityOrder.length >= 16) break;
-    pushUnique(a.index);
-  }
-
-  // Build merged line-index ranges around selected anchors.
-  const intervals: Array<{ start: number; end: number }> = [...selectedIndexes]
-    .sort((a, b) => a - b)
-    .map((idx) => ({
-      start: Math.max(0, idx - radius),
-      end: Math.min(rawLines.length - 1, idx + radius)
-    }));
-
-  const merged: Array<{ start: number; end: number }> = [];
-  for (const interval of intervals) {
-    const prev = merged[merged.length - 1];
-    if (prev !== undefined && interval.start <= prev.end + 1) {
-      prev.end = Math.max(prev.end, interval.end);
-    } else {
-      merged.push({ ...interval });
-    }
-  }
-
-  const parts: string[] = [];
-  let usedChars = 0;
-  let renderedAnchors = 0;
-  const header = "[Salience-extracted diagnostics from omitted middle span]";
-  usedChars += header.length + 1;
-  parts.push(header);
-
-  for (const range of merged) {
-    const lineStart = baseLine + range.start;
-    const lineEnd = baseLine + range.end;
-    const blockLines: string[] = [];
-    for (let idx = range.start; idx <= range.end; idx += 1) {
-      const text = rawLines[idx]!;
-      const clipped = text.length > 260 ? `${textStart(text, 260)}…` : text;
-      blockLines.push(`L${baseLine + idx}: ${clipped}`);
-      if (selectedIndexes.has(idx)) renderedAnchors += 1;
-    }
-    const block = `--- lines ${lineStart}-${lineEnd} ---\n${blockLines.join("\n")}`;
-    if (usedChars + block.length + 1 > maxChars) {
-      if (parts.length === 1) {
-        const room = Math.max(0, maxChars - usedChars - 1);
-        if (room > 40) parts.push(`${textStart(block, room - 1)}…`);
-      }
+  let shown: ReadonlySet<number> = new Set();
+  for (const anchor of anchors) {
+    const around = range(Math.max(0, anchor - radius), endOfReport(lines, anchor, radius));
+    for (const wanted of [around, [anchor]]) {
+      const more = new Set([...shown, ...wanted]);
+      if (more.size === shown.size) break;
+      if (renderHunks(span, more, "longest").length > maxChars) continue;
+      shown = more;
       break;
     }
-    parts.push(block);
-    usedChars += block.length + 1;
   }
+  if (shown.size === 0) {
+    const [first = 0] = anchors;
+    return { text: textStart(`${HUNKS_HEADER}\n${numberedLine(span, first)}`, maxChars), anchorCount: 1 };
+  }
+  const all = new Set([...failures, ...others]);
+  return { text: renderHunks(span, shown, "exact"), anchorCount: [...shown].filter((index) => all.has(index)).length };
+}
 
-  if (parts.length <= 1) return { text: "", anchorCount: 0 };
-  return { text: parts.join("\n"), anchorCount: renderedAnchors };
+const HUNKS_HEADER = "[Salience-extracted diagnostics from omitted middle span]";
+/** Anchors that are tried. Far fewer fit. */
+const MAX_ANCHORS = 64;
+/** Lines of one report, such as a compiler's excerpt of the code, that follow its first line. */
+const MAX_REPORT_LINES = 8;
+
+interface OmittedSpan {
+  readonly lines: readonly string[];
+  /** The number of its first line in the whole output. */
+  readonly firstLine: number;
+  readonly bytes: number;
+  readonly endsWithBreak: boolean;
+  readonly maxLineChars: number;
+}
+
+function countLineBreaks(text: string, end: number): number {
+  let count = 0;
+  for (let at = text.indexOf("\n"); at !== -1 && at < end; at = text.indexOf("\n", at + 1)) count += 1;
+  return count;
+}
+
+const range = (from: number, to: number): number[] => Array.from({ length: to - from + 1 }, (_, index) => from + index);
+
+/** The first, the last, the second, the last but one, and so on. */
+function fromBothEnds(indexes: readonly number[]): number[] {
+  const count = Math.min(indexes.length, MAX_ANCHORS);
+  return Array.from({ length: count }, (_, step) => {
+    const from = Math.floor(step / 2);
+    return indexes[step % 2 === 0 ? from : indexes.length - 1 - from] ?? 0;
+  });
+}
+
+/** The last line that belongs to the anchor: `radius` lines on, and further while lines are indented under it. */
+function endOfReport(lines: readonly string[], anchor: number, radius: number): number {
+  let end = anchor;
+  while (end - anchor < MAX_REPORT_LINES && /^(?:\s+\S|[|^])/u.test(lines[end + 1] ?? "")) end += 1;
+  return Math.min(lines.length - 1, Math.max(end, anchor + radius));
+}
+
+function numberedLine({ lines, firstLine, maxLineChars }: OmittedSpan, index: number): string {
+  const line = lines[index] ?? "";
+  return `L${firstLine + index}: ${line.length > maxLineChars ? `${textStart(line, maxLineChars)}…` : line}`;
+}
+
+/**
+ * The shown lines in the order of the output, with what is missing between them. `"longest"` writes the largest numbers a
+ * gap can have, for a length that the exact text never exceeds, without counting bytes each time.
+ */
+function renderHunks(span: OmittedSpan, shown: ReadonlySet<number>, gaps: "exact" | "longest"): string {
+  const { lines, firstLine, endsWithBreak } = span;
+  const parts = [HUNKS_HEADER];
+  const missing = (from: number, to: number) => {
+    if (from > to) return;
+    const hasBreak = endsWithBreak || to < lines.length - 1;
+    const [count, bytes] =
+      gaps === "longest"
+        ? [lines.length, span.bytes]
+        : [to - from + 1, Buffer.byteLength(lines.slice(from, to + 1).join("\n"), "utf8") + (hasBreak ? 1 : 0)];
+    parts.push(`[… ${count} lines, ${bytes} bytes not shown …]`);
+  };
+  let next = 0;
+  const sorted = [...shown].sort((a, b) => a - b);
+  for (const [position, index] of sorted.entries()) {
+    if (position === 0 || index !== next) {
+      missing(next, index - 1);
+      let last = index;
+      while (shown.has(last + 1)) last += 1;
+      parts.push(`--- lines ${firstLine + index}-${firstLine + last} ---`);
+    }
+    parts.push(numberedLine(span, index));
+    next = index + 1;
+  }
+  missing(next, lines.length - 1);
+  return parts.join("\n");
 }
 import { textStart } from "./society-text-cut.js";

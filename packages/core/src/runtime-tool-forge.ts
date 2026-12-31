@@ -28,7 +28,7 @@
  * A PER-RUN budget (`maxForgesPerRun`) caps how many `forge()` calls actually attempt a forge, so a
  * runaway loop cannot burn unbounded codegen calls in one task.
  *
- * NOTE (header caveat): inside a terminal-bench task the agent already has terminal access and can
+ * NOTE (header caveat): inside a terminal task the agent already has terminal access and can
  * write+run scripts directly, so this is more a general-framework capability (governed, reversible,
  * library-backed tool synthesis) than a benchmark lever. The adoption is test-gated, signature-gated, reversible.
  */
@@ -893,7 +893,7 @@ function makeProvenToolFactory(
       ...(annotations !== undefined ? { annotations } : {}),
       // FAIL-SAFE, and a failure is a failure: a value is the call's content; a throw, or a returned { ok: false } or
       // set error, is noted once and rejects with ForgedToolCallError, which the registry reports as ok:false. The body
-      // is awaited inside this try, so its rejection never escapes as an unhandled rejection (observed on chess-best-move
+      // is awaited inside this try, so its rejection never escapes as an unhandled rejection (observed on one run
       // via a persisted forged tool, that crashed the whole process): a forged tool can never kill the run.
       execute: async (input, _ctx): Promise<JsonValue> => {
         try {
@@ -905,7 +905,7 @@ function makeProvenToolFactory(
           delete args.callId;
           // MUST await: a forged body may be async (e.g. reads a file/image). `impl(args)` then returns a
           // PENDING promise — returning it un-awaited means a later rejection escapes this try/catch as an
-          // unhandled rejection that crashes the process (observed: chess-best-move's async image tool threw
+          // unhandled rejection that crashes the process (observed: an async image tool threw
           // on an empty path → bridge exit 1). Awaiting brings the rejection back inside the catch.
           const result = await impl(args as JsonObject);
           // A returned { ok: false } or set error fails the call, as a throw does.

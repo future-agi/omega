@@ -281,7 +281,7 @@ export function getObservedDockerExecutedVerificationAttempt(
  * When omitted, sandbox behavior is byte-identical to the unguarded path. When
  * supplied, the sandbox denies operations that resolve into a protected path
  * before any filesystem call runs. This is the enforcement layer behind the
- * Terminal-Bench `antiLeakPolicy.forbiddenPaths` contract, which was previously
+ * the task-suite `antiLeakPolicy.forbiddenPaths` contract, which was previously
  * prompt-text only.
  *
  * The reliable guards are the lexical + realpath checks on `readFile`/`writeFile`
@@ -832,7 +832,7 @@ export class LocalSandbox implements Sandbox {
     return describeSandboxConfinement({
       sandboxMode: "local",
       root: this.root,
-      fileToolWritableRoots: [this.root],
+      fileToolWritableRoots: this.fileToolWriteRoots(),
       fileToolReadRoots: this.fileToolReadRoots(),
       shell,
       network: describeSandboxNetwork(this.network, this.egressProxy?.url()),
@@ -954,7 +954,7 @@ export class LocalSandbox implements Sandbox {
    */
   protected fileToolReadRoots(): readonly string[] {
     return [this.root];
-  }
+  } /** Where the file tools may write, the workspace root first. A subclass that widens writes widens this with them. */ protected fileToolWriteRoots(): readonly string[] { return [this.root]; }
   /** Whether a command line that could not be checked to its end may start (`starting`, asked once by each `run`) or may be put to a person (`inspectCommand`). No, unless a subclass that asks a person says otherwise. */ protected mayStartUncheckedLine(_starting: boolean): boolean { return false; }
   /**
    * The temp directory commands get now (`tempDirectory`): its path once a command has needed it, a

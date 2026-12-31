@@ -16,7 +16,7 @@
  *
  * Everything here is pure except for two injected effects — `generate(messages) => text` (extraction)
  * and `exec(command, timeoutMs) => { stdout, exitCode }` (the sandbox) — so the verifier brain is unit
- * testable without a container. This is a framework port of the proven Terminal-Bench bridge verifier.
+ * testable without a container. This is a framework port of the proven bridge verifier.
  */
 
 import {
@@ -1555,8 +1555,9 @@ function inferredGitCloneDestination(command: string): string | undefined {
   const repository = match[1];
   const explicitDestination = match[2];
   if (repository === undefined) return undefined;
-  const destination = explicitDestination ?? repository
-    .replace(/\/+$/, "")
+  let repositoryPath = repository;
+  while (repositoryPath.endsWith("/")) repositoryPath = repositoryPath.slice(0, -1);
+  const destination = explicitDestination ?? repositoryPath
     .split(/[/:]/)
     .at(-1)
     ?.replace(/\.git$/i, "");

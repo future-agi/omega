@@ -150,7 +150,7 @@ To run on a second vendor only when the first fails, route between them in one r
 
 <details><summary>Source</summary>
 
-`gatewayModel()` and its variables: `packages/core/src/framework.ts:4366-4383`. A supplied `priceTable` replaces the built-in prices: `packages/core/src/spend-budget.ts:670-676`.
+`gatewayModel()` and its variables: `packages/core/src/framework.ts:4379-4396`. A supplied `priceTable` replaces the built-in prices: `packages/core/src/spend-budget.ts:670-676`.
 
 </details>
 
@@ -167,7 +167,7 @@ To run on a second vendor only when the first fails, route between them in one r
 
 <details><summary>Source</summary>
 
-The unknown-prefix error: `packages/core/src/models.ts:7234-7236`, `packages/core/src/models.ts:10187-10191`. The key is read when the provider is built, with no check that it is set: `packages/core/src/models.ts:7198-7199`, `packages/core/src/models.ts:7238-7239`. With no key, the Responses and Chat Completions providers send no `authorization` header: `packages/core/src/models.ts:3060-3064`, `packages/core/src/models.ts:1245-1247`. The providers' HTTP error, on the Chat Completions, Responses and Anthropic streams: `packages/core/src/models.ts:1417-1418`, `packages/core/src/models.ts:2683-2704`, `packages/core/src/models.ts:4959`.
+The unknown-prefix error: `packages/core/src/models.ts:7234-7236`, `packages/core/src/models.ts:10193-10197`. The key is read when the provider is built, with no check that it is set: `packages/core/src/models.ts:7198-7199`, `packages/core/src/models.ts:7238-7239`. With no key, the Responses and Chat Completions providers send no `authorization` header: `packages/core/src/models.ts:3060-3064`, `packages/core/src/models.ts:1245-1247`. The providers' HTTP error, on the Chat Completions, Responses and Anthropic streams: `packages/core/src/models.ts:1417-1418`, `packages/core/src/models.ts:2683-2704`, `packages/core/src/models.ts:4959`.
 
 </details>
 

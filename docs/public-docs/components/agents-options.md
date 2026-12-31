@@ -93,6 +93,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 | `validateToolInput` | `boolean` | No | `true` | Checks each tool call's arguments against the tool's `inputSchema` before the tool runs. A call that fails (wrong type, missing required field, value outside an enum) gets a failed result the model can repair. The tool body does not run for that call. |
 | `guardrailChecks` | [`GuardrailCheck[]`](#guardrailcheck) | No | — | Checks for declared guardrails, matched by id: a check runs for an agent whose `guardrails` declares its `id`, at that guardrail's severity. Input checks read the run's new user turn before inference by default; `executionMode: "parallel"` overlaps inference but gates tools and answers. Output checks read the final answer before it is returned or stored. Trace events include `guardrail.passed` for parallel input checks, `guardrail.blocked`, `guardrail.redacted`, `guardrail.flagged`, and `guardrail.unenforced` for a declared guardrail with no check (see `strictGuardrails`). A check attached with `agent()` wins over one here for its agent. Two checks with one id throw. |
 | `preFinishCheck` | `boolean` | No | `true` | One-shot pre-finish completeness verification for substantial multi-step action runs when no explicit completion/verification gate is configured. Set `false` to opt out. |
+| `reliabilityGuard` | `boolean` \| `ReliabilityGuardOptions` | No | — | — |
 | `strictGuardrails` | `boolean` | No | `true` | Refuse a run whose agent declares a `block` guardrail that no check enforces (none attached by id through `guardrailChecks` or `agent()`, and no `builtin`): the run throws `OmegaGuardrailUnenforcedError` before its first model call. `false` runs such an agent anyway. Either way, every declared guardrail with no check is reported in `RunOutput.guardrails` with `action: "unenforced"` and in a `guardrail.unenforced` trace event. |
 | `compactTurnHints` | `boolean` | No | `false` | Keep a run's turn hints compact on a route that keeps them in the transcript (Anthropic Messages with prompt caching): a hint line that an earlier hint of the run already carried is not written again, a hint with nothing new is dropped, and the Anthropic route sends a kept hint inside the user turn it follows, not as a message of its own. History stays append-only. Off by default (a measured candidate; see the changeset). |
 | `memoryMaintenance` | `false` \| `MemoryMaintenanceScheduleOptions` | No | `on, every 24 hours` | The automatic memory maintenance sweep. After a run's automatic memory writes (an agent whose memory policy is `enabled`), the runtime calls `runMemoryMaintenanceIfDue` on its memory store: at most once per `intervalMs` (24 hours by default) per store, it soft-deletes uncited `operational` memories idle past the decay window and purges tombstones past their retention (30 days by default). Eviction creates only restorable tombstones. The sweep skips stores without a tombstone layer and does not run as part of a search. A failed sweep does not fail the run. The runtime records `memory.write.failed` with `operation: "maintenance"` in the trace. |
@@ -344,6 +345,7 @@ Set `responsesChaining` to `true` to continue an OpenAI Responses call within th
 | `validateToolInput` | `boolean` | No | `true` | Checks each tool call's arguments against the tool's `inputSchema` before the tool runs. A call that fails (wrong type, missing required field, value outside an enum) gets a failed result the model can repair. The tool body does not run for that call. |
 | `guardrailChecks` | [`GuardrailCheck[]`](#guardrailcheck) | No | — | Checks for declared guardrails, matched by id: a check runs for an agent whose `guardrails` declares its `id`, at that guardrail's severity. Input checks read the run's new user turn before inference by default; `executionMode: "parallel"` overlaps inference but gates tools and answers. Output checks read the final answer before it is returned or stored. Trace events include `guardrail.passed` for parallel input checks, `guardrail.blocked`, `guardrail.redacted`, `guardrail.flagged`, and `guardrail.unenforced` for a declared guardrail with no check (see `strictGuardrails`). A check attached with `agent()` wins over one here for its agent. Two checks with one id throw. |
 | `preFinishCheck` | `boolean` | No | `true` | One-shot pre-finish completeness verification for substantial multi-step action runs when no explicit completion/verification gate is configured. Set `false` to opt out. |
+| `reliabilityGuard` | `boolean` \| `ReliabilityGuardOptions` | No | — | — |
 | `strictGuardrails` | `boolean` | No | `true` | Refuse a run whose agent declares a `block` guardrail that no check enforces (none attached by id through `guardrailChecks` or `agent()`, and no `builtin`): the run throws `OmegaGuardrailUnenforcedError` before its first model call. `false` runs such an agent anyway. Either way, every declared guardrail with no check is reported in `RunOutput.guardrails` with `action: "unenforced"` and in a `guardrail.unenforced` trace event. |
 | `compactTurnHints` | `boolean` | No | `false` | Keep a run's turn hints compact on a route that keeps them in the transcript (Anthropic Messages with prompt caching): a hint line that an earlier hint of the run already carried is not written again, a hint with nothing new is dropped, and the Anthropic route sends a kept hint inside the user turn it follows, not as a message of its own. History stays append-only. Off by default (a measured candidate; see the changeset). |
 | `memoryMaintenance` | `false` \| `MemoryMaintenanceScheduleOptions` | No | `on, every 24 hours` | The automatic memory maintenance sweep. After a run's automatic memory writes (an agent whose memory policy is `enabled`), the runtime calls `runMemoryMaintenanceIfDue` on its memory store: at most once per `intervalMs` (24 hours by default) per store, it soft-deletes uncited `operational` memories idle past the decay window and purges tombstones past their retention (30 days by default). Eviction creates only restorable tombstones. The sweep skips stores without a tombstone layer and does not run as part of a search. A failed sweep does not fail the run. The runtime records `memory.write.failed` with `operation: "maintenance"` in the trace. |
@@ -1130,7 +1132,7 @@ Pair `requireApprovalAtOrAbove` with the same `approvalRiskThreshold` on the run
 
 <details><summary>Source</summary>
 
-The built-in policies are at `packages/core/src/agent-contract.ts:262-302` and `resolveAgentContractPolicy` at `packages/core/src/agent-contract.ts:337-346`. `parseAgentContractPolicy` refuses unknown fields and values (`packages/core/src/agent-contract.ts:348-402`) and waivers without a reason or without a code or path (`packages/core/src/agent-contract.ts:772-802`). Each field's check is in `evaluateAgentContractPolicy` (`packages/core/src/agent-contract.ts:486-652`), waivers apply at `packages/core/src/agent-contract.ts:813-859`, and a tool counts as requiring approval by `toolRequiresApproval` (`packages/core/src/agent-contract.ts:1194-1199`). The contract's warnings are at `packages/core/src/agent-contract.ts:421-436` and `packages/core/src/agent-contract.ts:1146-1177`, and an unset `reviewRequiredFor` counts as `safety` and `procedure` at `packages/core/src/agent-contract.ts:1136-1144`. Under a policy that sets `requireResolvedHandoffs` a run builds the contract with the run option `agents`, or else its `knownAgents`, and under any policy it checks the contract before the first model call (`packages/core/src/runtime.ts:3095-3145`); `app.run` passes its registered agents for an agent with `handoffs` (`packages/core/src/framework.ts:5243-5256`), `createOmega` sets `knownAgents` to them (`packages/core/src/framework.ts:1762`), and handoff targets resolve at `packages/core/src/agent-contract.ts:1060-1081`.
+The built-in policies are at `packages/core/src/agent-contract.ts:262-302` and `resolveAgentContractPolicy` at `packages/core/src/agent-contract.ts:337-346`. `parseAgentContractPolicy` refuses unknown fields and values (`packages/core/src/agent-contract.ts:348-402`) and waivers without a reason or without a code or path (`packages/core/src/agent-contract.ts:772-802`). Each field's check is in `evaluateAgentContractPolicy` (`packages/core/src/agent-contract.ts:486-652`), waivers apply at `packages/core/src/agent-contract.ts:813-859`, and a tool counts as requiring approval by `toolRequiresApproval` (`packages/core/src/agent-contract.ts:1194-1199`). The contract's warnings are at `packages/core/src/agent-contract.ts:421-436` and `packages/core/src/agent-contract.ts:1146-1177`, and an unset `reviewRequiredFor` counts as `safety` and `procedure` at `packages/core/src/agent-contract.ts:1136-1144`. Under a policy that sets `requireResolvedHandoffs` a run builds the contract with the run option `agents`, or else its `knownAgents`, and under any policy it checks the contract before the first model call (`packages/core/src/runtime.ts:3095-3145`); `app.run` passes its registered agents for an agent with `handoffs` (`packages/core/src/framework.ts:5256-5269`), `createOmega` sets `knownAgents` to them (`packages/core/src/framework.ts:1762`), and handoff targets resolve at `packages/core/src/agent-contract.ts:1060-1081`.
 
 </details>
 
@@ -1629,7 +1631,7 @@ The last seven share one example, [Adaptive helpers](runtime-and-context-options
 
 <details><summary>Source</summary>
 
-The runtime options and their defaults are declared on `OmegaRuntimeOptions` (`packages/core/src/runtime.ts:1654-2163`), and `middleware`, `maxModelCalls` and `toolCallLimits` on the `RuntimeMiddlewareOptions` it extends (`packages/core/src/runtime-middleware.ts:259-302`). `createOmega` splits the app fields from the runtime fields (`packages/core/src/framework.ts:1738-1743`), builds the provider registry with `echo` first and the tool registry with validation on (`packages/core/src/framework.ts:5501-5527`), and refuses a plain spec that lists a tool object (`packages/core/src/framework.ts:5626-5635`). `getAgent` throws for an unknown id or a missing default (`packages/core/src/framework.ts:1830-1840`). `runAgent` uses `providerFromModel` only when no providers are given (`packages/core/src/framework.ts:2989-2995`). The turn limit, the budget notice and the final-response retry are at `packages/core/src/runtime.ts:2368`, `packages/core/src/runtime.ts:4963-4977` and `packages/core/src/runtime.ts:5701-5712`, and both notices are added to one request only (`packages/core/src/runtime.ts:5165-5243`). The check order is at `packages/core/src/runtime.ts:7323-7342`, `packages/core/src/runtime.ts:7785-7789`, `packages/core/src/runtime.ts:7893-7902` and `packages/core/src/runtime.ts:7955-7957`, and the approval rule is `toolApprovalReason` (`packages/core/src/runtime.ts:11866-11899`). The syscall check and its blocked result are at `packages/core/src/runtime.ts:7955-8003`; the table allows a tool that declares nothing without a record unless `recordUnprivileged` is set, and denies a call when any requirement is not granted, naming the first in its reason (`packages/core/src/harness-os/syscall/table.ts:82-173`); the policy's `defaultDecision` falls back to `deny` (`packages/core/src/harness-os/syscall/table.ts:224-233`). The executed-spec verifier's sandbox is built at `packages/core/src/runtime.ts:4167-4175`, a sandbox without isolated attempts gives the verdict at `packages/core/src/runtime.ts:4202-4210`, and `DockerSandbox` provides the attempts (`packages/core/src/sandbox.ts:2869-2879`). `"required"` streaming refuses a provider without `stream()` at `packages/core/src/runtime.ts:10642-10644`. An explicit empty `tools` list runs with a strict allowlist through the app (`packages/core/src/framework.ts:5235-5256`). The serial-call rule for tool concurrency is at `packages/core/src/runtime.ts:8820-8841`. The controller's defaults and checks are at `packages/core/src/framework.ts:1759-1776` and `packages/core/src/canonical-agent-controller.ts:239-257`, and the organs it lists are at `packages/core/src/canonical-agent-controller.ts:195-207`.
+The runtime options and their defaults are declared on `OmegaRuntimeOptions` (`packages/core/src/runtime.ts:1654-2163`), and `middleware`, `maxModelCalls` and `toolCallLimits` on the `RuntimeMiddlewareOptions` it extends (`packages/core/src/runtime-middleware.ts:259-302`). `createOmega` splits the app fields from the runtime fields (`packages/core/src/framework.ts:1738-1743`), builds the provider registry with `echo` first and the tool registry with validation on (`packages/core/src/framework.ts:5514-5540`), and refuses a plain spec that lists a tool object (`packages/core/src/framework.ts:5639-5648`). `getAgent` throws for an unknown id or a missing default (`packages/core/src/framework.ts:1830-1840`). `runAgent` uses `providerFromModel` only when no providers are given (`packages/core/src/framework.ts:2989-2995`). The turn limit, the budget notice and the final-response retry are at `packages/core/src/runtime.ts:2368`, `packages/core/src/runtime.ts:4963-4977` and `packages/core/src/runtime.ts:5701-5712`, and both notices are added to one request only (`packages/core/src/runtime.ts:5165-5243`). The check order is at `packages/core/src/runtime.ts:7323-7342`, `packages/core/src/runtime.ts:7785-7789`, `packages/core/src/runtime.ts:7893-7902` and `packages/core/src/runtime.ts:7955-7957`, and the approval rule is `toolApprovalReason` (`packages/core/src/runtime.ts:11866-11899`). The syscall check and its blocked result are at `packages/core/src/runtime.ts:7955-8003`; the table allows a tool that declares nothing without a record unless `recordUnprivileged` is set, and denies a call when any requirement is not granted, naming the first in its reason (`packages/core/src/harness-os/syscall/table.ts:82-173`); the policy's `defaultDecision` falls back to `deny` (`packages/core/src/harness-os/syscall/table.ts:224-233`). The executed-spec verifier's sandbox is built at `packages/core/src/runtime.ts:4167-4175`, a sandbox without isolated attempts gives the verdict at `packages/core/src/runtime.ts:4202-4210`, and `DockerSandbox` provides the attempts (`packages/core/src/sandbox.ts:2869-2879`). `"required"` streaming refuses a provider without `stream()` at `packages/core/src/runtime.ts:10642-10644`. An explicit empty `tools` list runs with a strict allowlist through the app (`packages/core/src/framework.ts:5248-5269`). The serial-call rule for tool concurrency is at `packages/core/src/runtime.ts:8820-8841`. The controller's defaults and checks are at `packages/core/src/framework.ts:1759-1776` and `packages/core/src/canonical-agent-controller.ts:239-257`, and the organs it lists are at `packages/core/src/canonical-agent-controller.ts:195-207`.
 
 </details>
 
@@ -1837,7 +1839,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:8916-8921`, `packages/core/src/framework.ts:2019-2024`, `packages/core/src/framework-handoff-pending.ts:20-42`.
+`packages/core/src/framework.ts:8938-8943`, `packages/core/src/framework.ts:2019-2024`, `packages/core/src/framework-handoff-pending.ts:20-42`.
 
 </details>
 
@@ -1847,7 +1849,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:651-652`, `packages/core/src/types.ts:1505-1511`, `packages/core/src/framework.ts:5477-5484`, `packages/core/src/runtime.ts:2748-2749`, `packages/core/src/otel-genai-spans.ts:92-109`.
+`packages/core/src/framework.ts:651-652`, `packages/core/src/types.ts:1505-1511`, `packages/core/src/framework.ts:5490-5497`, `packages/core/src/runtime.ts:2748-2749`, `packages/core/src/otel-genai-spans.ts:92-109`.
 
 </details>
 
@@ -1855,7 +1857,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/runtime.ts:1434-1439`, `packages/core/src/framework.ts:4558-4564`, `packages/core/src/runtime.ts:5446`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1698-1700`, `packages/core/src/models.ts:5491-5509`, `packages/core/src/models.ts:3350-3352`, `packages/core/src/bedrock-converse.ts:172`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/runtime.ts:1434-1439`, `packages/core/src/framework.ts:4571-4577`, `packages/core/src/runtime.ts:5446`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1698-1700`, `packages/core/src/models.ts:5491-5509`, `packages/core/src/models.ts:3350-3352`, `packages/core/src/bedrock-converse.ts:172`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -1863,7 +1865,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:664-670`, `packages/core/src/framework.ts:2015-2017`, `packages/core/src/framework.ts:2030-2051`, `packages/core/src/framework.ts:5173-5200`.
+`packages/core/src/framework.ts:664-670`, `packages/core/src/framework.ts:2015-2017`, `packages/core/src/framework.ts:2030-2051`, `packages/core/src/framework.ts:5186-5213`.
 
 </details>
 
@@ -1890,7 +1892,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-Handoff validation and shape: `packages/core/src/framework.ts:8668-8709`; hop accounting: `packages/core/src/framework.ts:1940-1946`. Selected-plan contract and immutable copy: `packages/core/src/runtime-selected-tool-plan.ts:7-55`; dispatch order: `packages/core/src/runtime.ts:6931-6935`. Receipt checkpoint contract: `packages/core/src/runtime.ts:1296-1319`; normalization: `packages/core/src/society-receipt-carry.ts:93-105`, `packages/core/src/society-receipt-carry.ts:173-186`. Initial-agent forwarding and JSON refusal: `packages/core/src/framework.ts:1887-1893`, `packages/core/src/framework.ts:1919-1925`, `packages/core/src/framework.ts:2232-2233`.
+Handoff validation and shape: `packages/core/src/framework.ts:8690-8731`; hop accounting: `packages/core/src/framework.ts:1940-1946`. Selected-plan contract and immutable copy: `packages/core/src/runtime-selected-tool-plan.ts:7-55`; dispatch order: `packages/core/src/runtime.ts:6931-6935`. Receipt checkpoint contract: `packages/core/src/runtime.ts:1296-1319`; normalization: `packages/core/src/society-receipt-carry.ts:93-105`, `packages/core/src/society-receipt-carry.ts:173-186`. Initial-agent forwarding and JSON refusal: `packages/core/src/framework.ts:1887-1893`, `packages/core/src/framework.ts:1919-1925`, `packages/core/src/framework.ts:2232-2233`.
 
 </details>
 
@@ -1900,7 +1902,7 @@ Values in the options override the same fields of a `RunInput` object; `metadata
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:612-629`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:4686-4692`, `packages/core/src/runtime.ts:5663-5668`, `packages/core/src/runtime.ts:5780-5787`, `packages/core/src/runtime-model-refusal.test.ts:55-87`.
+`packages/core/src/framework.ts:612-629`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:4699-4705`, `packages/core/src/runtime.ts:5663-5668`, `packages/core/src/runtime.ts:5780-5787`, `packages/core/src/runtime-model-refusal.test.ts:55-87`.
 
 </details>
 
@@ -1908,7 +1910,7 @@ Values in the options override the same fields of a `RunInput` object; `metadata
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:1335-1340`, `packages/core/src/framework.ts:4765-4771`, `packages/core/src/tools.ts:28-33`, `packages/core/src/tools.ts:948-954`.
+`packages/core/src/runtime.ts:1335-1340`, `packages/core/src/framework.ts:4778-4784`, `packages/core/src/tools.ts:28-33`, `packages/core/src/tools.ts:987-993`.
 
 </details>
 
@@ -1916,7 +1918,7 @@ Values in the options override the same fields of a `RunInput` object; `metadata
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:4765-4771`, `packages/core/src/tools.ts:691-698`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
+`packages/core/src/framework.ts:4778-4784`, `packages/core/src/tools.ts:691-698`, `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-101`.
 
 </details>
 
@@ -1934,7 +1936,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`currentDate`: `packages/core/src/framework.ts:2034-2037`, `packages/core/src/framework.ts:5467-5470`, `packages/core/src/framework.ts:9009-9017`, `packages/core/src/runtime.ts:2495-2499`, `packages/core/src/contexts.ts:4961-4989`. `outputTruncation`: `packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:2276-2284`, `packages/core/src/framework.ts:5210-5217`, `packages/core/src/runtime.ts:2612-2614`, `packages/core/src/runtime.ts:13104-13120`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:5210-5217`, `packages/core/src/runtime.ts:2498-2499`, `packages/core/src/runtime.ts:3053-3055`, `packages/core/src/runtime.ts:7865-7867`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:13124-13130`.
+`currentDate`: `packages/core/src/framework.ts:2034-2037`, `packages/core/src/framework.ts:5480-5483`, `packages/core/src/framework.ts:9031-9039`, `packages/core/src/runtime.ts:2495-2499`, `packages/core/src/contexts.ts:4961-4989`. `outputTruncation`: `packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:2276-2284`, `packages/core/src/framework.ts:5223-5230`, `packages/core/src/runtime.ts:2612-2614`, `packages/core/src/runtime.ts:13104-13120`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/framework.ts:612-647`, `packages/core/src/framework.ts:5223-5230`, `packages/core/src/runtime.ts:2498-2499`, `packages/core/src/runtime.ts:3053-3055`, `packages/core/src/runtime.ts:7865-7867`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:13124-13130`.
 
 </details>
 
@@ -2009,7 +2011,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/framework.ts:608-611`, `packages/core/src/runtime.ts:1434-1439`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:1885-1893`, `packages/core/src/framework.ts:4635-4641`, `packages/core/src/runtime.ts:5446`, `packages/core/src/models.ts:5272-5277`, `packages/core/src/bedrock-converse.ts:172`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:612-614`, `packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/framework.ts:608-611`, `packages/core/src/runtime.ts:1434-1439`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:1885-1893`, `packages/core/src/framework.ts:4648-4654`, `packages/core/src/runtime.ts:5446`, `packages/core/src/models.ts:5272-5277`, `packages/core/src/bedrock-converse.ts:172`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -2017,7 +2019,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/types.ts:1505-1511`, `packages/core/src/framework.ts:2749-2761`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:2221-2232`, `packages/core/src/framework.ts:5477-5484`, `packages/core/src/runtime.ts:2748-2749`, `packages/core/src/otel-genai-spans.ts:92-109`.
+`packages/core/src/framework.ts:651-652`, `packages/core/src/framework.ts:688-694`, `packages/core/src/types.ts:1505-1511`, `packages/core/src/framework.ts:2749-2761`, `packages/core/src/framework.ts:2787-2794`, `packages/core/src/framework.ts:2808-2815`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/framework.ts:2221-2232`, `packages/core/src/framework.ts:5490-5497`, `packages/core/src/runtime.ts:2748-2749`, `packages/core/src/otel-genai-spans.ts:92-109`.
 
 </details>
 
@@ -2025,7 +2027,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:690-691`, `packages/core/src/framework.ts:2294-2297`, `packages/core/src/framework.ts:2280-2291`, `packages/core/src/framework.ts:2012-2029`, `packages/core/src/framework.ts:5173-5200`, `packages/core/src/framework.ts:2748-2761`.
+`packages/core/src/framework.ts:690-691`, `packages/core/src/framework.ts:2294-2297`, `packages/core/src/framework.ts:2280-2291`, `packages/core/src/framework.ts:2012-2029`, `packages/core/src/framework.ts:5186-5213`, `packages/core/src/framework.ts:2748-2761`.
 
 </details>
 
@@ -2041,7 +2043,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:2280-2290`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/runtime.ts:1335-1340`, `packages/core/src/tools.ts:948-954`.
+`packages/core/src/framework.ts:631-649`, `packages/core/src/framework.ts:2280-2290`, `packages/core/src/framework.ts:2834-2852`, `packages/core/src/runtime.ts:1335-1340`, `packages/core/src/tools.ts:987-993`.
 
 </details>
 
@@ -2100,7 +2102,7 @@ Three more inherited options are ignored by `app.session` and apply only when pa
 
 <details><summary>Source</summary>
 
-Session construction stores identity only (`packages/core/src/framework.ts:2734-2750`); per-call forwarding (`packages/core/src/framework.ts:2777-2784`, `packages/core/src/framework.ts:2798-2805`, `packages/core/src/framework.ts:2824-2841`, `packages/core/src/framework.ts:5210-5217`, `packages/core/src/framework.ts:5467-5470`); validation and runtime behavior (`packages/core/src/contexts.ts:4961-4989`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:13124-13130`.
+Session construction stores identity only (`packages/core/src/framework.ts:2734-2750`); per-call forwarding (`packages/core/src/framework.ts:2777-2784`, `packages/core/src/framework.ts:2798-2805`, `packages/core/src/framework.ts:2824-2841`, `packages/core/src/framework.ts:5223-5230`, `packages/core/src/framework.ts:5480-5483`); validation and runtime behavior (`packages/core/src/contexts.ts:4961-4989`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:13124-13130`.
 
 </details>
 
@@ -2318,7 +2320,7 @@ A guardrail is enforced when a check is attached to its `id`: by the item's `che
 
 <details><summary>Source</summary>
 
-`packages/core/src/guardrails.ts:167-178`, `packages/core/src/guardrails.ts:273-294`, `packages/core/src/framework.ts:452-453`, `packages/core/src/framework.ts:8612-8614`, `packages/core/src/runtime.ts:3693-3696`.
+`packages/core/src/guardrails.ts:167-178`, `packages/core/src/guardrails.ts:273-294`, `packages/core/src/framework.ts:452-453`, `packages/core/src/framework.ts:8634-8636`, `packages/core/src/runtime.ts:3693-3696`.
 
 </details>
 
@@ -2341,7 +2343,7 @@ An item of `agent()`'s `guardrails`. `agent()` copies `id`, `description`, `seve
 
 <details><summary>Source</summary>
 
-`packages/core/src/guardrails.ts:168-178`, `packages/core/src/guardrails.ts:273-294`, `packages/core/src/framework.ts:452-453`, `packages/core/src/framework.ts:8612-8614`, `packages/core/src/runtime.ts:3693-3696`.
+`packages/core/src/guardrails.ts:168-178`, `packages/core/src/guardrails.ts:273-294`, `packages/core/src/framework.ts:452-453`, `packages/core/src/framework.ts:8634-8636`, `packages/core/src/runtime.ts:3693-3696`.
 
 </details>
 
@@ -2349,7 +2351,7 @@ A check passed in `guardrailChecks`. It runs for every agent that declares a gua
 
 <details><summary>Source</summary>
 
-`AgentSpec` and `GuardrailPolicy` are declared at `packages/core/src/types.ts:1101-1269`, `DefineAgentGuardrail` at `packages/core/src/framework.ts:446-460`, `GuardrailCheck` at `packages/core/src/guardrails.ts:74-97` and the registry that picks an agent's own check first at `packages/core/src/guardrails.ts:117-139`, `RunInput` at `packages/core/src/types.ts:1504-1557`, and `OmegaReliabilityPolicy` at `packages/core/src/types.ts:301-306`. The configured memory conflict gate reviews the records the write's session, agent and tenant can see (in a `"multi-tenant"` store, only `global` records and its organization's), with their contradiction links, and refuses a write the policy blocks (`packages/core/src/runtime.ts:12085-12191`); a refused conversation write is traced and not stored (`packages/core/src/runtime.ts:12220-12230`), and the learning engine and `context.remember` pass the same gate (`packages/core/src/runtime.ts:3900-3921`, `packages/core/src/runtime.ts:8616-8648`). In `strict` mode any open contradiction over the budget, 0 by default, blocks (`packages/memory/src/stores/memory.ts:12913-12939`). `OmegaAppRunOptions` and `OmegaSessionOptions` are at `packages/core/src/framework.ts:657-700`, and a call's options override a `RunInput` object at `packages/core/src/framework.ts:5506-5522`. `journal` is one of the keys `app.run` forwards to every agent run (`packages/core/src/framework.ts:637-655`, `packages/core/src/framework.ts:5256-5262`), and `app.session()` refuses one (`packages/core/src/framework.ts:8395-8399`). The journal reads a run's ids from its input (`packages/core/src/runtime-tool-journal-tenancy.ts:52-61`), keys each call by them (`packages/core/src/runtime-tool-journal-tenancy.ts:88-101`) and refuses an entry that records other ids (`packages/core/src/runtime-tool-journal-tenancy.ts:107-131`). The reliability disposition is applied at `packages/core/src/runtime.ts:9608-9634`.
+`AgentSpec` and `GuardrailPolicy` are declared at `packages/core/src/types.ts:1101-1269`, `DefineAgentGuardrail` at `packages/core/src/framework.ts:446-460`, `GuardrailCheck` at `packages/core/src/guardrails.ts:74-97` and the registry that picks an agent's own check first at `packages/core/src/guardrails.ts:117-139`, `RunInput` at `packages/core/src/types.ts:1504-1557`, and `OmegaReliabilityPolicy` at `packages/core/src/types.ts:301-306`. The configured memory conflict gate reviews the records the write's session, agent and tenant can see (in a `"multi-tenant"` store, only `global` records and its organization's), with their contradiction links, and refuses a write the policy blocks (`packages/core/src/runtime.ts:12085-12191`); a refused conversation write is traced and not stored (`packages/core/src/runtime.ts:12220-12230`), and the learning engine and `context.remember` pass the same gate (`packages/core/src/runtime.ts:3900-3921`, `packages/core/src/runtime.ts:8616-8648`). In `strict` mode any open contradiction over the budget, 0 by default, blocks (`packages/memory/src/stores/memory.ts:12913-12939`). `OmegaAppRunOptions` and `OmegaSessionOptions` are at `packages/core/src/framework.ts:657-700`, and a call's options override a `RunInput` object at `packages/core/src/framework.ts:5519-5535`. `journal` is one of the keys `app.run` forwards to every agent run (`packages/core/src/framework.ts:637-655`, `packages/core/src/framework.ts:5269-5275`), and `app.session()` refuses one (`packages/core/src/framework.ts:8417-8421`). The journal reads a run's ids from its input (`packages/core/src/runtime-tool-journal-tenancy.ts:52-61`), keys each call by them (`packages/core/src/runtime-tool-journal-tenancy.ts:88-101`) and refuses an entry that records other ids (`packages/core/src/runtime-tool-journal-tenancy.ts:107-131`). The reliability disposition is applied at `packages/core/src/runtime.ts:9608-9634`.
 
 </details>
 
@@ -2382,3 +2384,6 @@ A caller the policy excludes does not see this agent among its askable peers. An
 - [Approvals and human in the loop](approvals-and-hitl.md): approval policies and persisted approvals.
 - [Run your first agent on a real model](../get-started/first-real-model.md): `spendBudget` field by field.
 <!-- /cards -->
+
+
+**Reliability guard.** Set reliabilityGuard to true to steer a run away from repeated identical failures and send an answer back for one final check after a file change. It is off by default; pass maxFinishReminders, repeatedFailureThreshold or remindUnchecked to tune the bounded reminders. Invalid values fail before the first model call, and the guard never runs its own model call.

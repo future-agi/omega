@@ -158,6 +158,34 @@ describe("organism workflow choice", () => {
     expect(choice.route).toBe("direct");
   });
 
+  it.each([
+    "identify the landmark in the background",
+    "describe the person in the background",
+    "inspect the logo in the background",
+    "research which song plays in the background",
+    "do not start background tasks",
+  ])("keeps background subject descriptions and explicit stops direct: %s", (text) => {
+    const choice = decideOrganismWorkflowChoice({ text });
+    expect(choice.explicitOrganismRequest).toBe(false);
+    expect(choice.route).toBe("direct");
+  });
+
+  it.each([
+    "check the repo for dead code in the background",
+    "review the image pipeline in the background",
+    "don't wait for me and review the repo in the background",
+    "in the background, review the repo",
+    "in the background review the repo",
+    "review the repo, in the background",
+    "please review every package under packages/ for unsafe casts and missing error handling in the background",
+    "research the song catalog API in the background",
+    "inspect the object store code in the background",
+  ])("routes governed background work: %s", (text) => {
+    const choice = decideOrganismWorkflowChoice({ text });
+    expect(choice.explicitOrganismRequest).toBe(true);
+    expect(choice.route).toBe("organism");
+  });
+
   // Worker counts, thread pools and "the team" as a business noun are ordinary coding vocabulary.
   // The explicit detector is the only default gate to the task tree, so none of these may reach it.
   it.each([

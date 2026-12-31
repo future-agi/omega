@@ -264,7 +264,7 @@ export interface ChatSandboxReceipt {
 /** {@link chatSandboxReceipt}'s options: the policy's, and the host probes' test seams. */
 export interface ChatSandboxReceiptOptions extends ChatSandboxPolicyOptions {
   /** Test seam: the network-"none" host probes. Unset, the receipt asks this host (once per process). */
-  readonly networkHost?: SandboxNetworkNoneHostInput;
+  readonly networkHost?: SandboxNetworkNoneHostInput; /** Where the file tools of the running session reach, as its own sandbox reports it: full access can widen that. Unset, the policy's root and the read dirs. */ readonly fileTools?: Pick<SandboxConfinementReport["fileTools"], "writableRoots" | "readRoots">;
 }
 
 /** The `fix` wording chat's receipts use: the spec field and `omega init`, which chat cannot change for a project. */
@@ -378,10 +378,10 @@ export function chatSandboxReceipt(
   extraReadDirs: readonly string[] = [],
   options: ChatSandboxReceiptOptions = {}
 ): ChatSandboxReceipt {
-  const { networkHost, ...policyOptions } = options;
+  const { networkHost, fileTools, ...policyOptions } = options;
   const root = path.resolve(workspaceRoot);
   const readRoots = [root, ...extraReadDirs.map((entry) => path.resolve(root, entry))];
-  const sandbox = new ChatReceiptSandbox(chatSandboxPolicy(root, policyOptions), readRoots);
+  const sandbox = new ChatReceiptSandbox(chatSandboxPolicy(root, policyOptions), fileTools?.readRoots ?? readRoots, fileTools?.writableRoots);
   // Built, never run: no temp directory, proxy or child process exists to dispose of.
   return {
     enforcement: sandbox.describeConfinement(),
@@ -416,10 +416,10 @@ export function chatConfinedDeletePosture(shellConfinementActive: boolean): stri
 class ChatReceiptSandbox extends LocalSandbox {
   private readonly readRoots: readonly string[];
 
-  constructor(policy: LocalSandboxPolicy, readRoots: readonly string[]) {
+  constructor(policy: LocalSandboxPolicy, readRoots: readonly string[], private readonly writeRoots?: readonly string[]) {
     super(policy);
     this.readRoots = readRoots;
-  }
+  } protected override fileToolWriteRoots(): readonly string[] { return this.writeRoots ?? super.fileToolWriteRoots(); }
 
   protected override fileToolReadRoots(): readonly string[] {
     return this.readRoots;

@@ -265,7 +265,7 @@ export function createVertexEmbedder(options: VertexEmbedderOptions): BatchMemor
    * Found on 2026-07-29 by the de-leak lane, and it had been INVISIBLE because the benchmark harness
    * wrote a bookkeeping tag onto every record: `memoryRecordEmbeddingText` is
    * `content + " " + tags.join(" ")`, so an empty record still sent `eval-item:<id>` and the provider
-   * never saw an empty string. LongMemEval `s` carries 9 genuinely empty user turns; the first arm
+   * never saw an empty string. One long-conversation data set carries 9 genuinely empty user turns; the first arm
    * run with the tags removed took 4 degradations and refused to report. A real caller who stores an
    * empty or whitespace-only memory hits this with no harness involved.
    *

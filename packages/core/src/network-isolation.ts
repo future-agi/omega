@@ -2,7 +2,7 @@
  * network-isolation — an environment-truthful advisory for shell-backed tools when the sandbox has
  * no usable network.
  *
- * WHY THIS EXISTS. Measured on the GAIA iterate lane (batches 1–4): the model sandbox runs with the
+ * WHY THIS EXISTS. Measured on a question-answering lane (batches 1–4): the model sandbox runs with the
  * network disabled by design (`--network none`), but nothing in a failed `curl`/`wget` result SAYS
  * that — the agent sees only "Could not resolve host", reads it as a transient/local fault, and
  * retries rephrased network commands until the budget is gone (two full 1200 s runs burned that way,

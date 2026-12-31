@@ -382,7 +382,7 @@ export function createToolMediaAdmissionBudget(
     reserve(parts, reserveOptions) {
       const partCount = parts.length;
       const nextParts = admittedParts + partCount;
-      const evictable = onEvict !== undefined;
+      const evictable = onEvict !== undefined && reserveOptions?.replaceable !== false;
       if (nextParts > maxParts && (!evictable || nextParts - replaceableParts > maxParts)) {
         return {
           accepted: false,
@@ -715,6 +715,13 @@ export class ToolRegistry {
     const mediaReservations: Array<Extract<ToolMediaAdmissionReservation, { readonly accepted: true }>> = [];
     // The tool's own annotations only: a value a polluted Object.prototype carries never changes how the tool runs.
     const annotations = ownField(tool, "annotations");
+    // Images are a sliding context window: the oldest image is replaceable even when a tool did not
+    // opt into the generic `recent` retention policy. Other media keeps the declared policy.
+    const replaceableMedia = (parts: readonly ContentPart[]): ToolMediaReserveOptions | undefined =>
+      annotations?.resultMediaRetention === "recent" ||
+      (annotations?.resultMediaRetention !== "run" && parts.some((part) => part.type === "image"))
+        ? { replaceable: true }
+        : undefined;
     const requiredResultMedia = new Set(annotations?.resultMedia ?? []);
     const collectedMedia: ContentPart[] = [];
     let omittedMediaParts = 0;
@@ -819,20 +826,25 @@ export class ToolRegistry {
           if (providerRejection !== undefined) {
             return recordMediaOmission(providerRejection, parts);
           }
-          const reservation = executionOptions.mediaAdmission?.reserve(parts);
+          // Reserve while room remains so ordinary budgets can report an omission immediately. A
+          // run image window defers only its over-cap image emissions until commit; this prevents an
+          // interim burst or a failed call from evicting already-committed images.
+          const reservation = executionOptions.mediaAdmission?.reserve(parts, { replaceable: false });
           if (reservation !== undefined) {
             if (!reservation.accepted) {
-              // Never throw from the sink: emitMedia may be invoked by a detached callback while
-              // the tool Promise is still pending. Latch the disposition and resolve required-media
-              // failure at the controlled settlement boundary instead of risking an uncaught throw.
-              return recordMediaOmission({
-                parts: reservation.parts,
-                ...(reservation.encodedBytes !== undefined ? { encodedBytes: reservation.encodedBytes } : {}),
-                reason: "budget_exceeded",
-                message: reservation.reason
-              }, parts);
+              const imageWindow = (executionOptions.mediaAdmission as ToolMediaAdmissionBudget & { readonly __omegaImageEvictionWindow?: true }).__omegaImageEvictionWindow === true;
+              const canDefer = imageWindow && replaceableMedia(parts) !== undefined;
+              if (!canDefer) {
+                return recordMediaOmission({
+                  parts: reservation.parts,
+                  ...(reservation.encodedBytes !== undefined ? { encodedBytes: reservation.encodedBytes } : {}),
+                  reason: "budget_exceeded",
+                  message: reservation.reason
+                }, parts);
+              }
+            } else {
+              mediaReservations.push(reservation);
             }
-            mediaReservations.push(reservation);
           }
           collectedMedia.push(...parts);
           return { accepted: true };
@@ -859,22 +871,31 @@ export class ToolRegistry {
         collectedMedia.length = 0;
       }
       let retainedMedia: readonly ContentPart[] | undefined;
-      if (executionOptions.mediaAdmission !== undefined && mediaReservations.length > 0) {
-        // A tool receives its original objects and could mutate them after emitMedia returned. Replace
-        // the incremental reservations with one final atomic measurement before anything is retained;
-        // this closes that mutation seam without cloning multi-megabyte payload strings.
-        for (const reservation of mediaReservations.splice(0)) reservation.release();
-        const finalized = executionOptions.mediaAdmission.reserve(collectedMedia);
-        if (!finalized.accepted) {
+      if (executionOptions.mediaAdmission !== undefined && collectedMedia.length > 0) {
+        // A single tool call can emit a burst larger than either window. Keep the newest image parts
+        // for that call and report the omitted FIFO prefix; never evict older committed media here.
+        // Audio and other modalities are never candidates for this local trim. This is deliberately
+        // done before the final reservation: rejecting the whole frozen burst on bytes would deliver
+        // zero images even when several fit under the run budget.
+        const { maxParts, maxEncodedBytes } = executionOptions.mediaAdmission.snapshot();
+        const omitted: ContentPart[] = [];
+        while (
+          collectedMedia.length > maxParts ||
+          encodedMediaBytes(collectedMedia, maxEncodedBytes + 1) > maxEncodedBytes
+        ) {
+          const index = collectedMedia.findIndex((part) => part.type === "image");
+          if (index < 0) break;
+          omitted.push(collectedMedia[index]!);
+          collectedMedia.splice(index, 1);
+        }
+        if (omitted.length > 0) {
+          const omittedEncodedBytes = encodedMediaBytes(omitted, Number.MAX_SAFE_INTEGER);
           recordMediaOmission({
-            parts: finalized.parts,
-            ...(finalized.encodedBytes !== undefined ? { encodedBytes: finalized.encodedBytes } : {}),
+            parts: omitted.length,
+            encodedBytes: omittedEncodedBytes,
             reason: "budget_exceeded",
-            message: finalized.reason
-          }, collectedMedia);
-          collectedMedia.length = 0;
-        } else {
-          mediaReservations.push(finalized);
+            message: `Tool media budget retained ${collectedMedia.length} part${collectedMedia.length === 1 ? "" : "s"} from this burst within ${maxParts} parts and ${maxEncodedBytes} encoded bytes.`
+          }, omitted);
         }
       }
       if (collectedMedia.length > 0) {
@@ -886,20 +907,38 @@ export class ToolRegistry {
         retainedMedia = immutableMediaSnapshot(collectedMedia);
         if (executionOptions.mediaAdmission !== undefined) {
           for (const reservation of mediaReservations.splice(0)) reservation.release();
-          const retained = executionOptions.mediaAdmission.reserve(
-            retainedMedia,
-            annotations?.resultMediaRetention === "recent" ? { replaceable: true } : undefined
-          );
-          if (!retained.accepted) {
+          while (retainedMedia.length > 0) {
+            const retained = executionOptions.mediaAdmission.reserve(
+              retainedMedia,
+              replaceableMedia(retainedMedia) ?? { replaceable: false }
+            );
+            if (retained.accepted) {
+              mediaReservations.push(retained);
+              break;
+            }
+            const imageIndex = retainedMedia.findIndex((part) => part.type === "image");
+            if (imageIndex < 0) {
+              recordMediaOmission({
+                parts: retained.parts,
+                ...(retained.encodedBytes !== undefined ? { encodedBytes: retained.encodedBytes } : {}),
+                reason: "budget_exceeded",
+                message: retained.reason
+              }, retainedMedia);
+              retainedMedia = undefined;
+              break;
+            }
+            const omittedPart = retainedMedia[imageIndex];
+            if (omittedPart === undefined) break;
+            retainedMedia = Object.freeze([
+              ...retainedMedia.slice(0, imageIndex),
+              ...retainedMedia.slice(imageIndex + 1)
+            ]);
             recordMediaOmission({
-              parts: retained.parts,
-              ...(retained.encodedBytes !== undefined ? { encodedBytes: retained.encodedBytes } : {}),
+              parts: 1,
+              encodedBytes: encodedMediaBytes([omittedPart], Number.MAX_SAFE_INTEGER),
               reason: "budget_exceeded",
               message: retained.reason
-            }, retainedMedia);
-            retainedMedia = undefined;
-          } else {
-            mediaReservations.push(retained);
+            }, [omittedPart]);
           }
         }
       }

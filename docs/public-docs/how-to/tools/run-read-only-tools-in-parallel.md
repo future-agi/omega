@@ -22,7 +22,6 @@ The live test runs this page's code on a real model: `OMEGA_DOCS_LIVE=1 OMEGA_VE
 
 ## Before you start
 
-- A built checkout: `pnpm install && pnpm build` at the repository root.
 - Read [Tools](../../components/tools.md), in particular [parallel calls](../../components/tools-options.md#parallel-calls-readonly-and-metadata).
 
 ## Steps
@@ -30,7 +29,7 @@ The live test runs this page's code on a real model: `OMEGA_DOCS_LIVE=1 OMEGA_VE
 <!-- steps -->
 ### Mark the lookup read-only
 
-A call may run in parallel only when its tool says it changes nothing:
+A call runs in parallel only when its tool says it changes nothing:
 
 <!-- include: examples/docs/how-to/tools/ht2/run-read-only-tools-in-parallel.ts#L4-L21 -->
 ```ts
@@ -55,12 +54,12 @@ export function createTools(timeline: string[]) {
 ```
 
 <!-- annotations -->
-1. `readOnly: true` is your promise that a call changes nothing. The runtime does not check it.
+1. `readOnly: true` is your promise that a call changes nothing.
 2. Stands in for a slow network call.
 
 ### Leave the write unannotated
 
-A tool without `readOnly` runs alone. The calls before it finish first, and later calls start only after it ends:
+A tool without `readOnly` runs alone; earlier calls finish first:
 
 <!-- include: examples/docs/how-to/tools/ht2/run-read-only-tools-in-parallel.ts#L23-L37 -->
 ```ts
@@ -155,14 +154,14 @@ All three fetches start before the first one ends. The save starts after the las
 
 <details><summary>Source</summary>
 
-An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:9228-9234`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`). `omega run` builds its runtime with `toolConcurrency: 4` (`packages/cli/src/cli-main.ts:1684`), and so does the `src/index.ts` that `omega init` writes (`packages/cli/src/init-command.ts:603`). The batch fields and their rules (`packages/core/src/tool-batch-trace.ts:1-18`); a call of a batch runs in its lane (`packages/core/src/tool-batch-trace.ts:64-82`), and the fields are added to its events there (`packages/core/src/tool-batch-trace.ts:88-97`).
+An agent's `toolConcurrency` takes precedence over the runtime's (`packages/core/src/runtime.ts:9228-9234`); `agent()` copies its `toolConcurrency` option onto the spec (`packages/core/src/framework.ts`). `omega run` builds its runtime with `toolConcurrency: 4` (`packages/cli/src/cli-main.ts:1694`), and so does the `src/index.ts` that `omega init` writes (`packages/cli/src/init-command.ts:603`). The batch fields and their rules (`packages/core/src/tool-batch-trace.ts:1-18`); a call of a batch runs in its lane (`packages/core/src/tool-batch-trace.ts:64-82`), and the fields are added to its events there (`packages/core/src/tool-batch-trace.ts:88-97`).
 
 </details>
 
 > [!WARNING]
 > **Limits.**
 > - `readOnly: true` is also your word that a call is safe beside the turn's other read-only calls; nothing checks it. A read-only tool that keeps state between calls (a cursor, a page token, one shared page or process) needs `metadata: { executionOrder: "serial" }`.
-> - A call that needs approval, a tool with a `repeatPolicy`, and a tool without `readOnly` run alone, whatever `toolConcurrency` says.
+> - A call that needs approval, a tool with a `repeatPolicy`, and a tool without `readOnly` run alone, whatever `toolConcurrency` says. Omega's own file searches, such as `find_files`, have a `repeatPolicy` and still overlap with other reads: only an exact repeat of an earlier call of the turn waits.
 > - Above `toolConcurrency` 1, a reason `approvalRequired` gives when a call is placed is kept for its approval check. After no reason, the check reads the callback again before the call runs, so a stricter posture set since still asks, though the reads beside it may be running. A callback reading earlier results of the turn needs `toolConcurrency: 1`.
 > - A runtime that sets both `approvalRequired` and a `beforeTool` [middleware](../../components/middleware-and-wrappers.md#run-middleware) runs every call alone, because an edit can change whether a call needs approval, unless the middleware declares with `editsArguments` that it leaves the call alone.
 > - `maxToolCalls` passed to `app.run` or `runAgent({ run })` caps each agent run, so every hop of a routed handoff gets the full cap; pass one `toolCallBudget` to cap the whole chain.

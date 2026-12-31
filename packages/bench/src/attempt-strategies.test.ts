@@ -208,6 +208,7 @@ describe("Terminal-Bench attempt strategies", () => {
       promotionAllowed: false,
       reviewRequired: true
     });
+    expect(officialFeedback.trialSignals[0]?.blockedPromotionTags).toEqual(expect.arrayContaining(["hidden-tests"]));
     expect(officialFeedback.commands.repairs.map((command) => command.taskId)).toEqual(["task-b"]);
     const unresolvedRepairCommand = officialFeedback.commands.repairs.find((command) => command.taskId === "task-b");
     expect(unresolvedRepairCommand?.repair).toEqual(expect.arrayContaining([

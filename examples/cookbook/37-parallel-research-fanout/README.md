@@ -148,7 +148,7 @@ A tool node calls its tool directly, with no model in between. When the node set
 
 <details><summary>Source</summary>
 
-The strict allowlist for an agent step with `tools: []` is set at `packages/core/src/workflow.ts:2650-2658`, the same rule as `runtimeRunOptionsForAgent` at `packages/core/src/framework.ts:5264-5285`. A tool node's arguments are built at `packages/core/src/workflow.ts:2749-2753`.
+The strict allowlist for an agent step with `tools: []` is set at `packages/core/src/workflow.ts:2650-2658`, the same rule as `runtimeRunOptionsForAgent` at `packages/core/src/framework.ts:5277-5298`. A tool node's arguments are built at `packages/core/src/workflow.ts:2749-2753`.
 
 </details>
 
@@ -192,7 +192,7 @@ A node with more than one matched incoming edge gets `{ inputs: [...] }`, one en
 
 <details><summary>Source</summary>
 
-`defineWorkflow` is at `packages/core/src/framework.ts:3895`, and `AgentWorkflowRunner` at `packages/core/src/workflow.ts:810`. A superstep's nodes run under `Promise.all`, or a bounded pool when `maxConcurrency` is set, at `packages/core/src/workflow.ts:1528-1530`. Readiness is decided by `nodeIsReady` at `packages/core/src/workflow-scheduling.ts:64-88`, and the join's input by `inputFromMatchedIncoming` at `packages/core/src/workflow.ts:3619-3650`.
+`defineWorkflow` is at `packages/core/src/framework.ts:3908`, and `AgentWorkflowRunner` at `packages/core/src/workflow.ts:810`. A superstep's nodes run under `Promise.all`, or a bounded pool when `maxConcurrency` is set, at `packages/core/src/workflow.ts:1528-1530`. Readiness is decided by `nodeIsReady` at `packages/core/src/workflow-scheduling.ts:64-88`, and the join's input by `inputFromMatchedIncoming` at `packages/core/src/workflow.ts:3619-3650`.
 
 </details>
 

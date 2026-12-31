@@ -20,6 +20,7 @@ const TRUST_GATED_PROJECT_RUN_SETTINGS = [
   "thinking",
   "verifyMode",
   "verifyGate",
+  "finishGate",
   "societyAuto",
 ] as const;
 

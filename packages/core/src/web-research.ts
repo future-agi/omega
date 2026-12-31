@@ -1079,6 +1079,7 @@ async function readBoundedResponseBytes(
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
+  rememberNonUtf8Bytes(bytes);
   return bytes;
 }
 
@@ -1294,8 +1295,98 @@ function sha256(value: string | Uint8Array): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
-function webFetchArtifactExtension(page: WebPage): "html" | "json" | "txt" | "pdf.base64" | "bin.base64" {
+const NON_UTF8_BODY_CACHE_MAX_ENTRIES = 16;
+const NON_UTF8_BODY_CACHE_MAX_BYTES = 32 * 1024 * 1024;
+const nonUtf8BodyCache = new Map<string, Uint8Array>();
+let nonUtf8BodyCacheBytes = 0;
+
+/** Preserve bytes whose UTF-8 decoding is lossy so a later binary artifact write can recover them. */
+function rememberNonUtf8Bytes(bytes: Uint8Array): void {
+  const body = new TextDecoder().decode(bytes);
+  const roundTrip = new TextEncoder().encode(body);
+  if (roundTrip.length === bytes.length && roundTrip.every((value, index) => value === bytes[index])) return;
+  if (bytes.byteLength > NON_UTF8_BODY_CACHE_MAX_BYTES) return;
+  const old = nonUtf8BodyCache.get(body);
+  if (old !== undefined) nonUtf8BodyCacheBytes -= old.byteLength;
+  nonUtf8BodyCache.delete(body);
+  while (nonUtf8BodyCache.size >= NON_UTF8_BODY_CACHE_MAX_ENTRIES || nonUtf8BodyCacheBytes + bytes.byteLength > NON_UTF8_BODY_CACHE_MAX_BYTES) {
+    const oldest = nonUtf8BodyCache.keys().next().value as string | undefined;
+    if (oldest === undefined) break;
+    const removed = nonUtf8BodyCache.get(oldest)!;
+    nonUtf8BodyCache.delete(oldest);
+    nonUtf8BodyCacheBytes -= removed.byteLength;
+  }
+  nonUtf8BodyCache.set(body, bytes.slice());
+  nonUtf8BodyCacheBytes += bytes.byteLength;
+}
+
+function recoverNonUtf8Bytes(body: string): Uint8Array | undefined {
+  const bytes = nonUtf8BodyCache.get(body);
+  if (bytes === undefined) return undefined;
+  nonUtf8BodyCache.delete(body);
+  nonUtf8BodyCache.set(body, bytes);
+  return bytes.slice();
+}
+
+function binaryDocumentContentType(contentType: string | undefined, url: string, bytes: Uint8Array): string | undefined {
+  const type = contentType?.split(";", 1)[0]?.trim().toLowerCase();
+  if (type === undefined || type.startsWith("text/") || type === "application/json" || type.endsWith("+json") || type === "application/xml" || type === "text/xml" || type.endsWith("+xml")) return undefined;
+  const office = new Set([
+    "application/pdf", "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.template",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+    "application/msword", "application/vnd.oasis.opendocument.spreadsheet", "application/vnd.oasis.opendocument.text"
+  ]);
+  if (type !== undefined && office.has(type)) return type;
+  if (type !== "application/octet-stream") return undefined;
+  let path = "";
+  try { path = new URL(url).pathname.toLowerCase(); } catch { return undefined; }
+  if (!/\.(?:pdf|xlsx?|docx?|ods|odt)$/u.test(path)) return undefined;
+  return hasPdfMagic(bytes) || hasZipMagic(bytes) || hasOleMagic(bytes) ? type : undefined;
+}
+
+function hasZipMagic(bytes: Uint8Array): boolean {
+  return bytes.byteLength >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b && (bytes[2] === 0x03 || bytes[2] === 0x05 || bytes[2] === 0x07) && (bytes[3] === 0x04 || bytes[3] === 0x06 || bytes[3] === 0x08);
+}
+
+function hasOleMagic(bytes: Uint8Array): boolean {
+  return bytes.byteLength >= 8 && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0 && bytes[4] === 0xa1 && bytes[5] === 0xb1 && bytes[6] === 0x1a && bytes[7] === 0xe1;
+}
+
+type WebFetchArtifactExtension = "html" | "json" | "txt" | "pdf" | "xlsx" | "xls" | "docx" | "doc" | "ods" | "odt" | "bin" | "pdf.base64" | "bin.base64";
+
+function binaryDocumentExtension(contentType: string | undefined, url: string): Exclude<WebFetchArtifactExtension, "html" | "json" | "txt" | "bin" | "pdf.base64" | "bin.base64"> | undefined {
+  const type = contentType?.split(";", 1)[0]?.trim().toLowerCase();
+  const byType: Record<string, Exclude<WebFetchArtifactExtension, "html" | "json" | "txt" | "bin" | "pdf.base64" | "bin.base64">> = {
+    "application/pdf": "pdf",
+    "application/x-pdf": "pdf",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.template": "xlsx",
+    "application/vnd.ms-excel": "xls",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.template": "docx",
+    "application/msword": "doc",
+    "application/vnd.oasis.opendocument.spreadsheet": "ods",
+    "application/vnd.oasis.opendocument.text": "odt"
+  };
+  if (type !== undefined && byType[type] !== undefined) return byType[type];
+  try {
+    const extension = new URL(url).pathname.toLowerCase().match(/\.(pdf|xlsx?|docx?|ods|odt)$/u)?.[1];
+    return extension as Exclude<WebFetchArtifactExtension, "html" | "json" | "txt" | "bin" | "pdf.base64" | "bin.base64"> | undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function webFetchArtifactExtension(page: WebPage, binary = false): WebFetchArtifactExtension {
+  if (binary) {
+    const documentExtension = binaryDocumentExtension(page.contentType, page.url);
+    if (documentExtension !== undefined) return documentExtension;
+  }
   if (page.rawBytes !== undefined) {
+    if (binary) return isPdfContentType(page.contentType) || hasPdfMagic(page.rawBytes) ? "pdf" : "bin";
     return isPdfContentType(page.contentType) || hasPdfMagic(page.rawBytes) ? "pdf.base64" : "bin.base64";
   }
   const body = page.rawBody ?? "";
@@ -1340,10 +1431,13 @@ async function materializeWebFetch(
   // Custom ports may expose only a bounded projection. Never pretend that projection is complete.
   if (page.rawBody === undefined && page.rawBytes === undefined) return undefined;
 
-  const binary = page.rawBytes !== undefined;
-  const raw: string | Uint8Array = page.rawBytes ?? page.rawBody as string;
+  const recoveredBytes = page.rawBytes ?? (page.rawBody === undefined ? undefined : recoverNonUtf8Bytes(page.rawBody) ?? new TextEncoder().encode(page.rawBody));
+  const declaredBinaryDocument = page.rawBytes === undefined && page.rawBody !== undefined && binaryDocumentContentType(page.contentType, page.url, recoveredBytes!) !== undefined;
+  const binary = page.rawBytes !== undefined || declaredBinaryDocument;
+  const raw: string | Uint8Array = page.rawBytes ?? (declaredBinaryDocument ? recoveredBytes! : page.rawBody as string);
   const sourceBytes = typeof raw === "string" ? Buffer.byteLength(raw, "utf8") : raw.byteLength;
-  const storedBytes = typeof raw === "string" ? sourceBytes : Math.ceil(sourceBytes / 3) * 4;
+  const binaryWritable = binary && context?.sandbox?.writeFileBytes !== undefined;
+  const storedBytes = typeof raw === "string" || binaryWritable ? sourceBytes : Math.ceil(sourceBytes / 3) * 4;
   const contentSha256 = sha256(raw);
   if (storedBytes > WEB_FETCH_ARTIFACT_MAX_BYTES) {
     return {
@@ -1369,7 +1463,7 @@ async function materializeWebFetch(
     };
   }
 
-  const extension = webFetchArtifactExtension(page);
+  const extension = webFetchArtifactExtension(page, binaryWritable);
   // Chat protects the exact `.omega` state directory from agent-visible writes. Keep runtime
   // artifacts in a distinct, ordinary workspace root so the sandbox can persist and the agent can
   // read them without weakening that protection.
@@ -1423,7 +1517,9 @@ async function materializeWebFetch(
     // the encoding explicit so local analysis can decode it without guessing.
     const artifactBody = typeof raw === "string" ? raw : Buffer.from(raw).toString("base64");
     await withWebDeadline(
-      context.sandbox.writeFile(artifactPath, artifactBody),
+      binaryWritable
+        ? context.sandbox.writeFileBytes!(artifactPath, raw as Uint8Array)
+        : context.sandbox.writeFile(artifactPath, artifactBody),
       Math.max(1, writeDeadlineMs),
       "web_fetch artifact write"
     );
@@ -1439,7 +1535,7 @@ async function materializeWebFetch(
       bytes: sourceBytes,
       storedBytes,
       sha256: contentSha256,
-      encoding: binary ? "base64" : "utf-8",
+      encoding: binary ? (binaryWritable ? "binary" : "base64") : "utf-8",
       ...(page.contentType !== undefined ? { contentType: page.contentType } : {})
     };
   } catch {

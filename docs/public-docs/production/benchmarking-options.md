@@ -223,6 +223,7 @@ The options: `packages/agent-harness/src/bench/types.ts:82-90`. The built-in ada
 | `agentIds` | `{ metacognition, forgeCodegen, forageRelevance, skeptic }` | No | `"harness-*"` | The ids of the agents the modules run as, shown on their model requests and in traces. Default `"harness-*"`. Pass your own to keep the ids that an existing deployment's dashboards and logs already use: each module that runs a model call uses the id named for it here, and the default id otherwise. |
 | `skipUnreadMetacognition` | `boolean` | No | — | When true, skip metacognition model calls whose FOK score is unread (`lowConfidence === undefined`). |
 | `toolSkillCautionsOnly` | `boolean` | No | — | When true, emit only caution hints from `RuntimeToolSkill` (suppressing per-turn reliability churn). |
+| `transcriptSummarizer` | `TranscriptSummarizer` | No | — | Writes the summary that replaces older turns when the transcript nears the model's window. Absent, older turns are only left out of a request that would not fit, and nothing is summarized. |
 
 <!-- /fields -->
 
@@ -302,7 +303,7 @@ export async function main(
 
 <details><summary>Source</summary>
 
-The options and `buildOrgans`: `packages/agent-harness/src/agent/organs.ts:62-93`, `packages/agent-harness/src/agent/organs.ts:102-283`. The declared policy wins: `packages/agent-harness/src/agent/organs.ts:292-302`. Search engine choice: `packages/core/src/web-search-providers.ts:740-798`.
+The options and `buildOrgans`: `packages/agent-harness/src/agent/organs.ts:62-93`, `packages/agent-harness/src/agent/organs.ts:102-283`. The declared policy wins: `packages/agent-harness/src/agent/organs.ts:292-302`. Search engine choice: `packages/core/src/web-search-providers.ts:751-809`.
 
 </details>
 
@@ -321,3 +322,6 @@ The options and `buildOrgans`: `packages/agent-harness/src/agent/organs.ts:62-93
 - [What a Harbor run used (route audit)](../components/benchmarking-options.md#what-a-harbor-run-used-route-audit): find the effective route window and replay settings in the result file.
 - [Evals](evals.md): score an agent on your own cases instead of a benchmark.
 <!-- /cards -->
+
+
+**Transcript summarizer.** transcriptSummarizer replaces older turns with a summary when the benchmark agent approaches its context window. When unset, older turns are omitted only when necessary and no summary is written.

@@ -124,7 +124,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 `DefineAgentOptions.promptCaching` is copied to the spec: set `false` to suppress this agent's Anthropic cache markers, including explicit request breakpoints, and stop retaining transient turn hints for caching. Omission or `true` preserves the route's caching policy when the request supplies no explicit breakpoints, normally marking only requests that hold an assistant turn or offer tools (an explicit breakpoint list replaces that policy); `true` here does not force caching on a first request without tools or override a disabled route. Use `false` to avoid cache writes for this agent; non-boolean values fail agent-spec validation.
 
-`DefineAgentOptions.providerDefaults` is unset by default, so the provider `runAgent` builds from a `vendor:model` string keeps the defaults its route turns on, such as Anthropic's server tools, one-hour cache and context management. Set a field to `false` to turn that default off, or `providerDefaults: false` to turn all of them off, when a run must not carry their cost. It stays on the returned agent and is not copied to the spec. `runAgent`'s own `providerDefaults` takes its place for a run, and both are ignored when `providers` or `providerFromModel` is given. For a provider your app registers, set `providerDefaults` on that provider; the agent-level setting applies to providers Omega builds from a model string. Any value other than `false` in a field throws a `TypeError` when the provider is built. [Billed defaults](../get-started/first-real-model.md#billed-defaults) lists each default and its cost.
+`DefineAgentOptions.providerDefaults` is unset by default, so the provider `runAgent` builds from a `vendor:model` string keeps the defaults its route turns on, such as Anthropic's server tools, five-minute cache and context management. Set a field to `false` to turn that default off, or `providerDefaults: false` to turn all of them off, when a run must not carry their cost. It stays on the returned agent and is not copied to the spec. `runAgent`'s own `providerDefaults` takes its place for a run, and both are ignored when `providers` or `providerFromModel` is given. For a provider your app registers, set `providerDefaults` on that provider; the agent-level setting applies to providers Omega builds from a model string. Any value other than `false` in a field throws a `TypeError` when the provider is built. [Billed defaults](../get-started/first-real-model.md#billed-defaults) lists each default and its cost.
 
 <details><summary>Source</summary>
 
@@ -367,7 +367,7 @@ A route policy describes one route, from this agent to `toAgentId`. `app.run` re
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2891-2910`, `packages/core/src/framework.ts:5099-5104`, `packages/core/src/framework.ts:5140-5163`, `packages/core/src/framework.ts:5166-5200`.
+`packages/core/src/types.ts:2891-2910`, `packages/core/src/framework.ts:5112-5117`, `packages/core/src/framework.ts:5153-5176`, `packages/core/src/framework.ts:5179-5213`.
 
 </details>
 
@@ -497,7 +497,7 @@ In a workflow the policy applies to every edge from this agent's node to the tar
 
 <details><summary>Source</summary>
 
-`app.run` reads `requireApproval` and asks `approveHandoff` at `packages/core/src/framework.ts:2007-2008`, `packages/core/src/framework.ts:2018-2024` and `packages/core/src/framework.ts:8279-8335`. The workflow runner finds a route's policy by the target agent's id (`packages/core/src/workflow.ts:3489-3505`) and records the lease, the message and the delegated task after the source node succeeds (`packages/core/src/workflow.ts:1658-1664`, `packages/core/src/workflow.ts:3220-3327`). The default permissions, the reference cap and the shared memory blocks are at `packages/core/src/workflow.ts:3516-3565`, and the recorded fields at `packages/core/src/workflow.ts:3567-3580`.
+`app.run` reads `requireApproval` and asks `approveHandoff` at `packages/core/src/framework.ts:2007-2008`, `packages/core/src/framework.ts:2018-2024` and `packages/core/src/framework.ts:8301-8357`. The workflow runner finds a route's policy by the target agent's id (`packages/core/src/workflow.ts:3489-3505`) and records the lease, the message and the delegated task after the source node succeeds (`packages/core/src/workflow.ts:1658-1664`, `packages/core/src/workflow.ts:3220-3327`). The default permissions, the reference cap and the shared memory blocks are at `packages/core/src/workflow.ts:3516-3565`, and the recorded fields at `packages/core/src/workflow.ts:3567-3580`.
 
 </details>
 
@@ -692,7 +692,7 @@ When the run starts, the agent contract compares the list with the kinds the pro
 
 <details><summary>Source</summary>
 
-`agent()` builds the spec from these options (`packages/core/src/framework.ts:3279-3330`); the default id is `slugId` (`packages/core/src/framework.ts:7800-7803`) and the presets are expanded at `packages/core/src/framework.ts:7661-7714`. The system message joins the instructions, the skills' instructions, the recalled memory and the agent's learned procedures (`packages/core/src/runtime.ts:11236`); a missing `skills` key selects every registered skill and an empty list selects none (`packages/core/src/skills.ts:27-30`). An explicit `tools: []` runs with a strict allowlist (`packages/core/src/framework.ts:5235-5256`). The handoff tool's schema is at `packages/core/src/runtime.ts:11333-11374`, and `app.run` routes handoffs at `packages/core/src/framework.ts:1864-1902`. The contract's missing-provider, missing-tool and missing-skill errors are at `packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/agent-contract.ts:1024-1031` and `packages/core/src/agent-contract.ts:1043-1050`, and the release and enterprise policies set `allowUnsupportedModalities: false` (`packages/core/src/agent-contract.ts:270-296`), which refuses unsupported modalities at `packages/core/src/agent-contract.ts:536-545`. `registerAgent` replaces an agent with the same id and keeps the first tool of a name (`packages/core/src/framework.ts:1792-1823`, with the first tool kept at `packages/core/src/framework.ts:1815-1820`).
+`agent()` builds the spec from these options (`packages/core/src/framework.ts:3279-3330`); the default id is `slugId` (`packages/core/src/framework.ts:7817-7825`) and the presets are expanded at `packages/core/src/framework.ts:7678-7731`. The system message joins the instructions, the skills' instructions, the recalled memory and the agent's learned procedures (`packages/core/src/runtime.ts:11236`); a missing `skills` key selects every registered skill and an empty list selects none (`packages/core/src/skills.ts:27-30`). An explicit `tools: []` runs with a strict allowlist (`packages/core/src/framework.ts:5248-5269`). The handoff tool's schema is at `packages/core/src/runtime.ts:11333-11374`, and `app.run` routes handoffs at `packages/core/src/framework.ts:1864-1902`. The contract's missing-provider, missing-tool and missing-skill errors are at `packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/agent-contract.ts:1024-1031` and `packages/core/src/agent-contract.ts:1043-1050`, and the release and enterprise policies set `allowUnsupportedModalities: false` (`packages/core/src/agent-contract.ts:270-296`), which refuses unsupported modalities at `packages/core/src/agent-contract.ts:536-545`. `registerAgent` replaces an agent with the same id and keeps the first tool of a name (`packages/core/src/framework.ts:1792-1823`, with the first tool kept at `packages/core/src/framework.ts:1815-1820`).
 
 </details>
 
@@ -978,7 +978,7 @@ The first line, on standard output, is the verdict: the spec is well-formed. The
 
 <details><summary>Source</summary>
 
-`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1721-1773`).
+`omega validate` prints the schema verdict on standard output, the tools and skills it cannot resolve on standard error, and exits 1 only for an invalid spec (`packages/cli/src/cli-main.ts:1731-1783`).
 
 </details>
 

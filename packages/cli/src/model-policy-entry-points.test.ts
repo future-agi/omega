@@ -76,13 +76,13 @@ const PLACES: Readonly<Record<string, Place>> = {
   "memory-multimodal.ts > resolveAdaptersFromEnv": [2, "checked", 2],
   "model-command.ts > modelSmokeProviderFromArgs": [2, "checked", 2], // model smoke, conformance and kit
   "os-serve-provider.ts > resolveOsServeProvider": [1, "checked", 2],
-  "runs-search.ts > aiSearch": [1, "checked"],
   "setup-command.ts > standaloneLiveModelSmokeCheck": [1, "checked"],
-  "society-run-command.ts > resolveSocietyModel": [1, "checked"], // every member, judge and summary runs on it
+  "runs-search.ts > aiSearch": [1, "checked"],
   "web-command.ts > resolveWebProvider": [2, "checked", 2],
   // Servers: they are handed the check, and ask it for each run.
   "serve-command.ts > serveCommand": [2, "checked"],
   "serve-command.ts > serveManagedRevision": [1, "passes"], // serveCommand gives it the same options
+  "society-run-command.ts > resolveSocietyModel": [1, "checked"], // every member, judge and summary runs on it
   "dev/dev-start.ts > startStudioDev": [1, "checked"], // dev and studio
   "dev/dev-start.ts > startObservedStudioDev": [1, "checked"],
   "ide-command.ts > acpCommand": [1, "checked"], // acp and ide acp
@@ -103,12 +103,13 @@ const PLACES: Readonly<Record<string, Place>> = {
     "exempt: /model asks the policy (chat/model-surface.ts) before it calls this switch",
   ],
   // What those resolvers are made of.
-  "chat/backend-resolution.ts > resolveChatBackend": [14, "passes"],
-  // It checks the default before this one itself; its callers check the default.
+  "chat/backend-resolution.ts > resolveChatBackend": [1, "passes"],
+  "chat/backend-resolution.ts > resolveChatBackendRoute": [14, "passes"],
   "chat/cd-profile.ts > startsThere": [
     1,
     "exempt: asks whether /cd finds a provider in the new folder; the chat that starts there asks the policy",
   ],
+  // It checks the default before this one itself; its callers check the default.
   "chat/previous-default-model.ts > resolveDefaultConnectBackend": [4, "passes"],
   "chat/backend-resolution.ts > typedSignIn": [1, "passes"],
   "chat/typed-sign-in.ts > resolveTypedSignIn": [1, "passes"], // `openai/<model>` with a ChatGPT sign-in

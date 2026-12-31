@@ -5,11 +5,11 @@
 // workspace, then a fixed verify command (a test runner) is run over that same workspace and the exit
 // code is the verdict. To keep the sample set dependency-free and offline, python tasks verify with
 // `python3 tests/run_tests.py` (plain `assert`, NO pytest) and node tasks with `node tests/run_tests.js`
-// (node:assert). Hidden test files are written only AFTER the attempt (anti-peek), so a task whose tests
+// (node:assert). Withheld verification files are written only AFTER the attempt (anti-peek), so a task whose tests
 // live in `hiddenTestFiles` cannot be read or tampered with by the agent during the run.
 //
 // This is a small, hand-authored "coding-style smoke set" — NOT a public benchmark (not HumanEval, not
-// SWE-bench). Five tasks, each real work with an honest exec grader.
+// SWE-bench). Five tasks, each real work with an honest execution verifier.
 
 import { readFileSync } from "node:fs";
 
@@ -36,7 +36,7 @@ export interface CodingTask {
   /** Written into the workspace AFTER the attempt, right before verify (so the agent never sees them). */
   readonly hiddenTestFiles?: readonly CodingTaskFile[];
   readonly verify: CodingVerify;
-  /** Optional produced-file path the grader captures into details.actual for diagnosis. */
+  /** Optional produced-file path the verifier captures into details.actual for diagnosis. */
   readonly expectedArtifact?: string;
 }
 
@@ -82,7 +82,7 @@ const FIX_OFF_BY_ONE: CodingTask = {
   verify: PY_VERIFY
 };
 
-// (2) implement-from-docstring — documented empty function; HIDDEN tests assert behavior incl. edges.
+// (2) implement-from-docstring — documented empty function; an independent verification suite checks behavior including edge cases.
 const IMPLEMENT_FROM_DOCSTRING: CodingTask = {
   taskId: "implement-from-docstring",
   language: "python",
@@ -90,7 +90,7 @@ const IMPLEMENT_FROM_DOCSTRING: CodingTask = {
     "Implement the function rle_encode(text) in rle.py according to its docstring: run-length encode a " +
     "string so each run of a repeated character becomes the character followed by its count (e.g. " +
     '"aaabbc" -> "a3b2c1"), a single character becomes the character followed by "1", and the empty ' +
-    "string returns \"\". A hidden test suite will run `python3 tests/run_tests.py` to verify it.",
+    "string returns \"\". An independent verification suite runs `python3 tests/run_tests.py` to verify it.",
   seedFiles: [
     {
       path: "rle.py",
@@ -197,7 +197,7 @@ const REFACTOR_KEEP_GREEN: CodingTask = {
   verify: { command: "python3", args: ["tests/run_tests.py"], timeoutMs: 30_000 }
 };
 
-// (5) csv-edge-cases — node CSV-line parser handling quoted commas + escaped quotes; HIDDEN tests.
+// (5) csv-edge-cases — node CSV-line parser handling quoted commas + escaped quotes; an independent verification suite checks edge cases.
 const CSV_EDGE_CASES: CodingTask = {
   taskId: "csv-edge-cases",
   language: "node",
@@ -205,7 +205,7 @@ const CSV_EDGE_CASES: CodingTask = {
     "Implement parseCsvLine(line) in parse_csv_line.js: parse ONE CSV line into an array of field " +
     "strings. Fields are comma-separated; a field may be wrapped in double quotes and then may contain " +
     'commas; inside a quoted field a doubled quote ("") is a single literal quote. Return the unquoted ' +
-    "field values. A hidden test suite runs `node tests/run_tests.js` to verify the edge cases.",
+    "field values. An independent verification suite runs `node tests/run_tests.js` to verify the edge cases.",
   seedFiles: [
     {
       path: "parse_csv_line.js",

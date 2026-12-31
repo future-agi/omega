@@ -3458,13 +3458,26 @@ function toolInputJsonSchema(schema: OmegaStandardSchemaV1): JsonObject {
     if (!(error instanceof TypeError)) throw error;
     // The helper's text suggests structuredOutput; a tool's fix is `inputSchema`.
     const vendor = schema["~standard"].vendor;
-    const detail = inputError ?? /^Cannot derive a JSON Schema from this .*? schema \(.*?: (.*)\): the model needs one/s.exec(error.message)?.[1];
+    const detail = inputError ?? schemaDerivationErrorDetail(error.message);
     throw new TypeError(
       `Cannot derive a JSON Schema from this ${vendor} schema` + (detail !== undefined ? ` (${vendor}: ${detail})` : "") +
       ": the model needs one to see the tool's arguments. Pass it yourself as inputSchema" +
       (vendor === "zod" ? ', for example inputSchema: z.toJSONSchema(schema, { io: "input" }) with Zod 4.' : ".")
     );
   }
+}
+
+function schemaDerivationErrorDetail(message: string): string | undefined {
+  const prefix = "Cannot derive a JSON Schema from this ";
+  const opening = " schema (";
+  const closing = "): the model needs one";
+  if (!message.startsWith(prefix)) return undefined;
+  const openingAt = message.indexOf(opening, prefix.length);
+  if (openingAt < 0) return undefined;
+  const closingAt = message.indexOf(closing, openingAt + opening.length);
+  if (closingAt < 0) return undefined;
+  const detailStart = message.lastIndexOf(": ", closingAt);
+  return detailStart > openingAt ? message.slice(detailStart + 2, closingAt) : undefined;
 }
 
 /**
@@ -4447,7 +4460,7 @@ export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvi
     return wrapDefaultSdkModelRetry(adaptive, retry, configuredEnv);
   }
   const provider = new ChatCompletionsCompatibleProvider({
-    ...resolveGatewayToolResultImageBridgeOptions(providerOptions, configuredEnv, resolvedModel),
+    ...resolveGatewayToolResultImageBridgeOptions(withNamedImageInput(providerOptions, configuredEnv), configuredEnv, resolvedModel),
     id: resolvedId,
     model: resolvedModel,
     baseUrl: resolvedBaseUrl,
@@ -6787,7 +6800,11 @@ function normalizeBundleBasePath(value: string | undefined): string {
   if (value === undefined || value.trim() === "" || value === ".") {
     return "";
   }
-  return value.replace(/^\/+|\/+$/g, "");
+  let start = 0;
+  let end = value.length;
+  while (start < end && value[start] === "/") start += 1;
+  while (end > start && value[end - 1] === "/") end -= 1;
+  return value.slice(start, end);
 }
 
 function joinBundlePath(basePath: string, pathSegments: readonly string[]): string {
@@ -7798,7 +7815,12 @@ function sumNumbers(values: readonly number[]): number {
 }
 
 function slugId(value: string): string {
-  const slug = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const normalized = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  let start = 0;
+  let end = normalized.length;
+  while (start < end && normalized[start] === "-") start += 1;
+  while (end > start && normalized[end - 1] === "-") end -= 1;
+  const slug = normalized.slice(start, end);
   return slug || "agent";
 }
 
@@ -9371,9 +9393,36 @@ function carryDefaultRetryTelemetry(provider: ModelProvider, wrapped: ModelProvi
   return wrapped;
 }
 
-import { gatewayRouteReadsImages } from "./model-registry/transport-flags.js";
+import { gatewayRouteReadsImages } from "./model-registry/transport-flags.js"; import { readFileSync } from "node:fs"; import path from "node:path"; import { omegaUserConfigPath } from "./mcp-config.js";
+const GATEWAY_MODEL_INPUT_MODALITIES = ["text", "image"] as const;
+function declaredGatewayModelCapabilities(env: Record<string, string | undefined>, model: string): { readonly inputModalities?: readonly (typeof GATEWAY_MODEL_INPUT_MODALITIES)[number][] } | undefined {
+  const named = env.OMEGA_MODEL_CAPABILITIES_FILE?.trim();
+  const file = named ? path.resolve(named) : path.join(path.dirname(omegaUserConfigPath(env)), "model-capabilities.json");
+  let text: string;
+  try { text = readFileSync(file, "utf8"); } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (!named && (code === "ENOENT" || code === "EACCES" || code === "EPERM")) return undefined;
+    throw new Error(`The model capabilities file ${file} could not be read (${code ?? "unknown error"}).`);
+  }
+  try {
+    const doc = JSON.parse(text) as unknown;
+    if (doc === null || typeof doc !== "object" || Array.isArray(doc)) throw new Error("must be a JSON object");
+    const models = ownField(doc as Record<string, unknown>, "models");
+    if (models === null || typeof models !== "object" || Array.isArray(models)) throw new Error("models: must be an object keyed by model id");
+    if (!Object.hasOwn(models, model)) return undefined;
+    const entry = ownField(models as Record<string, unknown>, model);
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) throw new Error(`models[${JSON.stringify(model)}]: must be an object`);
+    const modalities = ownField(entry as Record<string, unknown>, "input_modalities");
+    if (modalities === undefined) return {};
+    if (!Array.isArray(modalities) || !modalities.includes("text") || !modalities.every((item) => GATEWAY_MODEL_INPUT_MODALITIES.includes(item as never))) throw new Error(`models[${JSON.stringify(model)}].input_modalities: must be a list of "text" and "image" that holds "text"`);
+    return { inputModalities: modalities as (typeof GATEWAY_MODEL_INPUT_MODALITIES)[number][] };
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("The model capabilities file ")) throw error;
+    throw new Error(`The model capabilities file ${file} is not valid: ${error instanceof Error ? error.message : String(error)}.`);
+  }
+}
 function resolveGatewayToolResultImageBridgeOptions(providerOptions: Record<string, unknown>, configuredEnv: Record<string, string | undefined>, resolvedModel: string): Record<string, unknown> {
-  if (providerOptions.toolResultImageBridge !== undefined || configuredEnv.OMEGA_TOOL_RESULT_IMAGES === "off" || !gatewayRouteReadsImages(resolvedModel)) return providerOptions;
+  if (providerOptions.toolResultImageBridge !== undefined || configuredEnv.OMEGA_TOOL_RESULT_IMAGES === "off" || !(declaredGatewayModelCapabilities(configuredEnv, resolvedModel)?.inputModalities?.includes("image") ?? gatewayRouteReadsImages(resolvedModel))) return providerOptions; // the operator's word goes before a guess from the name
   return { ...providerOptions, toolResultImageBridge: "user-message" as const };
 }
 // Declared last so the lines above keep their numbers (docs cite them).
@@ -9672,3 +9721,14 @@ export {
   type SocietyDeliberationTelemetry,
 } from "./society-deliberation.js";
 export * from "./autonomous-runtime.js";
+
+/** `OMEGA_INPUT_MODALITIES=text,image` says that a model Omega does not know reads images, so it gets those a tool returns too. */
+function withNamedImageInput(providerOptions: Record<string, unknown>, env: Readonly<Record<string, string | undefined>>): Record<string, unknown> {
+  const own = (name: string): string | undefined => Object.prototype.hasOwnProperty.call(env, name) ? env[name] : undefined;
+  // A list with an empty or unknown item names nothing here; the CLI refuses it before it comes this far.
+  const listed = (own("OMEGA_INPUT_MODALITIES") ?? "").split(",").map((word) => word.trim().toLowerCase());
+  const named = listed.includes("text") && listed.includes("image") && listed.every((word) => word === "text" || word === "image");
+  return named && ownField(providerOptions, "toolResultImageBridge") === undefined && own("OMEGA_TOOL_RESULT_IMAGES") !== "off"
+    ? { ...providerOptions, toolResultImageBridge: "user-message" as const }
+    : providerOptions;
+}

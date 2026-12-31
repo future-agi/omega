@@ -1,4 +1,4 @@
-import { THINKING_ONLY_METADATA, isThinkingOnlyResponse } from "./thinking-only-reask.js";
+import { THINKING_ONLY_METADATA, isThinkingOnlyResponse } from "./thinking-only-reask.js"; import { TEXT_TOOL_CALL_METADATA, isTextToolCallResponse } from "./text-tool-call.js";
 import type {
   ContentPart,
   JsonObject,
@@ -369,7 +369,7 @@ function collectedMetadata(completedResponse: ModelResponse | undefined): { meta
   } else if (completedResponse !== undefined && isThinkingOnlyResponse(completedResponse)) {
     // A completion of only thinking survives collection too: the runtime asks it again (thinking-only-reask.ts).
     Object.assign(metadata, THINKING_ONLY_METADATA);
-  }
+  } /* a call written as answer text was taken out of it: the runtime asks for a proper one (text-tool-call.ts) */ if (completedResponse !== undefined && isTextToolCallResponse(completedResponse)) Object.assign(metadata, TEXT_TOOL_CALL_METADATA);
   // The remote MCP calls, listings and denials of an OpenAI Responses turn, as a non-streamed call reports them.
   for (const key of COLLECTED_MCP_METADATA) {
     if (source !== undefined && Object.hasOwn(source, key) && Array.isArray(source[key])) metadata[key] = source[key];

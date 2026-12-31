@@ -18,6 +18,7 @@ const CONFIG_KEYS = new Set([
   "learning",
   "memoryBlocks",
   "verifyGate",
+  "finishGate",
   "verifyMode",
   "mcpDeferLoading",
   "telemetry",

@@ -1,5 +1,5 @@
 import { ownField } from "../own-fields.js";
-import type { AgentSpec, ModelProvider } from "@omega/core";
+import type { AgentSpec, ModelProvider, OmegaRuntime, RunInput } from "@omega/core";
 import { LIVING_BRIEF_MARKER } from "../living-memory-hook.js";
 import { routeBilling } from "../providers/resolve-selection.js";
 
@@ -198,4 +198,63 @@ export class ChatTurnPrompts {
       ...(turnContext === "" ? {} : { turnContext }),
     };
   }
+}
+
+/**
+ * One turn of a conversation that every process continues anew (`omega chat --session <id> -p ...`). Nothing remembers the
+ * prompt of the turn before, so what differs between turns may not stand in front of the conversation: the wake-up brief,
+ * the recalled memory and the text that pinned files moved behind the history go behind the user's message instead. With
+ * them in front, each resume wrote the whole conversation to the vendor's cache again.
+ */
+export function resumableTurn(
+  spec: AgentSpec,
+  input: RunInput,
+  turnContext: string | undefined,
+): { readonly spec: AgentSpec; readonly input: RunInput; readonly turnContext?: string } {
+  const { prompt: composed, brief: tail } = splitLivingBrief(spec.instructions);
+  // The brief ends with a line break of its own. What the caller put behind it, such as the form the answer must have, is
+  // the same on every turn and stays in the prompt.
+  const end = tail?.indexOf("\n\n\n") ?? -1;
+  const brief = end < 0 ? tail : tail!.slice(0, end + 1);
+  const prompt = end < 0 ? composed : `${composed}\n\n${tail!.slice(end + 3)}`;
+  const history = input.history ?? [];
+  const moved = history.filter(
+    ({ role, metadata }) => role === "system" && metadata?.omegaSyntheticTurn === "turn-context",
+  );
+  const context = [...moved.map(({ content }) => content), brief, turnContext]
+    .filter((part): part is string => typeof part === "string" && part !== "")
+    .join("\n\n");
+  return {
+    spec: {
+      ...spec,
+      instructions: withoutRecordCounts(prompt),
+      ...(spec.memory === undefined
+        ? {}
+        : { memory: { ...spec.memory, recallPlacement: "hint" as const } }),
+    },
+    input:
+      moved.length === 0
+        ? input
+        : { ...input, history: history.filter((row) => !moved.includes(row)) },
+    ...(context === "" ? {} : { turnContext: context }),
+  };
+}
+
+/** Lets the chat agent's runs of `runtime` go out as {@link resumableTurn}s, on the routes that take one system prompt. */
+export function keepPromptAcrossResumes(
+  runtime: OmegaRuntime,
+  agentId: string,
+  provider: () => ModelProvider | undefined,
+): void {
+  const run = runtime.run.bind(runtime);
+  runtime.run = ((agent, input, options) => {
+    if (agent.id !== agentId || !keepsOneSystemPrompt(provider()))
+      return run(agent, input, options);
+    const turn = resumableTurn(agent, input, options?.turnContext);
+    const { turnContext } = turn;
+    return run(turn.spec, turn.input, {
+      ...options,
+      ...(turnContext === undefined ? {} : { turnContext }),
+    });
+  }) as typeof runtime.run;
 }

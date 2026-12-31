@@ -10,7 +10,7 @@
       "packages/cli/src/backend-provider.ts:47-61": [{ "text": "async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, options: BackendProviderOptions): Promise<BackendProviderResolution> {", "sha": "8941b4113a0d" }],
       "packages/cli/src/chat/backend-resolution.ts:601-610": [{ "text": "endpointIds: (providerId) => registry.endpointIds(providerId),", "sha": "de8870d24002" }],
       "packages/cli/src/cli-main.ts:1000-1017": [{ "text": "return;", "sha": "e42442c0989b" }],
-      "packages/cli/src/cli-main.ts:1535-1538": [{ "text": "}", "sha": "756d4bf22e7d" }],
+      "packages/cli/src/cli-main.ts:1545-1548": [{ "text": "}", "sha": "756d4bf22e7d" }],
       "packages/cli/src/connect/backend.ts:1074-1110": [{ "text": "// Tier 1: stored OAUTH (see the precedence note on the docstring above).", "sha": "a76abb0e52df" }],
       "packages/cli/src/connect/models-dev.ts:177": [{ "text": "const cachePath = path.join(dir, CACHE_FILE);", "sha": "a4ab9219981e" }],
       "packages/cli/src/connect/redacted-secret.ts:63-69": [{ "text": "* Build the redacted preview for a secret: the label plus the last 4 chars (or `…` alone when the value is shorter than", "sha": "eb7173f4b41b" }],

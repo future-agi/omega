@@ -339,9 +339,17 @@
       "group": "Model endpoints",
       "description": "`off`, `0` or `false` stops OpenRouter providers sending the app attribution headers `HTTP-Referer` and `X-Title` (Omega's documentation URL and `Omega` by default) to `https://openrouter.ai/api/v1`. An `openRouter.appAttribution` option wins over the variable."
     },
+    "OMEGA_CONTEXT_COMPACTION": {
+      "group": "Chat and the terminal CLI",
+      "description": "`0` stops an unattended `omega chat` run (`--json`, a one-shot message or no terminal) replacing older turns with a summary the model writes when the transcript nears the context window; `--no-auto-compact` does the same for one chat. In `omega code-worker chat`, where it is off by default, `1` turns it on when deep context is active, as `--context-compaction` does."
+    },
+    "OMEGA_MODEL_CAPABILITIES_FILE": {
+      "group": "Model endpoints",
+      "description": "A JSON file that says what a model behind the `gateway` backend takes: `{ \"version\": 1, \"models\": { \"<model id>\": { \"input_modalities\": [\"text\", \"image\"] } } }`. With `image`, the model is offered `view_image`; without it, never. It holds for the Chat Completions route. Default `<omega home>/model-capabilities.json`, when that file exists."
+    },
     "OMEGA_OFFLINE": {
       "group": "Network and updates",
-      "description": "`1` stops the CLI fetching its model list over the network (the models.dev catalog and each connected provider's own model list), and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set."
+      "description": "`1` stops the CLI fetching its model list over the network (the models.dev catalog and each connected provider's own model list), and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set. `omega chat` then offers the model no web tools, also when a host passes its own `fetch`."
     },
     "OMEGA_LOCAL_ONLY": {
       "group": "Chat and the terminal CLI",
@@ -643,6 +651,14 @@
       "group": "Integrations",
       "description": "Base URL for an approval link in `omega login --pair`. Unset, the headless box prints only the pairing code (`packages/cli/src/chat/pair-login.ts:609`)."
     },
+    "OMEGA_TRAJECTORY_OUT": {
+      "group": "Chat and the terminal CLI",
+      "description": "File that `omega chat` writes the run to as one ATIF-v1.7 JSON document, with secrets masked. `--trajectory-out` takes precedence. The full-screen chat writes none."
+    },
+    "OMEGA_INPUT_MODALITIES": {
+      "group": "Model endpoints",
+      "description": "What the model of the route reads: `text`, or `text,image`. With `text`, a message with an image is refused before it is sent and an image a tool returned becomes a line of text. Any other value is refused, a list with an empty item (`text,`) included. Unset or empty, Omega uses what it knows about the model."
+    },
     "OMEGA_THREADS_SERVER": {
       "group": "Chat and the terminal CLI",
       "description": "Studio URL for `omega threads` actions (list, get, count, state, history, and the admin writes create, update, delete, prune and copy). With neither connection flag, set this and `OMEGA_THREADS_TOKEN_FILE` together. A lone or empty value blocks profile fallback. Leave both unset to use the active profile for the read actions; the writes need the flag pair or this pair and do not use a profile (`packages/cli/src/threads-admin.ts:37`, `:290-306`)."
@@ -669,7 +685,7 @@
     },
     "OMEGA_SEARCH_PROVIDER": {
       "group": "Web search",
-      "description": "Search provider id to use: for example `parallel`, `brave`, `tavily`, `exa`, `firecrawl`, `you`, `context`, `perplexity`, `google` or `searxng`. Without it, the first provider whose key is set is used, in the order Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Perplexity, Serper, SerpApi, Context.dev; Google and SearXNG are used only when named, here or by the `preferred` option of `createDefaultWebSearchTool`. A named provider whose key is missing, or an unknown id, falls back to the keyless provider with a note saying so on every result the default tool returns; with no provider named and no key set, only the first result carries that note (`packages/core/src/web-search-providers.ts:682`, `packages/core/src/web-search-providers.ts:748-832`)."
+      "description": "Search provider id to use: for example `parallel`, `brave`, `tavily`, `exa`, `firecrawl`, `you`, `context`, `perplexity`, `google` or `searxng`. Without it, the first provider whose key is set is used, in the order Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Perplexity, Serper, SerpApi, Context.dev; Google and SearXNG are used only when named, here or by the `preferred` option of `createDefaultWebSearchTool`. A named provider whose key is missing, or an unknown id, falls back to the keyless provider with a note saying so on every result the default tool returns; with no provider named and no key set, only the first result carries that note (`packages/core/src/web-search-providers.ts:693`, `packages/core/src/web-search-providers.ts:759-843`)."
     },
     "PARALLEL_API_KEY": {
       "group": "Web search",
@@ -1013,7 +1029,7 @@
     },
     "OMEGA_CODE_WORKER_LLM_TIMEOUT_MS": {
       "group": "Code worker",
-      "description": "Per-model-call timeout in milliseconds for the code worker when `--llm-call-timeout-ms` and `OMEGA_TB_LLM_CALL_TIMEOUT_MS` are not set. A missing, non-numeric or non-positive value uses the default of 900000 (15 minutes). The release gate turns the timeout off (`packages/cli/src/code-worker-provider-setup.ts:142-145`, `packages/core/src/models.ts:10525`)."
+      "description": "Per-model-call timeout in milliseconds for the code worker when `--llm-call-timeout-ms` and `OMEGA_TB_LLM_CALL_TIMEOUT_MS` are not set. A missing, non-numeric or non-positive value uses the default of 900000 (15 minutes). The release gate turns the timeout off (`packages/cli/src/code-worker-provider-setup.ts:163-166`, `packages/core/src/models.ts:10531`)."
     },
     "OMEGA_CODE_WORKER_MAX_TOKENS": {
       "group": "Code worker",
@@ -1077,7 +1093,7 @@
     },
     "OMEGA_TB_LLM_CALL_TIMEOUT_MS": {
       "group": "Benchmarks and Terminal-Bench (internal)",
-      "description": "Per-model-call timeout for Terminal-Bench runs. The code worker reads `--llm-call-timeout-ms`, then this variable, then `OMEGA_CODE_WORKER_LLM_TIMEOUT_MS`; outside the release gate a non-positive or invalid value falls back to 900000 ms. Under the release gate (`TUI_SIM_TERMINAL_BENCH_RELEASE_GATE=1`) it must be `0`, meaning no deadline. The TUI path keeps a separate 300000 ms provider deadline (`packages/cli/src/code-worker-provider-setup.ts:146-149`, `packages/cli/src/terminal-bench-release-policy.ts:36-50`)."
+      "description": "Per-model-call timeout for Terminal-Bench runs. The code worker reads `--llm-call-timeout-ms`, then this variable, then `OMEGA_CODE_WORKER_LLM_TIMEOUT_MS`; outside the release gate a non-positive or invalid value falls back to 900000 ms. Under the release gate (`TUI_SIM_TERMINAL_BENCH_RELEASE_GATE=1`) it must be `0`, meaning no deadline. The TUI path keeps a separate 300000 ms provider deadline (`packages/cli/src/code-worker-provider-setup.ts:167-170`, `packages/cli/src/terminal-bench-release-policy.ts:36-50`)."
     },
     "OMEGA_TB_MAX_TURNS": {
       "group": "Benchmarks and Terminal-Bench (internal)",
@@ -1142,10 +1158,6 @@
     "OMEGA_TB_VERTEX_TOKEN_FILE": {
       "group": "Benchmarks and Terminal-Bench (internal)",
       "description": "Fallback for `OMEGA_CODE_WORKER_TOKEN_FILE`: a refreshed Vertex access token file."
-    },
-    "OMEGA_TB_CONTEXT_COMPACTION": {
-      "group": "Benchmarks and Terminal-Bench (internal)",
-      "description": "A true value (`1`, `true`, `on` or `yes`, case-insensitive) turns on transcript compaction in the code-worker chat runtime when deep context is active, like `--context-compaction` (`packages/cli/src/code-worker-chat-runtime.ts:381-382`, `:1656-1660`)."
     },
     "OMEGA_TB_ANTHROPIC_PROMPT_CACHING": {
       "group": "Benchmarks and Terminal-Bench (internal)",
@@ -1553,7 +1565,7 @@
     },
     "AZURE_AI_API_KEY": {
       "group": "Model endpoints",
-      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:10269-10275`)."
+      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:10275-10281`)."
     },
     "BLAND_AI_API_KEY": {
       "group": "Integrations",
@@ -2101,7 +2113,7 @@
     },
     "OMEGA_RECORD_TOOL_ARGUMENTS": {
       "group": "Chat and the terminal CLI",
-      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1207`, `packages/cli/src/cli-main.ts:1651`)."
+      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1207`, `packages/cli/src/cli-main.ts:1661`)."
     },
     "OMEGA_STUDIO_DEPLOY_CONTROL_PLANE": {
       "group": "Integrations",
