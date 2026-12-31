@@ -71,4 +71,4 @@ export function DeploymentsShell({ close, failed, retry }: { readonly close: () 
 /** The Deployments sheet (DeploymentsSheet.tsx), opened from the Deploy sheet (app/DeployPanel.tsx). */
 export const DeploymentsSheet = /* @__PURE__ */ lazyChunk<{ readonly close: () => void }>(
   (retry) => importChunk(retry, "deploymentssheet", () => import("./DeploymentsSheet.js")).then((module) => module.DeploymentsSheet),
-  { label: "Deployments", Shell: DeploymentsShell });
+  { label: "Deployments", whenShown: true, Shell: DeploymentsShell });

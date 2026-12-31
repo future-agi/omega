@@ -1,35 +1,38 @@
 // Watching a project for changes: one concern. A recursive `fs.watch` on the project directory (Node 22.13+
 // on every platform) collects changed files, ignores what is not the project's own code (dependencies, VCS
 // data, Studio's own store and key files, build output, editor scratch files), and after a quiet period
-// hands the batch over once. Changes that arrive while a batch is being handled wait for the next one. Given `since`
+// hands the batch over once. Changes that arrive while a batch is being handled wait for the next one, except those of code
+// and settings: the code that loads may hang, and only the repaired file ends that. Given `since`
 // (when the worker began loading the project), a file last changed before it is no change: the file system may still
 // report, after the watch began, files written just before omega dev started (a fresh copy or checkout), and the
 // worker already loaded them as they are. The file that this process's own output goes to (`omega dev > studio.txt`,
 // `nohup omega dev &`) is no change either: each reload prints a line, and that line would start the next reload.
 //
-// On Linux, Node's recursive watch follows each file it found, by its inode: a save that replaces the file (written
-// beside it, then renamed over it, as Studio's code editor and many editors save) is seen once, and the file is then
-// lost to it, so a second save, or any later write, starts nothing (probed on Node 22.23: one batch for four renames
-// and a plain write). So on Linux the watch is opened again after each change it reports, and finds the file anew. The
-// new watch is opened before the old one is closed, and the old one stays open while the new one finds the project's
-// files (REARM_OVERLAP_MS), so there is no moment when nothing watches: a change made while the watch is opened again is
-// reported by one of them (twice is one change: the batch is a set).
+// On Linux each folder has a watch of its own (folder-watch.ts), and the folders that are left out have none. The build
+// output is left out, except the folders that lead to an entry (`"module": "./dist/agent.js"`): that build is what runs.
 
-import { fstatSync, realpathSync, statSync, watch, type FSWatcher } from "node:fs";
+import { existsSync, fstatSync, realpathSync, statSync, watch } from "node:fs";
 import path from "node:path";
+import { readProjectJson } from "../project/project-text.js";
+import { mayBeRunData } from "../worker/run-data.js";
+import { watchFolders } from "./folder-watch.js";
 
 export const DEFAULT_WATCH_DEBOUNCE_MS = 200;
-/** How long after a change's last event the Linux watch is opened again (watchStudioProject). */
-export const REARM_AFTER_MS = 50;
-/** How long the old watch stays open beside the one opened again. */
-export const REARM_OVERLAP_MS = 1_000;
 /** A file system that keeps whole seconds (FAT: 2 s, HFS+: 1 s) rounds a time down by up to this much. */
 const COARSE_STAMP_MS = 2_000;
 
 /** Directory names never watched, anywhere in the tree. */
 const IGNORED_DIRECTORIES = new Set([
-  "node_modules", ".git", ".hg", ".svn", ".omega", "dist", "build", "coverage", ".turbo", ".next", ".cache", ".vite", "out"
+  "node_modules", ".git", ".hg", ".svn", ".omega", "dist", "build", "coverage", ".turbo", ".next", ".cache", ".vite", "out",
+  ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"
 ]);
+/** Build output: the names above under which an entry may lie, and is then watched. */
+const BUILD_DIRECTORIES = new Set(["dist", "build", "out"]);
+/** Where a project says which files its entries are. */
+const ENTRY_LISTS = new Set(["omega.studio.json", "langgraph.json"]);
+/** What omega dev says on the terminal when the system gives no more watches. */
+export const WATCH_LIMIT_LINE = "The system watches no more files for Studio (on Linux: fs.inotify.max_user_watches), so Studio looks for saved files itself, about once a second. " +
+  "Raise the limit to have saves loaded at once: sudo sysctl fs.inotify.max_user_watches=524288";
 /** Editor, tool and OS scratch files (`sed -i` writes `.!<pid>!<name>` beside the file it edits), logs, and what `nohup` writes. */
 const IGNORED_FILE = /(^\.#|^#.*#$|~$|\.swp$|\.swx$|\.tmp$|\.DS_Store$|^\.~lock|\.log$|^nohup\.out$|^\.![0-9]+!|^\.[^.]+\.sw[a-p]$|\.crswap$)/;
 
@@ -50,21 +53,55 @@ export interface StudioWatchOptions {
    * (its mtime and ctime) was loaded as it is, and its event is no change. A file that is gone is always a change.
    */
   readonly since?: number;
-  /** Open the watch again after each change it reports (default: on Linux only, where a replaced file is lost to it). */
-  readonly rearm?: boolean;
+  /** Watch each folder by itself (default: on Linux, whose recursive watch loses a replaced file and takes a watch for each file). */
+  readonly byFolder?: boolean;
+  /** Told once when the system gives no more watches; the saves are then looked for (default: a line on the terminal). */
+  readonly onLimit?: (line: string) => void;
 }
 
 export interface StudioProjectWatcher {
   close(): void;
 }
 
-/** True for a path (relative to the project, `/`-separated) a change to which does not reload anything. */
-export function isIgnoredProjectPath(relative: string): boolean {
+/**
+ * True for a path (relative to the project, `/`-separated) a change to which does not reload anything. `entryFolders`: the
+ * folders that lead to an entry, which are watched whatever their name.
+ */
+export function isIgnoredProjectPath(relative: string, entryFolders: ReadonlySet<string> = new Set()): boolean {
   const parts = relative.split(/[\\/]/).filter((part) => part !== "");
   if (parts.length === 0) return true;
-  if (parts.slice(0, -1).some((part) => IGNORED_DIRECTORIES.has(part))) return true;
-  const name = parts.at(-1)!;
-  return IGNORED_DIRECTORIES.has(name) || IGNORED_FILE.test(name);
+  return isLeftOutFolder(parts.join("/"), entryFolders) || IGNORED_FILE.test(parts.at(-1)!);
+}
+
+function isLeftOutFolder(relative: string, entryFolders: ReadonlySet<string>): boolean {
+  const parts = relative.split("/");
+  return parts.some((part, index) => IGNORED_DIRECTORIES.has(part) && !entryFolders.has(parts.slice(0, index + 1).join("/")));
+}
+
+/** The modules that the project names as entries, relative to it: in its manifest, and the graphs of a langgraph.json. */
+function entryModules(root: string): string[] {
+  const read = (name: string): Record<string, unknown> => {
+    const file = path.join(root, name);
+    return existsSync(file) ? (readProjectJson(file) as Record<string, unknown> | null) ?? {} : {};
+  };
+  const { entries } = read("omega.studio.json"), { graphs } = read("langgraph.json");
+  const modules = (Array.isArray(entries) ? entries : []).map((entry: { module?: unknown } | null) => entry?.module);
+  const graphFiles = Object.values((graphs ?? {}) as Record<string, unknown>)
+    .map((graph) => typeof graph === "string" ? graph : (graph as { path?: unknown } | null)?.path).map((graph) => typeof graph === "string" ? graph.replace(/:[^:/\\]*$/, "") : graph);
+  return [...modules, ...graphFiles].filter((file): file is string => typeof file === "string");
+}
+
+/** The build folders (relative to `root`) that an entry of the project lies in; undefined while its settings cannot be read. */
+function entryFoldersOf(root: string): ReadonlySet<string> | undefined {
+  const folders = new Set<string>();
+  try {
+    for (const module of entryModules(root)) {
+      const parts = path.relative(root, path.dirname(path.resolve(root, module))).split(path.sep);
+      if (parts.some((part) => IGNORED_DIRECTORIES.has(part) && !BUILD_DIRECTORIES.has(part))) continue;
+      parts.forEach((part, index) => { if (BUILD_DIRECTORIES.has(part)) folders.add(parts.slice(0, index + 1).join("/")); });
+    }
+    return folders;
+  } catch { return undefined; }
 }
 
 /**
@@ -77,7 +114,7 @@ export function changedSince(stats: { readonly mtimeMs: number; readonly ctimeMs
   return Math.max(stats.mtimeMs, stats.ctimeMs) >= since - (coarse ? COARSE_STAMP_MS : 0);
 }
 
-function statsOf(file: string): { mtimeMs: number; ctimeMs: number } | undefined {
+export function statsOf(file: string): { mtimeMs: number; ctimeMs: number } | undefined {
   try { return statSync(file); } catch { return undefined; }
 }
 
@@ -138,61 +175,50 @@ export function watchStudioProject(options: StudioWatchOptions): StudioProjectWa
   const isOutput = ownOutputFiles(options.root);
   const pending = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let handling: Promise<void> | undefined;
+  let handling = 0;
   let closed = false;
   const flush = () => {
     timer = undefined;
     if (closed || pending.size === 0) return;
-    if (handling !== undefined) { schedule(); return; }
-    const files = [...pending].sort();
-    pending.clear();
-    handling = Promise.resolve().then(() => options.onChange(files)).catch(() => undefined).finally(() => { handling = undefined; });
+    const files = [...pending].filter((file) => handling === 0 || !mayBeRunData(file, [])).sort();
+    for (const file of files) pending.delete(file);
+    if (pending.size > 0) schedule();
+    if (files.length === 0) return;
+    handling += 1;
+    void Promise.resolve().then(() => options.onChange(files)).catch(() => undefined).finally(() => { handling -= 1; });
   };
   const schedule = () => {
     if (timer !== undefined) clearTimeout(timer);
     timer = setTimeout(flush, debounceMs);
     timer.unref();
   };
-  const rearm = options.rearm ?? process.platform === "linux";
-  const open = (): FSWatcher => {
-    const opened = watch(options.root, { recursive: true, persistent: false }, (_event, filename) => {
-      if (closed || filename === null) return;
-      const relative = String(filename).split(path.sep).join("/");
-      if (isIgnoredProjectPath(relative) || isOwn(relative) || options.ignore?.(relative) === true || isOutput(relative)) return;
-      if (options.since !== undefined && !changedSince(statsOf(path.join(options.root, String(filename))), options.since)) return;
-      pending.add(relative);
-      schedule();
-      if (rearm) armAgain();
-    });
+  let entryFolders = entryFoldersOf(options.root) ?? new Set<string>();
+  const heard = (filename: string) => {
+    if (closed) return;
+    const relative = filename.split(path.sep).join("/");
+    if (isIgnoredProjectPath(relative, entryFolders) || isOwn(relative) || options.ignore?.(relative) === true || isOutput(relative)) return;
+    if (options.since !== undefined && !changedSince(statsOf(path.join(options.root, filename)), options.since)) return;
+    if (ENTRY_LISTS.has(relative)) {
+      entryFolders = entryFoldersOf(options.root) ?? entryFolders;
+      watcher.refresh?.();
+    }
+    pending.add(relative);
+    schedule();
+  };
+  const open = (): { refresh?(): void; close(): void } => {
+    if (options.byFolder ?? process.platform === "linux") {
+      const onLimit = options.onLimit ?? ((line: string) => { process.stderr.write(`${line}\n`); });
+      return watchFolders({ root: options.root, leaveOut: (folder) => isLeftOutFolder(folder, entryFolders), onEvent: heard, onLimit: () => onLimit(WATCH_LIMIT_LINE) });
+    }
+    const opened = watch(options.root, { recursive: true, persistent: false }, (_event, filename) => { if (filename !== null) heard(String(filename)); });
     opened.on("error", () => undefined);
-    return opened;
+    return { close: () => opened.close() };
   };
-  let watcher = open();
-  /** Watches opened again over, each closed once the one after it has had REARM_OVERLAP_MS to find the files. */
-  const retiring = new Map<FSWatcher, ReturnType<typeof setTimeout>>();
-  // Opened again once the burst of events for this change is over (a rename reports several at once): the new watch
-  // first, then the old one closed after the overlap, so the project is never unwatched.
-  let rearmTimer: ReturnType<typeof setTimeout> | undefined;
-  const armAgain = () => {
-    if (rearmTimer !== undefined) clearTimeout(rearmTimer);
-    rearmTimer = setTimeout(() => {
-      rearmTimer = undefined;
-      if (closed) return;
-      const previous = watcher;
-      watcher = open();
-      const retire = setTimeout(() => { retiring.delete(previous); previous.close(); }, REARM_OVERLAP_MS);
-      retire.unref();
-      retiring.set(previous, retire);
-    }, REARM_AFTER_MS);
-    rearmTimer.unref();
-  };
+  const watcher = open();
   return {
     close: () => {
       closed = true;
       if (timer !== undefined) clearTimeout(timer);
-      if (rearmTimer !== undefined) clearTimeout(rearmTimer);
-      for (const [old, retire] of retiring) { clearTimeout(retire); old.close(); }
-      retiring.clear();
       watcher.close();
     }
   };

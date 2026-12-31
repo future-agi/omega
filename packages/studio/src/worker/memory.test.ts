@@ -48,6 +48,7 @@ vi.mock("./protected-entries.js", () => ({
 vi.mock("../boundary/protected-project-loader.js", () => ({ stopProtectedProjectBridges: vi.fn() }));
 
 const unavailable = { available: false, reason: "This entry does not expose its memory store here." };
+const earlierCode = { available: false, reason: "Your code was loaded again since this answer. Ask once more in this chat to see its memory here." };
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
   try { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); }
@@ -244,8 +245,8 @@ describe("Memory writes through a worker-backed Studio project", () => {
     };
     await host.reload(["memory.ts"]);
     const before = await memory.list(), calls = requests.length;
-    await expect(client.createRunMemory(selected.run.id, { content: "Stale" })).rejects.toMatchObject({ status: 409, code: "memory_unavailable" });
-    await expect(client.updateRunMemory(selected.run.id, record.id, { content: "Stale" })).rejects.toMatchObject({ status: 409, code: "memory_unavailable" });
+    await expect(client.createRunMemory(selected.run.id, { content: "Stale" })).rejects.toMatchObject({ status: 409, code: "memory_unavailable", message: earlierCode.reason });
+    await expect(client.updateRunMemory(selected.run.id, record.id, { content: "Stale" })).rejects.toMatchObject({ status: 409, code: "memory_unavailable", message: earlierCode.reason });
     await expect(client.deleteRunMemory(selected.run.id, record.id)).rejects.toMatchObject({ status: 409, code: "memory_unavailable" });
     await expect(oldApp.writeMemory({ sessionId: selected.thread.id }, { kind: "create", body: { content: "Stale" } })).rejects.toMatchObject({ status: 409, code: "memory_unavailable" });
     expect(requests).toHaveLength(calls); expect(await memory.list()).toEqual(before);
@@ -259,8 +260,8 @@ describe("Memory writes through a worker-backed Studio project", () => {
     await expect(first.client.createRunMemory(selected.run.id, { content: "Writable control" })).resolves.toMatchObject({ record: { content: "Writable control" } });
     await first.server.close(); await first.host.close(); first.devStore.close();
     const reopened = await start(true, first.root), calls = reopened.requests.length;
-    await expect(reopened.client.createRunMemory(selected.run.id, { content: "Stale" })).rejects.toMatchObject({ status: 409, code: "memory_unavailable" });
-    await expect(reopened.client.updateRunMemory(selected.run.id, record.id, { content: "Stale" })).rejects.toMatchObject({ status: 409, code: "memory_unavailable" });
+    await expect(reopened.client.createRunMemory(selected.run.id, { content: "Stale" })).rejects.toMatchObject({ status: 409, code: "memory_unavailable", message: earlierCode.reason });
+    await expect(reopened.client.updateRunMemory(selected.run.id, record.id, { content: "Stale" })).rejects.toMatchObject({ status: 409, code: "memory_unavailable", message: earlierCode.reason });
     await expect(reopened.client.deleteRunMemory(selected.run.id, record.id)).rejects.toMatchObject({ status: 409, code: "memory_unavailable" });
     expect(reopened.requests).toHaveLength(calls);
   });
@@ -346,7 +347,7 @@ describe("GET run memory through a worker-backed Studio project", () => {
     await host.reload(["memory.ts"]);
     expect(host.info().generation).toBe(2);
     expect(await oldApp.listMemory({ sessionId: selected.thread.id })).toEqual(unavailable);
-    expect(await client.getRunMemory(selected.run.id)).toEqual(unavailable);
+    expect(await client.getRunMemory(selected.run.id)).toEqual(earlierCode);
     expect(requests.filter((request) => request.m === "listMemory")).toHaveLength(calls);
     const current = await run(client);
     await visible(client, current.run.id);
@@ -364,7 +365,7 @@ describe("GET run memory through a worker-backed Studio project", () => {
     const reopened = await start(true, first.root);
     expect(reopened.host.info().generation).toBe(1);
     expect(reopened.devStore.runGraphs.get(selected.run.id)?.generation).toBe(1);
-    expect(await reopened.client.getRunMemory(selected.run.id)).toEqual(unavailable);
+    expect(await reopened.client.getRunMemory(selected.run.id)).toEqual(earlierCode);
     expect(reopened.requests.filter((request) => request.m === "listMemory")).toEqual([]);
     const current = await run(reopened.client, "persisted-session");
     await visible(reopened.client, current.run.id);
@@ -378,7 +379,7 @@ describe("GET run memory through a worker-backed Studio project", () => {
     const legacy = { ...devStore.runGraphs.get(selected.run.id)! };
     Reflect.deleteProperty(legacy, "hostEpoch");
     vi.spyOn(devStore.runGraphs, "get").mockReturnValue(legacy);
-    expect(await client.getRunMemory(selected.run.id)).toEqual(unavailable);
+    expect(await client.getRunMemory(selected.run.id)).toEqual(earlierCode);
     expect(requests.filter((request) => request.m === "listMemory")).toHaveLength(calls);
   });
 

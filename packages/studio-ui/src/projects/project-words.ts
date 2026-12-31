@@ -38,12 +38,12 @@ const countOf = (project: Pick<StudioTracingProject, "runCount">): number | unde
 /** Beside a run of a deleted project: how long the project can be restored, and what the run is after that. */
 export const DELETED_WINDOW_WORDS = "The project can be restored for 10 minutes after it is deleted; after that this run has no project.";
 
-/** The delete confirm, one sentence: the runs are kept and marked with the deleted project's name (the server marks them). */
+/** The delete confirm, one sentence: the runs are kept and marked with the deleted project's name (the server marks them) while the project can be restored, and have none after that. */
 export function deleteConfirmWords(project: Pick<StudioTracingProject, "name" | "runCount">): string {
   const count = countOf(project), { name } = project, mark = `"Was in ${name} (deleted)"`;
   if (count === 0) return `Delete ${name}? It holds no runs.`;
-  if (count === 1) return `Delete ${name}? Its 1 run is kept and shows ${mark}.`;
-  return `Delete ${name}? ${count === undefined ? "Its runs" : `Its ${count} runs`} are kept and show ${mark}.`;
+  if (count === 1) return `Delete ${name}? Its 1 run is kept and shows ${mark} for 10 minutes, in which you can undo it; after that it has no project.`;
+  return `Delete ${name}? ${count === undefined ? "Its runs" : `Its ${count} runs`} are kept and show ${mark} for 10 minutes, in which you can undo it; after that they have no project.`;
 }
 
 /** The notice after a delete; it offers Undo. */
@@ -69,3 +69,11 @@ const WHERE = "choose it in Project, in the toolbar above the conversation in a 
 export const JOIN_WORDS = `A run joins one when you send it: ${WHERE}.`;
 export const JOIN_EMPTY_WORDS = `Make one, then ${WHERE}, to record your next runs into it.`;
 export const PROJECT_RUNS_EMPTY_WORDS = "No runs in this project yet. Choose it when you send a run, then run an agent.";
+
+/**
+ * Where a listed run's page is: as `runHref`, and for a run of no agent or workflow of this project (one of an old run file, one
+ * that `omega workflow run` made) its own read-only trace, which needs none.
+ */
+export function runPageHref(run: Parameters<typeof runHref>[0] & { readonly workflowId: string }): string {
+  return runHref(run) ?? routeHash({ kind: "entry", entryId: run.workflowId, runId: run.id, view: "trace", xray: 0 });
+}

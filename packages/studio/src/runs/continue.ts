@@ -18,6 +18,7 @@ import { ownField } from "../own-fields.js";
 import type { StudioSelectedApproval } from "../resume-input.js";
 import type { StudioWorkflowFixture } from "../server.js";
 import { revisionOwner } from "../store/revision-ownership.js";
+import { releaseGoneClaim } from "./gone-claim.js";
 import { pendingApprovalDecisions, reaskHandoffApprovals, reaskOmegaAgentApproval, type StudioIndexedApprovalInput } from "./approval-recovery.js";
 import { assertAdapterBreakpoints, assertStudioBreakpoints, discardUnsupportedBreakpoints, type StudioBreakpointSource } from "./breakpoint-source.js";
 import type { StudioResumePoint } from "./executor.js";
@@ -413,7 +414,8 @@ async function claimCoreRecord(
   const held = workflowRunClaimId(record);
   if (held !== undefined) {
     if (held === entry.coreClaimId) return { claimId: held, taken: false };
-    throw conflict(`Run ${record.id} is claimed by another caller; it can be continued once that caller finishes or releases it.`);
+    // The index never learned of this claim, so nothing ran under it.
+    if (!await releaseGoneClaim(ctx.runs, record.id)) throw conflict(`Run ${record.id} is claimed by another caller; it can be continued once that caller finishes or releases it.`);
   }
   if (typeof ctx.runs.saveIf !== "function") throw conflict("Studio Continue requires a store with atomic saveIf claims");
   try {

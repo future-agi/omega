@@ -9,7 +9,7 @@ import { useModalFocus } from "../app/useModalFocus.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { KeyField } from "../connection/KeyField.js";
 import { giveSessionKey, MODEL_KEYS_CAPABILITY, readKeySources, type KeySource } from "./model-access.js";
-import { useModelChoice } from "../presets/useModelChoice.js";
+import { readModels, useModelChoice } from "../presets/useModelChoice.js";
 import { isEchoModel, REAL_MODEL_OPTIONS } from "../story/echo-model.js";
 
 export interface SwitchModelSheetProps {
@@ -58,6 +58,9 @@ export function SwitchModelSheet({ entryId, threadId, close, onSwitched }: Switc
   const applyModel = async (modelId: string) => {
     if (entryId !== undefined && entryId !== "") {
       choice.choose(modelId);
+      // Read again, now with the key: from here on every new chat of this agent starts with the model, the first one too.
+      // An entry whose models were not read has no single agent to give one to.
+      if (choice.models !== undefined) await readModels(connection, entryId);
     }
     if (threadId !== undefined) {
       try { await connection.call((api) => api.updateThread(threadId, { model: modelId })); } catch { /* next-run choice still applies */ }
@@ -100,7 +103,12 @@ export function SwitchModelSheet({ entryId, threadId, close, onSwitched }: Switc
       } else if (typeof check !== "string" && check.outcome === "unreachable") {
         setProblem(`${check.message} Your key was kept for this session.`);
       } else {
-        setProblem(`Could not verify that ${selectedOption.label} key.`);
+        // omega dev keeps a key it could not check: with it the model is under "Ready now", one click away.
+        const now = await connection.call((api) => readKeySources(api));
+        setSources(now);
+        setProblem(now.some((source) => source.id === selectedOption.provider)
+          ? `Couldn't check this key with ${selectedOption.label} just now. It is kept for this session: press Use ${selectedOption.label} above to go on with it.`
+          : `Couldn't check this key with ${selectedOption.label} just now. Try again.`);
       }
     } catch (error) {
       setProblem(error instanceof Error ? error.message : String(error));
@@ -128,7 +136,7 @@ export function SwitchModelSheet({ entryId, threadId, close, onSwitched }: Switc
         <div className="help-sheet-body">
           <p className="muted">
             This project is currently using the built-in <code>echo</code> stub, which runs offline and simply repeats your
-            message. Switch to a real model below for live answers.
+            message. Switch to a real model below for live answers. New chats with this agent use it too, in this browser.
           </p>
 
           {(readyOptions.length > 0 || extraAvailable.length > 0) && (
@@ -209,9 +217,9 @@ export function SwitchModelSheet({ entryId, threadId, close, onSwitched }: Switc
           )}
 
           <p className="quiet" data-testid="switch-model-cli-hint">
-            Or configure permanently in your terminal with <code>omega login openai</code> (or <code>anthropic</code>,{" "}
-            <code>gemini</code>, <code>openrouter</code>) and set <code>&quot;model&quot;</code> in{" "}
-            <code>omega.agent.json</code> / <code>omega.workflow.json</code>.
+            To keep {selectedOption.label} for good, set <code>{selectedOption.envVar}</code> before you start <code>omega dev</code> and set{" "}
+            <code>&quot;model&quot;</code> to <code>{selectedOption.model}</code> in <code>omega.agent.json</code> /{" "}
+            <code>omega.workflow.json</code>. A key kept by <code>omega login</code> is for <code>omega chat</code>; a project does not read it.
           </p>
         </div>
       </div>

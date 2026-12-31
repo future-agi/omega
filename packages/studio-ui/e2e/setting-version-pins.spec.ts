@@ -58,6 +58,7 @@ describe.each(e2eEngines())("Setting version pins in %s (built omega dev; determ
       await sheet.waitFor();
       await sheet.locator(`[data-testid="dataset-choice"][data-dataset="${DATASET}"]`).click();
       await expect.poll(() => sheet.getByTestId("dataset-row").count()).toBe(1);
+      await sheet.getByTestId("dataset-claim").click();
 
       const setting = sheet.getByTestId("experiment-preset");
       await setting.locator(`option[value="${first.id}"]`).waitFor({ state: "attached" });

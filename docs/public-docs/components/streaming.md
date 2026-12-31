@@ -220,7 +220,7 @@ echo   required refused: Model provider echo does not support streaming.
 
 <details><summary>Source</summary>
 
-Event field: `packages/core/src/types.ts:790-791`. Gateway evidence shape and header parsing: `packages/core/src/one-key-gateway-evidence.ts:7-35`. Physical header event: `packages/core/src/models.ts:1411-1415`; initial lifecycle and retained failure evidence: `packages/core/src/streaming.ts:45-119`. Held projections: `packages/core/src/runtime-stream-hold.ts:54-84`.
+Event field: `packages/core/src/types.ts:790-791`. Gateway evidence shape and header parsing: `packages/core/src/one-key-gateway-evidence.ts:7-37`. Physical header event: `packages/core/src/models.ts:1411-1415`; initial lifecycle and retained failure evidence: `packages/core/src/streaming.ts:45-119`. Held projections: `packages/core/src/runtime-stream-hold.ts:54-84`.
 
 </details>
 

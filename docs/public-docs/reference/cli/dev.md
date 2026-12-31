@@ -60,7 +60,7 @@ Graphs that a `langgraph.json` selects are compiled by the Node bridge instead, 
 
 - `packages/studio/src/worker/typescript.ts:1-3`: Node's type stripping, and an installed `tsx` that is not used.
 - `packages/studio/src/worker/typescript.ts:87-94`: The load error of such a module.
-- `packages/bridge-runtime-node/src/typescript-resolution.mjs:44-58`: How the Node bridge compiles TypeScript.
+- `packages/bridge-runtime-node/src/typescript-resolution.mjs:97-114`: How the Node bridge compiles TypeScript.
 
 </details>
 
@@ -95,7 +95,7 @@ Studio listens on loopback, and it keeps runs, threads and their content in the 
 
 <details><summary>Source</summary>
 
-- `packages/studio/src/auth/request-gate.ts:76-80`: An allowed origin passes the same check as Studio's own page.
+- `packages/studio/src/auth/request-gate.ts:86-90`: An allowed origin passes the same check as Studio's own page.
 - `packages/studio/src/http/own-page.ts:11-28`: The code of a node answers only Studio's own page.
 
 </details>
@@ -204,6 +204,19 @@ The API's `401` for a missing or invalid key names `.omega/studio.key` and gives
 - **What you see:** the link with the key, `http://127.0.0.1:<port>/#t=` followed by 43 characters. Open it, or paste it into the reconnect field and select **Open**.
 - **If it fails:** `No such file or directory` means the key comes from `OMEGA_STUDIO_TOKEN`; run `echo "http://127.0.0.1:<port>/#t=$OMEGA_STUDIO_TOKEN"` in place of it. For API requests, send the key as a bearer token in the `Authorization` header.
 - **Source:** `packages/cli/src/dev/dev-print.ts` (`keylessLinkLines`), `packages/studio-ui/src/connection/reconnect-copy.ts` (`DEV_KEY_FILE_LINE`, `KEY_COMMAND`).
+
+## Model keys in Studio
+
+A project's agents read a vendor's key from the variable your code names, such as `OPENAI_API_KEY`, in the environment `omega dev` started with. You can also paste a key in Studio:
+
+- **When it counts.** An API key counts from the next message on, with no restart and no saved file. A key you forget in Studio is no longer sent from the next message on, and a run under way that has no other key fails at its next model call. A key that the project had before counts again, whether it comes from the environment `omega dev` started with or from `env` in `omega.studio.json`. This needs a project whose `@omega/core` is as new as the CLI; with an older one, save a file of the project after each change of a key. A `vertex:` or `futureagi:` model needs its credential while the project loads, so save a file after you give that one too. A pasted key is kept in memory only and is gone when `omega dev` stops, so set the variable to keep it for good.
+- **Which key is taken.** The one pasted in Studio goes first, then the one in the environment `omega dev` started with, then the one that `env` in `omega.studio.json` gives. A `.env` in the project is not read by itself: start with `omega --env-file .env dev`, and its variables count as that environment, except one that is set there already.
+- **Which calls it is for.** Those of a provider that your code made with no key, with the key the project started with, or with an earlier key from the page. A key that your code puts into the variable itself or passes as `apiKey` stays with the provider made from it.
+- **Where it is checked.** At the vendor's own address, also when `OPENAI_BASE_URL` or `ANTHROPIC_BASE_URL` sends your runs to another one.
+- **When it cannot be checked.** Offline, or behind a company's firewall, Studio keeps the key, says that it could not check it, and offers **Send anyway**. A key the vendor refused is not kept.
+- **`omega login`.** A key kept by `omega login` is for `omega chat` and the CLI's own commands. A project does not read it.
+
+**Source:** `packages/studio/src/keys/session-keys.ts`, `packages/studio/src/keys/key-check.ts`, `packages/core/src/model-key-hint.ts`.
 
 ## Run webhooks under `omega dev`
 

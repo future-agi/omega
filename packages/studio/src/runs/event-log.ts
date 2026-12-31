@@ -81,10 +81,11 @@ export class StudioEventLog {
     });
   }
 
-  /** The run's events after `afterSeq`, in seq order. */
-  list(runId: string, afterSeq = 0): StudioLoggedEvent[] {
-    return this.db.prepare("SELECT seq, event_json FROM studio_run_events WHERE run_id = ? AND seq > ? ORDER BY seq ASC")
-      .all(runId, afterSeq)
+  /** The run's events after `afterSeq` (only those of `kinds`, when given), in seq order. */
+  list(runId: string, afterSeq = 0, kinds?: readonly string[]): StudioLoggedEvent[] {
+    const only = kinds === undefined ? "" : ` AND kind IN (${kinds.map(() => "?").join(", ")})`;
+    return this.db.prepare(`SELECT seq, event_json FROM studio_run_events WHERE run_id = ? AND seq > ?${only} ORDER BY seq ASC`)
+      .all(runId, afterSeq, ...(kinds ?? []))
       .map((row) => ({ seq: Number(row.seq), event: JSON.parse(String(row.event_json)) as JsonObject }));
   }
 

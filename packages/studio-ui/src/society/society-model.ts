@@ -10,11 +10,14 @@ import {
   type StudioSocietyFrame,
   type StudioSocietyFold,
 } from "@omega/studio-protocol/client";
+import { societyControls, type SocietyControlState } from "./society-controls.js";
 
 export interface SocietyScreenState {
   readonly fold: StudioSocietyFold;
   readonly board: SocietyBoardView;
   readonly boardMembers: ReadonlyMap<string, SocietyBoardMember>;
+  /** What a person holds or has paused. */
+  readonly controls: SocietyControlState;
 }
 
 /** What events said was spent. A figure that no event carried is null: not known, which is never a zero. */
@@ -119,6 +122,7 @@ export class SocietyScreenModel {
       fold: this.foldModel.at(target),
       board: board.view,
       boardMembers: board.members,
+      controls: societyControls(this.items, target),
     };
     this.lastRead = { position: target, state };
     return state;
@@ -262,20 +266,6 @@ export function memberSpend(member: SocietyBoardMember): SocietyCountedSpend {
       partial: false,
     }
   );
-}
-
-/** A spend in words: "$0.0042 · 813 tok", and "Cost not counted" for a cost nobody reported. */
-export function societySpendWords(spend: SocietyCountedSpend): string {
-  const { tokens, usd } = spend;
-  return [
-    usd === null ? "Cost not counted" : usdWords(usd),
-    ...(tokens === null ? [] : [`${tokens.toLocaleString("en-US")} tok`]),
-    ...(spend.partial ? ["part not counted"] : []),
-  ].join(" · ");
-}
-
-function usdWords(usd: number): string {
-  return usd > 0 && usd < 0.0001 ? "<$0.0001" : `$${usd.toFixed(4)}`;
 }
 
 /** The members' tasks, pauses and reported spend, and the swarm's hold, from the same frames the board folds. */

@@ -293,6 +293,15 @@ describe("native bridge thread state update (scripted transport)", () => {
     }
   });
 
+  it("takes a right change at a waiting run after a wrong one was refused", async () => {
+    const { client, thread, first, requests } = await serve({ interrupted: true });
+    const at = { checkpointId: first.lastCheckpointId!, checkpointNs: "sub:task-1" };
+    await expect(write(client, thread.id, { ...at, values: { unknown: 1 } })).rejects.toMatchObject({ status: 422, code: "invalid_request" });
+    const written = await write(client, thread.id, { ...at, values: { count: 7 } });
+    expect(written.run.status).toBe("succeeded");
+    expect(requests.at(-1)!.resume).toEqual({ __omega_command__: { update: { count: 7 }, checkpoint_id: "sdk-1", checkpoint_ns: "sub:task-1" } });
+  });
+
   it("PROOF-TIMEOUT-NO-HEAD: an edit answered pause_proof_timeout wrote nothing, so it is not the state head, and the same edit sent again is admitted", async () => {
     const { client, thread, first, requests } = await serve({ timeoutFirstEdit: true });
     const before = await client.threadState(thread.id);

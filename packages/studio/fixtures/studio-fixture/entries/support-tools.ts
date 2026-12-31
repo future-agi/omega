@@ -53,7 +53,8 @@ const scripted = functionModel({
   respond: (request) => {
     const result = [...request.messages].reverse().find((message) => message.role === "tool");
     if (result !== undefined) {
-      const text = typeof result.content === "string" ? result.content : JSON.stringify(result.content);
+      // Without the note of an edited call: it is long, and each word of a reply has its pause.
+      const text = (typeof result.content === "string" ? result.content : JSON.stringify(result.content)).replace(/"note":"[^"]*",/, "");
       return { content: `The write_file call came back: ${text.slice(0, 200)} I told the support desk what happened.` };
     }
     const user = [...request.messages].reverse().find((message) => message.role === "user");

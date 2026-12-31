@@ -319,6 +319,24 @@ npm ci --ignore-scripts && node --test npm-upload.test.mjs publish.test.mjs
 
 Compare `lib/utils/oidc.js` of the current npm with the exchange in `npm-upload.mjs` at the same time.
 
+### Signed images
+
+`publish-ghcr` signs the five images it has pushed, with cosign (`sigstore/cosign-installer`, pinned in
+`actions.lock.json`). There is no signing key: the job's `id-token: write` gets a certificate that names
+`publish.yml` and its ref, and the signature goes to the public Rekor log.
+
+- `scripts/ci/publish/sign-images.mjs` reads each image's index digest from the `--metadata-file` of its push and
+  signs `<image>@sha256:<digest>`, never a tag. It signs nothing unless all five digests can be read.
+- It then verifies each signature with the issuer and signer users are told to check
+  ([Verify an image](../public-docs/deploy/docker-image.md#verify-an-image)), and writes image, version, digest and result
+  to the job summary. A call that fails is tried three times; an image that stays unsigned or unverified fails the job.
+- The job refuses a version that already has an image, so a rerun does not sign one that was pushed but not
+  signed. Release the next version then.
+- The `docker-publish` job of `docker-publish.yml` pushes the same names without a signature and moves `:latest`.
+  It starts only when a person pushes a `v*` tag: the tags `reserve-tag` creates with the job's token start no
+  workflow. Do not approve that job: `publish.yml` then refuses the version, and its images stay unsigned.
+- Nothing signs the images on Docker Hub.
+
 ### Green CI before a new major
 
 A commit's required CI is the newest run of each of **Omega OSS CI**, **Version policy** and
@@ -488,8 +506,8 @@ keypair** (not keyless OIDC / Fulcio signing) so clean machines can verify relea
 
 ## Not covered here
 
-- Container vulnerability scanning (Trivy), SBOM signing (Syft/cosign), and DAST baseline scans (ZAP) are
-  not yet wired into this repository's workflows, although `ci.yml` builds a Docker image (`docker-image`)
+- Container vulnerability scanning (Trivy), SBOM signing (Syft; cosign signs the images only), and DAST
+  baseline scans (ZAP) are not yet wired into this repository's workflows, although `ci.yml` builds a Docker image (`docker-image`)
   and Trivy's SHA-256 digests are pinned in `scripts/ci/security/tools.lock.json`.
 - gitleaks skips a file it classes as binary and does not open a `.tgz` (the suppression table above).
 - CODEOWNERS for the second-reviewer rule on `scripts/ci/` and `.github/` is a repository file the owner

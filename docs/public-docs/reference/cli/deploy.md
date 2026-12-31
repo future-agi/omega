@@ -132,7 +132,7 @@ Its modules load the core the runtime image carries. A runtime image built from 
 - `packages/agent-server/src/deploy/deps/install-plan.ts:81-82`: a project whose only dependencies are the published core names installs nothing.
 - `packages/agent-server/src/deploy/runtime-image.ts:192-203`: both published names are linked to the runtime's `@omega/core`; `packages/agent-server/src/deploy/runtime-image.ts:153` runs it for a runtime built from a checkout.
 - `packages/agent-server/src/deploy/local-images.ts:72`: the `Dependencies:` line a deploy prints for a project it installs dependencies for.
-- `packages/studio/src/project/module-errors.ts:22`: the load error for a package the project cannot import.
+- `packages/studio/src/project/module-errors.ts:23`: the load error for a package the project cannot import.
 - `packages/agent-server/src/deploy/runtime-published-core.test.ts`: bundles a core-only project, unpacks it under a staged runtime, and runs its tool from `@future-agi/omega-core`.
 
 </details>
@@ -358,13 +358,13 @@ Configure bridge.command in omega.studio.json per https://docs.futureagi.com/doc
 
 For a root config it cannot load, preflight prints `langgraph.json was not loaded: <reason> Fix: <hint>` instead of `nothing to deploy` and exits 1. Follow the printed remedy before retrying.
 
-With `--local-docker`, root JavaScript configs accept inline `env` maps and `node_version` 20 or 22, as numbers or strings. The runtime image uses Node 22. Remove `image_distro` if reported; Omega builds the image itself. If preflight refuses a dotenv path, [replace it with an inline map and pass the values separately](../../deploy/frameworks/langgraph-js.md#limits).
+With `--local-docker`, root JavaScript configs accept inline `env` maps and `node_version` 20 or 22, as numbers or strings. The runtime image uses Node 22. `image_distro` and `api_version` are accepted and not applied; Omega builds the image itself. If preflight refuses a dotenv path, [replace it with an inline map and pass the values separately](../../deploy/frameworks/langgraph-js.md#limits).
 
 With `--control-plane`, local preflight leaves `env`, `node_version` and `image_distro` to the control plane. If the control plane refuses the bundle, the CLI prints `The control plane refused the bundle (400, bundle_invalid): ...` with its reason. After deployment, the CLI prints the `Notice:` lines from the revision's build log.
 
 <details><summary>Source</summary>
 
-- Root JavaScript settings: `packages/studio/src/project/foreign-sources.ts:351-387`; `packages/studio/src/project/langgraph-json-node-settings.test.ts:80-93`.
+- Root JavaScript settings: `packages/studio/src/project/foreign-sources.ts:364-403`; `packages/studio/src/project/langgraph-json-node-settings.test.ts:80-93`.
 - Local dotenv refusal and control plane preflight: `packages/agent-server/src/deploy/project-check.ts:71-87`; `packages/agent-server/src/deploy/project-check.ts:109-111`; `packages/agent-server/src/deploy/project-check.ts:165-179`.
 
 </details>

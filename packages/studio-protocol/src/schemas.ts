@@ -27,9 +27,9 @@ export interface StudioEntrySchemas {
   readonly input: StudioDeclaredSchema | null;
   readonly output: StudioDeclaredSchema | null;
   readonly state: StudioDeclaredSchema | null;
-  /** A LangGraph bridge entry's config schema (null when it describes none); absent for other entries. */
+  /** A LangGraph bridge entry's config schema (null when it describes none); for another entry, its `configurable` fields in omega.studio.json, absent when it declares none. */
   readonly config?: StudioDeclaredSchema | null;
-  /** A LangGraph bridge entry's run context schema (null when it declares none); absent for other entries. */
+  /** A LangGraph bridge entry's run context schema (null when it declares none); for another entry, its `contextSchema` in omega.studio.json, absent when it declares none. */
   readonly context?: StudioDeclaredSchema | null;
   readonly tools: readonly StudioToolSchema[];
 }

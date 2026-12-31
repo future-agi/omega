@@ -17,7 +17,7 @@ vi.mock("@omega/studio", async (importOriginal) => ({
     get project() { return worker.project; }, moduleStore: () => undefined, tracing: () => "off", close: async () => undefined,
     subscribe: (listener: Listener) => { worker.listener = listener; return () => { worker.listener = undefined; }; }
   }) },
-  StudioDevStore: { open: async () => ({ close: () => undefined }) }, LegacyStudioRuns: { find: () => undefined },
+  StudioDevStore: { open: async () => ({ close: () => undefined, policies: { queued: () => [] } }) }, LegacyStudioRuns: { find: () => undefined },
   startStudioServer: async (options: { token: string; port: number }) => ({ token: options.token, port: options.port, close: async () => undefined }),
   studioTraceDirectory: (file: string) => `${file}.sidecars/traces`, studioAuditLocation: (file: string) => `${file}.audit`,
   watchStudioProject: () => ({ close: () => undefined })

@@ -80,7 +80,7 @@ it.each([
       const railLabels = (await railMenu.getByRole("menuitem").allTextContents()).map((label) =>
         label.trim(),
       );
-      expect(railLabels).toContain("Delete chats older than…");
+      expect(railLabels).toContain("Delete chats…");
       expect(railLabels.join(" ")).not.toMatch(/thread|conversation/i);
       await railMenu.getByTestId("rail-prune").click();
       expect(await rail.getByTestId("prune-panel").getAttribute("aria-label")).toBe(

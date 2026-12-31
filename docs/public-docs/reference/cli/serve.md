@@ -59,13 +59,14 @@ Point the stock LangGraph SDK at the deployment base URL, without `/studio/v1`. 
 
 A platform that runs the server for a customer can give it a second token for its own calls, as a digest in `OMEGA_SERVE_PLATFORM_TOKEN_DIGEST`: see [A second token for the platform's own calls](../../deploy/run-the-image.md#a-second-token-for-the-platforms-own-calls).
 
-The start lines of `omega serve` say how to open Studio in one of three forms. The `Ready:` block then names the page as the plain link, `  Studio  http://<host>:<port>/`, without the token.
+The start lines of `omega serve` say how to open Studio in one of four forms. The `Ready:` block then names the page as the plain link, `  Studio  http://<host>:<port>/`, without the token.
 
 - **A terminal on a loopback bind** (127.x, `localhost` or `::1`), with no allowed origins and a token from `--token-file` or created by the serve: `  Studio  http://127.0.0.1:<port>/#t=<token>  (opens signed in; the token stays in the fragment, which the browser does not send)`. Open the link and Studio is signed in. This line holds the token, so keep it out of shared logs.
 - **Output that is not a terminal, same conditions:** the line `  Sign in echo "http://127.0.0.1:<port>/#t=$(cat <token file>)"  (prints a link that opens signed in)`. Run that `echo` command in a shell to print the link. The token is not in the output, and the token file path is quoted for the shell.
+- **A project with its own sign-in** (its `auth` file has an `authenticate` hook): no line of its own. Open the plain link of the `Ready:` block, and sign in with your own access key. The server's token opens nothing on the page there.
 - **Any other case** (a bind that is not loopback, allowed origins set, a token from `OMEGA_SERVE_TOKEN`, or only a digest): no line of its own. Open the plain link of the `Ready:` block and paste the token when the page asks for it. The token is in the `--token-file` file, or in `OMEGA_SERVE_TOKEN` when that variable holds the token itself rather than its `sha256:` digest.
 
-When no `Ready:` block can follow (the project has entries and none can run, or its only entries are in a skipped `langgraph.json`), the last two forms also print the plain link in the start lines: `  Studio  http://<host>:<port>/  (paste it when the page asks for the server token)`.
+When no `Ready:` block can follow (the project has entries and none can run, or its only entries are in a skipped `langgraph.json`), the last three forms also print the plain link in the start lines: `  Studio  http://<host>:<port>/  (paste it when the page asks for the server token)`, or, with the project's own sign-in, `(each person signs in with their own access key)`.
 
 If the page still asks for a token, paste the serve token, not the `sha256:` digest.
 
@@ -93,7 +94,7 @@ Reads, cancellation and health are available while stopped. `/health` preserves 
 
 State survives restart on the same store. Set `OMEGA_DEPLOYMENT_STOPPED` to `1` or `true` to start stopped before admission. Other nonempty values fail startup.
 
-Studio's deployment-stop controller refuses new work immediately with HTTP 503 `deployment_stopped`. Requests already admitted retain their lease through the handler and its write receipt, including multitask cancellation and replacement starts or Try this call provider resolution. Stop waits up to 10 seconds for those leases before persisting stopped state; if any lease is still held, its receipt records `leasesOutstanding`. Admitted requests can finish after that bound. Explicit run cancellation stays available while stopping or stopped. Admission reopens after both the shared and local stops have cleared.
+Studio's deployment-stop controller refuses new work immediately with HTTP 503 `deployment_stopped`. Requests already admitted retain their lease through the handler and its write receipt, including multitask cancellation and replacement starts or Try this call provider resolution. A stop without `cancelInFlight` waits up to 10 seconds for those leases before persisting stopped state. An emergency stop (`cancelInFlight: true`) does not wait first: it ends the leases, persists stopped state and cancels the runs, also one whose caller waits for the answer, and then waits up to 10 seconds for the requests to end. If any lease is still held after that, the receipt records `leasesOutstanding`. Admitted requests can finish after that bound. Explicit run cancellation stays available while stopping or stopped. Admission reopens after both the shared and local stops have cleared.
 
 `omega serve` keeps parent preloads (such as APM) but rebuilds worker `NODE_OPTIONS` from the permitted startup-flag table, logging omitted flag names once per worker start without values or paths; `omega dev` and local Studio still refuse disallowed startup options.
 

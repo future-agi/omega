@@ -622,7 +622,7 @@ export function filterBoundsError(field: string, details?: Readonly<Record<strin
 // @public
 export function filterWithinBounds(value: unknown): boolean;
 
-// @public (undocumented)
+// @public
 export function findOperation(method: string, url: string): StudioOperation | undefined;
 
 // @public
@@ -1421,6 +1421,9 @@ export function parseStudioUiFrameMessage(data: unknown): StudioUiFrameMessage |
 export function parseStudioUiItem(value: unknown): StudioUiItem | undefined;
 
 // @public
+export function parseStudioVerdict(value: unknown): StudioVerdict;
+
+// @public
 export function parseThreadEventId(value: string): {
     readonly runId: string;
     readonly seq: number;
@@ -1494,6 +1497,9 @@ export const RUN_RECORD_ACTOR_KINDS: readonly RunRecordActorKind[];
 
 // @public
 export const RUN_RECORD_COMPONENT_SCHEMAS: Readonly<Record<string, StudioJsonSchema>>;
+
+// @public
+export const RUN_RECORD_EVENT_KINDS: readonly string[];
 
 // @public
 export const RUN_RECORD_REFUSAL_CODES: Readonly<Record<string, Omit<RefusalEnvelope, "code">>>;
@@ -1584,6 +1590,9 @@ export interface RunRecordApprovals {
     // (undocumented)
     readonly waiting: number;
 }
+
+// @public
+export function runRecordAskedText(run: Pick<RunRecordRun, "steps">): string | undefined;
 
 // @public
 export interface RunRecordControl {
@@ -3771,6 +3780,22 @@ export interface StudioAskedRun {
 }
 
 // @public
+export interface StudioAskedTotals {
+    // (undocumented)
+    readonly byModel: readonly StudioModelTotals[];
+    // (undocumented)
+    readonly cost: StudioCostTotals;
+    // (undocumented)
+    readonly modelCalls: number;
+    // (undocumented)
+    readonly runs: number;
+    // (undocumented)
+    readonly tokens: StudioTokenTotals;
+    // (undocumented)
+    readonly toolCalls: number;
+}
+
+// @public
 export interface StudioAskOutcome {
     // (undocumented)
     readonly agentId: string | null;
@@ -4475,6 +4500,7 @@ export class StudioClient {
     info(): Promise<StudioInfo>;
     // (undocumented)
     join(runId: string): Promise<StudioRunView>;
+    letRunsFinish(): Promise<StudioReloadWaits>;
     listApprovals(filter?: StudioApprovalQuery): Promise<ApprovalList>;
     listLocalDeploymentEvents(name: string, query?: StudioLocalDeploymentEventQuery): Promise<StudioLocalDeploymentEventPage>;
     listLocalDeployments(query?: StudioLocalDeploymentListQuery): Promise<StudioLocalDeployment[]>;
@@ -5395,6 +5421,7 @@ export interface StudioEntry extends StudioEntryDisplayMetadata {
     readonly stateChannels?: readonly StudioEntryStateChannel[];
     // (undocumented)
     readonly status: "ready" | "error";
+    readonly toolJournal?: "explicit" | "default" | "run-store" | "none";
 }
 
 // @public
@@ -5420,6 +5447,7 @@ export interface StudioEntryDisplayMetadata {
     readonly runtime?: {
         readonly language: string;
         readonly version: string | null;
+        readonly path?: string;
     };
     // (undocumented)
     readonly state?: "native" | "save" | "replay";
@@ -5695,6 +5723,7 @@ export interface StudioExperimentCreateRequest {
     // (undocumented)
     readonly evaluators?: readonly (StudioExperimentEvaluator | StudioExperimentEvaluatorRef)[];
     readonly name?: string;
+    readonly passMark?: number;
     readonly preset?: StudioPresetRef | null;
     readonly repetitions?: number;
     readonly split?: string;
@@ -5837,6 +5866,7 @@ export interface StudioExperimentSummary {
     readonly name: string;
     // (undocumented)
     readonly passed: number;
+    readonly passMark?: number;
     readonly preset: StudioRunPreset | null;
     readonly problem: string | null;
     // (undocumented)
@@ -6352,6 +6382,7 @@ export interface StudioInfo {
         readonly loadErrors: number;
         readonly found?: readonly StudioForeignProjectFile[];
         readonly skipped?: readonly StudioSkippedConfig[];
+        readonly python?: StudioPythonSeen;
     };
     // (undocumented)
     readonly protocol: typeof STUDIO_PROTOCOL_ID;
@@ -6364,6 +6395,7 @@ export interface StudioInfo {
         readonly kind: "sqlite" | "memory";
         readonly location: string | null;
         readonly deletesRuns: boolean;
+        readonly retention?: StudioRetentionInfo | null;
     };
     // (undocumented)
     readonly supported: readonly string[];
@@ -7247,6 +7279,9 @@ export function studioModuleSchemas(): Record<string, StudioJsonSchema>;
 export function studioModuleTags(): StudioOpenApiTag[];
 
 // @public
+export function studioMountedOperations(): StudioOperation[];
+
+// @public
 export type StudioMultitaskStrategy = "reject" | "enqueue" | "interrupt" | "rollback";
 
 // @public
@@ -7357,6 +7392,7 @@ export function studioOpenApiFragments(): Record<string, StudioOpenApiFragment>;
 
 // @public (undocumented)
 export interface StudioOpenApiModule {
+    readonly mounted?: true;
     readonly name: string;
     // (undocumented)
     readonly operations: readonly StudioOperation[];
@@ -7422,7 +7458,7 @@ export interface StudioOperationResponse {
 }
 
 // @public
-export type StudioOperationTag = "Server" | "Entries" | "Threads" | "Runs" | "State" | "Decisions" | "Meta" | "Datasets" | "Prompts" | "Annotation queues" | "Memory";
+export type StudioOperationTag = "Server" | "Entries" | "Threads" | "Runs" | "State" | "Decisions" | "Meta" | "Datasets" | "Prompts" | "Annotation queues" | "Memory" | "Store";
 
 // @public
 export interface StudioOutputDroppedEvent {
@@ -8111,6 +8147,12 @@ export interface StudioProviderStatus extends StudioModelProvider {
     readonly variables: readonly StudioCredentialVariable[];
 }
 
+// @public
+export interface StudioPythonSeen {
+    readonly files: readonly string[];
+    readonly frameworks: readonly string[];
+}
+
 // @public (undocumented)
 export type StudioReasoningEffort = (typeof STUDIO_REASONING_EFFORTS)[number];
 
@@ -8200,6 +8242,12 @@ export function studioReferenceText(value: JsonValue): string;
 export type StudioReloadMode = "restart" | "defer" | "off";
 
 // @public
+export interface StudioReloadWaits {
+    // (undocumented)
+    readonly runs: number;
+}
+
+// @public
 export interface StudioRerunRequest extends StudioRunPolicy {
     // (undocumented)
     readonly breakpoints?: StudioBreakpoints;
@@ -8234,6 +8282,18 @@ export interface StudioResumeRequest extends Omit<AgentWorkflowRunInput, "signal
     readonly command?: StudioLangGraphCommand;
     // (undocumented)
     readonly input?: JsonValue | ContentPart[];
+}
+
+// @public
+export interface StudioRetentionInfo {
+    // (undocumented)
+    readonly maxAgeDays: number;
+    // (undocumented)
+    readonly maxBytes: number;
+    readonly removed?: {
+        readonly at: string;
+        readonly runs: number;
+    };
 }
 
 // @public (undocumented)
@@ -8465,6 +8525,7 @@ export interface StudioRunDrift {
     readonly changedNodes: readonly string[];
     // (undocumented)
     readonly checkpoints: readonly StudioCheckpointDrift[];
+    readonly continues?: boolean;
     // (undocumented)
     readonly current: string | null;
     readonly entryId: string | null;
@@ -8734,6 +8795,7 @@ export type StudioRunMemory = {
     readonly records: readonly StudioMemoryRecord[];
     readonly writableScopes?: readonly StudioMemoryWriteScope[];
     readonly searchMode?: StudioMemorySearchMode;
+    readonly semanticSearch?: true;
 } | {
     readonly available: false;
     readonly reason: string;
@@ -8751,7 +8813,7 @@ export interface StudioRunMemoryQuery {
 }
 
 // @public
-export function studioRunModelGroups(totals: Pick<StudioRunTotals, "byModel"> | null): ReadonlyMap<string, readonly StudioModelTotals[]>;
+export function studioRunModelGroups(totals: Pick<StudioRunTotals, "byModel" | "asked"> | null): ReadonlyMap<string, readonly StudioModelTotals[]>;
 
 // @public
 export interface StudioRunNotice {
@@ -9326,6 +9388,7 @@ export interface StudioRunSummary {
 export interface StudioRunTotals {
     // (undocumented)
     readonly agentMs: number;
+    readonly asked?: StudioAskedTotals;
     readonly byModel?: readonly StudioModelTotals[];
     // (undocumented)
     readonly cost: StudioCostTotals;
@@ -10548,6 +10611,7 @@ export interface StudioThreadQuery {
 // @public
 export interface StudioThreadRun {
     readonly bridgeCheckpointAt?: string;
+    readonly chat?: StudioChatPosition;
     // (undocumented)
     readonly id: string;
     readonly nativeInterrupt?: boolean;
@@ -10678,6 +10742,7 @@ export interface StudioThreadSubgraphState {
 export interface StudioThreadTotals {
     // (undocumented)
     readonly agentMs: number;
+    readonly asked?: StudioAskedTotals;
     // (undocumented)
     readonly cost: StudioCostTotals;
     // (undocumented)
@@ -11309,6 +11374,25 @@ export interface StudioValuesData {
     readonly superstep: number | null;
     // (undocumented)
     readonly values: JsonObject;
+}
+
+// @public
+export interface StudioVerdict {
+    readonly bar: number;
+    // (undocumented)
+    readonly baselineRunId: string;
+    // (undocumented)
+    readonly baselineScore: number;
+    // (undocumented)
+    readonly candidateRunId: string;
+    // (undocumented)
+    readonly candidateScore: number;
+    // (undocumented)
+    readonly decision: "promoted" | "rejected";
+    readonly metric?: string;
+    readonly reason: string;
+    // (undocumented)
+    readonly verdictId: string;
 }
 
 // @public

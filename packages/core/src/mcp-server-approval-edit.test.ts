@@ -1,3 +1,4 @@
+import { EDITED_CALL_NOTE } from "./approval-arguments.js";
 import { describe, expect, it } from "vitest";
 import { createMcpToolServer, defineTool, type JsonObject, type ToolApprovalDecision, type ToolApprovalRequest } from "./index.js";
 
@@ -46,7 +47,7 @@ describe("createMcpToolServer approve with edits", () => {
       deleted
     );
     expect(deleted).toEqual(["tmp/index.ts"]);
-    const ran = { approval: "edited", reason: "Only tmp/ may be deleted.", arguments: { path: "tmp/index.ts" }, result: { deleted: "tmp/index.ts" } };
+    const ran = { approval: "edited", note: EDITED_CALL_NOTE, reason: "Only tmp/ may be deleted.", arguments: { path: "tmp/index.ts" }, result: { deleted: "tmp/index.ts" } };
     expect(result).toEqual({ content: [{ type: "text", text: JSON.stringify(ran) }], structuredContent: ran, isError: false });
   });
 

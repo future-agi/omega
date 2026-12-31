@@ -41,6 +41,7 @@ const fakeFetch = async (url: string | URL | Request, init?: RequestInit): Promi
   if (call.url.endsWith("/studio/v1/store/items/search")) return json({ mode: "list", items: h.items.map((item) => ({ ...(item as object), score: null })) });
   if (call.method === "PUT") { const body = call.body as { namespace: string[]; key: string; value: unknown }; return json(row({ namespace: body.namespace, key: body.key, value: body.value })); }
   if (call.method === "DELETE") return json({ deleted: true });
+  if (call.method === "GET" && call.url.includes("/studio/v1/store/items?") && h.items.length > 0) return json(h.items[0]);
   return json({ error: { code: "not_found", message: "Not found." } }, 404);
 };
 const api = new StudioClient({ baseUrl: "http://studio.test", token: "fixture-only", fetch: fakeFetch });

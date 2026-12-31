@@ -6,10 +6,11 @@
 
 import type { AgentSpec } from '@omega/core';
 import { AgentWorkflow } from '@omega/core';
-import type { AgentWorkflowCheckpoint } from '@omega/core';
+import { AgentWorkflowCheckpoint } from '@omega/core';
 import { AgentWorkflowRunInput } from '@omega/core';
 import type { AgentWorkflowRunnerOptions } from '@omega/core';
 import { AgentWorkflowRunOutput } from '@omega/core';
+import { AgentWorkflowRunStatus } from '@omega/core';
 import type { AgentWorkflowStepResult } from '@omega/core';
 import type { BridgeSource } from '@omega/studio-adapter-bridge';
 import { ChildProcess } from 'node:child_process';
@@ -34,6 +35,7 @@ import { OssTelemetryConfigOptions } from '@omega/core/oss-telemetry';
 import { OssTelemetryFetch } from '@omega/core/oss-telemetry';
 import { parseStudioCronSchedule } from '@omega/studio-protocol';
 import { parseStudioCronUpdate } from '@omega/studio-protocol';
+import type { PromotionDecision } from '@omega/core';
 import { RunControlRecord } from '@omega/studio-protocol';
 import { RunRecordControl } from '@omega/studio-protocol';
 import type { RunSteerOutcome } from '@omega/core';
@@ -46,6 +48,7 @@ import { STUDIO_CRON_LIMIT } from '@omega/studio-protocol';
 import { STUDIO_CRON_SENTENCES } from '@omega/studio-protocol';
 import { STUDIO_RELOAD_MODES } from '@omega/studio-protocol';
 import type { StudioAskedBy } from '@omega/studio-protocol';
+import { StudioChatPosition } from '@omega/studio-protocol';
 import { StudioContentLane } from '@omega/studio-protocol';
 import { studioCronCreatedBy } from '@omega/studio-protocol';
 import { StudioCronDeleted } from '@omega/studio-protocol';
@@ -108,6 +111,7 @@ import { StudioToolApproval } from '@omega/studio-protocol';
 import { StudioToolTag } from '@omega/studio-protocol';
 import type { StudioTypeScriptLoader } from '@omega/studio-protocol';
 import type { StudioUiServeTokenSource } from '@omega/studio-ui';
+import { StudioVerdict } from '@omega/studio-protocol';
 import type { StudioWebhookContext } from '@omega/studio-protocol';
 import { StudioWorkerInfo } from '@omega/studio-protocol';
 import { ToolApprovalDecisionKind } from '@omega/core';
@@ -836,6 +840,17 @@ class PostgresStudioChatStarts implements StudioChatStarts {
     reserve(claim: StudioChatStartClaim, heldLocally?: (runId: string) => boolean): Promise<boolean>;
 }
 
+// @public (undocumented)
+class PostgresStudioCoreRunRows implements StudioCoreRunRows {
+    constructor(pool: PostgresPool);
+    // (undocumented)
+    facts(ids: readonly string[]): Promise<Map<string, StudioCoreRunFacts>>;
+    // (undocumented)
+    rows(ids?: readonly string[]): Promise<StudioCoreRunRow[]>;
+    // (undocumented)
+    withoutCheckpoints(id: string): Promise<WorkflowRunRecord | undefined>;
+}
+
 // @public
 interface PostgresStudioCronOptions {
     readonly claimant?: StudioCronClaimant;
@@ -984,7 +999,7 @@ class PostgresStudioRunEventStore implements StudioRunEventStore {
     // (undocumented)
     count(runId: string): Promise<number>;
     // (undocumented)
-    list(runId: string, afterSeq?: number): Promise<StudioLoggedEvent[]>;
+    list(runId: string, afterSeq?: number, kinds?: readonly string[]): Promise<StudioLoggedEvent[]>;
     // (undocumented)
     workflowRunOfAgent(agentRunId: string): Promise<string | undefined>;
 }
@@ -1044,6 +1059,8 @@ class PostgresStudioRunIndexStore implements StudioRunIndexStore {
     // (undocumented)
     hasQueuedWork(runId: string): Promise<boolean>;
     // (undocumented)
+    heads(ids?: readonly string[]): Promise<StudioRunIndexHead[]>;
+    // (undocumented)
     interrupt(id: string, ownerAttempt: string | undefined, at: string): Promise<boolean>;
     // (undocumented)
     readonly leases: PostgresStudioRuntimeLeases;
@@ -1071,7 +1088,7 @@ class PostgresStudioRunIndexStore implements StudioRunIndexStore {
     readonly revisionGates: StudioRevisionGates;
     get revisionOwnership(): RevisionOwnership;
     // (undocumented)
-    running(): Promise<StudioRunIndexEntry[]>;
+    running(): Promise<StudioRunOwned[]>;
     setMaskScope(scope: string, executed?: (id: string) => void): void;
     settle(id: string, owner: StudioRunOwner, status: StudioRunStatus, progress: StudioRunProgress, notice?: StudioRunNoticeInsert): Promise<void>;
     settleWork(runId: string, runtime: RuntimeIdentity, state: "terminal" | "cancelled"): Promise<boolean>;
@@ -1142,7 +1159,7 @@ class PostgresStudioRunPolicyStore {
     markSeedError(runId: string, diagnostic: {
         readonly code: string;
         readonly message: string;
-    }, runtime?: RuntimeIdentity): Promise<void>;
+    }, at: string, runtime?: RuntimeIdentity): Promise<void>;
     markStopped(runId: string, control: RunRecordControl, runtime?: RuntimeIdentity): Promise<void>;
     markSuperseded(runId: string, by: string, at: string, runtime?: RuntimeIdentity): Promise<void>;
     set(policy: StudioStoredRunPolicy, runtime?: RuntimeIdentity): Promise<void>;
@@ -1180,6 +1197,7 @@ class PostgresStudioRunStore implements StudioRunStore, StudioRunRecords {
     readonly chatStarts: PostgresStudioChatStarts;
     close(): Promise<void>;
     readonly contentBarrier: PostgresContentBarrier;
+    readonly coreRunRows: PostgresStudioCoreRunRows;
     crons(options?: PostgresStudioCronOptions): PostgresStudioCronStore;
     // (undocumented)
     readonly deletion: PostgresStudioRunDeletion;
@@ -1349,6 +1367,12 @@ export function readRevisionDrain(db: SqliteConnection, deploymentId: string, ru
 
 // @public
 export function readRevisionEvidence(db: Pick<SqliteConnection, "prepare">, deploymentId: string): RevisionEvidence;
+
+// @public
+export function readStudioVerdict(store: StudioDevStore, verdictId: string): StudioVerdict | undefined;
+
+// @public
+export function recordStudioVerdict(store: StudioDevStore, input: StudioVerdictInput): StudioVerdict;
 
 // @public
 export function refuseHeldPath(file: string): string;
@@ -1991,6 +2015,14 @@ export const STUDIO_TOOL_JOURNAL_STORE_ENV = "OMEGA_STUDIO_TOOL_JOURNAL_STORE";
 export const STUDIO_TRUSTED_RUN_BODY_HEADER = "x-omega-run-body-limit";
 
 // @public (undocumented)
+interface StudioAskedRunEvidence {
+    // (undocumented)
+    readonly events: StudioLoggedEvent[];
+    // (undocumented)
+    readonly run: StudioAskedRunRecord;
+}
+
+// @public (undocumented)
 interface StudioAskedRunRecord extends StudioAskedRunStart {
     readonly parentId: string;
 }
@@ -2027,6 +2059,7 @@ interface StudioAskedRunStore {
     } | undefined>;
     // (undocumented)
     record(parentId: string, owner: string, update: StudioAskedRunUpdate): Promise<boolean>;
+    under(parentId: string): Promise<StudioAskedRunEvidence[]>;
 }
 
 // @public (undocumented)
@@ -2107,6 +2140,56 @@ interface StudioControlCall {
     readonly name?: string;
     // (undocumented)
     readonly target?: string;
+}
+
+// @public
+interface StudioCoreRunFacts {
+    readonly chat?: StudioChatPosition;
+    readonly checkpointIds: readonly string[];
+    // (undocumented)
+    readonly createdAt: string;
+    // (undocumented)
+    readonly id: string;
+    readonly paused: boolean;
+    // (undocumented)
+    readonly status: AgentWorkflowRunStatus;
+    // (undocumented)
+    readonly traceId: string;
+    // (undocumented)
+    readonly updatedAt: string;
+    // (undocumented)
+    readonly workflow: AgentWorkflow;
+    // (undocumented)
+    readonly workflowId: string;
+}
+
+// @public
+interface StudioCoreRunRow {
+    readonly columns?: Pick<StudioCoreRunFacts, "workflowId" | "traceId" | "createdAt" | "updatedAt">;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly status: AgentWorkflowRunStatus;
+    readonly version: string;
+}
+
+// @public (undocumented)
+interface StudioCoreRunRows {
+    facts?(ids: readonly string[]): Promise<Map<string, StudioCoreRunFacts>>;
+    rows(ids?: readonly string[]): Promise<StudioCoreRunRow[]>;
+    withoutCheckpoints(id: string): Promise<WorkflowRunRecord | undefined>;
+}
+
+// @public
+class StudioCoreRuns {
+    constructor(runs: Pick<WorkflowRunStore, "get">, store: StudioCoreRunRows);
+    all(): Promise<Map<string, StudioCoreRunRow>>;
+    facts(rows: readonly StudioCoreRunRow[]): Promise<Map<string, StudioCoreRunFacts>>;
+    // (undocumented)
+    lastCheckpoint(id: string): Promise<AgentWorkflowCheckpoint | undefined>;
+    // (undocumented)
+    some(ids: readonly string[]): Promise<Map<string, StudioCoreRunRow>>;
+    withoutCheckpoints(id: string): Promise<WorkflowRunRecord | undefined>;
 }
 
 // @public
@@ -2364,9 +2447,11 @@ export interface StudioDevControl {
         readonly sessionKeys?: boolean;
     }): Promise<void>;
     bridgeLifecycle?(action: "stop" | "allow"): Promise<number>;
+    changing?(): boolean;
     readonly hostEpoch?: string;
     // (undocumented)
     info(): StudioWorkerInfo;
+    letRunsFinish?(): number | undefined;
     onProject(listener: (project: StudioProject) => void): () => void;
     onRunStarted(listener: (start: StudioRemoteRunStarted) => void): () => void;
     onSecretValues(listener: (values: readonly string[], exactValues?: readonly string[]) => void): () => void;
@@ -2404,6 +2489,7 @@ export class StudioDevStore {
     // (undocumented)
     readonly clock: () => Date;
     close(): void;
+    readonly coreRuns: StudioCoreRuns | undefined;
     get cronRecords(): ((options: PostgresStudioCronOptions) => PostgresStudioCronStore) | undefined;
     deleteLocalRunRows(runIds: readonly string[]): void;
     deleteRuns(runIds: readonly string[], withinTransaction?: boolean): {
@@ -2472,6 +2558,7 @@ export interface StudioDevStoreOptions {
         readonly graphs?: StudioRunGraphRecords;
         readonly lineage?: StudioRunLineageRecords;
         readonly forks?: StudioForkRecords;
+        readonly coreRunRows?: StudioCoreRunRows;
         readonly revisionLedger?: RevisionLedger & {
             close?(): Promise<void>;
         };
@@ -2545,7 +2632,7 @@ class StudioEventLog {
     completeUnsaved(runId: string, events: readonly StudioLoggedEvent[], alongside: () => void): void;
     // (undocumented)
     count(runId: string): number;
-    list(runId: string, afterSeq?: number): StudioLoggedEvent[];
+    list(runId: string, afterSeq?: number, kinds?: readonly string[]): StudioLoggedEvent[];
     // (undocumented)
     workflowRunOfAgent(agentRunId: string): string | undefined;
 }
@@ -2985,6 +3072,7 @@ export interface StudioProjectEntry extends StudioEntryDisplayMetadata {
         readonly export: string | null;
     };
     readonly toolJournal?: "explicit" | "default" | "run-store" | "none";
+    readonly toolJournalInMemory?: true;
     readonly ui?: StudioEntryUi;
 }
 
@@ -3155,6 +3243,7 @@ interface StudioRequestGateOptions {
     readonly onAuthenticatedOrigin?: (origin: string) => void;
     // (undocumented)
     readonly origins: StudioOriginPolicy;
+    readonly served?: boolean;
     // (undocumented)
     readonly token: StudioTokenCheck;
 }
@@ -3179,6 +3268,13 @@ export interface StudioRetentionPolicy {
     // (undocumented)
     readonly maxBytes: number;
     readonly maxDeletes?: number;
+}
+
+// @public
+export interface StudioRetentionRemoval {
+    readonly at: string;
+    readonly atStart: boolean;
+    readonly runs: number;
 }
 
 // @public (undocumented)
@@ -3289,7 +3385,7 @@ export interface StudioRunEventStore {
     completeUnsaved(runId: string, events: readonly StudioLoggedEvent[], alongside: () => void): Promise<void>;
     // (undocumented)
     count(runId: string): Promise<number>;
-    list(runId: string, afterSeq?: number): Promise<StudioLoggedEvent[]>;
+    list(runId: string, afterSeq?: number, kinds?: readonly string[]): Promise<StudioLoggedEvent[]>;
     workflowRunOfAgent?(agentRunId: string): Promise<string | undefined>;
 }
 
@@ -3350,6 +3446,7 @@ class StudioRunIndex {
     failWaiting(id: string, at: string): boolean;
     // (undocumented)
     get(id: string): StudioRunIndexEntry | undefined;
+    heads(ids?: readonly string[]): StudioRunIndexHead[];
     interrupt(id: string, ownerAttempt: string | undefined, at: string): boolean;
     keepLatestCheckpoint(id: string): boolean;
     list(): StudioRunIndexEntry[];
@@ -3357,7 +3454,7 @@ class StudioRunIndex {
     queue(run: Pick<StudioRunStart, "id" | "workflowId" | "createdAt" | "workflow" | "input" | "breakpoints">): void;
     release(id: string, owner: StudioRunOwner, status: StudioRunStatus, interruptedAt?: string, dropCoreClaim?: boolean): void;
     get revisionOwnership(): RevisionOwnership;
-    running(): StudioRunIndexEntry[];
+    running(): StudioRunOwned[];
     get runtimeLeases(): StudioRunIndexOptions["runtimeLeases"];
     settle(id: string, owner: StudioRunOwner, status: StudioRunStatus, progress: StudioRunProgress, notice?: StudioRunNoticeInsert): void;
     settleWork(runId: string, runtime: RuntimeIdentity, state: "terminal" | "cancelled"): boolean;
@@ -3405,6 +3502,9 @@ interface StudioRunIndexEntry {
 }
 
 // @public
+type StudioRunIndexHead = Omit<StudioRunIndexEntry, "steps" | "checkpoints" | "owner" | "breakpoints" | "publishedMetadata" | "startMetadata">;
+
+// @public
 interface StudioRunIndexOptions {
     readonly coreRecords?: boolean;
     readonly revisionOverlap?: boolean;
@@ -3442,6 +3542,7 @@ export interface StudioRunIndexStore {
     // (undocumented)
     get(id: string): Promise<StudioRunIndexEntry | undefined>;
     hasQueuedWork?(runId: string): Promise<boolean>;
+    heads(ids?: readonly string[]): Promise<StudioRunIndexHead[]>;
     // (undocumented)
     interrupt(id: string, ownerAttempt: string | undefined, at: string): Promise<boolean>;
     readonly leases?: StudioRuntimeLeases;
@@ -3457,7 +3558,7 @@ export interface StudioRunIndexStore {
     reserveThreadAdmission?(given: ThreadAdmissionInput): Promise<ThreadAdmissionReservation>;
     readonly revisionGates?: StudioRevisionGates;
     readonly revisionOwnership: RevisionOwnership;
-    running(): Promise<StudioRunIndexEntry[]>;
+    running(): Promise<StudioRunOwned[]>;
     settle(id: string, owner: StudioRunOwner, status: StudioRunStatus, progress: StudioRunProgress, notice?: StudioRunNoticeInsert): Promise<void>;
     settleWork(runId: string, runtime: RuntimeIdentity, state: "terminal" | "cancelled"): Promise<boolean>;
     start(start: StudioRunStart, owner: StudioRunOwner | undefined): Promise<void>;
@@ -3605,6 +3706,9 @@ interface StudioRunNoticeStore {
     }): Promise<void>;
     shutdown?(): void;
 }
+
+// @public
+type StudioRunOwned = Pick<StudioRunIndexEntry, "id" | "status" | "owner">;
 
 // @public
 interface StudioRunOwner {
@@ -3833,6 +3937,8 @@ export interface StudioServerOptions {
     // (undocumented)
     readonly deploy?: StudioDeploy;
     // (undocumented)
+    readonly deployRefusal?: () => "docker_missing" | undefined;
+    // (undocumented)
     readonly deployTarget?: "self-hosted";
     readonly dev?: StudioDevControl;
     readonly devStore?: StudioDevStore;
@@ -3844,6 +3950,7 @@ export interface StudioServerOptions {
     // (undocumented)
     readonly host?: string;
     readonly identity?: StudioDocumentIdentity;
+    readonly keepAllRuns?: boolean;
     readonly legacyRuns?: LegacyStudioRuns;
     readonly maxConcurrentRuns?: number;
     // (undocumented)
@@ -3851,6 +3958,7 @@ export interface StudioServerOptions {
     readonly onAuthenticatedOrigin?: (origin: string) => void;
     readonly onReplicaLeaseLost?: () => void;
     readonly onRetentionFailure?: (error: unknown) => void;
+    readonly onRetentionRemoved?: (removal: StudioRetentionRemoval) => void;
     readonly originPolicy?: StudioOriginPolicy;
     readonly orphanSweepIntervalMs?: number;
     readonly outputTruncationBytes?: number | false;
@@ -4272,15 +4380,25 @@ export interface StudioTypeScriptChoice {
     readonly loader: StudioTypeScriptLoader;
 }
 
+// @public
+export interface StudioVerdictInput {
+    readonly baselineRunId: string;
+    readonly candidateRunId: string;
+    // (undocumented)
+    readonly decision: PromotionDecision;
+    readonly metric?: string;
+}
+
 // @public (undocumented)
 export interface StudioWatchOptions {
+    readonly byFolder?: boolean;
     // (undocumented)
     readonly debounceMs?: number;
     readonly ignore?: (relative: string) => boolean;
     readonly ignoredFiles?: readonly (string | undefined)[];
     // (undocumented)
     readonly onChange: (files: readonly string[]) => void | Promise<void>;
-    readonly rearm?: boolean;
+    readonly onLimit?: (line: string) => void;
     // (undocumented)
     readonly root: string;
     readonly since?: number;
@@ -4305,6 +4423,7 @@ export class StudioWorkerHost implements StudioDevControl {
         readonly sessionKeys?: boolean;
     }): Promise<void>;
     bridgeLifecycle(action: "stop" | "allow"): Promise<number>;
+    changing(): boolean;
     close(): Promise<void>;
     // (undocumented)
     readonly hostEpoch: `${string}-${string}-${string}-${string}-${string}`;
@@ -4312,6 +4431,7 @@ export class StudioWorkerHost implements StudioDevControl {
     get inFlight(): number;
     // (undocumented)
     info(): StudioWorkerInfo;
+    letRunsFinish(): number | undefined;
     moduleStore(): WorkflowRunStore | undefined;
     // (undocumented)
     onProject(listener: (project: StudioProject) => void): () => void;
@@ -4348,6 +4468,7 @@ export interface StudioWorkerHostOptions {
     readonly execArgv?: readonly string[];
     // (undocumented)
     readonly graceMs?: number;
+    readonly importLimitMs?: number;
     readonly inspectPort?: number;
     readonly modelRefusal?: StudioModelRefusal;
     readonly observation?: StudioObservationOptions;
@@ -4355,6 +4476,7 @@ export interface StudioWorkerHostOptions {
         readonly port: number;
         readonly wait: boolean;
     };
+    readonly readyWaitMs?: number;
     // (undocumented)
     readonly reload?: StudioReloadMode;
     readonly root: string;

@@ -20,9 +20,10 @@ import {
   type StudioCronRunRequest, type StudioEntryRunRequest, type StudioRunPolicy, type StudioRunWebhook
 } from "@omega/studio-protocol";
 import { keepReplicaIncarnation, startStudioExecution, type StudioExecutionContext } from "../run-execution.js";
+import { entryExecution } from "../runs/entry-execution.js";
 import { assertAdapterBreakpoints, assertStudioBreakpoints } from "../runs/breakpoint-source.js";
 import { applyMultitaskStrategy, busyRunsOf } from "../runs/multitask.js";
-import { studioScheduler } from "../runs/schedule.js";
+import { studioScheduler, takePlace } from "../runs/schedule.js";
 import type { StudioStoredRunPolicy } from "../runs/durability.js";
 import { withStudioPreset } from "../presets/resolve.js";
 import { assertServerChatTurn } from "../chat/server-turns.js";
@@ -167,7 +168,7 @@ export async function startStudioV1Run(
   const entryId = runEntry(state, thread, request.entry);
   const { traceparent, tracestate } = extractTraceContext(req.headers);
   const traceState = formatTracestate(tracestate);
-  const served = executionContext(state, entryId), execution = keepReplicaIncarnation<StudioExecutionContext>({
+  const served = entryExecution(state, entryId), execution = keepReplicaIncarnation<StudioExecutionContext>({
     ...served, // A queued run stamps the incarnation current when it starts: the copy keeps the live accessor.
     ...(traceparent === undefined ? {} : { traceParent: {
       traceId: traceparent.traceId, spanId: traceparent.parentId, sampled: isTraceSampled(traceparent),
@@ -259,7 +260,7 @@ export async function startStudioV1Run(
   };
   // Who started it (run-starter.ts), stamped into its policy with the run.
   const startedBy = studioRunStarter(context, request, rerunOf !== undefined);
-  let runId: string | undefined;
+  let runId: string | undefined, place: (() => void) | undefined;
   let release: ThreadRelease | undefined;
   // A start that waits for its run and asks for it (`Prefer: respond-early`) names the run as soon as it exists, in the
   // response head (LangGraph's clients read the run from the head while it goes on); the body is the run as it ended, or
@@ -382,7 +383,7 @@ export async function startStudioV1Run(
       if (key !== undefined) state.devStore.idempotency.attach(key, "run", id);
     };
     const scheduler = studioScheduler(state, startStudioExecution);
-    if (deferredSeed || scheduler.mustWait({ ...(afterSeconds === undefined ? {} : { afterSeconds }), afterThread })) {
+    if (deferredSeed || (place = takePlace(scheduler, { ...(afterSeconds === undefined ? {} : { afterSeconds }), afterThread })) === undefined) {
       // Accepted now, started later: the run has its id, row, link and policy from this moment.
       const queuedId = createId("workflow_run");
       const queuedStamp = threadId === null && bridge ? studioThreadStamp(context) : undefined;
@@ -410,7 +411,7 @@ export async function startStudioV1Run(
         ...(durability === undefined ? {} : { durability }),
         threadId,
         onRunId: (id) => {
-          runId = id;
+          runId = id; place?.();
           const after = () => { recorded?.(id); release?.(); waiting?.follow(id); announce(id, "running"); };
           const written = record(id, immediateStamp === undefined ? {} : { keptStamp: immediateStamp });
           if (written !== undefined) return written.then(after);
@@ -432,7 +433,7 @@ export async function startStudioV1Run(
     else if (key !== undefined) await state.devStore.records.idempotency.complete(key, background ? 202 : 200).catch(() => undefined);
     throw error;
   } finally {
-    release?.();
+    release?.(); place?.();
   }
   if (key !== undefined) await state.devStore.records.idempotency.complete(key, background ? 202 : 200);
   await answerStudioRun(context, runId!, background);
@@ -593,22 +594,6 @@ function runEntry(state: StudioServerState, thread: StudioThreadRow | undefined,
   const id = requested ?? state.defaultEntryId;
   if (id === undefined) throw new StudioProtocolError("invalid_request", "Name the entry to run: this project has no default runnable entry", 400);
   return id;
-}
-
-function executionContext(state: StudioServerState, entryId: string): StudioExecutionContext {
-  const entry = state.entries.get(entryId);
-  if (entry === undefined) throw new StudioProtocolError("entry_not_found", `No entry has the id ${JSON.stringify(entryId)}`, 404, { entryId });
-  const context = state.executions.get(entryId);
-  if (context !== undefined) return context;
-  if (entry.body === undefined) {
-    throw new StudioProtocolError("entry_unavailable", `Entry ${JSON.stringify(entryId)} failed to load: ${entry.loadError?.message ?? ""}`, 409, {
-      entryId, loadError: { ...(entry.loadError ?? { code: "module_failed", message: "unknown error", hint: null }) }
-    });
-  }
-  const reason = entry.kind === "agent"
-    ? "its module exports no `app` (createOmega) to chat with the agent"
-    : "its module exports no `app` (createOmega) to run its workflow with";
-  throw new StudioProtocolError("entry_unavailable", `Entry ${JSON.stringify(entryId)} cannot run here: ${reason}`, 409, { entryId });
 }
 
 /** What every refusal of a bridge run says first. */

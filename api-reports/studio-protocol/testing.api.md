@@ -98,6 +98,14 @@ interface StudioChangeRun {
 }
 
 // @public
+interface StudioChatPosition {
+    // (undocumented)
+    readonly after: string | null;
+    // (undocumented)
+    readonly turn: string;
+}
+
+// @public
 interface StudioInterrupt {
     readonly allowedDecisions?: readonly ("approve" | "edit" | "reject")[];
     readonly answerSchema: JsonObject | null;
@@ -228,6 +236,7 @@ type StudioThreadExtracted = Readonly<Record<string, JsonValue | null>>;
 // @public
 interface StudioThreadRun {
     readonly bridgeCheckpointAt?: string;
+    readonly chat?: StudioChatPosition;
     // (undocumented)
     readonly id: string;
     readonly nativeInterrupt?: boolean;

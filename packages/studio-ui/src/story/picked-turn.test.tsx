@@ -30,6 +30,11 @@ vi.mock("./StepsGroup.js", () => ({ StepsGroup: () => null, selectedRowKey: () =
 vi.mock("./RunLineView.js", () => ({ RunLineView: () => null }));
 vi.mock("./AnswerView.js", () => ({ AnswerView: () => null }));
 vi.mock("../drift/OlderGraphNote.js", () => ({ OlderGraphNote: () => null }));
+const turnReader = vi.hoisted(() => ({ watch: (_onRead: (runId: string) => void): void => undefined }));
+vi.mock("./read-turn.js", () => ({ watchReadTurn: (_box: HTMLElement, onRead: (runId: string) => void) => {
+  turnReader.watch(onRead);
+  return { sync: () => undefined, stop: () => undefined };
+} }));
 vi.mock("./TurnView.js", async (original) => {
   const real = await original<typeof import("./TurnView.js")>();
   return {
@@ -159,6 +164,34 @@ describe("the turn picked in Graph", () => {
     act(() => root!.render(<StoryColumn {...storyProps("run_2")} />));
     expect(box.scrollTop, "the story shows the picked turn from its top").toBe(484);
     expect(box.dataset.following).toBe("false");
+  });
+  it("is left where the reader scrolled to it, while one picked afterwards is shown from its top", async () => {
+    state.mockTurn = true;
+    let read = (_runId: string): void => undefined;
+    turnReader.watch = (onRead) => { read = onRead; };
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    let picked = "run_3";
+    const draw = () => act(async () => root!.render(<StoryColumn {...storyProps(picked)} onReadTurn={(id) => { if (id === picked) return false; picked = id; return true; }} />));
+    await draw();
+    await act(async () => { await vi.dynamicImportSettled(); });
+    const box = host.querySelector<HTMLElement>(".story-scroll")!;
+    // The wheel stops inside Turn 2, 300 px under its head; the address and the map move to it, the story does not.
+    box.scrollTop = 800;
+    read("run_2");
+    expect(picked).toBe("run_2");
+    await draw();
+    await draw();
+    expect(box.scrollTop).toBe(800);
+    // The turn already shown says nothing new, and a turn picked by hand is brought into view as ever.
+    read("run_2");
+    picked = "run_1";
+    await draw();
+    expect(box.scrollTop).toBe(0);
+    picked = "run_2";
+    await draw();
+    expect(box.scrollTop).toBe(484);
   });
   it("is shown from its top when the turns, short as Graph opens, grow as they are read", () => {
     // Graph opened on Turn 2 picked in Chat: unread, the turns are short and Turn 2 sits high in the box; read, it is far below.

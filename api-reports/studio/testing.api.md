@@ -10,6 +10,7 @@ import { AgentWorkflowCheckpoint } from '@omega/core';
 import { AgentWorkflowRunInput } from '@omega/core';
 import type { AgentWorkflowRunnerOptions } from '@omega/core';
 import { AgentWorkflowRunOutput } from '@omega/core';
+import { AgentWorkflowRunStatus } from '@omega/core';
 import { AgentWorkflowStepResult } from '@omega/core';
 import { AgentWorkflowStreamEvent } from '@omega/core';
 import type { IncomingHttpHeaders } from 'node:http';
@@ -31,10 +32,12 @@ import { StudioActiveRun } from '@omega/studio-protocol';
 import type { StudioAskedBy } from '@omega/studio-protocol';
 import { StudioChangeDelta } from '@omega/studio-protocol';
 import { StudioChangeSnapshot } from '@omega/studio-protocol';
+import { StudioChatPosition } from '@omega/studio-protocol';
 import { StudioContentLane } from '@omega/studio-protocol';
 import { StudioContinueRequest } from '@omega/studio-protocol';
 import { StudioCronSchedule } from '@omega/studio-protocol';
 import { StudioDeploy } from '@omega/studio-protocol';
+import { StudioDeployEvent } from '@omega/studio-protocol';
 import { StudioDeploySnapshot } from '@omega/studio-protocol';
 import { StudioDevEvent } from '@omega/studio-protocol';
 import type { StudioDocumentIdentity } from '@omega/studio-protocol';
@@ -201,7 +204,7 @@ interface CoreRecordFacts {
 export function createPostgresStudioRunStore(url: string, options?: PostgresStudioRunStoreOptions): Promise<PostgresStudioRunStore>;
 
 // @public (undocumented)
-function createStudioDeploy(run?: StudioDeploy, target?: "self-hosted"): {
+function createStudioDeploy(run?: StudioDeploy, target?: "self-hosted", refusal?: () => DeployRefusalReason | undefined): {
     readonly available: boolean;
     read: () => StudioDeploySnapshot;
     token(attempt: string, attemptId: string): string;
@@ -252,6 +255,11 @@ interface DeploymentControlWrite {
     // (undocumented)
     readonly runtime: RuntimeIdentity;
 }
+
+// @public (undocumented)
+type DeployRefusalReason = Extract<StudioDeployEvent, {
+    readonly refusal: unknown;
+}>["refusal"]["reason"];
 
 // @public
 export function dropPostgresStudioRunStoreSchema(url: string, schema: string): Promise<void>;
@@ -418,6 +426,17 @@ class PostgresStudioChatStarts implements StudioChatStarts {
     reserve(claim: StudioChatStartClaim, heldLocally?: (runId: string) => boolean): Promise<boolean>;
 }
 
+// @public (undocumented)
+class PostgresStudioCoreRunRows implements StudioCoreRunRows {
+    constructor(pool: PostgresPool);
+    // (undocumented)
+    facts(ids: readonly string[]): Promise<Map<string, StudioCoreRunFacts>>;
+    // (undocumented)
+    rows(ids?: readonly string[]): Promise<StudioCoreRunRow[]>;
+    // (undocumented)
+    withoutCheckpoints(id: string): Promise<WorkflowRunRecord | undefined>;
+}
+
 // @public
 interface PostgresStudioCronOptions {
     readonly claimant?: StudioCronClaimant;
@@ -566,7 +585,7 @@ class PostgresStudioRunEventStore implements StudioRunEventStore {
     // (undocumented)
     count(runId: string): Promise<number>;
     // (undocumented)
-    list(runId: string, afterSeq?: number): Promise<StudioLoggedEvent[]>;
+    list(runId: string, afterSeq?: number, kinds?: readonly string[]): Promise<StudioLoggedEvent[]>;
     // (undocumented)
     workflowRunOfAgent(agentRunId: string): Promise<string | undefined>;
 }
@@ -626,6 +645,8 @@ class PostgresStudioRunIndexStore implements StudioRunIndexStore {
     // (undocumented)
     hasQueuedWork(runId: string): Promise<boolean>;
     // (undocumented)
+    heads(ids?: readonly string[]): Promise<StudioRunIndexHead[]>;
+    // (undocumented)
     interrupt(id: string, ownerAttempt: string | undefined, at: string): Promise<boolean>;
     // (undocumented)
     readonly leases: PostgresStudioRuntimeLeases;
@@ -653,7 +674,7 @@ class PostgresStudioRunIndexStore implements StudioRunIndexStore {
     readonly revisionGates: StudioRevisionGates;
     get revisionOwnership(): RevisionOwnership;
     // (undocumented)
-    running(): Promise<StudioRunIndexEntry[]>;
+    running(): Promise<StudioRunOwned[]>;
     setMaskScope(scope: string, executed?: (id: string) => void): void;
     settle(id: string, owner: StudioRunOwner, status: StudioRunStatus, progress: StudioRunProgress, notice?: StudioRunNoticeInsert): Promise<void>;
     settleWork(runId: string, runtime: RuntimeIdentity, state: "terminal" | "cancelled"): Promise<boolean>;
@@ -724,7 +745,7 @@ class PostgresStudioRunPolicyStore {
     markSeedError(runId: string, diagnostic: {
         readonly code: string;
         readonly message: string;
-    }, runtime?: RuntimeIdentity): Promise<void>;
+    }, at: string, runtime?: RuntimeIdentity): Promise<void>;
     markStopped(runId: string, control: RunRecordControl, runtime?: RuntimeIdentity): Promise<void>;
     markSuperseded(runId: string, by: string, at: string, runtime?: RuntimeIdentity): Promise<void>;
     set(policy: StudioStoredRunPolicy, runtime?: RuntimeIdentity): Promise<void>;
@@ -762,6 +783,7 @@ class PostgresStudioRunStore implements StudioRunStore, StudioRunRecords {
     readonly chatStarts: PostgresStudioChatStarts;
     close(): Promise<void>;
     readonly contentBarrier: PostgresContentBarrier;
+    readonly coreRunRows: PostgresStudioCoreRunRows;
     crons(options?: PostgresStudioCronOptions): PostgresStudioCronStore;
     // (undocumented)
     readonly deletion: PostgresStudioRunDeletion;
@@ -1431,6 +1453,14 @@ interface StoredInterruptEvent {
 }
 
 // @public (undocumented)
+interface StudioAskedRunEvidence {
+    // (undocumented)
+    readonly events: StudioLoggedEvent[];
+    // (undocumented)
+    readonly run: StudioAskedRunRecord;
+}
+
+// @public (undocumented)
 interface StudioAskedRunRecord extends StudioAskedRunStart {
     readonly parentId: string;
 }
@@ -1467,6 +1497,7 @@ interface StudioAskedRunStore {
     } | undefined>;
     // (undocumented)
     record(parentId: string, owner: string, update: StudioAskedRunUpdate): Promise<boolean>;
+    under(parentId: string): Promise<StudioAskedRunEvidence[]>;
 }
 
 // @public (undocumented)
@@ -1639,6 +1670,56 @@ interface StudioControls {
     stopBackgroundWork(): Promise<void>;
     readonly toolApprovals: StudioToolApprovals;
     watch(): () => void;
+}
+
+// @public
+interface StudioCoreRunFacts {
+    readonly chat?: StudioChatPosition;
+    readonly checkpointIds: readonly string[];
+    // (undocumented)
+    readonly createdAt: string;
+    // (undocumented)
+    readonly id: string;
+    readonly paused: boolean;
+    // (undocumented)
+    readonly status: AgentWorkflowRunStatus;
+    // (undocumented)
+    readonly traceId: string;
+    // (undocumented)
+    readonly updatedAt: string;
+    // (undocumented)
+    readonly workflow: AgentWorkflow;
+    // (undocumented)
+    readonly workflowId: string;
+}
+
+// @public
+interface StudioCoreRunRow {
+    readonly columns?: Pick<StudioCoreRunFacts, "workflowId" | "traceId" | "createdAt" | "updatedAt">;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly status: AgentWorkflowRunStatus;
+    readonly version: string;
+}
+
+// @public (undocumented)
+interface StudioCoreRunRows {
+    facts?(ids: readonly string[]): Promise<Map<string, StudioCoreRunFacts>>;
+    rows(ids?: readonly string[]): Promise<StudioCoreRunRow[]>;
+    withoutCheckpoints(id: string): Promise<WorkflowRunRecord | undefined>;
+}
+
+// @public
+class StudioCoreRuns {
+    constructor(runs: Pick<WorkflowRunStore, "get">, store: StudioCoreRunRows);
+    all(): Promise<Map<string, StudioCoreRunRow>>;
+    facts(rows: readonly StudioCoreRunRow[]): Promise<Map<string, StudioCoreRunFacts>>;
+    // (undocumented)
+    lastCheckpoint(id: string): Promise<AgentWorkflowCheckpoint | undefined>;
+    // (undocumented)
+    some(ids: readonly string[]): Promise<Map<string, StudioCoreRunRow>>;
+    withoutCheckpoints(id: string): Promise<WorkflowRunRecord | undefined>;
 }
 
 // @public
@@ -1874,9 +1955,11 @@ interface StudioDevControl {
         readonly sessionKeys?: boolean;
     }): Promise<void>;
     bridgeLifecycle?(action: "stop" | "allow"): Promise<number>;
+    changing?(): boolean;
     readonly hostEpoch?: string;
     // (undocumented)
     info(): StudioWorkerInfo;
+    letRunsFinish?(): number | undefined;
     onProject(listener: (project: StudioProject) => void): () => void;
     onRunStarted(listener: (start: StudioRemoteRunStarted) => void): () => void;
     onSecretValues(listener: (values: readonly string[], exactValues?: readonly string[]) => void): () => void;
@@ -1912,6 +1995,7 @@ class StudioDevStore {
     // (undocumented)
     readonly clock: () => Date;
     close(): void;
+    readonly coreRuns: StudioCoreRuns | undefined;
     get cronRecords(): ((options: PostgresStudioCronOptions) => PostgresStudioCronStore) | undefined;
     deleteLocalRunRows(runIds: readonly string[]): void;
     deleteRuns(runIds: readonly string[], withinTransaction?: boolean): {
@@ -1980,6 +2064,7 @@ interface StudioDevStoreOptions {
         readonly graphs?: StudioRunGraphRecords;
         readonly lineage?: StudioRunLineageRecords;
         readonly forks?: StudioForkRecords;
+        readonly coreRunRows?: StudioCoreRunRows;
         readonly revisionLedger?: RevisionLedger & {
             close?(): Promise<void>;
         };
@@ -2021,7 +2106,7 @@ class StudioEventLog {
     completeUnsaved(runId: string, events: readonly StudioLoggedEvent[], alongside: () => void): void;
     // (undocumented)
     count(runId: string): number;
-    list(runId: string, afterSeq?: number): StudioLoggedEvent[];
+    list(runId: string, afterSeq?: number, kinds?: readonly string[]): StudioLoggedEvent[];
     // (undocumented)
     workflowRunOfAgent(agentRunId: string): string | undefined;
 }
@@ -2631,6 +2716,7 @@ interface StudioProjectEntry extends StudioEntryDisplayMetadata {
         readonly export: string | null;
     };
     readonly toolJournal?: "explicit" | "default" | "run-store" | "none";
+    readonly toolJournalInMemory?: true;
     readonly ui?: StudioEntryUi;
 }
 
@@ -2822,6 +2908,13 @@ interface StudioRetentionPolicy {
     readonly maxDeletes?: number;
 }
 
+// @public
+interface StudioRetentionRemoval {
+    readonly at: string;
+    readonly atStart: boolean;
+    readonly runs: number;
+}
+
 // @public (undocumented)
 interface StudioRetentionReport {
     readonly applied: boolean;
@@ -2984,7 +3077,7 @@ interface StudioRunEventStore {
     completeUnsaved(runId: string, events: readonly StudioLoggedEvent[], alongside: () => void): Promise<void>;
     // (undocumented)
     count(runId: string): Promise<number>;
-    list(runId: string, afterSeq?: number): Promise<StudioLoggedEvent[]>;
+    list(runId: string, afterSeq?: number, kinds?: readonly string[]): Promise<StudioLoggedEvent[]>;
     workflowRunOfAgent?(agentRunId: string): Promise<string | undefined>;
 }
 
@@ -3045,6 +3138,7 @@ class StudioRunIndex {
     failWaiting(id: string, at: string): boolean;
     // (undocumented)
     get(id: string): StudioRunIndexEntry | undefined;
+    heads(ids?: readonly string[]): StudioRunIndexHead[];
     interrupt(id: string, ownerAttempt: string | undefined, at: string): boolean;
     keepLatestCheckpoint(id: string): boolean;
     list(): StudioRunIndexEntry[];
@@ -3052,7 +3146,7 @@ class StudioRunIndex {
     queue(run: Pick<StudioRunStart, "id" | "workflowId" | "createdAt" | "workflow" | "input" | "breakpoints">): void;
     release(id: string, owner: StudioRunOwner, status: StudioRunStatus, interruptedAt?: string, dropCoreClaim?: boolean): void;
     get revisionOwnership(): RevisionOwnership;
-    running(): StudioRunIndexEntry[];
+    running(): StudioRunOwned[];
     get runtimeLeases(): StudioRunIndexOptions["runtimeLeases"];
     settle(id: string, owner: StudioRunOwner, status: StudioRunStatus, progress: StudioRunProgress, notice?: StudioRunNoticeInsert): void;
     settleWork(runId: string, runtime: RuntimeIdentity, state: "terminal" | "cancelled"): boolean;
@@ -3100,6 +3194,9 @@ interface StudioRunIndexEntry {
 }
 
 // @public
+type StudioRunIndexHead = Omit<StudioRunIndexEntry, "steps" | "checkpoints" | "owner" | "breakpoints" | "publishedMetadata" | "startMetadata">;
+
+// @public
 interface StudioRunIndexOptions {
     readonly coreRecords?: boolean;
     readonly revisionOverlap?: boolean;
@@ -3137,6 +3234,7 @@ interface StudioRunIndexStore {
     // (undocumented)
     get(id: string): Promise<StudioRunIndexEntry | undefined>;
     hasQueuedWork?(runId: string): Promise<boolean>;
+    heads(ids?: readonly string[]): Promise<StudioRunIndexHead[]>;
     // (undocumented)
     interrupt(id: string, ownerAttempt: string | undefined, at: string): Promise<boolean>;
     readonly leases?: StudioRuntimeLeases;
@@ -3152,7 +3250,7 @@ interface StudioRunIndexStore {
     reserveThreadAdmission?(given: ThreadAdmissionInput): Promise<ThreadAdmissionReservation>;
     readonly revisionGates?: StudioRevisionGates;
     readonly revisionOwnership: RevisionOwnership;
-    running(): Promise<StudioRunIndexEntry[]>;
+    running(): Promise<StudioRunOwned[]>;
     settle(id: string, owner: StudioRunOwner, status: StudioRunStatus, progress: StudioRunProgress, notice?: StudioRunNoticeInsert): Promise<void>;
     settleWork(runId: string, runtime: RuntimeIdentity, state: "terminal" | "cancelled"): Promise<boolean>;
     start(start: StudioRunStart, owner: StudioRunOwner | undefined): Promise<void>;
@@ -3317,6 +3415,9 @@ interface StudioRunNoticeStore {
 }
 
 // @public
+type StudioRunOwned = Pick<StudioRunIndexEntry, "id" | "status" | "owner">;
+
+// @public
 interface StudioRunOwner {
     readonly attempt: string;
     readonly incarnation?: RuntimeIdentity;
@@ -3382,6 +3483,7 @@ interface StudioRunProjectStats {
 
 // @public (undocumented)
 interface StudioRunReadContext {
+    readonly coreRuns?: StudioCoreRuns;
     // (undocumented)
     readonly events: StudioRunEventStore;
     // (undocumented)
@@ -3599,6 +3701,10 @@ export interface StudioServerState {
     readonly projectMemory?: MemoryStore;
     // (undocumented)
     readonly reads: StudioRunReadContext;
+    readonly retained?: {
+        readonly keepsAll: boolean;
+        readonly removed?: StudioRetentionRemoval;
+    };
     readonly runEventsDisabledReason?: "invalid_revision";
     readonly scriptApprovals?: {
         readonly crossUserApprove?: boolean;

@@ -56,6 +56,7 @@ interface Chosen extends StudioChatImage { readonly id: number; readonly src: st
 const TYPES: readonly string[] = STUDIO_CHAT_IMAGE_TYPES;
 const TYPE_COPY = "Only PNG, JPEG, GIF and WebP images can be sent.";
 const COUNT_COPY = `A message can carry up to ${String(STUDIO_CHAT_IMAGES_MAX)} images.`;
+const BROKEN_COPY = "This file can't be opened as a picture. Choose another one.";
 const SIZE_COPY = "Images in one message can be at most 512 KB in total. Choose smaller images.";
 const TEXT_COPY = "Add a message to send with the image.";
 
@@ -70,6 +71,12 @@ function readImage(file: File): Promise<{ readonly mediaType: string; readonly d
     };
     reader.readAsDataURL(file);
   });
+}
+
+/** Whether the browser can draw the file: its name alone says nothing, and a model refuses the whole chat over one it cannot read. */
+async function isPicture(file: File): Promise<boolean> {
+  if (typeof createImageBitmap !== "function") return true;
+  try { (await createImageBitmap(file)).close(); return true; } catch { return false; }
 }
 
 export interface ComposerDraft {
@@ -145,6 +152,7 @@ export const Composer = forwardRef<ComposerDraft, ComposerProps>(function Compos
     if (files.some((file) => !TYPES.includes(file.type))) { setRefusal(TYPE_COPY); return; }
     if (chosen.length + files.length > STUDIO_CHAT_IMAGES_MAX) { setRefusal(COUNT_COPY); return; }
     if (total(chosen) + files.reduce((sum, file) => sum + file.size, 0) > STUDIO_CHAT_IMAGES_LIMIT_BYTES) { setRefusal(SIZE_COPY); return; }
+    if (!(await Promise.all(files.map(isPicture))).every(Boolean)) { setRefusal(BROKEN_COPY); return; }
     try {
       const read = await Promise.all(files.map(readImage));
       setRefusal(undefined);

@@ -8,7 +8,7 @@ import { rm } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser } from "playwright";
 import type { StudioRunView, StudioThread } from "@omega/studio-protocol/client";
-import { STUDIO_SELECTORS as S, turnAction } from "../src/testing/page-objects.js";
+import { STUDIO_SELECTORS as S, startRun, turnAction } from "../src/testing/page-objects.js";
 import { killAllDevServers, launchEngine, startDev, watchedContext, workspace, type DevServer } from "./harness.js";
 
 describe("Saved points and runs are named by their own input (Chromium, built omega dev)", () => {
@@ -59,10 +59,18 @@ describe("Saved points and runs are named by their own input (Chromium, built om
       expect(new URL(page.url()).hash).toMatch(/[?&]step=2(&|$)/);
       expect(await drawer.isVisible()).toBe(true);
 
+      // The next message, sent with History open: it stays, follows the new turn, and the message box keeps the focus from it.
+      await startRun(page, { topic: "ferries", depth: 1 });
+      await expect.poll(() => page.locator('[data-testid="turn"][data-status="succeeded"]').count(), { timeout: 30_000 }).toBe(3);
+      expect(await drawer.isVisible()).toBe(true);
+      await expect.poll(() => drawer.locator('[data-testid="thread-history-checkpoint"] > summary').allInnerTexts().then((texts) => texts.join("\n")), { timeout: 15_000 })
+        .toContain("topic = ferries");
+      expect(await drawer.evaluate((element) => element.contains(document.activeElement))).toBe(false);
+
       // Runs: each run is titled by its own input.
       await page.evaluate(() => { window.location.hash = "#/runs"; });
       const rows = page.getByTestId("runs-row");
-      await expect.poll(() => rows.count(), { timeout: 15_000 }).toBe(2);
+      await expect.poll(() => rows.count(), { timeout: 15_000 }).toBe(3);
       const name = (runId: string) => page.locator(`[data-testid="runs-row"][data-run-id="${runId}"] .preset-row-name`).innerText();
       await expect.poll(() => name(second.id), { timeout: 15_000 }).toContain("llamas");
       await expect.poll(() => name(first.id), { timeout: 15_000 }).toContain("refunds");

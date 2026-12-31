@@ -1125,7 +1125,7 @@ This corrects the [1.0.0 notes](../../releases/1.0.0.md#corrections-to-100-notes
 
 <details><summary>Source</summary>
 
-`packages/studio/src/fork/routes.ts:192`; unknown and out-of-scope threads: `packages/studio/src/fork/thread-state-read.ts:23-26`, `packages/studio/src/fork/thread-state.ts:38-44`, `packages/studio/src/threads/run-start.ts:68-72`, `packages/studio/src/threads/thread-stamp.ts:19-27`; busy, unconfirmed cleanup and success: `packages/studio/src/fork/thread-state.ts:89-96`, `packages/studio/src/fork/bridge-thread-state.ts:305-308`, `packages/studio/src/fork/bridge-thread-state.ts:350`; body check: `packages/studio-protocol/src/fork.ts:351-364`; non-bridge and other bridge threads: `packages/studio/src/fork/thread-state.ts:54-56`, `packages/studio/src/fork/thread-state.ts:82-84`, `packages/studio/src/fork/thread-state.ts:90`; `values`: `packages/studio/src/fork/thread-state.ts:48-50`; state-editable bridge threads: `packages/studio/src/fork/bridge-thread-state.ts:301-304`, `packages/studio/src/fork/bridge-thread-state.ts:312-314`; lookup: `packages/studio/src/fork/thread-state.ts:130`, `packages/studio/src/fork/thread-state.ts:232-236`, `packages/studio/src/fork/thread-state.ts:266-269`.
+`packages/studio/src/fork/routes.ts:192`; unknown and out-of-scope threads: `packages/studio/src/fork/thread-state-read.ts:23-26`, `packages/studio/src/fork/thread-state.ts:38-44`, `packages/studio/src/threads/run-start.ts:69-73`, `packages/studio/src/threads/thread-stamp.ts:19-27`; busy, unconfirmed cleanup and success: `packages/studio/src/fork/thread-state.ts:89-96`, `packages/studio/src/fork/bridge-thread-state.ts:306-309`, `packages/studio/src/fork/bridge-thread-state.ts:351`; body check: `packages/studio-protocol/src/fork.ts:351-364`; non-bridge and other bridge threads: `packages/studio/src/fork/thread-state.ts:54-56`, `packages/studio/src/fork/thread-state.ts:82-84`, `packages/studio/src/fork/thread-state.ts:90`; `values`: `packages/studio/src/fork/thread-state.ts:48-50`; state-editable bridge threads: `packages/studio/src/fork/bridge-thread-state.ts:302-305`, `packages/studio/src/fork/bridge-thread-state.ts:313-315`; lookup: `packages/studio/src/fork/thread-state.ts:130`, `packages/studio/src/fork/thread-state.ts:232-236`, `packages/studio/src/fork/thread-state.ts:266-269`.
 
 </details>
 
@@ -2437,7 +2437,7 @@ in the `POST /studio/v1/threads/count` body as `{"values": {...}}`, and give the
 
 <details><summary>Source</summary>
 
-Metadata containment: `packages/studio/src/threads/thread-views.ts:88-89`. LangGraph routes: `packages/agent-server/src/serve/mounts/langgraph/translate.ts:191-199`, `packages/agent-server/src/serve/mounts/langgraph/translate.ts:585`, `packages/agent-server/src/serve/mounts/langgraph/translate.ts:612`; status and `detail`: `packages/agent-server/src/serve/mounts/langgraph/translate.ts:15`, `packages/agent-server/src/serve/mounts/langgraph/translate.ts:49`.
+Metadata containment: `packages/studio/src/threads/thread-views.ts:90-91`. LangGraph routes: `packages/agent-server/src/serve/mounts/langgraph/translate.ts:191-199`, `packages/agent-server/src/serve/mounts/langgraph/translate.ts:585`, `packages/agent-server/src/serve/mounts/langgraph/translate.ts:612`; status and `detail`: `packages/agent-server/src/serve/mounts/langgraph/translate.ts:15`, `packages/agent-server/src/serve/mounts/langgraph/translate.ts:49`.
 
 </details>
 

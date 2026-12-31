@@ -285,9 +285,9 @@ describe("SocietyCanvas, members without a task", () => {
       ["Dee", "Waiting", "Unassigned"],
     ]);
     expect(teams()).toEqual([
-      "builder, 1 members, 1 no task yet",
-      "critic, 1 members, 1 running",
-      "unassigned, 1 members, 1 waiting",
+      "builder, 1 member, 1 no task yet",
+      "critic, 1 member, 1 running",
+      "unassigned, 1 member, 1 waiting",
     ]);
   });
 
@@ -299,9 +299,9 @@ describe("SocietyCanvas, members without a task", () => {
       ["Dee", "Not chosen", "Unassigned"],
     ]);
     expect(teams()).toEqual([
-      "builder, 1 members, 1 no task yet",
-      "critic, 1 members, 1 ok",
-      "unassigned, 1 members, 1 not chosen",
+      "builder, 1 member, 1 no task yet",
+      "critic, 1 member, 1 ok",
+      "unassigned, 1 member, 1 not chosen",
     ]);
     expect(panelStatus()).toBe("Not chosen");
   });
@@ -381,8 +381,8 @@ describe("the board header's spend", () => {
     expect(await read()).toBe("$0.0050 · 1,000 tok · no cap");
   });
 
-  it("says the cost was not counted when nobody reported one, never $0.0000", async () => {
-    expect(await header(finished("ada", 1))()).toBe("Cost not counted · no cap");
+  it("says the spend was not reported when nobody reported one, never $0.0000", async () => {
+    expect(await header(finished("ada", 1))()).toBe("Spend not reported · no cap");
   });
 
   it("says part is missing when one finished task reported nothing", async () => {
@@ -390,13 +390,13 @@ describe("the board header's spend", () => {
       ...finished("ada", 1, { tokens: 800, costUsd: 0.004 }),
       ...finished("ben", 3),
     ]);
-    expect(await read()).toBe("$0.0040 · 800 tok · part not counted · no cap");
+    expect(await read()).toBe("$0.0040 · 800 tok · part not reported · no cap");
   });
 
-  it("reads a board with no member details by its totals, with a zero as not counted", async () => {
+  it("reads a board with no member details by its totals, with a zero as not reported", async () => {
     await render(canvas(swarm(), "swarm", 1));
     expect(host!.querySelector('[data-testid="society-board-spend"]')?.textContent).toBe(
-      "Cost not counted · no cap",
+      "Spend not reported · no cap",
     );
   });
 });

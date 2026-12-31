@@ -19,8 +19,10 @@ import type { StudioCallsState } from "../calls/routes.js";
 import { StudioReviewerNotesRead, withReviewerNotesRead } from "../content-lane/reviewer-notes.js";
 import { DEFAULT_STUDIO_CONTENT_LANE } from "../content-lane/content-lane.js";
 import { StudioSessionKeys } from "../keys/session-keys.js";
+import { countProjectKeys } from "../keys/project-keys.js";
 import { StudioPriceBook } from "../prices/price-book.js";
 import { StudioOriginPolicy } from "../auth/origins.js";
+import { langGraphClientRefusal } from "../auth/other-clients.js";
 import { RUN_SHARE_PRIVATE_OPERATIONS } from "../shares/routes.js";
 import { runShareEnabled } from "../shares/mode.js";
 import { StudioRequestGate } from "../auth/request-gate.js";
@@ -42,7 +44,7 @@ import { withStudioWriteReceipts } from "../receipts/write-receipts.js";
 import { admitServeKey } from "../threads/idempotency.js";
 import { STUDIO_ROUTES } from "../routes/index.js";
 import { STUDIO_SERVER_VERSION } from "../routes/info.js";
-import { compileStudioRoutes, matchStudioRoute, type StudioLegacyView, type StudioRouteGroup, type StudioServerState } from "../routes/route.js";
+import { compileStudioRoutes, matchStudioRoute, switchedOffWords, type StudioLegacyView, type StudioRouteGroup, type StudioServerState } from "../routes/route.js";
 import { recoverInterruptedRuns, registerLiveStudioServer } from "../runs/interrupted-recovery.js";
 import { startReplicaLease, withReplicaIncarnation, type StudioReplicaLease } from "../runs/replica-lease.js";
 import { sqliteRunCore } from "../runs/sqlite-run-store.js";
@@ -52,8 +54,11 @@ import {
 import type { LegacyStudioRuns } from "../runs/legacy-runs.js";
 import { StudioDevStore } from "../store/dev-store.js";
 import { copyRuntimeIdentity, runtimeKey, type RuntimeIdentity } from "../store/revision-ownership.js";
-import { assertStudioRetentionInterval, scheduleStudioRetention, type StudioRetentionReport } from "../store/retention.js";
+import { sweepStudioDevToolJournal } from "../store/dev-tool-journal-sweep.js";
+import { studioDevToolJournalDir } from "../worker/dev-tool-journal.js";
+import { applyStudioRetention, assertStudioRetentionInterval, scheduleStudioRetention, type StudioRetentionReport } from "../store/retention.js";
 import { scheduleStudioRetentionOnUrl } from "../store/retention-url.js";
+import { KEEP_ALL_RUNS, keepsAllRuns, type StudioRetentionRemoval } from "../store/retention-setting.js";
 import { DEFAULT_HEARTBEAT_MS, StudioOpenStreams } from "../stream/sse-writer.js";
 import type { StudioWorkflowFixture } from "../server.js";
 import { drainRequest } from "./body.js";
@@ -81,7 +86,7 @@ const PREFLIGHT_EXEMPT = new Set(["deleteRun", "verifyReceipts", "stopDeployment
 export interface StudioServerOptions {
   readonly startStopped?: boolean;
   readonly deploy?: StudioDeploy;
-  readonly deployTarget?: "self-hosted";
+  readonly deployTarget?: "self-hosted"; /** Why no deploy can start on this computer now, asked at each read before the first deploy. */ readonly deployRefusal?: () => "docker_missing" | undefined;
   /** A project of entries (`omega dev`). */
   readonly project?: StudioProject;
   /** One workflow in-process, served as a one-entry project. Give a project, a fixture or a worker host. */
@@ -154,6 +159,10 @@ export interface StudioServerOptions {
   readonly retentionIntervalMs?: number;
   /** Told about periodic or continuation failures; a failure may follow committed deletions. Later timer ticks retry unless stopped. */
   readonly onRetentionFailure?: (error: unknown) => void;
+  /** Told once after each clean-up that removed runs, at start and later: how many went, over all its passes. */
+  readonly onRetentionRemoved?: (removal: StudioRetentionRemoval) => void;
+  /** Keeps every run and chat, whatever its age and the store's size. Unset: `OMEGA_STUDIO_RETENTION` (`off` keeps everything). */
+  readonly keepAllRuns?: boolean;
   /** How many runs execute at once; more wait `queued` (default: no limit). */
   readonly maxConcurrentRuns?: number;
   /**
@@ -273,6 +282,12 @@ function outputTruncationLimitOf(options: StudioServerOptions): number | false {
   catch { throw new StudioProtocolError("invalid_request", "outputTruncationBytes must be a positive integer byte limit or false"); }
 }
 
+/** Whether this server keeps every run: the start option, else the environment's. */
+function keepsAllRunsOf(options: StudioServerOptions): boolean {
+  try { return keepsAllRuns(Object.hasOwn(options, "keepAllRuns") ? options.keepAllRuns : undefined, process.env); }
+  catch (error) { throw new StudioProtocolError("invalid_request", error instanceof TypeError ? error.message : "OMEGA_STUDIO_RETENTION is not valid."); }
+}
+
 /**
  * Starts Studio on a TCP address. If listening fails or produces no TCP address, shutdown fences and joins
  * issued recovery before disposing owned stores. An incomplete drain leaves storage open and reports both errors.
@@ -289,6 +304,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     throw new StudioProtocolError("invalid_request", "trustedRunBodyBytes must be a positive integer");
   }
   const outputTruncationBytes = outputTruncationLimitOf(options);
+  const retained: { readonly keepsAll: boolean; removed?: StudioRetentionRemoval } = { keepsAll: keepsAllRunsOf(options) };
   options = { ...options, outputTruncationBytes };
   if (options.retentionIntervalMs !== undefined) assertStudioRetentionInterval(options.retentionIntervalMs);
   const sweepInterval = Object.hasOwn(options, "orphanSweepIntervalMs") ? options.orphanSweepIntervalMs : undefined;
@@ -338,31 +354,37 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     : reconstructRevisionQueue(state, startStudioExecution, options.runtime, options.revisionDigest, serverId, (runId) => contextForRun(state, runId));
   configureStudioScheduler(registry, options.maxConcurrentRuns, options.revisionDigest);
   // On a run store URL retention deletes aged runs in Postgres (a managed owner's pass is its revision gate); a pass that cannot run is reported, never fatal.
-  let retention: { readonly first: StudioRetentionReport; stop(): void | Promise<void> };
+  let retention: { readonly first: StudioRetentionReport; stop(): void | Promise<void> } | undefined;
+  const keepAll = retained.keepsAll ? { policy: KEEP_ALL_RUNS } : {};
+  const onRemoved = (removal: StudioRetentionRemoval) => { retained.removed = removal; options.onRetentionRemoved?.(removal); };
   if (devStore.runStoreExternal) {
     try {
       retention = await scheduleStudioRetentionOnUrl(devStore, options.retentionIntervalMs, {
-        ...(options.onRetentionFailure === undefined ? {} : { onFailure: options.onRetentionFailure }),
+        ...keepAll, onRemoved, ...(options.onRetentionFailure === undefined ? {} : { onFailure: options.onRetentionFailure }),
         ...(Object.hasOwn(options, "runtime") && options.runtime !== undefined ? { runtime: options.runtime } : {})
       });
     } catch (error) { await replica?.release(); unregister(); controls.close(); ownedStore?.close(); throw error; }
-  } else {
-    retention = scheduleStudioRetention(devStore, options.retentionIntervalMs,
-      options.onRetentionFailure === undefined ? {} : { onFailure: options.onRetentionFailure });
   }
-  // Trace files of runs that are gone (retention, a deleted thread) go when Studio starts.
+  // In this server's own file it starts only once the server listens (below): omega dev tries one port after the other, and a
+  // start that fails must not take chats that nobody is then told of.
+  const startLocalRetention = () => {
+    // In omega dev a chat goes with its name. A program that talks to omega serve may hold a chat's id: there its row stays.
+    const { sqlite, ownsCoreRecords, location } = devStore, deletesChats = options.identity?.mode !== "serve";
+    const applyRetention = () => applyStudioRetention(sqlite, { ownsCoreRecords, location, now: devStore.clock(), deletesChats, ...keepAll });
+    return scheduleStudioRetention({ applyRetention }, options.retentionIntervalMs,
+      { onRemoved, ...(options.onRetentionFailure === undefined ? {} : { onFailure: options.onRetentionFailure }) });
+  };
   const calls: StudioCallsState = {
     contentLane,
     trace: StudioLocalTrace.forStore(devStore.location),
     prices: StudioPriceBook.forStore(devStore.location, project.root),
     keys: options.sessionKeys ?? new StudioSessionKeys({ ...(options.dev?.applySessionEnv === undefined ? {} : { apply: (values, sink) => options.dev!.applySessionEnv!(values, sink) }) })
   };
-  // sync: StudioLocalTrace.sweep takes a synchronous exists predicate.
-  try { const core = sqliteRunCore(devStore.runStore.index, devStore.runStore.events).index; calls.trace.sweep((runId) => core.get(runId) !== undefined); } catch { /* a trace file is best effort */ }
   // Env values only accumulate: one a save rotated out stays redacted in the runs that echoed it.
   const secrets = new StudioSecretValues(project.secretValues, project.exactSecretValues);
+  countProjectKeys(calls.keys, project);
   const redact: StudioRedactor = secrets.redact;
-  const telemetry = createStudioTelemetry({ ...(Object.hasOwn(options, "telemetry") && options.telemetry !== undefined ? options.telemetry : {}), serverMode: options.identity?.mode === "serve" ? "serve" : "dev" }); let startedAtMs: number | undefined; const state = serverState(project, devStore, registry, serverId, options, disabled, maxBodyBytes, outputTruncationBytes, origins.embedders, secrets, controls, calls, replica);
+  const telemetry = createStudioTelemetry({ ...(Object.hasOwn(options, "telemetry") && options.telemetry !== undefined ? options.telemetry : {}), serverMode: options.identity?.mode === "serve" ? "serve" : "dev" }); let startedAtMs: number | undefined; const state = serverState(project, devStore, registry, serverId, options, disabled, maxBodyBytes, outputTruncationBytes, origins.embedders, secrets, controls, calls, retained, replica);
   bindStudioDeploymentStop(state, (runId) => cancelStudioRunWith(state, runId, "interrupt"));
   // Queued runs of a gone server: adopted and started here (or cancelled, with "cancel"). The scheduler is configured and the
   // state built, since an adopted run starts through them; but the sweep starts only once this server listens (below), so a
@@ -385,6 +407,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
   const stopProject = options.dev?.onProject((next) => {
     Object.assign(state, projectState(next, devStore, registry, serverId, options, secrets, controls, calls, replica));
     secrets.add(next.secretValues, next.exactSecretValues);
+    countProjectKeys(calls.keys, next);
   });
   // A worker names its values before its code runs, even one that then dies while loading.
   const stopSecrets = options.dev?.onSecretValues((values, exactValues) => { secrets.add(values, exactValues); });
@@ -392,13 +415,14 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
   let runMasks: StudioRunMasks | undefined;
   const stopDev = () => { stopProject?.(); stopRuns?.(); stopSecrets?.(); stopKeys(); runMasks?.close(); };
   const gate = new StudioRequestGate({
-    bindHost, token: tokenCheck, origins, ...(options.onAuthenticatedOrigin === undefined ? {} : { onAuthenticatedOrigin: options.onAuthenticatedOrigin })
+    bindHost, token: tokenCheck, origins, served: options.identity?.mode === "serve", ...(options.onAuthenticatedOrigin === undefined ? {} : { onAuthenticatedOrigin: options.onAuthenticatedOrigin })
   });
   const connections = new Set<ServerResponse>();
   let closing = false;
   const requestTimeout = options.requestTimeoutMs ?? 20_000;
   const headersTimeout = Math.min(options.headersTimeoutMs ?? 15_000, requestTimeout);
   const connectionsCheckingInterval = Math.min(1_000, Math.max(50, Math.floor(requestTimeout / 2)));
+  const visitorsMask = wantsVisitorDoor(options) ? withoutPlaces(redact, project.root) : redact;
   const serve = (req: IncomingMessage, res: ServerResponse): void => {
     connections.add(res);
     res.once("close", () => connections.delete(res));
@@ -426,7 +450,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     };
     // Already-committed streams finish normally before their sockets are retired.
     res.once("finish", () => { if (closing) { server.closeIdleConnections(); door?.closeIdleConnections(); } });
-    void handleRequest(req, res, state, bindHost, redact, gate, Object.hasOwn(options, "beforeRoutes") ? options.beforeRoutes : undefined, telemetry);
+    void handleRequest(req, res, state, bindHost, servingVisitor() ? visitorsMask : redact, gate, Object.hasOwn(options, "beforeRoutes") ? options.beforeRoutes : undefined, telemetry);
   }; const server = createServer({ headersTimeout, requestTimeout, connectionsCheckingInterval }, serve), door = wantsVisitorDoor(options) ? visitorDoor(serve, { headersTimeout, requestTimeout, connectionsCheckingInterval }) : undefined;
   const shutdown = async (stopSweep?: () => Promise<void>): Promise<void> => {
     closing = true;
@@ -439,7 +463,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
     let outcomes: PromiseSettledResult<unknown>[] = [];
     let storageWorkTimedOut = false;
     try {
-      const retentionStopped = retention.stop();
+      const retentionStopped = retention?.stop();
       stopDev();
       state.streams.closeAll();
       registry.abort();
@@ -491,6 +515,12 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
       const boundAddress = server.address();
       if (boundAddress === null || typeof boundAddress === "string") throw new Error("Studio server did not receive a TCP address");
       address = boundAddress;
+      retention ??= startLocalRetention();
+      // Trace files of runs that are gone (retention, a deleted thread) go when Studio starts.
+      // sync: StudioLocalTrace.sweep takes a synchronous exists predicate.
+      try { const core = sqliteRunCore(devStore.runStore.index, devStore.runStore.events).index; calls.trace.sweep((runId) => core.get(runId) !== undefined); } catch { /* a trace file is best effort */ }
+      // So do the files of omega dev's own tool journal that no run can need any more.
+      if (options.dev !== undefined && options.identity?.mode !== "serve" && !devStore.runStoreExternal) sweepStudioDevToolJournal(studioDevToolJournalDir(project.root), devStore.sqlite, devStore.clock());
     } catch (error) {
       try { await shutdown(); }
       catch (cleanupError) {
@@ -537,7 +567,7 @@ export async function startStudioServer(options: StudioServerOptions): Promise<S
 function serverState(
   project: StudioProject, devStore: StudioDevStore, registry: StudioRunRegistry, serverId: string, options: StudioServerOptions,
   disabled: ReadonlySet<StudioRouteGroup>, maxBodyBytes: number, outputTruncationBytes: number | false, embedders: readonly string[], secrets: StudioSecretValues,
-  controls: StudioControls, calls: StudioCallsState, replica?: StudioReplicaLease
+  controls: StudioControls, calls: StudioCallsState, retained: NonNullable<StudioServerState["retained"]>, replica?: StudioReplicaLease
 ): StudioServerState {
   const runEventsDisabledReason = Object.hasOwn(options, "runEventsDisabledReason") ? options.runEventsDisabledReason : undefined;
   const identity = options.identity ?? { mode: "dev" as const };
@@ -545,15 +575,15 @@ function serverState(
     .map((approver) => approver.trim()).filter((approver) => approver.length > 0);
   const reads = {
     runs: devStore.runs, index: devStore.runStore.index, events: devStore.runStore.events, registry,
-    ...(options.legacyRuns === undefined ? {} : { legacy: options.legacyRuns })
+    ...(options.legacyRuns === undefined ? {} : { legacy: options.legacyRuns }), ...(devStore.coreRuns === undefined ? {} : { coreRuns: devStore.coreRuns })
   };
   return {
     ...projectState(project, devStore, registry, serverId, options, secrets, controls, calls, replica), reads, controls, calls, secrets,
     ...(runEventsDisabledReason === undefined ? {} : { runEventsDisabledReason }),
-    deploy: createStudioDeploy(options.identity?.mode === "serve" ? undefined : options.deploy, options.deployTarget),
+    deploy: createStudioDeploy(options.identity?.mode === "serve" ? undefined : options.deploy, options.deployTarget, options.deployRefusal),
     ...(options.configurableHeaders === undefined ? {} : { configurableHeaders: options.configurableHeaders }),
     ...(Object.hasOwn(options, "projectMemory") && options.projectMemory !== undefined ? { projectMemory: options.projectMemory } : {}),
-    devStore, disabled, maxBodyBytes, ...(Object.hasOwn(options, "trustedRunBodyBytes") && options.trustedRunBodyBytes !== undefined ? { trustedRunBodyBytes: options.trustedRunBodyBytes } : {}), outputTruncationBytes, serverVersion: options.serverVersion ?? STUDIO_SERVER_VERSION,
+    devStore, disabled, maxBodyBytes, ...(Object.hasOwn(options, "trustedRunBodyBytes") && options.trustedRunBodyBytes !== undefined ? { trustedRunBodyBytes: options.trustedRunBodyBytes } : {}), outputTruncationBytes, retained, serverVersion: options.serverVersion ?? STUDIO_SERVER_VERSION,
     heartbeatMs: options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS, streams: new StudioOpenStreams(), dev: options.dev, embedders,
     ...(options.serveTokenSource === undefined ? {} : { serveTokenSource: options.serveTokenSource }),
     identity, societyApprovers, defaultMultitaskStrategy: options.defaultMultitaskStrategy,
@@ -668,7 +698,7 @@ async function handleRequest(
     }
     await drainRequest(req);
     if (!["GET", "POST", "PATCH", "PUT", "DELETE"].includes(req.method ?? "")) throw new StudioProtocolError("method_not_allowed", "method not allowed", 405);
-    throw new StudioProtocolError("not_found", "route not found", 404);
+    throw new StudioProtocolError("not_found", switchedOffWords(COMPILED_ROUTES, req.method ?? "", url.pathname, state.disabled) ?? (state.identity.mode === "serve" ? undefined : langGraphClientRefusal(url.pathname)) ?? "route not found", 404);
   } catch (error) { reply.error(error); }
 }
 
@@ -704,7 +734,7 @@ function closeServer(server: Server, connections: Set<ServerResponse>): Promise<
 }
 
 import { createStudioTelemetry, recordStudioServerStarted, recordStudioServerStopped, type StudioTelemetryController, type StudioTelemetryOptions } from "../telemetry/routes.js";
-import { assertOpenToVisitors, asVisitor, servingVisitor, VISITOR_PORT, wantsVisitorDoor } from "../auth/visitors.js";
+import { assertOpenToVisitors, asVisitor, servingVisitor, VISITOR_PORT, wantsVisitorDoor, withoutPlaces } from "../auth/visitors.js";
 
 /** The listener of the visitors' door: each request as a visitor's, and no connection that could carry more than requests. */
 function visitorDoor(serve: (req: IncomingMessage, res: ServerResponse) => void, limits: { readonly headersTimeout: number; readonly requestTimeout: number; readonly connectionsCheckingInterval: number }): Server {

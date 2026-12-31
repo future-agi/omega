@@ -1,11 +1,12 @@
 // The entry's team, in the assistants sheet: each agent the entry carries is a row, "Reviewer · on the team" or a button that puts it
-// there (StudioClient.addTeamMember). The entries are read when the block is opened, so opening the sheet reads nothing more. The server's receipt stays on the row; the line under the rows is the same add for the CLI.
+// there (StudioClient.addTeamMember). The entries are read when the block is opened, so opening the sheet reads nothing more. The server's receipt stays on the row; the line under the rows is the same add for a terminal in the project's folder: it names this server and the file with its key.
 
 import { useEffect, useState, type ReactElement } from "react";
 import type { StudioEntryAgent } from "@omega/studio-protocol/client";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { refusedOnAttempt, useCallerRefusal } from "../connection/caller-may.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
+import { STUDIO_KEY_FILE } from "../connection/key-facts-copy.js";
 
 export function TeamBlock({ entryId }: { readonly entryId: string }): ReactElement | null {
   const { connection, epoch } = useConnection();
@@ -26,6 +27,8 @@ export function TeamBlock({ entryId }: { readonly entryId: string }): ReactEleme
   );
   const on = (agent: StudioEntryAgent) => agent.team || added.includes(agent.id);
   const next = agents.find((agent) => !on(agent))?.id;
+  // `omega dev` keeps its key in the project; where an `omega serve` token is kept only its operator knows.
+  const keyFile = connection.info?.server?.name === "omega serve" ? "<file with the server token>" : STUDIO_KEY_FILE;
   return (
     <section className="preset-team" data-testid="preset-team">
       <h3 className="section-title"><button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(!open)}>Team</button></h3>
@@ -41,7 +44,7 @@ export function TeamBlock({ entryId }: { readonly entryId: string }): ReactEleme
         ))}
       </ul>
       <RefusedNote reason={refused} className="refused-line" />
-      {next !== undefined && <code>omega team add {next} --entry {entryId}</code>}
+      {next !== undefined && <code>omega team add {next} --entry {entryId} --server {window.location.origin} --token-file {keyFile}</code>}
       </>}
     </section>
   );

@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({
   entry: { id: "support", label: "Support", kind: "workflow", runnable: true, loadError: null },
   last: new Map<string, { at: string; status: string }>(),
   history: vi.fn(), railOpen: vi.fn(), connection: { call: vi.fn(), api: {} as unknown, epoch: 1, gate: { kind: "ready" },
-    info: { project: { name: "Support", source: "manifest" }, server: { name: "omega dev", version: "1" }, store: { kind: "sqlite", location: null } } }
+    info: { project: { name: "Support", source: "manifest" }, server: { name: "omega dev", version: "1" }, store: { kind: "sqlite", location: null as string | null } } }
 }));
 vi.mock("react", async (importOriginal) => ({
   ...await importOriginal<typeof import("react")>(),
@@ -103,6 +103,41 @@ describe("Home unsent draft ownership", () => {
     expect(h.createThread).not.toHaveBeenCalled();
     expect(h.runOnThread).not.toHaveBeenCalled();
     expect(h.navigate).not.toHaveBeenCalled();
+  });
+
+  it("puts an unsent question back on its card once the same key opens the same stored project again", () => {
+    h.connection.info.store.location = "/work/shop/.omega/studio/studio.sqlite";
+    editDraft("Where is my ord");
+    h.connection.epoch += 1; h.connection.info = { ...h.connection.info, server: { name: "omega dev", version: "2" } }; h.values = [];
+    expect(draftText()).toBe("Where is my ord");
+    expect(render().some((node) => node.props["data-testid"] === "home-recovery")).toBe(false);
+    // Typed on after the first return, lost once more: the newest text, once.
+    editDraft("Where is my order");
+    h.connection.epoch += 1; h.values = [];
+    expect(draftText()).toBe("Where is my order");
+    expect(render().some((node) => node.type === "textarea")).toBe(false);
+    expect(h.createThread).not.toHaveBeenCalled();
+  });
+
+  it.each(["client", "project", "location"])("leaves it for review where another %s answers", (boundary) => {
+    h.connection.info.store.location = "/work/shop/.omega/studio/studio.sqlite";
+    editDraft("Where is my ord");
+    h.connection.epoch += 1; h.values = [];
+    if (boundary === "client") h.connection.api = {};
+    if (boundary === "project") h.connection.info = { ...h.connection.info, project: { name: "Replacement", source: "manifest" } };
+    if (boundary === "location") h.connection.info = { ...h.connection.info, store: { kind: "sqlite", location: "/work/other/.omega/studio/studio.sqlite" } };
+    expect(draftText()).toBe("");
+    expect(render().find((node) => node.type === "textarea")!.props.value).toBe("Where is my ord");
+  });
+
+  it("does not put a question back that a send took and nobody confirmed", async () => {
+    h.connection.info.store.location = "/work/shop/.omega/studio/studio.sqlite";
+    editDraft("Original question");
+    h.runOnThread.mockRejectedValue(new Error("response lost"));
+    ask("Original question"); await settle();
+    h.connection.epoch += 1; h.values = [];
+    expect(draftText()).toBe("");
+    expect(words(render())).toContain("Original question");
   });
 
   it("forgets only the confirmed submitted draft, not another card's unsent text", async () => {

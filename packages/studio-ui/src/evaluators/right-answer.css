@@ -1,0 +1,7 @@
+/* The right answer beside the run's own: two columns where there is room for both, else one under the other. */
+.right-answer { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin: 6px 0; }
+.right-answer dt { font-size: 12px; color: var(--text-2); }
+.right-answer dd { margin: 2px 0 0; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.right-answer > div:last-child { border-left: 2px solid var(--success); padding-left: 8px; }
+.right-answer-field { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 6px 0; }
+.right-answer-field label { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; }

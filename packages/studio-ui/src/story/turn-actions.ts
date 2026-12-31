@@ -10,6 +10,8 @@ import type { StudioCheckpoint } from "@omega/studio-protocol/client";
 export interface TurnAction {
   readonly id: string;
   readonly label: string;
+  /** What it does beyond what its label says, read under the label. */
+  readonly note?: string;
   /** The key that does the same, shown beside the label. */
   readonly key?: string;
   /** "turn": about this turn (beside Copy); "agent": about the agent and the next turn (after a divider). */
@@ -20,6 +22,8 @@ export interface TurnAction {
   readonly available?: (runId: string) => boolean;
   /** Read-only actions may opt in while the turn executes; mutating actions stay hidden. */
   readonly whileRunning?: true;
+  /** Nothing of it is there yet: the ⋯ offers it, the page at rest does not. */
+  readonly menuOnly?: true;
   /** What the turn's own run must be for the action to apply (its status and record), checked on that turn's ⋯. */
   readonly availableFor?: (record: TurnRunRecord | undefined) => boolean;
   /** Words that say why the action cannot be used on this turn now (undefined: it can); the item then shows, disabled, with them. */
@@ -74,7 +78,13 @@ export function exportText(view: unknown): string {
 /** Offers the export to the browser as a download; false when there is nothing to export. */
 export function downloadTurn(name: string, view: unknown): boolean {
   if (view === undefined) return false;
-  const url = URL.createObjectURL(new Blob([exportText(view)], { type: "application/json" }));
+  downloadText(name, exportText(view));
+  return true;
+}
+
+/** Hands `text`, which is JSON, to the browser as a file named `name`. */
+export function downloadText(name: string, text: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
@@ -83,5 +93,4 @@ export function downloadTurn(name: string, view: unknown): boolean {
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1_000);
-  return true;
 }

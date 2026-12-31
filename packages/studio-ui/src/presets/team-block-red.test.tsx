@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioPresetCatalog } from "@omega/studio-protocol/client";
 
 const RECEIPT = "Added Reviewer to the Desk team. Desk's agents can ask Reviewer.";
-const held = vi.hoisted(() => ({ add: vi.fn(), may: undefined as string[] | undefined }));
+const held = vi.hoisted(() => ({ add: vi.fn(), may: undefined as string[] | undefined, server: "omega dev" }));
 const api = {
   entries: async () => ({
     entries: [
@@ -28,7 +28,7 @@ const connection = {
   call: (work: (client: unknown) => Promise<unknown>) => work(api),
   get info() {
     return {
-      server: { name: "omega serve" },
+      server: { name: held.server },
       capabilities: [],
       caller: held.may === undefined ? undefined : { may: held.may },
     };
@@ -97,6 +97,7 @@ const button = () =>
 beforeEach(() => {
   held.add.mockReset();
   held.may = undefined;
+  held.server = "omega dev";
   host = document.createElement("div");
   document.body.append(host);
 });
@@ -111,7 +112,13 @@ describe("the assistants sheet's Team block", () => {
     await show();
     expect(team()!.textContent).toContain("Planner · on the team");
     expect(button()).toBeDefined();
-    expect(team()!.querySelector("code")!.textContent).toBe("omega team add reviewer --entry desk");
+    expect(team()!.querySelector("code")!.textContent).toBe(`omega team add reviewer --entry desk --server ${window.location.origin} --token-file .omega/studio.key`);
+  });
+
+  it("names no key file of omega dev on a page of omega serve, whose token only its operator knows", async () => {
+    held.server = "omega serve";
+    await show();
+    expect(team()!.querySelector("code")!.textContent).toBe(`omega team add reviewer --entry desk --server ${window.location.origin} --token-file <file with the server token>`);
   });
 
   it("posts the add and keeps the server's receipt", async () => {

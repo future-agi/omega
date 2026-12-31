@@ -116,7 +116,8 @@ export function buildPlaygroundTryRequest(options: {
   const { model, temperature, maxTokens } = check.validated;
   const { origin, tools } = options;
   if (tools && origin.tools && tools.some((t) => !origin.tools!.includes(t))) return { problem: "Invalid tools." };
-  const io: InterpolateOptions = options.missingStrategy ? { missingStrategy: options.missingStrategy } : {};
+  // A value that was typed and taken away again is one that was never given: its braces stay.
+  const io: InterpolateOptions = { keepEmpty: true, ...(options.missingStrategy ? { missingStrategy: options.missingStrategy } : {}) };
   const resolvedSystem = interpolateTemplate(options.prompt.system, options.variables, io);
   const resolvedUser = interpolateTemplate(options.prompt.user, options.variables, io);
   if (resolvedSystem.length > STUDIO_CALL_TRY_TEXT_LIMIT || resolvedUser.length > STUDIO_CALL_TRY_TEXT_LIMIT) {

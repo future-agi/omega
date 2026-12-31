@@ -19,7 +19,7 @@ afterEach(async () => {
 
 async function listen(): Promise<string> {
   const store = await StudioDevStore.open({ location: ":memory:" });
-  const routes = serveDevRoutes({ devStore: store, project: () => ({ entries: [] }) as unknown as StudioProject,
+  const routes = serveDevRoutes({ devStore: store, project: () => ({ entries: [{ id: "support", label: "Support", kind: "workflow" }] }) as unknown as StudioProject,
     studio: { host: "127.0.0.1", port: 9, token: "dev-routes-fixture-token" }, crons: { tickMs: 1_000 } });
   const redact = (value: unknown) => JSON.parse(JSON.stringify(value).split(SECRET).join("[redacted]")) as unknown;
   // Typed as Studio's beforeRoutes calls it (with its redactor).
@@ -45,6 +45,21 @@ describe("omega dev's cron and keyed store routes", () => {
     expect(read.status).toBe(200);
     expect(text).not.toContain(SECRET);
     expect(JSON.parse(text)).toMatchObject({ value: { apiKey: "[redacted]" } });
+  });
+
+  it("refuses a schedule with a webhook, new or changed, with what is true under omega dev", async () => {
+    const url = await listen();
+    const send = async (method: string, path: string, body: unknown) => {
+      const answer = await fetch(`${url}${path}`, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+      return { status: answer.status, body: await answer.json() as { id?: string; error?: { code: string; message: string } } };
+    };
+    const cron = { schedule: "0 0 1 1 *", entry: "support", input: {} };
+    const message = "omega dev sends callbacks for runs started directly, not for the runs of a cron. Serve the project with omega serve and set " +
+      "OMEGA_RUN_CALLBACK_ORIGINS, OMEGA_RUN_CALLBACK_SECRET_FILE and OMEGA_DEPLOY_REVISION, or send the cron again with \"webhook\": null.";
+    expect(await send("POST", "/studio/v1/crons", { ...cron, webhook: "https://hooks.example.com/done" })).toMatchObject({ status: 400, body: { error: { code: "webhook_unavailable", message } } });
+    const made = await send("POST", "/studio/v1/crons", cron);
+    expect(made.status).toBe(201);
+    expect(await send("PATCH", `/studio/v1/crons/${made.body.id}`, { webhook: "https://hooks.example.com/done" })).toMatchObject({ status: 400, body: { error: { code: "invalid_cron", message } } });
   });
 
   it("leaves every other path to Studio's routes", async () => {

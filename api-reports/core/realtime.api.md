@@ -4037,6 +4037,7 @@ type OneKeyGatewayEvidence = {
     readonly final?: true;
     readonly replayForbidden?: true;
     readonly contextRefit?: "http400-authoritative-false";
+    readonly refusedUncharged?: true;
     readonly requestId?: string;
     readonly clientRequestId?: string;
 };

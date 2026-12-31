@@ -1,18 +1,21 @@
 import { useEffect, useState, type ReactElement } from "react";
 import { STUDIO_RUN_FEEDBACK_LIMITS, StudioClientError, type StudioRunFeedback, type StudioRunFeedbackRequest } from "@omega/studio-protocol/client";
 import { useConnection } from "../connection/ConnectionProvider.js";
-import { ago, criterionTitle, judgementWords, parseCriterion } from "../annotation-queues/queue-scales.js";
+import { ago, criterionTitle, judgementWords, parseCriterion, THUMBS_KEY } from "../annotation-queues/queue-scales.js";
+import { announceReviewSaved } from "../annotation-queues/review-events.js";
 import { callerActorWords } from "../interrupts/decision-words.js";
 import { refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
 import { RefusedNote } from "../connection/RefusedNote.js";
 import { ownOf } from "../util/shared-guards.js";
+import { correctionOf, RightAnswer, RightAnswerField, typedCorrection, useRunAnswer } from "./RightAnswer.js";
 
-// Human feedback on a run: thumbs up or down with an optional comment, and the run's feedback, newest first.
+// Human feedback on a run: thumbs up or down with an optional comment and the right answer, and the run's feedback, newest first.
 // Only the person who left an item can remove it: the server marks the caller's own items `mine`; an item written from this page counts too.
+// A person has one thumb on a run: a new one takes the place of the one they gave on the page before. What a script sent stays.
 type History = { readonly state: "loading" } | { readonly state: "failed"; readonly message: string } |
   { readonly state: "ready"; readonly items: readonly StudioRunFeedback[] };
 
-export const THUMBS_KEY = "thumbs";
+export { THUMBS_KEY };
 const NOT_OWNED = "Only the person who left this feedback can remove it.";
 
 export function RunFeedback(props: { readonly runId: string }): ReactElement | null {
@@ -20,7 +23,7 @@ export function RunFeedback(props: { readonly runId: string }): ReactElement | n
   const { connection, epoch, gate } = useConnection();
   const ready = gate?.kind === "ready";
   const [loaded, setLoaded] = useState<{ runId: string; connection: typeof connection; history: History }>();
-  const [comment, setComment] = useState("");
+  const [comment, setComment] = useState(""), [right, setRight] = useState("");
   // The form is one control ("Rate this run") until a person opens it; it stays mounted, so its text is kept.
   const [rating, setRating] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -41,23 +44,39 @@ export function RunFeedback(props: { readonly runId: string }): ReactElement | n
     );
     return () => { live = false; };
   }, [connection, runId, ready, epoch]);
+  // The run's own answer is read when it is needed: to write the right one from it, or to show the two beside each other.
+  const items = loaded?.history.state === "ready" ? loaded.history.items : [];
+  const answer = useRunAnswer(rating || items.some((item) => correctionOf(item) !== undefined) ? runId : undefined);
   if (runId === undefined) return null;
   // Fence the render as well as the completion: a new target cannot briefly show the old run's feedback.
   const current = loaded?.runId === runId && loaded.connection === connection ? loaded : undefined;
   const history: History = current?.history ?? { state: "loading" };
+  const mine = (item: StudioRunFeedback) => ownOf(item, "mine") === true || written.has(ownOf(item, "id") ?? "");
+  const before = (history.state === "ready" ? history.items : []).filter((item) =>
+    ownOf(item, "key") === THUMBS_KEY && ownOf(item, "source") === "studio" && ownOf(item, "id") !== undefined && mine(item));
   const update = (change: (items: readonly StudioRunFeedback[]) => readonly StudioRunFeedback[]) => setLoaded((previous) =>
     previous === current && previous !== undefined && previous.history.state === "ready"
       ? { ...previous, history: { state: "ready", items: change(previous.history.items) } } : previous);
   const send = (up: boolean) => {
     if (refused !== null) return;
-    const text = comment.trim();
-    const request: StudioRunFeedbackRequest = { key: THUMBS_KEY, value: up, score: up ? 1 : 0, ...(text === "" ? {} : { comment: text }) };
+    const text = comment.trim(), { correction: typed, problem: tooLong } = typedCorrection(right);
+    if (tooLong !== undefined) { setProblem(tooLong); return; }
+    const correction = typed ?? before.map(correctionOf).find((one) => one !== undefined);
+    const request: StudioRunFeedbackRequest = { key: THUMBS_KEY, value: up, score: up ? 1 : 0, ...(text === "" ? {} : { comment: text }), ...(correction === undefined ? {} : { correction }) };
     setSaving(true); setProblem(undefined); setRefusal(undefined);
     connection.call((api) => api.addRunFeedback(runId, request, { source: "studio" })).then(
-      (item) => {
-        setSaving(false); setComment("");
+      async (item) => {
+        // The new one is saved first: whatever fails after it, the run is never left without the rating.
+        const gone = new Set<string>();
+        for (const { id } of before) {
+          await connection.call((api) => api.deleteRunFeedback(runId, id)).then(() => { gone.add(id); },
+            (error: unknown) => { if (error instanceof StudioClientError && error.status === 404) gone.add(id); });
+        }
+        setSaving(false); setComment(""); setRight("");
         setWritten((ids) => new Set([...ids, item.id]));
-        update((items) => [item, ...items]);
+        update((items) => [item, ...items.filter((other) => !gone.has(ownOf(other, "id") ?? ""))]);
+        if (gone.size < before.length) setProblem("your earlier rating could not be removed, so both count. Remove it below.");
+        announceReviewSaved();
       },
       (error: unknown) => { setSaving(false); fail(error, words(error)); }
     );
@@ -67,7 +86,7 @@ export function RunFeedback(props: { readonly runId: string }): ReactElement | n
     if (id === undefined || refused !== null) return;
     setProblem(undefined); setRefusal(undefined);
     connection.call((api) => api.deleteRunFeedback(runId, id)).then(
-      () => update((items) => items.filter((other) => ownOf(other, "id") !== id)),
+      () => { update((items) => items.filter((other) => ownOf(other, "id") !== id)); announceReviewSaved(); },
       (error: unknown) => { if (error instanceof StudioClientError && error.code === "feedback_not_owned") setProblem(NOT_OWNED); else fail(error, words(error)); }
     );
   };
@@ -75,7 +94,6 @@ export function RunFeedback(props: { readonly runId: string }): ReactElement | n
     const said = refusedOnAttempt(error, "feedback:create", connection.info);
     if (said === undefined) setProblem(otherwise); else setRefusal(said);
   };
-  const mine = (item: StudioRunFeedback) => ownOf(item, "mine") === true || written.has(ownOf(item, "id") ?? "");
   return (
     <section aria-label="Feedback">
       <h3>Feedback</h3>
@@ -89,11 +107,15 @@ export function RunFeedback(props: { readonly runId: string }): ReactElement | n
             <RefusedNote reason={refused} id="run-feedback-why" className="refused-line" />
           </div>
           {refused === null && <div id="run-feedback-form" className="run-feedback-form" hidden={!rating}>
+            {before.length > 0 && <p className="quiet" data-testid="run-feedback-replaces">
+              You rated this run already: {judgementWords(ownOf(before[0]!, "value"), ownOf(before[0]!, "score")) ?? "a thumb"}. A new rating takes its place{before.some((item) => correctionOf(item) !== undefined) && "; the right answer you wrote stays"}.
+            </p>}
             <label>
               <span>Comment (optional)</span>
               <textarea value={comment} maxLength={STUDIO_RUN_FEEDBACK_LIMITS.comment} rows={2}
                 onChange={(event) => setComment(event.target.value)} data-testid="run-feedback-comment" />
             </label>
+            <RightAnswerField value={right} onChange={setRight} answer={answer} testId="run-feedback-correction" />
             {saving ? <p role="status">Saving feedback…</p> : (
               <p>
                 <button type="button" className="button" data-variant="secondary" onClick={() => send(true)} data-testid="run-feedback-up">Thumbs up</button>{" "}
@@ -113,6 +135,7 @@ export function RunFeedback(props: { readonly runId: string }): ReactElement | n
             <li className="receipt" data-testid="run-feedback-item" key={ownOf(item, "id") ?? index}>
               <p>{label(item)}</p>
               {typeof ownOf(item, "comment") === "string" && <p>{ownOf(item, "comment")}</p>}
+              {correctionOf(item) !== undefined && <RightAnswer correction={correctionOf(item)!} answer={answer} />}
               <p className="muted">
                 By {callerActorWords(ownOf(item, "actor") ?? "someone", ready ? gate.info?.caller : null)} · <time dateTime={ownOf(item, "createdAt")} title={ownOf(item, "createdAt")}>{ago(ownOf(item, "createdAt") ?? "", Date.now())}</time>
                 {mine(item) && <>{" · "}<button type="button" className="link-button" onClick={() => { if (refused === null) remove(item); }}

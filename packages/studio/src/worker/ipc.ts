@@ -24,6 +24,10 @@ export interface StudioWorkerStartup {
 /** Additive load payload, kept here with the internal handshake rather than the public messages. */
 export interface StudioWorkerLoadStartup {
   readonly startup?: StudioWorkerStartup;
+  /** omega dev only: the folder of the tool journal it keeps by itself (dev-tool-journal.ts). */
+  readonly toolJournalDir?: string;
+  /** How long a module of the project may take to load; as long as it needs when absent. */
+  readonly importLimitMs?: number;
 }
 
 /** Call methods to [request, reply]. */
@@ -35,6 +39,8 @@ export interface StudioIpcError {
   readonly message: string;
   readonly code?: string;
   readonly status?: number;
+  /** SQLite's own number for it: the server tells a file that another program holds by it (store/held-store.ts). */
+  readonly errcode?: number;
   readonly details?: Record<string, unknown>;
 }
 
@@ -55,6 +61,7 @@ export interface StudioIpcChannel {
 export class StudioIpcRemoteError extends Error {
   readonly code: string | undefined;
   readonly status: number | undefined;
+  readonly errcode: number | undefined;
   readonly details: Record<string, unknown> | undefined;
 
   constructor(error: StudioIpcError) {
@@ -62,6 +69,7 @@ export class StudioIpcRemoteError extends Error {
     this.name = error.name;
     this.code = error.code;
     this.status = error.status;
+    this.errcode = error.errcode;
     this.details = error.details;
   }
 }
@@ -78,11 +86,12 @@ export class StudioIpcReplyNotSentError extends Error {
 
 export function toIpcError(error: unknown): StudioIpcError {
   if (!(error instanceof Error)) return { name: "Error", message: String(error) };
-  const extra = error as Error & { code?: unknown; status?: unknown; details?: unknown };
+  const extra = error as Error & { code?: unknown; status?: unknown; errcode?: unknown; details?: unknown };
   return {
     name: error.name, message: error.message,
     ...(typeof extra.code === "string" ? { code: extra.code } : {}),
     ...(typeof extra.status === "number" ? { status: extra.status } : {}),
+    ...(typeof extra.errcode === "number" ? { errcode: extra.errcode } : {}),
     ...(extra.details !== null && typeof extra.details === "object" ? { details: JSON.parse(JSON.stringify(extra.details)) as Record<string, unknown> } : {})
   };
 }

@@ -1,7 +1,8 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
+import { constants } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { installTypeScriptResolution } from './typescript-resolution.mjs';
@@ -101,7 +102,7 @@ async function declaredCatalog(root, adapters) {
     requireContract(record(row) && Object.keys(row).sort().join(',') === 'export,framework,module');
     requireContract(['framework', 'module', 'export'].every(key => typeof row[key] === 'string' && row[key].length > 0));
     const adapter = adapters.find(item => item.ADAPTER_ID === row.framework);
-    requireContract(adapter && typeof adapter.select === 'function');
+    requireContract(adapter !== undefined);
     requireContract(row.module.startsWith('./') && !/[\\:\x00]/.test(row.module));
     const parts = row.module.slice(2).split('/');
     requireContract(parts.length > 0 && parts.every(part => part && part !== '.' && part !== '..'));
@@ -130,7 +131,9 @@ async function declaredCatalog(root, adapters) {
       modules.set(plan.file, module);
     }
     requireContract(Object.hasOwn(module, plan.exportName));
-    const item = await plan.adapter.select(module, plan.exportName);
+    // An adapter without a selection of its own finds the agent among the exports: here that is the one export which is named.
+    const item = typeof plan.adapter.select === 'function' ? await plan.adapter.select(module, plan.exportName)
+      : (await plan.adapter.find(Object.freeze({ [plan.exportName]: module[plan.exportName], __name__: plan.name, __file__: plan.file })))[0];
     requireContract(record(item) && Reflect.ownKeys(item).length === 2 && Object.hasOwn(item, 'agent') && Object.hasOwn(item, 'entry'));
     validateEntry(item.entry);
     requireContract(item.entry.id === plan.id && module[plan.exportName] === item.agent && !catalog.has(plan.id));
@@ -167,6 +170,152 @@ export async function discover(projectRoot, adapters) {
   }
   return new Map([...catalog].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
 }
+// Why a graph of langgraph.json did not load, and why a run failed. The words are ours: the kind of the error, files inside the project, line
+// numbers, a code of a fixed list, and the names of packages and variables. Nothing of the error's own text is said: it can hold what the project
+// read, and no mask finds every value.
+const PACKAGES = new Set(['node_modules', 'venv', 'env']);
+const SECRET_NAMES = ['KEY', 'TOKEN', 'SECRET', 'PASS', 'AUTH', 'CREDENTIAL', '_URL', '_URI', 'DSN', 'HEADERS', 'PROXY'];
+const SYSTEM_CODES = new Set([...Object.keys(constants.errno), 'ENOTFOUND', 'EAI_AGAIN']);
+/** The project's code runs in this process and can change RegExp.prototype: this pattern carries what a replacement reads of it. */
+const REPLACE = RegExp.prototype[Symbol.replace], KEY_TEXT = Object.defineProperties(/\b(?:sk-|AIza|gh[pousr]_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9._*-]{4,}/gu, {
+  exec: { value: RegExp.prototype.exec }, flags: { value: 'gu' }, global: { value: true }, unicode: { value: true }
+});
+/** A line of ours that names a file of the project: a folder or a file can have a key, or a value of the environment, in its name. */
+function shown(text) {
+  const values = Object.entries(process.env).filter(([name, value]) => value.length >= 6 && SECRET_NAMES.some(part => name.toUpperCase().includes(part))).map(([, value]) => value);
+  for (const value of [...new Set(values)].sort((a, b) => b.length - a.length)) text = text.replaceAll(value, '[redacted]');
+  return Reflect.apply(REPLACE, KEY_TEXT, [text, '[redacted]']);
+}
+/** The name of an error's class. A program can set it to any text, so only what can be a name is taken. */
+const kindOf = error => [error?.name, error?.constructor?.name].find(name => typeof name === 'string' && name !== 'Object' && /^[A-Za-z_$][\w$]{0,79}$/.test(name)) ?? 'Error';
+/** What the system or Node calls the fault (ECONNREFUSED, ERR_INVALID_URL), or the status that a provider answered with. */
+function codeOf(error) {
+  const code = [error?.code, error?.cause?.code].find(value => typeof value === 'string' && (SYSTEM_CODES.has(value) || /^ERR_[A-Z][A-Z_]{1,59}$/.test(value)));
+  if (code !== undefined) return code;
+  const status = ['statusCode', 'status'].map(name => Object.getOwnPropertyDescriptor(Object(error), name)?.value).find(value => Number.isInteger(value) && value >= 400 && value <= 599);
+  if (status !== undefined) return `status ${status}`;
+  // Where a text stops being JSON. Node quotes a piece of the text beside it, and that is what the project read.
+  const text = error instanceof SyntaxError ? String(error.message) : '';
+  if (!/is not valid JSON|in JSON at position|JSON input/u.test(text)) return undefined;
+  const [, line, column] = /\(line (\d+) column (\d+)\)/u.exec(text) ?? [], position = /at position (\d+)/u.exec(text)?.[1];
+  return `the text is not valid JSON${line !== undefined ? `, line ${line} column ${column}` : position !== undefined ? `, position ${position}` : ''}`;
+}
+/** The path of `file` as the person writes it, or undefined when it is no file of the project's own. */
+function inProject(file, root) {
+  let relative;
+  try { relative = path.relative(root, realpathSync(file.startsWith('file:') ? fileURLToPath(file) : file)); } catch { return undefined; }
+  const parts = relative.split(path.sep);
+  return relative === '' || path.isAbsolute(relative) || parts.some(part => part.startsWith('.') || PACKAGES.has(part)) ? undefined : parts.join('/');
+}
+/** The first line of the project's own on the stack, the nearest one to the error. */
+function placeOf(error, root) {
+  for (const line of String(error?.stack ?? '').split(LINE_END)) {
+    const frame = frameOf(line), named = frame === undefined ? undefined : inProject(frame.file, root);
+    if (named !== undefined) return { file: named, at: frame.at };
+  }
+  return undefined;
+}
+/** A key that the error asks for by its name and that is not set. */
+function askedFor(error) {
+  for (let each = error, depth = 0; each instanceof Error && depth < 8; each = each.cause, depth++) {
+    const name = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:KEY|TOKEN)\b/.exec(each.message)?.[0];
+    if (name !== undefined && !/^(FI_|OMEGA_|PYTHON|NODE_)/.test(name) && !process.env[name]) return name;
+  }
+  return undefined;
+}
+/** The error behind a frame of runFailure, for placed(). */
+const behind = new WeakMap();
+/** The end of a run that failed: the kind of the error, its code, and the key that it asks for by its name. */
+export function runFailure(error, code = 'adapter_failed') {
+  let said = '';
+  try {
+    if (error instanceof Error || typeof error?.message === 'string') {
+      const name = askedFor(error);
+      said = [kindOf(error), codeOf(error), ...(name === undefined ? [] : [`${name} is not set`])].filter(part => part !== undefined).join(': ');
+    }
+  } catch { /* an error is the project's own object, and a field of it can throw */ }
+  const frame = { kind: 'error', message: `Agent execution failed${said === '' ? '' : `: ${said}`}`, code };
+  behind.set(frame, error);
+  return frame;
+}
+/** The message of a failed run's frame, with the file and line in the project when runFailure made it. */
+export function placed(frame, root) {
+  let place;
+  try { place = behind.has(frame) ? placeOf(behind.get(frame), root) : undefined; } catch { /* as above */ }
+  const line = place === undefined ? frame.message : shown(`${frame.message} (${place.file}:${place.at})`);
+  return line.length > 300 ? frame.message : line;
+}
+/** An error of a file that was being loaded, with the file: it can have no line of the project on its stack. */
+function ofFile(error, file) {
+  const named = error instanceof Error && Object.isExtensible(error) ? error : new Error('The file threw something that is no error');
+  return Object.defineProperty(named, 'loadedFile', { value: file, configurable: true });
+}
+/** What an import names that is not there: a package by its name, or a file of the project. */
+function notThere(error, root) {
+  const missing = /Cannot find (?:package|module) '([^']+)'/.exec(error.message)?.[1], from = importedFrom(String(error.message)) ?? error.requireStack?.[0];
+  const file = from === undefined ? undefined : inProject(from, root);
+  if (missing === undefined || file === undefined) return undefined;
+  const correct = `Correct the import in ${file} and save the file.`;
+  // A short name for a folder ("paths" of tsconfig.json), which the TypeScript compiler knows and Node does not.
+  if (/^[@~]\/[\w./@-]{0,100}$/.test(missing)) return [`Error: Cannot find '${missing}' (${file})`,
+    `Omega does not follow the short names of tsconfig.json ("paths"). Write the path of the file in the import in ${file}, for example ./tools.js, and save the file.`];
+  if (!path.isAbsolute(missing) && !missing.startsWith('.')) {
+    const name = /^(?:@[\w.-]{1,100}\/)?[\w.-]{1,100}(?=\/|$)/.exec(missing)?.[0];
+    if (name === undefined) return [`Error: Cannot find a package (${file})`, correct];
+    // Omega's packages have other names on npm, and one that is found there under this name is somebody else's.
+    return [`Error: Cannot find the package '${name}' (${file})`, name.startsWith('@omega/') ? `npm has no package of Omega with this name. ${correct}`
+      : `Install ${name} in the project, for example with npm install, then save ${file}.`];
+  }
+  const relative = path.isAbsolute(missing) ? path.relative(root, missing) : missing, name = relative.startsWith('..') ? path.basename(missing) : relative;
+  return [`Error: Cannot find ${/^[\w ./@-]{1,200}$/.test(name) ? `the file '${name.split(path.sep).join('/')}'` : 'a file'} (${file})`, correct];
+}
+const NAME_ONE = 'Write the name of a compiled graph of that file in langgraph.json and save.';
+/** Why a graph that langgraph.json names is not taken, by the reason of selectLangGraph and of the adapter. */
+const GRAPH_REFUSALS = {
+  export_not_found: ['export_not_found', 'does not exist', NAME_ONE],
+  not_compiled: ['kind_mismatch', 'is a StateGraph that is not compiled', 'Name the result of its compile() in langgraph.json and save.'],
+  factory: ['kind_mismatch', 'is a function, not a compiled graph', 'Export the graph that it returns, write the name of that export in langgraph.json and save.'],
+  kind_mismatch: ['kind_mismatch', 'is not a compiled graph', NAME_ONE],
+  other_copy: ['kind_mismatch', 'is made with another copy of @langchain/langgraph than the one this project has', 'Look at "npm ls @langchain/langgraph": the project may hold the package twice.'],
+  own_checkpointer: ['module_failed', 'is compiled with a checkpointer of its own', 'Compile it without one and save: Omega keeps the state of its threads.'],
+  own_pauses: ['module_failed', 'is compiled with pauses (interruptBefore, interruptAfter)', 'Compile it without them and save: Omega runs a JavaScript graph without pauses.'],
+};
+/** The load error of the graph `exported` of `module`, or undefined for a fault that has no place in the project. */
+export function graphFailure(error, projectRoot, module, exported) {
+  const root = realpathSync(projectRoot), failed = (message, hint, code = 'module_failed') => ({ code, message: shown(message), hint: shown(hint) });
+  if (error?.message === 'typescript_unavailable') return failed('This Omega installation cannot compile the TypeScript graph: the esbuild package is missing.', 'Build to .js/.mjs and point langgraph.json at the built file, or reinstall Omega.');
+  if (error?.message === 'typescript_invalid') {
+    const file = typeof error.projectFile === 'string' ? inProject(error.projectFile, root) : undefined, line = file === undefined ? undefined : error.line;
+    return failed(file === undefined ? 'A TypeScript module of the graph does not compile' : `${file}${line === undefined ? '' : `:${line}`} does not compile`,
+      line === undefined ? 'Correct the syntax error that tsc --noEmit reports and save the file.' : `Correct line ${line} of ${file} and save the file.`);
+  }
+  if (Object.hasOwn(GRAPH_REFUSALS, error?.message ?? '')) {
+    const [code, reason, hint] = GRAPH_REFUSALS[error.message];
+    return failed(`\`${exported}\` in ${String(module).replace(/^\.\//, '')} ${reason}`, hint, code);
+  }
+  const loaded = typeof error?.loadedFile === 'string' ? inProject(error.loadedFile, root) : undefined;
+  if (error?.code === 'ERR_MODULE_NOT_FOUND' || error?.code === 'MODULE_NOT_FOUND') {
+    const said = notThere(error, root);
+    if (said !== undefined) return failed(...said);
+  }
+  const place = placeOf(error, root), code = codeOf(error), file = place?.file ?? loaded;
+  if (error instanceof SyntaxError && place === undefined && code === undefined && loaded !== undefined) {
+    // An import of a name that the other module does not give: both names stand in the source.
+    const first = String(error.message).split(/[\n\r\u2028\u2029]/u, 1)[0], at = /^(file:[^\n]*|\/[^\n]*):(\d+)\n/.exec(error.stack ?? '');
+    const from = at === null ? loaded : inProject(at[1], root) ?? loaded, where = at === null ? from : `${from}:${at[2]}`;
+    if (/^The requested module '[\w@./:-]{1,120}' does not provide an export named '[\w$]{1,80}'$/u.test(first)) return failed(`${where}: ${first}`, `Correct the import in ${from} and save the file.`);
+    // Node names no line for a JavaScript file with a typing error, so the graph's own file is asked. The parser's sentence can hold a piece of the source.
+    if (/\.[cm]?js$/.test(loaded)) {
+      const checked = spawnSync(process.execPath, ['--check', path.join(root, loaded)], { encoding: 'utf8', timeout: 5000, env: {} }), line = /^[^\n]*:(\d+)\n/.exec(checked.stderr ?? '')?.[1];
+      if (checked.status === 1 && line !== undefined) return failed(`${loaded}:${line} has a syntax error`, `Correct line ${line} of ${loaded} and save the file.`);
+    }
+  }
+  if (file === undefined) return undefined;
+  const name = askedFor(error), line = place === undefined ? file : `${file} line ${place.at}`, run = loaded ?? file;
+  const command = `node ${/\.[mc]?ts$/.test(run) && !process.features.typescript ? '--experimental-strip-types ' : ''}${/^[\w./@-]+$/.test(run) ? run : JSON.stringify(run)}`;
+  return failed(`${kindOf(error)}${code === undefined ? '' : `: ${code}`} (${place === undefined ? file : `${file}:${place.at}`})`, name !== undefined ? `${line} needs ${name}.`
+    : `${place === undefined ? file : `Line ${place.at} of ${file}`} stopped it. To see the whole error, run \`${command}\`. Repair the cause and save the file.`);
+}
 export class LangGraphSelectionError extends Error {}
 export async function selectLangGraph(projectRoot, id, target, exported) {
   requireContract(entryName(id) && typeof target === 'string' && /\.(?:m?js|m?ts|cts)$/.test(target) && entryName(exported));
@@ -181,23 +330,26 @@ export async function selectLangGraph(projectRoot, id, target, exported) {
   let loaded;
   if (/\.[cm]?ts$/.test(file)) installTypeScriptResolution(root);
   try { loaded = await import(pathToFileURL(file).href); } catch (error) {
-    // A TypeScript file that does not compile (or no compiler installed) is one fixed answer, not a stack trace.
-    if (error?.code === 'ERR_OMEGA_TYPESCRIPT') throw new LangGraphSelectionError(error.message);
-    throw error;
+    // A TypeScript file that does not compile (or no compiler installed) is one fixed answer with its place, not a stack trace.
+    if (error?.code === 'ERR_OMEGA_TYPESCRIPT') throw Object.assign(new LangGraphSelectionError(error.message), { projectFile: error.projectFile, line: error.line });
+    throw ofFile(error, file);
   }
   // A CommonJS module (a .cts) reaches import() as its module.exports on `default`, its names not always visible.
   if (!Object.hasOwn(loaded, exported) && record(loaded.default) && Object.hasOwn(loaded.default, exported)) loaded = { ...loaded, [exported]: loaded.default[exported] };
   if (!Object.hasOwn(loaded, exported)) throw new LangGraphSelectionError('export_not_found');
   const module = Object.freeze({ [exported]: loaded[exported], __name__: name, __file__: file });
-  const found = await adapter.find(module);
+  let found;
+  try { found = await adapter.find(module); } catch (error) { throw typeof error?.refusal === 'string' ? new LangGraphSelectionError(error.refusal) : ofFile(error, file); }
   requireContract(Array.isArray(found));
-  if (found.length !== 1) throw new LangGraphSelectionError('kind_mismatch');
+  if (found.length !== 1) throw new LangGraphSelectionError(adapter.refusalOf?.(loaded[exported]) ?? 'kind_mismatch');
   const item = found[0];
   requireContract(record(item) && Object.keys(item).length === 2 && Object.hasOwn(item, 'agent') && Object.hasOwn(item, 'entry'));
   validateEntry(item.entry);
   requireContract(item.entry.id === name + '.' + exported && item.agent === loaded[exported]);
   requireContract(typeof adapter.runNative === 'function');
-  const entry = { ...item.entry, id, state: 'native', inputSchema: { type: ['object', 'string'] } };
+  // The name that the graph was compiled with, else its name in langgraph.json. LangGraph calls every other one "LangGraph".
+  const named = typeof item.agent.name === 'string' && item.agent.name.trim() !== '' && item.agent.name !== 'LangGraph' ? item.agent.name : id;
+  const entry = { ...item.entry, id, label: named, state: 'native', inputSchema: { type: ['object', 'string'] } };
   validateEntry(entry);
   return new Map([[id, { entry: JSON.parse(JSON.stringify(entry)), adapter: { ...adapter, run: adapter.runNative }, agent: item.agent }]]);
 }
@@ -252,4 +404,30 @@ export async function forgetThread({ entry, adapter, agent }, threadId, root) {
   }
   check();
   rmSync(directory, { recursive: true, force: true });
+}
+// How a stack and an error of Node name a file. A project's error can carry a text of any length and form, so both are read in one pass:
+// an expression that looks for its end again from every possible start takes minutes for a long one.
+const LINE_END = /[\n\r\u2028\u2029]/u;
+/** The file and the line number of one line of a stack, `at name (file:line:column)` or `at file:line:column`, or undefined. */
+function frameOf(line) {
+  const end = line.endsWith(')') ? line.length - 1 : line.length, column = line.lastIndexOf(':', end - 1), row = line.lastIndexOf(':', column - 1);
+  if (row < 1 || !/^\d+$/.test(line.slice(row + 1, column)) || !/^\d+$/.test(line.slice(column + 1, end))) return undefined;
+  const open = Math.max(line.lastIndexOf('(', end - 1), line.lastIndexOf(')', end - 1)), start = /(?:file:|\/|[A-Za-z]:\\)/y;
+  const fileAt = from => { start.lastIndex = from; return start.test(line) && start.lastIndex <= row ? { file: line.slice(from, row), at: line.slice(row + 1, column) } : undefined; };
+  const named = line[open] === '(' ? fileAt(open + 1) : undefined;
+  if (named !== undefined) return named;
+  for (let at = line.indexOf('at ', open + 1); at >= 0; at = line.indexOf('at ', at + 1)) {
+    const found = fileAt(line.startsWith('async ', at + 3) ? at + 9 : at + 3);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+/** The file behind ` imported from ` in the message of Node, to the end of its line. */
+function importedFrom(message) {
+  const words = ' imported from ';
+  for (const line of message.split(LINE_END)) {
+    const at = line.indexOf(words), file = at < 0 ? '' : line.slice(at + words.length);
+    if (file !== '') return file;
+  }
+  return undefined;
 }

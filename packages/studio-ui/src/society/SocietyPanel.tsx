@@ -1,18 +1,19 @@
 // A member's panel (UX spec §4.15 "Society"): Member (its role in each society that formed with it, the task it
 // holds now and the bids it made), Messages (the last 20, newest first) and Cost (what its work amounted to, from the
-// society's events; a cost no event carried is "Cost not counted", never a zero). Under the tabs: every task of the
-// member and, while the run is live, the buttons for the one chosen. It shows the member as of the scrubber's position, so dragging back shows what was known then.
+// society's events; a spend no event carried is "Spend not reported", never a zero). Under the tabs: every task of the
+// member and, while the run is live, the buttons for its work in each team. It shows the member as of the scrubber's position, so dragging back shows what was known then.
 
 import { useState, type ReactElement } from "react";
 import type {
-  SocietyBoardMember, SocietyBoardView, StudioSocietyControlAction, StudioSocietyControlStatus, StudioSocietyFold, StudioSocietyMemberFold
+  SocietyBoardMember, SocietyBoardView, StudioSocietyControlAction, StudioSocietyFold, StudioSocietyMemberFold
 } from "@omega/studio-protocol/client";
 import type { PanelTab, SocietyPanelTab } from "../router/routes.js";
 import { PanelFrame } from "../run/PanelFrame.js";
 import { PanelTabs, type PanelTabItem } from "../state/PanelTabs.js";
 import { useOptionalConnection } from "../connection/ConnectionProvider.js";
-import { memberSpend, societyMemberDetail, societySpendWords, type SocietyMemberTask } from "./society-model.js";
-import { bidWords, boardMemberWord, memberStateWord, messageWords, nodeWord, roleWord } from "./society-words.js";
+import type { MemberTeam } from "./society-controls.js";
+import { memberSpend, societyMemberDetail, type SocietyMemberTask } from "./society-model.js";
+import { bidWords, boardMemberWord, controlWords, countedSpendWords, memberStateWord, messageWords, nodeWord, roleWord } from "./society-words.js";
 
 const TABS: readonly PanelTabItem[] = [{ id: "member", label: "Member" }, { id: "messages", label: "Messages" }, { id: "cost", label: "Cost" }];
 const SOCIETY_TABS: ReadonlySet<PanelTab> = new Set(TABS.map((item) => item.id));
@@ -26,6 +27,8 @@ export interface SocietyPanelProps {
   readonly fold: StudioSocietyFold;
   readonly board?: SocietyBoardView;
   readonly boardMembers?: ReadonlyMap<string, SocietyBoardMember>;
+  /** The teams this member had tasks in, the latest first. */
+  readonly teams?: readonly MemberTeam[] | undefined;
   readonly position: number;
   readonly tab: PanelTab | undefined;
   readonly selectTab: (tab: PanelTab) => void;
@@ -33,7 +36,7 @@ export interface SocietyPanelProps {
   readonly runId?: string;
 }
 
-export function SocietyPanel({ memberId, fold, board, boardMembers, position, tab, selectTab, close, runId }: SocietyPanelProps): ReactElement {
+export function SocietyPanel({ memberId, fold, board, boardMembers, teams, position, tab, selectTab, close, runId }: SocietyPanelProps): ReactElement {
   const member = fold.members.find((item) => item.memberId === memberId);
   const boardMember = boardMembers?.get(memberId) ?? board?.needsYouRows.find((item) => item.id === memberId) ?? board?.rows.find((item) => item.id === memberId);
   const title = <><span className="panel-kicker">Member</span> {member?.name ?? memberId}</>;
@@ -50,21 +53,24 @@ export function SocietyPanel({ memberId, fold, board, boardMembers, position, ta
       <PanelTabs name="society" label="Member views" tabs={TABS} current={current} select={selectTab}>
         {current === "member" && <MemberTab member={member} fold={fold} />}
         {current === "messages" && <MessagesTab member={member} fold={fold} />}
-        {current === "cost" && <CostTab member={member} boardMember={boardMember} ended={fold.ended} />}
+        {current === "cost" && <CostTab member={member} boardMember={boardMember} teams={teams} ended={fold.ended} />}
       </PanelTabs>
       {/* Keyed by society and member, so a half-typed steer note never follows the screen to someone else. */}
-      <SocietyControls key={JSON.stringify([fold.society, memberId])} {...(runId === undefined ? {} : { runId })} fold={fold} member={boardMember} />
+      <SocietyControls key={JSON.stringify([fold.society, memberId])} {...(runId === undefined ? {} : { runId })} fold={fold} member={boardMember}
+        teams={teams ?? (typeof boardMember?.taskId === "string" ? [{ nodeId: boardMember.nodeId, taskId: boardMember.taskId, paused: boardMember.status === "paused", stopped: false }] : [])} />
     </PanelFrame>
   );
 }
 
 /**
- * A member's tasks and its buttons. A button names one task by its id, the id the run takes, and the society on screen,
- * because two societies of one run can share task ids. A member can work in several societies of the tree at once and a
- * pause covers one of them, so the buttons act on the task chosen here (at first the paused one, else the latest).
+ * A member's tasks and its buttons. Pause, Resume and Stop act on the member's work in one team, so a member of several has a
+ * line of buttons for each: a Resume goes to the team that is paused, not to the one with the latest task. A paused task has a
+ * Resume of its own, and a steer note goes to the task chosen here (at first the paused one, else the latest). The run takes a
+ * task's id for a team's work, and the society on screen beside it, because two societies of one run can share task ids: a
+ * member with no task yet has none to act on.
  */
-function SocietyControls({ runId, fold, member }: {
-  readonly runId?: string; readonly fold: StudioSocietyFold; readonly member: SocietyBoardMember | undefined;
+function SocietyControls({ runId, fold, member, teams }: {
+  readonly runId?: string; readonly fold: StudioSocietyFold; readonly member: SocietyBoardMember | undefined; readonly teams: readonly MemberTeam[];
 }): ReactElement | null {
   const session = useOptionalConnection();
   const [note, setNote] = useState("");
@@ -74,19 +80,18 @@ function SocietyControls({ runId, fold, member }: {
   const tasks = detail?.tasks ?? [];
   const held = detail?.held === true && !fold.ended;
   const task = tasks.find((item) => taskKey(item) === chosen) ?? tasks.filter((item) => item.paused).at(-1) ?? tasks.at(-1);
-  const taskId = task === undefined ? member?.taskId ?? null : task.taskId;
+  const steered = task === undefined ? teams[0] : workOf(task);
   const live = runId !== undefined && !fold.ended && session !== undefined;
-  const send = async (action: StudioSocietyControlAction, target: string | null = taskId): Promise<void> => {
+  const { society } = fold;
+  const send = async (action: StudioSocietyControlAction, work?: MemberWork): Promise<void> => {
     if (!live) return;
-    const swarm = action === "hold" || action === "release";
-    if (!swarm && target === null) return;
     setStatus("Sending…");
     try {
       const request = { action, ...(note.trim() === "" ? {} : { note: note.trim() }) };
-      const result = swarm || target === null
+      const result = work === undefined
         ? await session.connection.api.societyControl(runId, request)
-        : await session.connection.api.societyMemberControl(runId, target, fold.society === null ? request : { ...request, society: fold.society });
-      setStatus(controlWords(action, result.status, held));
+        : await session.connection.api.societyMemberControl(runId, work.taskId, society === null ? request : { ...request, society });
+      setStatus(controlWords(action, result.status, work === undefined ? "" : nodeWord(fold, work.nodeId), { held, paused: teams.some((team) => team.paused) }));
       if (action === "steer") setNote("");
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Control refused");
@@ -94,6 +99,10 @@ function SocietyControls({ runId, fold, member }: {
   };
   const choose = (item: SocietyMemberTask) => { setChosen(taskKey(item)); setStatus(undefined); };
   const shown = shownTasks(tasks);
+  const several = teams.length > 1;
+  const button = (label: string, testId: string, press: () => void, disabled = false) => (
+    <button type="button" className="button" data-variant="secondary" data-testid={testId} disabled={disabled} onClick={press}>{label}</button>
+  );
   if (!live && tasks.length === 0) return null;
   return (
     <section className="society-controls" data-testid="society-controls" aria-label="Society controls">
@@ -103,6 +112,7 @@ function SocietyControls({ runId, fold, member }: {
           {shown.map((item) => {
             const words = taskWords(item);
             const where = nodeWord(fold, item.nodeId);
+            const work = workOf(item);
             return (
               <li key={taskKey(item)} className="society-item" data-testid="society-task" data-task-id={item.taskId ?? ""} data-node-id={item.nodeId}
                 data-state={item.state} data-paused={item.paused}>
@@ -110,9 +120,9 @@ function SocietyControls({ runId, fold, member }: {
                   ? <button type="button" className="society-row-button" data-testid="society-task-choose" aria-pressed={item === task} onClick={() => choose(item)}>{words}</button>
                   : <span>{words}</span>}
                 <span className="muted"> · in {where} · {taskStateWords(item, fold.ended)}</span>
-                {live && item.paused && item.taskId !== null && (
+                {live && item.paused && work !== undefined && (
                   <button type="button" className="button" data-variant="secondary" data-testid="society-task-resume" aria-label={`Resume ${words} in ${where}`}
-                    onClick={() => { choose(item); void send("resume", item.taskId); }}>Resume</button>
+                    onClick={() => { choose(item); void send("resume", work); }}>Resume</button>
                 )}
               </li>
             );
@@ -123,20 +133,31 @@ function SocietyControls({ runId, fold, member }: {
       {live && <>
         <h3 className="society-subhead">Control</h3>
         {held && <p role="status" data-testid="society-held-note">This society is held: nobody gets a new task until Release swarm.</p>}
-        {task !== undefined && <p className="muted" data-testid="society-control-target">Pause, Resume, Stop and Steer act on: {taskWords(task)}, in {nodeWord(fold, task.nodeId)}.</p>}
+        {(teams.length === 0 ? [undefined] : teams).map((team) => (
+          <div key={team?.nodeId ?? ""} role="group" aria-label={team === undefined ? "This member" : `Work in ${nodeWord(fold, team.nodeId)}`} data-testid="society-team-controls"
+            data-node-id={team?.nodeId ?? ""} data-paused={team?.paused === true}>
+            {team !== undefined && (several || team.paused || team.stopped) && (
+              <p className="society-team">{several && `In ${nodeWord(fold, team.nodeId)}`}{several && (team.stopped || team.paused) && ": "}
+                {team.stopped ? <strong>stopped</strong> : team.paused && <strong>paused, no new step until Resume</strong>}</p>
+            )}
+            <div className="society-control-buttons">
+              {button("Pause", "society-pause", () => void send("pause", team), team === undefined || team.stopped)}
+              {button("Resume", "society-resume", () => void send("resume", team), team === undefined || team.stopped)}
+              {button("Stop", "society-stop", () => void send("stop", team), team === undefined || team.stopped)}
+            </div>
+          </div>
+        ))}
         <div className="society-control-buttons">
-          <button type="button" className="button" data-variant="secondary" data-testid="society-pause" disabled={taskId === null} onClick={() => void send("pause")}>Pause</button>
-          <button type="button" className="button" data-variant="secondary" data-testid="society-resume" disabled={taskId === null} onClick={() => void send("resume")}>Resume</button>
-          <button type="button" className="button" data-variant="secondary" data-testid="society-stop" disabled={taskId === null} onClick={() => void send("stop")}>Stop</button>
-          <button type="button" className="button" data-variant="secondary" data-testid="society-hold" onClick={() => void send("hold")}>Hold swarm</button>
-          <button type="button" className="button" data-variant="secondary" data-testid="society-release" onClick={() => void send("release")}>Release swarm</button>
+          {button("Hold swarm", "society-hold", () => void send("hold"))}
+          {button("Release swarm", "society-release", () => void send("release"))}
         </div>
+        {task !== undefined && <p className="muted" data-testid="society-control-target">A steer note goes to: {taskWords(task)}, in {nodeWord(fold, task.nodeId)}.</p>}
         <label>Steer note<input value={note} onChange={(event) => setNote(event.target.value)} maxLength={2_000} /></label>
-        <button type="button" className="button" data-variant="secondary" data-testid="society-steer" disabled={taskId === null || note.trim() === ""} onClick={() => void send("steer")}>Steer</button>
-        {taskId === null && (
+        {button("Steer", "society-steer", () => void send("steer", steered), steered === undefined || note.trim() === "")}
+        {teams.length === 0 && (
           <p className="muted" data-testid="society-control-reason">{task === undefined
             ? "This member has no task yet, so it cannot be paused, resumed, stopped or steered."
-            : "This task has no control id, so it cannot be paused, resumed, stopped or steered."}</p>
+            : "This member's work has no control id, so it cannot be paused, resumed, stopped or steered."}</p>
         )}
         {status !== undefined && <p role="status" data-testid="society-control-status">{status}</p>}
       </>}
@@ -145,6 +166,9 @@ function SocietyControls({ runId, fold, member }: {
 }
 
 const taskKey = (task: SocietyMemberTask): string => JSON.stringify([task.nodeId, task.taskId ?? task.subtaskId ?? task.objective]);
+/** What a member button names: a team, and a task the member had there. */
+type MemberWork = Pick<MemberTeam, "nodeId" | "taskId">;
+const workOf = ({ nodeId, taskId }: SocietyMemberTask): MemberWork | undefined => (taskId === null ? undefined : { nodeId, taskId });
 const taskWords = (task: SocietyMemberTask): string => task.objective ?? task.subtaskId ?? "A task";
 const isOpen = (task: SocietyMemberTask): boolean => task.paused || task.state === "running" || task.state === "stopping";
 
@@ -162,23 +186,6 @@ function taskStateWords(task: SocietyMemberTask, ended: boolean): string {
   const state = ended && (task.state === "running" || task.state === "stopping") ? "Not finished" : TASK_STATES[task.state];
   if (!task.paused || ended) return state;
   return task.state === "running" ? "Paused: this task ends, the next one waits for Resume" : `${state}, paused: the next task here waits for Resume`;
-}
-
-/** What a control did, in words: the answer is about the task or the swarm it was sent to, never about the member as a whole. */
-function controlWords(action: StudioSocietyControlAction, status: StudioSocietyControlStatus, held: boolean): string {
-  if (status === "not_running") {
-    if (action === "hold" || action === "release") return "Nothing was done: no society of this run is running.";
-    if (action === "resume") return "Not resumed: this task is not paused, or its society is not running any more.";
-    return "Nothing was done: this task is not running any more.";
-  }
-  switch (action) {
-    case "pause": return "Paused: a running task ends first, and the next one here waits for Resume.";
-    case "resume": return held || status === "queued" ? "Resumed, but the society is held: the next task waits for Release swarm." : "Resumed.";
-    case "stop": return "Stopping this member in this society.";
-    case "steer": return status === "queued" ? "The note waits for the member's next step." : "The member has the note.";
-    case "hold": return "Held: nobody gets a new task until Release swarm.";
-    case "release": return "Released: waiting tasks go on, except those of a paused member.";
-  }
 }
 
 function MemberTab({ member, fold }: { readonly member: StudioSocietyMemberFold; readonly fold: StudioSocietyFold }): ReactElement {
@@ -235,8 +242,11 @@ function MessagesTab({ member, fold }: { readonly member: StudioSocietyMemberFol
   );
 }
 
-function CostTab({ member, boardMember, ended }: { readonly member: StudioSocietyMemberFold; readonly boardMember: SocietyBoardMember | undefined; readonly ended: boolean }): ReactElement {
+function CostTab({ member, boardMember, teams, ended }: {
+  readonly member: StudioSocietyMemberFold; readonly boardMember: SocietyBoardMember | undefined; readonly teams: readonly MemberTeam[] | undefined; readonly ended: boolean;
+}): ReactElement {
   const { given, completed, failed } = member.tasks;
+  const spend = boardMember === undefined ? { tokens: null, usd: null, partial: false } : memberSpend(boardMember);
   return (
     <div className="inspect" data-testid="society-cost">
       <dl className="society-facts">
@@ -244,14 +254,14 @@ function CostTab({ member, boardMember, ended }: { readonly member: StudioSociet
         <dt>Output</dt><dd data-testid="society-output">{`${member.outputCharacters.toLocaleString("en-US")} characters`}</dd>
         <dt>Bids</dt><dd>{member.bids.length}</dd>
         {boardMember !== undefined && <>
-          <dt>Status</dt><dd data-testid="society-member-status">{boardMemberWord(boardMember, member, ended)}</dd>
-          <dt>Spend</dt><dd data-testid="society-member-spend">{societySpendWords(memberSpend(boardMember))}</dd>
+          <dt>Status</dt><dd data-testid="society-member-status">{boardMemberWord(boardMember, member, ended, teams)}</dd>
+          <dt>Spend</dt><dd data-testid="society-member-spend">{countedSpendWords(spend)}</dd>
           <dt>Placement</dt><dd>{boardMember.placement ?? "local"}</dd>
         </>}
       </dl>
-      {boardMember === undefined
-        ? <p className="muted">The society's events carry no token or spend figures, so none are shown.</p>
-        : <p className="muted">What this member's model calls reported, by finished task. A call that reported nothing is not counted, and is not free.</p>}
+      <p className="muted" data-testid="society-spend-note">{spend.usd === null && spend.tokens === null
+        ? "The society's events carry no tokens and no cost for this member. If it calls a paid model, that is not counted here."
+        : "What this member's model calls reported, by finished task. A call that reported nothing is not counted, and is not free."}</p>
     </div>
   );
 }

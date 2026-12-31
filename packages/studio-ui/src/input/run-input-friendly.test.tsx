@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ActionHost, change, click, controls } from "../presets/actions.test-helpers.js";
 import { Composer } from "./Composer.js";
 import { composerShape, messageInput, type InputSchema } from "./composer-shape.js";
-import { rememberInput } from "./recall.js";
+import { recallList, rememberInput } from "./recall.js";
 
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
 
@@ -95,8 +95,8 @@ describe("Format", () => {
 describe("Recent inputs", () => {
   it("lists earlier inputs of this graph, newest first, and one click puts it in the box", () => {
     const entryId = `friendly-recent-${++serial}`;
-    rememberInput(entryId, { topic: "older" });
-    rememberInput(entryId, { topic: "newer", depth: 3 });
+    rememberInput(recallList(undefined, entryId), { topic: "older" });
+    rememberInput(recallList(undefined, entryId), { topic: "newer", depth: 3 });
     composer(null, undefined, entryId);
     expect(words("recent-inputs-title")).toBe("Recent inputs");
     const chips = controls(host!.tree, "recent-input");

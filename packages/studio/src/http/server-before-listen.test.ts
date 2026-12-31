@@ -121,7 +121,14 @@ describe("Studio synchronous before-listen boundary", () => {
     // Plus the optional `societyApprovers` option (who may control a society; omitted: `local` under omega dev, none otherwise): its field and its state field. The previous pin was 371dbf68.
     // Plus the visitors' door of dev --tunnel (asked for and answered under two symbols, in no public type): the second listener with its listen and
     // close, and the fixed list a visitor's request is held to before the gate (auth/visitors.ts). The previous pin was 028eeccf.
-    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("96522e80431d8667f334171e76680f27c7b9e76dd3c49d285e8b5a5f7f8ae7ed");
+    // Plus the words for a route of a group this server was started without (switchedOffWords, in place of "route not found"). The previous pin was 96522e80.
+    // Plus the rule of the timed clean-up: omega dev deletes a chat with its last runs, a served Studio keeps its row. The previous pin was 69d34001.
+    // Plus the clean-up's say: keepAllRuns (else OMEGA_STUDIO_RETENTION), onRetentionRemoved and the state's `retained`. The previous pin was 1f53fa47.
+    // Plus the count of the model keys that the project's own env gives (countProjectKeys), at the start and at each reload. The previous pin was 1f53fa47.
+    // Plus the refusals that name what works: the gate's served flag, and the answer to a client of LangGraph's own API. The previous pin was 9a6df264.
+    // Plus core's light run rows in the reads of a list of runs (StudioDevStore.coreRuns). The previous pin was 1f53fa47.
+    // Plus the clean-up of the server's own file, with the sweep of its trace files, moved behind the listen. The previous pin was 1a64dddd.
+    expect(createHash("sha256").update(absentBytes).digest("hex")).toBe("99ae584fe75a013f19db9b5bbdf8d707ba9fe7d59713c2e06ebfd8ce3def08ac");
   });
 
   it("server-before-listen-absent-preserves-listen-and-handle", async () => {
@@ -219,7 +226,9 @@ describe("Studio synchronous before-listen boundary", () => {
       failed = true; release();
       expect(await result).toBe(refusal); expect(beforeListen).toHaveBeenCalledOnce();
       expect(transport.listen).not.toHaveBeenCalled(); expect(transport.address).not.toHaveBeenCalled();
-      for (const close of [m.retentionStop, m.stopProject, m.stopSecrets, m.stopRuns, m.stopKeys, m.unregister, m.controlsClose, m.stopToken]) expect(close).toHaveBeenCalledOnce();
+      // The clean-up starts once the server listens: here there is none to stop.
+      expect(m.retentionStop).not.toHaveBeenCalled();
+      for (const close of [m.stopProject, m.stopSecrets, m.stopRuns, m.stopKeys, m.unregister, m.controlsClose, m.stopToken]) expect(close).toHaveBeenCalledOnce();
       expect(m.storeClose).toHaveBeenCalledTimes(owned ? 1 : 0);
     }
   });

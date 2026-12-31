@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
-  parseStudioThreadStateUpdate, type StudioThreadState, type StudioThreadStateUpdateResult, type StudioThreadSubgraphState
+  parseStudioThreadStateUpdate, StudioClientError, type StudioThreadState, type StudioThreadStateUpdateResult, type StudioThreadSubgraphState
 } from "@omega/studio-protocol/client";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { JsonEditor } from "../fork/JsonEditor.js";
@@ -178,19 +178,34 @@ function SubgraphRow({ child, threadId, checkpointId, edit, level }: {
 }): ReactElement {
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState(level <= OPEN_LEVELS);
+  // An open editor keeps the go-ahead it opened with: the edit it sends is a run of the thread, refused or not, so the thread is busy
+  // before the answer comes. Taking the editor away then lost what was typed and the reason of a refusal.
+  const opened = useRef(edit);
+  if (edit !== undefined) opened.current = edit;
+  const gate = editing ? edit ?? opened.current : edit;
   const next = child.state.next;
   const folded = summary([fieldCount(child.state.values, "state "), child.subgraphs.length > 0 && count(child.subgraphs.length, "nested graph", "nested graphs")]);
   return <li data-testid="subgraph-row">
     <p className="subgraph-head"><FoldButton name={child.node} open={open} toggle={() => setOpen(!open)} folded={folded} /> · <code>{child.namespace}</code> · {next.length > 0 ? `next: ${next.join(", ")}` : "finished"}{child.cut ? " · graphs nested deeper are not shown" : ""}</p>
     {open && <>
       <StateTree value={child.state.values} label={`${child.node} state`} />
-      {edit !== undefined && next.length > 0 && (editing
-        ? <SubgraphEditor threadId={threadId} checkpointId={checkpointId} child={child} edit={edit} cancel={() => setEditing(false)} />
+      {gate !== undefined && next.length > 0 && (editing
+        ? <SubgraphEditor threadId={threadId} checkpointId={checkpointId} child={child} edit={gate} cancel={() => setEditing(false)} />
         : <button type="button" className="text-button" data-testid="subgraph-edit-state" onClick={() => setEditing(true)}>Edit nested graph state</button>)}
       {child.subgraphs.length > 0 && <ul className="subgraph-list">{child.subgraphs.map((nested) =>
         <SubgraphRow key={nested.namespace} child={nested} threadId={threadId} checkpointId={checkpointId} edit={undefined} level={level + 1} />)}</ul>}
     </>}
   </li>;
+}
+
+/** Why the graph took no edit: a name that its state does not show is the usual cause, and the server names none. */
+function editRefusal(error: unknown, sent: unknown, child: StudioThreadSubgraphState): string {
+  const names = (value: unknown) => value !== null && typeof value === "object" && !Array.isArray(value) ? Object.keys(value) : [];
+  const has = names(child.state.values), unknown = names(sent).filter((name) => !has.includes(name));
+  if (error instanceof StudioClientError && error.status === 422 && error.code === "invalid_request" && unknown.length > 0 && has.length > 0) {
+    return `Nothing was saved: the graph refused this change. ${child.node}'s state shows no ${unknown.join(" and no ")}. It has ${has.join(", ")}.`;
+  }
+  return `Could not save nested graph state: ${error instanceof Error ? error.message : String(error)}`;
 }
 
 /**
@@ -209,9 +224,11 @@ function SubgraphEditor({ threadId, checkpointId, child, edit, cancel }: {
   const save = async () => {
     if (pending.current) return;
     setProblem(undefined);
+    let sent: unknown;
     try {
       const edited = parseEdited(text);
       if ("problem" in edited) { setProblem(edited.problem); return; }
+      sent = edited.value;
       const request = parseStudioThreadStateUpdate({ checkpointId, checkpointNs: child.namespace, values: edited.value });
       pending.current = true; setBusy(true);
       const answer = await connection.call((api) => api.send<StudioThreadStateUpdateResult>("POST", `/studio/v1/threads/${encodeURIComponent(threadId)}/state`, request));
@@ -219,11 +236,11 @@ function SubgraphEditor({ threadId, checkpointId, child, edit, cancel }: {
       navigate({ kind: "thread", threadId: answer.run.threadId ?? threadId, runId: answer.run.id, xray: 0 });
       edit.close();
     } catch (error) {
-      if (active.current) setProblem(`Could not save nested graph state: ${error instanceof Error ? error.message : String(error)}`);
+      if (active.current) setProblem(editRefusal(error, sent, child));
     } finally { pending.current = false; if (active.current) setBusy(false); }
   };
   return <section className="fork-stage" aria-label="Nested graph state values">
-    <p className="muted">Values are merged into {child.node}'s own state; omitted keys stay unchanged. The parent's state does not change. To continue, resume the original waiting run.</p>
+    <p className="muted">Values are merged into {child.node}'s own state; omitted keys stay unchanged. The parent's state does not change. To continue, answer the original waiting run. When the change leads the graph to another question, or to other words in it, that question is asked first.</p>
     <JsonEditor initial={text} label={`${child.node} state values`} onChange={setText} />
     {problem !== undefined && <p className="form-problem" role="alert">{problem}</p>}
     <div className="fork-actions">

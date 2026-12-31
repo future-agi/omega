@@ -1,5 +1,5 @@
 // r3: one noun, "chat", for the person-to-agent exchange on the rail, its count, search, footer switch,
-// the deployment import launcher, Home, the workspace ⋯ menu and the chat column's name. Deterministic: the real
+// the saved chat launcher, Home, the workspace ⋯ menu and the chat column's name. Deterministic: the real
 // rail with local dependencies mocked (as thread-prune.test.tsx), and the source text of the screens a node host
 // cannot mount; not browser evidence.
 import { readFileSync } from "node:fs";
@@ -20,7 +20,10 @@ vi.mock("react", async (original) =>
     await original<typeof import("react")>(),
   ),
 );
-vi.mock("../connection/ConnectionProvider.js", () => ({ useConnection: () => context }));
+vi.mock("../connection/ConnectionProvider.js", () => ({
+  useOptionalConnection: () => undefined,
+  useConnection: () => context,
+}));
 vi.mock("../changes/ProjectProvider.js", () => ({
   useProject: () => ({ ...EMPTY_PROJECT_STORE, ready: true, setLeaving: vi.fn() }),
 }));
@@ -108,7 +111,7 @@ beforeEach(() => {
   );
   const connection = new StudioConnection("http://127.0.0.1:4190", undefined);
   context = { connection, epoch: 1, gate: { kind: "ready", info } };
-  // The deployment import launcher shows on a connected omega dev page.
+  // The saved chat launcher shows on a connected omega dev page.
   vi.spyOn(connection, "info", "get").mockReturnValue(info);
   vi.spyOn(connection.api, "listThreads").mockResolvedValue(page as never);
   count = vi.fn(async () => ({ count: 9 }));
@@ -134,13 +137,14 @@ afterEach(() => {
 });
 
 describe("the chats rail says chat", () => {
-  it("counts chats, searches chats and opens a deployment chat, with no other noun", async () => {
+  it("counts chats, searches chats and opens a saved chat, with no other noun", async () => {
     await mount();
     const markup = html();
     expect(markup).toContain(">9 chats<");
     expect(markup).toContain('placeholder="Search chats"');
     expect(markup).toContain(">Search chats<");
-    expect(markup).toContain(">Open a deployment chat…<");
+    expect(markup).toContain(">Open a saved chat…<");
+    expect(markup).not.toContain("deployment chat");
     expect(markup).toContain(`title="${STATELESS_TITLE}"`);
     expect(readable(markup)).not.toMatch(OTHER_NOUN);
   });
@@ -164,17 +168,17 @@ describe("the chats rail says chat", () => {
     expect(readable(markup)).not.toMatch(OTHER_NOUN);
   });
 
-  it("titles the deployment import sheet with chat", () => {
+  it("titles the sheet with chat", () => {
     const markup = renderToStaticMarkup(
       <ImportThreadFrame close={() => undefined}>
         <p>body</p>
       </ImportThreadFrame>,
     );
-    expect(markup).toContain(">Open a deployment chat<");
+    expect(markup).toContain(">Open a saved chat<");
     expect(readable(markup)).not.toMatch(OTHER_NOUN);
     const launcher = source("./ImportThreadLauncher.tsx");
-    expect(launcher).toContain('label: "Open a deployment chat"');
-    expect(launcher).toContain(">Open a deployment chat…</button>");
+    expect(launcher).toContain('label: "Open a saved chat"');
+    expect(launcher).toContain(">Open a saved chat…</button>");
     // No JSX text and no "…" label names a thread (test ids and identifiers keep their names).
     expect(launcher).not.toMatch(/"[^"]*\bthread\b[^"]*…"|>[^<>{}=]*\b[Tt]hread\b[^<>{}]*</);
   });

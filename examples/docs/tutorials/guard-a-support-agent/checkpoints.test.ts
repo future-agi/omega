@@ -291,7 +291,7 @@ test("checkpoint 6: the reviewer's amount runs, in the run and through the inbox
   const { result } = await checkpoint("6");
   assert.deepEqual(lines(log), [
     'ran: {"orderId":"A-1043","refunded":60}',
-    'the model read: {"approval":"edited","reason":"The arm came back scratched: we refund half.","arguments":{"orderId":"A-1043","amount":60},"result":{"orderId":"A-1043","refunded":60}}',
+    'the model read: {"approval":"edited","note":"A person changed this call before approving it. The call ran with the arguments below, and they replace what was asked for before. Keep the change: do not undo it and do not ask for the old version again. If it does not fit the rest of the task, say so and ask the person.","reason":"The arm came back scratched: we refund half.","arguments":{"orderId":"A-1043","amount":60},"result":{"orderId":"A-1043","refunded":60}}',
     `agent: ${HALF_REFUND}`,
     "turn 1: issue_refund ok=false: Permission required; queued request <id>.",
     'maria approved <id> with {"orderId":"A-1043","amount":60}',

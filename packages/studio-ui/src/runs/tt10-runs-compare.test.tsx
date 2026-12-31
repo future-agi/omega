@@ -81,7 +81,7 @@ describe("Compare from the Runs list", () => {
     click(host, "runs-compare-origin");
     await settle();
     const route = parseRoute(place.hash);
-    expect(route).toMatchObject({ kind: "thread", threadId: "thread-1", runId: FORK, compare: FORK_PAIR });
+    expect(route).toMatchObject({ kind: "thread", threadId: "thread-1", runId: FORK, view: "graph", compare: { ...FORK_PAIR, points: true } });
   });
 
   it("on the Runs page a plain run's row offers Compare saved points, from its first saved point to its latest", async () => {
@@ -92,7 +92,7 @@ describe("Compare from the Runs list", () => {
     click(host, "runs-compare");
     await settle();
     expect(parseRoute(place.hash)).toMatchObject({ kind: "thread", threadId: "thread-2", runId: LONE,
-      compare: { left: { runId: LONE, checkpointId: "cp-l-1" }, right: { runId: LONE, checkpointId: "cp-l-2" } } });
+      compare: { left: { runId: LONE, checkpointId: "cp-l-1" }, right: { runId: LONE, checkpointId: "cp-l-2" }, points: true } });
   });
 
   it("two picked runs offer Compare, the older as From and the newer as To", async () => {
@@ -106,7 +106,7 @@ describe("Compare from the Runs list", () => {
     click(host, "runs-compare-picked");
     await settle();
     expect(parseRoute(place.hash)).toMatchObject({ kind: "thread", threadId: "thread-2", runId: LONE,
-      compare: { left: { runId: ORIGINAL, checkpointId: "cp-o-2" }, right: { runId: LONE, checkpointId: "cp-l-2" } } });
+      compare: { left: { runId: ORIGINAL, checkpointId: "cp-o-2" }, right: { runId: LONE, checkpointId: "cp-l-2" }, points: true } });
   });
 
   it("on the agent page's sheet Compare with the run it came from opens Compare over the page with the pair set", async () => {

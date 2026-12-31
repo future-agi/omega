@@ -34,7 +34,7 @@
 // brings the map back, naming the file the cause card names.
 
 import { exampleInput } from "../input/example-input.js";
-import { isLangGraphEntry, LangGraphEntryScope } from "../interrupts/langgraph-entry.js";
+import { isLangGraphEntry, LangGraphEntryScope, stateNamesOf, StateNamesScope } from "../interrupts/langgraph-entry.js";
 import { bridgedPause } from "../interrupts/paused-nodes.js";
 import { problemText } from "../interrupts/decision-words.js";
 import { noteEntryGraph, StepNamesProvider } from "../fork/StepNames.js";
@@ -76,7 +76,7 @@ import { nodeStepPlace } from "../graph/map-moment.js";
 import { runTitle } from "../input/composer-shape.js";
 import { startedPass, startedStep } from "../node-panel/node-record.js";
 import { NodeActionsScope } from "../presets/NodeActions.js";
-import { assistantModel } from "../presets/assistant-words.js";
+import { assistantConfig, assistantModel } from "../presets/assistant-words.js";
 import { useModelChoice } from "../presets/useModelChoice.js";
 import { usePresets } from "../presets/usePresets.js";
 import { isGraphRoute, parseRoute, routeHash, type GraphRoute, type PanelTab } from "../router/routes.js";
@@ -93,10 +93,12 @@ import { awaitsBridgeAnswer, isRunContinuable, isRunStoppable } from "../run/sta
 import { useShownRun } from "../run/shown-run.js";
 import { ACTION_SETTLE_MS, useRun } from "../run/useRun.js";
 import {
-  canSeedFromThreadState, DEFAULT_RUN_OPTIONS, reasoningEffortBody, runOptionsNote, runPolicyOf, runProjectOf, seedsFromThreadState, sendsReasoningEffort, withProject, type RunOptions
+  canSeedFromThreadState, DEFAULT_RUN_OPTIONS, reasoningEffortBody, runOptionsNote, runningModels, runPolicyOf, runProjectOf, seedsFromThreadState, sendsReasoningEffort, sendsWhenBusy, withEffort, withProject, type RunOptions
 } from "../run-options/run-options.js";
+import { useEffortChoice } from "../run-options/effort-choice.js";
 import { noCheckpointsSaved } from "../run-options/NoCheckpointsNote.js";
-import { compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, editStateTurnAction, threadHistoryMenuItem, threadIdle } from "../run-options/menu-items.js";
+import { compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, copyAsCodeMenuItem, editStateTurnAction, threadHistoryMenuItem, threadIdle } from "../run-options/menu-items.js";
+import { checkedInput, isTextAgent } from "../input/framework-input.js";
 import { onHistoryAsk, takeHistoryAsk } from "./history-ask.js";
 import { memoryMenuItem } from "../memory/memory-menu.js";
 import { SubagentsRunningReader } from "../subagents/subagent-chip-loader.js";
@@ -137,11 +139,17 @@ import { useWorkspaceActions } from "./workspace-actions.js";
 import { lazyChunk } from "./lazy-chunk.js";
 import type { CanvasProps } from "../graph/Canvas.js";
 
-// The map's code (React Flow and the layout) is a chunk of its own, fetched once the page has started (lazy-chunk.ts).
-// If that chunk does not load (the page outlived a rebuilt omega dev, or the network dropped), the pane says so.
+// The map's code (React Flow and the layout) is a chunk of its own (lazy-chunk.ts). This view asks for it as it opens, beside
+// the graph's own read; a page without a map (Chat, a task tree, a society) never asks for it. If that chunk does not load
+// (the page outlived a rebuilt omega dev, or the network dropped), the pane says so.
 export const Canvas = lazyChunk<CanvasProps>(
   () => import("../graph/Canvas.js").then((module) => module.Canvas),
-  () => <div className="canvas map-problem"><p role="status" className="quiet">The map could not load. Reload the page to try again.</p></div>
+  {
+    label: "Map", whenShown: true,
+    Shell: ({ failed }) => failed
+      ? <div className="canvas map-problem"><p role="status" className="quiet">The map could not load. Reload the page to try again.</p></div>
+      : <div className="canvas canvas-loading" aria-busy="true"><p className="muted">Loading the map…</p></div>
+  }
 );
 // The timing drawer loads the first time it opens, so its code stays out of the first page.
 export const TimingView = lazyPart("Timing", async () => (await import("../calls/TimingView.js")).TimingView);
@@ -265,9 +273,9 @@ export function useCompareDeepLink(route: GraphRoute, { open, openDrawer, close,
   const place = route.kind === "entry" ? route.entryId : route.threadId;
   const linked = route.compare !== undefined;
   const fromLink = useRef(false);
-  const id = compareRunCheckpointsMenuItem.id;
+  const id = route.compare?.right !== undefined && route.compare.points === true ? compareCheckpointsMenuItem.id : compareRunCheckpointsMenuItem.id;
   // Either Compare drawer already open (Compare saved points writes the same link) is kept, never swapped for the other.
-  const isCompare = open?.id === id || open?.id === compareCheckpointsMenuItem.id;
+  const isCompare = open?.id === compareRunCheckpointsMenuItem.id || open?.id === compareCheckpointsMenuItem.id;
   useEffect(() => {
     if (!isCompare) { fromLink.current = false; return; }
     const follow = (event: Event) => {
@@ -286,7 +294,7 @@ export function useCompareDeepLink(route: GraphRoute, { open, openDrawer, close,
     if (!linked) return;
     // Override the run-change close without capturing a new opener on picker writes.
     if (open !== undefined && isCompare) repoint?.(open);
-    // Two points picked in History open Compare saved points (journey); a cold link opens the cross-run drawer.
+    // The address says which of the two drawers it was made in; without a word (an older link) it is the cross-run one.
     else { fromLink.current = true; openDrawer(open?.id === threadHistoryMenuItem.id ? compareCheckpointsMenuItem.id : id); }
   }, [linked, route.kind, place, route.runId, route.view, openDrawer, repoint]);
 }
@@ -323,6 +331,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   // The header, the turns and the model check call it by this: never its id once a good read named it.
   const label = keptEntryLabel(connection, epoch, entryId, read);
   useEffect(() => { if (label !== undefined) onEntry?.(entryId, label); }, [entryId, label, onEntry]);
+  useEffect(() => { void Canvas.load(); }, []);
   const graph = useLoad(`graph:${entryId}:${xray}:${generation}`, async (api) => {
     const stamp = `${epoch}:${generation}`;
     const viewRead = api.entryGraph(entryId, xray);
@@ -338,7 +347,8 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
     forgetChildDeclaration(api, entryId, declarationRead);
     return { ...view, childBreakpointsUnavailable: true };
   });
-  const schemas = useLoad(`schemas:${entryId}:${generation}`, (api) => api.entrySchemas(entryId));
+  const schemas = useLoad(`schemas:${entryId}:${generation}`, (api) => api.entrySchemas(entryId)); const inputSchema = schemas.state === "ready" ? checkedInput(read, schemas.value.input?.schema ?? null) : schemas.state === "failed" ? null : undefined;
+  const stateNames = useMemo(() => stateNamesOf(schemas.state === "ready" ? schemas.value : undefined), [schemas]);
   const wide = useMediaQuery(TWO_COLUMNS_QUERY);
   const segmented = useMediaQuery(SEGMENTED_QUERY);
   const slot = useHeaderSlot();
@@ -358,10 +368,10 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   const readRunId = run.model !== undefined && run.model.runId === route.runId ? runId : undefined; const inspectedRunRef = useRef<string | undefined>(undefined); useEffect(() => { if (readRunId !== undefined && run.model !== undefined && inspectedRunRef.current !== `${readRunId}:${route.step ?? ""}`) { inspectedRunRef.current = `${readRunId}:${route.step ?? ""}`; trackEntryRunInspected(readRunId, route.step, run.model.status); } }, [readRunId, route.step, run.model]); const prevMapOpenRef = useRef<boolean | undefined>(undefined); useEffect(() => { trackEntryMapToggle(prevMapOpenRef.current, mapOpen); prevMapOpenRef.current = mapOpen; }, [mapOpen]);
   const presets = usePresets(entryId);
   const modelChoice = useModelChoice(entryId);
-  // Run settings offer a reasoning effort only where the run's model sends one (an `openai:` model): the chosen one, else the agents'.
-  const reasoning = sendsReasoningEffort(modelChoice.chosen,
-    presets.catalog?.options.agents.filter((option) => !option.inline).map((option) => option.model) ?? [],
-    presets.catalog?.options.agents.filter((option) => option.inline).map((option) => option.model) ?? []);
+  // Run settings offer a reasoning effort only where every model the run's agents run on takes one: the assistant's, the chosen one, else
+  // the agents' own.
+  const reasoning = sendsReasoningEffort(undefined,
+    runningModels(presets.catalog?.options.agents, assistantConfig(presets.chosen, presets.version), modelChoice.chosen));
   const [stateless, setStateless] = useState(false);
   const [fitRequest, setFitRequest] = useState(0);
   const [help, setHelp] = useState(false);
@@ -369,9 +379,10 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   // The project beside Run is kept per entry in this browser and seeds the options; Run settings changes the same choice.
   const [keptProject, keepChoice] = useKeptProject(entryId);
   const [otherOptions, setOtherOptions] = useState<RunOptions>(DEFAULT_RUN_OPTIONS);
-  const runOptions = useMemo(() => withProject(otherOptions, keptProject), [otherOptions, keptProject]);
-  const setRunOptions = useCallback((next: RunOptions) => { keepChoice(runProjectOf(next) ?? ""); setOtherOptions(next); }, [keepChoice]);
-  const drawers = useRunDrawer(runId);
+  const [effort, chooseEffort] = useEffortChoice(entryId);
+  const runOptions = useMemo(() => withEffort(withProject(otherOptions, keptProject), effort), [otherOptions, keptProject, effort]);
+  const setRunOptions = useCallback((next: RunOptions) => { keepChoice(runProjectOf(next) ?? ""); chooseEffort(next.reasoningEffort); setOtherOptions(next); }, [keepChoice, chooseEffort]);
+  const drawers = useRunDrawer(runId, threadId);
   // A `subagent=<session>` link opens the run's Subagents drawer at that session (app/subagent-link.ts).
   useSubagentDeepLink({ route, runId, drawers, navigate });
   useCompareDeepLink(route, drawers);
@@ -415,14 +426,14 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
     unchanged: model !== undefined && model.runId === unchangedRun, usesEdit });
   // While an editor shows a fork's or a rerun's plan, the map draws that plan (§6.5 preview mode, fork/plan-preview.ts).
   const preview = usePlanPreview();
-  const itemKey = JSON.stringify([entryId, model?.runId, selectedStep]);
-  const [childItems, setChildItems] = useState<{ key: string; items: Record<string, number> }>({ key: "", items: {} });
+  // Which run of a repeated step is shown is part of the address (route.items), like the step and the node: a reload, a
+  // bookmark and a link that is sent show the same one.
   const liveChildren = useLiveSubgraphs(run.model, focusId !== undefined);
-  const childRead = useMemo(() => readSubgraph(model, doc, focusId, childItems.key === itemKey ? childItems.items : {}, selectedStep, liveChildren),
-    [model, doc, focusId, childItems, itemKey, selectedStep, liveChildren]);
+  const childRead = useMemo(() => readSubgraph(model, doc, focusId, route.items, selectedStep, liveChildren),
+    [model, doc, focusId, route.items, selectedStep, liveChildren]);
   const childStatus = childRead.status;
   const selectChildItem = (item: number) => {
-    if (focusId !== undefined) setChildItems((before) => ({ key: itemKey, items: { ...(before.key === itemKey ? before.items : {}), [focusId]: item } }));
+    if (focusId !== undefined) navigate({ ...route, items: { ...route.items, [focusId]: item } });
   };
   const overlay = useMemo<CanvasOverlay>(() => route.focusId !== undefined
     ? { statuses: childStatus.statuses, taken: new Set<string>(), selectedNodeId: route.nodeId }
@@ -460,9 +471,11 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   const onOpenSubgraph = useCallback((node: StudioGraphNode) => navigate({ ...route, focusId: node.id, xray: node.depth + 1 }), [navigate, route]);
   // A node picked on the map opens its step view, which is in the story's column: a narrow window goes back to it.
   const selectNode = useCallback((nodeId: string) => { rememberStepOpener(); navigate(withNode(route, nodeId)); if (!wide) setMapOpen(false); }, [navigate, route, wide, rememberStepOpener]);
-  // An agent card's tool call opens its step on the Calls, where each call is listed with its arguments and result.
-  const openCalls = useCallback((nodeId: string) => { rememberStepOpener(); navigate({ ...withNode(route, nodeId), tab: "calls" }); if (!wide) setMapOpen(false); },
-    [navigate, route, wide, rememberStepOpener]);
+  // An agent card's tool call opens its step on the Calls, at that call: each is listed with its arguments and result.
+  const openCalls = useCallback((nodeId: string, callId?: string) => {
+    if (callId !== undefined && runId !== undefined) requestOpenCall({ runId, nodeId, callId, tryIt: false });
+    rememberStepOpener(); navigate({ ...withNode(route, nodeId), tab: "calls" }); if (!wide) setMapOpen(false);
+  }, [navigate, route, runId, wide, rememberStepOpener]);
   const ended = model === undefined || ["succeeded", "failed", "cancelled"].includes(model.status);
   const breakpoints = useEntryBreakpoints({ entryId, graph: doc, liveRunId: ended ? undefined : runId, selectedNodeId: route.nodeId });
   const capabilities = connection.info?.capabilities ?? [];
@@ -503,8 +516,10 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
     if (was.threadId !== threadId || was.lastRunId === lastRunId || lastRunId === undefined) return;
     if (mapFree && was.lastRunId !== undefined && route.runId === was.lastRunId) navigate({ ...route, runId: lastRunId }, { replace: true });
   }, [threadId, lastRunId, route, mapFree, navigate]);
-  const onReadTurn = (id: string) => {
-    if (mapFree && id !== route.runId) navigate({ ...route, runId: id, step: undefined, nodeId: undefined }, { replace: true });
+  const onReadTurn = (id: string): boolean => {
+    if (!mapFree || id === route.runId) return false;
+    navigate({ ...route, runId: id, step: undefined, nodeId: undefined }, { replace: true });
+    return true;
   };
 
   // Every turn sent from here first asks whether the agent's model has a key (Add a model, §6.16); a stopped sheet
@@ -792,7 +807,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
     canSeedFromThreadState: seedable,
     reasoning,
     schemas,
-    inputSchema: schemas.state === "ready" ? schemas.value.input?.schema ?? null : schemas.state === "failed" ? null : undefined,
+    inputSchema,
     openRun: (id) => showRun(id, undefined)
   });
   // The project the shown run was recorded in, as chat says it ("Recorded in"), once that run has ended (paused or waiting on a person is not ended): while it runs, the run line
@@ -881,7 +896,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   return (
     <StepNamesProvider graph={named}>
     <BreakpointsProvider value={breakpoints}>
-    <LangGraphEntryScope value={entry.state === "ready" ? isLangGraphEntry(entry.value) : undefined}>
+    <LangGraphEntryScope value={entry.state === "ready" ? isLangGraphEntry(entry.value) : undefined}><StateNamesScope value={stateNames}>
     <div className="workspace workspace-story" data-testid="entry-view" data-entry-id={entryId} data-thread-id={threadId ?? ""} data-wide={wide}
       data-sheet={narrowDrawers.sheet} onClickCapture={(event) => { stepActivation.current = event.nativeEvent; }}>
       {/* An agent that cannot run here has no conversations to list and none to start: no rail. Closed, it draws nothing;
@@ -923,22 +938,28 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
           )}
           {readRunId !== undefined && capabilities.includes("trace") && <SubagentsRunningReader runIds={[readRunId]} statuses={{ [readRunId]: model?.runId === readRunId ? model.status : undefined }} onCount={setSubagentsRunning} />}
           <StoryColumn entryId={entryId} agent={agent} purpose={typeof purpose === "string" ? purpose : undefined} graph={named}
-            schema={schemas.state === "ready" ? schemas.value.input?.schema ?? null : schemas.state === "failed" ? null : undefined}
+            schema={inputSchema}
             inputExample={read === undefined ? undefined : exampleInput(read.examples)}
             inputWhere={read?.source === undefined ? undefined : read.source.export === null ? read.source.module : `${read.source.module} (export ${read.source.export})`}
             threadId={threadId} route={route} goneRun={run.gone !== undefined && route.runId !== undefined} live={model} canRun={canRun} agentReading={agentReading} timing={timing}
             cannotRunReason={reachable && entry.state === "failed" ? `Couldn't read ${agent} from omega dev, so there is nothing to send it yet.` : cannotRun}
             canRetry={capabilities.includes("fork")} busy={run.busy || (route.runId !== undefined && continuingIds.has(route.runId))} problem={sizeProblem ?? undoProblem ?? breakpointProblem ?? run.problem}
             loadProblem={loadProblem}
-            onSend={send} onCancel={cancel} onStopAndUndo={undoOffered ? stopAndUndo : undefined} onContinue={askContinue} onContinueBreakpoint={continueBreakpoint} continuingRuns={continuingIds} isContinuing={(id) => continuingIds.has(id) || run.isContinuing?.(id) === true} canContinue={canContinue} onShowRun={(id) => showRun(id, threadId)} onReadTurn={onReadTurn}
+            onSend={send} onCancel={cancel} onStopAndUndo={undoOffered ? stopAndUndo : undefined} onRunAgain={runsHere ? runTurnAgain : undefined} onContinue={askContinue} onContinueBreakpoint={continueBreakpoint} continuingRuns={continuingIds} isContinuing={(id) => continuingIds.has(id) || run.isContinuing?.(id) === true} canContinue={canContinue} onShowRun={(id) => showRun(id, threadId)} onReadTurn={onReadTurn}
             onSelectNode={(id, nodeId, at) => atRun(id, nodeId, at)} onWhy={(id, nodeId) => atRun(id, nodeId, { step: undefined })} onRunChanged={run.refresh}
             onWhere={placeWhere} onReady={setStoryReady} onMapSend={onMapSend} onAsk={(id) => navigate({ ...route, ask: id }, { replace: true })} onUnchanged={setUnchangedRun} onOriginal={setOriginalRunId} onBarRun={setBarRunId} sendSecondary={selection?.kind === "fork" || editorView !== undefined} canOpenRecord stepper={stepper} stateless={stateless}
-            runNote={runNote} earlierMessages={chatAgent && !stateless && lastRunId !== undefined} messageAgent={chatAgent} startsFresh={startsFresh} composerExtra={cannotRun === undefined ? <><AssistantChoice entryId={entryId} entryName={agent} /><ProjectChoice value={runProjectOf(runOptions) ?? ""} onChange={(name) => setRunOptions(withProject(runOptions, name))} />{recordedRunId !== undefined && <LazyRunProjectLink runId={recordedRunId} label="Recorded in" />}</> : undefined} turnActions={[...workspace.actions, ...(runsHere ? [editStateTurnAction({
+            runNote={runNote} whenBusy={sendsWhenBusy(runOptions)} earlierMessages={chatAgent && !stateless && lastRunId !== undefined} messageAgent={chatAgent || isTextAgent(read)} startsFresh={startsFresh} composerExtra={cannotRun === undefined ? <><AssistantChoice entryId={entryId} entryName={agent} /><ProjectChoice value={runProjectOf(runOptions) ?? ""} onChange={(name) => setRunOptions(withProject(runOptions, name))} />{recordedRunId !== undefined && <LazyRunProjectLink runId={recordedRunId} label="Recorded in" />}</> : undefined} turnActions={[...workspace.actions, ...(runsHere ? [editStateTurnAction({
               model, lastRunId: project.threads[model?.view?.threadId ?? ""]?.lastRunId,
               threadIdle: threadIdle(project.threads[model?.view?.threadId ?? ""]?.lastRunStatus),
               bridge: entry.state === "ready" && entry.value.kind === "bridge", threadId: model?.view?.threadId ?? undefined,
               openShown: () => drawers.openDrawer("edit-state"), openOn: openDrawer
             })].filter((action) => action !== undefined) : []),
+            // The code runs this turn's input again, so it is offered where a turn can be run.
+            ...(runsHere && copyAsCodeMenuItem.available(model) ? [{
+              id: copyAsCodeMenuItem.id, label: copyAsCodeMenuItem.label, group: "turn" as const,
+              available: (id: string) => id === model?.runId,
+              select: () => drawers.openDrawer(copyAsCodeMenuItem.id)
+            }] : []),
             ...[compareCheckpointsMenuItem, compareRunCheckpointsMenuItem, threadHistoryMenuItem].filter((item) => item.available(model)).map((item) => ({
               id: item.id, label: item.label, group: "turn" as const, whileRunning: true as const,
               available: (id: string) => id === model?.runId,
@@ -956,7 +977,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
             }))]} replaced={stepWithContinue} shown={showStory}
             onRunSettings={cannotRun !== undefined ? undefined : () => workspace.open("run-settings")}
             onRunMany={cannotRun !== undefined ? undefined : () => workspace.open("run-many")}
-            onEditStateAndFork={cannotRun !== undefined || !runsHere ? undefined : (id) => {
+            onEditStateAndFork={cannotRun !== undefined || !runsHere || (entry.state === "ready" && entry.value.kind === "bridge" && !Object.hasOwn(entry.value, "bridgeStateEditContinue")) ? undefined : (id) => {
               if (id === model?.runId) drawers.openDrawer("edit-state");
               else openDrawer(id, "edit-state");
             }}
@@ -986,7 +1007,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
             )}
             {focused !== undefined && (
               <>
-                <GraphBreadcrumbs crumbs={focused.crumbs} route={route} />
+                <GraphBreadcrumbs crumbs={focused.crumbs} route={route} places={childRead.places} />
                 {/* A run whose code changed since it ran is drawn on the current graph: the map says so (graph/MapGraphNote.tsx). */}
                 {route.focusId === undefined && preview === undefined && <MapGraphNote runId={readRunId} status={model?.status} />}
                 {doc !== undefined && Object.hasOwn(doc, "childBreakpointsUnavailable") && (
@@ -995,6 +1016,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
                 {route.focusId !== undefined && !focused.missing && (model === undefined
                   ? <p className="quiet" style={{ margin: "8px 16px" }}>Declared child graph; child run status is not available in this view.</p>
                   : <SubgraphStatusControls state={childStatus} onSelect={selectChildItem} />)}
+                {!focused.missing && <Outline graph={focused.graph} statuses={overlay.statuses} rejected={overlay.rejected} cards={mapOverlay.cards} onSelectNode={selectNode} />}
                 {focused.missing ? <div className="canvas map-problem"><p className="quiet">This child graph is no longer available. Choose Whole graph to return to the graph.</p></div> : (
                   <BreakpointsScope value={breakpoints} hint={route.focusId === undefined}>
                     <NodeActionsScope value={editors.actions}>
@@ -1003,7 +1025,6 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
                     </NodeActionsScope>
                   </BreakpointsScope>
                 )}
-                {!focused.missing && <Outline graph={focused.graph} statuses={overlay.statuses} rejected={overlay.rejected} cards={mapOverlay.cards} onSelectNode={selectNode} />}
               </>
             )}
           </div>
@@ -1020,7 +1041,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
       {continueGuard.sheet}
       {workspace.sheet}
     </div>
-    </LangGraphEntryScope>
+    </StateNamesScope></LangGraphEntryScope>
     </BreakpointsProvider>
     </StepNamesProvider>
   );

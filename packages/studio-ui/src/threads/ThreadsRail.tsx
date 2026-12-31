@@ -25,6 +25,7 @@ import { Icon } from "../icons/icons.js";
 import type { Navigate } from "../router/useRoute.js";
 import { STATELESS_LABEL, STATELESS_TITLE } from "../input/stateless-words.js";
 import { DeleteThread, deletingNow, harnessSessionOf, THREAD_BUSY } from "./DeleteThread.js";
+import { ChatFileRefusal, chatFileName, chatFileText, chatSaveUnavailable, readChat } from "./chat-file.js";
 import { ImportThreadAction } from "./ImportThreadAction.js";
 import { RailFilters } from "./RailFilters.js";
 import { createNamedThread } from "./run-target.js";
@@ -36,6 +37,9 @@ import { feedbackRunQuery, filtersActive, NO_FILTERS, noMatchWords, threadLabels
 import { titleRun } from "./title-run.js";
 import { useFirstInputs } from "../home/first-inputs.js";
 import { ThreadRow } from "./ThreadRow.js";
+import { downloadText } from "../story/turn-actions.js";
+import { MemoryStays } from "../memory/MemoryStays.js";
+import { RetentionNote } from "../runs/RetentionNote.js";
 import { Menu } from "./Menu.js";
 import { useThreadList } from "./useThreads.js";
 import "./threads.css";
@@ -210,9 +214,10 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
   }, [toggle, show]);
 
   // A refusal for the caller's role (403) is said in the one reason a control the caller's list turns off says.
-  const act = async (what: () => Promise<void>, ability?: "threads:create" | "threads:delete" | "threads:update") => {
+  // `busy` is what this action says when a run of the chat works or waits.
+  const act = async (what: () => Promise<void>, ability?: "threads:create" | "threads:delete" | "threads:update", busy?: string) => {
     setProblem(undefined);
-    try { await what(); setChanges((count) => count + 1); } catch (error) { setProblem((ability === undefined ? undefined : refusedOnAttempt(error, ability, connection.info)) ?? problemWords(error)); }
+    try { await what(); setChanges((count) => count + 1); } catch (error) { setProblem((ability === undefined ? undefined : refusedOnAttempt(error, ability, connection.info)) ?? problemWords(error, busy)); }
   };
   // What the caller's list refuses is off where it shows, with the reason (caller-controls.ts).
   // Read from the rail's own connection (useConnection), as the rest of the rail reads it.
@@ -239,7 +244,19 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
   const copy = (thread: StudioThread) => void act(async () => {
     const copied = await connection.call((api) => api.copyThread(thread.id));
     go({ kind: "thread", threadId: copied.id, runId: copied.lastRunId ?? undefined, xray: 0 });
-  }, "threads:create");
+  }, "threads:create", COPY_BUSY);
+  // The chat as a file for another Studio (chat-file.ts); the notice says what to do with it there.
+  const saveFile = (thread: StudioThread) => void act(async () => {
+    try {
+      const chat = await connection.call((api) => readChat(api, thread, new URL(connection.pageLink("/")).origin));
+      const file = chatFileName(titleOf(thread));
+      downloadText(file, chatFileText(chat));
+      setNotice(`Saved as ${file}. In the other Studio, choose “Open a saved chat…” under its chats.`);
+    } catch (error) {
+      if (!(error instanceof ChatFileRefusal)) throw error;
+      setNotice(error.message);
+    }
+  });
   // The page stays on the thread until the server agrees (a refusal is said in the dialog, on the thread, which stays).
   // Meanwhile the thread is marked as leaving, so the change stream's word that it was deleted shows its entry, where the
   // page then goes, and never a "deleted" screen.
@@ -256,7 +273,7 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
     setNotice(`Deleted “${titleOf(thread)}”. It can't be brought back.`);
     if (shown) navigate({ kind: "entry", entryId, runId: undefined, xray: 0 });
     props.onChange();
-  }, "threads:delete");
+  }, "threads:delete", THREAD_BUSY);
   const readOnly = props.readOnly === true;
   // Only a menu that can act is shown: something to delete, and a screen that may change things.
   // Not while a prune reads or deletes: one at a time. The list counts only when it shows this agent's conversations.
@@ -265,10 +282,12 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
   const keepsRuns = info?.store.deletesRuns === false;
   const choosePrune = (days: number) => {
     setPrune({ step: "reading", days });
-    // One cutoff for the whole prune: confirm reads again with it, so the age chosen is the age deleted.
-    const before = Date.now() - days * DAY_MS;
-    connection.call((api) => oldThreadsBefore(api, entryId, before, isAlive)).then(
-      ({ ids, capped }) => setPrune((now) => now?.step === "reading" && now.days === days ? { step: "confirm", days, before, ids, capped } : now),
+    // One cutoff for the whole prune: confirm reads again with it, so the age chosen is the age deleted. For all chats it is
+    // the newest one's own time: this browser's clock may be behind the server's.
+    const age = days === PRUNE_ALL ? Number.POSITIVE_INFINITY : Date.now() - days * DAY_MS;
+    connection.call((api) => oldThreadsBefore(api, entryId, age, isAlive)).then(
+      ({ ids, lastRuns, capped, newest }) => setPrune((now) => now?.step === "reading" && now.days === days
+        ? { step: "confirm", days, before: days === PRUNE_ALL ? newest + 1 : age, ids, lastRuns, capped } : now),
       (error: unknown) => setPrune((now) => now?.step === "reading" && now.days === days ? { step: "failed", message: problemWords(error) } : now)
     );
   };
@@ -328,7 +347,7 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
             </button>
             {menu && (
               <Menu close={() => setMenu(false)} back={railMore} items={[
-                { label: "Delete chats older than…", testId: "rail-prune", refused: deleteRefused,
+                { label: "Delete chats…", testId: "rail-prune", refused: deleteRefused,
                   act: () => { setPruned(undefined); setPrune({ step: "age" }); } }
               ]} />
             )}
@@ -342,14 +361,15 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
       <RailFilters filters={filters} change={setFilters} open={filtersOpen} toggle={() => setFiltersOpen((value) => !value)} searchRef={search} />
       <div className="rail-body">
         {prune !== undefined && !readOnly && (
-          <PrunePanel step={prune} keepsRuns={keepsRuns} choose={choosePrune} confirm={confirmPrune} close={() => setPrune(undefined)} />
+          <PrunePanel step={prune} keepsRuns={keepsRuns} choose={choosePrune}
+            confirm={confirmPrune} close={() => setPrune(undefined)} />
         )}
         {pruned !== undefined && <p className="quiet rail-note" role="status" data-testid="prune-result">{pruned}</p>}
         {byFeedback && <FeedbackRuns entryId={entryId} filters={filters} change={setFilters} go={go} />}
         {!byFeedback && list.state === "loading" && <p className="quiet rail-note">Loading chats…</p>}
         {!byFeedback && list.state === "failed" && <p className="problem rail-note" role="alert">Something went wrong: {list.message}</p>}
         {!byFeedback && list.state === "ready" && shown.length === 0 && (
-          <div className="quiet rail-note" data-testid="rail-empty">
+          <div className="quiet rail-note" data-testid="rail-empty" {...(filtersActive(filters) ? { "data-filtered": "true" } : {})}>
             {/* Whatever emptied the list (the server's answer, or this page's own rules for status and recency), a filter in use is named and cleared in place. */}
             <p>{!filtersActive(filters) ? "No chats. Send a message to start one."
               : noMatchWords(filters).replace("s match", list.total > 0 ? "s on this page match" : "s match")}</p>
@@ -362,11 +382,13 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
               <ThreadRow
                 key={item.thread.id} labelled={labels.get(item.thread.id)} name={titles.get(item.thread.id)} shown={item} current={item.thread.id === currentThreadId}
                 currentRunId={item.thread.id === currentThreadId ? currentRunId : undefined}
-                showEntry={filters.scope === "all"} shownField={filters.shownField.trim() || undefined} rename={rename} saveMetadata={saveMetadata} askDelete={setDeleting} copy={copy}
+                showEntry={filters.scope === "all"} shownField={filters.shownField.trim() || undefined} rename={rename} saveMetadata={saveMetadata} askDelete={(asked) => { setProblem(undefined); setDeleting(asked); }} copy={copy}
                 copyUnavailable={createRefused ?? (entries.state !== "ready" || !entries.value.some((entry) => entry.id === item.thread.entryId)
                   ? "Entry details are unavailable; copying is disabled"
                   : entries.value.find((entry) => entry.id === item.thread.entryId)?.kind === "omega-agent"
                     ? "Omega Agents sessions are append-only; start a new chat instead" : undefined)}
+                saveFile={saveFile} saveUnavailable={chatSaveUnavailable(entries.state === "ready"
+                  ? entries.value.find((entry) => entry.id === item.thread.entryId)?.kind : undefined, item.runs)}
                 openThread={(item) => go({ kind: "thread", threadId: item.id, runId: item.lastRunId ?? undefined, xray: 0 })}
                 openRun={(item, runId) => go({ kind: "thread", threadId: item.id, runId, xray: 0 })}
               />
@@ -381,6 +403,8 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
               : `${chats(list.total)}.`}
           </p>
         )}
+        {/* How long these chats stay. An Omega Agents chat is never cleaned up. */}
+        {!byFeedback && list.state === "ready" && !harnessSessionOf(entries, entryId) && <RetentionNote of="chats" rule={shown.length > 0} className="quiet rail-note" />}
         {/* Only a page step that can act is shown (calm: no disabled control on screen); one page shows none. */}
         {!byFeedback && streamed && (read.canPrevious || read.canNext) && (
           <nav className="rail-note" aria-label="Chat pages">
@@ -389,8 +413,8 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
             {read.canNext && <button type="button" className="link-button" onClick={page(read.next)} data-testid="thread-next-page">Next</button>}
           </nav>
         )}
-        {problem !== undefined && deleting === undefined && <p className="problem rail-note" role="alert">{isRefusalWords(problem) ? problem : `Something went wrong: ${problem}`}</p>}
-        {/* omega dev only: a deployment's thread, read from its page link, opened here as a new thread. */}
+        {problem !== undefined && deleting === undefined && <p className="problem rail-note" role="alert">{isRefusalWords(problem) || problem === COPY_BUSY ? problem : `Something went wrong: ${problem}`}</p>}
+        {/* A chat saved as a file in another Studio, opened here as a new chat. */}
         <ImportThreadAction navigate={go} />
       </div>
       {/* Over the foot of the list, so it never pushes a row. */}
@@ -429,6 +453,8 @@ export function ThreadsRail(props: ThreadsRailProps): ReactElement | null {
 
 /** The ages "Delete conversations older than…" offers, in days. */
 export const PRUNE_AGES: readonly number[] = [7, 30, 90];
+/** The age that takes every chat of the agent, also one of just now. */
+export const PRUNE_ALL = 0;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** The prune request's limit (thread-prune.ts). */
 const PRUNE_BATCH = 100;
@@ -436,7 +462,7 @@ const PRUNE_BATCH = 100;
 type PruneStep =
   | { readonly step: "age" }
   | { readonly step: "reading"; readonly days: number }
-  | { readonly step: "confirm"; readonly days: number; readonly before: number; readonly ids: readonly string[]; readonly capped: boolean }
+  | { readonly step: "confirm"; readonly days: number; readonly before: number; readonly ids: readonly string[]; readonly lastRuns: readonly string[]; readonly capped: boolean }
   | { readonly step: "deleting"; readonly days: number; readonly ids: readonly string[] }
   | { readonly step: "failed"; readonly message: string };
 
@@ -468,7 +494,7 @@ function useThreadCount(entryId: string, refresh: string): number | undefined {
   return ready && result?.target === target ? result.count : undefined;
 }
 
-/** The agent's conversations last updated before `days` ago, oldest first, read a page at a time (ids and times only). */
+/** The agent's conversations last updated before `days` ago, oldest first, read a page at a time (without their content). */
 export async function oldThreadIds(api: StudioClient, entryId: string, days: number, now: number): Promise<string[]> {
   return (await oldThreadsBefore(api, entryId, now - days * DAY_MS)).ids;
 }
@@ -478,16 +504,18 @@ export const PRUNE_CAP = 1000;
 
 /**
  * The agent's conversations last updated before `before` (ms), oldest first, at most PRUNE_CAP (`capped`: there were
- * more); reading stops early once `alive` says the rail went away.
+ * more); reading stops early once `alive` says the rail went away. `lastRuns`: the last run of each that has one, newest first.
  */
 export async function oldThreadsBefore(
   api: StudioClient, entryId: string, before: number, alive: () => boolean = () => true
-): Promise<{ readonly ids: string[]; readonly capped: boolean }> {
-  const ids: string[] = [];
-  const done = (capped = false) => ({ ids, capped });
+): Promise<{ readonly ids: string[]; readonly lastRuns: string[]; readonly capped: boolean; readonly newest: number }> {
+  const ids: string[] = [], runs: string[] = [];
+  /** When the newest of them was updated; 0 for none. */
+  let newest = 0;
+  const done = (capped = false) => ({ ids, lastRuns: runs.reverse(), capped, newest });
   for (let offset = 0; ;) {
     if (!alive()) return done();
-    const page = await api.listThreads({ entry: entryId, select: "updatedAt", sort: "updatedAt", order: "asc", limit: String(PRUNE_BATCH), offset: String(offset) });
+    const page = await api.listThreads({ entry: entryId, select: "updatedAt,lastRunId", sort: "updatedAt", order: "asc", limit: String(PRUNE_BATCH), offset: String(offset) });
     const rows: readonly unknown[] = Object.hasOwn(page, "threads") && Array.isArray(page.threads) ? page.threads : [];
     for (const row of rows) {
       if (typeof row !== "object" || row === null) return done();
@@ -498,6 +526,9 @@ export async function oldThreadsBefore(
       if (typeof id !== "string" || !Number.isFinite(time) || time >= before) return done();
       if (ids.length === PRUNE_CAP) return done(true);
       ids.push(id);
+      newest = time;
+      const lastRun: unknown = Object.hasOwn(row, "lastRunId") ? (row as { lastRunId: unknown }).lastRunId : undefined;
+      if (typeof lastRun === "string") runs.push(lastRun);
     }
     const next: unknown = Object.hasOwn(page, "nextOffset") ? page.nextOffset : null;
     if (typeof next !== "number" || !Number.isSafeInteger(next) || next <= offset) return done();
@@ -578,21 +609,23 @@ function PrunePanel({ step, keepsRuns, choose, confirm, close }: PrunePanelProps
           {PRUNE_AGES.map((days) => (
             <button key={days} type="button" className="button" data-variant="secondary" onClick={() => choose(days)} data-testid="prune-age">{days} days</button>
           ))}
+          <button type="button" className="button" data-variant="secondary" onClick={() => choose(PRUNE_ALL)} data-testid="prune-all">All chats</button>
           {keep("Cancel")}
         </div>
       </>)}
-      {step.step === "reading" && <p className="quiet" role="status">Finding chats not updated in the last {step.days} days…</p>}
+      {step.step === "reading" && <p className="quiet" role="status">{step.days === PRUNE_ALL ? "Finding this agent's chats…" : `Finding chats not updated in the last ${step.days} days…`}</p>}
       {step.step === "confirm" && step.ids.length === 0 && (<>
-        <p className="sheet-text" role="status">This agent has no chats older than {step.days} days. Nothing was deleted.</p>
+        <p className="sheet-text" role="status">{step.days === PRUNE_ALL ? "This agent has no chats." : `This agent has no chats older than ${step.days} days.`} Nothing was deleted.</p>
         <div className="rail-prune-actions">{keep("Close")}</div>
       </>)}
       {step.step === "confirm" && step.ids.length > 0 && (<>
         <p className="sheet-text" role="alert">
-          Delete {chats(step.ids.length)} not updated in the last {step.days} days?{" "}
+          {step.days === PRUNE_ALL ? `Delete ${step.capped ? "" : "all of "}this agent's chats (${step.ids.length.toLocaleString("en-US")})?` : `Delete ${chats(step.ids.length)} not updated in the last ${step.days} days?`}{" "}
           {keepsRuns ? "Their runs stay in the workflow's own run store, which Studio does not delete from." : "Their runs are deleted with them."}
           {" "}This can't be undone.
           {step.capped && ` These are the oldest ${PRUNE_CAP.toLocaleString("en-US")}; run it again for more.`}
         </p>
+        <MemoryStays runIds={step.lastRuns} />
         <div className="rail-prune-actions">
           <button type="button" className="button" data-variant="danger" onClick={() => confirm(step.days, step.before, step.ids)} data-testid="prune-confirm">
             Delete {chats(step.ids.length)}
@@ -609,9 +642,12 @@ function PrunePanel({ step, keepsRuns, choose, confirm, close }: PrunePanelProps
   );
 }
 
-/** A refusal in words: the server's `thread_busy` as the dialog says it (UX spec §5.2), anything else as it came. */
-function problemWords(error: unknown): string {
-  if (error instanceof StudioClientError && error.code === "thread_busy") return THREAD_BUSY;
+/** What a refused copy of a chat says while a run of it works or waits for a person. */
+export const COPY_BUSY = "This chat can't be copied while a turn runs or waits for you. Answer it or stop it, then copy the chat.";
+
+/** A refusal in words: the server's `thread_busy` as the action asked for says it, anything else as it came. */
+function problemWords(error: unknown, busy?: string): string {
+  if (busy !== undefined && error instanceof StudioClientError && error.code === "thread_busy") return busy;
   return error instanceof Error ? error.message : String(error);
 }
 

@@ -4,13 +4,9 @@ import type {
   SocietyBoardView,
   StudioSocietyMemberFold,
 } from "@omega/studio-protocol/client";
-import {
-  lastBoardLine,
-  memberSpend,
-  societyMemberDetail,
-  societySpendWords,
-} from "./society-model.js";
-import { boardMemberWord } from "./society-words.js";
+import { lastBoardLine, memberSpend, societyMemberDetail } from "./society-model.js";
+import type { MemberTeam } from "./society-controls.js";
+import { boardMemberWord, countedSpendWords } from "./society-words.js";
 
 /** The open tasks a row names; the rest are counted, and the member's panel lists them all. */
 const ROW_TASKS = 3;
@@ -20,6 +16,8 @@ export interface SocietyMemberTableProps {
   /** The society's own members by id: their names, and what a member without a task is doing. */
   readonly folded?: ReadonlyMap<string, StudioSocietyMemberFold>;
   readonly ended?: boolean;
+  /** Each member's teams, for a member that is paused in one of them. */
+  readonly teams?: ReadonlyMap<string, readonly MemberTeam[]> | undefined;
   readonly selectedMemberId: string | undefined;
   readonly onSelect: (memberId: string) => void;
   readonly onPage?: (offset: number) => void;
@@ -29,6 +27,7 @@ export function SocietyMemberTable({
   board,
   folded,
   ended = false,
+  teams,
   selectedMemberId,
   onSelect,
   onPage,
@@ -41,11 +40,6 @@ export function SocietyMemberTable({
       data-testid="society-member-table"
       data-total-rows={board.totalRows}
     >
-      {society?.held === true && !ended && (
-        <p className="society-table-window" role="status" data-testid="society-held">
-          This society is held: nobody gets a new task until Release swarm.
-        </p>
-      )}
       <table className="society-table" aria-label="Society members" aria-rowcount={board.totalRows}>
         <thead>
           <tr>
@@ -66,6 +60,7 @@ export function SocietyMemberTable({
               member={member}
               folded={folded?.get(member.id)}
               ended={ended}
+              teams={teams?.get(member.id)}
               selected={member.id === selectedMemberId}
               onSelect={onSelect}
             />
@@ -81,7 +76,7 @@ export function SocietyMemberTable({
         </p>
         {society !== undefined && (
           <p className="society-table-window" data-testid="society-members-spend">
-            All members: {societySpendWords(society.societySpend)}
+            All members: {countedSpendWords(society.societySpend)}
           </p>
         )}
         {onPage !== undefined && board.totalRows > board.rows.length && (
@@ -111,12 +106,14 @@ function MemberRow({
   member,
   folded,
   ended,
+  teams,
   selected,
   onSelect,
 }: {
   readonly member: SocietyBoardMember;
   readonly folded: StudioSocietyMemberFold | undefined;
   readonly ended: boolean;
+  readonly teams: readonly MemberTeam[] | undefined;
   readonly selected: boolean;
   readonly onSelect: (id: string) => void;
 }): ReactElement {
@@ -145,13 +142,13 @@ function MemberRow({
           aria-pressed={selected}
           onClick={() => onSelect(member.id)}
         >
-          {boardMemberWord(member, folded, ended)}
+          {boardMemberWord(member, folded, ended, teams)}
         </button>
       </td>
       <td>{member.role ?? "Unassigned"}</td>
       <TaskCell member={member} />
       <td>{elapsed(member)}</td>
-      <td data-testid="society-row-spend">{societySpendWords(memberSpend(member))}</td>
+      <td data-testid="society-row-spend">{countedSpendWords(memberSpend(member))}</td>
       <td>{member.placement ?? "local"}</td>
       <td className="society-last-line" title={lastBoardLine(member)}>
         {lastBoardLine(member)}

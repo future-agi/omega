@@ -5,7 +5,7 @@ Pass `authenticate` (identity) and `auth` (authorization) to `startAgentServer`.
 
 <details><summary>Source</summary>
 
-Programmatic options and configuration exclusivity: `packages/agent-server/src/serve/agent-server.ts:125-144`; `packages/agent-server/src/serve/agent-server.ts:266-271`. Hook types: `packages/agent-server/src/serve/auth/actions.ts:278-328`; `packages/agent-server/src/serve/auth/actions.ts:524-531`.
+Programmatic options and configuration exclusivity: `packages/agent-server/src/serve/agent-server.ts:125-144`; `packages/agent-server/src/serve/agent-server.ts:266-271`. Hook types: `packages/agent-server/src/serve/auth/actions.ts:280-330`; `packages/agent-server/src/serve/auth/actions.ts:526-533`.
 
 </details>
 
@@ -17,7 +17,7 @@ Programmatic options and configuration exclusivity: `packages/agent-server/src/s
 
 <details><summary>Source</summary>
 
-Required options: `packages/agent-server/src/serve/agent-server.ts:78-98`; hook admission: `packages/agent-server/src/serve/front-server.ts:524-531`; policy selection and default authorization: `packages/agent-server/src/serve/auth/actions.ts:589-599`; `packages/agent-server/src/serve/auth/actions.ts:651-659`.
+Required options: `packages/agent-server/src/serve/agent-server.ts:78-98`; hook admission: `packages/agent-server/src/serve/front-server.ts:524-531`; policy selection and default authorization: `packages/agent-server/src/serve/auth/actions.ts:591-601`; `packages/agent-server/src/serve/auth/actions.ts:653-661`.
 
 </details>
 
@@ -39,7 +39,7 @@ Hook exceptions, rejected promises and malformed identities produce generic `401
 
 <details><summary>Source</summary>
 
-Hook contract: `packages/agent-server/src/serve/auth/actions.ts:278-293`; admission and identity validation: `packages/agent-server/src/serve/front-server.ts:524-531`; `packages/agent-server/src/serve/front-server.ts:1516-1551`. Body-preservation and rejection test source: `packages/agent-server/src/serve/custom-auth.test.ts:96-137`.
+Hook contract: `packages/agent-server/src/serve/auth/actions.ts:280-295`; admission and identity validation: `packages/agent-server/src/serve/front-server.ts:524-531`; `packages/agent-server/src/serve/front-server.ts:1516-1551`. Body-preservation and rejection test source: `packages/agent-server/src/serve/custom-auth.test.ts:96-137`.
 
 </details>
 
@@ -51,7 +51,7 @@ The policy rules, the operation each permission covers and the `filter` rules ar
 
 <details><summary>Source</summary>
 
-Server API, handle and forwarding: `packages/agent-server/src/index.ts:5-14`; `packages/agent-server/src/serve/agent-server.ts:179-209`; `packages/agent-server/src/serve/agent-server.ts:231-259`; `packages/agent-server/src/serve/agent-server.ts:530-533`; `packages/agent-server/src/serve/agent-server.ts:653-659`.
+Server API, handle and forwarding: `packages/agent-server/src/index.ts:5-14`; `packages/agent-server/src/serve/agent-server.ts:179-209`; `packages/agent-server/src/serve/agent-server.ts:231-259`; `packages/agent-server/src/serve/agent-server.ts:531-534`; `packages/agent-server/src/serve/agent-server.ts:654-660`.
 
 </details>
 

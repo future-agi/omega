@@ -187,6 +187,7 @@ describe("Answer all on the DECISION panel", () => {
   it("a Command beside questions without ids of their own is refused in words and sends nothing", async () => {
     pending = [wait("w1", { key: "langgraph:id:q1" }), wait("w2", { key: "plain" })];
     mount(false, bridge); await open();
+    change(host!, "answer-all-raw:w1", "one");
     click(host!, "command-goto-add");
     const goto = controls(host!.tree, "command-goto-node")[0]!; goto.props.onChange!({ target: { value: "b", checked: false } }); host!.render();
     submit();

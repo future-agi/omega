@@ -151,9 +151,9 @@
 
 /* The zoom controls: a column at the pane's top right, from the first paint; 32 px targets, 44 px on a phone. */
 .map-canvas .map-controls { display: flex; flex-direction: column; gap: 4px; margin: 12px; }
-/* At rest the controls keep their place and tab stop but are not drawn (calm rule 14); the pointer over them, or keyboard focus on the map or in them, shows them, and a screen with no hover shows them always. */
+/* At rest the controls keep their place and tab stop but are not drawn (calm rule 14); the pointer anywhere on the map, or keyboard focus on the map or in them, shows them, and a screen with no hover shows them always. */
 .map-canvas .map-controls { opacity: 0; transition: opacity 120ms ease; }
-.map-canvas .map-controls:hover, .map-canvas .map-controls:focus-within, .map-canvas:focus-visible .map-controls { opacity: 1; }
+.map-canvas:hover .map-controls, .map-canvas .map-controls:focus-within, .map-canvas:focus-visible .map-controls { opacity: 1; }
 @media (hover: none) { .map-canvas .map-controls { opacity: 1; } }
 .map-control {
   min-width: 80px; height: 32px; padding: 0 10px; border-radius: 6px; cursor: pointer; font-size: 15px; line-height: 1;

@@ -11,7 +11,8 @@ import {
   type StudioSocietyFrame,
 } from "@omega/studio-protocol/client";
 import { SocietyMemberTable } from "./SocietyMemberTable.js";
-import { SocietyScreenModel, societyMemberDetail, societySpendWords } from "./society-model.js";
+import { SocietyScreenModel, societyMemberDetail } from "./society-model.js";
+import { countedSpendWords } from "./society-words.js";
 
 const base = { protocol: STUDIO_SOCIETY_PROTOCOL, society: "swarm" } as const;
 let frame = 0;
@@ -192,17 +193,17 @@ describe("SocietyScreenModel", () => {
   });
 });
 
-describe("societySpendWords", () => {
+describe("countedSpendWords", () => {
   it.each([
-    [{ tokens: null, usd: null, partial: false }, "Cost not counted"],
-    [{ tokens: 813, usd: null, partial: false }, "Cost not counted · 813 tok"],
+    [{ tokens: null, usd: null, partial: false }, "Spend not reported"],
+    [{ tokens: 813, usd: null, partial: false }, "813 tok · cost not reported"],
     [{ tokens: 12_345, usd: 0.0421, partial: false }, "$0.0421 · 12,345 tok"],
     [{ tokens: null, usd: 1.5, partial: false }, "$1.5000"],
     [{ tokens: 0, usd: 0, partial: false }, "$0.0000 · 0 tok"],
     [{ tokens: 3, usd: 0.00000045, partial: false }, "<$0.0001 · 3 tok"],
-    [{ tokens: 813, usd: 0.0042, partial: true }, "$0.0042 · 813 tok · part not counted"],
+    [{ tokens: 813, usd: 0.0042, partial: true }, "$0.0042 · 813 tok · part not reported"],
   ])("%j is %s", (spend, words) => {
-    expect(societySpendWords(spend)).toBe(words);
+    expect(countedSpendWords(spend)).toBe(words);
   });
 });
 
@@ -249,15 +250,15 @@ describe("what the board says a society spent", () => {
       tasks: [...host.querySelectorAll('[data-testid="society-row-task"]')].map(
         (line) => line.textContent,
       ),
-      held: host.querySelector('[data-testid="society-held"]')?.textContent,
+      held: [...boardMembers.values()].map((member) => societyMemberDetail(member)?.held),
       text: host.textContent,
     };
   };
 
-  it("says Cost not counted, and never a zero, while no event carried a figure", () => {
+  it("says Spend not reported, and never a zero, while no event carried a figure", () => {
     const shown = table([start(), ...task("ada", "t1")]);
-    expect(shown.spend).toEqual(["Cost not counted", "Cost not counted"]);
-    expect(shown.total).toBe("All members: Cost not counted");
+    expect(shown.spend).toEqual(["Spend not reported", "Spend not reported"]);
+    expect(shown.total).toBe("All members: Spend not reported");
     expect(shown.text).not.toContain("$0.0000");
   });
 
@@ -278,7 +279,7 @@ describe("what the board says a society spent", () => {
       ...task("ada", "t1", { tokens: 800, costUsd: 0.004 }),
       ...task("ada", "t2"),
     ]);
-    expect(shown.spend[0]).toBe("$0.0040 · 800 tok · part not counted");
+    expect(shown.spend[0]).toBe("$0.0040 · 800 tok · part not reported");
   });
 
   it("waits for the last of two tasks done at the same time before it says a part is not counted", () => {
@@ -287,11 +288,11 @@ describe("what the board says a society spent", () => {
     const done = (id: string, spent: Record<string, unknown> = {}) =>
       event("agent.task.completed", id, { memberId: "ada", taskId: id, ok: true, ...spent });
     const both = [start(), given("kokken"), given("gryta"), done("kokken")];
-    expect(table(both).spend[0]).toBe("Cost not counted");
+    expect(table(both).spend[0]).toBe("Spend not reported");
     const counted = [...both, done("gryta", { tokens: 30, costUsd: 0.003 })];
     expect(table(counted).spend[0]).toBe("$0.0030 · 30 tok");
     expect(table([...counted, given("k2"), done("k2")]).spend[0]).toBe(
-      "$0.0030 · 30 tok · part not counted",
+      "$0.0030 · 30 tok · part not reported",
     );
   });
 
@@ -309,11 +310,11 @@ describe("what the board says a society spent", () => {
     ];
     const shown = table(frames);
     expect(shown.tasks).toEqual(["Kokken (paused)", "Gryta"]);
-    expect(shown.held).toContain("This society is held");
+    expect(shown.held).toEqual([true, true]);
     expect(
       table([...frames, event("agent.control", "root", { action: "released", scope: "swarm" })])
         .held,
-    ).toBeUndefined();
+    ).toEqual([false, false]);
   });
 
   it("knows a stopped task from a failed one, whichever event comes first", () => {

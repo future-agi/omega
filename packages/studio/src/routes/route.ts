@@ -13,6 +13,7 @@ import type { StudioProject, StudioProjectEntry } from "../project/types.js";
 import type { StudioExecutionContext } from "../run-execution.js";
 import type { StudioRunReadContext } from "../runs/run-view.js";
 import type { StudioDevStore } from "../store/dev-store.js";
+import type { StudioRetentionRemoval } from "../store/retention-setting.js";
 import type { StudioOpenStreams } from "../stream/sse-writer.js";
 import type { StudioDevControl } from "../worker/dev-control.js";
 import type { StudioControls } from "../interrupts/controls.js";
@@ -57,6 +58,8 @@ export interface StudioServerState {
   readonly trustedRunBodyBytes?: number;
   /** The byte limit on a run's answer (`false`: none): the start option, else `OMEGA_OUTPUT_TRUNCATION_BYTES`, else 262144. */
   readonly outputTruncationBytes: number | false;
+  /** What the timed clean-up does here: whether it keeps everything, and what it last removed since this server started. */
+  readonly retained?: { readonly keepsAll: boolean; readonly removed?: StudioRetentionRemoval };
   readonly serverVersion: string;
   /** How often an open event stream sends a heartbeat comment. */
   readonly heartbeatMs: number;
@@ -149,4 +152,14 @@ export function matchStudioRoute(
     return { route: compiled.route, params };
   }
   return undefined;
+}
+
+const GROUP_WORDS: Readonly<Record<StudioRouteGroup, string>> = { api: "The API", meta: "The API document", ui: "The Studio page" };
+
+/** What a request gets whose route this server was started without, or undefined for a route no server has. */
+export function switchedOffWords(
+  routes: readonly CompiledRoute[], method: string, pathname: string, disabled: ReadonlySet<StudioRouteGroup>
+): string | undefined {
+  const off = disabled.size === 0 ? undefined : matchStudioRoute(routes, method, pathname, new Set());
+  return off === undefined ? undefined : `${GROUP_WORDS[off.route.group]} is switched off on this server.`;
 }

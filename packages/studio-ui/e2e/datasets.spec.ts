@@ -234,6 +234,9 @@ describe.each(e2eEngines())("W16 local datasets and experiments in %s (built ome
       await page.waitForSelector(D.sheet);
       await page.locator('[data-testid="dataset-choice"][data-dataset="gate"]').click();
       await page.waitForFunction((count) => document.querySelectorAll('[data-testid="dataset-row"]').length === count, 1);
+      // Written by hand, so nobody can tell whose it is: it runs once somebody says so.
+      expect(await page.locator(D.start).count()).toBe(0);
+      await page.getByTestId("dataset-claim").click();
       await page.locator(D.start).click();
       await page.waitForSelector(`${D.result}[data-status="waiting"]`, { timeout: 30_000 });
       const waiting = page.locator(D.result).first();

@@ -272,12 +272,13 @@ describe("caller view (built omega dev; Studio fixture, function models; Chromiu
         await expect.poll(() => new URLSearchParams(new URL(page.url()).hash.split("?")[1] ?? "").get("run"), { timeout: 10_000 }).toBe(seed.forkRun);
         await pause(1200);
       }
-      // 5. A Chat retry in Graph: labelled with the turn it repeats.
+      // 5. A Chat retry in Graph: shown as a Retry branch of the turn it repeats.
       if (seed.retryRun !== "") {
         await go(page, `#/t/${encodeURIComponent(seed.retryThread)}?run=${encodeURIComponent(seed.retryRun)}&view=graph`);
-        const repeat = page.locator('[data-testid="turn-repeat"]');
-        await repeat.first().waitFor({ timeout: 15_000 });
-        expect(await repeat.first().innerText()).toBe("· Repeated from Turn 1");
+        const versions = page.locator('[data-testid="turn-versions"]');
+        await versions.first().waitFor({ timeout: 15_000 });
+        expect(await versions.first().locator('[data-testid="version-label"]').innerText()).toBe("Branch 2 of 2");
+        expect(await versions.first().locator('[data-testid="version-name"]').innerText()).toBe("Retry");
         await checkFit("retry");
         await shot("item5-retry");
         await pause(1200);

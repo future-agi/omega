@@ -69,26 +69,30 @@ describe("DeployPanels structured fixed failure categories", () => {
     [
       ["Bundling project"],
       "bundle_failed",
-      "The deployment did not finish. Failure category: bundle failure.",
+      "The deployment did not finish: the project could not be packed. The terminal that runs omega dev says why.",
     ],
     [
       ["Bundling project", "Building image"],
       "image_build_failed",
-      "The deployment did not finish. Failure category: image build failure.",
+      "The deployment did not finish: the image could not be built. The terminal that runs omega dev says why.",
     ],
     [
       ["Bundling project", "Building image", "Starting deployment"],
       "start_failed",
-      "The deployment did not finish. Failure category: startup failure.",
+      "The deployment did not finish: the new version did not start. The terminal that runs omega dev says why.",
     ],
     [
       ["Bundling project", "Building image", "Starting deployment", "Checking health"],
       "health_check_failed",
-      "The deployment did not finish. Failure category: health check failure.",
+      "The deployment did not finish: the new version started but did not answer. The terminal that runs omega dev says why.",
     ],
-    [[], "deploy_failed", "The deployment did not finish. Failure category: deployment failure."],
+    [
+      [],
+      "deploy_failed",
+      "The deployment did not finish. The terminal that runs omega dev says why.",
+    ],
   ] as const)(
-    "maps phase logs %j to category %s without mentioning the omega dev terminal",
+    "says which step failed for phase logs %j (%s), and where the reason is",
     async (logs, expectedCategory, expectedMessage) => {
       expect(deployFailureCategory({ logs })).toMatchObject({
         category: expectedCategory,
@@ -107,7 +111,6 @@ describe("DeployPanels structured fixed failure categories", () => {
       expect(status).not.toBeNull();
       expect(status!.getAttribute("data-failure-category")).toBe(expectedCategory);
       expect(status!.textContent).toBe(expectedMessage);
-      expect(page.textContent).not.toContain("The omega dev terminal says why.");
     },
   );
 
@@ -124,6 +127,37 @@ describe("DeployPanels structured fixed failure categories", () => {
     });
     const status = page.querySelector('[aria-labelledby="deploy-title"] [role="status"]');
     expect(status!.textContent).toBe(reason);
-    expect(page.textContent).not.toContain("The omega dev terminal says why.");
+    expect(page.textContent).not.toContain("says why");
+  });
+
+  it("says before the first press why no deploy can start here, and not that it is ready", async () => {
+    const reason = "Cannot deploy: Docker is not installed or not on PATH.";
+    const page = await mountWithSnapshot({
+      attempt: 0,
+      version: 0,
+      state: "idle",
+      logs: [],
+      url: null,
+      failureReason: reason,
+    });
+    const sheet = page.querySelector('[aria-labelledby="deploy-title"]')!;
+    expect(sheet.querySelector('[role="status"]')!.textContent).toBe(reason);
+    expect(sheet.textContent).not.toContain("Ready to deploy.");
+    expect(sheet.querySelector('.deploy-actions [data-variant="primary"]')!.textContent).toBe(
+      "Try again",
+    );
+  });
+
+  it("keeps the pressed button in its place while the deploy runs, so a second click meets nothing else", async () => {
+    const page = await mountWithSnapshot({
+      attempt: 1,
+      attemptId: "att-run",
+      version: 2,
+      state: "running",
+      logs: ["Bundling project"],
+      url: null,
+    });
+    const first = page.querySelector<HTMLButtonElement>(".deploy-actions button")!;
+    expect([first.textContent, first.disabled]).toEqual(["Deploying…", true]);
   });
 });

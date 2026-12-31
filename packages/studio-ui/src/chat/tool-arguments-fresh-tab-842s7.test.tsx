@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-// S7: with content capture off, a fresh tab's tool row whose reply holds the call's streamed arguments still reads
-// its run's decided approval requests when opened (once per run), because those arguments are what the model asked for,
+// S7: with content capture off, a fresh tab's tool row whose reply holds the call's streamed arguments still shows
+// its decided approval request, from the chat's own list (else read for its run when opened), because those arguments are what the model asked for,
 // not what the call ran with. The row then shows "Edited value withheld (content capture off)" for an edited value the
-// server withheld. With capture on, a row with streamed arguments reads nothing when opened.
+// server withheld. With capture on, a row with streamed arguments reads nothing more when opened.
 // Deterministic fixtures only: no server and no model.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -118,14 +118,13 @@ describe("S7: a fresh tab's capture-off tool row reads its decided request", () 
       held.view = viewWith([STREAMED]);
       held.interrupts.mockReset().mockResolvedValue({ interrupts: [editedAsk()] });
       await mount();
-      expect(held.interrupts).not.toHaveBeenCalled();
+      expect(held.interrupts).toHaveBeenCalledWith({ threadId: "thread_1", status: "all" });
       await expand("refund-3");
-      expect(held.interrupts).toHaveBeenCalledWith({ runId: "run_1", status: "all" });
       const shown = text(row("refund-3"));
       expect(shown).toContain("Edited before it ran:");
       expect(shown).toContain("Amount (EUR)Edited value withheld (content capture off) (edited; was 80)");
       expect(shown).not.toContain("reviewer note withheld");
-      // Once per run: closing and opening the row again reads nothing more.
+      // Once for the chat: opening the row, and closing and opening it again, reads nothing more.
       await expand("refund-3");
       expect(held.interrupts).toHaveBeenCalledTimes(1);
     } finally { info.mockRestore(); }
@@ -145,14 +144,14 @@ describe("S7: a fresh tab's capture-off tool row reads its decided request", () 
     } finally { info.mockRestore(); }
   });
 
-  it("S7-FRESH-ON: with capture on, a row with streamed arguments reads no requests", async () => {
+  it("S7-FRESH-ON: with capture on, a row with streamed arguments reads no requests of its own", async () => {
     const info = serverSays(["chat", "call-try"]);
     try {
       held.view = viewWith([STREAMED]);
       held.interrupts.mockReset().mockResolvedValue({ interrupts: [editedAsk()] });
       await mount();
       await expand("refund-3");
-      expect(held.interrupts).not.toHaveBeenCalled();
+      expect(held.interrupts.mock.calls).toEqual([[{ threadId: "thread_1", status: "all" }]]);
       expect(text(row("refund-3"))).toContain("A-1042");
     } finally { info.mockRestore(); }
   });

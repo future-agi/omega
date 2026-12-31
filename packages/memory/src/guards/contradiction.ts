@@ -142,6 +142,8 @@ export function detectContradictions(
   const candidateText = normalizedText(candidate.content);
   const candidateTokens = candidateText === undefined ? [] : normalizeTokens(candidateText);
   const candidateTokenSet = new Set(candidateTokens); const candidateStep = stepNotedBy(candidate.content);
+  const candidateClaim = candidateText === undefined ? undefined : extractPlainClaim({ content: candidateText });
+  const mayMatch = createPriorFilter({ tokens: candidateTokens, claim: candidateClaim, normalizeTokens, leastOverlap: FINGERPRINT_JACCARD_THRESHOLD, leastOverlapSameStart: PREFIX_JACCARD_THRESHOLD });
   const results: ContradictionCandidate[] = [];
 
   for (const event of priorEvents) {
@@ -165,6 +167,10 @@ export function detectContradictions(
     const priorText = normalizedText(event.content);
     if (priorText === undefined) {
       continue;
+    }
+    const may = mayMatch(event, priorText);
+    if (may === undefined) {
+      continue; // too few words in common, and no other claim about the same subject
     }
     const priorTokens = normalizeTokens(priorText);
     const priorTokenSet = new Set(priorTokens);
@@ -207,8 +213,7 @@ export function detectContradictions(
 
     // Path 3: plain-language claim contradiction / supersession (e.g. "Alice lives in Paris." vs "Alice moved to Berlin; no longer lives in Paris.").
     // Pure elaborations (one side only adds tokens with no supersession cue) are never flagged as contradictions.
-    const candidateClaim = candidateText !== undefined ? extractPlainClaim({ content: candidateText }) : undefined;
-    const priorClaim = extractPlainClaim({ content: priorText });
+    const priorClaim = may.claim;
     if (
       candidateClaim !== undefined &&
       priorClaim !== undefined &&
@@ -251,3 +256,4 @@ function ofAnotherStep(step: string | undefined, prior: MemoryEventContent): boo
 
 // At the end, so that no line above it moves (the docs cite this file by line number).
 import { ownField } from "../internal/own-fields.js";
+import { createPriorFilter } from "./prior-words.js";

@@ -133,7 +133,7 @@ function screenTitle(Screen: (entryProps: EntryViewProps) => ReactElement, entry
   let title: unknown;
   function Probe(): null {
     const shown = Screen(props(entryId));
-    title = (shown.type === ChatView ? shown.props as Record<string, unknown> : propsOf(shown, RunBar))?.title;
+    title = (propsOf(shown, ChatView) ?? propsOf(shown, RunBar))?.title;
     return null;
   }
   renderToStaticMarkup(<Probe />);

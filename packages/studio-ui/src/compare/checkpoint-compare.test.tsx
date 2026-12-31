@@ -1,11 +1,12 @@
 // Compare any two checkpoints, of one thread or of two runs. Only exports that exist at base are imported, so the
 // base fails on named assertions (the drawer is looked up in the registry by its id).
 import { renderToStaticMarkup } from "react-dom/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { StudioClientError, type StudioCheckpoint, type StudioCheckpointState, type StudioRunView } from "@omega/studio-protocol/client";
 import { STUDIO_DRAWERS, STUDIO_MENU_ITEMS } from "../app/registry.js";
 import { ActionHost, change, click, controls } from "../presets/actions.test-helpers.js";
 import { parseRoute, routeHash } from "../router/routes.js";
+import { loadDrawer } from "../app/drawer-load.test-helpers.js";
 
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
 vi.mock("../app/useModalFocus.js", () => ({ useModalFocus: () => undefined }));
@@ -80,6 +81,7 @@ async function pick(left: [string, string], right: [string, string]) {
   change(host!, "compare-right-checkpoint", right[1]); await host!.settle();
 }
 
+beforeAll(() => loadDrawer("compare-run-checkpoints"));
 beforeEach(() => {
   vi.clearAllMocks(); failures = {}; replaced.length = 0;
   connectionState.connection.call.mockImplementation((callback: (client: typeof api) => Promise<unknown>) => callback(api));

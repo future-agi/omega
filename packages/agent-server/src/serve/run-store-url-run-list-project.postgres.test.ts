@@ -5,8 +5,9 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { PostgresWorkflowRunStore } from "@omega/core";
 import { StudioClient } from "@omega/studio-protocol/client";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { startAgentServer, type AgentServerHandle, type AgentServerOptions } from "./agent-server.js";
 import { mintServeToken } from "./token.js";
 
@@ -43,7 +44,11 @@ describe.skipIf(url === undefined || url === "")("a run list on a Postgres run s
     const run = await a.client.runOnThread(threadId, { entry: "greet", input: "Ada", ifNotExists: "create" });
     expect(run.status).toBe("succeeded");
     // B has its own SQLite file: the thread link it lists can only come from Postgres.
+    const whole = vi.spyOn(PostgresWorkflowRunStore.prototype, "list");
     const listed = (await b.client.listRuns()).runs.find((item) => item.id === run.id);
+    // The list reads light rows, never every record with all its checkpoints.
+    expect(whole).not.toHaveBeenCalled();
+    whole.mockRestore();
     expect(listed, "B lists A's run").toBeDefined();
     expect(listed).toMatchObject({ threadId, entryId: "greet" });
     // The tracing project field is part of every list item on a URL too; this run was recorded into none.

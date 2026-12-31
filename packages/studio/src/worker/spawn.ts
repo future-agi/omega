@@ -17,7 +17,7 @@ import type { StudioTypeScriptChoice } from "./typescript.js";
 import type { StudioSpawnObservationOptions, StudioObservationSession } from "./observation-carrier.js";
 import {
   StudioLaunchRefusal, canonicalStartupToken, classifyNodeOptions, classifyStartupArgv, rebuildNodeOptions,
-  startupEnvironmentValue as profileEnvironmentValue, validateStartup, filterServeNodeOptions, type StartupStage, type StudioWorkerLaunchMode
+  startupEnvironmentValue as profileEnvironmentValue, validateStartup, filterServeNodeOptions, STUDIO_DEV_WORKER_VARIABLE, type StartupStage, type StudioWorkerLaunchMode
 } from "./launch-policy.js";
 import { studioHostEnvNameClass } from "@omega/studio-protocol";
 import { workerEnvWriteProblem } from "./worker-env.js";
@@ -144,6 +144,10 @@ export interface StudioWorkerSpawnOptions {
   /** Explicit host intent; absent means dev/refuse. Never inferred from env or reload mode. */
   readonly startupMode?: StudioWorkerLaunchMode;
   readonly timeoutMs: number;
+  /** The folder the worker keeps its tool journal in unless the project names a journal (dev-tool-journal.ts). */
+  readonly toolJournalDir?: string;
+  /** How long a module of the project may take to load; as long as it needs when absent. */
+  readonly importLimitMs?: number;
   /** Operator-owned qualification only. Never enabled by an environment variable. */
   readonly observation?: StudioSpawnObservationOptions;
   /** Also gets what the worker prints, after the terminal has it (output-log.ts). */
@@ -182,6 +186,8 @@ function ignoreInspectorSignal(): void {
 
 function inspectorSignalIgnored(): void {}
 const REAP_MS = 5_000;
+/** How long a worker that is let go has until it is killed: its own code can keep it busy. */
+const LEAVE_MS = 1_000;
 /** Stands in for the project of an observed start revoked after ready: no load was sent. Never published (the host is stopped). */
 const REVOKED_UNLOADED_PROJECT: StudioWorkerProject = Object.freeze({
   name: "", root: "", source: "workflow", entries: Object.freeze([]), secretValues: Object.freeze([]), tracing: "off"
@@ -213,13 +219,20 @@ function revoked(stage: StartupStage): StudioLaunchRefusal {
   return new StudioLaunchRefusal("LAUNCH_GENERATION_REVOKED", stage, "host", "generation", "The Studio worker host stopped before this worker was ready.");
 }
 
-/** Kills a child that is still running and waits (bounded) for its actual exit. */
-function reap(child: ChildProcess): Promise<void> {
+/**
+ * Ends a child that is still running and waits (bounded) for its actual exit. Loading a project can start a process of the project's
+ * own (its bridge), and only the worker can end that one: a worker that was told to load is let go, upon which it ends what it
+ * started and exits. It is killed when it does not come to that, and at once when nothing was loaded.
+ */
+function reap(child: ChildProcess, wasLoading: boolean): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
   return new Promise<void>((resolve) => {
+    const kill = (): void => { child.kill("SIGKILL"); };
+    const isLetGo = wasLoading && child.connected;
+    const late = isLetGo ? setTimeout(kill, LEAVE_MS) : undefined;
     const timer = setTimeout(resolve, REAP_MS);
-    child.once("exit", () => { clearTimeout(timer); resolve(); });
-    child.kill("SIGKILL");
+    child.once("exit", () => { clearTimeout(late); clearTimeout(timer); resolve(); });
+    if (isLetGo) child.disconnect(); else kill();
   });
 }
 
@@ -265,6 +278,7 @@ export async function spawnStudioWorker(options: CancellableStudioWorkerSpawnOpt
   const installed = resolveInstalledRuntime(import.meta.url, options.entry, host.stage);
   const env = studioWorkerEnvironment(source);
   if (nodeOptions !== undefined) env.NODE_OPTIONS = nodeOptions;
+  if (options.startupMode === "serve") delete env[STUDIO_DEV_WORKER_VARIABLE]; else env[STUDIO_DEV_WORKER_VARIABLE] = "1";
   // Bind the exact fork inputs BEFORE child code can change its process view. The copy survives
   // the ready wait and manifest/history handshakes; no late worker environment is authoritative.
   const startup: StudioWorkerStartup = Object.freeze({
@@ -323,6 +337,7 @@ export async function spawnStudioWorker(options: CancellableStudioWorkerSpawnOpt
   if (observationPlan === undefined) prepare(ipc);
   let observation: StudioObservationSession | undefined;
   let cancelReady: (() => void) | undefined;
+  let wasLoading = false;
   try {
     if (observationPlan !== undefined) prepare(ipc);
     const readyPromise = new Promise<StudioWorkerReady>((resolve, reject) => {
@@ -359,9 +374,10 @@ export async function spawnStudioWorker(options: CancellableStudioWorkerSpawnOpt
       child.once("exit", onExit);
     });
     try {
-      const request = { target: options.target, typescript: typescript.loader, startup } satisfies StudioWorkerLoadStartup & {
+      const request = { target: options.target, typescript: typescript.loader, startup, ...(options.toolJournalDir === undefined ? {} : { toolJournalDir: options.toolJournalDir }), ...(options.importLimitMs === undefined ? {} : { importLimitMs: options.importLimitMs }) } satisfies StudioWorkerLoadStartup & {
         readonly target: StudioWorkerTarget; readonly typescript: StudioTypeScriptChoice["loader"];
       };
+      wasLoading = true;
       const load = observation === undefined ? Promise.race([ipc.call("load", request), exitedWhileLoading, aborted]) :
         Promise.race([ipc.call("load", request), exitedWhileLoading]);
       const project = observation === undefined ? await load : await Promise.race([load, observation.failed]);
@@ -373,7 +389,7 @@ export async function spawnStudioWorker(options: CancellableStudioWorkerSpawnOpt
     cancelReady?.();
     observation?.abort(new Error("Studio observation: worker startup failed"));
     ipc.close(error instanceof Error ? error : new Error(String(error)));
-    await reap(child);
+    await reap(child, wasLoading);
     throw error;
   } finally {
     signal.removeEventListener("abort", onAbort!);

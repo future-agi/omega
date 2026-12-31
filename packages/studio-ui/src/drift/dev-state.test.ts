@@ -37,6 +37,20 @@ describe("dev state", () => {
     expect(failed).toMatchObject({ reloading: false, problem: "omega.studio.json is not valid JSON", failure: "load" });
   });
 
+  it("says what comes of the runs that were going when a file changed: stopped at a time, or waited for, until the new worker", () => {
+    const change = (inFlight: number, graceMs: number | null) => ({ kind: "studio.worker.reloading", at, files: ["entries/router.ts"], inFlight, graceMs }) as const;
+    const from = initialDevState(undefined);
+    expect(applyDevEvent(from, change(0, 10_000), true, 5_000).waits).toBeUndefined();
+    const cut = applyDevEvent(from, change(2, 10_000), true, 5_000);
+    expect(cut.waits).toEqual({ runs: 2, until: 15_000, files: ["entries/router.ts"] });
+    // Replayed on connect: the time is the server's.
+    expect(applyDevEvent(from, change(2, 10_000), false, 5_000).waits?.until).toBe(Date.parse(at) + 10_000);
+    const deferred = applyDevEvent(from, change(1, null), true, 5_000);
+    expect(deferred.waits).toEqual({ runs: 1, until: undefined, files: ["entries/router.ts"] });
+    expect(applyDevEvent(cut, reloaded(2, "files"), true).waits).toBeUndefined();
+    expect(applyDevEvent(deferred, { kind: "studio.worker.failed", at, generation: 2, failure: "load", problem: "no" } as StudioDevEvent, true).waits).toBeUndefined();
+  });
+
   it("never says the code reloaded fine when a changed entry stopped loading: it names the entry", () => {
     expect(reloadedNotice({ fingerprints: { router: "f1" }, changedEntries: [] })).toBe("Code reloaded");
     expect(reloadedNotice({ fingerprints: { router: "f1", "support-tools": "f2" }, changedEntries: ["support-tools"] })).toBe("Code reloaded");

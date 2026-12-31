@@ -8,7 +8,7 @@ import { STUDIO_DRAWERS } from "../app/registry.js";
 import { ActionHost, change, click, controls, deferred } from "../presets/actions.test-helpers.js";
 import { runFromView, type RunModel } from "../run/run-model.js";
 
-const h = vi.hoisted(() => ({ narrow: false, broken: false, ready: true, generation: 1, realLoad: false, channels: true,
+const h = vi.hoisted(() => ({ narrow: false, broken: false, ready: true, generation: 1, realLoad: false, channels: true, more: [] as { name: string; reducer: string }[],
   lastRunId: "run-1" as string | null, navigate: vi.fn(), close: vi.fn(), fetch: vi.fn<typeof fetch>() }));
 vi.mock("react", async (original) => (await import("../presets/actions.test-helpers.js")).hookReact(await original<typeof import("react")>()));
 vi.mock("../connection/ConnectionProvider.js", () => ({ useConnection: () => ({ connection, epoch: 0, gate: { kind: h.ready ? "ready" : "unreachable" } }) }));
@@ -20,7 +20,7 @@ vi.mock("../app/hooks.js", async (original) => {
   const actual = await original<typeof import("../app/hooks.js")>();
   return { ...actual, useMediaQuery: () => h.narrow,
     useLoad: (key: string, request: (client: StudioClient) => Promise<StudioEntry>) => h.realLoad ? actual.useLoad(key, request) :
-      { state: "ready", value: { ...entry, ...(h.channels ? {} : { stateChannels: undefined }), runnable: !h.broken,
+      { state: "ready", value: { ...entry, ...(h.channels ? { stateChannels: [...entry.stateChannels!, ...h.more] } : { stateChannels: undefined }), runnable: !h.broken,
         loadError: h.broken ? { code: "module_failed", message: "Could not load", hint: null } : null } as StudioEntry }
   };
 });
@@ -71,7 +71,7 @@ const html = () => renderToStaticMarkup(host!.tree);
 const tagOf = (id: string) => html().match(new RegExp(`<textarea[^>]*data-testid="${id}"[^>]*>[^<]*`))?.[0] ?? "";
 const sent = (at = 0) => JSON.parse(String(h.fetch.mock.calls[at]![1]?.body));
 beforeEach(() => {
-  vi.clearAllMocks(); h.narrow = false; h.broken = false; h.ready = true; h.generation = 1; h.realLoad = false; h.channels = true;
+  vi.clearAllMocks(); h.narrow = false; h.broken = false; h.ready = true; h.generation = 1; h.realLoad = false; h.channels = true; h.more = [];
   h.lastRunId = "run-1"; selected = runFromView(view());
   h.fetch.mockResolvedValue(new Response(JSON.stringify(result()), { status: 201 }));
   vi.stubGlobal("document", new EventTarget());
@@ -126,6 +126,44 @@ describe("edit state with reducers", () => {
   it.each(["{", "nope"])("blocks a channel edit that is not JSON (%s) before sending", async (text) => {
     mount(); change(host!, "edit-state-channel-add-log", text); click(host!, "edit-state-save"); await host!.settle();
     expect(h.fetch).not.toHaveBeenCalled(); expect(html()).toContain('role="alert"'); expect(html()).toContain("log");
+  });
+  it.each([["log", '"Customer called"', "log needs a list"], ["score", '["4"]', "score needs a number"], ["facts", '["a"]', "facts needs an object"],
+    ["talk", '["hello"]', "talk needs a list of messages"], ["title", "5", "title needs text"]])(
+    "names the channel %s and the kind it takes before a value of another kind is sent", async (name, text, words) => {
+      h.more = [{ name: "facts", reducer: "merge" }, { name: "talk", reducer: "messages" }, { name: "title", reducer: "last" }];
+      selected = runFromView({ ...view(), checkpoints: [{ ...checkpoint("cp-latest", 1, 2), state: { nodes: { counter: { count: 2 } }, state: { log: ["a"], score: 3, facts: {}, talk: [], title: "Old" } } }] });
+      mount(); change(host!, `edit-state-channel-add-${name}`, text);
+      expect(html()).toContain(words);
+      expect(controls(host!.tree, "edit-state-save")[0]!.props.disabled).toBe(true);
+      expect(controls(host!.tree, `edit-state-channel-preview-${name}`)).toHaveLength(0);
+      click(host!, "edit-state-as-json"); change(host!, `edit-state-channel-add-${name}`, ""); change(host!, "state-json", `{"count":2,"${name}":${text}}`);
+      expect(html()).toContain(words);
+      expect(controls(host!.tree, "edit-state-save")[0]!.props.disabled).toBe(true);
+      expect(h.fetch).not.toHaveBeenCalled();
+    });
+  it("names the field when the app's own reducer refuses its value", async () => {
+    h.more = [{ name: "berth", reducer: "custom" }];
+    h.fetch.mockResolvedValue(new Response(JSON.stringify({ error: { code: "invalid_run", message: "Workflow reducer type mismatch." } }), { status: 422 }));
+    mount(); change(host!, "edit-state-channel-add-berth", "7"); click(host!, "edit-state-save"); await host!.settle();
+    expect(html()).toContain("Could not fork from here: berth has a value of a kind that its reducer does not take.");
+    expect(tagOf("edit-state-channel-add-berth")).toContain(">7");
+  });
+  it("refuses the mark of a hidden value in a channel, which would be stored in that value's place", async () => {
+    h.more = [{ name: "access", reducer: "last" }, { name: "facts", reducer: "merge" }];
+    selected = runFromView({ ...view(), checkpoints: [{ ...checkpoint("cp-latest", 1, 2), state: { nodes: { counter: { count: 2 } }, state: { access: { region: "north", key: "[redacted]" }, facts: {} } } }] });
+    mount(); change(host!, "edit-state-channel-add-access", '{"region":"south","key":"[redacted]"}');
+    expect(html()).toContain("access holds [redacted], which stands for a hidden value and is not the value itself.");
+    expect(controls(host!.tree, "edit-state-save")[0]!.props.disabled).toBe(true);
+    change(host!, "edit-state-channel-add-access", ""); change(host!, "edit-state-channel-add-facts", '{"key":"[redacted]"}');
+    expect(html()).toContain("Type the real value, or leave it out.");
+    change(host!, "edit-state-channel-add-facts", ""); change(host!, "edit-state-channel-add-access", '{"region":"south","key":"gate-7"}');
+    click(host!, "edit-state-save"); await host!.settle();
+    expect(sent().values.access).toEqual({ region: "south", key: "gate-7" });
+  });
+  it("says why the mark of a hidden value typed into a step's output is not sent", () => {
+    mount(); click(host!, "edit-state-as-json"); change(host!, "state-json", '{"count":2,"note":"[redacted]"}');
+    expect(html()).toContain("note holds [redacted], which stands for a hidden value.");
+    expect(controls(host!.tree, "edit-state-save")[0]!.props.disabled).toBe(true);
   });
   it("shows the server's resulting state after a reducer save instead of the typed input", async () => {
     mount(); change(host!, "edit-state-channel-add-log", '["b"]'); click(host!, "edit-state-save"); await host!.settle();

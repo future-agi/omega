@@ -13,7 +13,7 @@ export interface ForkEdit {
 }
 
 export interface NamedVersion {
-  readonly relation: "as-written" | "fork" | "replay" | "copy";
+  readonly relation: "as-written" | "fork" | "replay" | "copy" | "edit" | "retry";
   /** The steps (node ids) a fork edited. */
   readonly editedNodeIds?: readonly string[] | undefined;
   /** The step it started from (0 or null: the start); undefined when unknown. */
@@ -96,6 +96,9 @@ export function editWords(edits: readonly ForkEdit[], nodeIds: readonly string[]
 export function runVersionName(version: NamedVersion): string {
   if (version.relation === "as-written") return "Original";
   if (version.relation === "copy") return "Copy";
+  // In a chat: the message was edited, or answered again.
+  if (version.relation === "edit") return "Edited message";
+  if (version.relation === "retry") return "Retry";
   const from = version.fromStep;
   // `fromStep` is the checkpoint's step, the last one reused: "after" it, so the name never reads as one step earlier
   // than the "Rerun from step N" button (RerunFromStep.tsx) that counts the first step that runs.

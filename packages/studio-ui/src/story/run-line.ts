@@ -7,7 +7,8 @@
 // priced calls: all priced is "$0.002", some is "cost: 2 of 3 calls priced ($0.003)", none is "$—" with the reason
 // one hover away. All priced at nothing is "$0.00" with why one hover away: a price of $0, or a record of a server that
 // priced a function model's calls at $0 (the server records them unpriced). Without the server's totals the line is the status
-// alone (calm rule 5: no number, never a guess).
+// alone (calm rule 5: no number, never a guess). A turn that asked other agents ends with what it used together with them
+// ("with asked agents: 4 model calls, 2737 tokens, $0.0099"): their calls are in runs of their own and in none of the numbers before.
 
 import { STUDIO_THREAD_TOTALS_MAX_RUNS } from "@omega/studio-protocol/client";
 import { modelsWithoutPrice, noPriceSet, noPriceSetWords, NOTHING_BILLED_WORDS, UNKNOWN_USAGE_COST } from "../calls/call-words.js";
@@ -108,6 +109,25 @@ export function deltaWords(totals: TurnTotals, parent: TurnTotals, parentNumber:
   return `vs Branch ${parentNumber}: ${time} · ${cost < 0 ? "−" : "+"}${usd(Math.abs(cost))}`;
 }
 
+type Counted = Pick<TurnTotals, "modelCalls" | "tokens" | "cost" | "asked">;
+const together = (left: number | null, right: number | null): number | null => (left === null ? right : right === null ? left : left + right);
+
+/** "with asked agents: 4 model calls, 2737 tokens, $0.0099": the run and the agents it asked together. Undefined when it asked none that called a model. */
+export function withAskedWords(totals: Counted): CostWords | undefined {
+  const { asked } = totals;
+  if (asked === undefined || asked.modelCalls === 0) return undefined;
+  const modelCalls = totals.modelCalls + asked.modelCalls;
+  const tokens = {
+    input: totals.tokens.input + asked.tokens.input, output: totals.tokens.output + asked.tokens.output, reasoning: totals.tokens.reasoning + asked.tokens.reasoning,
+    total: totals.tokens.total + asked.tokens.total, reportedCalls: totals.tokens.reportedCalls + asked.tokens.reportedCalls
+  };
+  const cost = costWords({
+    usd: together(totals.cost.usd, asked.cost.usd), pricedCalls: totals.cost.pricedCalls + asked.cost.pricedCalls, unpriced: [...totals.cost.unpriced, ...asked.cost.unpriced]
+  }, modelCalls, tokens.reportedCalls);
+  const words = tokenWords({ modelCalls, tokens });
+  return { text: `with asked agents: ${[plural(modelCalls, "model call"), ...(words === undefined ? [] : [words]), ...(cost === undefined ? [] : [cost.text])].join(", ")}`, hint: cost?.hint };
+}
+
 export interface ConversationLine {
   /** "4 turns", "agent 12.3 s", "1,840 tokens", "$0.004": the numbers, in order. */
   readonly parts: readonly string[];
@@ -127,9 +147,10 @@ export function conversationLine(totals: ThreadTotals, shown?: { readonly turns:
   const tokens = totals.tokens.reportedCalls === 0 ? undefined
     : `${totals.tokens.total.toLocaleString("en-US")} ${totals.tokens.total === 1 ? "token" : "tokens"}${totals.tokens.reportedCalls >= totals.modelCalls ? ""
       : ` (${totals.tokens.reportedCalls} of ${plural(totals.modelCalls, "call")} reported tokens)`}`;
+  const asked = withAskedWords(totals);
   return {
-    parts: [totals.truncated ? `newest ${STUDIO_THREAD_TOTALS_MAX_RUNS} turns` : shown === undefined ? plural(totals.turns, "turn") : countWords(shown), `agent ${seconds(totals.agentMs)}`, ...(tokens === undefined ? [] : [tokens]), ...(cost === undefined ? [] : [cost.text])],
-    costHint: cost?.hint
+    parts: [totals.truncated ? `newest ${STUDIO_THREAD_TOTALS_MAX_RUNS} turns` : shown === undefined ? plural(totals.turns, "turn") : countWords(shown), `agent ${seconds(totals.agentMs)}`, ...(tokens === undefined ? [] : [tokens]), ...(cost === undefined ? [] : [cost.text]), ...(asked === undefined ? [] : [asked.text])],
+    costHint: cost?.hint ?? asked?.hint
   };
 }
 
@@ -165,24 +186,32 @@ export interface RunLineInput {
   readonly elsewhere?: boolean | undefined;
 }
 
+/** Totals are counted from a run's events. A turn that came with a chat from a file has none: no figure of it is known, so none is said. */
+const nothingMeasured = (totals: TurnTotals): boolean => totals.wallMs === 0 && totals.modelCalls === 0 && totals.toolCalls === 0 && totals.steps.length === 0;
+
 export function runLine({ status, totals, failedAt, rejected, parent, elsewhere }: RunLineInput): RunLine {
   const word = (status === "failed" || status === "refused") && rejected !== undefined ? rejectedWords(failedAt, rejected)
     : status === "failed" && failedAt !== undefined ? `Failed at ${failedAt}` : WORDS[status];
   // A turn still under way (or queued to start) has no totals worth saying: its time grows and its calls are not all in.
-  if (totals === undefined || totals.live || isRunExecuting(status)) return { status, word, parts: [], costHint: undefined };
+  // One that waits for a person says which model it called: the way to a real model is wanted then, not only after the answer.
+  const calledEcho = totals !== undefined && (totals.models.some(isEchoModel) || totals.cost.unpriced.some((item) => isEchoModel(item.model)));
+  const echo = calledEcho && !isRunExecuting(status) ? { echo: true } : {};
+  if (totals === undefined || totals.live || isRunExecuting(status) || nothingMeasured(totals)) return { status, word, parts: [], costHint: undefined, ...echo };
   const cost = costWords(totals.cost, totals.modelCalls, totals.tokens.reportedCalls, totals.models);
   const tokens = tokenWords(totals);
+  const asked = withAskedWords(totals);
   // A turn that waits for a person says that as its state: the time it has waited is not a duration of work.
   const parts = [
     ...(status === "waiting" ? [] : [timeWords(totals)]),
-    totals.modelCalls === 0 ? elsewhere === true ? "model calls not counted" : "did not call a model" : plural(totals.modelCalls, "model call"),
+    // A call is counted as it ends, so of a turn that was cut off nobody knows that none had begun.
+    totals.modelCalls === 0 ? elsewhere === true ? "model calls not counted" : status === "cancelled" || status === "interrupted" ? "no model call had ended" : "did not call a model" : plural(totals.modelCalls, "model call"),
     ...(tokens === undefined ? [] : [tokens]),
     ...(cost === undefined ? [] : [cost.text]),
+    ...(asked === undefined ? [] : [asked.text]),
     ...(parent === undefined || parent.totals.live ? [] : [deltaWords(totals, parent.totals, parent.number)])
   ];
-  const echo = totals.models.some(isEchoModel) || totals.cost.unpriced.some((item) => isEchoModel(item.model));
   const unpricedModels = modelsWithoutPrice(totals.cost.unpriced).filter((model) => !isEchoModel(model));
-  return { status, word, parts, costHint: cost?.hint, ...(unpricedModels.length === 0 ? {} : { unpricedModels }), ...(echo ? { echo: true } : {}) };
+  return { status, word, parts, costHint: cost?.hint ?? asked?.hint, ...(unpricedModels.length === 0 ? {} : { unpricedModels }), ...echo };
 }
 
 /** "Rejected at Approve reply by the access token: Not today"; each part only when known. */

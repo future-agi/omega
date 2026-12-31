@@ -42,7 +42,7 @@ describe("credits-off next action", () => {
     expect(html).toContain("Turn on Future AGI credits or add your own provider key");
     expect(html).not.toMatch(/href=/);
     expect(html).not.toContain(KEY);
-    expect(html).not.toContain("press Continue to try again");
+    expect(html).not.toContain("press Send anyway");
   });
 
   it("uses the same hint after a typed refused-key response and never retries the POST", async () => {

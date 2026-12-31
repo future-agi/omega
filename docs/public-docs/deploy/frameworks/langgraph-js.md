@@ -13,7 +13,7 @@ The build installs production dependencies from the lockfile. The Node bridge, t
 
 <details><summary>Source</summary>
 
-- Graph selection and TypeScript: `packages/studio/src/project/foreign-sources.ts:351-401`; `packages/bridge-runtime-node/src/typescript-resolution.mjs`.
+- Graph selection and TypeScript: `packages/studio/src/project/foreign-sources.ts:364-417`; `packages/bridge-runtime-node/src/typescript-resolution.mjs`.
 - Dependency install and output: `packages/agent-server/src/deploy/stages/node-dependencies.ts:13-41`; `packages/cli/src/deploy-command.ts:2185-2212`; `packages/cli/src/deploy-command.ts:2609-2615`.
 - Health failure: `packages/agent-server/src/deploy/local-docker.ts:2144-2151`.
 
@@ -81,10 +81,10 @@ HTTP 200 can also carry a run failure: `{"__error__":{"error":"RunError","messag
 
 ### Limits
 
-- **Runtime image:** The first local Docker deploy builds the runtime image, tagged `omega-serve-runtime:local` by default, from the `omega` that runs the deploy: the npm package or a built checkout. Both carry the Node bridge, so `omega dev` and `omega serve` run these graphs too. The npm package holds no esbuild; its bridge compiles TypeScript with Node's own compiler. If preflight reports `The installed Node bridge runtime is missing; build or reinstall Omega.`, install the current package (`npm install -g @future-agi/omega@latest`) or, in a checkout, run `pnpm build`.
+- **Runtime image:** The first local Docker deploy builds the runtime image, tagged `omega-serve-runtime:local` by default, from the `omega` that runs the deploy: the npm package or a built checkout. Both carry the Node bridge, so `omega dev` and `omega serve` run these graphs too. The npm package holds no esbuild; its bridge compiles TypeScript with the compiler Omega ships. Your project needs no `typescript` for it, so a deployment, which installs production packages only, runs the same files. If preflight reports `The installed Node bridge runtime is missing; build or reinstall Omega.`, install the current package (`npm install -g @future-agi/omega@latest`) or, in a checkout, run `pnpm build`.
 - **Node version:** The root config accepts `node_version` 20 or 22, as a number or string. It does not switch the image from Node 22. For `node_version 24 is not supported; the runtime image runs Node 22.`, set it to 22 or remove it.
-- **Settings and secrets:** Put plain string settings in an inline `env` map. For a setting passed with `--env NAME=value` or a secret passed with `--secret NAME`, declare `"NAME": ""` in the map. The container's value takes precedence for declared names only if [the operator's passthrough policy](../any-language.md#environment-output-and-process-lifetime) permits it. Keep secret values out of the map.
-- **Image settings:** `image_distro`, `dockerfile_lines` and `api_version` each produce `Unsupported LangGraph execution setting: <key>. Fix: remove it; Omega builds the image itself.` Remove the named key.
+- **Settings and secrets:** Put plain string settings in an inline `env` map. For a setting passed with `--env NAME=value` or a secret passed with `--secret NAME`, declare `"NAME": ""` in the map. The container's value takes precedence for declared names only if [the operator's passthrough policy](../any-language.md#environment-output-and-process-lifetime) permits it. Keep secret values out of the map. Under `omega dev` a graph also gets these from your shell without a line in `env`, as a Python graph does: `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and `LANGSMITH_API_KEY`, `OPENAI_BASE_URL`, `ANTHROPIC_BASE_URL`, `LANGSMITH_TRACING`, `LANGSMITH_ENDPOINT` and `LANGSMITH_PROJECT`.
+- **Image settings:** `image_distro` and `api_version` are accepted and not applied: they shape the image of LangGraph's own platform, and Omega builds its image itself. `dockerfile_lines` and `base_image` produce `Unsupported LangGraph execution setting: <key>.` Remove the named key.
 - **Checkpoints and interrupts:** On threads, the bridge supplies its own checkpointer unless the graph disables checkpointing. Compile without your own checkpointer and remove interrupt settings and calls; the adapter does not support interrupts or resume.
 - **State and history:** For a JavaScript graph, `GET /threads/{id}/state` and `POST /threads/{id}/history` return Omega's run view, not the graph's channel values. Read the wait response for those values.
 - **Run settings:** `context` and `config.configurable` are Python-only. If a JavaScript run request returns HTTP 422 for these settings, omit them.
@@ -97,11 +97,11 @@ langgraph.json env names the dotenv file <path>, which a local Docker bundle doe
 
 <details><summary>Source</summary>
 
-- Image tag and Node launcher: `packages/agent-server/src/deploy/dockerfile.ts:13-14`; `packages/agent-server/src/deploy/dockerfile.ts:122-157`; `packages/agent-server/src/deploy/runtime-image.ts:158`. The Node bridge in the npm package: `packages/cli/scripts/bundle.mjs:681-706`. Its TypeScript compiler: `packages/bridge-runtime-node/src/typescript-resolution.mjs:44-58`.
-- Settings, refusal messages and bridge lookup: `packages/studio/src/project/foreign-sources.ts:264-277`; `packages/studio/src/project/foreign-sources.ts:351-387`; `packages/studio/src/project/langgraph-refusal.ts:7-8`; `packages/studio/src/project/langgraph-refusal.ts:25-46`.
+- Image tag and Node launcher: `packages/agent-server/src/deploy/dockerfile.ts:13-14`; `packages/agent-server/src/deploy/dockerfile.ts:122-157`; `packages/agent-server/src/deploy/runtime-image.ts:158`. The Node bridge in the npm package: `packages/cli/scripts/bundle.mjs:681-706`. Its TypeScript compiler: `packages/bridge-runtime-node/src/typescript-resolution.mjs:97-114`.
+- Settings, refusal messages and bridge lookup: `packages/studio/src/project/foreign-sources.ts:277-290`; `packages/studio/src/project/foreign-sources.ts:364-403`; `packages/studio/src/project/langgraph-refusal.ts:7-8`; `packages/studio/src/project/langgraph-refusal.ts:25-46`.
 - Dotenv preflight and bundle exclusion: `packages/agent-server/src/deploy/project-check.ts:78-89`; `packages/agent-server/src/deploy/project-check.ts:165-179`; `packages/agent-server/src/deploy/bundle.ts:138-163`.
-- Shell values and passthrough policy: `packages/studio/src/boundary/protected-project-loader.ts:478-490`; `packages/studio-adapter-bridge/src/process.ts:1002-1019`.
-- Checkpointer and interrupt restrictions: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:15-24`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:157-169`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:185-195`.
+- Shell values and passthrough policy: `packages/studio/src/boundary/protected-project-loader.ts:518-530`; `packages/studio-adapter-bridge/src/process.ts:1018-1035`.
+- Checkpointer and interrupt restrictions: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:19-29`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:182-194`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:210-220`.
 - Wire state and history: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1218-1221`; `packages/agent-server/src/serve/mounts/langgraph/mount.ts:1233-1269`. Run settings: `packages/agent-server/src/serve/mounts/langgraph/mount.ts:922-932`.
 
 </details>
@@ -124,7 +124,7 @@ The [reference source](../../../../packages/bridge-runtime-node/fixtures/langgra
 
 <details><summary>Source</summary>
 
-- Discovery mode and replay: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:54-66`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:171-180`. Test: `packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:157-164`.
+- Discovery mode and replay: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:70-83`; `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:196-205`. Test: `packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:157-164`.
 
 </details>
 
@@ -144,6 +144,18 @@ Use that build step for explicit `bridge` entries and for discovery without `lan
 
 Direct `omega serve` can keep valid graphs from a root config when a sibling fails execution selection. It reports that entry in `entryDiagnostics`. A malformed descriptor or an unsupported project setting can instead prevent the whole config from loading.
 
+`omega dev` lists a graph that does not load with the reason, its place and the next step. It never shows the text of the error itself, because that can hold what your project read:
+
+| Reason shown | Next step |
+| --- | --- |
+| `agent.ts:<line> does not compile` | Correct that line and save |
+| `Cannot find the package '<name>' (agent.ts)` | Install the package in the project |
+| `TypeError (agent.ts:<line>)` | Run the file yourself to see the whole error |
+| `` `<export>` in agent.ts does not exist `` | Write the name of an export in `langgraph.json` |
+| `is a StateGraph that is not compiled`, `is a function, not a compiled graph` | Export and name the compiled graph itself |
+| `is compiled with a checkpointer of its own`, `is compiled with pauses` | Compile without them; Omega keeps the state of its threads |
+| `is made with another copy of @langchain/langgraph` | Look at `npm ls @langchain/langgraph` |
+
 From the project directory, start the server with a writable private token path:
 
 <!-- verified-by: packages/cli/src/serve-command.langgraph-refusal.test.ts -->
@@ -152,7 +164,7 @@ token_dir=$(mktemp -d)
 omega serve --token-file "$token_dir/token" --create-token-file
 ```
 
-An unsupported setting such as `image_distro` can produce `0 entries` and `langgraph.json was not loaded: Unsupported LangGraph execution setting: image_distro. Fix: remove it; Omega builds the image itself.` Remove the named setting and restart the server.
+An unsupported setting such as `dockerfile_lines` can produce `0 entries` and `langgraph.json was not loaded: Unsupported LangGraph execution setting: dockerfile_lines. Fix: remove it; Omega builds the image itself.` Remove the named setting and restart the server.
 
 In a second terminal, request `/health` at the URL printed by `omega serve`, substituting its port below. This route does not require a token.
 
@@ -165,7 +177,7 @@ If the config refusal leaves no runnable graph, `/health` returns HTTP 503 with 
 
 <details><summary>Source</summary>
 
-- Config validation and per-entry refusals: `packages/studio/src/langgraph/config.ts:267-285`; `packages/studio/src/project/foreign-sources.ts:351-401`.
+- Config validation and per-entry refusals: `packages/studio/src/langgraph/config.ts:267-285`; `packages/studio/src/project/foreign-sources.ts:364-417`.
 - Docker preflight: `packages/agent-server/src/deploy/project-check.ts:109-119`; `packages/agent-server/src/deploy/project-check.ts:146`.
 - Token options and required startup authentication: `packages/cli/src/serve-command.ts:80-81`; `packages/cli/src/serve-command.ts:213-221`; `packages/agent-server/src/serve/token.ts:75-99`.
 - Serve refusal assertion and unauthenticated health: `packages/cli/src/serve-command.langgraph-refusal.test.ts:49-62`; `packages/agent-server/src/serve/front-server.ts:501-506`; `packages/agent-server/src/serve/health.ts:79-104`.
@@ -186,14 +198,14 @@ The native graph stream supplies incremental `message` text. A successful `final
 
 Native errors, interrupts, unsupported outputs, invalid frames, missing terminals, and iterator-cleanup failures must produce sanitized failure rather than a fabricated successful final. This adapter does not support interrupt/resume; `resume` is `null`.
 
-The Node runtime returns HTTP 404 with `error: run_not_active` when the run ID is not active. A thread forget returns HTTP 200 with `status: forgotten` even if there was no state to remove. For a selected graph with saved state, the runtime deletes that thread's checkpoint directory. These responses do not imply native graph cancellation or interrupt/resume support. See [`packages/bridge-runtime-node/src/runtime.mjs:129-147`](../../../../packages/bridge-runtime-node/src/runtime.mjs#L129-L147).
+The Node runtime returns HTTP 404 with `error: run_not_active` when the run ID is not active. A thread forget returns HTTP 200 with `status: forgotten` even if there was no state to remove. For a selected graph with saved state, the runtime deletes that thread's checkpoint directory. These responses do not imply native graph cancellation or interrupt/resume support. See [`packages/bridge-runtime-node/src/runtime.mjs:125-143`](../../../../packages/bridge-runtime-node/src/runtime.mjs#L129-L147).
 
 The calculator check ran a real Node child and the native SDK, with the model's HTTP replies simulated. It covered automatic discovery, streaming and replay of caller-supplied history across a child restart. Separate selected-graph tests cover object input, final channel values and checkpoint recovery across a child restart. The checks do not exercise live model providers.
 
 <details><summary>Source</summary>
 
-- Stream and final frame: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:183-221`.
-- Cancel and forget responses: `packages/bridge-runtime-node/src/runtime.mjs:129-147`. Checkpoint directory cleanup: `packages/bridge-runtime-node/src/registry.mjs:218-254`.
+- Stream and final frame: `packages/bridge-runtime-node/src/adapters/langgraph-js.ts:208-249`.
+- Cancel and forget responses: `packages/bridge-runtime-node/src/runtime.mjs:125-143`. Checkpoint directory cleanup: `packages/bridge-runtime-node/src/registry.mjs:370-406`.
 - Selected graph checks: `packages/bridge-runtime-node/tests/langgraph-js-native.test.mjs:66-110`.
 
 </details>

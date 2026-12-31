@@ -141,7 +141,7 @@ The health response reports `stopped` with its time and reason, and each stop an
 
 #### Emergency stop and escalation
 
-With `cancelInFlight: true` (`--emergency`), the stop also asks each run in progress to cancel and waits up to 5 seconds for each before it answers; a run executing under another revision's runtime is cancelled by that runtime on its own sweep. Cancellation is cooperative, so a run can still finish first: `result.affected` lists the runs this server cancelled, and the stop's receipt records how many it `cancelled` and how many are `incomplete`. This record is from a loopback Studio server with one run in flight:
+With `cancelInFlight: true` (`--emergency`), the stop first asks each run in progress to cancel, also one whose caller waits for the answer, and waits up to 5 seconds for each. Then it gives requests that are still open up to 10 seconds to end before it answers; a run executing under another revision's runtime is cancelled by that runtime on its own sweep. Cancellation is cooperative, so a run can still finish first: `result.affected` lists the runs this server cancelled, and the stop's receipt records how many it `cancelled` and how many are `incomplete`. This record is from a loopback Studio server with one run in flight:
 
 <!-- verified-by: packages/studio/src/deployment-stop-control.test.ts -->
 ```text
@@ -179,7 +179,7 @@ POST /studio/v1/runs {"entry":"echo","input":"while stopped"}
 503 {"error":{"code":"deployment_stopped","message":"This deployment is stopped; new work is refused until it is resumed","details":{"refusal":{"kind":"state","code":"DEPLOY_STOPPED","message":"This deployment is stopped by you; it answers again after a resume (omega deploy start, or POST /studio/v1/deployment/resume)."}}}}
 ```
 
-Reads, run cancellation and health stay available. Requests already admitted get up to 10 seconds to finish. A stop that another runtime of the deployment wrote (revision overlap on) answers the same 503 code and message without `details.refusal` in this release.
+Reads, run cancellation and health stay available. Requests already admitted get up to 10 seconds to finish; an emergency stop cancels their runs first. A stop that another runtime of the deployment wrote (revision overlap on) answers the same 503 code and message without `details.refusal` in this release.
 
 #### Refusal codes
 
@@ -233,7 +233,7 @@ Whether a refused message comes back depends on the platform. Pub/Sub retries a 
 
 <details><summary>Source</summary>
 
-Routes and authorization: `packages/agent-server/src/serve/front-server.ts:368-373`, `packages/agent-server/src/serve/auth/actions.ts:42-44`. Request body and refused operations: `packages/studio/src/deployment-stop.ts:53-72`. Refusal and admitted-request drain: `packages/studio/src/deployment-stop.ts:703-752`. Health field: `packages/agent-server/src/serve/agent-server.ts:526-527`. Records, escalation, version and the 503 refusal: `stopWithControl`, `resumeWithControl` and `assertRunning` in `packages/studio/src/deployment-stop.ts`; body actor and reason: `controlBody` in `packages/studio/src/routes/deployment-stop.ts`; actor names: `studioRunControlActor` in `packages/studio-protocol/src/run-control.ts`; texts and refusal codes: `packages/core/src/run-control.ts`; channel posts: `packages/agent-server/src/serve/mounts/channel-run-control.ts`; CLI lines: `packages/cli/src/run-control-summary.ts` and `packages/cli/src/deploy-local-management.ts`.
+Routes and authorization: `packages/agent-server/src/serve/front-server.ts:368-373`, `packages/agent-server/src/serve/auth/actions.ts:42-44`. Request body and refused operations: `packages/studio/src/deployment-stop.ts:53-72`. Refusal and admitted-request drain: `packages/studio/src/deployment-stop.ts:703-752`. Health field: `packages/agent-server/src/serve/agent-server.ts:527-528`. Records, escalation, version and the 503 refusal: `stopWithControl`, `resumeWithControl` and `assertRunning` in `packages/studio/src/deployment-stop.ts`; body actor and reason: `controlBody` in `packages/studio/src/routes/deployment-stop.ts`; actor names: `studioRunControlActor` in `packages/studio-protocol/src/run-control.ts`; texts and refusal codes: `packages/core/src/run-control.ts`; channel posts: `packages/agent-server/src/serve/mounts/channel-run-control.ts`; CLI lines: `packages/cli/src/run-control-summary.ts` and `packages/cli/src/deploy-local-management.ts`.
 
 </details>
 
@@ -264,7 +264,7 @@ The labels are joined with ` · `, for example `Slack retry 2 · ran once · 1 d
 
 <details><summary>Source</summary>
 
-Note: `packages/studio-ui/src/story/HeldNote.tsx:16-28` (`HeldNote`), `packages/studio-ui/src/story/HeldNote.tsx:11-14` (`heldReleasedAt`). Metadata written: `packages/agent-server/src/serve/mounts/channels-slack.ts:114-126` (`startRun`). Held on the first attempt only: `packages/agent-server/src/channels/slack-handler.ts:1134-1157` (`startRun`). Other starts drop it: `packages/studio/src/threads/run-start.ts:129-132`. Delivery words: `packages/studio-ui/src/story/channel-role.ts` (`deliveryWords`, `channelRoleWords`), turn line `packages/studio-ui/src/story/HeldNote.tsx`. Delivery recorded: `packages/agent-server/src/channels/slack-handler.ts` (`events`, `startRun`) and `packages/agent-server/src/serve/mounts/channel-inbox.ts` (`recordDuplicate`).
+Note: `packages/studio-ui/src/story/HeldNote.tsx:16-28` (`HeldNote`), `packages/studio-ui/src/story/HeldNote.tsx:11-14` (`heldReleasedAt`). Metadata written: `packages/agent-server/src/serve/mounts/channels-slack.ts:114-126` (`startRun`). Held on the first attempt only: `packages/agent-server/src/channels/slack-handler.ts:1134-1157` (`startRun`). Other starts drop it: `packages/studio/src/threads/run-start.ts:130-133`. Delivery words: `packages/studio-ui/src/story/channel-role.ts` (`deliveryWords`, `channelRoleWords`), turn line `packages/studio-ui/src/story/HeldNote.tsx`. Delivery recorded: `packages/agent-server/src/channels/slack-handler.ts` (`events`, `startRun`) and `packages/agent-server/src/serve/mounts/channel-inbox.ts` (`recordDuplicate`).
 
 </details>
 
@@ -280,7 +280,7 @@ If a stop or resume fails, the sheet shows `Could not stop the deployment: <mess
 
 <details><summary>Source</summary>
 
-Controls: `packages/studio-ui/src/app/StopControls.tsx:58-179` (`StopControls`), including the read at `:69-96`, the stop or resume at `:98-122` and the confirmation text. Header button: `packages/studio-ui/src/app/StopAction.tsx:18-32` (`StopAction`). Sheet: `packages/studio-ui/src/app/StopSheet.tsx:9-18` (`StopSheet`), title `packages/studio-ui/src/deployment/stop-words.ts:45-47` (`stopTitle`). A project's serve: `packages/studio-ui/src/app/header-actions.ts:63-67` (`serveOwnStop`). Deploy dialog: `packages/studio-ui/src/app/DeployPanels.tsx:258-448` (`DeployPanel`), its stop controls `packages/studio-ui/src/app/DeployPanels.tsx:454-528`. Stopped-turn words: `packages/studio-ui/src/story/TurnView.tsx:168-171` (`cancelledNote`).
+Controls: `packages/studio-ui/src/app/StopControls.tsx:58-180` (`StopControls`), including the read at `:69-96`, the stop or resume at `:98-122` and the confirmation text. Header button: `packages/studio-ui/src/app/StopAction.tsx:18-32` (`StopAction`). Sheet: `packages/studio-ui/src/app/StopSheet.tsx:9-18` (`StopSheet`), title `packages/studio-ui/src/deployment/stop-words.ts:45-47` (`stopTitle`). A project's serve: `packages/studio-ui/src/app/header-actions.ts:63-67` (`serveOwnStop`). Deploy dialog: `packages/studio-ui/src/app/DeployPanels.tsx:258-448` (`DeployPanel`), its stop controls `packages/studio-ui/src/app/DeployPanels.tsx:454-528`. Stopped-turn words: `packages/studio-ui/src/story/TurnView.tsx:169-172` (`cancelledNote`).
 
 </details>
 

@@ -1531,6 +1531,10 @@
       "group": "Internal names (not settings)",
       "description": "Set by `omega serve` next to `OMEGA_STUDIO_CONTEXT_REPAIR_POLICY_RECORD_STORE`: the context record store the policies' preferred context records are read from. Not a setting."
     },
+    "OMEGA_STUDIO_RETENTION": {
+      "group": "Stores and paths",
+      "description": "`off` makes `omega dev` and `omega serve` keep every run and chat in Studio's store. Unset, empty or `on`: ended runs older than 30 days are removed at start and every hour, and the oldest first while the store holds more than 2 GB; a chat is kept or goes as a whole, by the age of its last message. Any other value refuses to start. Set it in the shell that starts the server, not in the project's manifest."
+    },
     "OMEGA_STUDIO_RUN_STORE_URL": {
       "group": "Stores and paths",
       "description": "A `postgres://` or `postgresql://` URL that `omega serve` reads when `--run-store-url` is not given (the flag wins): the run path (run index, events, threads, idempotency keys, notices, each run's policy, and core's run records with each run's lineage and recorded graph) is on that database, in schema `omega_studio`; datasets, experiments and evaluators stay in the `--store` SQLite file and its sidecar folders. A managed revision on a run store URL needs the deployment's mask key in `OMEGA_RUN_STORE_MASK_KEY`, which `omega deploy` supplies. The URL is used to connect only: no error, log line or health output names any part of it (`packages/studio/src/runs/run-store-url.ts:38-45`, `packages/studio/src/runs/run-store-url.ts:53-57`, `packages/agent-server/src/serve/agent-server.ts:351-354`, `packages/cli/src/serve-command.ts:122-124`)."

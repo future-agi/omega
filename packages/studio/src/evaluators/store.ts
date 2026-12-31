@@ -1,6 +1,7 @@
 import { StudioEvaluatorError, StudioProtocolError, studioEvaluatorJudgeKey, type StudioEvaluatorCreateRequest, type StudioEvaluatorList, type StudioEvaluatorVersion } from "@omega/studio-protocol";
 import { datasetScopeKey, UNSTAMPED_DATASET_KEY, type StudioDatasetScope } from "../datasets/scope.js";
 import type { StudioDatasetAccess } from "../datasets/store.js";
+import { judgeParamsProblem } from "../experiments/evaluators.js";
 import type { StudioDevStore } from "../store/dev-store.js";
 import { changes, sqliteTransaction, type SqliteConnection } from "../store/sqlite.js";
 
@@ -73,6 +74,9 @@ export class StudioEvaluatorStore {
       if (previous !== undefined && own(previous, "judge_key") === key && own(previous, "description") === description) {
         return { created: false, evaluator: view(previous) };
       }
+      // A version never changes, so one that no run could use is refused before it is kept. One kept earlier is still read.
+      const problem = judgeParamsProblem(request.judge);
+      if (problem !== undefined) throw new StudioEvaluatorError("invalid_evaluator", `$.judge.params${problem.key === undefined ? "" : `.${problem.key}`}`, problem.message);
       const version = previous === undefined ? 1 : Number(own(previous, "version")) + 1;
       if (!Number.isSafeInteger(version)) throw new StudioEvaluatorError("invalid_evaluator", "$.version", "version exceeds the safe integer range");
       const createdAt = new Date().toISOString();

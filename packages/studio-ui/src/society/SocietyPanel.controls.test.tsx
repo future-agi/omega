@@ -81,6 +81,7 @@ async function show(
         fold={state.fold}
         board={state.board}
         boardMembers={state.boardMembers}
+        teams={state.controls.teams.get(memberId)}
         position={position}
         tab={undefined}
         selectTab={() => undefined}
@@ -190,6 +191,89 @@ describe("the Society panel's member controls", () => {
       ["run-1", { action: "hold", note: "Read the terms" }],
     ]);
   });
+
+  const event = (
+    frame: number,
+    kind: string,
+    nodeId: string,
+    metadata: Record<string, string>,
+  ): StudioSocietyFrame =>
+    ({ ...FRAMES[1]!, frame, sequence: frame, kind, nodeId, metadata }) as StudioSocietyFrame;
+  const TWO_TEAMS = [
+    FRAMES[0]!,
+    event(2, "agent.society.expanded", "acme", { goal: "Look at Acme" }),
+    event(3, "agent.society.expanded", "bolt", { goal: "Look at Bolt" }),
+    event(4, "agent.task.delegated", "bolt", {
+      memberId: "cy",
+      subtaskId: "part-1",
+      taskId: "bolt:member-task:1",
+    }),
+    event(5, "agent.control", "bolt", {
+      memberId: "cy",
+      subtaskId: "part-1",
+      taskId: "bolt:member-task:1",
+      action: "paused",
+      scope: "member",
+    }),
+    event(6, "agent.task.delegated", "acme", {
+      memberId: "cy",
+      subtaskId: "part-1",
+      taskId: "acme:member-task:1",
+    }),
+    event(7, "agent.task.completed", "acme", {
+      memberId: "cy",
+      subtaskId: "part-1",
+      taskId: "acme:member-task:1",
+    }),
+  ];
+  const team = (nodeId: string) =>
+    host.querySelector<HTMLElement>(
+      `[data-testid="society-team-controls"][data-node-id="${nodeId}"]`,
+    )!;
+
+  it("resumes a member in the team it was paused in, also when it works in another one since", async () => {
+    await show("cy", TWO_TEAMS);
+    expect(team("bolt").textContent).toContain("In Look at Bolt: paused, no new step until Resume");
+    expect(team("acme").dataset.paused).toBe("false");
+    await act(async () =>
+      team("bolt").querySelector<HTMLButtonElement>('[data-testid="society-resume"]')!.click(),
+    );
+    expect(api.societyMemberControl.mock.calls).toEqual([
+      ["run-1", "bolt:member-task:1", { action: "resume", society: "s1" }],
+    ]);
+    const status = () => host.querySelector('[data-testid="society-control-status"]')!.textContent;
+    expect(status()).toBe("Goes on in Look at Bolt.");
+    await show("cy", [
+      ...TWO_TEAMS,
+      event(8, "agent.control", "bolt", {
+        memberId: "cy",
+        taskId: "bolt:member-task:1",
+        action: "resumed",
+        scope: "member",
+      }),
+    ]);
+    expect(team("bolt").dataset.paused).toBe("false");
+  });
+
+  it("says what each control did, and when it came too late", async () => {
+    await show("cy");
+    const status = () => host.querySelector('[data-testid="society-control-status"]')!.textContent;
+    const said: (string | null)[] = [];
+    for (const id of ["pause", "resume", "stop", "hold", "release"]) {
+      await click(id);
+      said.push(status());
+    }
+    expect(said).toEqual([
+      "Paused in the society: no new step there until Resume. A model call that runs now is finished first.",
+      "Goes on in the society.",
+      "Stopped in the society.",
+      "Held: nobody starts a new task until Release swarm.",
+      "Released: the society goes on.",
+    ]);
+    api.societyMemberControl.mockResolvedValueOnce({ status: "not_running" });
+    await click("pause");
+    expect(status()).toBe("Nothing was done: this work is over, or the run has ended.");
+  });
 });
 
 /** One member with a task in each of two teams, as `[team, task number]`; each team has its own node. */
@@ -241,6 +325,14 @@ const rows = () =>
     row.dataset.state,
     row.dataset.paused,
   ]);
+const clickIn = (team: string, id: string) =>
+  act(async () =>
+    host
+      .querySelector<HTMLButtonElement>(
+        `[data-testid="society-team-controls"][data-node-id="${team}"] [data-testid="society-${id}"]`,
+      )!
+      .click(),
+  );
 const statusWords = () =>
   host.querySelector('[data-testid="society-control-status"]')?.textContent ?? "";
 
@@ -258,25 +350,39 @@ describe("a member who works in two teams", () => {
 
   it("sends Resume to the paused task, not to the latest one", async () => {
     await show("cy", TWO_TEAMS);
-    await click("resume");
+    await clickIn("kokken", "resume");
     await click("task-resume");
     const sent = ["run-1", "kokken:member-task:1", { action: "resume", society: "s1" }];
     expect(api.societyMemberControl.mock.calls).toEqual([sent, sent]);
-    expect(statusWords()).toBe("Resumed.");
+    expect(statusWords()).toBe("Goes on in kokken.");
   });
 
-  it("sends the buttons to the task the reader chose, and says which one that is", async () => {
+  it("sends a steer note to the task the reader chose, and says which one that is", async () => {
     await show("cy", TWO_TEAMS);
     expect(button("control-target").textContent).toContain("Ask Kokken for a quote");
     await act(async () => {
       host.querySelectorAll<HTMLButtonElement>('[data-testid="society-task-choose"]')[1]!.click();
     });
     expect(button("control-target").textContent).toContain("Ask Gryta for a quote");
-    await click("pause");
-    await click("stop");
+    await writeNote("Ask for the terms");
+    await click("steer");
+    expect(api.societyMemberControl.mock.calls).toEqual([
+      [
+        "run-1",
+        "gryta:member-task:1",
+        { action: "steer", note: "Ask for the terms", society: "s1" },
+      ],
+    ]);
+    expect(statusWords()).toBe("The member has the note in gryta.");
+  });
+
+  it("sends Pause and Stop to the team they stand beside, whichever task is chosen", async () => {
+    await show("cy", TWO_TEAMS);
+    await clickIn("gryta", "pause");
+    await clickIn("kokken", "stop");
     expect(api.societyMemberControl.mock.calls).toEqual([
       ["run-1", "gryta:member-task:1", { action: "pause", society: "s1" }],
-      ["run-1", "gryta:member-task:1", { action: "stop", society: "s1" }],
+      ["run-1", "kokken:member-task:1", { action: "stop", society: "s1" }],
     ]);
   });
 
@@ -307,10 +413,8 @@ describe("what the panel says a control did", () => {
   it("says the society is held until a release, and that a Resume under it still waits", async () => {
     await show("cy", [...TWO_TEAMS, swarm(7, "held")]);
     expect(button("held-note").textContent).toContain("nobody gets a new task until Release");
-    await click("resume");
-    expect(statusWords()).toBe(
-      "Resumed, but the society is held: the next task waits for Release swarm.",
-    );
+    await clickIn("kokken", "resume");
+    expect(statusWords()).toBe("Goes on in kokken after Release swarm: the society is held.");
     await show("cy", [...TWO_TEAMS, swarm(7, "held"), swarm(8, "released")]);
     expect(button("held-note")).toBeNull();
   });
@@ -319,15 +423,19 @@ describe("what the panel says a control did", () => {
     api.societyMemberControl.mockResolvedValueOnce({ status: "not_running" });
     await show("cy", TWO_TEAMS);
     await click("resume");
-    expect(statusWords()).toContain("Not resumed: this task is not paused");
+    expect(statusWords()).toContain("Not resumed: this work is not paused");
   });
 
   it.each([
-    ["pause", "delivered", "Paused: a running task ends first"],
-    ["stop", "not_running", "Nothing was done: this task is not running any more."],
-    ["hold", "delivered", "Held: nobody gets a new task until Release swarm."],
+    ["pause", "delivered", "Paused in gryta: no new step there until Resume."],
+    ["stop", "not_running", "Nothing was done: this work is over, or the run has ended."],
+    ["hold", "delivered", "Held: nobody starts a new task until Release swarm."],
     ["hold", "not_running", "Nothing was done: no society of this run is running."],
-    ["release", "delivered", "Released: waiting tasks go on"],
+    [
+      "release",
+      "delivered",
+      "Released: the society goes on. This member stays paused until Resume.",
+    ],
   ])("words %s answered %s", async (action, status, words) => {
     const answer =
       action === "hold" || action === "release" ? "societyControl" : "societyMemberControl";

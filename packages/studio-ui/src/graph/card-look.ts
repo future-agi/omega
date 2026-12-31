@@ -5,7 +5,7 @@
 // dimmed back to an earlier step says it too. A step a person's reject of its approval stopped reads Rejected, not Failed. While a plan is previewed, a step it runs again says ↻ "Will run" and one
 // it no longer reaches "Won't run". No tokens or cost ever sit on a card. A step that ran more than once
 // says ×N on line 3 beside its time, the sum of its runs' own times (Aggregated), or lists each run in order with its
-// pass, output and time (Expanded); a step running now inside a loop says which pass it is in ("pass 2 of 3").
+// pass, output and time (Expanded); a step running now inside a loop says which pass it is in ("pass 2 · max 3").
 
 import { NODE_STATUS_LOOK, REJECTED_LOOK, type NodeStatus, type StatusLook } from "../run/status.js";
 import type { CardFacts, StudioNodeData } from "./flow.js";
@@ -30,7 +30,7 @@ export interface CardLook {
   readonly status: NodeStatus | "static";
   /** "×3" on a step that ran more than once (its full words, "Ran 3 times", for the title). */
   readonly repeat: { readonly text: string; readonly words: string } | undefined;
-  /** "pass 2 of 3" on a step running now inside a loop. */
+  /** "pass 2 · max 3" on a step running now inside a loop. */
   readonly pass: string | undefined;
   /** Each run of the step, listed on an Expanded card. */
   readonly runs: readonly NodeRun[] | undefined;

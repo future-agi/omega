@@ -10,20 +10,25 @@ export interface CutOffStep {
   readonly name: string;
   /** Whether it can do something outside the run: a step that only reads the run's own state, or waits, cannot. */
   readonly acts: boolean;
-  /** An agent's step: the one kind whose calls a journal keeps from being sent again. */
-  readonly agent: boolean;
+  /**
+   * Whether a journal keeps its calls from being sent again: an agent's or a tool's step of a run that went with a journal and was
+   * cut off hard. A run that began without one has no call in it, whatever the entry keeps today. After an ordinary stop, which
+   * closes the run with a "failed" checkpoint, Continue runs the step under a new number and the journal does not know the call.
+   */
+  readonly journaled: boolean;
 }
 
 /**
- * Whether the calls of an entry's agent steps are kept in a journal, so that one with an unknown outcome is not sent again:
- * what the server says of the entry (`toolJournal`; "none" is no), else what omega serve does by itself.
+ * Whether the calls of an entry's agent and tool steps are known to be in a journal, so that one with an unknown outcome is not sent
+ * again: under omega serve, unless the server says that this entry has none (`toolJournal`). omega dev keeps one too, but its place can
+ * be another one at the next start (OMEGA_TOOL_JOURNAL_DIR), and a run does not say which one holds its calls: there Studio asks.
  */
 export function keepsCalls(entry: object | undefined, server: string | undefined): boolean {
   const said: unknown =
     entry !== undefined && Object.hasOwn(entry, "toolJournal")
       ? (entry as { readonly toolJournal?: unknown }).toolJournal
       : undefined;
-  return typeof said === "string" ? said !== "none" : server === "omega serve";
+  return server === "omega serve" && said !== "none";
 }
 
 /** The kinds of step that run no code or model of the project that could reach outside. */
@@ -35,6 +40,14 @@ const STAYS_INSIDE: ReadonlySet<string> = new Set([
   "output",
 ]);
 
+/** The checkpoint Continue goes on from. */
+const goesOnFrom = (view: StudioRunView): StudioRunView["checkpoints"][number] | undefined =>
+  [...view.checkpoints].reverse().find((item) => item.phase !== "failed");
+
+/** Whether the run went with a journal: core names the run in it, in the run's checkpoints, from the first start that keeps one. */
+const wentWithJournal = (view: StudioRunView): boolean =>
+  typeof goesOnFrom(view)?.state?.toolJournalRunId === "string";
+
 /**
  * What Continue starts with: the steps its newest checkpoint was about to run, whether or not they had run before (a loop
  * goes round to a step that is done). A checkpoint that closed the run as "failed" names none, and an ordinary stop can
@@ -42,7 +55,7 @@ const STAYS_INSIDE: ReadonlySet<string> = new Set([
  * with the run.
  */
 function startsWith(view: StudioRunView): readonly string[] {
-  const from = [...view.checkpoints].reverse().find((item) => item.phase !== "failed");
+  const from = goesOnFrom(view);
   if (from?.phase === "finished") return [];
   if (from !== undefined && from.nextNodeIds.length > 0) return [...new Set(from.nextNodeIds)];
   const statuses = statusesFromView(view);
@@ -59,16 +72,18 @@ export function cutOffSteps(
 ): readonly CutOffStep[] {
   if (view?.status !== "interrupted") return [];
   const ids = startsWith(view);
+  const kept = wentWithJournal(view) && view.checkpoints.at(-1)?.phase !== "failed";
   const known =
     graph === undefined ? ids : ids.filter((id) => graph.nodes.some((node) => node.id === id));
-  if (known.length === 0 && ids.length > 0) return [{ id: "", name: "", acts: true, agent: false }];
+  if (known.length === 0 && ids.length > 0)
+    return [{ id: "", name: "", acts: true, journaled: false }];
   return known.map((id) => {
     const kind = graph?.nodes.find((node) => node.id === id)?.kind;
     return {
       id,
       name: nodeTitle(graph, id),
       acts: kind === undefined || !STAYS_INSIDE.has(kind),
-      agent: kind === "agent",
+      journaled: kept && (kind === "agent" || kind === "tool"),
     };
   });
 }

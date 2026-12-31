@@ -27,7 +27,7 @@ describe("the old was-in notes per agent", () => {
 describe("the delete words for a project with many runs", () => {
   it("say every run is kept and marked, with no newest-only limit", () => {
     const words = deleteConfirmWords({ name: "Support triage", runCount: 5000 });
-    expect(words).toBe('Delete Support triage? Its 5000 runs are kept and show "Was in Support triage (deleted)".');
+    expect(words).toBe('Delete Support triage? Its 5000 runs are kept and show "Was in Support triage (deleted)" for 10 minutes, in which you can undo it; after that they have no project.');
     expect(words).not.toMatch(/newest/i);
   });
 

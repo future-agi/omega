@@ -25,7 +25,7 @@
       "packages/cli/src/permissions-command.ts:94-122": [{ "text": "return valueAfter(args, \"--permission-store\") ?? \".omega/tool-permissions.json\";", "sha": "9629da6b934c" }],
       "packages/cli/src/web-approval-gate.ts:240-260": [{ "text": "const isLow = (rating: typeof rated): boolean => rating.escalation === undefined && WEB_AUTO_APPROVED_RISKS.includes(rating.level);", "sha": "f5d3f289cbc3" }],
       "packages/core/src/approval-arguments.ts:108-127": [{ "text": "export function approvalEditedResult(", "sha": "ccbaf2b487da" }],
-      "packages/core/src/approval-arguments.ts:133-144": [{ "text": "export function editedCallMessage(", "sha": "f3acea67e031" }],
+      "packages/core/src/approval-arguments.ts:134-146": [{ "text": "export function editedCallMessage(", "sha": "499af24dffdb" }],
       "packages/core/src/approval-arguments.ts:54-78": [{ "text": "*/", "sha": "d2af1d0f33bd" }],
       "packages/core/src/framework.ts:2007-2008": [{ "text": "break;", "sha": "d69fa6a23bcb" }],
       "packages/core/src/framework.ts:2018-2024": [{ "text": "const gate = await handoffApprovalBlock(agent, handoff, handoffApprover(plan.options), plan.input.signal, handoffApprovals);", "sha": "ffa63ddbda16" }],
@@ -59,7 +59,7 @@
       "packages/core/src/tool-withdrawal-nested.test.ts:313-326": [{ "text": "available = false;", "sha": "4d95044ed742" }],
       "packages/core/src/worker-command-approval.ts:961-982": [{ "text": "*/", "sha": "d1c3a4b0d6d4" }],
       "packages/core/src/workflow.ts:3881-3912": [{ "text": "", "sha": "505e2f1963c9" }],
-      "packages/studio/src/interrupts/decision.ts:31-34": [{ "text": "if (typeof reason !== \"string\" || !hasDecisionReason(reason)) {", "sha": "b0073fa00205" }],
+      "packages/studio/src/interrupts/decision.ts:32-35": [{ "text": "if (typeof reason !== \"string\" || !hasDecisionReason(reason)) {", "sha": "b0073fa00205" }],
       "packages/studio/src/interrupts/routes.ts:157-170": [{ "text": "const background = prefersAsync(req);", "sha": "544976cb0d66" }]
     }
   }

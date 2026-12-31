@@ -211,9 +211,11 @@ describe("omega serve thread TTL", () => {
     const remove = await privateStudio(context);
     thread(context, "during_read");
     const id = run(context, "during_read", "succeeded");
-    const list = context.store.runs.list.bind(context.store.runs);
+    // The view reads the light rows of the run records (core-run-rows.ts).
+    const coreRuns = context.store.coreRuns!;
+    const list = coreRuns.all.bind(coreRuns);
     let pending = true;
-    vi.spyOn(context.store.runs, "list").mockImplementation(async () => {
+    vi.spyOn(coreRuns, "all").mockImplementation(async () => {
       const snapshot = await list();
       if (pending) {
         pending = false;
@@ -231,6 +233,7 @@ describe("omega serve thread TTL", () => {
     });
     const cutoff = new Date(context.time.now - MINUTE).toISOString();
     expect(await remove("during_read", [cutoff])).toBe(409);
+    expect(pending).toBe(false);
     expect(context.store.threads.get("during_read")).toBeDefined();
     expect(context.store.threads.runsOf("during_read")).toEqual([id]);
     expect(context.store.index.get(id)).toBeDefined();

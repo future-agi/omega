@@ -181,6 +181,21 @@ describe("filterTraceRows", () => {
     expect(labels(filterTraceRows(all, { text: "no such row", problemsOnly: false }))).toEqual(["Whole turn"]);
   });
 
+  it("finds the words of an answer, a result and an error, with the step above them", () => {
+    const nodes = TREE.nodes.map((node) => node.id === "step:policies:1" ? { ...step("policies", 10, 490), output: null, error: "No hotel service answers (tried 3 addresses)" }
+      : node.id === "step:writer:1" ? { ...step("writer", 4700, 900), output: { plan: [{ hotel: "Lumen", price: 41.5 }] } } : node);
+    const rows = traceTreeRows({ ...TREE, nodes }, title).rows;
+    const found = (text: string) => labels(filterTraceRows(rows, { text, problemsOnly: false })).slice(1);
+    expect(found("3 addresses")).toEqual(["Read the policies"]);
+    expect(found("lumen")).toEqual(["Write the brief"]);
+    expect(found("41.5")).toEqual(["Write the brief"]);
+    // The model's answer, and a tool's result.
+    expect(found("41 refunds")).toHaveLength(7);
+    expect(found("41")).toContain("acme_numbers");
+    // What went in is not searched in a model call: every later call holds the whole conversation.
+    expect(found("Find numbers.")).toEqual([]);
+  });
+
   it("problemsOnly keeps failed rows and the turn row", () => {
     const failing = { ...TREE, status: "failed" as const, nodes: TREE.nodes.map((node) => node.id === "model_n_1" ? { ...node, status: "failed" as const } : node.id === "step:policies:1" ? { ...node, status: "cancelled" as const } : node) };
     const rows = traceTreeRows(failing, title).rows;

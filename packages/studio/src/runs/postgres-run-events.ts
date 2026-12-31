@@ -79,9 +79,10 @@ export class PostgresStudioRunEventStore implements StudioRunEventStore {
     });
   }
 
-  async list(runId: string, afterSeq = 0): Promise<StudioLoggedEvent[]> {
+  async list(runId: string, afterSeq = 0, kinds?: readonly string[]): Promise<StudioLoggedEvent[]> {
     const result = await query(this.pool, "read run events",
-      "SELECT seq, event_json FROM studio_run_events WHERE run_id = $1 AND seq > $2 ORDER BY seq ASC", [runId, afterSeq]);
+      `SELECT seq, event_json FROM studio_run_events WHERE run_id = $1 AND seq > $2${kinds === undefined ? "" : " AND kind = ANY($3::text[])"} ORDER BY seq ASC`,
+      kinds === undefined ? [runId, afterSeq] : [runId, afterSeq, [...kinds]]);
     return result.rows.map((row) => ({ seq: Number(row.seq), event: JSON.parse(String(row.event_json)) as JsonObject }));
   }
 

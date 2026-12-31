@@ -1447,6 +1447,31 @@
                 ],
                 "additionalProperties": false
               }
+            },
+            "python": {
+              "type": "object",
+              "properties": {
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "maxItems": 3
+                },
+                "frameworks": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              "required": [
+                "files",
+                "frameworks"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
@@ -1481,6 +1506,49 @@
             },
             "deletesRuns": {
               "type": "boolean"
+            },
+            "retention": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "maxAgeDays": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "maxBytes": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "removed": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "runs": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "runs"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "maxAgeDays",
+                    "maxBytes"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
@@ -1882,6 +1950,14 @@
             }
           }
         },
+        "toolJournal": {
+          "enum": [
+            "explicit",
+            "default",
+            "run-store",
+            "none"
+          ]
+        },
         "interrupts": {
           "type": "boolean"
         },
@@ -1907,6 +1983,10 @@
                 "string",
                 "null"
               ]
+            },
+            "path": {
+              "type": "string",
+              "minLength": 1
             }
           },
           "required": [

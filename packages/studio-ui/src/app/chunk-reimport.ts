@@ -77,9 +77,9 @@ export async function retryChunk(path: string, retry: number): Promise<unknown> 
   try {
     return await reimportGraph(new URL(path, location.origin).href, retry, {
       load: (url) => import(/* @vite-ignore */ url),
-      // `reason` is the cause the chunk's shell shows (app/lazy-chunk.ts).
+      // `reason` is the cause the chunk's shell shows, `gone` that the server has no such file any more (app/lazy-chunk.ts).
       async source(url) {
-        const failed = (reason?: string, status = "no answer") => Object.assign(new Error(`Could not read Studio chunk ${url}: ${status}`), { reason });
+        const failed = (reason?: string, status = "no answer") => Object.assign(new Error(`Could not read Studio chunk ${url}: ${status}`), { reason, ...(status === "404" ? { gone: true } : {}) });
         const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(CHUNK_TIMEOUT_MS) }).catch((error: unknown) => {
           throw failed((error as Error | undefined)?.name === "TimeoutError" ? "The request timed out." : "The connection failed.");
         });

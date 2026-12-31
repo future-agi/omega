@@ -16,7 +16,7 @@ npm install @future-agi/omega-bridge-runtime-node@1.9.0
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/bridge-runtime-node` | No module comment. | `packages/bridge-runtime-node/dist/registry.mjs` | `packages/bridge-runtime-node/dist/registry.mjs` | 10 |
+| `@omega/bridge-runtime-node` | No module comment. | `packages/bridge-runtime-node/dist/registry.mjs` | `packages/bridge-runtime-node/dist/registry.mjs` | 13 |
 | `@omega/bridge-runtime-node/runtime` | No module comment. | `packages/bridge-runtime-node/dist/runtime.mjs` | `packages/bridge-runtime-node/dist/runtime.mjs` | not built |
 
 ## `@omega/bridge-runtime-node` value exports
@@ -27,8 +27,11 @@ npm install @future-agi/omega-bridge-runtime-node@1.9.0
 | `UnsafeThreadPath` | class | — | `packages/bridge-runtime-node/dist/registry.mjs` |
 | `discover` | function | — | `packages/bridge-runtime-node/dist/registry.mjs` |
 | `forgetThread` | function | — | `packages/bridge-runtime-node/dist/registry.mjs` |
+| `graphFailure` | function | The load error of the graph `exported` of `module`, or undefined for a fault that has no place in the project. | `packages/bridge-runtime-node/dist/registry.mjs` |
 | `jsonValue` | function | — | `packages/bridge-runtime-node/dist/registry.mjs` |
 | `loadAdapters` | function | — | `packages/bridge-runtime-node/dist/registry.mjs` |
+| `placed` | function | The message of a failed run's frame, with the file and line in the project when runFailure made it. | `packages/bridge-runtime-node/dist/registry.mjs` |
+| `runFailure` | function | The end of a run that failed: the kind of the error, its code, and the key that it asks for by its name. | `packages/bridge-runtime-node/dist/registry.mjs` |
 | `selectLangGraph` | function | — | `packages/bridge-runtime-node/dist/registry.mjs` |
 | `threadState` | function | — | `packages/bridge-runtime-node/dist/registry.mjs` |
 | `validateEntry` | function | — | `packages/bridge-runtime-node/dist/registry.mjs` |

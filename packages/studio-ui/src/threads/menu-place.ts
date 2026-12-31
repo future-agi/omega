@@ -28,11 +28,15 @@ export function menuPlace(
 ): MenuPlace {
   const end = anchor.right - size.width;
   const left = Math.max(edge, Math.min(end < edge ? anchor.left : end, view.width - edge - size.width));
-  const fitsBelow = size.height <= view.height - edge - anchor.bottom - gap;
+  const fitsBelowView = size.height <= view.height - edge - anchor.bottom - gap;
+  const fitsBelowCeiling = bounds?.capAbove === true && bounds.ceiling !== undefined
+    ? size.height <= Math.min(view.height - edge, bounds.ceiling) - anchor.bottom - gap
+    : fitsBelowView;
   const aboveEnd = bounds?.capAbove === true && bounds.ceiling !== undefined
     ? Math.min(anchor.top - gap, bounds.ceiling)
     : anchor.top - gap;
   const fitsAbove = size.height <= aboveEnd - edge;
+  const fitsBelow = fitsBelowCeiling || (fitsBelowView && !fitsAbove);
   if (bounds?.capAbove === true && !fitsBelow && !fitsAbove) {
     const maxHeight = Math.max(0, aboveEnd);
     if (size.height <= maxHeight) return { top: maxHeight - size.height, left };

@@ -5,6 +5,9 @@ import type { StudioWorkflowFixture } from "../server.js";
 // A leaf module: the worker imports it without loading Studio's chat code.
 export const MEMORY_UNAVAILABLE: StudioRunMemory = { available: false, reason: "This entry does not expose its memory store here." };
 
+/** The run was made by code that is not loaded any more. Its memory is there, but it is read through the code of its own run only. */
+export const MEMORY_OF_EARLIER_CODE: StudioRunMemory = { available: false, reason: "Your code was loaded again since this answer. Ask once more in this chat to see its memory here." };
+
 /** Optional search parameters forwarded into `listRuntimeMemory`. */
 export interface StudioRunMemorySearch {
   readonly q?: string;
@@ -43,6 +46,34 @@ function normalizeScore(raw: number, maxRaw: number): number {
   return Math.round(Math.max(0, Math.min(1, value)) * 1000) / 1000;
 }
 
+/**
+ * Whether the store can compare meanings. A store with a place for an embedder can when one is there: the descriptor of such a store
+ * names what its database can do, with or without one. The descriptor decides only for a store that has no such place.
+ * Without an embedder a search compares words, whatever mode was asked for.
+ */
+function searchesByMeaning(store: object): boolean {
+  try {
+    if (ranksByVectors(store)) return true;
+    if (Object.hasOwn(store, "embedder")) return false;
+    // A store in front of another one: the inner one searches.
+    const inner: unknown = Object.hasOwn(store, "inner") ? Reflect.get(store, "inner") : undefined;
+    if (inner !== null && typeof inner === "object" && Object.hasOwn(inner, "embedder")) return ranksByVectors(inner);
+    return describesVectorSearch(store);
+  } catch { return false; }
+}
+
+/** An embedder of its own, or a vector source it was given to ask (`vectorSource`). */
+function ranksByVectors(store: object): boolean {
+  return ["embedder", "vectorSource"].some((name) => Object.hasOwn(store, name) && Reflect.get(store, name) != null);
+}
+
+function describesVectorSearch(store: object): boolean {
+  const describe: unknown = Reflect.get(store, "describe");
+  const described: unknown = typeof describe === "function" ? Reflect.apply(describe, store, []) : undefined;
+  const capabilities = described !== null && typeof described === "object" && Object.hasOwn(described, "capabilities") ? (described as { readonly capabilities: unknown }).capabilities : undefined;
+  return capabilities !== null && typeof capabilities === "object" && Object.hasOwn(capabilities, "vectorSearch") && (capabilities as { readonly vectorSearch: unknown }).vectorSearch === true;
+}
+
 /** Callers have already refused omega-agent and bridge entries; filter and cap before records leave their runtime. */
 export async function listRuntimeMemory(fixture: StudioWorkflowFixture | undefined, identity: MemoryScopeIdentity, search?: StudioRunMemorySearch): Promise<StudioRunMemory> {
   if (fixture === undefined) return MEMORY_UNAVAILABLE;
@@ -72,15 +103,18 @@ export async function listRuntimeMemory(fixture: StudioWorkflowFixture | undefin
       changeable: memoryCallerMayDelete(record, { identity }, tenancy), shared: scope === "global" || (scope === "session" && ownerId == null),
       ...(record.metadata === undefined ? {} : { metadata: record.metadata }), ...(memoryKind === undefined ? {} : { memoryKind }) };
   });
+  const semanticSearch = searchesByMeaning(runtime.memory);
+  const can = semanticSearch ? { semanticSearch } as const : {};
   const scopeFilter = search?.scope;
   const scoped = scopeFilter === undefined ? visible : visible.filter((record) => record.scope === scopeFilter);
   const queryText = search?.q?.trim() ?? "";
   if (queryText === "") {
     // list has no paging options: the cap bounds the response, not the underlying read.
     const records = scoped.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 200);
-    return { available: true, records };
+    return { available: true, records, ...can };
   }
-  const requestedMode: StudioMemorySearchMode = search?.mode ?? "semantic";
+  // The mode the store can serve, not the one asked for: words found by a store without an embedder are not a match by meaning.
+  const requestedMode: StudioMemorySearchMode = semanticSearch ? search?.mode ?? "semantic" : "lexical";
   const byId = new Map(scoped.map((record) => [record.id, record]));
   const scopes: MemoryScope[] = scopeFilter === undefined ? [...ALL_MEMORY_SCOPES] : [scopeFilter];
   const scored: StudioMemoryRecord[] = [];
@@ -91,13 +125,15 @@ export async function listRuntimeMemory(fixture: StudioWorkflowFixture | undefin
         text: queryText,
         scopes,
         limit: 200,
-        retrieval: { mode: requestedMode === "semantic" ? "hybrid" : "keyword" }
+        retrieval: { mode: search?.mode === "lexical" ? "keyword" : "hybrid" }
       });
       const matchedHits = hits.filter((hit) => byId.has(hit.record.id) && Number.isFinite(hit.score) && hit.score > 0);
+      // An embedder that could not answer leaves the store with its word scores: the hits then carry no similarity.
+      if (matchedHits.length > 0 && matchedHits.every((hit) => hit.signals !== undefined && !Object.hasOwn(hit.signals, "embeddingScore"))) effectiveMode = "lexical";
       const maxRaw = matchedHits.reduce((best, hit) => Math.max(best, hit.score), 0);
       for (const hit of matchedHits) {
         const base = byId.get(hit.record.id)!;
-        scored.push({ ...base, score: normalizeScore(hit.score, maxRaw), matchMode: requestedMode });
+        scored.push({ ...base, score: normalizeScore(hit.score, maxRaw), matchMode: effectiveMode });
       }
     } catch {
       effectiveMode = "lexical";
@@ -113,7 +149,7 @@ export async function listRuntimeMemory(fixture: StudioWorkflowFixture | undefin
     }
   }
   scored.sort((a, b) => (b.score ?? 0) - (a.score ?? 0) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
-  return { available: true, records: scored.slice(0, 200), searchMode: effectiveMode };
+  return { available: true, records: scored.slice(0, 200), searchMode: effectiveMode, ...can };
 }
 
 // Store classes may declare tenancy on their prototype; ignore ambient Object.prototype defaults.

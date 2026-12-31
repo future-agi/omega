@@ -189,7 +189,7 @@ export function anthropicStreamError(
   const error = event.error !== null && typeof event.error === "object" ? (event.error as Record<string, unknown>) : {};
   const type = typeof error.type === "string" ? error.type : "";
   const status = ANTHROPIC_ERROR_STATUS[type] ?? 500;
-  return new ModelProviderHttpError(streamErrorMessage(providerId, status, event, maskDiagnostic), status);
+  return withChargeVeto(saysCharge(event), new ModelProviderHttpError(streamErrorMessage(providerId, status, event, maskDiagnostic), status));
 }
 
 /**
@@ -208,7 +208,7 @@ const RESPONSES_ERROR_STATUS: Readonly<Record<string, number>> = Object.freeze({
   server_error: 500,
   vector_store_timeout: 500,
   service_unavailable: 503,
-  overloaded: 503
+  overloaded: 503, server_is_overloaded: 503, no_capacity: 503, slow_down: 503
 });
 
 /** The longest provider message a Responses stream error carries. */
@@ -236,7 +236,7 @@ export function responsesStreamError(
     text = "[diagnostic withheld]";
   }
   const message = `Responses stream error: ${status}${code !== undefined ? ` ${code}` : ""}${text !== "" ? ` ${text}` : ""}`;
-  const error = new ModelProviderHttpError(message, status);
+  const error = withChargeVeto(saysCharge(event), new ModelProviderHttpError(message, status));
   if (code !== undefined) Object.defineProperty(error, "providerCode", { value: code, enumerable: false });
   return error as ModelProviderHttpError & { readonly providerCode?: string };
 }
@@ -263,7 +263,7 @@ export function streamErrorChunk(
 ): ModelProviderHttpError {
   const error = chunk.error !== null && typeof chunk.error === "object" ? (chunk.error as Record<string, unknown>) : {};
   const status = streamErrorStatus(error);
-  return new ModelProviderHttpError(streamErrorMessage(providerId, status, chunk, maskDiagnostic), status);
+  return withChargeVeto(saysCharge(chunk), new ModelProviderHttpError(streamErrorMessage(providerId, status, chunk, maskDiagnostic), status));
 }
 
 /** The masked message of a failure a stream reported in its body. */
@@ -296,3 +296,34 @@ function maskStreamErrorDiagnostic(value: unknown, mask: (text: string) => strin
   return value;
 }
 import { textStart } from "./society-text-cut.js";
+
+/**
+ * The error a Responses stream's `response.failed` stands for. `message` stays as it is. The event's code goes with it as
+ * `providerCode`, and a code that names a refusal (no room, too many requests) gives it the status of that refusal, so the
+ * default retry can send the call again. Any other failure keeps no status: the model may have worked on it.
+ */
+export function responsesFailedError(event: Readonly<Record<string, unknown>>, message: string): Error & { readonly providerCode?: string } {
+  const response = event.response !== null && typeof event.response === "object" ? (event.response as Record<string, unknown>) : {};
+  const failure = response.error !== null && typeof response.error === "object" ? (response.error as Record<string, unknown>) : {};
+  const code = typeof failure.code === "string" && /^[a-z0-9_.-]{1,64}$/i.test(failure.code) ? failure.code : undefined;
+  const status = code !== undefined && code.toLowerCase() !== "insufficient_quota" ? RESPONSES_ERROR_STATUS[code.toLowerCase()] : undefined;
+  const error = status !== undefined && isRetryableHttpStatus(status) ? withChargeVeto(saysCharge(event), new ModelProviderHttpError(message, status)) : new Error(message);
+  if (code !== undefined) Object.defineProperty(error, "providerCode", { value: code, enumerable: false });
+  return error as Error & { readonly providerCode?: string };
+}
+import { isRetryableHttpStatus } from "./model-provider-http-error.js";
+import { withChargeVeto } from "./one-key-gateway-evidence.js";
+
+/**
+ * Whether the event that ends a broken stream says that the call was charged, or that this is not known: the gateway writes
+ * `charged` into the `metadata` of the error, or of the event when it has no error object. The word only forbids a second
+ * send. `false`, and an event without it, leave the decision to the status.
+ */
+function saysCharge(event: Readonly<Record<string, unknown>>): boolean {
+  const field = (value: unknown, key: string): unknown =>
+    value !== null && typeof value === "object" && Object.hasOwn(value, key) ? (value as Record<string, unknown>)[key] : undefined;
+  return [field(event, "error"), field(field(event, "response"), "error"), event].some((holder) => {
+    const charged = field(field(holder, "metadata"), "charged");
+    return charged !== undefined && charged !== false;
+  });
+}

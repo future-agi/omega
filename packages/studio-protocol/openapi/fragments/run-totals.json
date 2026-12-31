@@ -4,7 +4,7 @@
     "/studio/v1/runs/{runId}/totals": {
       "get": {
         "operationId": "getRunTotals",
-        "summary": "The run line's numbers, derived from what Studio recorded: wall time split into agent time, time a person took and idle time (they add up exactly); model and tool calls; tokens reported; cost over the priced calls, with the models left unpriced and why; and the step rows they add up from.",
+        "summary": "The run line's numbers, derived from what Studio recorded: wall time split into agent time, time a person took and idle time (they add up exactly); model and tool calls; tokens reported; cost over the priced calls, with the models left unpriced and why; and the step rows they add up from. What agents that the run asked used in runs of their own is in `asked` alone.",
         "tags": [
           "Runs"
         ],
@@ -313,6 +313,44 @@
         }
       }
     },
+    "StudioAskedTotals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "runs",
+        "modelCalls",
+        "toolCalls",
+        "byModel",
+        "tokens",
+        "cost"
+      ],
+      "properties": {
+        "runs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "modelCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "toolCalls": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "byModel": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/StudioModelTotals"
+          }
+        },
+        "tokens": {
+          "$ref": "#/components/schemas/StudioTokenTotals"
+        },
+        "cost": {
+          "$ref": "#/components/schemas/StudioCostTotals"
+        }
+      }
+    },
     "StudioRunTotals": {
       "type": "object",
       "additionalProperties": false,
@@ -404,6 +442,9 @@
         "cost": {
           "$ref": "#/components/schemas/StudioCostTotals"
         },
+        "asked": {
+          "$ref": "#/components/schemas/StudioAskedTotals"
+        },
         "steps": {
           "type": "array",
           "items": {
@@ -469,6 +510,9 @@
         },
         "cost": {
           "$ref": "#/components/schemas/StudioCostTotals"
+        },
+        "asked": {
+          "$ref": "#/components/schemas/StudioAskedTotals"
         }
       }
     }

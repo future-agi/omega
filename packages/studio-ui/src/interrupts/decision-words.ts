@@ -7,6 +7,7 @@ import type { StudioAnswerProblem, StudioCaller, StudioInterrupt, StudioInterrup
 import { StudioClientError } from "@omega/studio-protocol/client";
 import { personWords } from "../connection/caller-words.js";
 import { owner } from "../run/reader-words.js";
+import { isLangGraphWait } from "./answer-schema.js";
 
 /**
  * What a decision is on: its step's label (else id); for a wait lifted from an embedded child, "Parent › child", the
@@ -135,10 +136,10 @@ export function callerActorWords(actor: string, caller: StudioCaller | null | un
 }
 
 /** "Decided by you at 10:04: Approved"; the server's local actor is the person using this Studio. */
-export function decidedLine(resolution: StudioInterruptResolution): string {
+export function decidedLine(resolution: StudioInterruptResolution, answered = false): string {
   const at = Date.parse(resolution.resolvedAt);
   const time = Number.isFinite(at) ? ` at ${new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : "";
-  return `Decided by ${actorWords(resolution.actor)}${time}: ${DECISION_WORD[resolution.decision]}`;
+  return `Decided by ${actorWords(resolution.actor)}${time}: ${DECISION_WORD[answered && resolution.decision === "approve" ? "answer" : resolution.decision]}`;
 }
 
 export function problemText(error: unknown): string {
@@ -188,8 +189,12 @@ function compactValue(value: unknown): string {
  * key ends `:interrupt:<n>` carries one; an ordinary wait's input is what led to it, which "What led here" quotes.
  */
 export function toolInterruptAsk(interrupt: Pick<StudioInterrupt, "kind" | "key" | "input">): ToolInterruptAsk | undefined {
+  return askOf(interrupt, isToolInterruptWait(interrupt));
+}
+
+function askOf(interrupt: Pick<StudioInterrupt, "input">, asks: boolean): ToolInterruptAsk | undefined {
   const input: unknown = interrupt.input;
-  if (!isToolInterruptWait(interrupt) || input === null || input === undefined) return undefined;
+  if (!asks || input === null || input === undefined) return undefined;
   if (typeof input === "string") return { question: cutText(input, MAX_QUESTION_CHARACTERS), json: false, fields: [], moreFields: 0 };
   if (typeof input === "object" && !Array.isArray(input)) {
     const record = input as Record<string, unknown>;
@@ -207,9 +212,31 @@ export function toolInterruptAsk(interrupt: Pick<StudioInterrupt, "kind" | "key"
   return text === undefined ? undefined : { question: cutText(text, MAX_QUESTION_CHARACTERS), json: true, fields: [], moreFields: 0 };
 }
 
-/** A tool step's question as one line for the waiting list, cut to MAX_WAITING_QUESTION_CHARACTERS; none for a JSON payload. */
+/** Whether a LangGraph graph asked with interrupt(value): the value is its question, and the server keeps it as the wait's input. */
+export function isGraphQuestion(interrupt: Pick<StudioInterrupt, "kind" | "key">): boolean {
+  return interrupt.kind === "wait" && isLangGraphWait(interrupt);
+}
+
+/** The most answers a question offers as buttons, and the most characters of one. */
+const MAX_CHOICES = 8;
+const MAX_CHOICE_CHARACTERS = 40;
+
+/**
+ * The answers that a question lists itself, in the words it understands (`answer_with`, `options` or `choices`, a list of
+ * different short texts); none when it lists anything else.
+ */
+export function answerChoices(interrupt: Pick<StudioInterrupt, "kind" | "key" | "input">): readonly string[] {
+  const input: unknown = interrupt.input;
+  if (!(isGraphQuestion(interrupt) || isToolInterruptWait(interrupt)) || typeof input !== "object" || input === null || Array.isArray(input)) return [];
+  const record = input as Record<string, unknown>;
+  const list = ["answer_with", "options", "choices"].flatMap((key) => (Object.hasOwn(record, key) && Array.isArray(record[key]) ? [record[key] as readonly unknown[]] : []))[0];
+  if (list === undefined || list.length < 2 || list.length > MAX_CHOICES || new Set(list).size !== list.length) return [];
+  return list.every((item): item is string => typeof item === "string" && item.trim() !== "" && Array.from(item).length <= MAX_CHOICE_CHARACTERS) ? list : [];
+}
+
+/** A tool step's or a graph's question as one line for the lists of what waits, cut to MAX_WAITING_QUESTION_CHARACTERS; none for a JSON payload. */
 export function waitingQuestion(interrupt: Pick<StudioInterrupt, "kind" | "key" | "input">): string | undefined {
-  const ask = toolInterruptAsk(interrupt);
+  const ask = askOf(interrupt, isToolInterruptWait(interrupt) || isGraphQuestion(interrupt));
   if (ask === undefined || ask.json) return undefined;
   const line = ask.question.replace(/\s+/g, " ").trim();
   return line === "" ? undefined : cutText(line, MAX_WAITING_QUESTION_CHARACTERS);

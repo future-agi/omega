@@ -1,0 +1,121 @@
+{
+  "x-omega-fragment": "verdicts",
+  "paths": {
+    "/studio/v1/verdicts/{verdictId}": {
+      "get": {
+        "operationId": "getVerdict",
+        "summary": "Why a candidate run was promoted or rejected against its baseline run: both scores, the bar and the decision. Deleting either run deletes the verdict.",
+        "tags": [
+          "Runs"
+        ],
+        "parameters": [
+          {
+            "name": "verdictId",
+            "in": "path",
+            "required": true,
+            "description": "The promotion decision's id, as a run record's promotionDecisionId names it.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The recorded comparison.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioVerdict"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No valid token: open Studio from the link omega dev printed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The Host or Origin is not this local server or an allowed origin.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "not_found: no verdict is stored under this id, or the caller may not read both of its runs.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "schemas": {
+    "StudioVerdict": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "verdictId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "candidateRunId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "baselineRunId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "metric": {
+          "type": "string",
+          "minLength": 1
+        },
+        "candidateScore": {
+          "type": "number"
+        },
+        "baselineScore": {
+          "type": "number"
+        },
+        "bar": {
+          "type": "number"
+        },
+        "decision": {
+          "enum": [
+            "promoted",
+            "rejected"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "verdictId",
+        "candidateRunId",
+        "baselineRunId",
+        "candidateScore",
+        "baselineScore",
+        "bar",
+        "decision",
+        "reason"
+      ]
+    }
+  }
+}

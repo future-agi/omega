@@ -22,6 +22,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Browser, Page } from "playwright";
 import { calmViolations, openEntry, startRun, STUDIO_SELECTORS as S, waitForRunStatus } from "../src/testing/page-objects.js";
+import { exactCostWords } from "../src/calls/call-words.js";
 import { e2eEngines, killAllDevServers, launchEngine, linkProjectModules, REPO, startDev, watchedContext, workspace, type DevServer, type EngineName } from "./harness.js";
 
 const MODEL = "support-tools-function-deterministic";
@@ -31,8 +32,6 @@ const LIVE_CREDENTIALS = process.env.STUDIO_E2E_VERTEX_CREDENTIALS;
 const EVIDENCE = path.join(REPO, ".omega", "studio-10x", "s1-l3");
 const runIdOf = (page: Page) => new URLSearchParams(new URL(page.url()).hash.split("?")[1] ?? "").get("run") ?? "";
 const node = (id: string) => `[data-testid="studio-node"][data-node-id="${id}"]`;
-/** The page's words for a cost (calls/call-words.ts). */
-const costWords = (usd: number) => `$${usd.toFixed(usd < 0.01 ? 4 : 2)}`;
 const pico = (usd: number) => Math.round(usd * 1e12);
 
 async function api<T = any>(server: DevServer, method: string, route: string, body?: unknown): Promise<{ status: number; body: T; text: string }> {
@@ -205,7 +204,7 @@ describe.each(e2eEngines())("L3 prices, run totals and model keys in %s (built o
     // 32 input tokens at $3/M and 9 generated at $15/M = $0.000231; the reply reported no tokens, so it is not priced.
     expect(models.map((item: { costUsd: number | null }) => item.costUsd)).toEqual([0.000231, null]);
     await openCalls(page, "assist");
-    expect(await shownCost(page)).toBe(costWords(0.000231));
+    expect(await shownCost(page)).toBe(exactCostWords(0.000231));
     // The price it was priced at, and how the cost was worked out from the numbers shown (finding 3 of the S1 verify).
     expect(models[0]).toMatchObject({ price: { inputPerMillionUsd: 3, outputPerMillionUsd: 15 } });
     expect(await shownPrice(page)).toEqual({
@@ -240,7 +239,7 @@ describe.each(e2eEngines())("L3 prices, run totals and model keys in %s (built o
     expect(Date.now() - begun).toBeLessThan(3_000);
     unlinkSync(fifo); // the live part scans every file under ws.dir, and reading a FIFO would wait for a writer
     record(`scripted-${engine}.json`, {
-      engine, runId, shownCost: costWords(0.000231),
+      engine, runId, shownCost: exactCostWords(0.000231),
       calls: models.map((item: { costUsd: unknown; usage: unknown }) => ({ usage: item.usage, costUsd: item.costUsd })), totals
     });
     const route = new URL(page.url()).hash;
@@ -293,8 +292,8 @@ describe.each(e2eEngines())("L3 prices, run totals and model keys in %s (built o
       expect(totals.tokens).toMatchObject({ input: call.usage.inputTokens, output: call.usage.outputTokens, reasoning: thinking, total: call.usage.totalTokens });
       expect(totals.agentMs + totals.humanWaitMs + totals.idleMs).toBe(totals.wallMs);
       await openCalls(page, "reply");
-      expect(await shownCost(page)).toBe(costWords(call.costUsd));
-      record(`live-${engine}.json`, { engine, runId, model: call.model, usage: call.usage, costUsd: call.costUsd, shownCost: costWords(call.costUsd),
+      expect(await shownCost(page)).toBe(exactCostWords(call.costUsd));
+      record(`live-${engine}.json`, { engine, runId, model: call.model, usage: call.usage, costUsd: call.costUsd, shownCost: exactCostWords(call.costUsd),
         answerHasOrderId: true, totals: { wallMs: totals.wallMs, agentMs: totals.agentMs, cost: totals.cost } });
       const route = new URL(page.url()).hash;
       await clean(watched);

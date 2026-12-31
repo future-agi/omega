@@ -16,7 +16,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/studio-protocol` | No module comment. | `packages/studio-protocol/src/index.ts` | `packages/studio-protocol/dist/index.js` | 789 |
+| `@omega/studio-protocol` | No module comment. | `packages/studio-protocol/src/index.ts` | `packages/studio-protocol/dist/index.js` | 793 |
 | `@omega/studio-protocol/client` | The browser-safe Studio client: `@omega/studio-protocol/client`. | `packages/studio-protocol/src/client/index.ts` | `packages/studio-protocol/dist/client/index.js` | 487 |
 | `@omega/studio-protocol/zone` | No module comment. | `packages/studio-protocol/src/run-analytics-zone.ts` | `packages/studio-protocol/dist/run-analytics-zone.js` | 6 |
 | `@omega/studio-protocol/testing` | `@omega/studio-protocol/testing`: helpers for tests of Studio's views, never imported by the page or the server. | `packages/studio-protocol/src/testing/index.ts` | `packages/studio-protocol/dist/testing/index.js` | 4 |
@@ -54,6 +54,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `RUN_RECORD_ACTOR_DISPLAY_MAX` | const | The longest actor display name a record carries. | `packages/studio-protocol/src/run-record.ts` |
 | `RUN_RECORD_ACTOR_KINDS` | const | Every actor kind. | `packages/studio-protocol/src/run-record.ts` |
 | `RUN_RECORD_COMPONENT_SCHEMAS` | const | JSON Schemas of the run record shapes, merged into the OpenAPI components. | `packages/studio-protocol/src/run-record.ts` |
+| `RUN_RECORD_EVENT_KINDS` | const | The kinds of event a record is derived from: a host with a long event log reads only these. | `packages/studio-protocol/src/run-record.ts` |
 | `RUN_RECORD_REFUSAL_CODES` | const | The refusal codes Core names, with their kind, words and whether starting again can help. | `packages/studio-protocol/src/run-record.ts` |
 | `RUN_RECORD_SCHEMA` | const | The record's schema identity. | `packages/studio-protocol/src/run-record.ts` |
 | `RUN_RECORD_SOURCES` | const | Every run record source. | `packages/studio-protocol/src/run-record.ts` |
@@ -222,7 +223,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `STUDIO_NOT_REWOUND` | const | Effects a fork or replay does not undo, displayed in every preview. | `packages/studio-protocol/src/fork.ts` |
 | `STUDIO_OPENAPI_MODULES` | const | — | `packages/studio-protocol/src/conformance/openapi-modules.ts` |
 | `STUDIO_OPENAPI_PATH` | const | — | `packages/studio-protocol/src/info.ts` |
-| `STUDIO_OPERATIONS` | const | Every operation: the core ones here, then each module's from the module index (openapi-modules.ts). | `packages/studio-protocol/src/conformance/openapi.ts` |
+| `STUDIO_OPERATIONS` | const | Every operation of Studio's own routes: the core ones here, then each module's from the module index (openapi-modules.ts). | `packages/studio-protocol/src/conformance/openapi.ts` |
 | `STUDIO_OUTPUT_LIMITS` | const | What Studio keeps of a program's output: characters of one line, lines and bytes in all, and how many runs one line names. | `packages/studio-protocol/src/dev.ts` |
 | `STUDIO_PICO_PER_USD` | const | Picodollars in one dollar. | `packages/studio-protocol/src/prices.ts` |
 | `STUDIO_PLATFORM_PATH` | const | Where a host app (Future AGI) shows a local Studio. | `packages/studio-protocol/src/auth.ts` |
@@ -462,7 +463,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `exerciseRunModel` | function | Exercises the run model on one runnable entry (start, list, read, join, cancel, state, history and streams, plus each declared refusal) and returns the samples later steps reuse: the thread, the run and its checkpoint when one exists. | `packages/studio-protocol/src/conformance/shape-runs.ts` |
 | `filterBoundsError` | function | The fixed 400 for a filter over the caps; it names the field and the caps, never the caller's keys or values. | `packages/studio-protocol/src/filter-bounds.ts` |
 | `filterWithinBounds` | function | Whether a parsed filter is within the caps. | `packages/studio-protocol/src/filter-bounds.ts` |
-| `findOperation` | function | — | `packages/studio-protocol/src/conformance/shape-suite.ts` |
+| `findOperation` | function | One of Studio's own operations. The mounted ones are not among them: their mount authorizes them (openapi-mounted.ts). | `packages/studio-protocol/src/conformance/shape-suite.ts` |
 | `foldStudioAgentRuns` | function | One entry per agent run, in the order the runs were first seen (the order they started), each its latest record; a start read after the run's end does not reopen it, so a replayed stream folds the same. | `packages/studio-protocol/src/agent-runs.ts` |
 | `foldStudioHandoffs` | function | Puts each delegation on its route: the workflow edge it names gives its source and target nodes, and the route between those nodes gets it. | `packages/studio-protocol/src/handoffs.ts` |
 | `foldStudioSociety` | function | Folds society frames in order. A frame of a new execution starts over; one already folded is skipped. | `packages/studio-protocol/src/society.ts` |
@@ -691,6 +692,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `parseStudioTreeEvent` | function | A tree event, validated field by field; undefined when the value is not one. | `packages/studio-protocol/src/tree.ts` |
 | `parseStudioUiFrameMessage` | function | A message from the frame, validated against the fixed schema (unknown types, extra keys, wrong shapes, oversize values: undefined). | `packages/studio-protocol/src/ui-messages.ts` |
 | `parseStudioUiItem` | function | An item as LangGraph wrote it (`id`, `name`, `props`, optional `metadata`; or `{ type: "remove-ui", id }`), or undefined for anything else. | `packages/studio-protocol/src/ui-messages.ts` |
+| `parseStudioVerdict` | function | Checks a verdict from a server reply or a store: own fields only, and no other field. | `packages/studio-protocol/src/verdict.ts` |
 | `parseThreadEventId` | function | `Last-Event-ID` of a thread stream: the run and seq of the last event a client received. | `packages/studio-protocol/src/history.ts` |
 | `protocolErrorBody` | function | — | `packages/studio-protocol/src/errors.ts` |
 | `publicRunMetadata` | function | Publish record metadata, not execution input. | `packages/studio-protocol/src/public-value.ts` |
@@ -708,6 +710,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `runFromRecord` | function | The public projection of a stored core record. | `packages/studio-protocol/src/run.ts` |
 | `runHeldWhileStoppedText` | function | The one reply a new message gets while the deployment is stopped; it is answered after the resume. | `packages/core/src/run-control.ts` |
 | `runRecordActorDisplay` | function | A display name a record may carry: trimmed, one line, at most `RUN_RECORD_ACTOR_DISPLAY_MAX` characters. | `packages/studio-protocol/src/run-record.ts` |
+| `runRecordAskedText` | function | The text a record takes its title from: what the run was asked, in full. | `packages/studio-protocol/src/run-record.ts` |
 | `runRecordStopReason` | function | The closed `statusReason` word for a stopped run: an emergency deployment stop, a cancel a user took, or any other stop (an operator key, the CLI, a system actor). | `packages/core/src/run-control.ts` |
 | `runResumedText` | function | The post a resume leaves in a thread. | `packages/core/src/run-control.ts` |
 | `runStoppedText` | function | "Stopped by <display>: <reason>", or "You stopped this run. | `packages/core/src/run-control.ts` |
@@ -761,6 +764,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `studioModuleOperations` | function | The listed modules' operations that sit ahead of (`before-meta`) or behind (`after-meta`) the document's routes. | `packages/studio-protocol/src/conformance/openapi-modules.ts` |
 | `studioModuleSchemas` | function | Every listed module's component schemas, in module order. | `packages/studio-protocol/src/conformance/openapi-modules.ts` |
 | `studioModuleTags` | function | Every listed module's tags, in module order. | `packages/studio-protocol/src/conformance/openapi-modules.ts` |
+| `studioMountedOperations` | function | The listed modules' operations that a mount beside Studio's routes answers (`mounted`). | `packages/studio-protocol/src/conformance/openapi-modules.ts` |
 | `studioOlderGraphLabel` | function | The run bar's words for a run on an older graph. | `packages/studio-protocol/src/drift.ts` |
 | `studioOpenApiDocument` | function | The OpenAPI 3.1 document, a fresh object each call. | `packages/studio-protocol/src/conformance/openapi.ts` |
 | `studioOpenApiFragmentNames` | function | The fragment names, in assembly order: the head, the core, then the modules of the index. | `packages/studio-protocol/src/conformance/openapi-fragments.ts` |

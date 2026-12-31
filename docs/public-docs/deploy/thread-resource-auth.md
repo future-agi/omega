@@ -35,6 +35,8 @@ For `getCron`, `updateCron`, and `deleteCron`, a cron bound to a thread supplies
 
 For supported mutations and run starts, authorization precedes forwarding to the operation handler. For `streamThread` and `streamRun`, refusal is a complete non-stream JSON response before any upstream stream is opened or stream bytes are sent. An admitted stream is not continuously reauthorized.
 
+`getVerdict` compares two runs, so the handler is asked once for each run as `getRun`, with that run's path and context, and then as `getVerdict` with the candidate run's context. If any of these decisions refuses or its filter does not match, if a run has no recorded link, or if the verdict does not exist, the answer is the same 404.
+
 ## Context states
 
 A thread context has `kind: "thread"`, `threadId`, and `state: "found"` or `state: "missing"`. Only `found` includes `metadata`, a detached snapshot of the persisted thread row.

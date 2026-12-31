@@ -1,8 +1,9 @@
 // The turn picked (the map's run, a Chat reply opened in Graph, an earlier turn clicked) is brought into view: one above
 // the newest from its top, and the story stops following its end there; the newest by following the end again. A story out of sight (the map in its place on a phone, a step
-// view over the turns) has no size: the picked turn is shown once the story is in sight again. One concern.
+// view over the turns) has no size: the picked turn is shown once the story is in sight again. The turn a reader scrolled to is
+// theirs already: the address follows them, and the story stays where they put it. One concern.
 
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, type MutableRefObject, type RefObject } from "react";
 
 /** Room kept above the picked turn (px), as above a waiting card. */
 const ROOM = 16;
@@ -15,12 +16,13 @@ export function pickedTop(box: HTMLElement, turn: HTMLElement): number {
 }
 
 /**
+ * `read` holds the turn the address was just moved to because the reader scrolled to it (undefined: none); it is taken once.
  * Shows the turn of `runId` in `scroller` once per pick (undefined: none picked). The `newest` turn is shown by following
  * the story's end again; an earlier one whose top is already in the upper half of the story keeps the reader's place, else the story shows it
  * from its top, and the story stops following either way.
  */
 export function useShowPicked(scroller: RefObject<HTMLDivElement | null>, runId: string | undefined, holdAt: (top: number) => void,
-  newest: boolean, follow: () => void): void {
+  newest: boolean, follow: () => void, read?: MutableRefObject<string | undefined>): void {
   const shown = useRef<string | undefined>(undefined);
   // Where the story was put for the pick: its height then and its scroll, so it is put again as the turns are read and grow.
   const settle = useRef<{ count: number; height: number; top: number }>({ count: 0, height: -1, top: -1 });
@@ -29,6 +31,12 @@ export function useShowPicked(scroller: RefObject<HTMLDivElement | null>, runId:
   const show = useRef(() => {
     const { runId: picked, holdAt: hold, newest: isNewest, follow: toEnd } = latest.current;
     if (picked === undefined) { shown.current = undefined; return; }
+    if (read?.current === picked && shown.current !== picked) {
+      read.current = undefined;
+      shown.current = picked;
+      settle.current = { count: MAX_TRIES, height: -1, top: -1 };
+      return;
+    }
     const box = scroller.current;
     if (box === null || box.clientHeight === 0) return;
     const again = shown.current === picked;
@@ -38,6 +46,8 @@ export function useShowPicked(scroller: RefObject<HTMLDivElement | null>, runId:
     if (turn === undefined) return;
     if (!again) settle.current = { count: 0, height: -1, top: -1 };
     shown.current = picked;
+    // Another pick came first: a turn read before it is a pick like any other from now on.
+    if (!again && read !== undefined) read.current = undefined;
     // The newest turn is where following is: the story shows its end and follows it from there.
     if (isNewest) { toEnd(); return; }
     const top = pickedTop(box, turn);

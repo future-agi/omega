@@ -5,14 +5,14 @@ A cron starts a run on a schedule. `omega serve` runs its crons itself: they are
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/agent-server.ts:466-525`: The run store, cron mount and runtime authentication are wired into the served deployment.
-- `packages/agent-server/src/serve/agent-server.ts:574-590`: Startup starts the scheduler; draining stops new firings.
+- `packages/agent-server/src/serve/agent-server.ts:467-526`: The run store, cron mount and runtime authentication are wired into the served deployment.
+- `packages/agent-server/src/serve/agent-server.ts:575-591`: Startup starts the scheduler; draining stops new firings.
 
 </details>
 
 Emergency stops hold delayed runs unless `cancelInFlight: true` is set. A cron firing refused at run start with `deployment_stopped` is recorded as skipped and is not replayed, so due crons record `deployment_stopped` and can fire on their next tick after the shared and local stops have cleared. See [How a cron fires](#how-a-cron-fires) for what happens when the stop blocks the claim instead, and [Stop and resume a deployment](deployment-operations.md#stop-and-resume-a-deployment) to check for a local emergency after resuming the shared stop.
 
-The ten-second admission drain revokes outstanding leases. With `cancelInFlight: true`, existing runs follow the cancel rules, and any execution registering its controller while stopped is also aborted, including admitted Resume and Continue attempts. The stop receipt reports `leasesRevoked`, `cancelled` and `incomplete` after the five-second cancellation bound. The `cancelled` count includes each successfully cancelled durable run ID once.
+The ten-second admission drain revokes outstanding leases. With `cancelInFlight: true` the leases are revoked at once, before the drain, and existing runs follow the cancel rules, and any execution registering its controller while stopped is also aborted, including admitted Resume and Continue attempts. The stop receipt reports `leasesRevoked`, `cancelled` and `incomplete` after the five-second cancellation bound. The `cancelled` count includes each successfully cancelled durable run ID once.
 
 Successful late cancellations append supplemental `deployment.stop` receipts with `cancelledLate: 1`, the run ID and `stopAt`, preserving earlier receipts and the stop actor. This includes a first registration after a deadline abort. A supplemental receipt can refer to a run already counted by `cancelled`. Cancellation is cooperative. Without `cancelInFlight`, existing runs continue and users can still cancel them explicitly.
 
@@ -118,7 +118,7 @@ A cron view omits its input, webhook and context values, and the token itself. T
 <details><summary>Source</summary>
 
 - `packages/studio-protocol/src/crons.ts:416-599`: Create fields, new-thread validation, run-parser delegation, partial updates and public view fields.
-- `packages/studio-protocol/src/thread.ts:504-552`: Run-request parsing validates shape, policy and webhook fields.
+- `packages/studio-protocol/src/thread.ts:507-555`: Run-request parsing validates shape, policy and webhook fields.
 - `packages/agent-server/src/serve/crons.ts:325`, `packages/agent-server/src/serve/crons.ts:333-338`, `packages/agent-server/src/serve/crons.ts:800-811`: Create operations and route authorization. `packages/agent-server/src/serve/crons.ts:383-460`: New-thread checks, entry selection and the stored-cron 201 response.
 - `packages/agent-server/src/serve/crons.ts:323-354`: Create, list, read, update, run-now and delete routes and their required permissions.
 - `packages/agent-server/src/serve/crons.ts:531-597`: List and read responses.
@@ -159,7 +159,7 @@ A cron with `newThread: true` and `onRunCompleted: "delete"` cannot be started o
 - `packages/agent-server/src/serve/crons.ts:286-294`: Manual keys are validated and scoped to the cron, separately from scheduled firings.
 - `packages/agent-server/src/serve/crons.ts:666-708`: Run now accepts an empty object, authorizes before dispatch, refuses automatic thread deletion, preserves scheduling history and returns 202.
 - `packages/agent-server/src/serve/crons.ts:910`: An empty run-now body is treated as an empty object.
-- `packages/studio/src/threads/run-start.ts:243-250`: Run starts bind an idempotency key to the request body and return the first run on replay.
+- `packages/studio/src/threads/run-start.ts:244-251`: Run starts bind an idempotency key to the request body and return the first run on replay.
 - `packages/studio/src/threads/idempotency.ts:89-125`: Request fingerprints include the body; an unexpired key with a different fingerprint is refused with 422 idempotency_conflict.
 
 </details>
@@ -196,7 +196,7 @@ Write a `crons` or `crons:<action>` handler to scope crons directly. The cron ro
 - Replicas that share a store judge each other's liveness by clocks. A replica writes its heartbeat with its own clock and another replica compares it with its own, and SQLite's time is the reading process's own clock too, so no single clock decides. A replica counts as running while its heartbeat is less than 30 seconds old on the reading replica's clock; at 30 seconds or more it counts as gone. The window holds while the replicas' clocks agree to within it. A replica whose clock is ahead by 30 seconds or more can settle a claim of a replica that is still running, as skipped `not_started` (and that replica's run, if it starts, is recorded as `late_start`). A replica whose clock is behind settles the claim of a replica that stopped later by the skew: at 30 seconds plus the skew after the stop, so 70 seconds for a clock 40 seconds behind, not at the 10 minute sweep. Keep the clocks of replicas that share a store synchronized (for example with NTP).
 - `packages/agent-server/src/serve/crons.ts:804-811`: A route authorization decision that hides a cron returns exactly the unknown-cron refusal.
 - `packages/agent-server/src/serve/crons.ts:869-871`: Unknown-cron responses use the same status, sentence and cron ID details.
-- `packages/agent-server/src/serve/auth/thread-resources.ts:51-65`: Read, update, delete and run-now resolve a selected thread's metadata for authorization; a cron without a thread has no thread owner to resolve.
+- `packages/agent-server/src/serve/auth/thread-resources.ts:52-66`: Read, update, delete and run-now resolve a selected thread's metadata for authorization; a cron without a thread has no thread owner to resolve.
 
 </details>
 
@@ -220,7 +220,7 @@ Write a `crons` or `crons:<action>` handler to scope crons directly. The cron ro
 - `packages/agent-server/src/serve/crons.ts:167-264`: Each firing uses authenticated Studio thread/run requests, distinct idempotency keys and background execution; newThread is stripped from the dispatched run body.
 - `packages/agent-server/src/serve/crons.ts:411-425`, `packages/agent-server/src/serve/crons.ts:924-939`: A create stores the named preset's incarnation in the run request; Studio refuses a preset created again under the same id with `preset_replaced`.
 - `packages/studio/src/routes/threads.ts:66-80`: Thread creation replays a valid idempotency key rather than creating a second thread.
-- `packages/studio/src/threads/run-start.ts:188-310`: Run-key replay, preset/multitask application, queued acceptance and run-start recording.
+- `packages/studio/src/threads/run-start.ts:189-311`: Run-key replay, preset/multitask application, queued acceptance and run-start recording.
 - `packages/studio/src/runs/crons.ts:136-139`: The firing idempotency key includes cron ID and scheduled time.
 - `packages/studio/src/runs/crons.ts:223-307`: Transactional claims, missed firings and settlement before any scheduler retry could occur.
 - `packages/studio/src/runs/crons.ts:599-671`: The scheduler claims once, skips late firings and settles failed dispatch without retry.
@@ -288,7 +288,7 @@ The API refuses with one sentence each and stores nothing:
 | Non-boolean `paused` in an update | 400 | `invalid_cron` (`details.field` is `paused`) | paused must be true or false. |
 | An unknown update field | 400 | `invalid_cron` | cron request has no field `<name>` |
 | A run-now JSON body other than `{}` | 400 | `invalid_cron` | cron run takes an empty body or an empty JSON object. |
-| Create with a webhook or context on a deployment that sends no run events | 400 | `webhook_unavailable` | Run webhooks are not available on this deployment. They are delivered by Future AGI: deploy this agent on Future AGI to use them, or send the run again with `"webhook": null`. See [Run webhooks](run-webhooks.md). |
+| Create with a webhook or context on a server that sends no run events for crons | 400 | `webhook_unavailable` | The reason and what to do. `omega serve`: This server sends no run events, so its crons cannot call a webhook. Set `OMEGA_RUN_CALLBACK_ORIGINS`, `OMEGA_RUN_CALLBACK_SECRET_FILE` and `OMEGA_DEPLOY_REVISION` and start omega serve again, or deploy this agent on Future AGI, or send the cron again with `"webhook": null`. When one setting is missing or wrong, the sentence names it. `omega dev` sends callbacks for runs started directly only, and says so. See [Run webhooks](run-webhooks.md). |
 | Change the input or metadata of a cron that names a webhook, on a deployment that sends no run events | 400 | `invalid_cron` | The same sentence as for create. |
 | The deployment already has 50 crons | 409 | `cron_limit` | This deployment has 50 crons, its limit; delete one first. |
 | Manually start a cron with `newThread: true` and `onRunCompleted: "delete"` | 409 | `cron_run_unavailable` | `Run now is not available for a cron that deletes each run's thread when the run completes.` |
@@ -321,8 +321,6 @@ The API refuses with one sentence each and stores nothing:
 > [!WARNING]
 > **Limits.**
 > - A run a cron starts reads as started through the API: its run notice's `run.trigger.kind` is `api` and `cron_id` is null.
-> - The OpenAPI document and `/docs` describe both cron-create routes and delete. The other cron routes are not listed there.
-> - The cron routes are not in the served OpenAPI document or `/docs`.
 > - A server that stops after claiming a firing and before its run starts loses that firing. It shows as skipped after 10 minutes, or, when the stop came after the run start recorded its `Idempotency-Key`, once that key expires (24 hours). A deployed server stamps each claim with its name, revision and process, so when it starts again it settles at once the unstarted claims its earlier process left, and leaves the claims of other servers on the store to the 10 minutes. A run that was executing when the server stopped ends `interrupted` and stays so: starting the server does not resume it, the firing stays a started firing that names the run, and the next scheduled time fires a new run. Continue the interrupted run through the Continue API.
 > - A cron has no end time and no run cap.
 > - Omega Enterprise: a deployment scaled to zero keeps one replica running (and billed) while it has crons when its schedule cannot be read in full: when it uses its own sign-in, runs an image-sourced revision, or runs a revision deployed before this release. Listing the deployment's crons once lets it stop between firings. See [Deployment operations](deployment-operations.md#defaults-and-limits).

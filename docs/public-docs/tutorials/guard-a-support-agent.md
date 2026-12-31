@@ -18,7 +18,7 @@ Six steps, each a complete program that adds one guard to the one before it. At 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/tutorials/guard-a-support-agent/checkpoint.ts 6 -->
 ```text
 ran: {"orderId":"A-1043","refunded":60}
-the model read: {"approval":"edited","reason":"The arm came back scratched: we refund half.","arguments":{"orderId":"A-1043","amount":60},"result":{"orderId":"A-1043","refunded":60}}
+the model read: {"approval":"edited","note":"A person changed this call before approving it. The call ran with the arguments below, and they replace what was asked for before. Keep the change: do not undo it and do not ask for the old version again. If it does not fit the rest of the task, say so and ask the person.","reason":"The arm came back scratched: we refund half.","arguments":{"orderId":"A-1043","amount":60},"result":{"orderId":"A-1043","refunded":60}}
 agent: I refunded 60.00 of the 120.00 for the monitor arm on order A-1043, because it came back scratched.
 turn 1: issue_refund ok=false: Permission required; queued request <id>.
 maria approved <id> with {"orderId":"A-1043","amount":60}
@@ -573,7 +573,7 @@ export async function reviewInTheRun(provider: ModelProvider) {
 ```
 
 <!-- annotations -->
-1. On an edit the model reads `{ approval: "edited", reason, arguments, result }`, so its answer describes the refund that ran, not the one it asked for.
+1. On an edit the model reads `{ approval: "edited", note, reason, arguments, result }`, so its answer describes the refund that ran, not the one it asked for. The `note` keeps the change.
 
 The runtime checks the reviewer's arguments against the tool's input schema before the call runs, and refuses the call if they fail. The trace's `tool.approval.resolved` event records `argumentsEdited: true` and only the keys that changed, not their values.
 
@@ -713,7 +713,7 @@ export const WAYS: readonly (readonly [string, Omit<PermissionDecisionInput, "ap
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/tutorials/guard-a-support-agent/checkpoint.ts 6 -->
 ```text
 ran: {"orderId":"A-1043","refunded":60}
-the model read: {"approval":"edited","reason":"The arm came back scratched: we refund half.","arguments":{"orderId":"A-1043","amount":60},"result":{"orderId":"A-1043","refunded":60}}
+the model read: {"approval":"edited","note":"A person changed this call before approving it. The call ran with the arguments below, and they replace what was asked for before. Keep the change: do not undo it and do not ask for the old version again. If it does not fit the rest of the task, say so and ask the person.","reason":"The arm came back scratched: we refund half.","arguments":{"orderId":"A-1043","amount":60},"result":{"orderId":"A-1043","refunded":60}}
 agent: I refunded 60.00 of the 120.00 for the monitor arm on order A-1043, because it came back scratched.
 turn 1: issue_refund ok=false: Permission required; queued request <id>.
 maria approved <id> with {"orderId":"A-1043","amount":60}
@@ -731,7 +731,7 @@ Approving with `arguments` runs the reviewer's amount for every covered call whi
 
 <details><summary>Source</summary>
 
-The decision is settled and an edit checked against the schema by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:55-88`), and the model reads `editedCallMessage` (`packages/core/src/approval-arguments.ts:133-144`). The controller approves a covered call, with a grant's edited arguments, and queues the rest (`packages/core/src/permissions.ts:766-799`). A grant covers a call by tool, agent, user, expiry, permissions, arguments and duration, and a `session` grant by its `sessionId` alone (`packages/core/src/permissions.ts:1166-1196`); `revokeGrant` marks it revoked (`packages/core/src/permissions.ts:736-742`). The CLI reads `--arguments` and `--any-arguments` before it decides anything (`packages/cli/src/permissions-command.ts:323-388`).
+The decision is settled and an edit checked against the schema by `settleApprovalDecision` (`packages/core/src/approval-arguments.ts:55-88`), and the model reads `editedCallMessage` (`packages/core/src/approval-arguments.ts:134-146`). The controller approves a covered call, with a grant's edited arguments, and queues the rest (`packages/core/src/permissions.ts:766-799`). A grant covers a call by tool, agent, user, expiry, permissions, arguments and duration, and a `session` grant by its `sessionId` alone (`packages/core/src/permissions.ts:1166-1196`); `revokeGrant` marks it revoked (`packages/core/src/permissions.ts:736-742`). The CLI reads `--arguments` and `--any-arguments` before it decides anything (`packages/cli/src/permissions-command.ts:323-388`).
 
 </details>
 

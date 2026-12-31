@@ -26,6 +26,7 @@ import { claimNotice, settleNoticeObligations } from "../store/revision-drain.js
 import { adoptRevisionQueue, settleRevisionWork } from "../store/revision-work.js";
 import type { StudioRunNoticeInsert } from "./run-store-records.js";
 import { copyRuntimeIdentity, ownRuntime, RevisionOwnership, revisionOwner, runtimeKey, type RuntimeIdentity } from "../store/revision-ownership.js";
+import { ownField } from "../own-fields.js";
 
 /** The process and execution attempt that owns a running run. */
 export interface StudioRunOwner {
@@ -69,6 +70,17 @@ export interface StudioRunIndexEntry {
   readonly steps: readonly AgentWorkflowStepResult[];
   readonly checkpoints: readonly AgentWorkflowCheckpoint[];
 }
+
+/** An indexed run without what grows with its length: no steps, no checkpoints, no owner. What a list of runs reads. */
+export type StudioRunIndexHead = Omit<StudioRunIndexEntry, "steps" | "checkpoints" | "owner" | "breakpoints" | "publishedMetadata" | "startMetadata">;
+
+/** A run some process says it is executing: what recovery asks about. */
+export type StudioRunOwned = Pick<StudioRunIndexEntry, "id" | "status" | "owner">;
+
+/** The columns of StudioRunIndexHead: all stand before the ones that grow, so reading them reads none of those. */
+export const RUN_HEAD_COLUMNS = `id, workflow_id, status, attempt, execution_id, trace_id, created_at, started_at, updated_at, interrupted_at,
+  last_checkpoint_id, core_claim_id, workflow_json, input_json`;
+export const RUN_OWNER_COLUMNS = "id, status, owner_pid, owner_server, owner_attempt, owner_runtime, owner_incarnation";
 
 /** What an attempt writes when it starts owning a run: a new run, or a resume of a stored one. */
 export interface StudioRunStart {
@@ -184,6 +196,15 @@ export class StudioRunIndex {
     return this.db.prepare("SELECT * FROM studio_runs ORDER BY created_at DESC, id ASC").all().map(entryFromRow);
   }
 
+  /** Every indexed run (or the ones named), newest first, without steps and checkpoints. */
+  heads(ids?: readonly string[]): StudioRunIndexHead[] {
+    if (ids !== undefined) {
+      const one = this.db.prepare(`SELECT ${RUN_HEAD_COLUMNS} FROM studio_runs WHERE id = ?`);
+      return ids.map((id) => one.get(id)).filter((row) => row !== undefined).map(headFromRow);
+    }
+    return this.db.prepare(`SELECT ${RUN_HEAD_COLUMNS} FROM studio_runs ORDER BY created_at DESC, id ASC`).all().map(headFromRow);
+  }
+
   /**
    * What a change of any run's lifecycle changes, read from light columns only (no run JSON): status, attempt, owner,
    * checkpoint and time, in row order. Equal strings mean no run started, moved, settled or went away in between.
@@ -200,8 +221,8 @@ export class StudioRunIndex {
   }
 
   /** Runs some process says it is executing right now. */
-  running(): StudioRunIndexEntry[] {
-    return this.db.prepare("SELECT * FROM studio_runs WHERE status = 'running'").all().map(entryFromRow);
+  running(): StudioRunOwned[] {
+    return this.db.prepare(`SELECT ${RUN_OWNER_COLUMNS} FROM studio_runs WHERE status = 'running'`).all().map(ownedFromRow);
   }
 
   /** Records that `owner` executes the run from now on (a new run, or a resume under a core claim). */
@@ -866,16 +887,52 @@ export function entryFromRow(row: Record<string, unknown>): StudioRunIndexEntry 
     ? publishedRequestMetadata(JSON.parse(row.published_metadata_json) as JsonObject) : undefined;
   const startMetadata = Object.hasOwn(row, "start_metadata_json") && typeof row.start_metadata_json === "string"
     ? JSON.parse(row.start_metadata_json) as JsonObject : undefined;
-  const owner = typeof row.owner_attempt === "string" && typeof row.owner_server === "string"
+  const owner = ownerFromRow(row);
+  // Parsed when they are read: most readers of a row want its status or its input, and these two grow with the run.
+  const steps = parsedOnce<AgentWorkflowStepResult[]>(row.steps_json), checkpoints = parsedOnce<AgentWorkflowCheckpoint[]>(row.checkpoints_json);
+  return {
+    ...headFields(row),
+    ...(owner === undefined ? {} : { owner }),
+    workflow: JSON.parse(String(row.workflow_json)) as AgentWorkflow,
+    input: JSON.parse(String(row.input_json)) as AgentWorkflowRunInput,
+    ...(metadata === undefined ? {} : { publishedMetadata: metadata }),
+    ...(startMetadata === undefined ? {} : { startMetadata }),
+    ...(typeof row.breakpoints_json === "string" ? { breakpoints: JSON.parse(row.breakpoints_json) as WorkflowBreakpoints } : {}),
+    get steps() { return steps(); },
+    get checkpoints() { return checkpoints(); }
+  };
+}
+
+function parsedOnce<T>(json: unknown): () => T {
+  let parsed: { readonly value: T } | undefined;
+  return () => (parsed ??= { value: JSON.parse(String(json)) as T }).value;
+}
+
+function ownerFromRow(row: Record<string, unknown>): StudioRunOwner | undefined {
+  return typeof row.owner_attempt === "string" && typeof row.owner_server === "string"
     ? { pid: Number(row.owner_pid), server: row.owner_server, attempt: row.owner_attempt,
       ...(typeof row.owner_runtime === "string" ? { runtime: JSON.parse(row.owner_runtime) as RuntimeIdentity } : {}),
       ...(typeof row.owner_incarnation === "string" ? { incarnation: JSON.parse(row.owner_incarnation) as RuntimeIdentity } : {}) }
     : undefined;
+}
+
+/** A row's RUN_OWNER_COLUMNS. */
+export function ownedFromRow(row: Record<string, unknown>): StudioRunOwned {
+  const owner = ownerFromRow(row);
+  return { id: String(row.id), status: String(ownField(row, "status")) as StudioRunStatus, ...(owner === undefined ? {} : { owner }) };
+}
+
+/** A row's RUN_HEAD_COLUMNS. The input is parsed when it is read: a chat's holds the talk so far. */
+export function headFromRow(row: Record<string, unknown>): StudioRunIndexHead {
+  const input = parsedOnce<AgentWorkflowRunInput>(row.input_json);
+  return { ...headFields(row), workflow: JSON.parse(String(row.workflow_json)) as AgentWorkflow, get input() { return input(); } };
+}
+
+function headFields(row: Record<string, unknown>): Omit<StudioRunIndexHead, "workflow" | "input"> {
   return {
     id: String(row.id),
     workflowId: String(row.workflow_id),
-    status: String(row.status) as StudioRunStatus,
-    ...(owner === undefined ? {} : { owner }),
+    status: String(ownField(row, "status")) as StudioRunStatus,
     attempt: Number(row.attempt),
     ...(typeof row.execution_id === "string" ? { executionId: row.execution_id } : {}),
     traceId: String(row.trace_id),
@@ -884,14 +941,7 @@ export function entryFromRow(row: Record<string, unknown>): StudioRunIndexEntry 
     updatedAt: String(row.updated_at),
     ...(typeof row.interrupted_at === "string" ? { interruptedAt: row.interrupted_at } : {}),
     ...(typeof row.last_checkpoint_id === "string" ? { lastCheckpointId: row.last_checkpoint_id } : {}),
-    ...(typeof row.core_claim_id === "string" ? { coreClaimId: row.core_claim_id } : {}),
-    workflow: JSON.parse(String(row.workflow_json)) as AgentWorkflow,
-    input: JSON.parse(String(row.input_json)) as AgentWorkflowRunInput,
-    ...(metadata === undefined ? {} : { publishedMetadata: metadata }),
-    ...(startMetadata === undefined ? {} : { startMetadata }),
-    ...(typeof row.breakpoints_json === "string" ? { breakpoints: JSON.parse(row.breakpoints_json) as WorkflowBreakpoints } : {}),
-    steps: JSON.parse(String(row.steps_json)) as AgentWorkflowStepResult[],
-    checkpoints: JSON.parse(String(row.checkpoints_json)) as AgentWorkflowCheckpoint[]
+    ...(typeof row.core_claim_id === "string" ? { coreClaimId: row.core_claim_id } : {})
   };
 }
 

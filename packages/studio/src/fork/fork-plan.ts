@@ -16,7 +16,7 @@
 // `GET .../calls/{callId}/try`).
 
 import {
-  planWorkflowFork, planWorkflowForkAsync, WorkflowForkError, WorkflowGraphChangedError, type AgentWorkflowCheckpoint, type AgentWorkflowRunInput, type JsonObject, type WorkflowForkPlan
+  createId, planWorkflowFork, planWorkflowForkAsync, WorkflowForkError, WorkflowGraphChangedError, type AgentWorkflowCheckpoint, type AgentWorkflowRunInput, type JsonObject, type WorkflowForkPlan
 } from "@omega/core";
 import {
   isJsonObject, STUDIO_EXPERIMENT_METADATA_KEY, STUDIO_GRAPH_CHANGE_WARNING, STUDIO_NOT_REWOUND, StudioProtocolError, studioPresetRunOf, type StudioBreakpoints, type StudioForkPlan, type StudioForkRequest, type StudioRunView
@@ -141,6 +141,7 @@ export async function planStudioFork(
   }
   // An edit of the workflow's input step is a changed input: the steps after it read the run's input, so the new run takes it.
   if (!bridge && child === undefined) core = withEditedInput(execution.fixture.workflow, core);
+  if (state.identity.mode !== "serve") core = withOwnToolJournal(core);
   // The switch is accepted only when the planned checkpoint's own fingerprint differs from the parent checkpoint's.
   const parentCheckpoint = parent.checkpoints.find((item) => item.id === core.fromCheckpointId) as { readonly graphFingerprint?: unknown } | undefined;
   const plannedPrint: unknown = ownField(core.checkpoint, "graphFingerprint");
@@ -213,6 +214,18 @@ export function withEditedInput(
     ...core, checkpoint, input: { ...core.input, input: value } as AgentWorkflowRunInput,
     previousCheckpoints: core.previousCheckpoints.map((item) => item === core.checkpoint ? checkpoint : item)
   };
+}
+
+/**
+ * A fork or replay journals its tool calls apart from the run it came from. Its checkpoint names that run in the journal
+ * (`toolJournalRunId`); under the same name a step that a person runs again would be answered with the old result, or refused for
+ * ever because the call had begun once. The new name is in the checkpoint before the run starts, so a Continue of the fork finds
+ * the fork's own calls. omega serve keeps the parent's name.
+ */
+export function withOwnToolJournal(core: WorkflowForkPlan): WorkflowForkPlan {
+  if (typeof ownField(core.checkpoint.state, "toolJournalRunId") !== "string") return core;
+  const checkpoint: AgentWorkflowCheckpoint = { ...core.checkpoint, state: { ...core.checkpoint.state, toolJournalRunId: createId("workflow_lineage") } };
+  return { ...core, checkpoint, previousCheckpoints: core.previousCheckpoints.map((item) => item === core.checkpoint ? checkpoint : item) };
 }
 
 /**

@@ -13,6 +13,8 @@ export type OneKeyGatewayEvidence = {
   readonly replayForbidden?: true;
   /** Hidden capability for runtime context refit only; never general replay permission. */
   readonly contextRefit?: "http400-authoritative-false";
+  /** Hidden: the provider refused the call and the gateway charged nothing for it. `dispatched` stays what the header said. */
+  readonly refusedUncharged?: true;
   readonly requestId?: string;
   readonly clientRequestId?: string;
 };
@@ -70,7 +72,7 @@ export function createOneKeyGatewayReplayScope(): {
     const parent = gatewayReplayObservers.getStore();
     return gatewayReplayObservers.run({
       observe(attempt, evidence) {
-        if (evidence.dispatched !== false || evidence.final === true || evidence.replayForbidden === true) attempts.set(attempt, evidence);
+        if (replayForbiddenEvidence(evidence)) attempts.set(attempt, evidence);
         else attempts.delete(attempt);
         parent?.observe(attempt, evidence);
       },
@@ -127,7 +129,7 @@ export function createOneKeyGatewayAttemptRecord(): {
       const repetition = repetitions++;
       return gatewayReplayObservers.run({
         observe(attempt, evidence) {
-          if (evidence.dispatched !== false || evidence.final === true || evidence.replayForbidden === true) attempts.set(attempt, { evidence, repetition });
+          if (replayForbiddenEvidence(evidence)) attempts.set(attempt, { evidence, repetition });
           else attempts.delete(attempt);
           parent?.observe(attempt, evidence);
         },
@@ -155,6 +157,8 @@ export function toolRetryOneKeyForbidden(retry: object | undefined): boolean {
 export function startOneKeyGatewayAttempt(maskDiagnostic: (text: string) => string): {
   response(evidence: OneKeyGatewayEvidence): void;
   settled(replayable: boolean, contextRefit?: "http400-authoritative-false"): OneKeyGatewayEvidence;
+  /** The provider refused this send and the gateway charged nothing: it no longer forbids another one. */
+  refusedUncharged(): OneKeyGatewayEvidence;
   failure(error: unknown): unknown;
 } {
   const attempt = {};
@@ -182,6 +186,14 @@ export function startOneKeyGatewayAttempt(maskDiagnostic: (text: string) => stri
           if (contextRefit === "http400-authoritative-false") Object.defineProperty(terminal, "contextRefit", { value: contextRefit });
           evidence = Object.freeze(terminal);
         } else evidence = captured;
+        diagnosticMasks.set(evidence, maskDiagnostic);
+      }
+      observer?.observe(attempt, evidence);
+      return evidence;
+    },
+    refusedUncharged() {
+      if (captured !== undefined && captured.final !== true && captured.dispatched === "unknown") {
+        evidence = Object.freeze(Object.defineProperty({ ...captured }, "refusedUncharged", { value: true as const }));
         diagnosticMasks.set(evidence, maskDiagnostic);
       }
       observer?.observe(attempt, evidence);
@@ -294,7 +306,7 @@ export function isOneKeyResendForbidden(...prior: readonly unknown[]): boolean {
 }
 
 function replayForbiddenEvidence(evidence: OneKeyGatewayEvidence, purpose?: "context-refit"): boolean {
-  return evidence.final === true || evidence.dispatched !== false || (evidence.replayForbidden === true
+  return evidence.final === true || oneKeyDispatchState(evidence) !== false || (evidence.replayForbidden === true
     && !(purpose === "context-refit" && evidence.contextRefit === "http400-authoritative-false"));
 }
 
@@ -404,3 +416,33 @@ export function trackOneKeyGatewayResponse(fetchImpl: typeof fetch): {
 }
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { carrySentHeaders } from "./sent-key-mask.js";
+
+/** @internal The dispatch state a replay decision reads: a call that was refused and not charged counts as one not sent. */
+export function oneKeyDispatchState(evidence: OneKeyGatewayEvidence): true | false | "unknown" {
+  return evidence.refusedUncharged === true ? false : evidence.dispatched;
+}
+
+/**
+ * @internal Whether the gateway's headers say that it knows the charge of a call and that it is nothing. A gateway that does
+ * not say so, a header that is there twice and any other amount are a no.
+ */
+export function gatewayChargedNothing(headers: Headers): boolean {
+  return headers.get("x-agentcc-charge-known") === "true" && headers.get("x-agentcc-charge-billable") === "false"
+    && NO_CHARGE.test(headers.get("x-agentcc-charge") ?? "");
+}
+
+/**
+ * @internal Whether the gateway's headers say that a call was charged, or that this is not known. It only forbids a second
+ * send, so it counts on any route. Without these headers it is a no.
+ */
+export function gatewayMayHaveCharged(headers: Headers): boolean {
+  const known = headers.get("x-agentcc-charge-known"), charge = headers.get("x-agentcc-charge");
+  return (known !== null && known !== "true") || (charge !== null && !NO_CHARGE.test(charge));
+}
+const NO_CHARGE = /^0(?:\.0+)?$/;
+
+/** @internal Marks the error of a call that was charged, or may have been: no retry layer sends it again, which could pay twice. */
+export function withChargeVeto<T extends Error>(charged: boolean, error: T): T {
+  if (charged) Object.defineProperty(error, "replaySafe", { value: false, enumerable: true });
+  return error;
+}

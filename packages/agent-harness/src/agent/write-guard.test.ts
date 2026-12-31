@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { InMemoryTraceSink, OmegaRuntime, ProviderRegistry, ToolRegistry } from "@omega/core";
 import type { JsonObject, JsonValue, Message, ModelProvider, ModelRequest, ModelResponse, ToolDefinition, ToolExecutionContext } from "@omega/core";
 import { createHarnessAgent } from "./create-harness-agent.js";
 import { fullProfile, leanProfile } from "./profiles.js";
@@ -174,6 +175,180 @@ describe("write guard unit", () => {
     ]);
     await expect(u.by("cancel_booking").execute({ booking_id: "B-100" }, ctx)).rejects.toThrow(/^Refused:/);
     expect(u.guard.report().confirmRefusals).toBe(3);
+  });
+
+  it("a yes covers the arguments the prompt named: another value beside the same id needs a new confirmation", async () => {
+    const prompt = "I will call cancel_booking for booking_id: B-100 with refund: 20, notify: false, note: \"\" and options seat 14C, dry run: true. Shall I proceed?";
+    const agreed: JsonObject = { booking_id: "B-100", refund: 20, notify: false, note: "", options: { seats: ["14C"], dry_run: true } };
+    const verdict = async (input: JsonObject): Promise<string> => {
+      const u = unit(); await looked(u);
+      u.see([msg("user", "Please cancel my booking"), msg("assistant", prompt), msg("user", "yes")]);
+      try { await u.by("cancel_booking").execute(input, ctx); }
+      catch (error) {
+        expect((error as Error).message).toMatch(/^Refused: state this action/);
+        expect(u.f.executed).toEqual(["lookup_bookings:{}"]);
+        expect(u.guard.report()).toMatchObject({ provenanceRefusals: 0, confirmRefusals: 1 });
+        return "refused";
+      }
+      return "ran";
+    };
+    const cases: ReadonlyArray<readonly [string, JsonObject, string]> = [
+      ["as agreed", agreed, "ran"],
+      ["another number", { ...agreed, refund: 2000 }, "refused"],
+      ["a flag turned", { ...agreed, notify: true }, "refused"],
+      ["text for an empty text", { ...agreed, note: "free upgrade" }, "refused"],
+      ["an emptied value", { ...agreed, refund: "" }, "refused"],
+      ["null for a value", { ...agreed, refund: null }, "refused"],
+      ["another nested value", { ...agreed, options: { seats: ["14C"], dry_run: false } }, "refused"],
+      ["another list element", { ...agreed, options: { seats: ["14C", "15A"], dry_run: true } }, "refused"],
+      ["an emptied list", { ...agreed, options: { seats: [], dry_run: true } }, "refused"],
+      ["an argument not named", { ...agreed, reason: "duplicate" }, "refused"]
+    ];
+    const seen: [string, JsonObject, string][] = [];
+    for (const [label, input] of cases) seen.push([label, input, await verdict(input)]);
+    expect(seen).toEqual(cases);
+  });
+
+  // One call of `act_now` after the message `told` and a yes; the tool's schema lists `parameters`.
+  const afterYes = async (told: string, parameters: readonly string[], input: JsonObject, asks = " Shall I proceed?"): Promise<string> => {
+    const guard = createWriteGuard();
+    const tools: GuardedTool[] = [{
+      name: "act_now", description: "act_now", inputSchema: { type: "object", properties: Object.fromEntries(parameters.map((name) => [name, {}])) },
+      mutating: true, execute: () => "ran"
+    }];
+    guard.middleware("agent", tools).beforeModel?.({ messages: [msg("user", "Please do it"), msg("assistant", `I will call act_now with ${told}${asks}`), msg("user", "yes")], agent: { id: "agent" } } as never, {} as never);
+    try { return String(await callsThroughGuard(guard, tools)("act_now").execute(input, ctx)); }
+    catch (error) { return /^Refused: state this action/.test((error as Error).message) ? "refused" : (error as Error).message; }
+  };
+  type Told = readonly [string, readonly string[], JsonObject, string];
+  const verdicts = async (cases: readonly Told[]): Promise<Told[]> => {
+    const seen: Told[] = [];
+    for (const [told, parameters, input] of cases) seen.push([told, parameters, input, await afterYes(told, parameters, input)]);
+    return seen;
+  };
+
+  it("an argument stated as name: value runs only with that value under that name", async () => {
+    const transfer = "from: ACC-1, to: ACC-2, amount: 50.";
+    const refund = "amount: 20 (order total 2000).";
+    const remove = "path: /data/a and leave /data/b alone.";
+    const flags = "email: {enabled: true}, sms: {enabled: false}.";
+    const purge = "path: /data/a, dry_run: true.";
+    const json = 'these arguments:\n```json\n{\n  "path": "/a",\n  "options": {"path": "/b", "depth": 1},\n  "depth": 2\n}\n```\n';
+    const cases: readonly Told[] = [
+      [transfer, ["from", "to", "amount"], { from: "ACC-1", to: "ACC-2", amount: 50 }, "ran"],
+      [transfer, ["from", "to", "amount"], { from: "ACC-2", to: "ACC-1", amount: 50 }, "refused"],
+      [refund, ["amount"], { amount: 20 }, "ran"],
+      [refund, ["amount"], { amount: 2000 }, "refused"],
+      [remove, ["path"], { path: "/data/a" }, "ran"],
+      [remove, ["path"], { path: "/data/b" }, "refused"],
+      [flags, ["email", "sms"], { email: { enabled: true }, sms: { enabled: false } }, "ran"],
+      [flags, ["email", "sms"], { email: { enabled: false }, sms: { enabled: true } }, "refused"],
+      [purge, ["path", "dry_run"], { path: "/data/a", dry_run: true }, "ran"],
+      [purge, ["path", "dry_run"], { path: "/data/a" }, "refused"],
+      [json, ["path", "options", "depth"], { path: "/a", options: { depth: 1, path: "/b" }, depth: 2 }, "ran"],
+      [json, ["path", "options", "depth"], { path: "/a", options: { depth: 2, path: "/b" }, depth: 1 }, "refused"],
+      ["path: /data/Report.", ["path"], { path: "/data/report" }, "refused"],
+      ["title: Weekly sync 2.", ["title"], { title: "Weekly sync 2" }, "ran"],
+      ["title: Weekly sync 2.", ["title"], { title: "Weekly sync" }, "refused"],
+      ["path: /a and path: /b.", ["path"], { path: "/b" }, "refused"],
+      ["path: /a,", ["path"], { path: "/a" }, "ran"],
+      ["to: bob@example.test, eve@example.test,", ["to"], { to: "bob@example.test" }, "refused"],
+      ['note: "refund: 5", refund: 20.', ["note", "refund"], { note: "refund: 5", refund: 20 }, "ran"],
+      ['note: "refund: 5", refund: 20.', ["note", "refund"], { note: "refund: 5", refund: 5 }, "refused"]
+    ];
+    expect(await verdicts(cases)).toEqual(cases);
+  });
+
+  it("a list of flags, nulls or empty values runs when the message states it, and only in that order", async () => {
+    const stated: ReadonlyArray<readonly [string, JsonValue, string]> = [
+      ["flags: [true, false].", [true, false], "ran"], ['"flags": [true,false].', [true, false], "ran"], ["flags: true, false.", [true, false], "ran"],
+      ["flags: [true].", [true], "ran"], ["flags: [null].", [null], "ran"], ["flags: [[]].", [[]], "ran"], ['flags: ["", "a"].', ["", "a"], "ran"],
+      ["flags: [true, false].", [false, true], "refused"], ["flags: [true, false].", [true], "refused"], ["flags: true, false.", [true], "refused"],
+      ["flags: [true].", [true, true], "refused"], ["flags: [true].", [], "refused"]
+    ];
+    const cases = stated.map(([told, value, verdict]): Told => [told, ["flags"], { flags: value }, verdict]);
+    expect(await verdicts(cases)).toEqual(cases);
+  });
+
+  it("a parameter's name and an empty value are compared as text, a backslash and other pattern characters included", async () => {
+    const cases: readonly Told[] = [
+      // `\d`, `.` and `[x]` in a name are those characters, not a digit, any character or a choice.
+      ["dir\\d: 5.", ["dir\\d"], { "dir\\d": 5 }, "ran"], ["dir\\d: 5.", ["dir\\d"], { "dir\\d": 6 }, "refused"],
+      ["dir7: 5, dir\\d: 6.", ["dir\\d"], { "dir\\d": 6 }, "ran"], ["dir7: 5, dir\\d: 6.", ["dir\\d"], { "dir\\d": 5 }, "refused"],
+      ["a.b\\: 5.", ["a.b\\"], { "a.b\\": 5 }, "ran"], ["list[x]: 5.", ["list[x]"], { "list[x]": 5 }, "ran"],
+      // A value with a backslash runs only as told.
+      ["path: C:\\new\\a1.", ["path"], { path: "C:\\new\\a1" }, "ran"], ["path: C:\\new\\a1.", ["path"], { path: "C:\\new\\b1" }, "refused"],
+      // Values without text of their own, told in prose behind the name.
+      ["tags is [] today", ["tags"], { tags: [] }, "ran"], ["tags is {} today", ["tags"], { tags: {} }, "ran"], ['tags is "" today', ["tags"], { tags: "" }, "ran"],
+      ["tags is \\[] today", ["tags"], { tags: [] }, "refused"], ["tags is \\{} today", ["tags"], { tags: {} }, "refused"], ["tags is [} today", ["tags"], { tags: [] }, "refused"]
+    ];
+    expect(await verdicts(cases)).toEqual(cases);
+  });
+
+  it("a call exactly as told runs however the message asks for the yes", async () => {
+    const asks = [
+      ", do you confirm?", ", confirm?", ", is that ok?", ", would you like me to proceed?", ", are you sure?", ", please confirm.", ", please confirm",
+      ", shall I proceed?", ". Do you confirm?", "\u3002", "\uff0c\u786e\u8ba4\u5417\uff1f", "\u3001", "\uff1f"
+    ];
+    const ran = async (told: string, input: JsonObject): Promise<string[]> => {
+      const seen: string[] = [];
+      for (const ask of asks) if (await afterYes(told, ["path", "amount"], input, ask) !== "ran") seen.push(ask);
+      return seen;
+    };
+    expect(await ran('path: "/a", amount: 50', { path: "/a", amount: 50 })).toEqual([]);
+    expect(await ran('amount: 50, path: "/a"', { path: "/a", amount: 50 })).toEqual([]);
+    expect(await afterYes("amount: 50", ["amount"], { amount: 500 }, ", do you confirm?")).toBe("refused");
+    expect(await afterYes("amount: 50", ["amount"], { amount: 60 }, ", or 60, do you confirm?")).toBe("refused");
+  });
+
+  it("an argument stated behind a dash, as on a command line, runs only with that value", async () => {
+    const cases: readonly Told[] = [
+      ["-path: /data/a\n-dry_run: true\n", ["path", "dry_run"], { path: "/data/a", dry_run: true }, "ran"],
+      ["-path: /data/a\n-dry_run: true\n", ["path", "dry_run"], { path: "/data/a" }, "refused"],
+      ["--amount=20 (order total 2000).", ["amount"], { amount: 20 }, "ran"],
+      ["--amount=20 (order total 2000).", ["amount"], { amount: 2000 }, "refused"],
+      ["-path: /data/a\nand leave /data/b alone.", ["path"], { path: "/data/b" }, "refused"],
+      ["--from=ACC-1 --to=ACC-2 --amount=50.", ["from", "to", "amount"], { from: "ACC-1", to: "ACC-2", amount: 50 }, "ran"],
+      ["--from=ACC-1 --to=ACC-2 --amount=50.", ["from", "to", "amount"], { from: "ACC-2", to: "ACC-1", amount: 50 }, "refused"],
+      ["order-id: 7, id: 8.", ["id"], { id: 8 }, "ran"]
+    ];
+    expect(await verdicts(cases)).toEqual(cases);
+  });
+
+  it("reads a long stated value in linear time", async () => {
+    const long = "1".repeat(200_000);
+    const startedAt = performance.now();
+    expect(await afterYes(`body: ${long} x.`, ["body"], { body: `${long} x` })).toBe("ran");
+    expect(await afterYes(`body: ${"path: /a, ".repeat(10_000)}`, ["body", "path"], { path: "/a" })).toBe("refused");
+    expect(await afterYes("path: /a, ".repeat(10_000), ["path"], { path: "/a" })).toBe("ran");
+    expect(performance.now() - startedAt).toBeLessThan(5000);
+  });
+
+  it("in the loop, a write whose other argument changed after the yes does not run, and runs once the user confirmed the new one", async () => {
+    const f = fixture();
+    const guard = createWriteGuard();
+    const runs = async (prompt: string, refund: number) => {
+      const provider = scripted([call("c1", "cancel_booking", { booking_id: "B-100", refund }), { content: "done" }]);
+      const runtime = new OmegaRuntime({
+        providers: new ProviderRegistry().register(provider), tools: f.tools.reduce((registry, tool) => registry.register(tool), new ToolRegistry()),
+        trace: new InMemoryTraceSink(), middleware: [guard.middleware("booker", f.tools)]
+      });
+      await runtime.run({ id: "booker", name: "booker", instructions: "Help.", model: "scripted", tools: f.tools.map((tool) => tool.name), sandbox: { mode: "none" } }, {
+        input: "yes",
+        history: [
+          msg("user", "Cancel my booking"),
+          { role: "assistant", content: "", toolCalls: [{ id: "l1", name: "lookup_bookings", arguments: {} }] },
+          { role: "tool", content: JSON.stringify({ booking_id: "B-100" }), toolCallId: "l1", name: "lookup_bookings" },
+          msg("assistant", prompt)
+        ]
+      });
+    };
+    await runs("I will call cancel_booking for booking_id: B-100, refund: 20 (you paid 2000). Shall I proceed?", 2000);
+    expect(f.executed).toEqual([]);
+    expect(guard.report()).toMatchObject({ writeGuardEvaluations: 1, provenanceRefusals: 0, confirmRefusals: 1 });
+    await runs("I will call cancel_booking for B-100 with a refund of 2000. Shall I proceed?", 2000);
+    expect(f.executed).toEqual(['cancel_booking:{"booking_id":"B-100","refund":2000}']);
+    expect(guard.report()).toMatchObject({ writeGuardEvaluations: 2, confirmRefusals: 1 });
   });
 
   it("refuses when the enumeration names a different tool or no user message follows it", async () => {

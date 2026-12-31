@@ -141,8 +141,11 @@ export interface PreviewLine {
 /** A node's name in the plan's lines: its label on the map when the graph is known (calm rule 9), else its id. */
 export type NodeNamer = (id: string) => string;
 
-/** The preview's lines, one sentence each, from the server's dry run (nothing is created yet). */
-export function previewLines(plan: StudioForkPlan, nameOf: NodeNamer = (id) => id): PreviewLine[] {
+/**
+ * The preview's lines, one sentence each, from the server's dry run (nothing is created yet). `savedSince`: the files that were
+ * saved after the turn began, since a change inside a tool changes no step of the graph.
+ */
+export function previewLines(plan: StudioForkPlan, nameOf: NodeNamer = (id) => id, savedSince: readonly string[] = []): PreviewLine[] {
   const names = (ids: readonly string[]): PreviewLine["pieces"] =>
     ids.flatMap((id, at) => [...(at === 0 ? [] : [{ text: ", " }]), { text: nameOf(id), code: true }]);
   const lines: PreviewLine[] = [];
@@ -155,6 +158,14 @@ export function previewLines(plan: StudioForkPlan, nameOf: NodeNamer = (id) => i
       { text: " (was " }, ...(plan.wasFrontier.length === 0 ? [{ text: "nothing" }] : names(plan.wasFrontier)), { text: ")" }] });
   }
   if (plan.inheritedNodeIds.length > 0) lines.push({ id: "reused", pieces: [{ text: "Reused from this turn: " }, ...names(plan.inheritedNodeIds)] });
+  if (savedSince.length > 0 && plan.inheritedNodeIds.length > 0) {
+    const more = savedSince.length - 3;
+    lines.push({ id: "saved-since", tone: "warn", pieces: [
+      { text: `${savedSince.length === 1 ? "A file" : "Files"} changed since this turn: ` },
+      ...savedSince.slice(0, 3).flatMap((file, at) => [...(at === 0 ? [] : [{ text: ", " }]), { text: file, code: true }]),
+      { text: `${more > 0 ? ` and ${more} more` : ""}. What is reused comes from the code before.` }
+    ] });
+  }
   // A rerun with other settings: which steps run again with them, as the server's dry run says (never the page's guess).
   if (plan.settings !== undefined) {
     const setting = plan.settings.preset === null ? "the settings as written" : `setting ${plan.settings.preset.name} v${plan.settings.preset.version}`;

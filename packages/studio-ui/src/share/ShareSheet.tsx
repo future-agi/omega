@@ -29,7 +29,8 @@ export function ShareSheet({ runId, close }: { readonly runId: string; readonly 
   const root = useRef<HTMLDivElement>(null);
   const active = useRef(true);
   const busy = useRef(false);
-  useModalFocus(root, close);
+  // Its title first: the controls come once the run's links are read, and the button that opened it is behind it.
+  useModalFocus(root, close, "#share-title");
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
   useEffect(() => { if (copied !== "copied") return; const timer = setTimeout(() => setCopied("idle"), 3_000); return () => clearTimeout(timer); }, [copied]);
 

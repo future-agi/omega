@@ -66,9 +66,10 @@ export function projectEntryDisplayMetadata(entry: object): StudioEntryDisplayMe
   const rawRuntime = own(entry, "runtime");
   const language = typeof rawRuntime === "object" && rawRuntime !== null ? own(rawRuntime, "language") : undefined;
   const version = typeof rawRuntime === "object" && rawRuntime !== null ? own(rawRuntime, "version") : undefined;
+  const program = typeof rawRuntime === "object" && rawRuntime !== null ? own(rawRuntime, "path") : undefined;
   const runtime = typeof language === "string" && language.trim() !== "" && language.length <= 40 && language !== "unknown"
     && (version === null || (typeof version === "string" && version.trim() !== "" && version.length <= 40))
-    ? { language, version } : undefined;
+    ? { language, version, ...(typeof program === "string" && program.trim() !== "" && program.length <= 300 ? { path: program } : {}) } : undefined;
   return {
     ...(typeof framework === "string" || framework === null ? { framework } : {}),
     ...(state === "native" || state === "save" || state === "replay" ? { state } : {}),
@@ -106,6 +107,8 @@ export interface StudioProjectEntry extends StudioEntryDisplayMetadata {
   readonly body?: StudioEntryBody;
   /** Which step of core's precedence supplies the entry's tool journal; known only for an entry a worker runs. */
   readonly toolJournal?: "explicit" | "default" | "run-store" | "none";
+  /** That journal is in the worker's memory only, so it is gone with the worker. */
+  readonly toolJournalInMemory?: true;
   /** The entry's built generative UI components (langgraph.json `ui`), served by the entry's ui routes. */
   readonly ui?: StudioEntryUi;
 }

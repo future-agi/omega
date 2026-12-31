@@ -680,3 +680,23 @@ describe("createStudioDeploy gpu_unsupported refusal", () => {
     expect(snap.failureReason).toContain("never fall back to CPU");
   });
 });
+
+describe("createStudioDeploy on a computer without Docker", () => {
+  it("says before the first deploy why none can start, looks again at each read, and stops saying it", () => {
+    let missing = true;
+    const slot = createStudioDeploy(
+      async () => 0,
+      undefined,
+      () => (missing ? "docker_missing" : undefined),
+    );
+    expect(slot.read()).toMatchObject({
+      state: "idle",
+      failureReason:
+        "Cannot deploy: Docker is not installed or not on PATH. Install Docker, then deploy again. Without Docker, omega serve runs the project.",
+    });
+    missing = false;
+    expect(slot.read()).not.toHaveProperty("failureReason");
+    missing = true;
+    expect(slot.start()).not.toHaveProperty("failureReason");
+  });
+});

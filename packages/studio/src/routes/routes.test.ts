@@ -7,7 +7,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { InMemoryWorkflowRunStore, type AgentWorkflow } from "@omega/core";
-import { checkResponse, runStudioShapeSuite, studioOpenApiDocument, STUDIO_OPERATIONS } from "@omega/studio-protocol";
+import { checkResponse, runStudioShapeSuite, studioMountedOperations, studioOpenApiDocument, STUDIO_OPERATIONS } from "@omega/studio-protocol";
 import { startStudioServer, type StudioServerHandle } from "../server.js";
 import { StudioDevStore } from "../store/dev-store.js";
 import type { StudioProject } from "../project/types.js";
@@ -116,6 +116,8 @@ describe("Studio /studio/v1 routes", () => {
       "getDeployToken 200", "getDeploy 200", "startDeploy 202", "startDeploy 400", "startDeploy 409", "startDeploy 413",
       // A fast single-row deterministic experiment can finish before /cancel arrives, and a 500 bulk write needs fault injection.
       "addDatasetRows 500", "cancelExperiment 200",
+      // No route stores a verdict; runs/verdicts.test.ts reads a stored one.
+      "getVerdict 200",
       // Reviewing an item another caller holds a live claim on needs a second caller.
       "reviewAnnotationQueueItem 409",
       // Deleting another actor's feedback needs a second caller.
@@ -130,7 +132,7 @@ describe("Studio /studio/v1 routes", () => {
       "putRunBreakpoints 422", "getThreadState 502", "getThreadHistory 502", "getChatSessionTranscript 200",
       "seedThread 200", "seedThread 502", "copyThread 422",
       // This server runs its code in-process, so no worker prints anything.
-      "streamDevOutput 200"]);
+      "streamDevOutput 200", "letRunsFinish 200"]);
     expect(report.ok).toBe(true);
     const info = await (await fetch(`${server.url}/studio/v1/info`)).json();
     expect(info).toMatchObject({ project: { name: "routes-test", source: "manifest", entries: 4, loadErrors: 1, found: ["langgraph.json"] }, tracing: { futureAgi: "off" } });
@@ -260,6 +262,10 @@ describe("Studio /studio/v1 routes", () => {
     for (const path of ["/docs", "/studio/v1/openapi.json", "/", "/index.html", "/assets/main.js"]) {
       expect((await fetch(server.url + path)).status, path).toBe(404);
     }
+    // Who opens the address reads why there is no page; a route no server has stays "route not found".
+    const words = async (path: string) => ((await (await fetch(server.url + path)).json()) as { error: { message: string } }).error.message;
+    expect([await words("/"), await words("/docs"), await words("/nothing-here")])
+      .toEqual(["The Studio page is switched off on this server.", "The API document is switched off on this server.", "route not found"]);
     const info = await (await fetch(`${server.url}/studio/v1/info`)).json();
     expect(info.docs).toEqual({ openapi: null, html: null });
     // Runs, threads, streams, resume and Continue are all /studio/v1 (group `api`); there are no /api/* routes.
@@ -295,7 +301,7 @@ describe("Studio /studio/v1 routes", () => {
     const response = await fetch(`${server.url}/docs`);
     expect(response.headers.get("content-security-policy")).toContain("default-src 'none'");
     const page = await response.text();
-    for (const operation of STUDIO_OPERATIONS) expect(page).toContain(`id="op-${operation.operationId}"`);
+    for (const operation of [...STUDIO_OPERATIONS, ...studioMountedOperations()]) expect(page).toContain(`id="op-${operation.operationId}"`);
     expect(page).not.toMatch(/<script|<link|@import|url\(|src=/i);
   });
 

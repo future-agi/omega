@@ -1,4 +1,4 @@
-import { threadScopeCovers, type StudioCronStoreLike, type StudioDevStore } from "@omega/studio";
+import { readStudioVerdict, threadScopeCovers, type StudioCronStoreLike, type StudioDevStore } from "@omega/studio";
 import { findOperation } from "@omega/studio-protocol";
 import { applyServeFilter, serveActionOf, serveRetainsFilter, SERVE_IMPLICIT_ALLOW, SERVE_UNSTAMPED_SCOPE_REASON, serveCronByIdOperation, serveHandlerOf, serveHasHandlers, serveIsStampingDecision, serveRunAnalyticsReadRequest, SERVE_RUN_ANALYTICS_KEY, serveStampSatisfiesFilter, type ServeAuthHandler, type ServeAuthHandlers, type ServeAuthRequest, type ServeResourceContext, serveValidDecision } from "./actions.js";
 
@@ -21,6 +21,7 @@ const RUN_OPERATIONS = new Set([
   "previewDatasetRow"
 ]);
 
+const VERDICT_NOT_FOUND = { allow: false, status: 404, reason: "Not found" } as const;
 const ASKED_RUN_READS = new Set(["getRun", "getRunCalls", "getRunTrace", "getRunTraceTree", "getRunTotals"]);
 
 // The store parses JSON, but old/corrupt rows can still contain scalars or non-finite numbers.
@@ -178,6 +179,7 @@ export function bindThreadResourceAuth(original: ServeAuthHandlers | undefined, 
   try { analyticsHandler = original[SERVE_RUN_ANALYTICS_KEY] ?? undefined; } catch { analyticsHandler = undefined; }
   const decide: ServeAuthHandler = async request => {
     if (!Object.hasOwn(request, "resource") || !Object.hasOwn(request, "action")) return { allow: false, status: 403, reason: "Resource authorization unavailable." };
+    if (request.operationId === "getVerdict") return await verdictReadable(request) ? SERVE_IMPLICIT_ALLOW : VERDICT_NOT_FOUND;
     let hiddenAskedRun: string | undefined;
     // A child is read through the policy of the indexed asking run. Rebase the path as well as the resource
     // context: a rule keyed to the asking run's id must not be bypassed through an asked-run URL.
@@ -228,6 +230,28 @@ export function bindThreadResourceAuth(original: ServeAuthHandlers | undefined, 
     // A cron's own routes keep the filter: the cron mount enforces it as scope (even when the cron's thread is gone).
     const scoped = serveCronByIdOperation(request.operationId) ? decision : applyServeFilter(resourceContext, decision, serveRetainsFilter(request.operationId));
     return scoped.allow && hidden !== undefined ? hidden : scoped;
+  };
+  /**
+   * Whether the caller may read a verdict: its two runs, each decided as that run's own read is (its path, context and filter). Every
+   * refusal, a policy that throws and an unknown id give one answer, so it never says that a verdict exists or what is in it.
+   */
+  const verdictReadable = async (request: ServeAuthRequest): Promise<boolean> => {
+    try {
+      const segments = request.pathname.split("/");
+      const verdict = segments.length !== 5 || segments[3] !== "verdicts" ? undefined : readStudioVerdict(store, decodeURIComponent(segments[4]!));
+      if (verdict === undefined) return false;
+      for (const runId of [verdict.candidateRunId, verdict.baselineRunId]) {
+        // A filter lets a run without a link through to the run route's own 404, which nobody asks here.
+        if (await store.records.threads.linkOf(runId) === undefined) return false;
+        const read = Object.assign(Object.create(null), request, { method: "GET", ...serveActionOf("getRun")!, operationId: "getRun", pathname: `/studio/v1/runs/${encodeURIComponent(runId)}` }) as ServeAuthRequest;
+        if (!(await decide(read)).allow) return false;
+      }
+      // Last, the verdict's own operation, on the candidate's run: a policy may refuse it by name.
+      const resourceContext = await runContext(store, verdict.candidateRunId);
+      const asked = Object.assign(Object.create(null), request, { resourceContext }) as ServeAuthRequest;
+      const handler = serveHandlerOf(original, asked);
+      return handler === undefined || applyServeFilter(resourceContext, serveValidDecision(await handler(asked))).allow;
+    } catch { return false; }
   };
   // The cron mount asks a `crons` decision only where the project wrote a `crons` or `crons:<action>` handler, so those keys stay visible.
   const cronKeys = Object.keys(original).filter(key => key === "crons" || key.startsWith("crons:"));

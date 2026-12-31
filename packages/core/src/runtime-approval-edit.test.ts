@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { EDITED_CALL_NOTE } from "./approval-arguments.js";
 import { OmegaRuntime, type OmegaRuntimeRunOptions, type RuntimePendingToolTurn } from "./runtime.js";
 import { ProviderRegistry } from "./models.js";
 import { ToolRegistry } from "./tools.js";
@@ -126,6 +127,7 @@ describe("approve with edited arguments", () => {
     });
     expect(JSON.parse(String(f.toolMessage(1)))).toEqual({
       approval: "edited",
+      note: EDITED_CALL_NOTE,
       reason: "Prod is frozen; staging instead.",
       arguments: { version: "2.4.0", environment: "staging" },
       result: { deployed: true }

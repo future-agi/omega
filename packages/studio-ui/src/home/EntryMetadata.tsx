@@ -11,7 +11,7 @@ export function EntryMetadata({ metadata }: { readonly metadata: EntryDisplayMet
   return (
     <div className="entry-metadata">
       {framework != null && <div>Framework: {framework}</div>}
-      {runtime !== undefined && <div>{`Runtime: ${runtime.version === null ? runtime.language : `${runtime.language} ${runtime.version}`}`}</div>}
+      {runtime !== undefined && <div>{`Runtime: ${runtime.version === null ? runtime.language : `${runtime.language} ${runtime.version}`}${runtime.path === undefined ? "" : ` (${runtime.path})`}`}</div>}
       {state !== undefined && <div>State: {state}</div>}
       {interrupts !== undefined && <div>Can pause to ask you: {interrupts ? "yes" : "no"}</div>}
       {streams !== undefined && <div>Streams: {streams.length === 0 ? "None declared" : streams.map((kind) => STREAM_WORDS[kind]).join(", ")}</div>}

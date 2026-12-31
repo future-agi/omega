@@ -24,13 +24,14 @@ Use this page to check what each adapter runs. The LangGraph.js deploy path uses
 
 - **Runtime-child verified** describes checks of a separate process that runs the framework. Restarting it is distinct from deploying the project.
 - **In progress** identifies an adapter without adapter-specific verification recorded on this page. **Not established** leaves its state tier unspecified; it is not a claim that the framework lacks state support.
+- **Deployment-verified (live)** reads `Verified (live)` only after a recorded run: the framework's starter deployed with `omega deploy --local-docker`, and a run on `/studio/v1/runs` that made at least one call to a live model provider. LlamaIndex has no starter, so that check leaves it out and the column stays `Not yet`.
 - **Live Docker fixture** runs a real container with a deterministic LangGraph.js project, not a live model provider. The standalone Node tests and simulated HTTP tests are separate from this run.
 
 ## Runnable deploy starters
 
 Twelve runnable starters live under `examples/deploy-matrix/`. Each starter ships a pinned dependency manifest (`package.json` or `requirements.txt`), invokes its framework API against an OpenAI-compatible `/v1/chat/completions` or Anthropic `/v1/messages` endpoint, declares `bridge.env` for provider credentials, accepts `--secret OPENAI_API_KEY` or `--secret ANTHROPIC_API_KEY` (with optional base URL and model env overrides), and answers `/studio/v1/runs` through `@omega/agent-server`.
 
-The automated starter harness runs against a deterministic local mock HTTP provider and checks deploy preflight, `--secret` argument parsing, secret forwarding, `/studio/v1/entries`, `/studio/v1/runs`, multi-turn thread replay, and fail-closed errors when the required provider secret (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`) is omitted. Because the harness uses a local mock HTTP provider rather than a live cloud provider over `--local-docker`, `Deployment-verified (live)` remains `Not yet` for every starter and framework until a live Docker provider run is recorded.
+The automated starter harness runs against a deterministic local mock HTTP provider and checks deploy preflight, `--secret` argument parsing, secret forwarding, `/studio/v1/entries`, `/studio/v1/runs`, multi-turn thread replay, and fail-closed errors when the required provider secret (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`) is omitted. Because the harness uses a local mock HTTP provider rather than a live cloud provider over `--local-docker`, `Deployment-verified (live)` remains `Not yet` for a starter and its framework until a live Docker provider run of it is recorded.
 
 | Starter | Framework | Directory | Secret forwarded | Starter harness | Deployment-verified (live) |
 | --- | --- | --- | --- | --- | --- |
@@ -53,6 +54,16 @@ From a built checkout, run the starter harness:
 ```sh
 node --test scripts/deploy/starter-harness.test.mjs
 ```
+
+To record live runs, export `OPENAI_API_KEY` and `ANTHROPIC_API_KEY`, deploy every starter to local Docker, then write the results into both tables. The provider bills these runs, and `--framework <id>` limits them to one framework:
+
+<!-- verified-by: scripts/deploy/check-framework-deploy-matrix.test.mjs -->
+```sh
+node scripts/deploy/check-framework-deploy-matrix.mjs --out deploy-matrix-results.json
+node scripts/docs/update-deploy-matrix.mjs --from deploy-matrix-results.json
+```
+
+The first command exits 1 when a starter fails. Its results file is still complete, and a failed framework is recorded as `Failed`. A run answered by a stand-in provider (a base URL that is not `https` or not a public host name) is never recorded as live.
 
 ## LangGraph.js: local Docker verification
 

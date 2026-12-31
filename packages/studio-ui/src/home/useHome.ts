@@ -8,7 +8,7 @@
 // schema read settles as ready or failed (`schemaStates`); the cards still wait for the whole read.
 
 import { useEffect, useMemo, useState } from "react";
-import { getRunTraceTree, type StudioEntry, type StudioEntrySchemas, type StudioThread, type StudioTraceTree } from "@omega/studio-protocol/client";
+import { getRunTraceTree, type StudioEntry, type StudioEntrySchemas, type StudioInterrupt, type StudioThread, type StudioTraceTree } from "@omega/studio-protocol/client";
 import { useLoad, type Loaded } from "../app/hooks.js";
 import { useProject } from "../changes/ProjectProvider.js";
 import { useConnection, useLive } from "../connection/ConnectionProvider.js";
@@ -18,6 +18,7 @@ import { conversationTitle, firstRunToRead, ownName } from "./conversation-title
 import { useFirstInputs } from "./first-inputs.js";
 import { homeShown, keepHome, keptHome, type HomeSnapshot } from "./home-memory.js";
 import { askedLastRuns, askingRuns, type AskedLastRun } from "./asked-last-runs.js";
+import { useWithdrawnQuestions } from "./withdrawn-questions.js";
 import { homeLists, lastRuns, recentRows, type HomeLists, type LastRun, type RecentRow } from "./home-model.js";
 
 export interface HomeData {
@@ -31,6 +32,8 @@ export interface HomeData {
   /** Each agent's newest run another agent's ask started, from the newest turns' traces (asked-last-runs.ts). */
   readonly asked?: ReadonlyMap<string, AskedLastRun>;
   readonly recent: readonly RecentRow[];
+  /** What waited for a person until its run was cut off (withdrawn-questions.ts). */
+  readonly withdrawn?: readonly StudioInterrupt[];
   /**
    * Titles of the conversations Home names (Recent and Waiting for you), by thread id: the title, null when it has
    * neither a name nor words in its first input, absent while its first input is being read.
@@ -114,9 +117,11 @@ export function useHome(): HomeData {
   }))).flat());
   const askedTrees = askedRead.state === "ready" ? askedRead.value : undefined;
   const asked = useMemo(() => askedLastRuns(askedTrees ?? [], (id) => entries.find((entry) => entry.id === id)?.label ?? id), [askedTrees, entries]);
-  // The conversations Home names: Recent's rows and those of what waits (a waiting one may be older than Recent's five).
+  const [now, setNow] = useState(() => Date.now());
+  const withdrawn = useWithdrawnQuestions(store.project, now);
+  // The conversations Home names: Recent's rows and those of what waits or waited (such a one may be older than Recent's five).
   const named = new Map<string, Pick<StudioThread, "id" | "name" | "runs">>(recent.map((row) => [row.threadId, row.thread]));
-  for (const decision of store.decisions) {
+  for (const decision of [...store.decisions, ...withdrawn]) {
     const thread = decision.threadId === null ? undefined : store.project.threads[decision.threadId];
     if (thread !== undefined) named.set(thread.id, thread);
   }
@@ -127,7 +132,6 @@ export function useHome(): HomeData {
     if (ownName(thread).name === undefined && runId !== undefined && !inputs.has(runId)) continue;
     titles.set(thread.id, conversationTitle(thread, runId === undefined ? undefined : inputs.get(runId) ?? undefined) ?? null);
   }
-  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(timer);
@@ -135,5 +139,5 @@ export function useHome(): HomeData {
   // Times are read against the newest record too, so a run that just ended never reads "in the future".
   useEffect(() => { setNow(Date.now()); }, [store.version]);
   const schemaStates = shown.schemas?.states ?? new Map([...schemas].map(([id, value]) => [id, { state: "ready", value } as const]));
-  return { entries: shownEntries === undefined ? shown.entries : { state: "ready", value: shownEntries }, lists, schemas, schemaStates, retryEntries, retrying, last, asked, recent, titles, known: store.ready, now };
+  return { entries: shownEntries === undefined ? shown.entries : { state: "ready", value: shownEntries }, lists, schemas, schemaStates, retryEntries, retrying, last, asked, recent, withdrawn, titles, known: store.ready, now };
 }

@@ -124,7 +124,7 @@ describe("the cron routes", () => {
     expect(await refused(CRON, "/studio/v1/threads/thread_missing/crons")).toEqual({ status: 404, code: "thread_not_found", message: "No thread has the id \"thread_missing\"" });
     expect(await refused({ ...CRON, webhook: "https://hooks.example.com/done" })).toEqual({
       status: 400, code: "webhook_unavailable",
-      message: "Run webhooks are not available on this deployment. They are delivered by Future AGI: deploy this agent on Future AGI to use them, or send the run again with \"webhook\": null."
+      message: "This server sends no run events, so its crons cannot call a webhook. Set OMEGA_RUN_CALLBACK_ORIGINS, OMEGA_RUN_CALLBACK_SECRET_FILE and OMEGA_DEPLOY_REVISION and start omega serve again, or deploy this agent on Future AGI, or send the cron again with \"webhook\": null."
     });
     // An unknown id answers 404 before the body is read, so no body can tell it from a cron the caller cannot see.
     expect(await refused({ paused: "yes" }, "/studio/v1/crons/cron_missing", "PATCH")).toEqual({

@@ -1,7 +1,7 @@
 // `POST /studio/v1/threads/import` (omega dev and omega serve): one concern. A thread read from another Studio server (a
 // deployment's `omega serve`) becomes a new local thread on one of this project's entries: one run per source run,
-// holding that run's checkpoints exactly as read (oldest first), so the local thread's history shows what the
-// deployment's did. Imported runs carry no steps, so they can be read and continued but not forked step by step.
+// holding that run's checkpoints exactly as read (oldest first), with the input and the steps its last one holds, so the
+// local thread's history shows what the deployment's did, and its chat the turns.
 
 import { refuseProviderFileId } from "./provider-file-id.js";
 import { refuseMcpServers } from "./mcp-refusal.js";
@@ -145,7 +145,7 @@ export const STUDIO_THREAD_IMPORT_COMPONENT_SCHEMAS: Readonly<Record<string, Stu
 export const STUDIO_THREAD_IMPORT_OPERATIONS: readonly StudioOperation[] = [{
   operationId: "importThread", method: "post", path: "/studio/v1/threads/import", tag: "Threads",
   summary: "Make a new local thread from a thread read from another Studio server: one run per source run, holding its checkpoints as given, " +
-    "on the named entry. Imported runs carry no steps, so the thread can be read and continued but not forked step by step.",
+    "on the named entry. Each run keeps the input and the steps its last checkpoint holds, so a chat shows its turns.",
   parameters: [], requestBody: "StudioThreadImportRequest", responses: {
     201: { description: "The new thread.", body: "StudioThread" },
     400: { description: "invalid_request: the body or one of its checkpoints is not valid (details.field names it).", body: "StudioErrorBody" },
