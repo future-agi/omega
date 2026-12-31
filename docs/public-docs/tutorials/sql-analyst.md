@@ -302,7 +302,7 @@ The test checks the exact failed result the model received on its second request
 
 <details><summary>Source</summary>
 
-A body that throws becomes a result with `ok: false` and the error's message: `packages/core/src/tools.ts:955-991`. The model receives `{ ok: false, error }` as the tool message: `packages/core/src/runtime.ts:8676-8683`.
+A body that throws becomes a result with `ok: false` and the error's message: `packages/core/src/tools.ts:994-1030`. The model receives `{ ok: false, error }` as the tool message: `packages/core/src/runtime.ts:8676-8683`.
 
 </details>
 
@@ -471,7 +471,7 @@ The step's tests check the turn cap, by replaying a model that asks for a query 
 
 <details><summary>Source</summary>
 
-The default of 8 turns: `packages/core/src/runtime.ts:2368`. The final request adds the finalization instruction and sets `toolChoice: "none"`: `packages/core/src/runtime.ts:5165-5176`, `packages/core/src/runtime.ts:5307-5311`. One retry, then `OmegaFinalResponseRequiredError`: `packages/core/src/runtime.ts:897`.
+The default of 8 turns: `packages/core/src/runtime.ts:2368`. The final request adds the finalization instruction and sets `toolChoice: "none"`: `packages/core/src/runtime.ts:5165-5176`, `packages/core/src/runtime.ts:5307-5311`. One retry, then `OmegaFinalResponseRequiredError`: `packages/core/src/runtime.ts:6591-6599`.
 
 </details>
 

@@ -102,7 +102,7 @@ Before the run, the runtime searches the store with the user's input as the quer
 
 <details><summary>Source</summary>
 
-Recall is skipped unless the policy is enabled with a scope, and searches with the run's identity and `topK` (`packages/core/src/contexts.ts:184-258`). The automatic writes and their fields are at `packages/core/src/runtime.ts:9852-9905`. The session admission rule requires a matching session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:12279-12289`). `memory: false` and `"off"` disable memory (`packages/core/src/framework.ts:7665-7667`). An enabled policy whose `scopes` list `session` gets the working-memory block and its update tool unless `workingMemory` is `false` (`packages/memory/src/types.ts:88-89`).
+Recall is skipped unless the policy is enabled with a scope, and searches with the run's identity and `topK` (`packages/core/src/contexts.ts:184-258`). The automatic writes and their fields are at `packages/core/src/runtime.ts:9852-9905`. The session admission rule requires a matching session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:12279-12289`). `memory: false` and `"off"` disable memory (`packages/core/src/framework.ts:7682-7684`). An enabled policy whose `scopes` list `session` gets the working-memory block and its update tool unless `workingMemory` is `false` (`packages/memory/src/types.ts:88-89`).
 
 </details>
 
@@ -195,7 +195,7 @@ Pass the same `sessionId` on every turn. Without one, the runtime mints a new `s
 
 <details><summary>Source</summary>
 
-`runAgent` splits off `run` and passes it to `app.run`: `packages/core/src/framework.ts:8576-8584`, `packages/core/src/framework.ts:2987-3006`. A run with no `sessionId` gets a new one: `packages/core/src/runtime.ts:2763`.
+`runAgent` splits off `run` and passes it to `app.run`: `packages/core/src/framework.ts:8598-8606`, `packages/core/src/framework.ts:2987-3006`. A run with no `sessionId` gets a new one: `packages/core/src/runtime.ts:2763`.
 
 </details>
 
@@ -210,7 +210,7 @@ Pass the same `sessionId` on every turn. Without one, the runtime mints a new `s
 
 <details><summary>Source</summary>
 
-The presets write the same session records: `packages/core/src/framework.ts:7677-7688`. No default embedder unless one is installed: `packages/memory/src/memory-embedding-default.ts:106-109`; BM25 off by default: `packages/memory/src/memory-lexical-default.ts:136`, `packages/memory/src/stores/memory.ts:410-421`.
+The presets write the same session records: `packages/core/src/framework.ts:7694-7705`. No default embedder unless one is installed: `packages/memory/src/memory-embedding-default.ts:106-109`; BM25 off by default: `packages/memory/src/memory-lexical-default.ts:136`, `packages/memory/src/stores/memory.ts:410-421`.
 
 </details>
 

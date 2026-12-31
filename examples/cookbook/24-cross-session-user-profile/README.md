@@ -123,7 +123,7 @@ export async function ask({ store, model, userId, sessionId, question, tools }) 
 
 <details><summary>Source</summary>
 
-The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:12433-12445`. The `personal` preset: `packages/core/src/framework.ts:7681-7683`.
+The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:12433-12445`. The `personal` preset: `packages/core/src/framework.ts:7698-7700`.
 
 </details>
 

@@ -59,7 +59,7 @@ export const SECTIONS = [
         args: ["no-such-command"],
         expect: 1,
         says: "Unknown command: no-such-command",
-        note: "main() throws (`packages/cli/src/cli-main.ts:1580`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:218`). Every error a command throws ends the same way."
+        note: "main() throws (`packages/cli/src/cli-main.ts:1590`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:218`). Every error a command throws ends the same way."
       },
       {
         args: ["valdate"],
@@ -128,7 +128,7 @@ export const SECTIONS = [
         args: ["contract", "--spec", "agent/omega.agent.json", "--policy", "release"],
         expect: 0,
         says: "Omega agent contract: degraded",
-        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:2153`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
+        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:2163`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
       },
       {
         args: ["contract", "--spec", "support-desk/omega.agent.json", "--policy", "release"],
@@ -327,7 +327,7 @@ export const SECTIONS = [
         args: ["worker", "--provider", "opneai", "--max-runs", "1"],
         expect: 2,
         says: 'Unsupported provider: "opneai" (--provider), so nothing was run. Closest: openai.',
-        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:8098`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:11082-11087`). `omega eval` and the other commands that take `--provider` the same way do the same."
+        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:8108`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:11092-11097`). `omega eval` and the other commands that take `--provider` the same way do the same."
       },
       {
         args: ["model", "smoke", "--provider", "opneai"],

@@ -293,7 +293,7 @@ So a trace store does not collect deploy targets, amounts or message text. Any t
 
 <details><summary>Source</summary>
 
-The default denial when no handler is set: `packages/core/src/runtime.ts:11123`. The requested event keeps argument keys only: `approvalRequestToJson`, `packages/core/src/runtime.ts:11952`. The resolved event: `packages/core/src/runtime.ts:11154-11166`.
+The default denial when no handler is set: `packages/core/src/runtime.ts:11123`. The requested event keeps argument keys only: `approvalRequestToJson`, `packages/core/src/runtime.ts:11938-11948`. The resolved event: `packages/core/src/runtime.ts:11154-11166`.
 
 </details>
 

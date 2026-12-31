@@ -65,6 +65,7 @@ function boundedInterval(asked: unknown): number {
     : CACHE_KEEP_ALIVE_INTERVAL_MS;
 }
 
+/** What {@link startCacheKeepAlive} needs: when the entry was last used, how to read it again, and when to stop. */
 export interface CacheKeepAliveOptions {
   /** When the last request that read or wrote the entry started, in the time of `now`. */
   readonly lastRequestStartedAtMs: number;
@@ -78,6 +79,7 @@ export interface CacheKeepAliveOptions {
   readonly now?: () => number;
 }
 
+/** A running keep-alive of one cached prefix. */
 export interface CacheKeepAlive {
   /** Ends it, stops a read that is still running and waits for it. Resolves to how many reads succeeded. */
   stop(): Promise<number>;

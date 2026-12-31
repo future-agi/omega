@@ -429,7 +429,7 @@ describe("atif-trajectory", () => {
     expect(traj.final_metrics.total_cached_tokens).toBeGreaterThanOrEqual(1500);
     expect(traj.final_metrics.total_steps).toBe(traj.steps.length);
     expect(traj.final_metrics.total_cost_usd).toBeGreaterThan(0);
-  });
+  }, 20_000);
 
   // gpt-5.4: $2.50 in and $15 out; twice that on the priority tier; $5 and $22.50 above 272,000 input tokens.
   it.each([

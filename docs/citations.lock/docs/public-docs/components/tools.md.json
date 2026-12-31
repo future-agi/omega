@@ -4,23 +4,23 @@
   "docs": {
     "docs/public-docs/components/tools.md": {
       "packages/core/src/agent-toolkit.ts:215-228": [{ "text": "export function createFullAccessAgentToolkit(options: FullAccessToolkitOptions = {}): FullAccessToolkit {", "sha": "762683f6da45" }],
-      "packages/core/src/framework.ts:5544-5556": [{ "text": "function normalizeTools(value: OmegaAppOptions[\"tools\"], validateToolInput?: boolean): ToolRegistry {", "sha": "de2bda64b326" }],
+      "packages/core/src/framework.ts:5557-5569": [{ "text": "function normalizeTools(value: OmegaAppOptions[\"tools\"], validateToolInput?: boolean): ToolRegistry {", "sha": "de2bda64b326" }],
       "packages/core/src/mcp.ts:4612-4655": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "d10b7038319b" }],
       "packages/core/src/openapi.ts:2067-2091": [{ "text": "function riskForOperation(operation: JsonObject, method: HttpMethod): ToolRiskLevel {", "sha": "c93496fb86e7" }],
       "packages/core/src/openapi.ts:384-395": [{ "text": "const operationPolicy = context.classifyOperation?.(info);", "sha": "f3d76cb5271c" }],
-      "packages/core/src/runtime.ts:7234-7261": [{ "text": "}", "sha": "d24b81702c9f" }],
-      "packages/core/src/runtime.ts:7263-7303": [{ "text": "// (destructive) tool run SERIALLY in input order — their prompts must never race and their", "sha": "67ba63511fe0" }],
-      "packages/core/src/runtime.ts:7309-7318": [{ "text": "})", "sha": "b48d36ef7725" }],
-      "packages/core/src/runtime.ts:7323-7366": [{ "text": "if (availabilityOffered.has(call.name) && (maxToolCalls !== undefined || sharedBudgetDenied)) {", "sha": "bc521d284432" }],
-      "packages/core/src/runtime.ts:7367-7415": [{ "text": "const name = ownField(call, \"name\")!;", "sha": "8382a2dbea02" }],
-      "packages/core/src/runtime.ts:7652-7667": [{ "text": "beforeToolSuppliedResult = applied.suppliedResult;", "sha": "ceb4fde460af" }],
-      "packages/core/src/runtime.ts:7754-7800": [{ "text": "role: \"tool\",", "sha": "e43ce8158799" }],
-      "packages/core/src/runtime.ts:7871-7928": [{ "text": "const responseIdentity = {", "sha": "a10e180a7769" }],
-      "packages/core/src/runtime.ts:7955-8003": [{ "text": "name: call.name,", "sha": "22283913def8" }],
-      "packages/core/src/runtime.ts:8542-8602": [{ "text": ")));", "sha": "f7699d65961f" }],
-      "packages/core/src/runtime.ts:8666-8675": [{ "text": "}", "sha": "8c22be603a5d" }],
+      "packages/core/src/runtime.ts:7234-7261": [{ "text": "finalizationPending = true;", "sha": "860cf9636740" }],
+      "packages/core/src/runtime.ts:7263-7303": [{ "text": "completionAuditActive,", "sha": "a7fa2b4289d9" }],
+      "packages/core/src/runtime.ts:7309-7318": [{ "text": "const sharedBudgetDenied = options.toolCallBudget !== undefined", "sha": "e28e5ed54ce0" }],
+      "packages/core/src/runtime.ts:7323-7366": [{ "text": "metadata: {", "sha": "46b146b7b84a" }],
+      "packages/core/src/runtime.ts:7367-7415": [{ "text": "content: JSON.stringify(result.content)", "sha": "5b84643955bb" }],
+      "packages/core/src/runtime.ts:7652-7667": [{ "text": "// reading a schema error about fields it did send.", "sha": "a441febd8e17" }],
+      "packages/core/src/runtime.ts:7754-7800": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "b6af18619a06" }],
+      "packages/core/src/runtime.ts:7871-7928": [{ "text": "}", "sha": "b7e2210d4a23" }],
+      "packages/core/src/runtime.ts:7955-8003": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "a50cc501193e" }],
+      "packages/core/src/runtime.ts:8542-8602": [{ "text": "await settleAbortedPreExecutionStart(error);", "sha": "a792b18f88f7" }],
+      "packages/core/src/runtime.ts:8666-8675": [{ "text": "let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "1e1c1babbb61" }],
       "packages/core/src/tools.ts:641-661": [{ "text": "if (tool && this.options.validateInput) {", "sha": "42cc1ebad54a" }],
-      "packages/core/src/tools.ts:955-960": [{ "text": "name,", "sha": "fd06c7f479cd" }]
+      "packages/core/src/tools.ts:994-999": [{ "text": "const failed: ToolResult = {", "sha": "e864a5483ca5" }]
     }
   }
 }

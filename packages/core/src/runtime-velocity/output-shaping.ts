@@ -102,3 +102,11 @@ export class TruncatedOutputs {
     return { saved: opened.length, reread: opened.filter(Boolean).length };
   }
 }
+
+/** Whether a run's content shows the reader anything: text that is not blank, or a part that is not text. */
+export function hasVisibleOutput(
+  content: string | readonly { readonly type: string; readonly text?: string }[],
+): boolean {
+  if (typeof content === "string") return content.trim() !== "";
+  return content.some((part) => part.type !== "text" || (part.text ?? "").trim() !== "");
+}

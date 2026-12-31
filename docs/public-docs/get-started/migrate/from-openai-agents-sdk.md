@@ -392,7 +392,7 @@ A handoff route can require approval with `handoffPolicies`. `app.run` asks the 
 
 <details><summary>Source</summary>
 
-The routing loop is `OmegaApp.run` (`packages/core/src/framework.ts:1904-2063`), which routes a handoff whose policy requires approval only when `approveHandoff` approves it (`packages/core/src/framework.ts:2007-2008`, `packages/core/src/framework.ts:8279-8335`).
+The routing loop is `OmegaApp.run` (`packages/core/src/framework.ts:1904-2063`), which routes a handoff whose policy requires approval only when `approveHandoff` approves it (`packages/core/src/framework.ts:2007-2008`, `packages/core/src/framework.ts:8301-8357`).
 
 </details>
 

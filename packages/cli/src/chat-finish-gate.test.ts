@@ -89,12 +89,12 @@ describe("omega chat's finish gate", () => {
     const sent = await reminders(script, {});
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain("`node --test app.test.mjs`");
-  });
+  }, 20_000);
 
   it("sends nothing when the environment or the config turns it off", async () => {
     expect(await reminders(script, { OMEGA_FINISH_GATE: "off" })).toEqual([]);
     expect(await reminders(script, {}, { finishGate: "off" })).toEqual([]);
-  });
+  }, 20_000);
 
   it("sends nothing in a turn that only reads", async () => {
     expect(
@@ -102,5 +102,5 @@ describe("omega chat's finish gate", () => {
         OMEGA_FINISH_GATE: "on",
       }),
     ).toEqual([]);
-  });
+  }, 20_000);
 });

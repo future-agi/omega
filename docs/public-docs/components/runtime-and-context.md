@@ -94,7 +94,7 @@ A run is shaped by options at two levels: the runtime's, set once when you build
 
 <details><summary>Source</summary>
 
-`createOmega` splits its options and builds the runtime (`packages/core/src/framework.ts:1734-1783`); what `app.run` passes to `runtime.run` (`packages/core/src/framework.ts:4688-4718`).
+`createOmega` splits its options and builds the runtime (`packages/core/src/framework.ts:1734-1783`); what `app.run` passes to `runtime.run` (`packages/core/src/framework.ts:4701-4731`).
 
 </details>
 
@@ -496,7 +496,7 @@ The context types, and every field a tool receives (`packages/core/src/types.ts:
 
 <details><summary>Source</summary>
 
-The contract check and the failed-result rule (`packages/core/src/runtime.ts:3160-3181`, `packages/core/src/tools.ts:651-669`); the tool result for a thrown error (`packages/core/src/types.ts:2150-2154`); the final-response error (`packages/core/src/runtime.ts:877-912`); the abort messages (`packages/core/src/runtime.ts:11703-11711`, `packages/core/src/runtime.ts:11780-11811`, `packages/core/src/streaming.ts:385-393`); the vendor error (`packages/core/src/models.ts:1288-1290`), and `createOmega` registering providers as given, with no retry wrapper (`packages/core/src/framework.ts:5501-5513`).
+The contract check and the failed-result rule (`packages/core/src/runtime.ts:3160-3181`, `packages/core/src/tools.ts:651-669`); the tool result for a thrown error (`packages/core/src/types.ts:2150-2154`); the final-response error (`packages/core/src/runtime.ts:877-912`); the abort messages (`packages/core/src/runtime.ts:11703-11711`, `packages/core/src/runtime.ts:11780-11811`, `packages/core/src/streaming.ts:385-393`); the vendor error (`packages/core/src/models.ts:1288-1290`), and `createOmega` registering providers as given, with no retry wrapper (`packages/core/src/framework.ts:5514-5526`).
 
 </details>
 

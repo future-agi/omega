@@ -19,6 +19,7 @@ const SAFETY_SHARE = 0.03;
 export const COMPACT_AT_BUDGET_SHARE = 0.75;
 export const FORCE_COMPACT_AT_BUDGET_SHARE = 0.88;
 
+/** The token counts that {@link safeInputBudget} works from. */
 export interface InputBudgetOptions {
   readonly windowTokens: number;
   /** The reply limit the route declares or the request asks for. */
@@ -34,6 +35,7 @@ export function safeInputBudget(options: InputBudgetOptions): number {
   return Math.max(0, Math.floor(window - reserve - safety));
 }
 
+/** What a cut does to a cached conversation, in tokens, and the cache prices to weigh it with. */
 export interface EvictionPlan {
   /** Tokens kept behind the first change. All of them are written to the cache again. */
   readonly rewrittenTokens: number;
@@ -62,6 +64,7 @@ export function expectedRemainingRequests(requestsSoFar: number, turnsLeft?: num
   return Math.max(0, Math.min(requestsSoFar, turnsLeft ?? Number.POSITIVE_INFINITY));
 }
 
+/** A conversation as {@link decideCompaction} sees it: its limits, its size and the requests still expected. */
 export interface CompactionState extends InputBudgetOptions {
   readonly usedTokens: number;
   readonly expectedRequests: number;
@@ -69,6 +72,7 @@ export interface CompactionState extends InputBudgetOptions {
   readonly eviction?: EvictionPlan | undefined;
 }
 
+/** Whether to shorten the conversation, why, and the safe input budget that was compared with. */
 export interface CompactionDecision {
   readonly action: "wait" | "compact" | "force";
   readonly reason: "below_budget" | "not_paid_back" | "pays_back" | "window" | "hard_cap";

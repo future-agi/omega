@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/integrations/memory/mongodb.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10203-10267": [{ "text": "const userSpeaker = ownField(candidate, \"ownerId\") ?? \"user\";", "sha": "76520bbe823d" }],
-      "packages/core/src/runtime.ts:11236": [{ "text": "throwIfRuntimeAborted(signal);", "sha": "3a46ee975099" }],
-      "packages/core/src/runtime.ts:12433-12445": [{ "text": "// Lead ruling 192 (PPOLL-DECLARED): whether a call needs approval (above) and the owner, organization and workspace of an", "sha": "d7a9f390404b" }],
+      "packages/core/src/runtime.ts:10203-10267": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "381664d31805" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, pack === undefined || (recallPlacementIs(agent, \"turn\") && pack === contextPack) ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5fdc9d0f669a" }],
+      "packages/core/src/runtime.ts:12433-12445": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:189-235": [{ "text": "async function authenticateScramSha256(", "sha": "f0518c73ee50" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:32-38": [{ "text": "*", "sha": "3432f6dbc48c" }],
       "packages/memory/src/backends/memory-mongodb-client.ts:438-445": [{ "text": "const probeHello = async (conn: ActiveMongoConnection): Promise<BsonDocument> => {", "sha": "a4303a7ada23" }],

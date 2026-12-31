@@ -139,7 +139,7 @@ A bare provider, as here, carries no hints, so only the number of modalities it 
 
 <details><summary>Source</summary>
 
-The options and route hints: `packages/core/src/framework.ts:1534-1551`, `packages/core/src/framework.ts:1617-1668`. The call loop, the failure record and both error messages: `packages/core/src/framework.ts:4513-4540`, `packages/core/src/framework.ts:4968-4970`. The preset weights: `packages/core/src/framework.ts:4761-4794`. Modality filtering, ranking and the score: `packages/core/src/framework.ts:4812-4862`. The routed request's metadata: `packages/core/src/framework.ts:4864-4885`.
+The options and route hints: `packages/core/src/framework.ts:1534-1551`, `packages/core/src/framework.ts:1617-1668`. The call loop, the failure record and both error messages: `packages/core/src/framework.ts:4526-4553`, `packages/core/src/framework.ts:4981-4983`. The preset weights: `packages/core/src/framework.ts:4774-4807`. Modality filtering, ranking and the score: `packages/core/src/framework.ts:4825-4875`. The routed request's metadata: `packages/core/src/framework.ts:4877-4898`.
 
 </details>
 
@@ -175,7 +175,7 @@ The router stamps each response with its routing decision, and the runtime copie
 
 <details><summary>Source</summary>
 
-The router's evidence on the response: `packages/core/src/framework.ts:4887-4910`. The runtime copies it onto `model.responded`, dropping empty lists: `packages/core/src/runtime.ts:6049-6059`, `packages/core/src/runtime.ts:12013-12057`.
+The router's evidence on the response: `packages/core/src/framework.ts:4900-4923`. The runtime copies it onto `model.responded`, dropping empty lists: `packages/core/src/runtime.ts:6049-6059`, `packages/core/src/runtime.ts:12013-12057`.
 
 </details>
 
@@ -243,7 +243,7 @@ The scripted server: `packages/core/src/testing/fake-openai-server.ts:69-166`.
 
 <details><summary>Source</summary>
 
-The status is read from typed fields first: `packages/core/src/model-retry.ts:870-880`. The buffered stream: `packages/core/src/framework.ts:4594-4615`. The budget moves inside the router and wraps each route: `packages/core/src/framework.ts:4500-4506`, `packages/core/src/spend-budget.ts:1192-1196`. A budget refusal propagates: `packages/core/src/framework.ts:4945-4966`. A call that fails after dispatch settles as `failed` and is charged its reservation, and a refused one as `not_dispatched`: `packages/core/src/spend-budget.ts:1390-1394`, `packages/core/src/spend-budget.ts:1456-1468`, `packages/core/src/spend-budget.ts:990-1002`.
+The status is read from typed fields first: `packages/core/src/model-retry.ts:870-880`. The buffered stream: `packages/core/src/framework.ts:4607-4628`. The budget moves inside the router and wraps each route: `packages/core/src/framework.ts:4513-4519`, `packages/core/src/spend-budget.ts:1192-1196`. A budget refusal propagates: `packages/core/src/framework.ts:4958-4979`. A call that fails after dispatch settles as `failed` and is charged its reservation, and a refused one as `not_dispatched`: `packages/core/src/spend-budget.ts:1390-1394`, `packages/core/src/spend-budget.ts:1456-1468`, `packages/core/src/spend-budget.ts:990-1002`.
 
 </details>
 

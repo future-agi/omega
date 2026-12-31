@@ -552,7 +552,7 @@ The test checks that an edge back to an earlier step is refused with `Workflow g
 
 <details><summary>Source</summary>
 
-A loop edge and its ceiling: `packages/core/src/workflow.ts:280-285`, `packages/core/src/workflow-loop-graph.ts:67-80`; a cycle without one is refused (`packages/core/src/workflow-loop-validation.ts:23-33`). The cycle check (`packages/core/src/workflow-validation.ts:474-476`) runs in `defineWorkflow` (`packages/core/src/framework.ts:3895-3898`) and again before each run (`packages/core/src/workflow.ts:968-972`).
+A loop edge and its ceiling: `packages/core/src/workflow.ts:280-285`, `packages/core/src/workflow-loop-graph.ts:67-80`; a cycle without one is refused (`packages/core/src/workflow-loop-validation.ts:23-33`). The cycle check (`packages/core/src/workflow-validation.ts:474-476`) runs in `defineWorkflow` (`packages/core/src/framework.ts:3908-3911`) and again before each run (`packages/core/src/workflow.ts:968-972`).
 
 </details>
 

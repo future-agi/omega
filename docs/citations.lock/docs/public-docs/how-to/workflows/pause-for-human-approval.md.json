@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/how-to/workflows/pause-for-human-approval.md": {
       "packages/cli/src/agent-model-providers.ts:38-75": [{ "text": "export async function agentModelProviders(", "sha": "1e6b72c6d610" }],
-      "packages/cli/src/cli-main.ts:5053-5211": [{ "text": "valueAfter(args, \"--delegated-work-store\") ??", "sha": "a9f310b78645" }],
-      "packages/cli/src/cli-main.ts:5168-5183": [{ "text": "if (input.json) {", "sha": "dcedbeb237f8" }],
-      "packages/cli/src/cli-main.ts:7863-7872": [{ "text": "}", "sha": "967a8cb519f1" }],
-      "packages/cli/src/cli-main.ts:9644-9647": [{ "text": "});", "sha": "a1a742485669" }],
+      "packages/cli/src/cli-main.ts:5063-5221": [{ "text": "function delegatedWorkMailboxStorePath(args: string[]): string {", "sha": "a92aca39efe4" }],
+      "packages/cli/src/cli-main.ts:5178-5193": [{ "text": "return;", "sha": "505d18cd51f4" }],
+      "packages/cli/src/cli-main.ts:7873-7882": [{ "text": "sandboxMode,", "sha": "832bfcd0dcd6" }],
+      "packages/cli/src/cli-main.ts:9654-9657": [{ "text": "return undefined;", "sha": "380230e139b8" }],
       "packages/cli/src/workflow-run-store-path.ts:14": [{ "text": "export const DEFAULT_WORKFLOW_RUN_STORE_PATH = \".omega/workflow-runs.json\";", "sha": "d9627d910f29" }],
       "packages/core/src/framework.ts:3302-3303": [{ "text": "id: options.id ?? slugId(options.name),", "sha": "86f330c53c02" }],
       "packages/core/src/workflow-runs.ts:608-860": [{ "text": "/**", "sha": "8f9a614223c5" }],

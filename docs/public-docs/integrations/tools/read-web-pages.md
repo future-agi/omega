@@ -23,7 +23,7 @@ The compatibility limits are part of this contract: `maxChars` is clamped to 200
 
 <details><summary>Source</summary>
 
-`createWebFetchTool` (`packages/core/src/web-research.ts:1708`); `createWebFetchManyTool`, its limit and its concurrency (`packages/core/src/web-research.ts:1658-1753`, `packages/core/src/web-research.ts:70-72`); the page reader's address check (`packages/core/src/web-research.ts:599-605`).
+`createWebFetchTool` (`packages/core/src/web-research.ts:1703-1752`); `createWebFetchManyTool`, its limit and its concurrency (`packages/core/src/web-research.ts:1754-1849`, `packages/core/src/web-research.ts:70-72`); the page reader's address check (`packages/core/src/web-research.ts:599-605`).
 
 </details>
 

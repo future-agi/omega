@@ -4,20 +4,20 @@
   "docs": {
     "docs/public-docs/tutorials/sql-analyst.md": {
       "packages/core/src/framework.ts:2989-2999": [{ "text": "* ```", "sha": "6237f4160371" }],
-      "packages/core/src/runtime.ts:10991": [{ "text": "const screen = screenToolResultSecrets(value);", "sha": "c0354b0eca64" }],
-      "packages/core/src/runtime.ts:11866-11899": [{ "text": "return {", "sha": "8378f7b38b73" }],
-      "packages/core/src/runtime.ts:11884-11887": [{ "text": "const annotations = declaredToolAnnotations(tool); // P-POLL: the tool's (its own, its class's or its base's), never Object.prototype's", "sha": "2249d48c851a" }],
-      "packages/core/src/runtime.ts:11985-12006": [{ "text": "}", "sha": "871e0a6bf214" }],
+      "packages/core/src/runtime.ts:10991": [{ "text": "return toolApprovalReason(tool, this.approvalRiskThreshold, this.unannotatedTools) ?? this.approvalRequired?.(tool, call);", "sha": "d4af17aa4c19" }],
+      "packages/core/src/runtime.ts:11866-11899": [{ "text": "function toolApprovalReason(", "sha": "f2b9ad0f57f5" }],
+      "packages/core/src/runtime.ts:11884-11887": [{ "text": "if (approvalPolicyField(policy, \"mode\") === \"always\") {", "sha": "4e4af5e69486" }],
+      "packages/core/src/runtime.ts:11985-12006": [{ "text": "function rejectedToolResult(call: ToolCall, decision: ToolApprovalDecision): ToolResult {", "sha": "55ef13c9b991" }],
       "packages/core/src/runtime.ts:1888": [{ "text": "* Release policy checked against each agent's contract before the first model call. A refusal fails", "sha": "b6a4db50ae37" }],
       "packages/core/src/runtime.ts:2368": [{ "text": "/** The resolved `dualProcess` option; see {@link OmegaRuntimeOptions.dualProcess}. */", "sha": "556c96fa18a2" }],
-      "packages/core/src/runtime.ts:5165-5176": [{ "text": "if (inputHistory !== undefined || pendingToolTurn !== undefined) turnMessages = pairToolMessages(turnMessages, ownField(provider, \"holdsConversation\") === true);", "sha": "d9d7dd0912b0" }],
-      "packages/core/src/runtime.ts:5307-5311": [{ "text": "}", "sha": "3bd394d5ee20" }],
-      "packages/core/src/runtime.ts:7839-7853": [{ "text": "toolResult: blocked", "sha": "02cf3a27ef87" }],
-      "packages/core/src/runtime.ts:8676-8683": [{ "text": "limiter: toolCallLimiter, turn, withheldToolNames, checkNestedAvailability: availability.checkNestedAvailability, middleware: typeof nested !== \"string\" && this.tools.get(nested.name) === nested ? this.callControls.middleware : this.hostMiddleware, middlewareContext: middlewareContext(turn), unedited: uneditedCalls.has(callIndex), approve: (tool, nestedCall) => this.resolveToolApproval(tool, nestedCall, context, runSignal), preActionAuthorizer: this.preActionAuthorizer, runContext: context, signal: runSignal, syscall: this.syscallTable !== undefined && this.syscallPrincipal !== undefined ? { table: this.syscallTable, principal: this.syscallPrincipal, taskId: sessionId, agentId: agent.id } : undefined, trace: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind, data)) }, nested, args, sequence, nestedContext) }) // A call this tool makes to another tool (a composite's step) goes through this loop's checks, as the model's own call of it would (nested-tool-call.ts).", "sha": "610ab9d568f4" }],
-      "packages/core/src/runtime.ts:8792-8841": [{ "text": "// Whatever this bookkeeping does, the call is settled and traced below like any raised failure.", "sha": "67c24d180f2b" }],
-      "packages/core/src/runtime.ts:8843-8849": [{ "text": "if (!abortedPreExecutionStartSettled) {", "sha": "d741b740e722" }],
-      "packages/core/src/runtime.ts:897": [{ "text": "export class OmegaFinalResponseRequiredError extends Error {", "sha": "a6d49f717d16" }],
-      "packages/core/src/tools.ts:955-991": [{ "text": "name,", "sha": "5ffb21d6fa3a" }]
+      "packages/core/src/runtime.ts:5165-5176": [{ "text": "// own router if the caller also configured dual-process, or default to a safe neutral signal.", "sha": "f66c21c84630" }],
+      "packages/core/src/runtime.ts:5307-5311": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
+      "packages/core/src/runtime.ts:6591-6599": [{ "text": "// turn into finalization/`OmegaFinalResponseRequiredError` instead of ever reaching here.", "sha": "932d6c6fb7ec" }],
+      "packages/core/src/runtime.ts:7839-7853": [{ "text": "idempotencyKey,", "sha": "2f8488d07fe6" }],
+      "packages/core/src/runtime.ts:8676-8683": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
+      "packages/core/src/runtime.ts:8792-8841": [{ "text": "...(runCall === call ? {} : { toolSuspensionArguments: runCall.arguments })", "sha": "48f19b7962cf" }],
+      "packages/core/src/runtime.ts:8843-8849": [{ "text": "const checkedWrappedArguments = new Set<string>([canonicalJson(runCall.arguments)]);", "sha": "7f3230f8dd6d" }],
+      "packages/core/src/tools.ts:994-1030": [{ "text": "const failed: ToolResult = {", "sha": "b088897c6098" }]
     }
   }
 }

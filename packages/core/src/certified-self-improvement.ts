@@ -1,14 +1,18 @@
 import { createHash } from "node:crypto";
 import type { JsonValue } from "./types.js";
 
+/** The protocol name and version that every gate decision and candidate envelope of this module carries. */
 export const OMEGA_CERTIFIED_SELF_IMPROVEMENT_PROTOCOL =
   "omega-certified-self-improvement/v1" as const;
+/** The error level a gate uses when none is given, and the highest it accepts. A promotion needs an e-value of `1 / alpha`. */
 export const DEFAULT_CERTIFIED_ALPHA = 0.005;
+/** The stakes a gate bets with when none are given; its e-value is the average over them. Each is above 0 and at most 0.5. */
 export const DEFAULT_CERTIFIED_MIXTURE_STAKES = [0.2, 0.25] as const;
 const SHA256_RE = /^[0-9a-f]{64}$/;
 
 type HoldoutMap = Map<string, CertifiedHoldoutResult>;
 
+/** How one version did on one holdout task. The gate reads `passed` and `valid`, not `score`. */
 export interface CertifiedHoldoutResult {
   readonly passed: boolean;
   readonly score?: number;
@@ -16,6 +20,7 @@ export interface CertifiedHoldoutResult {
   readonly valid?: boolean;
 }
 
+/** The holdout results of a parent (`baseline`) and its candidate by task id, and the limits the gate holds them to. */
 export interface CertifiedHoldoutGateInput {
   readonly baseline: Readonly<Record<string, CertifiedHoldoutResult>>;
   readonly candidate: Readonly<Record<string, CertifiedHoldoutResult>>;
@@ -30,6 +35,7 @@ export interface CertifiedHoldoutGateInput {
   readonly evidenceBound?: boolean;
 }
 
+/** A gate's decision with the numbers and task ids behind it. `fingerprint` is a SHA-256 over all of it but `at`. */
 export interface CertifiedHoldoutGate {
   readonly protocol: typeof OMEGA_CERTIFIED_SELF_IMPROVEMENT_PROTOCOL;
   readonly decision: "promote" | "reject";
@@ -136,6 +142,13 @@ function boundedExp(logValue: number): number {
   return Math.exp(logValue);
 }
 
+/**
+ * Decides whether a candidate replaces its parent, from the holdout tasks that only one of the two passes: a task only the
+ * candidate passes raises the e-value, a task only the parent passes lowers it. It promotes when the e-value reaches
+ * `1 / alpha`, every task has a valid result on both sides, there are at most `maxRegressions` regressions and at least
+ * `minDiscordantPairs` such tasks, and the input names the SHA-256 of both texts. `reasons` gives the counts and the e-value,
+ * then each condition that was not met.
+ */
 export function evaluateCertifiedHoldoutGate(
   input: CertifiedHoldoutGateInput,
 ): CertifiedHoldoutGate {
@@ -253,6 +266,7 @@ export function evaluateCertifiedHoldoutGate(
   };
 }
 
+/** A candidate text with the parent it changes, the SHA-256 of both and the size of the change: what it takes to check or undo it. */
 export interface CandidatePatchEnvelope {
   readonly protocol: typeof OMEGA_CERTIFIED_SELF_IMPROVEMENT_PROTOCOL;
   readonly parentSha256: string;
@@ -286,6 +300,7 @@ function changedByteCount(parent: Uint8Array, candidate: Uint8Array): number {
   return Math.max(parent.length - prefix - suffix, candidate.length - prefix - suffix);
 }
 
+/** Puts a candidate and its parent in an envelope. Throws a `RangeError` when the part that differs is over `maxChangedBytes`. */
 export function createCandidatePatchEnvelope(
   parent: string,
   candidate: string,
@@ -327,6 +342,7 @@ function ownField(record: object, key: string): unknown {
   return Object.getOwnPropertyDescriptor(record, key)?.value;
 }
 
+/** Whether a value is an envelope whose hashes and byte count still fit the two texts it holds. */
 export function verifyCandidatePatchEnvelope(
   envelope: unknown,
 ): envelope is CandidatePatchEnvelope {
@@ -395,6 +411,7 @@ export function verifyCandidatePatchEnvelope(
   );
 }
 
+/** The parent text, to undo a candidate. Throws when the envelope does not verify or `current` is not its candidate. */
 export function rollbackCandidatePatch(current: string, envelope: CandidatePatchEnvelope): string {
   if (!verifyCandidatePatchEnvelope(envelope))
     throw new Error("candidate provenance mismatch; refusing rollback");
@@ -409,16 +426,22 @@ export function rollbackCandidatePatch(current: string, envelope: CandidatePatch
   return parent;
 }
 
+/** One check that a replay runs on both versions. Only `true` from `evaluate` is a pass. */
 export interface LocalReplayTask<T> {
   readonly id: string;
   readonly evaluate: (value: T) => boolean;
 }
+/** The results of both versions by task id, and the gate's decision on them. */
 export interface LocalReplayReport {
   readonly baseline: Readonly<Record<string, CertifiedHoldoutResult>>;
   readonly candidate: Readonly<Record<string, CertifiedHoldoutResult>>;
   readonly gate: CertifiedHoldoutGate;
 }
 
+/**
+ * Runs every task on both versions in this process and gives the results to {@link evaluateCertifiedHoldoutGate}. A task that
+ * throws on either version makes its pair invalid, which blocks a promotion. Throws on an empty or repeated task id.
+ */
 export function runLocalReplayHarness<T>(
   tasks: readonly LocalReplayTask<T>[],
   baseline: T,

@@ -33,7 +33,7 @@ uses it.
 
 Input validation and its failed result: `packages/core/src/tools.ts:638-660`.
 
-Validation default: for tool arrays and live tool sources, `createOmega` creates a registry with validation enabled unless `validateToolInput` is `false`; an existing `ToolRegistry` keeps its own setting (`packages/core/src/framework.ts:1738-1761`, `packages/core/src/framework.ts:5544-5556`).
+Validation default: for tool arrays and live tool sources, `createOmega` creates a registry with validation enabled unless `validateToolInput` is `false`; an existing `ToolRegistry` keeps its own setting (`packages/core/src/framework.ts:1738-1761`, `packages/core/src/framework.ts:5557-5569`).
 
 </details>
 
@@ -72,7 +72,7 @@ missing or is not an object is refused the same way, with a message that shows t
 
 <details><summary>Source</summary>
 
-`isClosedNoArgumentToolSchema` is `packages/core/src/runtime.ts:11747`, `packages/core/src/tools.ts:535-547`.
+`isClosedNoArgumentToolSchema` is `packages/core/src/runtime.ts:11733`, `packages/core/src/tools.ts:535-547`.
 
 </details>
 
@@ -225,7 +225,7 @@ run still returned: "I could not do that."
 
 <details><summary>Source</summary>
 
-Thrown tool errors become failed results: `packages/core/src/tools.ts:948-962`.
+Thrown tool errors become failed results: `packages/core/src/tools.ts:987-1001`.
 
 </details>
 

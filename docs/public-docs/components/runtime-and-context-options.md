@@ -856,7 +856,7 @@ Each run made one model request: no verifier model was called. The test also che
 
 <details><summary>Source</summary>
 
-The two forms (`packages/core/src/adversarial-verify.ts:581-712`) and the model-backed verifier (`packages/core/src/adversarial-verify.ts:499-579`). Exhaustion under each policy, and the refuted receipt (`packages/core/src/runtime.ts:3457-3512`). The executed-spec verifier fails open on an error unless `onError` is `"block"` (`packages/core/src/spec-grounded-verify.ts:2881-2884`). When the official grader decides (`packages/core/src/runtime.ts:764-777`, `packages/core/src/runtime.ts:3574-3593`), and what the run records (`packages/core/src/runtime.ts:3641-3654`).
+The two forms (`packages/core/src/adversarial-verify.ts:581-712`) and the model-backed verifier (`packages/core/src/adversarial-verify.ts:499-579`). Exhaustion under each policy, and the refuted receipt (`packages/core/src/runtime.ts:3457-3512`). The executed-spec verifier fails open on an error unless `onError` is `"block"` (`packages/core/src/spec-grounded-verify.ts:2882-2885`). When the official grader decides (`packages/core/src/runtime.ts:764-777`, `packages/core/src/runtime.ts:3574-3593`), and what the run records (`packages/core/src/runtime.ts:3641-3654`).
 
 </details>
 
@@ -2745,7 +2745,7 @@ When a qualified proposal gets a text-only draft that is not sent back, the run 
 
 <details><summary>Source</summary>
 
-Declaration (`packages/core/src/runtime.ts:1335-1340`); registry dispatch and exception handling (`packages/core/src/tools.ts:674-704`, `packages/core/src/tools.ts:926-954`); terminal retry policy (`packages/core/src/tool-retry.ts:53-64`).
+Declaration (`packages/core/src/runtime.ts:1335-1340`); registry dispatch and exception handling (`packages/core/src/tools.ts:674-704`, `packages/core/src/tools.ts:965-993`); terminal retry policy (`packages/core/src/tool-retry.ts:53-64`).
 
 </details>
 

@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/how-to/tools/run-commands-in-a-sandbox.md": {
       "packages/core/src/baseline-bash-tools.ts:216": [{ "text": "* `options` whose prototype is neither `Object.prototype` nor `null` throws a `TypeError` rather than lose its fields. */", "sha": "2b82562bc374" }],
-      "packages/core/src/baseline-bash-tools.ts:244-276": [{ "text": "properties: {", "sha": "0991c96876d7" }],
-      "packages/core/src/baseline-bash-tools.ts:748": [{ "text": "// A no-op edit beside real ones is dropped instead of failing the batch; tell the model which.", "sha": "619bbc64ab9a" }],
+      "packages/core/src/baseline-bash-tools.ts:246-278": [{ "text": "cwd: { type: \"string\", description: \"Default the sandbox root.\" },", "sha": "1a2fd4d48e6f" }],
+      "packages/core/src/baseline-bash-tools.ts:751": [{ "text": "};", "sha": "df3982fd6101" }],
       "packages/core/src/container-runtime.ts:55-102": [{ "text": "export function resolveDefaultContainerRuntimeExecutable(", "sha": "53f42111cd81" }],
       "packages/core/src/runtime.ts:2376-2380": [{ "text": "private readonly availabilityExemptForgeTools = new Map<string, ToolDefinition>();", "sha": "7a0b16769a9b" }],
       "packages/core/src/sandbox-shell-confinement.ts:362-374": [{ "text": "readonly shell: {", "sha": "a87e6be7ac5f" }],

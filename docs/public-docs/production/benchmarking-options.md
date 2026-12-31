@@ -303,7 +303,7 @@ export async function main(
 
 <details><summary>Source</summary>
 
-The options and `buildOrgans`: `packages/agent-harness/src/agent/organs.ts:62-93`, `packages/agent-harness/src/agent/organs.ts:102-283`. The declared policy wins: `packages/agent-harness/src/agent/organs.ts:292-302`. Search engine choice: `packages/core/src/web-search-providers.ts:740-798`.
+The options and `buildOrgans`: `packages/agent-harness/src/agent/organs.ts:62-93`, `packages/agent-harness/src/agent/organs.ts:102-283`. The declared policy wins: `packages/agent-harness/src/agent/organs.ts:292-302`. Search engine choice: `packages/core/src/web-search-providers.ts:751-809`.
 
 </details>
 

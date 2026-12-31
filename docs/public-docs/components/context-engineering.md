@@ -152,9 +152,9 @@ You can also call these components from your own loop. [Context engineering opti
 
 <!-- /fields -->
 
-`skipUnreadMetacognition` (default `false`): Skip consulting the model-backed `metacognition` port when no monitor threshold consumes feeling-of-knowing (`thresholds.lowConfidence === undefined`), keeping proxy FOK with zero extra model calls. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
+`skipUnreadMetacognition` (default `false`): Skip consulting the model-backed `metacognition` port when no monitor threshold consumes feeling-of-knowing (`thresholds.lowConfidence === undefined`), keeping proxy FOK with zero extra model calls.
 
-`windowBudget` (default `false`): Compact against the route's reply reserve. Enable it for long runs; leave it unset for threshold-only behavior. Near the limit it forces compaction, and a missing or empty `transcriptSummarizer` leaves a bounded capsule of the goal, changed files, checks and errors.
+`windowBudget` (default `false`): Set `true` for long runs, so that compaction leaves room for the route's reply; unset, only the threshold counts.
 
 One manager instance counts fresh starts used and consecutive compactions that changed nothing, and through `goalStack` holds open subgoals. Without a relevance judge it also remembers where its view of each transcript starts, with the `[EARLIER IN THIS TASK]` digest of what that view leaves out ([The working set](#the-working-set-keeprecent-admittokenfraction-engagemintokens)).
 

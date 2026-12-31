@@ -273,7 +273,7 @@ ANTHROPIC_API_KEY=<your key> node --import tsx --test examples/docs/integrations
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7198-7221`, `packages/core/src/models.ts:7265-7270`, `packages/core/src/models.ts:7311-7324`.
+`packages/core/src/models.ts:7198-7221`, `packages/core/src/models.ts:7265-7270`, `packages/core/src/models.ts:7311-7325`.
 
 </details>
 
@@ -352,7 +352,7 @@ On `https://api.anthropic.com` the prefix turns on the `web_search` and `web_fet
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7198-7220`. The options: `packages/core/src/models.ts:3432-3703`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10308-10354`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7198-7220`. The options: `packages/core/src/models.ts:3432-3703`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10314-10360`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 

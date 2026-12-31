@@ -233,7 +233,7 @@ service request 3: turns system, user; functions none
 
 <details><summary>Source</summary>
 
-The smoke request and its one-time phrase: `packages/core/src/models.ts:6588-6637`, `packages/core/src/models.ts:9955-9985`. The gates, the verdict and `ready`: `packages/core/src/models.ts:6885-6911`. The live gate: `packages/core/src/models.ts:7529-7550`. `redactionSecrets` join the kit's forbidden strings: `packages/model-provider-adapter/src/index.ts:197`.
+The smoke request and its one-time phrase: `packages/core/src/models.ts:6588-6637`, `packages/core/src/models.ts:9956-9986`. The gates, the verdict and `ready`: `packages/core/src/models.ts:6885-6911`. The live gate: `packages/core/src/models.ts:7530-7551`. `redactionSecrets` join the kit's forbidden strings: `packages/model-provider-adapter/src/index.ts:197`.
 
 </details>
 
@@ -267,7 +267,7 @@ The budget's refusal of a provider without the declarations: `packages/core/src/
 
 <details><summary>Source</summary>
 
-A call that throws fails the smoke: `packages/core/src/models.ts:6741-6826`. Any failed gate fails the kit: `packages/core/src/models.ts:7657-7667`. The contract error and its two lines: `packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/agent-contract.ts:483`.
+A call that throws fails the smoke: `packages/core/src/models.ts:6741-6826`. Any failed gate fails the kit: `packages/core/src/models.ts:7658-7668`. The contract error and its two lines: `packages/core/src/agent-contract.ts:1007-1013`, `packages/core/src/agent-contract.ts:483`.
 
 </details>
 

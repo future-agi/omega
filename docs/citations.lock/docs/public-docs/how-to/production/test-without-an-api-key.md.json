@@ -3,13 +3,13 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/production/test-without-an-api-key.md": {
-      "packages/cli/src/cli-main.ts:7877-7882": [{ "text": "safeIntegrity,", "sha": "a0029d701bd0" }],
+      "packages/cli/src/cli-main.ts:7887-7892": [{ "text": "const patchCapture = snapshotStore !== undefined", "sha": "dbd4e06ac8da" }],
       "packages/core/src/framework.ts:2989-2995": [{ "text": "* ```", "sha": "9914e2282ce9" }],
       "packages/core/src/models.ts:297-314": [{ "text": "/** Model providers by id. The runtime looks up each agent's `model` here. */", "sha": "35c45e9f582a" }],
-      "packages/core/src/runtime.ts:10255-10257": [{ "text": "await writeTurnRecords(write);", "sha": "327608649271" }],
-      "packages/core/src/runtime.ts:8676-8683": [{ "text": "limiter: toolCallLimiter, turn, withheldToolNames, checkNestedAvailability: availability.checkNestedAvailability, middleware: typeof nested !== \"string\" && this.tools.get(nested.name) === nested ? this.callControls.middleware : this.hostMiddleware, middlewareContext: middlewareContext(turn), unedited: uneditedCalls.has(callIndex), approve: (tool, nestedCall) => this.resolveToolApproval(tool, nestedCall, context, runSignal), preActionAuthorizer: this.preActionAuthorizer, runContext: context, signal: runSignal, syscall: this.syscallTable !== undefined && this.syscallPrincipal !== undefined ? { table: this.syscallTable, principal: this.syscallPrincipal, taskId: sessionId, agentId: agent.id } : undefined, trace: (kind, data) => this.trace.record(traceEvent(traceId, runId, kind, data)) }, nested, args, sequence, nestedContext) }) // A call this tool makes to another tool (a composite's step) goes through this loop's checks, as the model's own call of it would (nested-tool-call.ts).", "sha": "610ab9d568f4" }],
+      "packages/core/src/runtime.ts:10255-10257": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],
+      "packages/core/src/runtime.ts:8676-8683": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
       "packages/core/src/testing/scripted-model.ts:88-102": [{ "text": "export function scriptedModel(options: ScriptedModelOptions): ScriptedModel {", "sha": "6b146f047ca8" }],
-      "packages/core/src/tools.ts:955-991": [{ "text": "name,", "sha": "5ffb21d6fa3a" }],
+      "packages/core/src/tools.ts:994-1030": [{ "text": "const failed: ToolResult = {", "sha": "b088897c6098" }],
       "packages/core/src/types.ts:881-967": [{ "text": "export interface ModelProvider {", "sha": "43eaf1040e06" }]
     }
   }

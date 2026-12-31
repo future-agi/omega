@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/integrations/memory/opensearch.md": {
       "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/runtime.ts:10203-10267": [{ "text": "const userSpeaker = ownField(candidate, \"ownerId\") ?? \"user\";", "sha": "76520bbe823d" }],
-      "packages/core/src/runtime.ts:11236": [{ "text": "throwIfRuntimeAborted(signal);", "sha": "3a46ee975099" }],
-      "packages/core/src/runtime.ts:12433-12445": [{ "text": "// Lead ruling 192 (PPOLL-DECLARED): whether a call needs approval (above) and the owner, organization and workspace of an", "sha": "d7a9f390404b" }],
+      "packages/core/src/runtime.ts:10203-10267": [{ "text": "// An automatic write the screen refuses is skipped (traced), never failing a completed run.", "sha": "381664d31805" }],
+      "packages/core/src/runtime.ts:11236": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, pack === undefined || (recallPlacementIs(agent, \"turn\") && pack === contextPack) ? \"\" : renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5fdc9d0f669a" }],
+      "packages/core/src/runtime.ts:12433-12445": [{ "text": "function automaticConversationWriteScope(policy: AgentSpec[\"memory\"], runScope: RunScope): MemoryScope {", "sha": "b756bb002b52" }],
       "packages/memory/src/backends/memory-elastic.ts:115-123": [{ "text": "return {", "sha": "79042c283e6d" }],
       "packages/memory/src/backends/memory-elastic.ts:380-382": [{ "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }, { "text": "async put(record: Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\">, _opts?: MemoryStoreMutationOptions): Promise<MemoryRecord> {", "sha": "24f9583075b7" }],
       "packages/memory/src/backends/memory-elastic.ts:386-394": [{ "text": "async putExact(given: MemoryRecord): Promise<MemoryRecord> { const record = memoryAdministratorRecord(given, \"putExact\", this.options); // S4c repair: its id, scope and tenant ids through the one boundary first, in either tenancy", "sha": "f74b81749fd1" }],

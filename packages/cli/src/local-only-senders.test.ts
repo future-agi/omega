@@ -16,6 +16,7 @@
  */
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import { setImmediate } from "node:timers/promises";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
@@ -306,7 +307,7 @@ interface Exceptions {
 }
 
 describe("local-only mode: the direct network calls of every package", () => {
-  it("sends through the checked sender, or has a written reason", () => {
+  it("sends through the checked sender, or has a written reason", async () => {
     const exceptions = JSON.parse(
       readFileSync(path.join(import.meta.dirname, "local-only-senders.exceptions.json"), "utf8"),
     ) as readonly Exceptions[];
@@ -320,6 +321,8 @@ describe("local-only mode: the direct network calls of every package", () => {
     );
     const problems: string[] = [];
     for (const file of SOURCES.flatMap(sourceFiles)) {
+      // Parsed in one go, thousands of files keep the worker from answering; after 60 seconds Vitest fails the whole run.
+      await setImmediate();
       const lines = directCalls(file, readFileSync(path.join(ROOT, file), "utf8"));
       const expected = allowed.get(file) ?? 0;
       allowed.delete(file);

@@ -15181,12 +15181,12 @@ export const CACHE_KEEP_ALIVE_INTERVAL_MS = 270000;
 // @public
 export const CACHE_KEEP_ALIVE_MAX_BEATS = 12;
 
-// @public (undocumented)
+// @public
 export interface CacheKeepAlive {
     stop(): Promise<number>;
 }
 
-// @public (undocumented)
+// @public
 export interface CacheKeepAliveOptions {
     readonly intervalMs?: number;
     readonly lastRequestStartedAtMs: number;
@@ -15342,7 +15342,7 @@ export function callLimitStoreFromByteStore(store: ByteStore, options?: {
     readonly namespace?: string;
 }): CallLimitStore;
 
-// @public (undocumented)
+// @public
 export interface CandidatePatchEnvelope {
     // (undocumented)
     readonly candidate: string;
@@ -16813,7 +16813,7 @@ type CellValue = string | number | boolean | null;
 // @public
 export type CertificateKind = "execute" | "anchor" | "formal" | "none";
 
-// @public (undocumented)
+// @public
 export interface CertifiedHoldoutGate {
     // (undocumented)
     readonly alpha: number;
@@ -16859,7 +16859,7 @@ export interface CertifiedHoldoutGate {
     readonly unmatched: readonly string[];
 }
 
-// @public (undocumented)
+// @public
 export interface CertifiedHoldoutGateInput {
     // (undocumented)
     readonly alpha?: number;
@@ -16885,7 +16885,7 @@ export interface CertifiedHoldoutGateInput {
     readonly parentSha256?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface CertifiedHoldoutResult {
     // (undocumented)
     readonly passed: boolean;
@@ -16894,7 +16894,7 @@ export interface CertifiedHoldoutResult {
     readonly valid?: boolean;
 }
 
-// @public (undocumented)
+// @public
 export interface CertifiedSelfImprovementInput {
     // (undocumented)
     readonly candidate: string;
@@ -16906,7 +16906,7 @@ export interface CertifiedSelfImprovementInput {
     readonly parent: string;
 }
 
-// @public (undocumented)
+// @public
 export interface CertifiedSelfImprovementOutcome {
     // (undocumented)
     readonly applied: string;
@@ -16932,7 +16932,7 @@ export interface CertifyResult {
     readonly verdict: CertVerdict;
 }
 
-// @public (undocumented)
+// @public
 export function certifySelfImprovementCandidate(input: CertifiedSelfImprovementInput): CertifiedSelfImprovementOutcome;
 
 // @public (undocumented)
@@ -17504,7 +17504,7 @@ export function classifyTbRun(signals: TbRunSignals, diagnosis: TbDiagnosis): Tb
 // @public
 export function classifyTbRunFromDiagnosisOnly(signals: TbRunSignals): TbFailureClassification;
 
-// @public (undocumented)
+// @public
 export function classifyTerminalOutcome(input: TerminalOutcomeInput): TerminalOutcome;
 
 // @public
@@ -18837,7 +18837,7 @@ export interface CompactInteractiveWorkerSessionOptions {
     readonly metadata?: JsonObject;
 }
 
-// @public (undocumented)
+// @public
 export interface CompactionDecision {
     // (undocumented)
     readonly action: "wait" | "compact" | "force";
@@ -18847,7 +18847,7 @@ export interface CompactionDecision {
     readonly reason: "below_budget" | "not_paid_back" | "pays_back" | "window" | "hard_cap";
 }
 
-// @public (undocumented)
+// @public
 export interface CompactionState extends InputBudgetOptions {
     readonly eviction?: EvictionPlan | undefined;
     // (undocumented)
@@ -22766,7 +22766,7 @@ export function createCalendlyTools(options: CalendlyToolsOptions): ToolDefiniti
 // @public (undocumented)
 export function createCallbackOmegaSecretProvider(options: OmegaCallbackSecretProviderOptions): OmegaSecretProvider;
 
-// @public (undocumented)
+// @public
 export function createCandidatePatchEnvelope(parent: string, candidate: string, maxChangedBytes: number): CandidatePatchEnvelope;
 
 // @public
@@ -28739,10 +28739,10 @@ export const DEFAULT_AGENT_PROCESS_MAX_RETRIES = 3;
 // @public
 export const DEFAULT_CACHE_WRITE_TTL: CacheWriteTtl;
 
-// @public (undocumented)
+// @public
 export const DEFAULT_CERTIFIED_ALPHA = 0.005;
 
-// @public (undocumented)
+// @public
 export const DEFAULT_CERTIFIED_MIXTURE_STAKES: readonly [0.2, 0.25];
 
 // @public
@@ -34004,7 +34004,7 @@ export function evaluateAnswerRelevancy(options: AnswerRelevancyOptions): Promis
 // @public
 export function evaluateC3bCustodyFirewall(change: DataOnlyFileChange): C3bFirewallDecision;
 
-// @public (undocumented)
+// @public
 export function evaluateCertifiedHoldoutGate(input: CertifiedHoldoutGateInput): CertifiedHoldoutGate;
 
 // @public
@@ -34491,7 +34491,7 @@ export interface EventWorkflowWaitOptions {
 // @public
 export function evictionBreakEvenRequests(plan: EvictionPlan): number;
 
-// @public (undocumented)
+// @public
 export interface EvictionPlan {
     readonly droppedTokens: number;
     // (undocumented)
@@ -43328,7 +43328,7 @@ export function inModelCallResends<T>(count: number, attempt: () => T): T;
 // @public
 export function innovationPressureFrom(signals: ThreatSignals): number;
 
-// @public (undocumented)
+// @public
 export interface InputBudgetOptions {
     readonly replyTokens?: number | undefined;
     // (undocumented)
@@ -47530,7 +47530,7 @@ export function localOnlyProviderBlockReason(provider: ModelProvider, env?: Read
 
 export { localOnlyRedirectError }
 
-// @public (undocumented)
+// @public
 export interface LocalReplayReport {
     // (undocumented)
     readonly baseline: Readonly<Record<string, CertifiedHoldoutResult>>;
@@ -47540,7 +47540,7 @@ export interface LocalReplayReport {
     readonly gate: CertifiedHoldoutGate;
 }
 
-// @public (undocumented)
+// @public
 export interface LocalReplayTask<T> {
     // (undocumented)
     readonly evaluate: (value: T) => boolean;
@@ -57349,7 +57349,7 @@ export const OMEGA_CAPABILITY_RUNTIME_MESH_PLAN_PROTOCOL: "omega-capability-runt
 // @public
 export const OMEGA_CAUSAL_ATTRIBUTION_PROTOCOL: "omega-causal-attribution/v0";
 
-// @public (undocumented)
+// @public
 export const OMEGA_CERTIFIED_SELF_IMPROVEMENT_PROTOCOL: "omega-certified-self-improvement/v1";
 
 // @public
@@ -79479,7 +79479,7 @@ export interface ReadSqlTableSchemasOptions {
 // @public
 export function readSubagentModelPolicy(value: unknown): SubagentModelPolicy | undefined;
 
-// @public (undocumented)
+// @public
 export function readTerminalOutcome(value: unknown): TerminalOutcome | undefined;
 
 // @public
@@ -85165,7 +85165,7 @@ export function rollbackAgentReleaseA2ATrustRepairQualityPolicyApplication(appli
 // @public
 export function rollbackAgentSpecModification(applied: AppliedAgentSpecModification): AgentSpec;
 
-// @public (undocumented)
+// @public
 export function rollbackCandidatePatch(current: string, envelope: CandidatePatchEnvelope): string;
 
 // @public (undocumented)
@@ -86393,7 +86393,7 @@ export interface RunInput {
     readonly recallText?: string;
 }
 
-// @public (undocumented)
+// @public
 export function runLocalReplayHarness<T>(tasks: readonly LocalReplayTask<T>[], baseline: T, candidate: T, gate?: Omit<CertifiedHoldoutGateInput, "baseline" | "candidate">): LocalReplayReport;
 
 // @public (undocumented)
@@ -102006,22 +102006,16 @@ export interface TerminalFilesystemFile {
     readonly sha256: string;
 }
 
-// @public (undocumented)
+// @public
 export type TerminalOutcome = (typeof TERMINAL_OUTCOMES)[number];
 
-// @public (undocumented)
+// @public
 export interface TerminalOutcomeInput {
-    // (undocumented)
     readonly declined?: boolean;
-    // (undocumented)
     readonly haltedByToolError?: boolean;
-    // (undocumented)
     readonly hasArtifacts?: boolean;
-    // (undocumented)
     readonly hasOutput: boolean;
-    // (undocumented)
-    readonly stopReason?: string;
-    // (undocumented)
+    readonly stopReason?: string | undefined;
     readonly truncated?: boolean;
 }
 
@@ -106370,7 +106364,7 @@ export interface VerifyBeforeFinishPolicy {
     readonly mode?: "shell_and_files" | "any_mutation";
 }
 
-// @public (undocumented)
+// @public
 export function verifyCandidatePatchEnvelope(envelope: unknown): envelope is CandidatePatchEnvelope;
 
 // @public (undocumented)

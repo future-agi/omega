@@ -685,7 +685,7 @@
     },
     "OMEGA_SEARCH_PROVIDER": {
       "group": "Web search",
-      "description": "Search provider id to use: for example `parallel`, `brave`, `tavily`, `exa`, `firecrawl`, `you`, `context`, `perplexity`, `google` or `searxng`. Without it, the first provider whose key is set is used, in the order Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Perplexity, Serper, SerpApi, Context.dev; Google and SearXNG are used only when named, here or by the `preferred` option of `createDefaultWebSearchTool`. A named provider whose key is missing, or an unknown id, falls back to the keyless provider with a note saying so on every result the default tool returns; with no provider named and no key set, only the first result carries that note (`packages/core/src/web-search-providers.ts:682`, `packages/core/src/web-search-providers.ts:748-832`)."
+      "description": "Search provider id to use: for example `parallel`, `brave`, `tavily`, `exa`, `firecrawl`, `you`, `context`, `perplexity`, `google` or `searxng`. Without it, the first provider whose key is set is used, in the order Parallel, Brave, Tavily, Exa, Firecrawl, You.com, Perplexity, Serper, SerpApi, Context.dev; Google and SearXNG are used only when named, here or by the `preferred` option of `createDefaultWebSearchTool`. A named provider whose key is missing, or an unknown id, falls back to the keyless provider with a note saying so on every result the default tool returns; with no provider named and no key set, only the first result carries that note (`packages/core/src/web-search-providers.ts:693`, `packages/core/src/web-search-providers.ts:759-843`)."
     },
     "PARALLEL_API_KEY": {
       "group": "Web search",
@@ -1029,7 +1029,7 @@
     },
     "OMEGA_CODE_WORKER_LLM_TIMEOUT_MS": {
       "group": "Code worker",
-      "description": "Per-model-call timeout in milliseconds for the code worker when `--llm-call-timeout-ms` and `OMEGA_TB_LLM_CALL_TIMEOUT_MS` are not set. A missing, non-numeric or non-positive value uses the default of 900000 (15 minutes). The release gate turns the timeout off (`packages/cli/src/code-worker-provider-setup.ts:142-145`, `packages/core/src/models.ts:10525`)."
+      "description": "Per-model-call timeout in milliseconds for the code worker when `--llm-call-timeout-ms` and `OMEGA_TB_LLM_CALL_TIMEOUT_MS` are not set. A missing, non-numeric or non-positive value uses the default of 900000 (15 minutes). The release gate turns the timeout off (`packages/cli/src/code-worker-provider-setup.ts:163-166`, `packages/core/src/models.ts:10531`)."
     },
     "OMEGA_CODE_WORKER_MAX_TOKENS": {
       "group": "Code worker",
@@ -1093,7 +1093,7 @@
     },
     "OMEGA_TB_LLM_CALL_TIMEOUT_MS": {
       "group": "Benchmarks and Terminal-Bench (internal)",
-      "description": "Per-model-call timeout for Terminal-Bench runs. The code worker reads `--llm-call-timeout-ms`, then this variable, then `OMEGA_CODE_WORKER_LLM_TIMEOUT_MS`; outside the release gate a non-positive or invalid value falls back to 900000 ms. Under the release gate (`TUI_SIM_TERMINAL_BENCH_RELEASE_GATE=1`) it must be `0`, meaning no deadline. The TUI path keeps a separate 300000 ms provider deadline (`packages/cli/src/code-worker-provider-setup.ts:146-149`, `packages/cli/src/terminal-bench-release-policy.ts:36-50`)."
+      "description": "Per-model-call timeout for Terminal-Bench runs. The code worker reads `--llm-call-timeout-ms`, then this variable, then `OMEGA_CODE_WORKER_LLM_TIMEOUT_MS`; outside the release gate a non-positive or invalid value falls back to 900000 ms. Under the release gate (`TUI_SIM_TERMINAL_BENCH_RELEASE_GATE=1`) it must be `0`, meaning no deadline. The TUI path keeps a separate 300000 ms provider deadline (`packages/cli/src/code-worker-provider-setup.ts:167-170`, `packages/cli/src/terminal-bench-release-policy.ts:36-50`)."
     },
     "OMEGA_TB_MAX_TURNS": {
       "group": "Benchmarks and Terminal-Bench (internal)",
@@ -1565,7 +1565,7 @@
     },
     "AZURE_AI_API_KEY": {
       "group": "Model endpoints",
-      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:10269-10275`)."
+      "description": "For `azure-foundry:<model>` requests, core checks this key before `AZURE_OPENAI_API_KEY` and sends the selected key in the `api-key` header (`packages/core/src/model-registry/registry-vendor-routes.ts:55`, `packages/core/src/models.ts:10275-10281`)."
     },
     "BLAND_AI_API_KEY": {
       "group": "Integrations",
@@ -2113,7 +2113,7 @@
     },
     "OMEGA_RECORD_TOOL_ARGUMENTS": {
       "group": "Chat and the terminal CLI",
-      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1207`, `packages/cli/src/cli-main.ts:1651`)."
+      "description": "Set to `0` to omit tool-call argument values. `omega chat --json` keeps `argumentKeys` and `argumentDigest` but omits `arguments`. In [event streams](cli/run.md#signals) (`omega run --events` or `omega chat --json --events`), `tool.started` omits `input`. Chat also accepts `--no-record-tool-arguments`; for `omega run --events`, use this variable (`packages/cli/src/chat-command.ts:1207`, `packages/cli/src/cli-main.ts:1661`)."
     },
     "OMEGA_STUDIO_DEPLOY_CONTROL_PLANE": {
       "group": "Integrations",

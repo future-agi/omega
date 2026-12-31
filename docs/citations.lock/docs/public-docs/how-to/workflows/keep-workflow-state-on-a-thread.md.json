@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/how-to/workflows/keep-workflow-state-on-a-thread.md": {
       "packages/core/src/framework.ts:2360-2369": [{ "text": "async runWorkflow(", "sha": "6201999fee9c" }],
-      "packages/core/src/framework.ts:9089-9117": [{ "text": "declare module \"./framework.js\" {", "sha": "458baebf3399" }],
-      "packages/core/src/framework.ts:9128-9144": [{ "text": "Object.defineProperties(OmegaApp.prototype, {", "sha": "a74f1304a534" }],
+      "packages/core/src/framework.ts:9111-9139": [{ "text": "declare module \"./framework.js\" {", "sha": "458baebf3399" }],
+      "packages/core/src/framework.ts:9150-9166": [{ "text": "Object.defineProperties(OmegaApp.prototype, {", "sha": "a74f1304a534" }],
       "packages/core/src/sqlite.ts:2051-2056": [{ "text": "async listByThread(threadId: string, options?: { readonly limit?: number }): Promise<WorkflowRunRecord[]> {", "sha": "813439e8438b" }],
       "packages/core/src/workflow-thread-checkpointer.ts:156-188": [{ "text": "export function createWorkflowCheckpointer(options: WorkflowCheckpointerOptions): WorkflowCheckpointer {", "sha": "88e882394241" }],
       "packages/core/src/workflow-thread-checkpointer.ts:293-322": [{ "text": "async function runWorkflowOnThreadUnmarked(", "sha": "fad54706d1e5" }],

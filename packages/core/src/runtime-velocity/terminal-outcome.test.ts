@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { ProviderRegistry } from "../models.js";
-import { OmegaRuntime, type OmegaRuntimeRunOptions } from "../runtime.js";
+import {
+  classifyTerminalOutcome,
+  OmegaRuntime,
+  type OmegaRuntimeRunOptions,
+  readTerminalOutcome,
+} from "../runtime.js";
 import { ToolRegistry } from "../tools.js";
 import { InMemoryTraceSink } from "../tracing.js";
 import type { ModelProvider, ModelResponse, ToolDefinition } from "../types.js";
-import {
-  classifyTerminalOutcome,
-  hasVisibleOutput,
-  readTerminalOutcome,
-} from "./terminal-outcome.js";
+import { hasVisibleOutput } from "./output-shaping.js";
 
 describe("classifyTerminalOutcome", () => {
   it.each([

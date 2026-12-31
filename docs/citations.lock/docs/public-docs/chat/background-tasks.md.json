@@ -44,7 +44,7 @@
       "packages/cli/src/chat/lane-transcript.ts:225-244": [{ "text": "export function parseLaneTranscript(value: unknown): ChatBackgroundLaneTranscript | undefined {", "sha": "e7376d9419e8" }],
       "packages/cli/src/chat/operator-state.ts:342-344": [{ "text": "if (state.activeAgent !== undefined) {", "sha": "24304f94baf6" }],
       "packages/cli/src/chat/organism-workflow-choice/auto-route.ts:1-23": [{ "text": "/**", "sha": "9b53b71fd754" }],
-      "packages/cli/src/chat/organism-workflow-choice/explicit-request.ts:158-172": [{ "text": "/** A wh-word opens a question when a question mark ends it or an auxiliary follows (\"how do I ...\"). */", "sha": "de8bb6032926" }],
+      "packages/cli/src/chat/organism-workflow-choice/explicit-request.ts:164-178": [{ "text": "/**", "sha": "548a48474755" }],
       "packages/cli/src/chat/organism-workflow-choice/explicit-request.ts:3-24": [{ "text": "/**", "sha": "0cc3e5afdd4c" }],
       "packages/cli/src/chat/saved-workflow-lane.ts:142-154": [{ "text": "export function savedWorkflowStartRefusal(descriptor: SavedWorkflowDescriptor, input: SavedWorkflowSlashInput): string | undefined {", "sha": "1e6e72267a48" }],
       "packages/cli/src/chat/saved-workflow-lane.ts:198-227": [{ "text": "export function scanSavedWorkflow(workflow: unknown): SavedWorkflowScan {", "sha": "9f73a610ffd4" }],

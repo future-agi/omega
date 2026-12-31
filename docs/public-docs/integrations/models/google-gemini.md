@@ -150,7 +150,7 @@ A tool name may hold only letters, digits, `_` and `-` on this API. The provider
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:6971-6972`, `packages/core/src/models.ts:7238-7239`. The request body and `stream_options`: `packages/core/src/models.ts:1652-1720`. Captured signatures, and sent back: `packages/core/src/models.ts:1328-1330`, `packages/core/src/models.ts:9206-9208`, `packages/core/src/models.ts:8232-8242`. Tool names: `packages/core/src/models.ts:8294-8314`.
+The route and its key variable: `packages/core/src/models.ts:6971-6972`, `packages/core/src/models.ts:7238-7239`. The request body and `stream_options`: `packages/core/src/models.ts:1652-1720`. Captured signatures, and sent back: `packages/core/src/models.ts:1328-1330`, `packages/core/src/models.ts:9207-9209`, `packages/core/src/models.ts:8233-8243`. Tool names: `packages/core/src/models.ts:8295-8315`.
 
 </details>
 
@@ -228,7 +228,7 @@ GEMINI_API_KEY=<your key> node --import tsx --test examples/docs/integrations/mo
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7285-7308`, `packages/core/src/models.ts:7314-7319`, `packages/core/src/models.ts:7264-7270`.
+`packages/core/src/models.ts:7285-7308`, `packages/core/src/models.ts:7314-7320`, `packages/core/src/models.ts:7264-7270`.
 
 </details>
 
@@ -287,7 +287,7 @@ The prefix sets none of these. Build the provider with `chatCompletionsModel({ b
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7222-7239`. The Chat Completions options: `packages/core/src/models.ts:678-941`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10308-10354`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7222-7239`. The Chat Completions options: `packages/core/src/models.ts:678-941`. `oneKey` and the gateway provider: `packages/core/src/models.ts:10314-10360`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:1006-1022`.
 
 </details>
 

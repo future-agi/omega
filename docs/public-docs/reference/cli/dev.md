@@ -80,7 +80,7 @@ Studio listens on loopback, and it keeps runs, threads and their content in the 
 
 <details><summary>Source</summary>
 
-- `packages/cli/src/cli-main.ts:12308`: The usage event of a command.
+- `packages/cli/src/cli-main.ts:12318`: The usage event of a command.
 - `packages/studio/src/telemetry/routes.ts:220-234`: The usage event of a Studio start.
 - `packages/cli/src/telemetry/config.ts:308-311`: The one-time notice.
 - `packages/core/src/futureagi-tracing.ts:68-83`: Tracing to Future AGI needs both keys.

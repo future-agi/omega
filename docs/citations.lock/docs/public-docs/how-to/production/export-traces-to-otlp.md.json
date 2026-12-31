@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/production/export-traces-to-otlp.md": {
-      "packages/cli/src/cli-main.ts:1537": [{ "text": "process.exitCode = await interruptsCommand(args.slice(1));", "sha": "f572be8ba55e" }],
-      "packages/cli/src/cli-main.ts:2231": [{ "text": "return verdictCode(issues.some((issue) => issue.severity === \"error\") ? 1 : 0);", "sha": "407a5f27910e" }],
-      "packages/cli/src/cli-main.ts:2419": [{ "text": "metadata: { source: \"omega-cli\", workflowPath, suitePath }", "sha": "2f0a28bac610" }],
-      "packages/cli/src/cli-main.ts:5220": [{ "text": "\"--run-store\",", "sha": "6754ed002aff" }],
-      "packages/cli/src/cli-main.ts:6171": [{ "text": "path: runStorePath,", "sha": "d90eece3d6f7" }, { "text": "path: runStorePath,", "sha": "d90eece3d6f7" }],
-      "packages/cli/src/cli-main.ts:6395": [{ "text": "});", "sha": "29576b54e255" }],
+      "packages/cli/src/cli-main.ts:1547": [{ "text": "const { evaluatorsCommand } = await import(\"./evaluators-command.js\");", "sha": "f6253e3153d0" }],
+      "packages/cli/src/cli-main.ts:2241": [{ "text": "if (typeof value[key] !== \"string\" || !String(value[key]).trim()) {", "sha": "f23a620baf4a" }],
+      "packages/cli/src/cli-main.ts:2429": [{ "text": "...(valueAfter(args, \"--label\") !== undefined ? { label: valueAfter(args, \"--label\")! } : {}),", "sha": "6297f1bbd3fc" }],
+      "packages/cli/src/cli-main.ts:5230": [{ "text": "\"--model\",", "sha": "e517b7c43c99" }],
+      "packages/cli/src/cli-main.ts:6181": [{ "text": "", "sha": "e3b0c44298fc" }, { "text": "", "sha": "e3b0c44298fc" }],
+      "packages/cli/src/cli-main.ts:6405": [{ "text": "const endedAtMs = Date.now();", "sha": "0a4e77de4257" }],
       "packages/core/src/default-trace-sink.ts:271-309": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
       "packages/core/src/default-trace-sink.ts:317-337": [{ "text": "export async function closeDefaultTraceEgress(): Promise<void> {", "sha": "28cbd3df8b63" }],
       "packages/core/src/default-trace-sink.ts:407-422": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }],

@@ -7,12 +7,12 @@
       "packages/core/src/framework.ts:2749-2761": [{ "text": "readonly workspaceId: string | undefined;", "sha": "bba4f49e432e" }],
       "packages/core/src/framework.ts:2834-2852": [{ "text": "}", "sha": "75a3db7d221a" }],
       "packages/core/src/framework.ts:694-700": [{ "text": "export interface OmegaSessionOptions extends Omit<OmegaAppRunOptions, \"journal\"> {", "sha": "9e17e231a75d" }],
-      "packages/core/src/framework.ts:7678-7680": [{ "text": "return `[${value.map(stableStringify).join(\",\")}]`;", "sha": "9633a90ae816" }],
-      "packages/core/src/framework.ts:8395-8399": [{ "text": "function refuseSessionJournal(options: OmegaSessionOptions): void {", "sha": "56150d5a4447" }],
-      "packages/core/src/runtime.ts:11302-11306": [{ "text": "// Keep the provider-facing system contract canonical: instructions, skill guidance, and", "sha": "0e45e8bab269" }],
-      "packages/core/src/runtime.ts:9821-9850": [{ "text": "} else if (review.decision.action === \"compact\" && review.compactedMessages !== undefined && !(await compactionSkippedByHook(options, { runId, agentId: agent.id, turn, messageCount: messages.length }, this.trace, traceId))) {", "sha": "c6b8425cd7a3" }],
-      "packages/core/src/runtime.ts:9856-9869": [{ "text": "consolidateReceipt.action === \"consolidate\" ? consolidateReceipt.consolidated : false,", "sha": "dfb0768c8660" }],
-      "packages/core/src/runtime.ts:9890-9905": [{ "text": "progressed,", "sha": "aa7b303f01dd" }],
+      "packages/core/src/framework.ts:7695-7697": [{ "text": "return `[${value.map(stableStringify).join(\",\")}]`;", "sha": "9633a90ae816" }],
+      "packages/core/src/framework.ts:8417-8421": [{ "text": "function refuseSessionJournal(options: OmegaSessionOptions): void {", "sha": "56150d5a4447" }],
+      "packages/core/src/runtime.ts:11302-11306": [{ "text": "initial.messages = [", "sha": "d0c5a6832206" }],
+      "packages/core/src/runtime.ts:9821-9850": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "920e24c9d703" }],
+      "packages/core/src/runtime.ts:9856-9869": [{ "text": "}", "sha": "93013242c919" }],
+      "packages/core/src/runtime.ts:9890-9905": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
       "packages/core/src/types.ts:1513-1522": [{ "text": "readonly input: string | ContentPart[];", "sha": "76a0559ce9fc" }]
     }
   }

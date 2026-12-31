@@ -247,7 +247,7 @@ curl -s -H "x-omega-web-session: $session" http://127.0.0.1:8919/api/eval -H 'co
 
 <details><summary>Source</summary>
 
-The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:798-810`, `packages/cli/src/cli-main.ts:1239-1240`.
+The embedder the CLI installs before it runs any command other than `omega agents`: `packages/cli/src/cli-main.ts:798-810`, `packages/cli/src/cli-main.ts:1249-1250`.
 
 </details>
 
