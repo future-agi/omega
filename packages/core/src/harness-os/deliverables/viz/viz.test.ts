@@ -112,6 +112,14 @@ describe("viz charts (SVG)", () => {
     }
   });
 
+  it("draws a full ring when only one pie slice is positive", () => {
+    const points = [{ x: "Passed", y: 10 }, { x: "Failed", y: 0 }];
+    const pie = normalizeVizSpec({ charts: [{ type: "pie", series: [{ name: "Jobs", points }] }] }).charts[0]!;
+    const svg = renderChartSvg(pie);
+    expect(svg).toContain("<title>Passed: 10 (100%)</title>");
+    expect(svg.match(/ A/g)).toHaveLength(4);
+  });
+
   it("draws every bar of several series beside the others, however many points there are", () => {
     const names = ["A", "B", "C"];
     for (const points of [4, 60, 500]) {
