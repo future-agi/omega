@@ -11,6 +11,7 @@ import {
   expandBackendModelArgument,
   separateFlagValues,
   splitAtPromptText,
+  withContinueFlag,
 } from "../../chat-command/launch-args.js";
 import { withPlainNames } from "../../chat-command/plain-names.js";
 import {
@@ -114,7 +115,7 @@ async function checkedStart(rawArgs: readonly string[], env: NodeJS.ProcessEnv):
   if (process.platform === "win32" || hasManagedSettingsPresent(env)) return OTHER;
   const opens = (args: readonly string[]): boolean =>
     shouldRouteToChatTui(args, {}, true) && chatPromptArgument(args) === undefined;
-  const { args } = chatArgsWithResume(rawArgs, opens); // `chatCommand` checks the flags in this form too
+  const { args } = chatArgsWithResume(withContinueFlag(rawArgs), opens); // `chatCommand` checks the flags in this form too
   if (chatLaunchError(args, env) !== undefined) return OTHER;
   // The word behind a bare `--continue` can be a title or a prompt; only the saved chats say which.
   if (args.some((arg, index) => args[index - 1] === "--continue" && !arg.startsWith("--"))) return OTHER;
