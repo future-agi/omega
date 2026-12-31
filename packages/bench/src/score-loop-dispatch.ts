@@ -484,7 +484,12 @@ function normalizeWorkerIds(workerIds: readonly string[] | undefined): readonly 
 }
 
 function safeId(value: string): string {
-  return value.trim().replace(/[^A-Za-z0-9_.-]+/g, "-").replace(/^-+|-+$/g, "") || "item";
+  const normalized = value.trim().replace(/[^A-Za-z0-9_.-]+/g, "-");
+  let start = 0;
+  let end = normalized.length;
+  while (start < end && normalized[start] === "-") start += 1;
+  while (end > start && normalized[end - 1] === "-") end -= 1;
+  return normalized.slice(start, end) || "item";
 }
 
 function safeEvidenceRefs(values: readonly string[]): readonly string[] {

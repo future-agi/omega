@@ -9,7 +9,7 @@ import {
 } from "@omega/core";
 import { loadEnvFile } from "./cli-env.js";
 import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { pbkdf2Sync } from "node:crypto";
 import { createCodexHttpSessionFallbackFetch, defaultModelLimits } from "./connect/backend.js";
 import { refreshTokens, type OAuthTokenResult } from "./connect/oauth-flow.js";
 import { CONNECT_OAUTH_PROVIDERS } from "./connect/providers.js";
@@ -30,6 +30,27 @@ export interface VerifiedCodeWorkerReleaseProviderRoute {
 }
 
 const VERIFIED_RELEASE_ROUTES = new WeakMap<ModelProvider, VerifiedCodeWorkerReleaseProviderRoute>();
+const RELEASE_ACCOUNT_FINGERPRINT_SALT = "omega:release-oauth-account:v1";
+const RELEASE_ACCOUNT_FINGERPRINT_ITERATIONS = 4_096;
+
+function releaseAccountFingerprint(accountId: string): string {
+  return pbkdf2Sync(
+    accountId,
+    RELEASE_ACCOUNT_FINGERPRINT_SALT,
+    RELEASE_ACCOUNT_FINGERPRINT_ITERATIONS,
+    32,
+    "sha256"
+  ).toString("hex");
+}
+
+function isOpenAiApiBaseUrl(value: string): boolean {
+  try {
+    const endpoint = new URL(value);
+    return endpoint.protocol === "https:" && endpoint.hostname.toLowerCase() === "api.openai.com";
+  } catch {
+    return false;
+  }
+}
 
 function registerVerifiedCodeWorkerReleaseProvider(
   provider: ModelProvider,
@@ -46,7 +67,7 @@ function registerVerifiedCodeWorkerReleaseProvider(
     model: "gpt-5.6-terra",
     reasoningEffort: "xhigh",
     authMode: "oauth",
-    oauthAccountBinding: `sha256:${createHash("sha256").update(accountId).digest("hex")}`,
+    oauthAccountBinding: `sha256:${releaseAccountFingerprint(accountId)}`,
   }));
   return provider;
 }
@@ -227,7 +248,7 @@ export async function codeWorkerProviderFromArgs(
     if (openAiOAuthAccountId === undefined || openAiOAuthAccountId.trim().length === 0) {
       throw new Error("OpenAI OAuth mode requires OMEGA_CODE_WORKER_OAUTH_ACCOUNT_ID.");
     }
-  } else if (apiKey === undefined && baseUrl.includes("api.openai.com") && !hasFlag(args, "--allow-missing-api-key")) {
+  } else if (apiKey === undefined && isOpenAiApiBaseUrl(baseUrl) && !hasFlag(args, "--allow-missing-api-key")) {
     throw new Error(codeWorkerMissingKeyEnvMessage(apiKeyEnv));
   }
   // Reasoning effort for reasoning-capable OpenAI-compatible models (e.g. gpt-5.5 "xhigh"). Sent as
@@ -402,15 +423,8 @@ export async function codeWorkerProviderFromArgs(
       ? registerVerifiedCodeWorkerReleaseProvider(provider, oauthAccountId)
       : provider;
   }
-  const directOpenAi = baseUrl.includes("api.openai.com") || providerFlag === "openai" || providerFlag === "codex" || providerFlag === "openai-responses";
-  const publicOpenAiResponses = (() => {
-    try {
-      const endpoint = new URL(baseUrl);
-      return endpoint.protocol === "https:" && endpoint.hostname === "api.openai.com";
-    } catch {
-      return false;
-    }
-  })();
+  const directOpenAi = isOpenAiApiBaseUrl(baseUrl) || providerFlag === "openai" || providerFlag === "codex" || providerFlag === "openai-responses";
+  const publicOpenAiResponses = isOpenAiApiBaseUrl(baseUrl);
   const chatCompletions = (asked: string): ModelProvider => withOutputTokenCeiling(new ChatCompletionsCompatibleProvider({
     id,
     model: asked,

@@ -2104,7 +2104,10 @@ function preview(value: string, maxChars: number): string {
 }
 
 function shellQuote(value: string): string {
-  return value.includes(" ") ? `"${value.replace(/"/g, "\\\"")}"` : value;
+  if (/^[A-Za-z0-9_./:@=-]+$/.test(value)) {
+    return value;
+  }
+  return `'${value.replace(/'/g, "'\\''")}'`;
 }
 
 function cleanJsonObject(value: Record<string, unknown>): JsonObject {

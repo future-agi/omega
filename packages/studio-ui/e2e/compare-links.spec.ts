@@ -68,7 +68,12 @@ async function openRun(page: Page, runId: string): Promise<void> {
 }
 async function choose(page: Page, runId: string, name: string): Promise<void> {
   await turn(page, runId).getByTestId("turn-menu").first().click();
-  await page.getByRole("menuitem", { name, exact: true }).first().click();
+  // The turn is drawn from the conversation snapshot before its selected run has loaded. Wait for the
+  // menu and its run-dependent actions so a fast click cannot race the selected run read.
+  const menu = page.getByRole("menu", { name: "More for this turn" }).first();
+  await menu.waitFor();
+  await menu.getByRole("menuitem", { name, exact: true }).first().waitFor({ timeout: 30_000 });
+  await menu.getByRole("menuitem", { name, exact: true }).first().click();
 }
 
 it("opens the same comparison after a reload", async () => {

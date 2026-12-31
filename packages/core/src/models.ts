@@ -1,4 +1,4 @@
-import { maskModelRequestForProvider as maskModelRequestSecrets, composeProviderText, providerContentText, providerMessageText, carryProviderMessageMask, secretValueSpellings, maskKnownSecretSpellings } from "./provider-secret-mask.js"; import { sentCredentialParts } from "./sent-credential-parts.js"; import { createHash, randomUUID } from "node:crypto";
+import { maskModelRequestForProvider as maskModelRequestSecrets, composeProviderText, providerContentText, providerMessageText, carryProviderMessageMask, secretValueSpellings, maskKnownSecretSpellings } from "./provider-secret-mask.js"; import { sentCredentialParts } from "./sent-credential-parts.js"; import { pbkdf2Sync, randomUUID } from "node:crypto";
 import { declareToolWireAliasRoute, toolWireBaseName, toolWireNameMaps, withToolWireNotices, type AliasRules, type ToolWireNameMaps } from "./tool-wire-aliases.js";
 import { providerDefaultCosts } from "./provider-defaults-report.js";
 import { canonicalJson } from "./canonical-json.js";
@@ -7314,7 +7314,8 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
     }
     if (vendor === "azure") return createAzureOpenAIProviderFromModelSpec(modelSpec, model, env, options, ChatCompletionsCompatibleProvider);
     if (vendor === "bedrock") return createBedrockProviderFromModel(modelSpec, model, { ...options, env });
-    const nativeProvider = nativeProtocolRoute(vendor)?.(modelSpec, model, env, options);
+    const nativeRoute = nativeProtocolRoute(vendor);
+    const nativeProvider = typeof nativeRoute === "function" ? nativeRoute(modelSpec, model, env, options) : undefined;
     if (nativeProvider !== undefined) return nativeProvider;
     // No hand-written or native route: every other vendor resolves from the models.dev provider
     // snapshot, or throws `Unknown model vendor` (see createProviderFromModelsDev at the end of this file).
@@ -10083,7 +10084,7 @@ function modelProviderSmokeChallenge(
 }
 
 function hashText(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
+  return pbkdf2Sync(value, "omega-model-provider-smoke/v0", 100_000, 32, "sha256").toString("hex");
 }
 
 function stableHash(value: JsonValue): string {
@@ -10103,7 +10104,12 @@ function uniqueStrings(values: readonly string[]): string[] {
 }
 
 function safeId(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "provider";
+  const normalized = value.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+  let start = 0;
+  let end = normalized.length;
+  while (start < end && normalized[start] === "_") start += 1;
+  while (end > start && normalized[end - 1] === "_") end -= 1;
+  return normalized.slice(start, end) || "provider";
 }
 
 function stableJsonString(value: JsonValue): string {

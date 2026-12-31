@@ -3458,13 +3458,26 @@ function toolInputJsonSchema(schema: OmegaStandardSchemaV1): JsonObject {
     if (!(error instanceof TypeError)) throw error;
     // The helper's text suggests structuredOutput; a tool's fix is `inputSchema`.
     const vendor = schema["~standard"].vendor;
-    const detail = inputError ?? /^Cannot derive a JSON Schema from this .*? schema \(.*?: (.*)\): the model needs one/s.exec(error.message)?.[1];
+    const detail = inputError ?? schemaDerivationErrorDetail(error.message);
     throw new TypeError(
       `Cannot derive a JSON Schema from this ${vendor} schema` + (detail !== undefined ? ` (${vendor}: ${detail})` : "") +
       ": the model needs one to see the tool's arguments. Pass it yourself as inputSchema" +
       (vendor === "zod" ? ', for example inputSchema: z.toJSONSchema(schema, { io: "input" }) with Zod 4.' : ".")
     );
   }
+}
+
+function schemaDerivationErrorDetail(message: string): string | undefined {
+  const prefix = "Cannot derive a JSON Schema from this ";
+  const opening = " schema (";
+  const closing = "): the model needs one";
+  if (!message.startsWith(prefix)) return undefined;
+  const openingAt = message.indexOf(opening, prefix.length);
+  if (openingAt < 0) return undefined;
+  const closingAt = message.indexOf(closing, openingAt + opening.length);
+  if (closingAt < 0) return undefined;
+  const detailStart = message.lastIndexOf(": ", closingAt);
+  return detailStart > openingAt ? message.slice(detailStart + 2, closingAt) : undefined;
 }
 
 /**
@@ -6787,7 +6800,11 @@ function normalizeBundleBasePath(value: string | undefined): string {
   if (value === undefined || value.trim() === "" || value === ".") {
     return "";
   }
-  return value.replace(/^\/+|\/+$/g, "");
+  let start = 0;
+  let end = value.length;
+  while (start < end && value[start] === "/") start += 1;
+  while (end > start && value[end - 1] === "/") end -= 1;
+  return value.slice(start, end);
 }
 
 function joinBundlePath(basePath: string, pathSegments: readonly string[]): string {
@@ -7798,7 +7815,12 @@ function sumNumbers(values: readonly number[]): number {
 }
 
 function slugId(value: string): string {
-  const slug = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const normalized = value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  let start = 0;
+  let end = normalized.length;
+  while (start < end && normalized[start] === "-") start += 1;
+  while (end > start && normalized[end - 1] === "-") end -= 1;
+  const slug = normalized.slice(start, end);
   return slug || "agent";
 }
 

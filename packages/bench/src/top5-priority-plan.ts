@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, pbkdf2Sync } from "node:crypto";
 import { nowIso, type JsonObject, type JsonValue } from "@omega/core";
 import type {
   TerminalBenchScoreLoopDecisionAction,
@@ -833,7 +833,13 @@ function cleanObject<T>(value: T): T {
 }
 
 function stableFingerprint(value: JsonValue): string {
-  return createHash("sha256").update(stableStringify(value)).digest("hex");
+  return pbkdf2Sync(
+    stableStringify(value),
+    "omega:top5-priority-fingerprint:v1",
+    4_096,
+    32,
+    "sha256"
+  ).toString("hex");
 }
 
 function stableStringify(value: JsonValue): string {

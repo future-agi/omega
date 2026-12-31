@@ -887,7 +887,8 @@ function commandLooksLikeTaskProbeVerifierCommand(commandText: string, probe: st
     return false;
   }
   const commandHasTaskSignals = /\b(?:assert|unittest|pytest|HeadlessTerminal|BaseTerminal|from\s+[\w.]+\s+import|import\s+[\w.]+)\b/.test(commandText);
-  const commandHasTaskHarnessSignals = /(?:\b(?:subprocess\.check_call|subprocess\.run|test_outputs|filter\.py|out\.html)\b|\/app\/test_[\w.-]+\.py|\/app\/[\w.-]*test[\w.-]*\.py)/.test(commandText);
+  const commandHasTaskHarnessSignals = /\b(?:subprocess\.check_call|subprocess\.run|test_outputs|filter\.py|out\.html)\b/.test(commandText) ||
+    containsAppTestScript(commandText);
   if (!commandHasTaskSignals && !commandHasTaskHarnessSignals) {
     return false;
   }
@@ -902,7 +903,8 @@ function commandLooksLikeTaskShellVerifierCommand(commandText: string, probe: st
   if (/\[omega truncated \d+ chars\]/i.test(commandText)) {
     return false;
   }
-  const commandSignals = /(?:\/app\/test_[\w.-]+\.py|\/app\/[\w.-]*test[\w.-]*\.py|test_outputs|\/app\/filter\.py|filter\.py|out\.html)/i.test(commandText);
+  const commandSignals = /(?:test_outputs|\/app\/filter\.py|filter\.py|out\.html)/i.test(commandText) ||
+    containsAppTestScript(commandText);
   if (!commandSignals) {
     return false;
   }
@@ -925,6 +927,15 @@ function commandLooksLikeCompiledTaskExecutionVerifierCommand(commandText: strin
     return false;
   }
   return /\b(?:ckpt|vocab|model|asset|input|output|bytes?|tokens?|result|generated?|decoded?|encoded?)\b/i.test(probe);
+}
+
+function containsAppTestScript(commandText: string): boolean {
+  return commandText.split(/\s+/u).some((token) => {
+    const marker = token.toLowerCase().indexOf("/app/");
+    if (marker < 0) return false;
+    const path = token.slice(marker).replace(/^["']|["']$/g, "").replace(/[),;]+$/g, "").toLowerCase();
+    return path.endsWith(".py") && path.includes("test");
+  });
 }
 
 function commandLooksLikeDirectExecutableAssetVerifierCommand(commandText: string, probe: string): boolean {
@@ -970,7 +981,7 @@ function formatCommandEvidenceForAddendum(command: TerminalBenchBridgeController
 }
 
 function formatCommandOutputPreview(command: Pick<TerminalBenchBridgeControllerCommandEvidence, "outputPreview">): string {
-  const normalized = command.outputPreview?.replace(/\s+\n/g, "\n").trim();
+  const normalized = command.outputPreview?.split("\n").map((line) => line.trimEnd()).join("\n").trim();
   if (normalized === undefined || normalized.length === 0) {
     return "(no captured stdout/stderr preview)";
   }

@@ -89,10 +89,20 @@ export const KEYLESS_SEARCH_DID_NOT_RUN =
 
 /** Minimal HTML-entity decode for the handful that appear in DDG result titles/snippets. */
 function decodeHtmlEntities(s: string): string {
-  return s
-    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"').replace(/&#x27;|&#39;|&apos;/g, "'").replace(/&nbsp;/g, " ")
-    .replace(/&#(\d+);/g, (_m, d) => { try { return String.fromCodePoint(Number(d)); } catch { return _m; } });
+  return s.replace(/&(?:amp|lt|gt|quot|#x27|#39|apos|nbsp|#\d+);/g, (entity) => {
+    switch (entity) {
+      case "&amp;": return "&";
+      case "&lt;": return "<";
+      case "&gt;": return ">";
+      case "&quot;": return '"';
+      case "&#x27;":
+      case "&#39;":
+      case "&apos;": return "'";
+      case "&nbsp;": return " ";
+      default:
+        try { return String.fromCodePoint(Number(entity.slice(2, -1))); } catch { return entity; }
+    }
+  });
 }
 
 /** Strip tags + collapse whitespace from an HTML fragment (result titles/snippets carry <b> etc.). */
@@ -371,7 +381,8 @@ export function createSearxngSearchPort(options: {
   readonly fetchImpl?: SearchFetch;
 }): WebSearchPort {
   // Strip a trailing slash so `${baseUrl}/search` never double-slashes.
-  const baseUrl = options.baseUrl?.trim().replace(/\/+$/, "");
+  let baseUrl = options.baseUrl?.trim() ?? "";
+  while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
   if (!baseUrl) {
     throw new Error("createSearxngSearchPort: baseUrl is required (web search is fail-closed).");
   }

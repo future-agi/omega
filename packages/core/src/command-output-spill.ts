@@ -91,7 +91,8 @@ export interface SpilledCommandOutput {
 
 /** The folder a sandbox's over-budget command output goes to: its `toolOutputDir`, else {@link COMMAND_OUTPUT_SPILL_DIR}. */
 export function commandOutputDirOf(sandbox: Sandbox): string {
-  const dir = sandbox.toolOutputDir?.replace(/\/+$/u, "") ?? "";
+  let dir = sandbox.toolOutputDir ?? "";
+  while (dir.endsWith("/")) dir = dir.slice(0, -1);
   return dir.length > 0 ? dir : COMMAND_OUTPUT_SPILL_DIR;
 }
 

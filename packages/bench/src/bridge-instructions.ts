@@ -287,6 +287,23 @@ function attemptFeedbackHintInstructions(hint: string | undefined): readonly str
 }
 
 function sanitizeAttemptFeedbackHint(hint: string | undefined): string | undefined {
-  const sanitized = hint?.replace(/[^a-zA-Z0-9_,.;:=@|+-]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 700);
-  return sanitized !== undefined && sanitized.length > 0 ? sanitized : undefined;
+  if (hint === undefined) return undefined;
+  const allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_,.;:=@|+-";
+  let sanitized = "";
+  let pendingSeparator = false;
+  for (const character of hint) {
+    if (allowed.includes(character)) {
+      if (pendingSeparator && sanitized.length > 0) sanitized += "_";
+      sanitized += character;
+      pendingSeparator = false;
+    } else {
+      pendingSeparator = true;
+    }
+  }
+  let start = 0;
+  let end = sanitized.length;
+  while (start < end && sanitized[start] === "_") start += 1;
+  while (end > start && sanitized[end - 1] === "_") end -= 1;
+  const trimmed = sanitized.slice(start, end).slice(0, 700);
+  return trimmed.length > 0 ? trimmed : undefined;
 }

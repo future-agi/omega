@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { requestsHelp } from "./cli-command-help.js";
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, pbkdf2Sync, randomUUID } from "node:crypto";
 import { readFile, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -5455,7 +5455,13 @@ function cleanCliJson(value: Record<string, unknown>): JsonObject {
 }
 
 function stableCliFingerprint(value: JsonObject): string {
-  return createHash("sha256").update(stableCliStringify(value)).digest("hex");
+  return pbkdf2Sync(
+    stableCliStringify(value),
+    "omega:cli-fingerprint:v1",
+    4_096,
+    32,
+    "sha256"
+  ).toString("hex");
 }
 
 function outputDigest(value: string): JsonObject {

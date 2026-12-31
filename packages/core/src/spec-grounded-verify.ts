@@ -1555,8 +1555,9 @@ function inferredGitCloneDestination(command: string): string | undefined {
   const repository = match[1];
   const explicitDestination = match[2];
   if (repository === undefined) return undefined;
-  const destination = explicitDestination ?? repository
-    .replace(/\/+$/, "")
+  let repositoryPath = repository;
+  while (repositoryPath.endsWith("/")) repositoryPath = repositoryPath.slice(0, -1);
+  const destination = explicitDestination ?? repositoryPath
     .split(/[/:]/)
     .at(-1)
     ?.replace(/\.git$/i, "");

@@ -189,6 +189,18 @@ function hintFingerprint(
 // Failure class detection
 // ---------------------------------------------------------------------------
 
+/** Match a small ordered set of terms without a backtracking regular expression. */
+function containsTermsInOrder(value: string, terms: readonly string[]): boolean {
+  let cursor = 0;
+  for (const term of terms) {
+    const at = value.indexOf(term, cursor);
+    const between = at < 0 ? "" : value.slice(cursor, at);
+    if (at < 0 || between.includes("\n") || between.includes("\r")) return false;
+    cursor = at + term.length;
+  }
+  return true;
+}
+
 /**
  * Classify the failure signal into a `TBReflectionFailureClass`.
  *
@@ -220,8 +232,8 @@ export function classifyTBFailure(
     /timeout/.test(combined) ||
     /timed\s+out/.test(combined) ||
     /watchdog/.test(combined) ||
-    /exceeded.*ms/.test(combined) ||
-    /killed.*signal/.test(combined)
+    containsTermsInOrder(combined, ["exceeded", "ms"]) ||
+    containsTermsInOrder(combined, ["killed", "signal"])
   ) {
     return "timeout";
   }
@@ -244,7 +256,7 @@ export function classifyTBFailure(
     /importerror/.test(combined) ||
     /moduleerror/.test(combined) ||
     /missing\s+dependency/.test(combined) ||
-    /dependency.*missing/.test(combined) ||
+    containsTermsInOrder(combined, ["dependency", "missing"]) ||
     /package\s+not\s+installed/.test(combined)
   ) {
     return "dependency_missing";
@@ -265,13 +277,13 @@ export function classifyTBFailure(
 
   // Test assertion failure
   if (
-    /assertion.*failed/.test(combined) ||
+    containsTermsInOrder(combined, ["assertion", "failed"]) ||
     /assertionerror/.test(combined) ||
-    /test.*failed/.test(combined) ||
+    containsTermsInOrder(combined, ["test", "failed"]) ||
     /tests?\s+failed/.test(combined) ||
     /failing\s+test/.test(combined) ||
-    /expected.*received/.test(combined) ||
-    /exitcode.*1/.test(combined) ||
+    containsTermsInOrder(combined, ["expected", "received"]) ||
+    containsTermsInOrder(combined, ["exitcode", "1"]) ||
     /exit\s+code\s+[1-9]/.test(combined)
   ) {
     return "test_failed";
@@ -290,23 +302,23 @@ export function classifyTBFailure(
 
   // Asset grounding gap
   if (
-    /asset.*grounding/.test(combined) ||
-    /missing.*asset/.test(combined) ||
-    /asset.*missing/.test(combined) ||
-    /grounding.*gap/.test(combined) ||
-    /supplied.*asset/.test(combined)
+    containsTermsInOrder(combined, ["asset", "grounding"]) ||
+    containsTermsInOrder(combined, ["missing", "asset"]) ||
+    containsTermsInOrder(combined, ["asset", "missing"]) ||
+    containsTermsInOrder(combined, ["grounding", "gap"]) ||
+    containsTermsInOrder(combined, ["supplied", "asset"])
   ) {
     return "asset_grounding_gap";
   }
 
   // Missing artifact / verification absent
   if (
-    /missing.*field/.test(combined) ||
-    /verification.*missing/.test(combined) ||
-    /bridge.*verification.*absent/.test(combined) ||
-    /missing.*verification/.test(combined) ||
-    /missing.*artifact/.test(combined) ||
-    /artifact.*not\s+found/.test(combined)
+    containsTermsInOrder(combined, ["missing", "field"]) ||
+    containsTermsInOrder(combined, ["verification", "missing"]) ||
+    containsTermsInOrder(combined, ["bridge", "verification", "absent"]) ||
+    containsTermsInOrder(combined, ["missing", "verification"]) ||
+    containsTermsInOrder(combined, ["missing", "artifact"]) ||
+    containsTermsInOrder(combined, ["artifact", "not", "found"])
   ) {
     return "verification_missing";
   }
