@@ -1,7 +1,7 @@
-import { constants as fsConstants, statSync } from "node:fs";
-import { lstat, open } from "node:fs/promises";
-import { homedir } from "node:os";
-import { basename, extname, join, resolve } from "node:path";
+import { constants as fsConstants, lstatSync } from "node:fs";
+import { lstat, open, realpath } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, extname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 import {
   hasGifSignature,
   OMEGA_TOOL_MEDIA_MAX_PARTS_PER_RUN,
@@ -57,6 +57,7 @@ export interface ImageLoadOptions {
   readonly signal?: AbortSignal;
   /** In the chat a file is what its bytes say, whatever its name ends with. A script hears of a wrong ending, as ever. */
   readonly byBytes?: true;
+  readonly workspaceRoot?: string;
 }
 
 /** Bound provider-side URL fetches and local payload accumulation for one submitted user turn. */
@@ -552,7 +553,7 @@ export function attachmentOnDisk(name: string): string {
  */
 export function attachmentIsThere({ kind, value }: AttachmentRef): boolean {
   try {
-    return kind === "url" || statSync(attachmentOnDisk(value), { throwIfNoEntry: false }) !== undefined;
+    return kind === "url" || lstatSync(attachmentOnDisk(value), { throwIfNoEntry: false }) !== undefined;
   } catch {
     return true; // It is there and may not be looked at: reading it says why.
   }
@@ -638,6 +639,98 @@ function descriptorForLocalAttachment(filePath: string, byBytes?: true): { reado
   return descriptor;
 }
 
+/**
+ * Reject symlinks (including multi-hop symlink chains and symlinked parent directories) and
+ * non-regular files before any file bytes are read.
+ */
+export async function assertPlainAttachmentFile(
+  diskPath: string,
+  displayPath: string,
+  label: string,
+  workspaceRoot?: string,
+): Promise<void> {
+  const notRegular = (): Error => new Error(`${label} path is not a regular file: "${displayPath}"`);
+  const resolvedTarget = resolve(diskPath);
+  const checkSegmentsFrom = async (anchor: string, target: string): Promise<void> => {
+    const rel = relative(anchor, target);
+    if (rel === "" || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) return;
+    let cur = anchor;
+    for (const part of rel.split(sep)) {
+      if (part === "" || part === ".") continue;
+      cur = join(cur, part);
+      const entry = await lstat(cur);
+      if (entry.isSymbolicLink()) {
+        throw notRegular();
+      }
+    }
+  };
+
+  let checkedAncestors = false;
+  if (workspaceRoot !== undefined) {
+    const resolvedRoot = resolve(workspaceRoot);
+    const realRoot = await realpath(resolvedRoot);
+    if (resolvedTarget === resolvedRoot || resolvedTarget.startsWith(`${resolvedRoot}${sep}`)) {
+      await checkSegmentsFrom(resolvedRoot, resolvedTarget);
+      checkedAncestors = true;
+    } else if (resolvedTarget === realRoot || resolvedTarget.startsWith(`${realRoot}${sep}`)) {
+      await checkSegmentsFrom(realRoot, resolvedTarget);
+      checkedAncestors = true;
+    } else {
+      let dir = dirname(resolvedTarget);
+      while (true) {
+        const realDir = await realpath(dir).catch(() => undefined);
+        if (realDir === realRoot) {
+          await checkSegmentsFrom(dir, resolvedTarget);
+          checkedAncestors = true;
+          break;
+        }
+        const parent = dirname(dir);
+        if (parent === dir) break;
+        dir = parent;
+      }
+    }
+  }
+
+  if (!checkedAncestors) {
+    const home = homedir();
+    const anchors = [resolve("."), resolve(tmpdir()), ...(home ? [resolve(home)] : [])];
+    let matched = false;
+    for (const anchor of anchors) {
+      if (resolvedTarget.startsWith(`${anchor}${sep}`)) {
+        await checkSegmentsFrom(anchor, resolvedTarget);
+        matched = true;
+        break;
+      }
+      const realAnchor = await realpath(anchor).catch(() => undefined);
+      if (realAnchor !== undefined && resolvedTarget.startsWith(`${realAnchor}${sep}`)) {
+        await checkSegmentsFrom(realAnchor, resolvedTarget);
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) {
+      const parsed = parse(resolvedTarget);
+      const parts = resolvedTarget.slice(parsed.root.length).split(sep).filter((part) => part.length > 0);
+      if (parts.length > 1) {
+        await checkSegmentsFrom(join(parsed.root, parts[0]!), resolvedTarget);
+      }
+    }
+  }
+
+  let meta: Awaited<ReturnType<typeof lstat>>;
+  try {
+    meta = await lstat(resolvedTarget);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException | undefined)?.code === "ELOOP") {
+      throw notRegular();
+    }
+    throw err;
+  }
+  if (!meta.isFile()) {
+    throw notRegular();
+  }
+}
+
 /** Open and validate metadata without allocating or reading the file payload. */
 async function prepareLocalImage(
   filePath: string,
@@ -646,17 +739,20 @@ async function prepareLocalImage(
   const descriptor = descriptorForLocalAttachment(filePath, options.byBytes);
   const label = descriptor.modality === "image" ? "image" : "attachment";
   throwIfImageInputAborted(options.signal);
+  const diskPath = attachmentOnDisk(filePath);
 
-  // Reject named pipes, sockets, devices, and directories before open(). In particular, a blocking
-  // read-only open of a FIFO waits forever for a writer. Symlinks remain supported, but the eventual
-  // descriptor is opened nonblocking and fstat'd below so a symlink or path-swap to a FIFO is safe.
+  // Reject symlinks (including multi-hop chains and symlinked parent directories), named pipes,
+  // sockets, devices, and directories before open(), then open with O_NOFOLLOW | O_NONBLOCK and
+  // verify fstat() so path swaps cannot bypass the check.
   try {
-    const pathMetadata = await lstat(attachmentOnDisk(filePath));
+    await assertPlainAttachmentFile(diskPath, filePath, label, options.workspaceRoot);
     throwIfImageInputAborted(options.signal);
-    if (!pathMetadata.isFile() && !pathMetadata.isSymbolicLink()) {
+    const pathMetadata = await lstat(diskPath);
+    throwIfImageInputAborted(options.signal);
+    if (!pathMetadata.isFile()) {
       throw new Error(`${label} path is not a regular file: "${filePath}"`);
     }
-    if (pathMetadata.isFile()) validateLocalImageSize(filePath, pathMetadata.size, descriptor.modality);
+    validateLocalImageSize(filePath, pathMetadata.size, descriptor.modality);
   } catch (err) {
     throwIfImageInputAborted(options.signal);
     const reason = err instanceof Error ? err.message : String(err);
@@ -665,10 +761,12 @@ async function prepareLocalImage(
 
   let file: Awaited<ReturnType<typeof open>>;
   try {
-    file = await open(attachmentOnDisk(filePath), fsConstants.O_RDONLY | fsConstants.O_NONBLOCK);
+    file = await open(diskPath, fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | fsConstants.O_NONBLOCK);
   } catch (err) {
     throwIfImageInputAborted(options.signal);
-    const reason = err instanceof Error ? err.message : String(err);
+    const reason = (err as NodeJS.ErrnoException | undefined)?.code === "ELOOP"
+      ? `${label} path is not a regular file: "${filePath}"`
+      : err instanceof Error ? err.message : String(err);
     throw new Error(`could not read ${label} file "${filePath}": ${reason}`);
   }
 

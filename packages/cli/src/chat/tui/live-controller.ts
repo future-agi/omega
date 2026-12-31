@@ -9888,7 +9888,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // A model never gets a kind of file that it does not declare, nor one that is too large or cannot be read: the
             // question goes on with the name, the person reads why, and the model is told that it has not seen the content.
             const isBlind = given !== undefined && await readsTextOnly(options.io.env ?? process.env, activeProvider, model), takes: Parameters<typeof filesForModel>[2] = (kind) => (liveProvider === undefined || liveProvider.supports.includes(kind)) && !(isBlind && kind === "image");
-            const stays = await askAboutFarFiles?.(farFiles, submittedImageInput.refs.filter(({ modality }) => takes(modality ?? "image")), signal); const attached = await attachedFiles(submittedImageInput.refs, { signal, takes, ...(given === undefined ? {} : { byBytes: true }), ...(stays === undefined ? {} : { stays }) });
+            const stays = await askAboutFarFiles?.(farFiles, submittedImageInput.refs.filter(({ modality }) => takes(modality ?? "image")), signal); const attached = await attachedFiles(submittedImageInput.refs, { signal, takes, workspaceRoot: options.workspaceRoot, ...(given === undefined ? {} : { byBytes: true }), ...(stays === undefined ? {} : { stays }) });
             const files = filesForModel(attached, model, takes);
             const sent = attached.filter(({ kind, part }) => part !== undefined && takes(kind));
             imageParts = [...files.parts];

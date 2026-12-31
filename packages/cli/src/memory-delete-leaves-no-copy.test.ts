@@ -22,6 +22,7 @@ import { CHAT_AGENT_ID } from "./chat/agent-runtime.js";
 import { pastTurnsWithoutDeletedChats } from "./chat/deleted-chat-memory.js";
 import { createMemoryTransparencySlashCommand } from "./chat/memory-transparency-surface.js";
 import { createTrajectDbBridge, defaultTrajectDbStorePath } from "./chat/trajectdb-bridge.js";
+import { keepSocietyRun, societyRunStorePath } from "./society/run-record.js";
 import { memoryCommand } from "./memory-command.js";
 
 const FACT = "The staging server is called heron-four";
@@ -254,6 +255,36 @@ describe.each(HOW)("%s", (_name, flags) => {
     expect(await copiesOf("%PDF-1.4")).toEqual([]);
     expect(code).toBe(0);
     expect(body.receipt["mediaFiles"]).toMatchObject([{ files: 1, erased: true }]);
+  });
+
+  it("erases matching society-runs.sqlite records and leaves zero raw-byte copies", async () => {
+    const secret = "private fact 7f2a";
+    const { id } = await remember(secret);
+    const runStore = societyRunStorePath(process.env)!;
+    await keepSocietyRun(runStore, {
+      goal: secret,
+      model: "echo",
+      result: `summary: ${secret}`,
+      status: "succeeded",
+      startedAt: Date.now(),
+      report: { members: [{ answer: secret }] },
+    });
+    await keepSocietyRun(runStore, {
+      goal: "benign goal stays",
+      model: "echo",
+      result: "benign result",
+      status: "succeeded",
+      startedAt: Date.now(),
+      report: { members: [] },
+    });
+    expect((await copiesOf(secret)).length).toBeGreaterThan(1);
+    const { code, body } = await del(id);
+    expect(code).toBe(0);
+    expect(body.receipt).toMatchObject({ deleted: true, verified: true, societyRunsErased: 1 });
+    expect(await copiesOf(secret)).toEqual([]);
+    const raw = readFileSync(runStore);
+    expect(raw.includes(Buffer.from(secret, "utf8"))).toBe(false);
+    expect(raw.includes(Buffer.from("benign goal stays", "utf8"))).toBe(true);
   });
 });
 

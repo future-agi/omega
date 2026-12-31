@@ -59,6 +59,15 @@ describe.runIf(process.platform !== "win32")("a link in the project", () => {
     );
   });
 
+  it("that is a folder inside the project is still rejected as a link", async () => {
+    const realDocs = path.join(project, "real-docs");
+    put(realDocs, "contract.pdf", PDF);
+    symlinkSync(realDocs, path.join(project, "sym-docs"));
+    await expect(send(path.join(project, "sym-docs", "contract.pdf"))).rejects.toThrow(
+      /is a link to another file/u,
+    );
+  });
+
   it("put in the place of a file after it was looked at is not followed", async () => {
     const file = put(project, "report.pdf", PDF);
     await checkForUpload(project, [file]);

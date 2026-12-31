@@ -1,8 +1,9 @@
 /** What a chat does with a picture, a PDF, a sound or a film that a message names with `@`. */
-import { stat } from "node:fs/promises";
+import { lstat } from "node:fs/promises";
 import { basename } from "node:path";
 import { VIEW_IMAGE_MAX_BYTES, type BinaryPart, type Message } from "@omega/core";
 import {
+  assertPlainAttachmentFile,
   attachmentKind,
   attachmentOnDisk,
   attachmentPartOf,
@@ -94,7 +95,12 @@ export async function attachedFiles(
       continue;
     }
     try {
-      if (ref.kind === "file") bytes = (await stat(attachmentOnDisk(ref.value))).size;
+      if (ref.kind === "file" && (attachmentKind(ref.value) !== undefined || options.byBytes === true)) {
+        const diskPath = attachmentOnDisk(ref.value);
+        const label = file.kind === "image" ? "image" : "attachment";
+        await assertPlainAttachmentFile(diskPath, ref.value, label, options.workspaceRoot);
+        bytes = (await lstat(diskPath)).size;
+      }
       const notSent = limitReached(bytes, files);
       const part = notSent === undefined ? await loadAttachmentPart(ref, options) : undefined;
       files.push(

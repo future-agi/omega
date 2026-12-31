@@ -20,7 +20,7 @@ import type { TypedFolder } from "./typed-folder.js";
 import { shellTerminationLabel } from "./tui/tool-result-summary.js";
 import { createChatActivityIndicator } from "./activity-indicator.js"; import { allSaid, readGitWork, type GitWorkOnCard } from "./git-work-card.js";
 import { writeOut } from "./utils.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { withoutPasted } from "./hidden-keys.js";
-import { attachmentKind, attachmentOnDisk } from "./image-input.js"; import { MENTIONED_FILE_READ_BYTES, mentionedFile, type MentionedFile } from "./mentioned-files.js";
+import { assertPlainAttachmentFile, attachmentKind, attachmentOnDisk } from "./image-input.js"; import { MENTIONED_FILE_READ_BYTES, mentionedFile, type MentionedFile } from "./mentioned-files.js";
 import { maskEchoedValue } from "../environment-variable-name.js";
 import { quickShellDisplayText } from "./quick-shell-output.js";
 import {
@@ -191,7 +191,17 @@ export async function resolveFileMentions(
     }
     if (options.files === true && attachmentKind(relPath) !== undefined) {
       try {
-        files.push(mentionedFile(relPath, await sandbox.readFileBytes(attachmentOnDisk(relPath), MENTIONED_FILE_READ_BYTES), files, options.forPerson));
+        const diskPath = attachmentOnDisk(relPath);
+        if (typeof sandbox.root === "string") {
+          const resolvedDisk = path.isAbsolute(diskPath) ? path.resolve(diskPath) : path.resolve(sandbox.root, diskPath);
+          await assertPlainAttachmentFile(
+            resolvedDisk,
+            relPath,
+            attachmentKind(relPath) === "image" ? "image" : "attachment",
+            sandbox.root,
+          );
+        }
+        files.push(mentionedFile(relPath, await sandbox.readFileBytes(diskPath, MENTIONED_FILE_READ_BYTES), files, options.forPerson));
       } catch (error) {
         notices.push(`  \u21b3 could not include ${relPath}: ${errorDetail(error)}`);
       }

@@ -7,7 +7,7 @@ import { constants } from "node:fs";
 import { lstat, open, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { printableName } from "../consent-text.js";
-import { attachmentOnDisk, isWhatItsNameSays } from "./image-input.js";
+import { assertPlainAttachmentFile, attachmentOnDisk, isWhatItsNameSays } from "./image-input.js";
 import { chatForbiddenPaths } from "./sandbox-policy.js";
 import { isProtected } from "./tui/look/file-pieces.js";
 
@@ -17,7 +17,7 @@ const shown = (name: string): string => printableName(path.basename(name));
 const isEnvFile = (part: string): boolean => /^\.env(?:\..*)?$/iu.test(part);
 
 /** The real place of a file that may go, or an error with the reason. Nothing of its content is read. */
-async function placeOf(root: string, name: string): Promise<string> {
+async function placeOf(root: string, name: string, workspaceRoot?: string): Promise<string> {
   const given = path.resolve(attachmentOnDisk(name));
   const own = await lstat(given).catch(() => undefined);
   if (own === undefined)
@@ -38,6 +38,17 @@ async function placeOf(root: string, name: string): Promise<string> {
     throw new Error(
       `${shown(name)} is outside this project, so it was not uploaded. To send it, put a copy of it into the project.`,
     );
+  if (workspaceRoot !== undefined) {
+    await assertPlainAttachmentFile(given, name, "attachment", workspaceRoot).catch((error) => {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg.includes("is not a regular file")) {
+        throw new Error(
+          `${shown(name)} is a link to another file, so it was not uploaded. To send that file, put a copy of it into the project.`,
+        );
+      }
+      throw error;
+    });
+  }
   const closed = chatForbiddenPaths(root).map((entry) => path.resolve(root, entry));
   if (isProtected(real, closed) || inside.split(path.sep).some(isEnvFile))
     throw new Error(`${shown(name)} is a protected file, so it was not uploaded.`);
@@ -54,7 +65,7 @@ export async function readForUpload(
   maxBytes: number,
 ): Promise<Buffer> {
   const root = await realpath(workspaceRoot);
-  await placeOf(root, name);
+  await placeOf(root, name, workspaceRoot);
   const file = await open(
     path.resolve(attachmentOnDisk(name)),
     constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0),
@@ -64,7 +75,7 @@ export async function readForUpload(
   try {
     const opened = await file.stat({ bigint: true });
     // Asked again now that it is open: what is read lies in the project, whatever its folders were a moment ago.
-    const there = await stat(await placeOf(root, name), { bigint: true });
+    const there = await stat(await placeOf(root, name, workspaceRoot), { bigint: true });
     if (!opened.isFile() || opened.ino !== there.ino || opened.dev !== there.dev)
       throw new Error(`${shown(name)} changed while it was read, so it was not uploaded.`);
     if (opened.size > BigInt(maxBytes))

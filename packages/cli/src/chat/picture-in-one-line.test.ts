@@ -1,5 +1,5 @@
 /** A picture, a PDF, a sound or a film named with `@` in a question on one line goes to a model that takes it, and never as text. */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { InMemoryDurableRunStore, InMemoryMemoryStore, LocalSandbox } from "@omega/core";
@@ -262,6 +262,19 @@ describe("the files of a message", () => {
   it("are given only to a caller that sends them", async () => {
     const sandbox = new LocalSandbox(chatSandboxPolicy(home));
     expect(await resolveFileMentions(QUESTION_OF_A_PICTURE, sandbox)).not.toHaveProperty("files");
+  });
+
+  it("rejects @file multi-hop symlink chains inside the workspace", async () => {
+    symlinkSync(path.join(home, "shot.png"), path.join(home, "chain-c.png"));
+    symlinkSync(path.join(home, "chain-c.png"), path.join(home, "chain-b.png"));
+    symlinkSync(path.join(home, "chain-b.png"), path.join(home, "chain-a.png"));
+    const result = await resolveFileMentions(
+      "look at @chain-a.png",
+      new LocalSandbox(chatSandboxPolicy(home)),
+      { files: true },
+    );
+    expect(result.files).toBeUndefined();
+    expect(result.notices[0]).toContain("not a regular file");
   });
 });
 

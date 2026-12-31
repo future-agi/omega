@@ -115,7 +115,8 @@ export async function eraseTurns(
   if (places === undefined) {
     const { ids, failed } = keepTurnsOut(memory, is),
       left = turnsStillGiven(memory, is),
-      { omegaHomeResiduals } = await import("./omega-home-residuals.js"),
+      { eraseSocietyRuns, omegaHomeResiduals } = await import("./omega-home-residuals.js"),
+      _society = eraseSocietyRuns({ env: process.env, facts }),
       residuals = omegaHomeResiduals({ env: process.env, facts });
     return {
       ...{
@@ -133,10 +134,11 @@ export async function eraseTurns(
     };
   }
   const { erasePastTurns } = await import("./past-turns-erasure.js");
-  const { omegaHomeResiduals } = await import("./omega-home-residuals.js");
+  const { eraseSocietyRuns, omegaHomeResiduals } = await import("./omega-home-residuals.js");
   emptyWindow(turns);
   const isDeleted = turns.deletions?.since() ?? (() => false);
   const { taken, fields: _, ...done } = erasePastTurns(places, is, facts);
+  eraseSocietyRuns({ env: places.env, facts });
   const residuals = omegaHomeResiduals({
     ...(places.workspaceRoot === undefined ? {} : { workspaceRoot: places.workspaceRoot }),
     env: places.env,

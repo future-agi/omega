@@ -1,6 +1,6 @@
 /** The files that a message of the full screen names: each one is read or says why not, and none stops the others. */
 import { execFileSync } from "node:child_process";
-import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { VIEW_IMAGE_MAX_BYTES } from "@omega/core";
@@ -116,6 +116,31 @@ describe("attachedFiles", () => {
     const reason = new Error("cancelled");
     abort.abort(reason);
     await expect(attachedFiles([file(shot)], { signal: abort.signal })).rejects.toBe(reason);
+  });
+
+  it("rejects multi-hop symlink chains and symlinked parent directories without reading bytes", async () => {
+    const c = path.join(root, "chain-c.png");
+    const b = path.join(root, "chain-b.png");
+    const a = path.join(root, "chain-a.png");
+    await symlink(shot, c);
+    await symlink(c, b);
+    await symlink(b, a);
+
+    const realDir = path.join(root, "real-sub");
+    const symDir = path.join(root, "sym-sub");
+    await mkdir(realDir, { recursive: true });
+    await writeFile(path.join(realDir, "in.png"), PIXEL);
+    await symlink(realDir, symDir);
+
+    const files = await attachedFiles(
+      [file(a), file(path.join(symDir, "in.png")), file(path.join(realDir, "in.png"))],
+      { workspaceRoot: root },
+    );
+    expect(said(files)).toEqual([
+      expect.stringContaining("not a regular file"),
+      expect.stringContaining("not a regular file"),
+      "image",
+    ]);
   });
 });
 
