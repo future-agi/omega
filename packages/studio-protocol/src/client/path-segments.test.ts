@@ -240,9 +240,10 @@ describe("ids in Studio request paths", () => {
 });
 
 describe("requests in the source", () => {
-  /** Every line of the client that sends a request. Each is behind `isRequestPath`, or passes on a request that already was. */
+  /** Every line of the client that sends a request. Each is behind `isRequestPath`, passes on a request that already was, or has a fixed path. */
   const SENDERS: Readonly<Record<string, readonly string[]>> = {
     "client.ts": [
+      "return this.doFetch(`${this.base}/studio/v1/society/swarm/events`, withStudioToken(this.options.token, { headers, signal }));",
       'const response = await this.doFetch(this.base + path, withStudioToken(this.options.token, { method: "GET", headers: { accept: "*/*" } }));',
       "const response = await this.doFetch(this.base + path, withStudioToken(this.options.token, init));",
     ],

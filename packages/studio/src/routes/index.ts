@@ -58,6 +58,8 @@ import { streamRoutes } from "./stream.js";
 import { threadsRoutes } from "./threads.js";
 import { uiAssetRoutes } from "./ui-assets.js";
 import { societyControlRoutes } from "../society/control.js";
+import { societyReviewRoutes } from "../society/review-routes.js";
+import { swarmBoardRoutes } from "../society/swarm-board-route.js";
 
 export const STUDIO_ROUTES: readonly StudioRoute[] = [
   ...infoRoutes,
@@ -72,6 +74,8 @@ export const STUDIO_ROUTES: readonly StudioRoute[] = [
   ...runsRoutes.map(withChatSessionRuns),
   ...runSteerRoutes,
   ...societyControlRoutes,
+  ...societyReviewRoutes,
+  ...swarmBoardRoutes,
   ...runEvaluationRoutes,
   ...runFeedbackRoutes,
   ...verdictRoutes,

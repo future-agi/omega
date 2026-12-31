@@ -2,6 +2,7 @@
 // Origin, this start's token) and dispatches to the route table. It serves a project (many entries), one
 // in-process workflow fixture, or the project `omega dev`'s worker loaded (swapped in after every reload).
 
+import type { StudioSwarmHub } from "../society/swarm-board-route.js";
 import type { StudioLangGraphConfigurableHeaders } from "../langgraph/http-config.js";
 import { createServer, type IncomingMessage, type OutgoingHttpHeader, type OutgoingHttpHeaders, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -190,6 +191,8 @@ export interface StudioServerOptions {
   readonly identity?: StudioDocumentIdentity;
   /** Named principals allowed to pause, stop, steer or hold a society. Omitted: local Studio permits `local`; serve fails closed. */
   readonly societyApprovers?: readonly string[];
+  /** The swarm whose board the Society screen shows, on its hub. Omitted: none. */
+  readonly swarmHub?: StudioSwarmHub;
   /** Registered runtime authority for attempts; distinct from the document's display identity. */
   readonly runtime?: RuntimeIdentity;
   /**
@@ -586,7 +589,7 @@ function serverState(
     devStore, disabled, maxBodyBytes, ...(Object.hasOwn(options, "trustedRunBodyBytes") && options.trustedRunBodyBytes !== undefined ? { trustedRunBodyBytes: options.trustedRunBodyBytes } : {}), outputTruncationBytes, retained, serverVersion: options.serverVersion ?? STUDIO_SERVER_VERSION,
     heartbeatMs: options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS, streams: new StudioOpenStreams(), dev: options.dev, embedders,
     ...(options.serveTokenSource === undefined ? {} : { serveTokenSource: options.serveTokenSource }),
-    identity, societyApprovers, defaultMultitaskStrategy: options.defaultMultitaskStrategy,
+    identity, societyApprovers, ...(Object.hasOwn(options, "swarmHub") && options.swarmHub !== undefined ? { swarmHub: options.swarmHub } : {}), defaultMultitaskStrategy: options.defaultMultitaskStrategy,
     privateAskPrincipal: Object.hasOwn(options, "privateAskPrincipal") && options.privateAskPrincipal === true,
     ...(options.scriptApprovals === undefined ? {} : { scriptApprovals: { crossUserApprove: options.scriptApprovals.crossUserApprove === true } }),
     launchEnvironment: captureHostLaunchEnvironment()

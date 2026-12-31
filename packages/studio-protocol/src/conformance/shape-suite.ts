@@ -257,6 +257,16 @@ export async function runStudioShapeSuite(options: StudioShapeSuiteOptions): Pro
   notApplicable.push("controlSociety 200", "controlSocietyMember 200", "controlSociety 400", "controlSocietyMember 400");
   // A caller that is not a named society approver is refused (403) before the run is looked up, so it never sees the 404.
   if (societyHold.status === 403) notApplicable.push("controlSociety 404", "controlSocietyMember 404");
+  // Reviews need the folder a society run left; the Studio review-route test exercises the decision's 200 and 409.
+  await get("/studio/v1/society/reviews");
+  const review = await call("POST", "/studio/v1/society/reviews/no-such-run/decide", { body: { acceptVerified: true } });
+  await call("POST", "/studio/v1/society/reviews/no-such-run/decide", { body: {} });
+  notApplicable.push("decideSocietyReview 200", "decideSocietyReview 409");
+  if (review.status === 403) notApplicable.push("decideSocietyReview 400", "decideSocietyReview 404");
+  // A connected hub's answers are the Studio swarm-board-route test's.
+  const board = await call("GET", "/studio/v1/society/swarm/events");
+  notApplicable.push("streamSwarmBoard 200", "streamSwarmBoard 409", "streamSwarmBoard 502");
+  if (board.status === 403) notApplicable.push("streamSwarmBoard 404");
   // A team add needs an agent the entry carries; the Studio team-route test exercises each answer.
   notApplicable.push("addTeamMember 200", "addTeamMember 400", "addTeamMember 404", "addTeamMember 409");
   if (runnable !== undefined) await exerciseControls(call, runnable, approvalEntryOf(graphs));

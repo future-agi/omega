@@ -16,8 +16,8 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/studio-protocol` | No module comment. | `packages/studio-protocol/src/index.ts` | `packages/studio-protocol/dist/index.js` | 793 |
-| `@omega/studio-protocol/client` | The browser-safe Studio client: `@omega/studio-protocol/client`. | `packages/studio-protocol/src/client/index.ts` | `packages/studio-protocol/dist/client/index.js` | 487 |
+| `@omega/studio-protocol` | No module comment. | `packages/studio-protocol/src/index.ts` | `packages/studio-protocol/dist/index.js` | 803 |
+| `@omega/studio-protocol/client` | The browser-safe Studio client: `@omega/studio-protocol/client`. | `packages/studio-protocol/src/client/index.ts` | `packages/studio-protocol/dist/client/index.js` | 497 |
 | `@omega/studio-protocol/zone` | No module comment. | `packages/studio-protocol/src/run-analytics-zone.ts` | `packages/studio-protocol/dist/run-analytics-zone.js` | 6 |
 | `@omega/studio-protocol/testing` | `@omega/studio-protocol/testing`: helpers for tests of Studio's views, never imported by the page or the server. | `packages/studio-protocol/src/testing/index.ts` | `packages/studio-protocol/dist/testing/index.js` | 4 |
 
@@ -328,6 +328,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `STUDIO_SOCIETY_EVENT_NAME` | const | The name society frames carry in the `custom` stream mode. | `packages/studio-protocol/src/society.ts` |
 | `STUDIO_SOCIETY_FRAME_TYPES` | const | — | `packages/studio-protocol/src/society.ts` |
 | `STUDIO_SOCIETY_PROTOCOL` | const | — | `packages/studio-protocol/src/society.ts` |
+| `STUDIO_SOCIETY_REVIEW_MAX_IDS` | const | The most results one decision names. | `packages/studio-protocol/src/society-review.ts` |
 | `STUDIO_SOURCE_EDIT_CAPABILITY` | const | The capability flag: `omega dev` on this machine, with its worker, serving the project's files. | `packages/studio-protocol/src/source.ts` |
 | `STUDIO_SOURCE_LIMIT_BYTES` | const | The largest file Studio reads or writes (bytes of UTF-8). | `packages/studio-protocol/src/source.ts` |
 | `STUDIO_STARTED_IN_HEADER` | const | A Studio page's own Graph start names itself with this header (`graph`), so the run's stamp says a person started it there. | `packages/studio-protocol/src/auth.ts` |
@@ -408,6 +409,9 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `STUDIO_WEBHOOK_CONTEXT_MAX_TEXT` | const | The longest text value of a `webhookContext`, in characters. | `packages/studio-protocol/src/webhook.ts` |
 | `STUDIO_WEBHOOK_MAX_CHARS` | const | The longest `webhook` address, in characters. | `packages/studio-protocol/src/webhook.ts` |
 | `STUDIO_WORKER_EXIT_PREFIX` | const | How every worker-exit message starts (packages/studio worker/dev-control.ts builds the rest). | `packages/studio-protocol/src/worker-exit.ts` |
+| `SWARM_BOARD_IDLE_MS` | const | The hub sends a comment every 15 s, so a stream silent for longer than this is taken as dropped. | `packages/studio-protocol/src/swarm-board-follow.ts` |
+| `SWARM_BOARD_MAX_RETRY_MS` | const | The longest wait before a new connection. | `packages/studio-protocol/src/swarm-board-follow.ts` |
+| `SWARM_BOARD_RETRY_MS` | const | The first wait before a new connection; it doubles up to `SWARM_BOARD_MAX_RETRY_MS`. | `packages/studio-protocol/src/swarm-board-follow.ts` |
 | `SocietyBoardModel` | class | An incremental, browser-safe fold of the canonical society stream. | `packages/studio-protocol/src/society-board.ts` |
 | `StudioClient` | class | — | `packages/studio-protocol/src/client/client.ts` |
 | `StudioClientError` | class | A refused request, with the server's error code. | `packages/studio-protocol/src/client/client.ts` |
@@ -419,10 +423,12 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `StudioSseParser` | class | Incremental SSE parser: feed it text chunks as they arrive. | `packages/studio-protocol/src/client/sse.ts` |
 | `StudioStreamIdle` | class | A connection that sent nothing, not even a heartbeat, for `idleMs`: the reader drops it and reconnects. | `packages/studio-protocol/src/client/sse.ts` |
 | `StudioStreamRefused` | class | A refusal the reader does not retry (401, 403, 404, ...). | `packages/studio-protocol/src/client/sse.ts` |
+| `SwarmBoardRefusedError` | class | The hub answered and will not send this board: the credential, the swarm or the request is wrong. | `packages/studio-protocol/src/swarm-board-follow.ts` |
 | `THREAD_TOTALS_SCHEMA` | const | A chat's totals' schema identity. | `packages/studio-protocol/src/run-record.ts` |
 | `aggregateStudioRunAnalytics` | function | Aggregate a normalized query. A caller that limited its reads up front can report the cut via `truncated`. | `packages/studio-protocol/src/run-analytics-aggregate.ts` |
 | `applyStudioChangeFrame` | function | The project after a frame: a snapshot replaces it, a change is applied whole. | `packages/studio-protocol/src/changes.ts` |
 | `applyStudioDocumentVoice` | function | The serve-mode document made from a dev-mode one (which it changes in place and returns). | `packages/studio-protocol/src/conformance/openapi-voice.ts` |
+| `applySwarmBoardFrame` | function | Folds one frame of the stream into a board: a `snapshot` replaces it, `resync` only announces one, an event applies. | `packages/studio-protocol/src/swarm-board-follow.ts` |
 | `approvalActorOf` | function | An actor as every surface shows it, from a receipt actor string. | `packages/studio-protocol/src/approvals.ts` |
 | `approvalDecideToResolve` | function | The interrupt resolve request a decide stands for; 422 when the decision does not fit the approval. | `packages/studio-protocol/src/approvals.ts` |
 | `approvalEventOf` | function | The approval event an interrupt stream event stands for. | `packages/studio-protocol/src/approvals.ts` |
@@ -468,6 +474,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `foldStudioHandoffs` | function | Puts each delegation on its route: the workflow edge it names gives its source and target nodes, and the route between those nodes gets it. | `packages/studio-protocol/src/handoffs.ts` |
 | `foldStudioSociety` | function | Folds society frames in order. A frame of a new execution starts over; one already folded is skipped. | `packages/studio-protocol/src/society.ts` |
 | `foldStudioTree` | function | Folds tree events in order. An event of a new tree execution starts over; one already folded is skipped. | `packages/studio-protocol/src/tree.ts` |
+| `followSwarmBoard` | function | Follows the board until `signal` aborts. | `packages/studio-protocol/src/swarm-board-follow.ts` |
 | `forgetModelKey` | function | Forget a provider's session credential so subsequent runs use its environment configuration. | `packages/studio-protocol/src/model-keys.ts` |
 | `formatStudioDatasetVersion` | function | Formats a positive dataset version number as `v<n>`. | `packages/studio-protocol/src/dataset.ts` |
 | `getEntryModelNeed` | function | Read whether the entry's known model providers have credentials on this local server. | `packages/studio-protocol/src/model-keys.ts` |
@@ -662,6 +669,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `parseStudioScriptRunRecord` | function | Checks the body of PUT /studio/v1/script-runs/{runId}. | `packages/studio-protocol/src/script-run.ts` |
 | `parseStudioSocietyControlRequest` | function | Strictly validate the control body; path scope supplies the task id. | `packages/studio-protocol/src/society-control.ts` |
 | `parseStudioSocietyFrame` | function | A society frame, validated field by field; undefined when the value is not one. | `packages/studio-protocol/src/society.ts` |
+| `parseStudioSocietyReviewDecision` | function | Strictly validates a decision's body. @throws TypeError - What is wrong with it. | `packages/studio-protocol/src/society-review.ts` |
 | `parseStudioSourceSaveRequest` | function | Validate a whole-file save's base hash, allowed fields and UTF-8 size before the server checks freshness. | `packages/studio-protocol/src/source.ts` |
 | `parseStudioSourceUndoRequest` | function | Validate the current-file hash supplied for a source undo request. | `packages/studio-protocol/src/source.ts` |
 | `parseStudioStreamModes` | function | Parses `streamMode` (repeated, or comma-separated) and `subgraphs`; undefined when no mode is asked for. | `packages/studio-protocol/src/stream-modes.ts` |
@@ -697,6 +705,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `protocolErrorBody` | function | — | `packages/studio-protocol/src/errors.ts` |
 | `publicRunMetadata` | function | Publish record metadata, not execution input. | `packages/studio-protocol/src/public-value.ts` |
 | `publishedRequestMetadata` | function | Copy only own allowlisted request fields; omitted namespaces produce no public metadata. | `packages/studio-protocol/src/public-value.ts` |
+| `readSwarmBoardFrames` | function | Reads a board stream to its end, frame by frame. | `packages/studio-protocol/src/swarm-board-follow.ts` |
 | `reduceStudioUiItems` | function | LangGraph's `ui_message_reducer`: apply one item to the list. | `packages/studio-protocol/src/ui-messages.ts` |
 | `refuseMcpServers` | function | Throws a 400 `mcp_servers_not_allowed` when a request body carries MCP servers: an `mcpServers`, `mcpApproval`, `mcpApprovalBridge`, `mcp_servers`, `mcp_approval` or `mcp_approval_bridge` key, a `{ "type": "mcp" }` object, or a `server_url` in a tool entry, at any depth. | `packages/studio-protocol/src/mcp-refusal.ts` |
 | `refuseProviderFileId` | function | Refuses request input, or a value stored from a request, that carries a `providerFileId` on any object at any depth. | `packages/studio-protocol/src/provider-file-id.ts` |
@@ -723,6 +732,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `setModelKey` | function | Give the local server a session credential to check with its provider and retain in memory. | `packages/studio-protocol/src/model-keys.ts` |
 | `setPrice` | function | Set local input/output token rates for future calls; recorded call costs remain unchanged. | `packages/studio-protocol/src/prices.ts` |
 | `societyApprovalFingerprint` | function | A stable approval key: the tool, the risk tier and the sha256 of the whole canonical request (every field but who asked), so only identical requests share a group. | `packages/studio-protocol/src/society-board.ts` |
+| `societyBoardPlacement` | function | Where a member runs, in a few words: `local`, its placement, or its pool and placement. | `packages/studio-protocol/src/society-board.ts` |
 | `spliceStudioSource` | function | The file with the node's code (the range) replaced by `code`: what the page saves after editing only the node's code. | `packages/studio-protocol/src/source.ts` |
 | `stableJson` | function | JSON with sorted keys: equal values give equal text. | `packages/studio-protocol/src/presets.ts` |
 | `studioAgentRunOfFrame` | function | The agent run an `events` mode frame carries, validated; undefined for any other frame or a malformed one. | `packages/studio-protocol/src/agent-runs.ts` |
@@ -1025,6 +1035,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `STUDIO_SOCIETY_EVENT_NAME` | const | The name society frames carry in the `custom` stream mode. | `packages/studio-protocol/src/society.ts` |
 | `STUDIO_SOCIETY_FRAME_TYPES` | const | — | `packages/studio-protocol/src/society.ts` |
 | `STUDIO_SOCIETY_PROTOCOL` | const | — | `packages/studio-protocol/src/society.ts` |
+| `STUDIO_SOCIETY_REVIEW_MAX_IDS` | const | The most results one decision names. | `packages/studio-protocol/src/society-review.ts` |
 | `STUDIO_SOURCE_EDIT_CAPABILITY` | const | The capability flag: `omega dev` on this machine, with its worker, serving the project's files. | `packages/studio-protocol/src/source.ts` |
 | `STUDIO_SOURCE_LIMIT_BYTES` | const | The largest file Studio reads or writes (bytes of UTF-8). | `packages/studio-protocol/src/source.ts` |
 | `STUDIO_STARTED_IN_HEADER` | const | A Studio page's own Graph start names itself with this header (`graph`), so the run's stamp says a person started it there. | `packages/studio-protocol/src/auth.ts` |
@@ -1069,6 +1080,9 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `STUDIO_TREE_PROTOCOL` | const | — | `packages/studio-protocol/src/tree.ts` |
 | `STUDIO_TREE_VERDICTS` | const | — | `packages/studio-protocol/src/tree.ts` |
 | `STUDIO_WORKER_EXIT_PREFIX` | const | How every worker-exit message starts (packages/studio worker/dev-control.ts builds the rest). | `packages/studio-protocol/src/worker-exit.ts` |
+| `SWARM_BOARD_IDLE_MS` | const | The hub sends a comment every 15 s, so a stream silent for longer than this is taken as dropped. | `packages/studio-protocol/src/swarm-board-follow.ts` |
+| `SWARM_BOARD_MAX_RETRY_MS` | const | The longest wait before a new connection. | `packages/studio-protocol/src/swarm-board-follow.ts` |
+| `SWARM_BOARD_RETRY_MS` | const | The first wait before a new connection; it doubles up to `SWARM_BOARD_MAX_RETRY_MS`. | `packages/studio-protocol/src/swarm-board-follow.ts` |
 | `SocietyBoardModel` | class | An incremental, browser-safe fold of the canonical society stream. | `packages/studio-protocol/src/society-board.ts` |
 | `StudioClient` | class | — | `packages/studio-protocol/src/client/client.ts` |
 | `StudioClientError` | class | A refused request, with the server's error code. | `packages/studio-protocol/src/client/client.ts` |
@@ -1077,7 +1091,9 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `StudioSseParser` | class | Incremental SSE parser: feed it text chunks as they arrive. | `packages/studio-protocol/src/client/sse.ts` |
 | `StudioStreamIdle` | class | A connection that sent nothing, not even a heartbeat, for `idleMs`: the reader drops it and reconnects. | `packages/studio-protocol/src/client/sse.ts` |
 | `StudioStreamRefused` | class | A refusal the reader does not retry (401, 403, 404, ...). | `packages/studio-protocol/src/client/sse.ts` |
+| `SwarmBoardRefusedError` | class | The hub answered and will not send this board: the credential, the swarm or the request is wrong. | `packages/studio-protocol/src/swarm-board-follow.ts` |
 | `applyStudioChangeFrame` | function | The project after a frame: a snapshot replaces it, a change is applied whole. | `packages/studio-protocol/src/changes.ts` |
+| `applySwarmBoardFrame` | function | Folds one frame of the stream into a board: a `snapshot` replaces it, `resync` only announces one, an event applies. | `packages/studio-protocol/src/swarm-board-follow.ts` |
 | `approvalActorOf` | function | An actor as every surface shows it, from a receipt actor string. | `packages/studio-protocol/src/approvals.ts` |
 | `approvalDecideToResolve` | function | The interrupt resolve request a decide stands for; 422 when the decision does not fit the approval. | `packages/studio-protocol/src/approvals.ts` |
 | `approvalEventOf` | function | The approval event an interrupt stream event stands for. | `packages/studio-protocol/src/approvals.ts` |
@@ -1100,6 +1116,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `foldStudioHandoffs` | function | Puts each delegation on its route: the workflow edge it names gives its source and target nodes, and the route between those nodes gets it. | `packages/studio-protocol/src/handoffs.ts` |
 | `foldStudioSociety` | function | Folds society frames in order. A frame of a new execution starts over; one already folded is skipped. | `packages/studio-protocol/src/society.ts` |
 | `foldStudioTree` | function | Folds tree events in order. An event of a new tree execution starts over; one already folded is skipped. | `packages/studio-protocol/src/tree.ts` |
+| `followSwarmBoard` | function | Follows the board until `signal` aborts. | `packages/studio-protocol/src/swarm-board-follow.ts` |
 | `forgetModelKey` | function | Forget a provider's session credential so subsequent runs use its environment configuration. | `packages/studio-protocol/src/model-keys.ts` |
 | `getApproval` | function | Read one approval record. | `packages/studio-protocol/src/client/approvals.ts` |
 | `getEntryModelNeed` | function | Read whether the entry's known model providers have credentials on this local server. | `packages/studio-protocol/src/model-keys.ts` |
@@ -1230,6 +1247,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `parseStudioScriptRunRecord` | function | Checks the body of PUT /studio/v1/script-runs/{runId}. | `packages/studio-protocol/src/script-run.ts` |
 | `parseStudioSocietyControlRequest` | function | Strictly validate the control body; path scope supplies the task id. | `packages/studio-protocol/src/society-control.ts` |
 | `parseStudioSocietyFrame` | function | A society frame, validated field by field; undefined when the value is not one. | `packages/studio-protocol/src/society.ts` |
+| `parseStudioSocietyReviewDecision` | function | Strictly validates a decision's body. @throws TypeError - What is wrong with it. | `packages/studio-protocol/src/society-review.ts` |
 | `parseStudioSourceSaveRequest` | function | Validate a whole-file save's base hash, allowed fields and UTF-8 size before the server checks freshness. | `packages/studio-protocol/src/source.ts` |
 | `parseStudioSourceUndoRequest` | function | Validate the current-file hash supplied for a source undo request. | `packages/studio-protocol/src/source.ts` |
 | `parseStudioStreamModes` | function | Parses `streamMode` (repeated, or comma-separated) and `subgraphs`; undefined when no mode is asked for. | `packages/studio-protocol/src/stream-modes.ts` |
@@ -1248,6 +1266,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `parseStudioTracingProjectUpdateRequest` | function | Checks an update body: at least one of name and description. | `packages/studio-protocol/src/project.ts` |
 | `parseStudioTreeEvent` | function | A tree event, validated field by field; undefined when the value is not one. | `packages/studio-protocol/src/tree.ts` |
 | `parseThreadEventId` | function | `Last-Event-ID` of a thread stream: the run and seq of the last event a client received. | `packages/studio-protocol/src/history.ts` |
+| `readSwarmBoardFrames` | function | Reads a board stream to its end, frame by frame. | `packages/studio-protocol/src/swarm-board-follow.ts` |
 | `refuseReferenceChecks` | function | A run evaluation scores one run, which no dataset row stands behind, so an evaluator that scores against a row's reference output (inline here, or a registry judge once the server resolved it) is a 422 at its usesReference. | `packages/studio-protocol/src/run-evaluation.ts` |
 | `removePrice` | function | Remove a user-supplied rate, allowing any built-in rate for that model to apply again. | `packages/studio-protocol/src/prices.ts` |
 | `resolveInterrupt` | function | Submit a decision and return its receipt; a competing resolution is reported as a client error. | `packages/studio-protocol/src/client/controls.ts` |
@@ -1258,6 +1277,7 @@ npm install @future-agi/omega-studio-protocol@1.9.0
 | `setPrice` | function | Set local input/output token rates for future calls; recorded call costs remain unchanged. | `packages/studio-protocol/src/prices.ts` |
 | `setRunBreakpoints` | function | Replace a run's before/after breakpoints for its next step or continuation. | `packages/studio-protocol/src/client/controls.ts` |
 | `societyApprovalFingerprint` | function | A stable approval key: the tool, the risk tier and the sha256 of the whole canonical request (every field but who asked), so only identical requests share a group. | `packages/studio-protocol/src/society-board.ts` |
+| `societyBoardPlacement` | function | Where a member runs, in a few words: `local`, its placement, or its pool and placement. | `packages/studio-protocol/src/society-board.ts` |
 | `spliceStudioSource` | function | The file with the node's code (the range) replaced by `code`: what the page saves after editing only the node's code. | `packages/studio-protocol/src/source.ts` |
 | `stableJson` | function | JSON with sorted keys: equal values give equal text. | `packages/studio-protocol/src/presets.ts` |
 | `streamApprovals` | function | `approval.requested`, `approval.resolved` and `approval.withdrawn` as they happen; the stream stays open. | `packages/studio-protocol/src/client/approvals.ts` |

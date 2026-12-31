@@ -128,6 +128,8 @@ describe("Studio /studio/v1 routes", () => {
       "steerRun 409",
       // The shape suite starts no society tree run, so the society controls' 200 and 400 answers are not reached.
       "controlSociety 200", "controlSocietyMember 200", "controlSociety 400", "controlSocietyMember 400",
+      // society/review-routes.test.ts reaches these with a staged run and a hub.
+      "decideSocietyReview 200", "decideSocietyReview 409", "streamSwarmBoard 200", "streamSwarmBoard 409", "streamSwarmBoard 502",
       "addTeamMember 200", "addTeamMember 400", "addTeamMember 404", "addTeamMember 409",
       "putRunBreakpoints 422", "getThreadState 502", "getThreadHistory 502", "getChatSessionTranscript 200",
       "seedThread 200", "seedThread 502", "copyThread 422",

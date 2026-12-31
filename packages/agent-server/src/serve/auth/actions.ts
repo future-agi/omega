@@ -208,6 +208,8 @@ export const SERVE_ACTION_TABLE: Readonly<Record<string, ServeOperationRow>> = {
   resolveInterrupts: { resource: "runs", action: "update" }, decideApproval: { resource: "runs", action: "update" },
   // A society control (pause, resume, stop or steer one member; hold or release new work) changes how its run goes on, like decideApproval.
   controlSocietyMember: { resource: "runs", action: "update" }, controlSociety: { resource: "runs", action: "update" },
+  // They read and write the project's own folder, or show a whole swarm: the operator's, never an app user's.
+  listSocietyReviews: { resource: "runs", action: "read", operatorOnly: true }, decideSocietyReview: { resource: "runs", action: "update", operatorOnly: true }, streamSwarmBoard: { resource: "runs", action: "stream", operatorOnly: true },
   listReceipts: { resource: "receipts", action: "search" },
   verifyReceipts: { resource: "receipts", action: "read" },
   listDatasets: { resource: "datasets", action: "search" },

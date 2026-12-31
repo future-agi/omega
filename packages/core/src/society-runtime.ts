@@ -32,7 +32,7 @@ import { createHash, randomUUID } from "node:crypto"; import { MemberWriteRefuse
 import { ownField, ownJsonCopy, setOwn } from "./own-fields.js";
 import { dedupeSocietyLearningHits } from "./society-learning-dedup.js";
 import { renderSocietyChildHandoffs, type SocietyChildHandoff } from "./society-child-handoff.js";
-import { societyCriterionExactClaims } from "./society-criterion-contract.js";
+import { societyCriterionTextClaims } from "./society-criterion-contract.js";
 import { inheritSocietyDeadlineIdentity, isSocietyDeadlineError } from "./society-deadline-error.js";
 import { projectModelRequestForProviderToolResultMedia } from "./model-provider-media.js";
 import { assertManagedSocietyMemberRoute, assertManagedSocietyMemberTools, currentManagedMemberTaskPin, managedMemberModelScopeOf } from "./managed-member-model-scope.js";
@@ -1062,7 +1062,7 @@ export interface SocietyWorkerCriterionVerificationInput {
 /**
  * The default check of one member artifact against its subtask's quoted success criterion, made when
  * `checkQuotedCriteria` is on (the default) and no `workerCriterionVerifier` is set. The criterion's quoted
- * claims are the ones `societyCriterionExactClaims` reads: the criterion says `exact`, `exactly` or
+ * claims are the ones `societyCriterionTextClaims` reads: the criterion says `exact`, `exactly` or
  * `verbatim`, and each quoted string is one claim. The check is literal: each claim must occur, as written,
  * in the artifact text. It reads the member's own text, not tool evidence, so it is not a verification
  * receipt and never sets `criterionVerified`.
@@ -2119,8 +2119,8 @@ export interface SocietyRuntimeOptions {
    * `workerCriterionVerifier` is set. Default `true`. A criterion that says `exact`, `exactly` or `verbatim`
    * and quotes text (`names the city, exactly "Canberra"`) is met only when the artifact contains every
    * quoted string as written; otherwise the subtask is `degraded` and the run is not `completed`. Each check
-   * is on the result as `criterionChecks`. A criterion with no quoted claim is not checked. `false` turns the
-   * check off. Ignored when `workerCriterionVerifier` is set: the verifier decides.
+   * is on the result as `criterionChecks`. A criterion with no quoted claim is not checked, and neither is a quoted
+   * command the criterion only says to run (`after running exactly "rm -f draft.md"`). `false` turns the check off. Ignored when `workerCriterionVerifier` is set: the verifier decides.
    */
   readonly checkQuotedCriteria?: boolean;
   /** Ledger id proving a custom workerExecutor routes its paid calls through the shared task ledger. */
@@ -4686,7 +4686,7 @@ export async function runSociety(
         // (the claims society-criterion-contract.ts reads). This is a check of the member's own text, never
         // a verification receipt, so it can only demote a lane, never certify one.
         const successCriterion = workerExecutorContext.subtask.successCriterion;
-        const claims = societyCriterionExactClaims(successCriterion);
+        const claims = societyCriterionTextClaims(successCriterion);
         if (claims.length > 0) {
           const missing = claims.filter((claim) => !artifact.includes(claim));
           criterionChecks.push({

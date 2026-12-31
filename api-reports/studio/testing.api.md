@@ -3715,6 +3715,7 @@ export interface StudioServerState {
     readonly serveTokenSource?: StudioUiServeTokenSource;
     readonly societyApprovers: readonly string[];
     readonly streams: StudioOpenStreams;
+    readonly swarmHub?: StudioSwarmHub;
     readonly trustedRunBodyBytes?: number;
 }
 
@@ -3905,6 +3906,18 @@ interface StudioStoreVolume {
     readonly dev: number;
     // (undocumented)
     readonly ino: number;
+}
+
+// @public
+interface StudioSwarmHub {
+    // (undocumented)
+    readonly fetch?: typeof fetch;
+    readonly idleMs?: number;
+    readonly serverUrl: string;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly token: string;
 }
 
 // @public (undocumented)

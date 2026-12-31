@@ -37,6 +37,8 @@ export function studioCapabilities(state: StudioServerState): string[] {
     // What the project's code prints (worker/output-log.ts): omega dev with its worker, content capture on.
     ["dev-output", state.identity.mode === "dev" && state.calls.contentLane === "local" && state.dev?.output !== undefined],
     ["worker", state.dev !== undefined],
+    // The board of a remote swarm (society/swarm-board-route.ts): only with a hub to ask.
+    ["swarm-board", state.swarmHub !== undefined],
     ["stream-modes", runs],
     ["run-policies", runs],
     ["interrupts", runs],

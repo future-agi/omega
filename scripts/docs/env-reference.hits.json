@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5714,
-    "variables": 717,
-    "documented": 538,
+    "filesScanned": 5724,
+    "variables": 718,
+    "documented": 539,
     "undocumented": 179,
     "namedOnly": 303,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 148,
-    "readSites": 869,
-    "namedSites": 926
+    "readSites": 872,
+    "namedSites": 928
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -5899,7 +5899,7 @@
         "packages/cli/src/chat/provider-catalog-data.ts:47",
         "packages/cli/src/cli-main.ts:6440",
         "packages/cli/src/cli-main.ts:8038",
-        "packages/cli/src/cli-main.ts:12030",
+        "packages/cli/src/cli-main.ts:12031",
         "packages/cli/src/model-command.ts:401",
         "packages/cli/src/model-command.ts:981",
         "packages/cli/src/model-command.ts:1008",
@@ -6081,7 +6081,7 @@
         "packages/cli/src/chat/gateway-billed-cost.ts:650",
         "packages/cli/src/chat/retry-policy.ts:34",
         "packages/cli/src/chat/retry-policy.ts:64",
-        "packages/cli/src/cli-main.ts:12161",
+        "packages/cli/src/cli-main.ts:12162",
         "packages/cli/src/cli-model-providers.ts:164",
         "packages/cli/src/run-spec-file.ts:171",
         "packages/core/src/framework.ts:4373",
@@ -7694,7 +7694,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:1237"
+        "packages/cli/src/society-run-command.ts:1237",
+        "packages/cli/src/swarm-watch-command.ts:133"
       ],
       "named": [],
       "literals": [
@@ -8432,6 +8433,22 @@
       ],
       "literals": []
     },
+    "OMEGA_SWARM_HUB_URL": {
+      "group": "Integrations",
+      "documented": true,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/dev/swarm-hub-setting.ts:11"
+      ],
+      "named": [
+        "packages/cli/src/dev/swarm-hub-setting.ts:10"
+      ],
+      "literals": [
+        "packages/cli/src/dev/swarm-hub-setting.ts:17"
+      ]
+    },
     "OMEGA_SWARM_TOKEN": {
       "group": "Undocumented",
       "documented": false,
@@ -8441,10 +8458,12 @@
       ],
       "reads": [
         "packages/cli/src/cli-main.ts:9444",
+        "packages/cli/src/dev/swarm-hub-setting.ts:14",
         "packages/cli/src/society-run-command.ts:1237",
         "packages/core/src/harness-os/machine/swarm-pool.ts:566"
       ],
       "named": [
+        "packages/cli/src/swarm-watch-command.ts:23",
         "packages/core/src/harness-os/machine/swarm-pool.ts:43"
       ],
       "literals": [

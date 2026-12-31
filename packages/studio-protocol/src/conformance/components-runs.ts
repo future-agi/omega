@@ -5,6 +5,7 @@
 import { STUDIO_ENTRY_ID_PATTERN } from "../manifest.js";
 import { STUDIO_RUN_CANCELLATION_REASONS, STUDIO_STREAM_MODES } from "../stream-modes.js";
 import { STUDIO_RUN_STEER_MAX_CHARS } from "../run-steer.js";
+import { STUDIO_SOCIETY_REVIEW_MAX_IDS } from "../society-review.js";
 import { STUDIO_SOCIETY_CONTROL_ACTIONS, STUDIO_SOCIETY_CONTROL_NOTE_MAX_CHARS, STUDIO_SOCIETY_CONTROL_SOCIETY_MAX_CHARS } from "../society-control.js";
 import { STUDIO_THREAD_STATUSES } from "../thread.js";
 import { STUDIO_DECISION_REASON_LIMIT } from "../interrupt.js";
@@ -82,6 +83,17 @@ const langGraphCommand: Schema = {
 
 const steerAgent: Schema = object({ id: text, name: text });
 
+const societyReview: Schema = object({
+  runId: text, createdAt: text, applied: list(text),
+  entries: list(object({
+    id: text, memberId: text, verdict: { enum: ["failed", "unverified", "verified"] }, decision: { enum: ["pending", "accepted", "rejected"] },
+    rollup: { type: "string" }, changes: list(object({
+      path: text, change: { enum: ["added", "changed", "deleted"] }, linkTarget: { type: "string" }, refused: text
+    }, ["linkTarget", "refused"]))
+  }))
+});
+const reviewIds: Schema = { type: "array", items: { type: "string", minLength: 1 }, maxItems: STUDIO_SOCIETY_REVIEW_MAX_IDS };
+
 export const STUDIO_RUN_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
   StudioRunSteerRequest: object({ message: { type: "string", minLength: 1, maxLength: STUDIO_RUN_STEER_MAX_CHARS, pattern: "\\S" } }),
   StudioRunSteerResult: { oneOf: [
@@ -99,6 +111,19 @@ export const STUDIO_RUN_COMPONENT_SCHEMAS: Readonly<Record<string, Schema>> = {
     runId: text, scope: { enum: ["member", "swarm"] }, action: { enum: [...STUDIO_SOCIETY_CONTROL_ACTIONS] },
     status: { enum: ["delivered", "queued", "not_running"] }, taskId: text
   }, ["taskId"]),
+  StudioSocietyReviewList: object({ reviews: list(societyReview) }),
+  StudioSocietyReviewDecision: {
+    ...object({ accept: reviewIds, reject: reviewIds, acceptVerified: { type: "boolean" } }, ["accept", "reject", "acceptVerified"]),
+    anyOf: [
+      { type: "object", required: ["accept"], properties: { accept: { ...reviewIds, minItems: 1 } } },
+      { type: "object", required: ["reject"], properties: { reject: { ...reviewIds, minItems: 1 } } },
+      { type: "object", required: ["acceptVerified"], properties: { acceptVerified: { const: true } } }
+    ]
+  },
+  StudioSocietyReviewOutcome: object({
+    review: societyReview, applied: list(text), waiting: list(text), withheld: list(text),
+    notApplied: list({ ...object({ path: text, reason: text }), additionalProperties: true }), kept: { type: "boolean" }
+  }),
   StudioRunSteer: { oneOf: [
     object({ runId: text, actor: text, agent: steerAgent, status: { const: "delivered" }, step: { type: "integer", minimum: 1 }, afterTool: text, at: text },
       ["afterTool"]),

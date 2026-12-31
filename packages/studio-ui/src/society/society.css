@@ -97,6 +97,7 @@
 
 /* Post-run review queue: quality order is part of the interaction, not just a color. */
 .society-review { margin: 0 24px 20px; padding: 14px 16px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); }
+.society-hub { margin: 0 24px 20px; padding: 14px 16px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface); }
 .society-review-heading { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
 .society-review-heading h2 { margin: 0; font-size: 14px; }
 .society-review-heading span { color: var(--text-2); font-size: 12px; }
@@ -109,7 +110,7 @@
 .society-review-unverified { color: var(--warning, #a66b00); }
 .society-review-verified { color: var(--success); }
 @media (max-width: 760px) {
-  .society-review { margin: 0 16px 16px; }
+  .society-review, .society-hub { margin: 0 16px 16px; }
   .society-review li { grid-template-columns: minmax(90px, 1fr) auto auto; }
   .society-review li > span:nth-of-type(n + 3) { grid-column: 1 / -1; }
 }

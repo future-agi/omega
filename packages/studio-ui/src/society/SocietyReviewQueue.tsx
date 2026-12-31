@@ -86,55 +86,65 @@ export function SocietyReviewQueue({
   );
 }
 
-interface ReviewQueueBodyProps {
+export interface ReviewQueueBodyProps {
+  readonly title?: string;
+  readonly testId?: string;
   readonly entries: readonly SocietyReviewQueueEntry[];
-  readonly onAccept?: ((entry: SocietyReviewQueueEntry) => void) | undefined;
-  readonly onReject?: ((entry: SocietyReviewQueueEntry) => void) | undefined;
+  /** A decision is on its way: no other one is taken. */
+  readonly busy?: boolean;
+  /** What the last decision did. */
+  readonly status?: string | undefined;
+  readonly onAccept?: ((entry: SocietyReviewQueueEntry) => unknown) | undefined;
+  readonly onReject?: ((entry: SocietyReviewQueueEntry) => unknown) | undefined;
   readonly onBulkAcceptVerified?:
-    | ((entries: readonly SocietyReviewQueueEntry[]) => void)
+    | ((entries: readonly SocietyReviewQueueEntry[]) => unknown)
     | undefined;
 }
 
-function ReviewQueueBody({
+/** A handler that answers with a promise owns the decisions: the entries then say what was decided. */
+export function ReviewQueueBody({
+  title = "Review queue",
+  testId = "society-review-queue",
   entries,
+  busy = false,
+  status,
   onAccept,
   onReject,
   onBulkAcceptVerified,
 }: ReviewQueueBodyProps): ReactElement {
-  const [decisions, setDecisions] = useState<ReadonlyMap<string, SocietyReviewDecision>>(new Map());
+  const [local, setDecisions] = useState<ReadonlyMap<string, SocietyReviewDecision>>(new Map());
+  const decisions = new Map(local);
+  for (const entry of entries)
+    if (entry.decision !== "pending") decisions.set(entry.id, entry.decision);
   const decide = (
     entry: SocietyReviewQueueEntry,
     decision: Exclude<SocietyReviewDecision, "pending">,
   ): void => {
-    if (decisions.get(entry.id) !== undefined) return;
-    setDecisions(new Map(decisions).set(entry.id, decision));
-    if (decision === "accepted") onAccept?.(entry);
-    else onReject?.(entry);
+    if (busy || decisions.get(entry.id) !== undefined) return;
+    const answer = decision === "accepted" ? onAccept?.(entry) : onReject?.(entry);
+    if (!(answer instanceof Promise)) setDecisions(new Map(decisions).set(entry.id, decision));
   };
   const verified = entries.filter(
     (entry) => entry.verdict === "verified" && decisions.get(entry.id) === undefined,
   );
   const bulk = (): void => {
-    if (verified.length === 0) return;
+    if (busy || verified.length === 0) return;
+    const answer = onBulkAcceptVerified?.(verified);
+    if (answer instanceof Promise) return;
     const next = new Map(decisions);
     for (const entry of verified) next.set(entry.id, "accepted");
     setDecisions(next);
-    onBulkAcceptVerified?.(verified);
   };
   const accepted = [...decisions.values()].filter((decision) => decision === "accepted").length;
   const decides = onAccept !== undefined || onReject !== undefined;
   const shown = entries.slice(0, SOCIETY_REVIEW_QUEUE_ROWS);
   return (
-    <section
-      className="society-review"
-      data-testid="society-review-queue"
-      aria-label="Review queue"
-    >
+    <section className="society-review" data-testid={testId} aria-label={title} aria-busy={busy}>
       <div className="society-review-heading">
-        <h2>Review queue</h2>
+        <h2>{title}</h2>
         <span>{`${entries.length} result${entries.length === 1 ? "" : "s"}${decides ? ` · ${accepted} accepted` : ""}`}</span>
         {onBulkAcceptVerified !== undefined && (
-          <button type="button" onClick={bulk} disabled={verified.length === 0}>
+          <button type="button" onClick={bulk} disabled={busy || verified.length === 0}>
             Accept verified
           </button>
         )}
@@ -158,14 +168,14 @@ function ReviewQueueBody({
                   {entry.verdict}
                 </span>
                 <span>{entry.rollup}</span>
-                <span>
+                <span title={entry.diff.join("\n")}>
                   {entry.diff.length === 0 ? "no member-copy diff" : entry.diff.join(", ")}
                 </span>
                 {onAccept !== undefined && (
                   <button
                     type="button"
                     onClick={() => decide(entry, "accepted")}
-                    disabled={decision !== "pending"}
+                    disabled={busy || decision !== "pending"}
                   >
                     Accept
                   </button>
@@ -174,7 +184,7 @@ function ReviewQueueBody({
                   <button
                     type="button"
                     onClick={() => decide(entry, "rejected")}
-                    disabled={decision !== "pending"}
+                    disabled={busy || decision !== "pending"}
                   >
                     Reject
                   </button>
@@ -189,6 +199,11 @@ function ReviewQueueBody({
           className="muted"
           data-testid="society-review-more"
         >{`+${entries.length - shown.length} more`}</p>
+      )}
+      {status !== undefined && (
+        <p role="status" data-testid="society-review-status">
+          {status}
+        </p>
       )}
     </section>
   );

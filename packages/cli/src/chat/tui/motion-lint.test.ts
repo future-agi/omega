@@ -72,6 +72,9 @@ const TIMER_ALLOWLIST: readonly string[] = [
   // Non-animation: the live society tree's rate limit. Its trailing flush forwards the newest tree
   // (a member that just started) and must fire with motion off, or Society Watch shows 0 members.
   "society-tree-throttle.ts",
+  // Non-animation: the board of a remote swarm draws the events that arrive together once, and looks for stalled members
+  // while the hub sends nothing. Both must fire with motion off, or the board shows an old state.
+  "swarm-watch-screen.tsx",
   // Non-animation: the society wait line's rate limit. Forty refused calls are one update, which must also come with
   // motion off, or the screen says nothing about the wait.
   "society-retry-wait.ts",

@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import {
   evaluateGates,
   lognormalDuration,
   missingLiveFlags,
   percentile,
   P2_GATES,
+  peakRate,
   syntheticItems,
 } from "./run-bench.mjs";
 
@@ -57,6 +65,7 @@ test("P2 gate evaluation names every threshold and passes a complete report", ()
   assert.equal(verdict.passed, true);
   assert.equal(verdict.rssFraction, 0.2);
   assert.deepEqual(Object.keys(verdict.checks), [
+    "finished",
     "noLostItems",
     "noDuplicateDoneEffects",
     "noMissingDoneEffects",
@@ -104,4 +113,55 @@ test("a live run names the project, owner and login it needs instead of assuming
     }),
     [],
   );
+});
+
+test("a viewer's rate is its busiest five seconds, not its average", () => {
+  const quiet = Array.from({ length: 10 }, (_, index) => index * 10_000);
+  const burst = Array.from({ length: 200 }, (_, index) => 200_000 + index * 10);
+  assert.equal(peakRate([...quiet, ...burst]), 40);
+  assert.equal(peakRate([]), 0);
+});
+
+const built = existsSync(new URL("../../packages/cli/dist/index.js", import.meta.url));
+test("a hub and a worker killed at half way lose nothing and repeat nothing", {
+  skip: built ? false : "needs a build of this repository",
+  timeout: 120_000,
+}, async () => {
+  const dir = await mkdtemp(join(tmpdir(), "omega-swarm-bench-test-"));
+  const out = join(dir, "report.json");
+  try {
+    await promisify(execFile)(process.execPath, [
+      fileURLToPath(new URL("./run-bench.mjs", import.meta.url)),
+      ...["--local", "--worker-count", "3", "--slots", "4", "--items", "120"],
+      ...[
+        "--min-duration-ms",
+        "300",
+        "--max-duration-ms",
+        "2500",
+        "--poll-ms",
+        "200",
+        "--out",
+        out,
+      ],
+    ]).catch((error) => {
+      if (error.code !== 1) throw error; // 1: a gate failed; a small run is not held to the timing gates
+    });
+    const report = JSON.parse(await readFile(out, "utf8"));
+    assert.equal(report.machines, 1);
+    assert.equal(report.settled.done + report.settled.failed, 120);
+    assert.ok(report.settled.failed > 0, "the injected failures are settled as failed");
+    const { checks } = report.gates;
+    for (const name of [
+      "finished",
+      "noLostItems",
+      "noDuplicateDoneEffects",
+      "noMissingDoneEffects",
+      "failover",
+      "everyWorkerReattached",
+    ])
+      assert.equal(checks[name], true, `${name}: ${JSON.stringify(report)}`);
+    assert.ok(report.subscribers.every((viewer) => viewer.connections >= 2 && viewer.events > 0));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

@@ -92,6 +92,8 @@ export interface SocietyBoardMember {
   readonly task: string | null;
   readonly status: SocietyBoardStatus;
   readonly placement: string | null;
+  /** The worker pool that runs it, for a member on a remote worker of a pool; null otherwise. */
+  readonly pool: string | null;
   readonly attempt: number | null;
   readonly steerId: string | null;
   readonly spend: SocietyBoardSpend;
@@ -196,6 +198,7 @@ interface MutableMember {
   task: string | null;
   status: SocietyBoardStatus;
   placement: string | null;
+  pool: string | null;
   attempt: number | null;
   steerId: string | null;
   spend: { tokens: number; usd: number };
@@ -209,7 +212,8 @@ interface MutableMember {
   overBudget: boolean;
 }
 
-interface SnapshotMember extends Omit<SocietyBoardMember, "needsYouReasons"> {
+interface SnapshotMember extends Omit<SocietyBoardMember, "needsYouReasons" | "pool"> {
+  readonly pool?: string | null;
   readonly needsYouReasons: readonly SocietyBoardNeed[];
 }
 
@@ -443,6 +447,7 @@ function cloneMember(member: MutableMember): SocietyBoardMember {
     task: member.task,
     status: member.status,
     placement: member.placement,
+    pool: member.pool,
     attempt: member.attempt,
     steerId: member.steerId,
     spend: { ...member.spend },
@@ -967,6 +972,7 @@ export class SocietyBoardModel {
     for (const source of snapshot.members) {
       const member: MutableMember = {
         ...source,
+        pool: source.pool ?? null, // absent in a snapshot of an older version
         spend: { ...source.spend },
         lines: source.lines.map((line) => ({ ...line })),
         needs: new Set(source.needsYouReasons),
@@ -1000,6 +1006,7 @@ export class SocietyBoardModel {
       task: null,
       status: "running",
       placement: null,
+      pool: null,
       attempt: null,
       steerId: null,
       spend: { tokens: 0, usd: 0 },
@@ -1043,6 +1050,9 @@ export class SocietyBoardModel {
     }
     const placement = metadataText(metadata, "placement", "driver", "host");
     if (placement !== undefined) member.placement = placement;
+    // A worker without a pool that takes the member over says so with null.
+    const pool = metadata?.pool;
+    if (pool === null || (typeof pool === "string" && pool !== "")) member.pool = pool;
     const attempt = metadataNumber(metadata, "attempt");
     if (attempt !== undefined) member.attempt = attempt;
     const steerId = metadataText(metadata, "steerId");
@@ -1291,4 +1301,14 @@ function sha256Hex(value: string): string {
     hash[7] = hash[7]! + h;
   }
   return [...hash].map((word) => word.toString(16).padStart(8, "0")).join("");
+}
+
+/** Where a member runs, in a few words: `local`, its placement, or its pool and placement. */
+export function societyBoardPlacement(
+  member: Pick<SocietyBoardMember, "placement" | "pool">,
+): string {
+  if (member.pool === null) return member.placement ?? "local";
+  return member.placement === null || member.placement === member.pool
+    ? member.pool
+    : `${member.pool} · ${member.placement}`;
 }

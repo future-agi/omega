@@ -4,7 +4,7 @@ What the `/swarm/v1` hub of `omega serve` owns, and what it promises its planner
 
 ## What belongs where
 
-- **Omega serves the whole swarm runtime.** `omega serve` exposes `/swarm/v1`: the queue, shard ownership, the board stream, the operator controls and the swarm-scoped bearer. It also serves `/agent-mailboxes`. `omega worker --swarm` is the worker, `omega swarm pools` sizes worker pools, and `omega society run --swarm` is the planner.
+- **Omega serves the whole swarm runtime.** `omega serve` exposes `/swarm/v1`: the queue, shard ownership, the board stream, the operator controls and the swarm-scoped bearer. It also serves `/agent-mailboxes`. `omega worker --swarm` is the worker, `omega swarm pools` sizes worker pools, `omega society run --swarm` is the planner, and `omega swarm watch` shows the board in a terminal. `omega dev` shows it on the Society screen when `OMEGA_SWARM_HUB_URL` names the swarm; the page asks Studio, which holds the address and the token. All of them read the stream with `followSwarmBoard` (`@omega/studio-protocol`).
 - **`/studio/v1` stays the local surface** for society, run control and approvals. `/swarm/v1` is a mount of its own and depends on no hosted API.
 - **Pools start only machines the operator owns**: a `command:<script>` provisioner, local Docker, or `byo`. Hosted sandbox drivers are named in the schema and refused, because no hub credential goes to a hosted sandbox.
 

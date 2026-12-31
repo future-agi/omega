@@ -21,7 +21,7 @@ vi.mock("../connection/ConnectionProvider.js", () => {
     })
   };
   const connection = { api, call: <T,>(read: (client: typeof api) => Promise<T>) => read(api), subscribeIdentity: () => () => undefined };
-  return { useConnection: () => ({ connection, epoch: 1, gate: { kind: "checking" } }) };
+  return { useConnection: () => ({ connection, epoch: 1, gate: { kind: "checking" } }), useOptionalConnection: () => undefined };
 });
 
 const noop = () => undefined;

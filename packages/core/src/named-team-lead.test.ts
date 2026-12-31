@@ -633,6 +633,27 @@ describe("what a named team says about a part that is not finished", () => {
     );
   });
 
+  it("counts a part as done when only the command it was told to run is missing from its answer", async () => {
+    const { result, calls } = await run(
+      TRIO,
+      [
+        TRIO_PLAN[0]!,
+        {
+          ...TRIO_PLAN[1]!,
+          successCriterion:
+            'The draft is removed by running exactly "rm -f draft-north.md" and "ls"',
+        },
+      ],
+      {
+        say: async (name, input) =>
+          name === "Miller" ? "The report is written and the draft is gone." : answer(name, input),
+      },
+    );
+    expect(result.status).toBe("completed");
+    expect(result.output).toBe("joined by Team lead");
+    expect(calls).toEqual(["Baker", "Miller", "Team lead=join"]);
+  });
+
   it("names a member that ran out of time, one that ended incomplete, one that said nothing and one without the exact text", async () => {
     const late = await failing(hang, { limits: { maxWallClockMs: 20_000, perSubtaskMs: 300 } });
     expect(late.result.output).toContain(

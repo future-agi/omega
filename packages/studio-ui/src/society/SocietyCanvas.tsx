@@ -7,6 +7,8 @@ import { boardMemberWord, memberStateWord, neverHadTask, noRoleWord, nodeStatusW
 import type { MemberTeam, SocietyControlState } from "./society-controls.js";
 import { SocietyMemberTable } from "./SocietyMemberTable.js";
 import { SocietyReviewQueue } from "./SocietyReviewQueue.js";
+import { SocietyReviews } from "./SocietyReviews.js";
+import { SwarmHubBoard } from "./SwarmHubBoard.js";
 
 export interface SocietyCanvasProps {
   readonly fold: StudioSocietyFold;
@@ -66,7 +68,9 @@ export function SocietyCanvas({ fold, board, boardMembers, controls, selectedMem
             )}
           </div>
         )}
+      <SwarmHubBoard />
       <SocietyReviewQueue fold={fold} />
+      <SocietyReviews refresh={`${fold.society ?? ""}:${fold.ended}`} />
     </div>
   );
 }

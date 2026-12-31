@@ -77,7 +77,7 @@
       "packages/core/src/society-runtime.ts:4380-4393": [{ "text": "const adoptedToolsFor = (memberId: string, hostTools: readonly ToolDefinition[] = []): ToolDefinition[] =>", "sha": "c31d4458fb36" }],
       "packages/core/src/society-runtime.ts:4529-4537": [{ "text": "const memberAgent = askAgentFor(memberId, debate === undefined ? askToolsFor(memberId) : []); toolsThatRunNothing.set(memberId, societyToolsThatRunNothing(memberAgent.tools));", "sha": "c71dd06d2f91" }],
       "packages/core/src/society-runtime.ts:4656-4683": [{ "text": "if (options.workerCriterionVerifier !== undefined) {", "sha": "731ab27020a9" }],
-      "packages/core/src/society-runtime.ts:4684-4710": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }],
+      "packages/core/src/society-runtime.ts:4684-4710": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "8a61b32ddb5d" }],
       "packages/core/src/society-runtime.ts:6787-6802": [{ "text": "// OPEN MESH cross-node coordination: beyond same-room peer negotiation, this worker reaches a peer", "sha": "1622d3e7a37b" }],
       "packages/core/src/society-runtime.ts:7898-7905": [{ "text": "function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, \"approveTool\" | \"approvalRiskThreshold\" | \"approvalRequired\"> {", "sha": "b9e2ecac20df" }],
       "packages/core/src/society-tree.ts:2664-2685": [{ "text": "if (options.mesh?.enabled === true) {", "sha": "8b2cd7e336d8" }],

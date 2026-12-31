@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   societyCriterionExactClaims,
   societyCriterionIsMachineCheckable,
+  societyCriterionTextClaims,
 } from "./society-criterion-contract.js";
 
 describe("societyCriterionExactClaims", () => {
@@ -214,5 +215,33 @@ describe("societyCriterionIsMachineCheckable", () => {
   it("rejects an empty or whitespace-only criterion", () => {
     expect(societyCriterionIsMachineCheckable("")).toBe(false);
     expect(societyCriterionIsMachineCheckable("   ")).toBe(false);
+  });
+});
+
+describe("societyCriterionTextClaims", () => {
+  it.each([
+    ['The draft is removed by running exactly "rm -f draft-north.md"'],
+    ["Runs exactly `rm -f draft-north.md` and `ls`"],
+    ['The exact command "rm -f draft-north.md" was executed'],
+    ["exactly 'ls' is run after the file is written"],
+    ['Verify with exactly "ls", then "cat report.md"'],
+  ])("leaves out a command the criterion says to run: %s", (criterion) => {
+    expect(societyCriterionExactClaims(criterion).length).toBeGreaterThan(0);
+    expect(societyCriterionTextClaims(criterion)).toEqual([]);
+  });
+
+  it.each([
+    ['the answer contains exactly "all clear"', ["all clear"]],
+    ['the answer names the command, exactly "npm test"', ["npm test"]],
+    ['the output of the command contains exactly "ok"', ["ok"]],
+    ['the note ends with exactly "Kind regards"', ["Kind regards"]],
+    ['the answer names the command exactly "npm test"', ["npm test"]],
+    ['the last line of the run: exactly "passed"', ["passed"]],
+    ['the last line of the run exactly "passed"', ["passed"]],
+    ['the summary opens with exactly "test plan"', ["test plan"]],
+    ['after running exactly "ls", then exactly "all clear" appears in the answer', ["all clear"]],
+    ['after running exactly "ls" the answer contains exactly "report.md"', ["report.md"]],
+  ])("keeps a text the answer must hold: %s", (criterion, claims) => {
+    expect(societyCriterionTextClaims(criterion)).toEqual(claims);
   });
 });

@@ -332,6 +332,32 @@ export const STUDIO_RUN_OPERATIONS: readonly StudioOperation[] = [
     }
   },
   {
+    operationId: "listSocietyReviews", method: "get", path: "/studio/v1/society/reviews", tag: "Runs", parameters: [],
+    summary: "The society runs of this project whose changes wait for a review, newest first. Each lists its members' results, failed first, then unverified, then verified, with the paths each changed.",
+    responses: { 200: { description: "The reviews that still hold an undecided result.", body: "StudioSocietyReviewList" }, ...guarded }
+  },
+  {
+    operationId: "decideSocietyReview", method: "post", path: "/studio/v1/society/reviews/{reviewId}/decide", tag: "Runs",
+    parameters: [{ name: "reviewId", in: "path", description: "The society run's id, as the list names it.", schema: { type: "string", minLength: 1 } }],
+    requestBody: "StudioSocietyReviewDecision",
+    summary: "Accept or reject members' results. An accepted result's files are applied to the project's folder in the version that member made; a version that builds on a rejected one never is, and a file an undecided member also changed waits. acceptVerified takes only verified results. The caller must be a named society approver.",
+    responses: {
+      200: { description: "What the decision did.", body: "StudioSocietyReviewOutcome" },
+      400: error("The body is not a valid decision, or names a result the review does not have."), ...guarded,
+      404: error("No society run with this id waits for a review."),
+      409: error("A result is already decided the other way, or the staged copy changed after the run ended; nothing was applied.")
+    }
+  },
+  {
+    operationId: "streamSwarmBoard", method: "get", path: "/studio/v1/society/swarm/events", tag: "Runs",
+    summary: "The board of the remote swarm this Studio is connected to, as its hub sends it: snapshot, resync and society events. The caller must be a named society approver.",
+    parameters: [{ name: "Last-Event-ID", in: "header", description: "Go on after this event of the hub.", schema: { type: "string" } }],
+    responses: { 200: { description: "The event stream.", body: "events" }, ...guarded,
+      404: error("This Studio is not connected to a swarm hub."),
+      409: error("The hub refused: the swarm or its token is wrong."),
+      502: error("The hub did not answer.") }
+  },
+  {
     operationId: "pauseRun", method: "post", path: "/studio/v1/runs/{runId}/pause", tag: "Runs", parameters: [runId],
     requestBody: "StudioRunControlRequest", requestBodyOptional: true,
     summary: "Pause a run at its next step boundary: the step in flight finishes, its checkpoint is kept, and the run waits `paused` for a resume (POST /studio/v1/runs/{runId}/resume with {} or { reason }) or a Continue. A queued run parks before its first step once it starts. The answer carries the pause's run-control record under `control`.",

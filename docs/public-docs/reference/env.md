@@ -4,7 +4,7 @@
 
 The package scan finds names that start with `OMEGA_`, `OTEL_`, `GOOGLE_`, `TELEGRAM_` or `ROS_`, or end in `_API_KEY`, plus the `AICORE_*`, `AWS_*`, `AZURE_*`, `DAYTONA_*`, `E2B_*`, `FI_*`, `HTTPS_*`, `HTTP_*`, `NO_*`, `OPENAI_*`, `WATSONX_*` names described here. It covers `packages/*/src/**/*.ts` except tests (`*.test.ts`), the terminal UI (`packages/cli/src/chat/tui/`), unpublished internal packages and the generated models.dev catalog snapshot (`packages/core/src/model-registry/models-dev-providers.ts`). See [models.dev providers](../integrations/models/models-dev.md) for each catalog provider's key and URL variables. The scan also covers the `OMEGA_HARBOR_*` route switches in `integrations/harbor/omega-entry.mjs`.
 
-The scan found 717 variables: 538 with a description here and 179 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
+The scan found 718 variables: 539 with a description here and 179 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
 
 **Read at** cites the lines that read the variable, at most 3, one per file first. A read is `process.env.X`, `env.X`, `env["X"]`, a destructured `process.env`, `hostVariable("X")` (which reads a host variable only when the environment holds it), or `env[ALIAS]` or `hostVariable(ALIAS)` where `ALIAS` is a constant set to `"X"` in the same file. Some variables are only ever **named**: a lookup table holds the name as a string (for example `apiKeyEnv: "OPENAI_API_KEY"`) and generic code reads `env[entry.apiKeyEnv]`. For those, the column says "named only" and cites where the name appears.
 
@@ -305,6 +305,7 @@ See [Automatic trace export policy](../production/observability.md#automatic-tra
 | `OMEGA_SPEECH_MODEL` | Text-to-speech model when `--speech-model` is not passed. | `packages/cli/src/serve-speech-provider.ts:318` | `@omega/cli` |
 | `OMEGA_SPEECH_VOICE` | Text-to-speech voice when `--speech-voice` is not passed. | `packages/cli/src/serve-speech-provider.ts:319` | `@omega/cli` |
 | `ROS_DOMAIN_ID` | ROS 2 domain id variable that `@omega/robotics-ros2-provider` names in its adapter config. Rename it with the `domainIdEnv` option. | named only: `packages/robotics-ros2-provider/src/index.ts:156`, `packages/robotics-ros2-provider/src/index.ts:232` | `@omega/robotics-ros2-provider` |
+| `OMEGA_SWARM_HUB_URL` | The remote swarm whose board `omega dev` shows on the Society screen: `https://hub.example.com/swarm/v1/swarms/<id>`. `OMEGA_SWARM_TOKEN` must hold the swarm's token, or `omega dev` does not start; the page gets neither. Unset, no board of a remote swarm is shown (`packages/cli/src/dev/swarm-hub-setting.ts:10`). | `packages/cli/src/dev/swarm-hub-setting.ts:11`; named at `packages/cli/src/dev/swarm-hub-setting.ts:10` | `@omega/cli` |
 | `OMEGA_SERVER_URL` | Omega server that `omega account` signs in to when `--server` and `--url` are not passed. The default is `http://127.0.0.1:8796`. With `OMEGA_ACCOUNT_TOKEN` it is also required, to bind the token to its server (`packages/cli/src/account-command.ts:62`, `:98`, `packages/cli/src/account/session-store.ts:233-234`). | `packages/cli/src/account-command.ts:98`, `packages/cli/src/fleet-command.ts:1357`, `packages/sdk/src/fleet.ts:741` | `@omega/cli`, `@omega/sdk` |
 | `OMEGA_PAIR_URL_BASE` | Base URL for an approval link in `omega login --pair`. Unset, the headless box prints only the pairing code (`packages/cli/src/chat/pair-login.ts:609`). | `packages/cli/src/chat/pair-login.ts:609` | `@omega/cli` |
 | `OMEGA_REALTIME_ROOM_URL` | One of the default `requiredEnv` names that `createRealtimeRoomTransportDescriptor` declares for a room transport: the room server URL (`packages/core/src/realtime.ts:3478-3482`). Change the list with the `requiredEnv` option. | named only: `packages/core/src/realtime.ts:3479` | `@omega/core` |
@@ -815,7 +816,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_SANDBOX_EGRESS_ALLOWLIST` | `packages/cli/src/chat/sandbox-policy.ts:530`; named at `packages/cli/src/chat/sandbox-policy.ts:504` | `@omega/cli` |
 | `OMEGA_SANDBOX_MODE` | `packages/cli/src/receipt-command.ts:217` | `@omega/cli` |
 | `OMEGA_SANDBOX_NETWORK` | `packages/cli/src/chat/sandbox-policy.ts:520`; named at `packages/cli/src/chat/sandbox-policy.ts:503` | `@omega/cli` |
-| `OMEGA_SERVER_API_KEY` | `packages/cli/src/society-run-command.ts:1237` | `@omega/cli` |
+| `OMEGA_SERVER_API_KEY` | `packages/cli/src/society-run-command.ts:1237`, `packages/cli/src/swarm-watch-command.ts:133` | `@omega/cli` |
 | `OMEGA_SERVE_MAX_CONCURRENT_RUNS` | named only: `packages/agent-server/src/serve/overload-gate.ts:15` | `@omega/agent-server` |
 | `OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS` | named only: `packages/agent-server/src/serve/overload-gate.ts:18` | `@omega/agent-server` |
 | `OMEGA_SERVE_RUN_SHARE` | `packages/studio/src/shares/mode.ts:11` | `@omega/studio` |
@@ -829,7 +830,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_STATE_DIR` | `packages/cli/src/chat/state-directory.ts:72`; named at `packages/cli/src/chat/state-directory.ts:6` | `@omega/cli` |
 | `OMEGA_SWARM_FABRIC_TOKEN` | named only: `packages/cli/src/chat/swarm-command-surface.ts:462` | `@omega/cli` |
 | `OMEGA_SWARM_FABRIC_URL` | named only: `packages/cli/src/chat/swarm-command-surface.ts:454` | `@omega/cli` |
-| `OMEGA_SWARM_TOKEN` | `packages/cli/src/cli-main.ts:9444`, `packages/cli/src/society-run-command.ts:1237`, `packages/core/src/harness-os/machine/swarm-pool.ts:566` | `@omega/cli`, `@omega/core` |
+| `OMEGA_SWARM_TOKEN` | `packages/cli/src/cli-main.ts:9444`, `packages/cli/src/dev/swarm-hub-setting.ts:14`, `packages/cli/src/society-run-command.ts:1237` (+1 more) | `@omega/cli`, `@omega/core` |
 | `OMEGA_TELEMETRY_FLUSH_TOKEN` | `packages/cli/src/telemetry/detached-flush.ts:150`, `packages/cli/src/telemetry/detached-flush.ts:215`; named at `packages/cli/src/telemetry/detached-flush.ts:35` | `@omega/cli` |
 | `OMEGA_TERMINAL` | `packages/cli/src/chat/background-worktree-actions.ts:133` | `@omega/cli` |
 | `OMEGA_TOOL_REPETITION_GUARD` | `packages/cli/src/chat/repeated-call-stop.ts:59` | `@omega/cli` |

@@ -358,13 +358,14 @@ describe("SURF-09 the family is in the help (s1-a8-help, s1-help-all)", () => {
     expect(output).not.toContain("terminal-first agent framework");
   }, 60_000);
 
-  it("omega help --all lists run, optimize and form under Workflows, subagents and runs", async () => {
+  it("omega help --all lists run, review, optimize and form under Workflows, subagents and runs", async () => {
     const output = await runCli(["help", "--all"]);
     const group = output.slice(output.indexOf("\nWorkflows, subagents and runs:\n"), output.indexOf("\nMemory:\n"));
     expect(group).toContain(
       // The run's line is longer than the 160-character help limit, so help --all prints its synopsis; omega society
       // run --help prints every flag.
       "\n  omega society run --goal <text> [options]\n" +
+        "  omega society review [<run-id>] [--accept <result>]... [--reject <result>]... [--accept-verified] [--copies-dir <path>] [--json]\n" +
         "  omega society optimize --fitness <fitness.json> [--current <allocation.json>] [--json]\n" +
         "  omega society form --goal <text> --roster <roster.json> [--roles <roles.json>] [--model <vendor:model>] [--json]\n"
     );
