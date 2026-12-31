@@ -110,6 +110,8 @@ describe("omega swarm watch against a real hub", { timeout: 90_000 }, () => {
           placement: "remote",
         }),
       );
+      // A key counts only once its row is drawn, which comes after the data.
+      await until(() => expect(screen.lastFrame()).toContain("▸ team team · 1 member"));
       screen.stdin.write("\r"); // open the team's row
       await until(() => expect(screen.lastFrame()).toContain("vms · remote"));
       expect(input.control).toBeUndefined();

@@ -67,7 +67,9 @@ export function SocietyReviewPanel({
         setBusy(false);
       },
       (error: unknown) => {
-        setNotice(`nothing was applied: ${error instanceof Error ? error.message : String(error)}`);
+        setNotice(
+          `the decision did not go through: ${error instanceof Error ? error.message : String(error)}`,
+        );
         setBusy(false);
       },
     );

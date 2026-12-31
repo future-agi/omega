@@ -26326,6 +26326,12 @@ export interface CreateSocietyRegionLeaseRuntimeInput {
 }
 
 // @public
+export function createSocietyReviewRecorder(input: {
+    readonly runDirectory: string;
+    readonly options: ResolvedSocietyMemberWorkDirectoryOptions;
+}): SocietyReviewRecorder;
+
+// @public
 export function createSocietyRunLimiter(size: number, options?: SocietyRunLimiterOptions): SocietyRunLimiter;
 
 // @public
@@ -94826,6 +94832,32 @@ export interface SocietyReviewOutcome {
 }
 
 // @public
+export interface SocietyReviewRecorder {
+    finish(): Promise<SocietyReviewSteps>;
+    member<T>(input: {
+        readonly id: string;
+        readonly directory: string;
+        readonly copy: boolean;
+    }, work: () => Promise<T>): Promise<T>;
+}
+
+// @public
+export interface SocietyReviewStep {
+    readonly after: SocietyWorkDirectorySnapshotEntry | null;
+    readonly before: SocietyWorkDirectorySnapshotEntry | null;
+    readonly by: readonly string[];
+    readonly copy?: true;
+    readonly path: string;
+}
+
+// @public
+export interface SocietyReviewSteps {
+    // (undocumented)
+    readonly steps: readonly SocietyReviewStep[];
+    readonly unfinished: readonly string[];
+}
+
+// @public
 export type SocietyReviewVerdict = "failed" | "unverified" | "verified";
 
 // @public
@@ -110903,6 +110935,7 @@ export function writeSocietyReview(input: {
     readonly runDirectory: string;
     readonly runId: string;
     readonly entries: readonly SocietyReviewEntry[];
+    readonly recorded: SocietyReviewSteps;
     readonly before: ReadonlyMap<string, SocietyWorkDirectorySnapshotEntry>;
     readonly after: ReadonlyMap<string, SocietyWorkDirectorySnapshotEntry>;
     readonly options: ResolvedSocietyMemberWorkDirectoryOptions;

@@ -27,7 +27,7 @@
       "packages/core/src/runtime.ts:9877-9880": [{ "text": "toolSignature: curToolSig,", "sha": "85e315e2fc73" }],
       "packages/core/src/society-answer-qualification.ts:467-471": [{ "text": "function declaresDelegationFailure(value: Record<string, JsonValue>): boolean {", "sha": "038ee263e402" }, { "text": "function declaresDelegationFailure(value: Record<string, JsonValue>): boolean {", "sha": "038ee263e402" }],
       "packages/core/src/society-answer-qualification.ts:632-634": [{ "text": "return \"_Verification notice — derived by the Omega runtime from this run's own receipts, not \" +", "sha": "3373ad70982a" }],
-      "packages/core/src/society-criterion-contract.ts:154-158": [{ "text": "export function societyCriterionIsMachineCheckable(successCriterion: string): boolean {", "sha": "869c4a0b8fb3" }],
+      "packages/core/src/society-criterion-contract.ts:156-160": [{ "text": "export function societyCriterionIsMachineCheckable(successCriterion: string): boolean {", "sha": "869c4a0b8fb3" }],
       "packages/core/src/society-member-ask.ts:80": [{ "text": "return { enabled: value !== false, maxAsksPerSubtask, replyTimeoutMs, delegate: options.delegate === true };", "sha": "617b69acdca8" }],
       "packages/core/src/society-runtime.ts:2106-2116": [{ "text": "/**", "sha": "10118171e119" }, { "text": "/**", "sha": "10118171e119" }],
       "packages/core/src/society-runtime.ts:2968-2977": [{ "text": "const providers = [input.workerProvider, input.decompositionProvider, input.emergenceProvider]", "sha": "52eefa24dab9" }],

@@ -3,7 +3,12 @@
 // so a page that lost its connection goes on where it was.
 
 import { localOnlyFetch } from "@omega/core";
-import { readSwarmBoardFrames, StudioProtocolError, type JsonValue } from "@omega/studio-protocol";
+import {
+  readSwarmBoardFrames,
+  StudioProtocolError,
+  SWARM_BOARD_IDLE_MS,
+  type JsonValue,
+} from "@omega/studio-protocol";
 import { studioReceiptActor } from "../receipts/receipt-actor.js";
 import type { StudioRoute, StudioRouteContext } from "../routes/route.js";
 import { StudioSseWriter } from "../stream/sse-writer.js";
@@ -16,6 +21,8 @@ export interface StudioSwarmHub {
   readonly swarmId: string;
   readonly token: string;
   readonly fetch?: typeof fetch;
+  /** How long the hub may send nothing before its stream counts as dropped. Default {@link SWARM_BOARD_IDLE_MS}. */
+  readonly idleMs?: number;
 }
 
 /** How long the hub may take to answer before the page is told that it is away. */
@@ -32,16 +39,25 @@ async function streamBoard(context: StudioRouteContext): Promise<void> {
   const writer = new StudioSseWriter(context.res, context.state.heartbeatMs, context.state.streams);
   writer.onEnd(() => ended.abort());
   if (!writer.start()) return;
+  // The page hears this server's own heartbeat, so a hub that went silent has to be noticed here.
+  let silent = setTimeout(() => ended.abort(), hub.idleMs ?? SWARM_BOARD_IDLE_MS);
   try {
-    await readSwarmBoardFrames(answer, ({ id, event, data }) =>
-      // A snapshot stands for everything before it, so its size is not lag of the reader.
-      writer.events([{ id, kind: event, data: data as JsonValue }], {
-        opening: event === "snapshot",
-      }),
+    await readSwarmBoardFrames(
+      answer,
+      ({ id, event, data }) =>
+        // A snapshot stands for everything before it, so its size is not lag of the reader.
+        writer.events([{ id, kind: event, data: data as JsonValue }], {
+          opening: event === "snapshot",
+        }),
+      () => {
+        clearTimeout(silent);
+        silent = setTimeout(() => ended.abort(), hub.idleMs ?? SWARM_BOARD_IDLE_MS);
+      },
     );
   } catch {
     // The hub went away or the page did: the stream ends, and the page asks again from its last event.
   } finally {
+    clearTimeout(silent);
     writer.end();
   }
 }

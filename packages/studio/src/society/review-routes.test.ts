@@ -65,6 +65,17 @@ async function leaveReview(
     runDirectory,
     runId: "run-1",
     options,
+    recorded: {
+      unfinished: [],
+      steps: await Promise.all(
+        Object.keys(results).map(async (id) => ({
+          by: [id],
+          path: `${id}.txt`,
+          before: (await snapshotSocietyWorkDirectory(root, options)).entries.get(`${id}.txt`)!,
+          after: (await snapshotSocietyWorkDirectory(staged, options)).entries.get(`${id}.txt`)!,
+        })),
+      ),
+    },
     before: (await snapshotSocietyWorkDirectory(root, options)).entries,
     after: (await snapshotSocietyWorkDirectory(staged, options)).entries,
     entries: Object.entries(results).map(([id, verdict]) => ({
@@ -188,6 +199,31 @@ describe("the board of a remote swarm in Studio", () => {
       { url, authorization: "Bearer swarm-secret", after: undefined },
       { url, authorization: "Bearer swarm-secret", after: "swarm:alpha:1" },
     ]);
+  });
+
+  it("ends the page's stream when the hub goes silent, so the page asks again", async () => {
+    let asked = 0;
+    const silent = await hub((_request, response) => {
+      asked += 1;
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.write(frame(event(asked, `member-${asked}`)));
+    });
+    const { client } = await studio({ swarmHub: { ...silent, idleMs: 100 }, heartbeatMs: 20 });
+    const model = new SocietyBoardModel();
+    const stop = new AbortController();
+    const connections: string[] = [];
+    const following = followSwarmBoard({
+      model,
+      signal: stop.signal,
+      retryMs: 1,
+      onChange: () => undefined,
+      onConnection: (connection) => connections.push(connection),
+      connect: (lastEventId, signal) => client.openSwarmBoard(lastEventId, signal),
+    });
+    await vi.waitFor(() => expect(model.members.size).toBeGreaterThan(1), { timeout: 10_000 });
+    stop.abort();
+    await following;
+    expect(connections.slice(0, 3)).toEqual(["connecting", "live", "reconnecting"]);
   });
 
   it("answers 404 without a hub, 403 to a caller who is no approver, 409 when the hub refuses and 502 when it is away", async () => {

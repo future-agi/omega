@@ -4178,6 +4178,7 @@ export interface StudioStoreVolume {
 export interface StudioSwarmHub {
     // (undocumented)
     readonly fetch?: typeof fetch;
+    readonly idleMs?: number;
     readonly serverUrl: string;
     // (undocumented)
     readonly swarmId: string;

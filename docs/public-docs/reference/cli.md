@@ -954,6 +954,7 @@ Source: `omega help --all`.
 
 ```text
 omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-depth <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--goal-file <path>] [--member-timeout <n>] [--max-concurrent-subtasks <n>] [--member-copies] [--copies-dir <path>] [--copies-max-files <n>] [--copies-max-mb <n>] [--swarm <hub-url>] [--swarm-id <id>]
+omega society review [<run-id>] [--accept <result>]... [--reject <result>]... [--accept-verified] [--copies-dir <path>] [--json]
 omega society optimize --fitness <fitness.json> [--current <allocation.json>] [--json]
 omega society form --goal <text> --roster <roster.json> [--roles <roles.json>] [--model <vendor:model>] [--json]
 ```

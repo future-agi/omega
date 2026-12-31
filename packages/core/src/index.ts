@@ -644,6 +644,7 @@ export * from "./society-runtime.js";
 export * from "./swarm-dispatch-executor.js";
 export * from "./swarm-control-client.js";
 export * from "./society-review.js";
+export { createSocietyReviewRecorder, type SocietyReviewRecorder, type SocietyReviewStep, type SocietyReviewSteps } from "./society-review-recorder.js";
 export * from "./named-team.js";
 export type {
   SocietyDebateAnswer,

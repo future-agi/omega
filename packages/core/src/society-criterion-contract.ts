@@ -70,18 +70,19 @@ export function societyCriterionExactClaims(successCriterion: string): readonly 
 }
 
 /** Words after which a quoted text is something to run, not something to write. */
-const RUN_WORD = "(?:run(?:s|ning)?|ran|execut(?:e|es|ed|ing)|invok(?:e|es|ed|ing)|commands?)";
+const RUN_WORD =
+  "(?<!\\b(?:the|a|an|this|that|each|every|first|last|test)\\s+)(?:run(?:s|ning)?|ran|execut(?:e|es|ed|ing)|invok(?:e|es|ed|ing))";
 const FILLER =
-  "(?:[\\s:(]+(?:exactly|exact|verbatim|the|a|an|this|these|following|only|just|first|then|shell|terminal|commands?))*[\\s:(]*";
+  "(?:[\\s(]+(?:exactly|exact|verbatim|the|a|an|this|these|following|only|just|first|then|shell|terminal|commands?))*[\\s(]*";
 const RUN_BEFORE = new RegExp(`\\b${RUN_WORD}${FILLER}$`, "iu");
 const RUN_AFTER = new RegExp(
   "^[\\s,)]*(?:commands?\\s+)?(?:(?:is|was|are|were|has been|have been|gets?)\\s+)?(?:successfully\\s+)?(?:run|ran|executed|invoked)\\b",
   "iu",
 );
 const WITH_BEFORE = new RegExp(`\\b(?:with|using|via|by|through)${FILLER}$`, "iu");
-/** A line that starts with a program people type in a terminal. */
+/** A line that starts with a program people type in a terminal, and whose name is no ordinary word ("test", "make"). */
 const SHELL_LINE =
-  /^(?:sudo\s+)?(?:rm|ls|mv|cp|cat|mkdir|rmdir|touch|chmod|echo|test|find|grep|sed|awk|curl|make|bash|sh|git|npm|npx|pnpm|yarn|node|python3?|pytest|docker|go|cargo)(?:\s|$)/u;
+  /^(?:sudo\s+)?(?:rm|ls|mv|cp|cat|mkdir|rmdir|touch|chmod|grep|sed|awk|curl|bash|sh|git|npm|npx|pnpm|yarn|python3?|pytest|docker|cargo)(?:\s|$)/u;
 const JOINS_COMMANDS = /^[\s,]*(?:(?:and|then|or|&&)[\s,]*)*(?:exactly\s+)?$/iu;
 
 /**
@@ -89,7 +90,8 @@ const JOINS_COMMANDS = /^[\s,]*(?:(?:and|then|or|&&)[\s,]*)*(?:exactly\s+)?$/iu;
  * commands). `after running exactly "rm -f draft.md"` names a step: a member that ran it and answers "The draft is
  * gone" met the criterion, and its text need not repeat the command. A quote counts as a command when the criterion
  * says to run it, or when it is reached `with`, `using` or `by` a line that starts with a common terminal program;
- * another quote joined to it by "and" or "then" is one too. `the answer contains exactly "npm test"` stays a claim.
+ * another such line joined to it by "and" or "then" is one too. `the answer names the command exactly "npm test"` stays
+ * a claim: when the wording leaves it open, the text is checked.
  */
 export function societyCriterionTextClaims(successCriterion: string): readonly string[] {
   const claims = societyCriterionExactClaims(successCriterion);
@@ -106,7 +108,7 @@ export function societyCriterionTextClaims(successCriterion: string): readonly s
       RUN_BEFORE.test(before) ||
       RUN_AFTER.test(successCriterion.slice(next.end)) ||
       (WITH_BEFORE.test(before) && SHELL_LINE.test(next.claim)) ||
-      (afterCommand && JOINS_COMMANDS.test(before));
+      (afterCommand && JOINS_COMMANDS.test(before) && SHELL_LINE.test(next.claim));
     (isCommand ? commands : written).add(next.claim);
     afterCommand = isCommand;
     from = next.end;

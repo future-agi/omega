@@ -679,7 +679,8 @@ async function runSocietyWithMemberCopies(task: SocietyTask, opts: SocietyRunOpt
     throw new Error(`member copies could not copy the workspace, so the society did not run and nothing changed: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   });
   let tree: SocietyTreeResult | undefined;
-  const inner: SocietyRunOptions = { ...opts };
+  const { workerExecutor } = opts;
+  const inner: SocietyRunOptions = { ...opts, ...(workerExecutor === undefined ? {} : { workerExecutor: (member) => copies.recordMember(member, () => workerExecutor(member)) }) };
   memberCopiesBindings.set(inner, { copies, observe: (result) => { tree = result; } });
   let result: SocietyResult;
   try {

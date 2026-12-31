@@ -126,7 +126,7 @@ describe("the review of a society's changes in Studio", () => {
     await press(button(row("v"), "Accept"));
     expect(row("v").dataset.decision).toBe("pending");
     expect(button(row("v"), "Accept").disabled).toBe(false);
-    expect(status()).toBe("Nothing was applied: the staged copy changed");
+    expect(status()).toBe("The decision did not go through: the staged copy changed");
   });
 
   it("looks again when a run ended or the page comes back, and shows nothing without a review", async () => {

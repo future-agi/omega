@@ -4172,7 +4172,7 @@
     "/studio/v1/society/reviews/{reviewId}/decide": {
       "post": {
         "operationId": "decideSocietyReview",
-        "summary": "Accept or reject members' results. An accepted result's files are applied to the project's folder; a file a rejected member also changed never is, and one an undecided member also changed waits. acceptVerified takes only verified results. The caller must be a named society approver.",
+        "summary": "Accept or reject members' results. An accepted result's files are applied to the project's folder in the version that member made; a version that builds on a rejected one never is, and a file an undecided member also changed waits. acceptVerified takes only verified results. The caller must be a named society approver.",
         "tags": [
           "Runs"
         ],

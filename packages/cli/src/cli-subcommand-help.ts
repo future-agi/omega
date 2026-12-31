@@ -31,13 +31,13 @@ export const FAMILIES_WITH_OWN_SUBCOMMAND_HELP: ReadonlySet<string> = new Set(["
  * reference line cannot match: `omega learn loop --help` names every flag and the exit codes, while its
  * reference line says "see omega learn loop --help for all flags"; `omega society run --help` gives each
  * route's time limit, the ranges and defaults of --max-agents and --max-seconds, and the exit codes, while its
- * reference line is the synopsis alone; `omega society form --help` gives the form's flags and exit codes, and
+ * reference line is the synopsis alone; `omega society review --help` and `omega society form --help` give their flags and exit codes, and
  * `omega society optimize --help` the family's help with optimize's flags. Exempt only when the help flag comes
  * right after the path, so `omega learn loop --dataset x --help` still gets the reference slice and never
  * reaches the handler.
  */
 export const PATHS_WITH_OWN_HELP: ReadonlySet<string> = new Set([
-  "learn loop", "learn loop retention", "learn loop imitate", "society run", "society form", "society optimize", "serve token"
+  "learn loop", "learn loop retention", "learn loop imitate", "society run", "society review", "society form", "society optimize", "serve token"
 ]);
 /**
  * Paths answered like PATHS_WITH_OWN_HELP, kept apart so the lines above (which docs cite) are unchanged: `omega trace

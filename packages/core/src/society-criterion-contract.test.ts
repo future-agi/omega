@@ -235,6 +235,11 @@ describe("societyCriterionTextClaims", () => {
     ['the answer names the command, exactly "npm test"', ["npm test"]],
     ['the output of the command contains exactly "ok"', ["ok"]],
     ['the note ends with exactly "Kind regards"', ["Kind regards"]],
+    ['the answer names the command exactly "npm test"', ["npm test"]],
+    ['the last line of the run: exactly "passed"', ["passed"]],
+    ['the last line of the run exactly "passed"', ["passed"]],
+    ['the summary opens with exactly "test plan"', ["test plan"]],
+    ['after running exactly "ls", then exactly "all clear" appears in the answer', ["all clear"]],
     ['after running exactly "ls" the answer contains exactly "report.md"', ["report.md"]],
   ])("keeps a text the answer must hold: %s", (criterion, claims) => {
     expect(societyCriterionTextClaims(criterion)).toEqual(claims);

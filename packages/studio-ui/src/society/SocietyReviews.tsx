@@ -95,7 +95,7 @@ function OneReview({
       setStatus(outcomeWords(outcome));
     } catch (error) {
       setStatus(
-        `Nothing was applied: ${error instanceof Error ? error.message : "the decision was refused"}`,
+        `The decision did not go through: ${error instanceof Error ? error.message : "the decision was refused"}`,
       );
     } finally {
       setBusy(false);
@@ -129,7 +129,9 @@ function outcomeWords(outcome: {
       : [`Waiting for a member not decided yet: ${outcome.waiting.join(", ")}.`]),
     ...(outcome.withheld.length === 0
       ? []
-      : [`Not applied, a rejected member changed them too: ${outcome.withheld.join(", ")}.`]),
+      : [
+          `Not applied in an accepted version, because it builds on a rejected one: ${outcome.withheld.join(", ")}.`,
+        ]),
     ...outcome.notApplied.map((failure) => `Not applied: ${failure.path}, ${failure.reason}.`),
   ].join(" ");
 }

@@ -3912,6 +3912,7 @@ interface StudioStoreVolume {
 interface StudioSwarmHub {
     // (undocumented)
     readonly fetch?: typeof fetch;
+    readonly idleMs?: number;
     readonly serverUrl: string;
     // (undocumented)
     readonly swarmId: string;

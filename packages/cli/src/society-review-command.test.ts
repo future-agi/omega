@@ -122,6 +122,76 @@ describe("omega society review", { timeout: 60_000 }, () => {
     expect(run.read("loose.txt")).toBeUndefined();
   });
 
+  it.each([[false], [true]])(
+    "leaves the first member's file when the member that wrote over it alone is rejected (it failed: %s)",
+    async (fails) => {
+      const workspace = realpathSync(mkdtempSync(join(tmpdir(), "society-review-lone-")));
+      folders.push(workspace);
+      writeFileSync(join(workspace, "auth.ts"), "original");
+      writeFileSync(join(workspace, "b.ts"), "original");
+      const alone: string[] = [];
+      const part = (id: string, dependsOn: string[]) => ({
+        id,
+        objective: `do ${id}`,
+        role: "researcher",
+        dependsOn,
+        successCriterion: "done",
+      });
+      await runSociety(
+        { text: "change the sign-in" },
+        {
+          provider: new EchoModelProvider(),
+          emergenceProvider: createMockEmergenceProvider(),
+          decompositionProvider: createMockDecompositionProvider([
+            part("a", []),
+            part("b", []),
+            part("c", ["a", "b"]),
+          ]),
+          depth: 0,
+          roles: ["researcher", "implementer"],
+          maxWallClockMs: 60_000,
+          maxConcurrentSubtasks: 2,
+          workerExecutor: async ({ subtaskId, context }) => {
+            if (context.workDirectoryIsCopy !== true) alone.push(subtaskId);
+            const write = (name: string, text: string): void =>
+              writeFileSync(join(context.workDirectory!, name), text);
+            if (subtaskId === "a") write("auth.ts", "A's version");
+            if (subtaskId === "b") write("b.ts", "B's version");
+            if (subtaskId === "c") {
+              write("auth.ts", "C's version");
+              if (fails) throw new Error("the tests fail");
+            }
+            return `finished ${subtaskId}`;
+          },
+          memberCopies: true,
+          workspaceRoot: workspace,
+          memberCopiesRunId: "run-1",
+          confirmMemberCopies: async () => false,
+        },
+        () => {},
+      );
+      expect(new Set(alone)).toEqual(new Set(["c"]));
+      const out: string[] = [];
+      const review = (...args: string[]) =>
+        societyCommand(["review", ...args], {
+          stdout: { write: (text: string) => out.push(text) > 0 },
+          stderr: { write: () => true },
+          workspaceRoot: workspace,
+          isTty: false,
+        });
+      await review("--json");
+      const { entries } = (JSON.parse(out.join("")) as { review: SocietyReview }).review;
+      const entry = (id: string) => entries.find((item) => item.id.endsWith(`/${id}`))!;
+      expect(entry("c")).toMatchObject({
+        verdict: fails ? "failed" : "unverified",
+        changes: [{ path: "auth.ts", change: "changed" }],
+      });
+      expect(await review("--reject", entry("c").id, "--accept", entry("a").id)).toBe(0);
+      expect(readFileSync(join(workspace, "auth.ts"), "utf8")).toBe("A's version");
+      expect(readFileSync(join(workspace, "b.ts"), "utf8")).toBe("original");
+    },
+  );
+
   it("takes no unverified or failed result with --accept-verified", async () => {
     const run = await deniedRun();
     expect(await run.command("--accept-verified")).toBe(0);

@@ -129,9 +129,9 @@ Accepts or rejects what each member of a `--member-copies` run changed, when the
 
 In a terminal it opens the review queue. Failed results stand first, then unverified, then verified, each with the files it changed. `a` and `r` mark a result, `A` marks every verified one, and Enter applies the marks. Without a terminal it prints the queue, and `--accept`, `--reject` and `--accept-verified` decide at once.
 
-- **Verdicts.** `failed`: the member did not finish its part. `verified`: a verifier confirmed the part's success criterion, which a run has only with one, such as `--route tree`. Everything else is `unverified`. Changes made outside a member's own copy, by a member that worked alone or when the parts were joined, stand together as the result `$shared`.
-- **`--accept-verified`** takes verified results only, never a failed or unverified one.
-- **A file that several members changed** is applied once all of them are accepted. It waits while one is undecided, and is never applied when one is rejected.
+- **Verdicts.** `failed`: the member did not finish its part. Everything else is `unverified`: `omega society run` does not check each part against its success criterion yet, also not with `--route tree`, whose check is for the whole team. `verified` stands for a part that a verifier of the host confirmed. Changes that no single member accounts for, such as those made when the parts were joined, stand together as the result `$shared`.
+- **`--accept-verified`** takes verified results only, never a failed or unverified one. After `omega society run` there are none today, so accept each result by its id.
+- **A file that several members changed, one after the other,** keeps each version. Accept the first member and reject the second, and the file gets the first member's version. A version that builds on a rejected one is never applied, and the file waits while a version before it is undecided.
 - **A file you changed since the run started** stays as it is, and the output names it.
 - **A decision is final.** Once every result is accepted and applied, the run's folder is removed. Otherwise it stays until you delete it.
 

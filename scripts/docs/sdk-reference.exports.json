@@ -614,7 +614,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6961,
+      "valueCount": 6962,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -4358,6 +4358,7 @@
         "createSocietyRateGovernor",
         "createSocietyReceiptCarryLedger",
         "createSocietyRegionLeaseRuntime",
+        "createSocietyReviewRecorder",
         "createSocietyRunLimiter",
         "createSocietyScheduler",
         "createSocietySqliteStore",

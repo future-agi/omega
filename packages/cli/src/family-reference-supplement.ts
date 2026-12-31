@@ -60,6 +60,7 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
     family: "society",
     lines: [
       SOCIETY_RUN_USAGE,
+      "omega society review [<run-id>] [--accept <result>]... [--reject <result>]... [--accept-verified] [--copies-dir <path>] [--json]",
       "omega society optimize --fitness <fitness.json> [--current <allocation.json>] [--json]",
       "omega society form --goal <text> --roster <roster.json> [--roles <roles.json>] [--model <vendor:model>] [--json]"
     ]

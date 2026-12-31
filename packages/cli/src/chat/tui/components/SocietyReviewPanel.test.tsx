@@ -107,7 +107,7 @@ describe("the review queue in the terminal", () => {
     await press("a");
     await press("\r");
     expect(decide).toHaveBeenCalledOnce();
-    expect(frame()).toContain("nothing was applied: the staged copy changed");
+    expect(frame()).toContain("the decision did not go through: the staged copy changed");
     await press("q");
     expect(onClose).toHaveBeenCalledOnce();
   });

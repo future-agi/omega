@@ -138,6 +138,8 @@ export interface SocietyMemberCopiesRun {
     readonly reports: readonly SocietyWorkDirectoryReport[]; readonly stopped?: readonly SocietyUnfinishedPart[];
     readonly confirm?: (request: ChatConfirmRequest) => Promise<boolean>; /** The members' results: a run that is not applied as a whole can then be reviewed member by member (`omega society review`). */ readonly results?: readonly SocietyReviewEntry[];
   }): Promise<SocietyMemberCopiesOutcome>;
+  /** Runs one member and keeps which version of which file it made, in its own copy or in the staged one. */
+  recordMember<T>(member: SocietyRecordedMember, work: () => Promise<T>): Promise<T>;
   /** On an error: what stayed, in one status line. Nothing is applied. */
   abandon(error: unknown): Promise<SocietyMemberCopiesOutcome>;
 }
@@ -356,6 +358,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
   let teamWave = 0;
   const runOptions = copyOptions(runDirectory, input.limits);
 
+  const recorder = createSocietyReviewRecorder({ runDirectory, options });
   const folderOf = (nodeId: string): Folder | undefined => folders.get(nodeId);
 
   /**
@@ -427,6 +430,9 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
       maxConcurrentSubtasks: width.maxConcurrentSubtasks,
     }),
     folderOf: (nodeId) => folderOf(nodeId)?.path,
+    recordMember: ({ nodeId, societyId, subtaskId, context }, work) => recorder.member({
+      id: `${nodeId ?? societyId}/${subtaskId}`, directory: context.workDirectory ?? stagingRoot, copy: context.workDirectoryIsCopy === true,
+    }, work),
     nodeStarted: async (node) => {
       if (node.parentId === undefined) {
         folders.set(node.nodeId, { path: stagingRoot, members: membersDirectory });
@@ -500,8 +506,8 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
           ...(keep ? { kept: runDirectory } : {}), status: `${mergeLine(mergedCopies, conflicts)} ${why}, so nothing was applied.${leftOutLine}${left}` };
       }
       /** Keeps who changed what beside the staged copy, and says how to decide about it. */
-      const reviewLine = (entries: readonly SocietyReviewEntry[]): string => {
-        const written = writeSocietyReview({ runDirectory, runId, entries, before: startSnapshot.entries, after: staged.entries, options, holdsMore: conflicts.length > 0 || keptWork.length > 0 });
+      const reviewLine = async (entries: readonly SocietyReviewEntry[]): Promise<string> => {
+        const written = writeSocietyReview({ runDirectory, runId, entries, recorded: await recorder.finish(), before: startSnapshot.entries, after: staged.entries, options, holdsMore: conflicts.length > 0 || keptWork.length > 0 });
         const where = input.copiesDirectory === undefined ? "" : ` --copies-dir ${shownName(path.dirname(runDirectory))}`;
         return written === undefined ? "" : ` To accept or reject it member by member: omega society review ${runId}${where}`;
       };
@@ -516,7 +522,7 @@ export async function startSocietyMemberCopies(input: { readonly workspaceRoot: 
         const why = confirm === undefined ? "Not applied: nobody could answer the change card"
           : changed ? "Not applied: the staged copy changed while the change card was open" : "Not applied: the change card was not approved";
         return { runId, mergedCopies, diff, conflicts, asked: confirm !== undefined, approved: false, applied: [], heldBack: [], ...(leftOut.length > 0 ? { leftOut } : {}),
-          kept: runDirectory, stagingRoot, status: `${mergeLine(mergedCopies, conflicts)} ${keptLine(why)}${leftOutLine}${changed || results === undefined ? "" : reviewLine(results)}` };
+          kept: runDirectory, stagingRoot, status: `${mergeLine(mergedCopies, conflicts)} ${keptLine(why)}${leftOutLine}${changed || results === undefined ? "" : await reviewLine(results)}` };
       }
       // Core's merge of the staged copy into the user's tree: a path the user changed during the run is held back.
       const applied = await apply(false);
@@ -665,4 +671,12 @@ function stoppedLines(stopped: readonly SocietyUnfinishedPart[]): string[] {
 }
 // Imported last (imports are hoisted) so the lines above do not move.
 import type { SocietyUnfinishedPart } from "./unfinished-parts.js";
-import { writeSocietyReview, type SocietyReviewEntry } from "@omega/core";
+import { createSocietyReviewRecorder, writeSocietyReview, type SocietyReviewEntry } from "@omega/core";
+
+/** What {@link SocietyMemberCopiesRun.recordMember} reads of a member's input. */
+export interface SocietyRecordedMember {
+  readonly nodeId?: string;
+  readonly societyId: string;
+  readonly subtaskId: string;
+  readonly context: { readonly workDirectory?: string; readonly workDirectoryIsCopy?: true };
+}

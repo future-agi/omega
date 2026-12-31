@@ -340,7 +340,7 @@ export const STUDIO_RUN_OPERATIONS: readonly StudioOperation[] = [
     operationId: "decideSocietyReview", method: "post", path: "/studio/v1/society/reviews/{reviewId}/decide", tag: "Runs",
     parameters: [{ name: "reviewId", in: "path", description: "The society run's id, as the list names it.", schema: { type: "string", minLength: 1 } }],
     requestBody: "StudioSocietyReviewDecision",
-    summary: "Accept or reject members' results. An accepted result's files are applied to the project's folder; a file a rejected member also changed never is, and one an undecided member also changed waits. acceptVerified takes only verified results. The caller must be a named society approver.",
+    summary: "Accept or reject members' results. An accepted result's files are applied to the project's folder in the version that member made; a version that builds on a rejected one never is, and a file an undecided member also changed waits. acceptVerified takes only verified results. The caller must be a named society approver.",
     responses: {
       200: { description: "What the decision did.", body: "StudioSocietyReviewOutcome" },
       400: error("The body is not a valid decision, or names a result the review does not have."), ...guarded,

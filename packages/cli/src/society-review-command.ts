@@ -30,8 +30,9 @@ export const SOCIETY_REVIEW_HELP = [
   "  Results stand failed first, then unverified, then verified. In a terminal it opens the review queue; without one,",
   "  or with --json, it prints it. Without a run id it takes the newest run that waits.",
   "",
-  "  An accepted result's files are applied to this directory. A file that a rejected member also changed is never",
-  "  applied, one that an undecided member also changed waits, and one that changed here since the run stays as it is.",
+  "  An accepted result's files are applied to this directory, each in the version that member made. A version that builds",
+  "  on a rejected member's is never applied, a file that an undecided member also changed waits, and one that changed here",
+  "  since the run stays as it is.",
   "",
   "  --accept <result>     Accepts one result, by the id the queue shows. Can be given several times.",
   "  --reject <result>     Rejects one result; its files are never applied. Can be given several times.",
@@ -163,7 +164,9 @@ export function describeOutcome(
       ? [`Waiting, because somebody not decided yet changed them too: ${list(outcome.waiting)}.`]
       : []),
     ...(outcome.withheld.length > 0
-      ? [`Not applied, because a rejected member changed them too: ${list(outcome.withheld)}.`]
+      ? [
+          `Not applied in an accepted version, because it builds on a rejected one: ${list(outcome.withheld)}.`,
+        ]
       : []),
     ...outcome.notApplied.map(
       (failure) => `Not applied: ${shownPath(failure.path)} (${failure.reason}).`,
