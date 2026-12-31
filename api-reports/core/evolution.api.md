@@ -5451,6 +5451,8 @@ interface ToolExecutionContext extends RuntimeInvocationContext {
     readonly deadlineAtMs?: number;
     readonly emitMedia?: (parts: readonly ContentPart[]) => ToolMediaEmissionResult;
     readonly learn: (signal: LearningSignal) => Promise<LearningItem | undefined>;
+    // (undocumented)
+    readonly minToolTimeoutMs?: number;
     readonly recallMemory?: AgentMemoryRecall;
     readonly redactToolResultSecrets?: boolean;
     readonly remember: (record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">) => Promise<MemoryRecord>;

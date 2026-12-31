@@ -4695,7 +4695,7 @@ export class OmegaRuntime {
       // A result the guard took out of a request can no longer be read, so a repeat of its call must run again.
       const toolGuidance = new RuntimeToolGuidanceTracker();
       const epistemicLedger = ownField(options, "epistemicLedger");
-      const pidBudgetController = ownField(options, "pidBudgetController");
+      const pidBudgetController = ownField(options, "pidBudgetController"); const toolTime = createRunToolTime([deadlineRun, pidBudgetController], context as Pick<ToolExecutionContext, "deadlineAtMs" | "commandTimeoutReserveMs">);
       const rawPromptCacheKey = ownField(options, "promptCacheKey");
       const promptCacheKey =
         typeof rawPromptCacheKey === "string" && rawPromptCacheKey.trim().length > 0
@@ -8595,7 +8595,7 @@ export class OmegaRuntime {
           }
           await assertPreExecutionNotAborted();
           const toolContext: ToolExecutionContext = {
-            ...context, ...runContextFields, toolCallId: call.id, ...subagentModelContextField, ...toolRunDeadline(deadlineRun, context as Pick<ToolExecutionContext, "deadlineAtMs" | "commandTimeoutReserveMs">),
+            ...context, ...runContextFields, toolCallId: call.id, ...subagentModelContextField, ...toolTime.contextFields(context as Pick<ToolExecutionContext, "deadlineAtMs" | "commandTimeoutReserveMs">),
             ...(workflowStore === undefined ? {} : { store: workflowStore }),
             ...(runArtifacts === undefined ? {} : { artifacts: runArtifacts }),
             recallMemory: pinRecallNow(recallMemory, runRecallNow),
@@ -8736,7 +8736,7 @@ export class OmegaRuntime {
                 call.name,
                 { ...runArguments, callId: call.id },
                 toolContext,
-                {
+                toolTime.limit(toolDefinition, call.name, toolContext, {
                   mediaAdmission: toolMediaAdmission,
                   ...(attemptErrors !== undefined ? { toolErrors: attemptErrors } : limited !== undefined && toolRetry !== undefined ? { toolErrors: limited.noteFailure(registryToolErrorPolicy(this.tools, toolErrors)) } : toolErrors !== undefined ? { toolErrors } : {}),
                   ...(toolRetry !== undefined && attemptErrors === undefined ? { toolRetry, onRetryAttempt } : {}),
@@ -8757,8 +8757,8 @@ export class OmegaRuntime {
                             : "chat.toolTimeoutMs"
                         }
                       : {})
-                }
-              )))); // runtimeToolRateLimited: the `toolRateLimits` slots and 429 retries (at the end of this file)
+                })
+              ).then((result) => toolTime.note(result, toolContext))))); // runtimeToolRateLimited: the `toolRateLimits` slots and 429 retries (at the end of this file)
             const executeTool = (runArguments: JsonObject) => observeVerificationExecution(runCall, () => registryExecute(runArguments), toolRetry === undefined && !runtimeToolRateLimitsCover(this, toolDefinition));
             // One record of the one-key model requests this call's executions start: a retry from afterTool reads it.
             const toolOneKeyAttempts = createOneKeyGatewayAttemptRecord();
@@ -9401,7 +9401,7 @@ export class OmegaRuntime {
           messages.push({ role: "system", content: APPROVAL_REJECTION_CONTINUATION_INSTRUCTION });
         }
         // Media this turn's calls evicted, from earlier turns or from a sibling call, leaves the transcript now.
-        toolMediaWindow.prune(messages);
+        toolMediaWindow.prune(messages); const timeWarning = ownField(options, "budgetWarning") === false ? undefined : toolTime.takeWarning(); if (timeWarning !== undefined) await this.trace.record(traceEvent(traceId, runId, "runtime.budget_warning", { turn, ...timeWarning })); // the run's time is nearly up: one warning in the trace; the commands' results tell the model (run-tool-time.ts)
 
         // ── Turn-committed hook (DEFAULT-OFF) ────────────────────────────────
         // The turn's assistant message + its tool results are now applied to `messages` in input
@@ -13610,7 +13610,7 @@ function withModelBoundError(errors: WeakMap<ToolResult, JsonValue>, result: Too
   return kept;
 }
 
-import { toolRunDeadline } from "./tool-run-deadline.js";
+import { toolRunDeadline } from "./tool-run-deadline.js"; import { createRunToolTime } from "./run-tool-time.js";
 import { runEndsAtField } from "./model-thinking-room.js";
 
 // Each model call of a run counts its stream-cut resends against the run's budget. Imported last so the line numbers above stay put.

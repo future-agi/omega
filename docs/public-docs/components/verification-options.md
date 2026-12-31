@@ -642,6 +642,12 @@ The merit order and the ratchet (`packages/core/src/keep-best-ratchet.ts:59-154`
 
 </details>
 
+## Keep the best version on disk
+
+The keep-best ratchet ranks attempts in memory. `VerifiedCandidateCheckpoint` keeps the best one as a file, so that it is still there when a later turn breaks the artifact or the process is killed. Create it with the run's `stateDir`, and a `name` for each artifact. `save({ path }, { passed, check, score })` keeps a copy when the check passed and the score is not lower than the kept one's; without scores, the newest verified version counts. `restore(path)` puts the copy back in one step, and `matches(path)` says whether the file still is that version.
+
+The record holds the SHA-256, the size, a sequence number that only grows, and the result of the check. `load` compares the copy with the record: `status` is `ok`, `recovered` when the newest copy is damaged and the one before it was used, `missing` or `corrupt`. Nothing is saved or restored unless your code calls it.
+
 ## Split depth
 
 `entropyShouldDecompose(signal, options)` takes a `DepthSignal`, `{ depth, entropy }`, and `EntropyDepthPolicyOptions`:

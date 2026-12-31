@@ -214,6 +214,17 @@ describe("python_session controller", () => {
     expect(f.requests.at(-1)?.timeoutMs).toBe(f.commands.at(-1)?.timeoutMs);
   });
 
+  it("still gives a cell the run's floor once the reserve has begun, and nothing after the deadline", async () => {
+    const f = fixture();
+    const controller = await create({ sandbox: f.sandbox, sessionDir: SESSION });
+    const inReserve = { deadlineAtMs: Date.now() + 5000, commandTimeoutReserveMs: 60000, minToolTimeoutMs: 700 };
+    await invoke(controller, { op: "exec", code: "1", timeoutMs: 99999 }, inReserve);
+    expect(f.requests.at(-1)?.timeoutMs).toBe(700);
+    const count = f.commands.length;
+    expect(await invoke(controller, { op: "exec", code: "2" }, { ...inReserve, deadlineAtMs: Date.now() - 1 })).toMatchObject({ ok: false, error: { code: "deadline_exhausted" } });
+    expect(f.commands).toHaveLength(count);
+  });
+
   it("caps combined UTF-8 cell output and bounds output pages without skipping retained bytes", async () => {
     const f = fixture();
     f.state.reply = (request) => {

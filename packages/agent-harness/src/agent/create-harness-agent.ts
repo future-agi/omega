@@ -90,7 +90,7 @@ import { runSocietyTask } from "./society.js";
 import { runVerifiedSocietyTask } from "./verified-society.js"; import { attachCarriedGoalStack, recordIgnoredGoalStackSnapshot, tryResolveCarriedGoalStack } from "./carry-goal-stack.js";
 import { taskHistory } from "./task-history.js";
 import { createDeadlineWrapup } from "./deadline-wrapup.js";
-import { createVerifyGate } from "./verify-gate.js";
+import { createVerifyGate, type VerifyGateOptions } from "./verify-gate.js";
 import { createWriteGuard, mergeWriteGuardReports, type WriteGuardReport } from "./write-guard.js";
 
 const DEFAULT_INSTRUCTIONS =
@@ -534,7 +534,7 @@ export function createHarnessAgent(options: CreateHarnessAgentOptions = {}): Har
     if (verifyGateSetting !== "strict" && verifyGateSetting !== "off") {
       throw new TypeError(`verifyGate must be "strict" or "off" when set; got ${JSON.stringify(verifyGateSetting)}`);
     }
-    const verifyGate = verifyGateSetting === "strict" ? withVerifyGateBudget(createVerifyGate(workdir), profile.verifyGateMaxNudges) : undefined;
+    const verifyGate = verifyGateSetting === "strict" ? withVerifyGateBudget(createVerifyGate(workdir, HARNESS_VERIFY_GATE), profile.verifyGateMaxNudges) : undefined;
     // Core fills it as the deadline acts, so a run that rejects still reports it. Only a task with a deadline has one.
     const deadlineCounters = task.deadline !== undefined ? { deadlineNudgeFired: 0 } : undefined;
     const progress: { checkpoint?: Pick<RunOutput, "id" | "agentId" | "sessionId" | "traceId" | "messages"> } = {};
@@ -1496,3 +1496,9 @@ function asSentence(text: string): string {
 function withVerifyGateBudget<T extends object>(gate: T, maxNudges: number | undefined): T {
   return maxNudges === undefined ? gate : Object.assign(gate, { maxNudges });
 }
+
+/**
+ * How a harness run reads a check: also inside a compound line or a pipe, from every runner the gate knows, and with a
+ * read-only line after it. A run whose tests passed after its last change is then not sent back to run them again.
+ */
+const HARNESS_VERIFY_GATE: VerifyGateOptions = { allowCompoundVerification: true, extendedTestRunners: true, ignoreReadOnlyCommands: true };

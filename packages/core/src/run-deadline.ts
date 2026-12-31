@@ -78,7 +78,7 @@ export function createRunDeadline(options: unknown): RunDeadlineState | undefine
     },
     // Once the deadline has passed, the run ends and the answer in hand is delivered.
     endsRun: () => endsAt - clock() <= 0
-  }, endsAt, total);
+  }, endsAt, total, () => clock());
 }
 
 import { registerRunDeadlineSpan } from "./tool-run-deadline.js";

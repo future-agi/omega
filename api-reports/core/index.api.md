@@ -17241,6 +17241,9 @@ export function claimWaitingWorkflowRun(store: WorkflowRunStore, id: string, opt
 export function clampTargetCount(slideCount: number | undefined): number;
 
 // @public
+export function clampToolTimeoutMs(requestedMs: number | undefined, budget: ToolTimeBudget | undefined): ToolTimeoutDecision;
+
+// @public
 export function classifyBrowserActRisk(input: {
     readonly action: BrowserActionKind;
     readonly sensitive?: boolean;
@@ -28577,6 +28580,9 @@ export const DEFAULT_METACOGNITION_TRIGGER: Required<MetacognitionTriggerPolicy>
 
 // @public
 export const DEFAULT_MIN_OBSERVED_INVOCATIONS = 1;
+
+// @public
+export const DEFAULT_MIN_TOOL_TIMEOUT_MS = 5000;
 
 // @public
 export const DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS = 60000;
@@ -58084,6 +58090,9 @@ export const OMEGA_UNIFIED_MIND_PROTOCOL: "omega-unified-mind/v0";
 // @public (undocumented)
 export const OMEGA_VERIFICATION_GATE_PROTOCOL: "omega-verification-gate/v0";
 
+// @public
+export const OMEGA_VERIFIED_CANDIDATE_PROTOCOL: "omega-verified-candidate/v1";
+
 // @public (undocumented)
 export const OMEGA_VERIFIED_HANDOFF_PROTOCOL: "omega-verified-handoff/v0";
 
@@ -79154,6 +79163,9 @@ export function readPromotionRollbackMarker(decision: PromotionDecision): Promot
 export function readServerSentEventData(body: ReadableStream<Uint8Array>, signal?: AbortSignal, context?: SseStreamContext): AsyncIterable<string>;
 
 // @public
+export function readShellLineStatus(line: string): ShellLineReading | undefined;
+
+// @public
 export function readSocietyLedger(ledgerPath: string): readonly SocietyEvent[];
 
 // @public
@@ -91164,6 +91176,13 @@ export const SHELL_SESSION_LIMITS: Readonly<{
 // @public
 export function shellCommandName(line: string): string;
 
+// @public
+export interface ShellCommandOutcome {
+    readonly changedAfter: boolean;
+    readonly maySucceed: boolean;
+    readonly succeeded: boolean;
+}
+
 // @public (undocumented)
 export type ShellCommandPort = (request: ShellCommandRequest) => Promise<ExecuteResult>;
 
@@ -91266,6 +91285,19 @@ export interface ShellJobView extends ShellJobSummary {
     readonly processGroup?: number;
 }
 
+// @public
+export interface ShellLineCommand {
+    readonly assignments: readonly (string | undefined)[];
+    readonly directories: readonly string[] | undefined;
+    readonly expands: readonly boolean[];
+    readonly readsInput: boolean;
+    readonly stderr: ShellOutputView;
+    readonly stdout: ShellOutputView;
+    readonly substitutes: boolean;
+    readonly words: readonly (string | undefined)[];
+    readonly writes: readonly (string | undefined)[];
+}
+
 // @public (undocumented)
 export interface ShellLineGuardPolicy {
     readonly askProgram?: (program: string) => boolean;
@@ -91290,6 +91322,12 @@ export interface ShellLineGuardPolicy {
     readonly root: string;
     readonly signal?: AbortSignal;
     readonly stdin?: string;
+}
+
+// @public
+export interface ShellLineReading {
+    readonly commands: readonly ShellLineCommand[];
+    outcome(command: ShellLineCommand, evidence: ShellOutcomeEvidence): ShellCommandOutcome;
 }
 
 // @public (undocumented)
@@ -91331,6 +91369,21 @@ export interface ShellNetworkIsolationNotice extends JsonObject {
     readonly signature: string;
     // (undocumented)
     readonly status: "network-unavailable";
+}
+
+// @public
+export interface ShellOutcomeEvidence {
+    readonly mayChangeFiles: (command: ShellLineCommand) => boolean;
+    readonly stdout?: string;
+}
+
+// @public
+export interface ShellOutputView {
+    readonly head?: number;
+    readonly picked?: true;
+    readonly rewritten?: true;
+    readonly stream: "stdout" | "stderr" | undefined;
+    readonly tail?: true;
 }
 
 // @public
@@ -102251,6 +102304,8 @@ export interface ToolExecutionContext extends RuntimeInvocationContext {
     readonly deadlineAtMs?: number;
     readonly emitMedia?: (parts: readonly ContentPart[]) => ToolMediaEmissionResult;
     readonly learn: (signal: LearningSignal) => Promise<LearningItem | undefined>;
+    // (undocumented)
+    readonly minToolTimeoutMs?: number;
     readonly recallMemory?: AgentMemoryRecall;
     readonly redactToolResultSecrets?: boolean;
     readonly remember: (record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">) => Promise<MemoryRecord>;
@@ -102429,6 +102484,9 @@ export interface ToolMasterySummary {
 
 // @public
 export type ToolMasteryTrend = "improving" | "declining" | "stable" | "new";
+
+// @public
+export function toolMayStart(budget: ToolTimeBudget): boolean;
 
 // @public (undocumented)
 export interface ToolMediaAdmissionBudget {
@@ -103031,6 +103089,41 @@ export interface ToolSynthesisProposal {
     readonly requiredVerificationSteps: readonly ["sandbox_execution", "skill_artifact_verification"];
     readonly status: ToolProposalStatus;
     readonly verified: false;
+}
+
+// @public
+export interface ToolTimeBudget {
+    readonly finalizationReserveMs: number;
+    readonly minToolTimeoutMs: number;
+    readonly remainingBudgetMs: number;
+}
+
+// @public
+export interface ToolTimeBudgetNotice {
+    readonly finalizationReserveMs: number;
+    readonly message: string;
+    readonly nextToolTimeoutMs: number;
+    readonly phase: "approaching" | "reserve" | "cut";
+    readonly remainingBudgetMs: number;
+}
+
+// @public
+export function toolTimeBudgetNotice(budget: ToolTimeBudget, cut?: boolean): ToolTimeBudgetNotice | undefined;
+
+// @public
+export function toolTimeBudgetOf(context: {
+    readonly deadlineAtMs?: number;
+    readonly commandTimeoutReserveMs?: number;
+    readonly minToolTimeoutMs?: number;
+}, now?: number): ToolTimeBudget | undefined;
+
+// @public
+export function toolTimeoutCeilingMs(budget: ToolTimeBudget): number;
+
+// @public
+export interface ToolTimeoutDecision {
+    readonly clamped: boolean;
+    readonly timeoutMs: number | undefined;
 }
 
 // @public
@@ -105765,6 +105858,112 @@ export interface VercelToolsOptions {
 
 // @public
 export function verificationEvidenceUnobtainable(verdict: AdversarialVerifyResult): boolean;
+
+// @public
+export class VerifiedCandidateCheckpoint {
+    constructor(options: VerifiedCandidateCheckpointOptions);
+    clear(): Promise<void>;
+    readonly directory: string;
+    load(): Promise<VerifiedCandidateLoadResult>;
+    matches(target: string): Promise<boolean>;
+    record(): Promise<VerifiedCandidateRecord | undefined>;
+    restore(target: string): Promise<VerifiedCandidateRestoreResult>;
+    save(candidate: VerifiedCandidateSource, verification: VerifiedCandidateVerification): Promise<VerifiedCandidateSaveResult>;
+}
+
+// @public
+export interface VerifiedCandidateCheckpointOptions {
+    readonly isBetter?: (next: VerifiedCandidateVerification, kept: VerifiedCandidateRecord) => boolean;
+    readonly maxBytes?: number;
+    readonly name?: string;
+    readonly now?: () => number;
+    readonly stateDir: string;
+}
+
+// @public
+export type VerifiedCandidateLoadResult = {
+    readonly status: "ok";
+    readonly record: VerifiedCandidateRecord;
+    readonly content: Buffer;
+}
+/** The newest candidate is damaged or gone, as `problem` says; this is the one kept before it. */
+| {
+    readonly status: "recovered";
+    readonly record: VerifiedCandidateRecord;
+    readonly content: Buffer;
+    readonly problem: string;
+}
+/** No candidate was saved. */
+| {
+    readonly status: "missing";
+}
+/** Candidates were saved, but none can be read back whole. */
+| {
+    readonly status: "corrupt";
+    readonly problem: string;
+};
+
+// @public
+export interface VerifiedCandidateRecord {
+    // (undocumented)
+    readonly bytes: number;
+    readonly mode?: number;
+    readonly name: string;
+    // (undocumented)
+    readonly protocol: typeof OMEGA_VERIFIED_CANDIDATE_PROTOCOL;
+    readonly sequence: number;
+    readonly sha256: string;
+    // (undocumented)
+    readonly verification: Omit<VerifiedCandidateVerification, "passed">;
+    readonly verifiedAtMs: number;
+}
+
+// @public
+export type VerifiedCandidateRestoreResult = {
+    readonly restored: true;
+    readonly status: "ok" | "recovered";
+    readonly record: VerifiedCandidateRecord;
+    readonly problem?: string;
+}
+/** The file already holds the kept candidate; it was not touched. */
+| {
+    readonly restored: false;
+    readonly status: "unchanged";
+    readonly record: VerifiedCandidateRecord;
+}
+/** There is nothing to restore; the file was not touched. */
+| {
+    readonly restored: false;
+    readonly status: "missing" | "corrupt";
+    readonly problem?: string;
+};
+
+// @public
+export type VerifiedCandidateSaveResult = {
+    readonly saved: true;
+    readonly record: VerifiedCandidateRecord;
+}
+/** `not_verified`: its check did not pass. `not_better`: the kept one, in `record`, is better. */
+| {
+    readonly saved: false;
+    readonly reason: "not_verified" | "not_better";
+    readonly record?: VerifiedCandidateRecord;
+};
+
+// @public
+export type VerifiedCandidateSource = {
+    readonly path: string;
+} | {
+    readonly content: string | Uint8Array;
+};
+
+// @public
+export interface VerifiedCandidateVerification {
+    readonly check: string;
+    readonly details?: JsonObject;
+    readonly passed: boolean;
+    readonly score?: number;
+}
 
 // @public (undocumented)
 export interface VerifiedFact {

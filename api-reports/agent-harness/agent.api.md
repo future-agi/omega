@@ -89,10 +89,10 @@ import { SurfaceSocietyMode } from '@omega/core';
 import { SurfaceVerifierIdentity } from '@omega/core';
 import { SyscallTable } from '@omega/core';
 import { ToolApprovalHandler } from '@omega/core';
-import type { ToolCall } from '@omega/core';
+import { ToolCall } from '@omega/core';
 import { ToolDefinition } from '@omega/core';
 import { ToolExecutionContext } from '@omega/core';
-import type { ToolResult } from '@omega/core';
+import { ToolResult } from '@omega/core';
 import type { ToolRiskLevel } from '@omega/core';
 import type { TraceEvent } from '@omega/core';
 import { TraceSink } from '@omega/core';
@@ -100,7 +100,7 @@ import { TrajectDB } from '@omega/core';
 import { TrajectSurface } from '@omega/core';
 import { unknownSurfaceFact } from '@omega/core';
 import { VerifyBeforeFinishPolicy } from '@omega/core';
-import type { VerifyGatePolicy } from '@omega/core';
+import { VerifyGatePolicy } from '@omega/core';
 import { VerifyGateReport } from '@omega/core';
 
 // @public (undocumented)
