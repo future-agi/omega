@@ -18128,9 +18128,13 @@ describe("chatCommand (F9 durable turn: replay, not re-fire)", () => {
 describe("chatCommand (line-mode notification hooks)", () => {
   it("fires a Notification lifecycle hook after a tool-using line-mode turn", async () => {
     const workspace = mkdtempSync(path.join(tmpdir(), "omega-chat-notification-line-"));
+    const priorProcessHome = process.env.HOME;
+    process.env.HOME = workspace;
     const restoreHome = trustedOmegaHomeFor(workspace);
     onTestFinished(() => {
       restoreHome();
+      if (priorProcessHome === undefined) delete process.env.HOME;
+      else process.env.HOME = priorProcessHome;
       rmSync(workspace, { recursive: true, force: true });
     });
     writeFileSync(path.join(workspace, "README.md"), "line-mode fixture\n", "utf8");
@@ -18154,7 +18158,6 @@ describe("chatCommand (line-mode notification hooks)", () => {
     const code = await chatCommand(["--model", "fixture-tools", "--session", "line-notification"], {
       stdout: out.stdout,
       isTty: false,
-      env: { ...process.env, HOME: workspace },
       provider: new ScriptedToolProvider([{ id: "read-notification-fixture", name: "file_read", arguments: { path: "README.md" } }], "done"),
       workspace,
       memory: new InMemoryMemoryStore(),

@@ -375,7 +375,7 @@ export const SECTIONS = [
         args: ["run", "--spec", "agent/omega.agent.json", "--backend", "opneai", "--input", "hello"],
         expect: 2,
         says: 'Provider unavailable: no backend "opneai" (--backend), so nothing was run. Closest: openai.',
-        note: "`omega web` and `omega mcp serve` refuse a `--backend` the same way. A vendor only Omega's own routes reach, such as `cohere`, still needs `--model` and exits 1 without it (`packages/cli/src/backend-provider.ts:58-66`)."
+        note: "`omega web` and `omega mcp serve` refuse a `--backend` the same way. A vendor only Omega's own routes reach, such as `cohere`, still needs `--model` and exits 1 without it (`packages/cli/src/backend-provider.ts:62-70`)."
       },
       {
         args: ["web", "--prot", "0"],
@@ -399,7 +399,7 @@ export const SECTIONS = [
         args: ["chat", "--backend", "opneai", "hello"],
         expect: 2,
         says: 'Omega can\'t chat yet: no backend named "opneai"',
-        note: "A prompt given as an argument prints its one-turn card, which names the closest backend, and exits 2 (`packages/cli/src/chat-command/startup.ts:144-152`)."
+        note: "A prompt given as an argument prints its one-turn card, which names the closest backend, and exits 2 (`packages/cli/src/chat-command/startup.ts:156-164`)."
       }
     ]
   },

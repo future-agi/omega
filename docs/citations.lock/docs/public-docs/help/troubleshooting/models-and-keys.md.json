@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/help/troubleshooting/models-and-keys.md": {
       "packages/cli/src/backend-name-refusal.ts:16-76": [{ "text": "/** Every backend `--backend` takes: the catalog's (with its aliases), then the custom ones `OMEGA_PROVIDERS_FILE` declares. */", "sha": "df624c02b83c" }],
-      "packages/cli/src/backend-provider.ts:58-64": [{ "text": "if ((/^unknown custom provider:/i.test(resolved.message) || builtInVendorStandsIn(backend, resolved.message, env)) && chatProviderVendor(backend) === undefined) {", "sha": "57e453d608ae" }],
+      "packages/cli/src/backend-provider.ts:62-68": [{ "text": "if ((/^unknown custom provider:/i.test(resolved.message) || builtInVendorStandsIn(backend, resolved.message, env)) && chatProviderVendor(backend) === undefined) {", "sha": "57e453d608ae" }],
       "packages/cli/src/chat/backend-resolution.ts:137-139": [{ "text": "VENDOR_PROFILES[vendor].keyless !== true &&", "sha": "cce921006c3b" }],
       "packages/cli/src/chat/backend-resolution.ts:190-198": [{ "text": "\"The gateway backend needs an OpenAI-compatible endpoint: set OMEGA_MODEL_BASE_URL (and OMEGA_MODEL, \" +", "sha": "77e37fc9a888" }],
       "packages/cli/src/chat/backend-resolution.ts:474-509": [{ "text": "const modelId = spec.slice(\"futureagi:\".length);", "sha": "10d39bdaf8f5" }],

@@ -9,7 +9,7 @@
       "packages/cli/src/chat/session-store-v2.ts:1-15": [{ "text": "/**", "sha": "2c8924f9c1f6" }],
       "packages/cli/src/chat/session-store-v2.ts:11-14": [{ "text": "* Fix-pass durability conventions: atomic 0600 tmp+rename writes; corrupt files quarantined to", "sha": "b39a2349075f" }],
       "packages/cli/src/chat/session-store-v2.ts:942-967": [{ "text": "private async writeRecordFile(filePath: string, record: DurableRunRecord): Promise<KeptRecord & { readonly revision?: string }> {", "sha": "7a6f5872600d" }],
-      "packages/cli/src/chat/slash-command-composition.ts:2049-2319": [{ "text": "compact: async (requestedArgs, ctx) => {", "sha": "735629ee1a48" }],
+      "packages/cli/src/chat/slash-command-composition.ts:2053-2323": [{ "text": "compact: async (requestedArgs, ctx) => {", "sha": "735629ee1a48" }],
       "packages/cli/src/chat/tui/App.tsx:1202-1219": [{ "text": "/**", "sha": "b18ae83e8a7c" }],
       "packages/cli/src/chat/tui/App.tsx:1236-1241": [{ "text": "const clearComposerDraft = (): void => {", "sha": "a141261e7e76" }],
       "packages/cli/src/chat/tui/App.tsx:3607-3618": [{ "text": "// flow-idle-exit-with-draft — an exit never takes an unsent draft with it silently: whatever is", "sha": "89e9b3d8824a" }],

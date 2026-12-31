@@ -16,7 +16,7 @@
       "packages/cli/src/chat/approval-gate.ts:960-967": [{ "text": "({ approved, cause } = await askedByRule(flagged, () => confirmOutcome(io, confirmRequest)));", "sha": "80c5f047da21" }],
       "packages/cli/src/chat/approval-orchestration.ts:326-337": [{ "text": "/**", "sha": "af8dbdb4e939" }],
       "packages/cli/src/chat/backend-resolution.ts:136-139": [{ "text": "(vendor) =>", "sha": "d67f97ba8d31" }],
-      "packages/cli/src/chat/backend-resolution.ts:504-519": [{ "text": "env.OMEGA_MODEL?.trim() ||", "sha": "3598549ceda3" }],
+      "packages/cli/src/chat/backend-resolution.ts:512-527": [{ "text": "env.OMEGA_MODEL?.trim() ||", "sha": "3598549ceda3" }],
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "e8daf5d90536" }],
       "packages/cli/src/chat/background-runtime.ts:1300-1303": [{ "text": "permissionMode: () => {", "sha": "8053239be3dc" }],
       "packages/cli/src/chat/background-runtime.ts:1361-1365": [{ "text": "// An artifact-only lane runs on the CHAT's runtime and would inherit its interactive adversarial", "sha": "9587095b1784" }],
