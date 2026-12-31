@@ -11,10 +11,10 @@
  * Every model is scripted, or echo. The real resolver runs only on a saved echo backend, or on an OpenAI key variable in
  * a fresh home, and neither sends a request.
  */
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"; import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { ModelProvider, ModelRequest, ModelResponse, SwarmDispatchHubClient, SwarmDispatchRequest, SwarmMemberUsage } from "@omega/core";
 import { resolveChatBackend } from "./chat/backend-resolution.js";
 import { setManagedSettingsSystemPathForTests } from "./chat/managed-settings.js";
@@ -316,6 +316,12 @@ function fakeSwarmHub(usage?: SwarmMemberUsage) {
 }
 
 describe("--swarm runs the members on a swarm hub's workers", () => {
+  // A run that stops keeps its plan in the working directory for the next run of its swarm: each test has its own.
+  const home = process.cwd();
+  let dir = home;
+  beforeEach(() => { dir = mkdtempSync(path.join(tmpdir(), "omega-society-swarm-")); process.chdir(dir); });
+  afterEach(() => { process.chdir(home); rmSync(dir, { recursive: true, force: true }); });
+
   it("sends each member to the hub once, under its own key, on the fixed and tree routes", async () => {
     for (const route of ["fixed", "tree"] as const) {
       const hub = fakeSwarmHub();
@@ -381,12 +387,28 @@ describe("--swarm runs the members on a swarm hub's workers", () => {
       modelAway: () => "HTTP 503:\n bad gateway"
     };
     for (const route of ["fixed", "tree"] as const) {
-      const result = await run(["--goal", GOAL, "--route", route, ...SWARM, "--max-seconds", "2", "--json"], { env: SWARM_ENV, resolveModel: routeModel(route === "tree" ? TREE_ANSWER : ANSWER, 3).resolveModel, connectSwarm: async () => client });
+      const result = await run(["--goal", GOAL, "--route", route, "--swarm", `https://hub.example.com/swarm/v1/swarms/${route}`, "--max-seconds", "2", "--json"], { env: SWARM_ENV, resolveModel: routeModel(route === "tree" ? TREE_ANSWER : ANSWER, 3).resolveModel, connectSwarm: async () => client });
       expect(result.code, route).toBe(1);
       expect((JSON.parse(result.out) as RunReport).terminatedBy, route).toBe("stopped at the 2 s time limit (--max-seconds). A worker could not use its model: HTTP 503: bad gateway");
       expect(result.err, route).toContain("A worker could not use its model: HTTP 503: bad gateway\n");
     }
   }, 30_000);
+
+  it("goes on with a stopped swarm only on its own plan, unless --replan takes the new one", async () => {
+    const go = async (goal: string, hub: ReturnType<typeof fakeSwarmHub>, ...flags: string[]) =>
+      run(["--goal", goal, ...SWARM, "--json", ...flags], { env: SWARM_ENV, resolveModel: routeModel(ANSWER, 3).resolveModel, connectSwarm: hub.connectSwarm });
+    const lost = fakeSwarmHub();
+    const client = await lost.connectSwarm({} as SwarmPlannerTarget);
+    await go(GOAL, { ...lost, connectSwarm: async () => ({ ...client, waitForResult: async () => { throw new Error("worker lost"); } }) });
+    const refused = fakeSwarmHub();
+    const second = await go(`${GOAL} Now for another city.`, refused);
+    expect(second.code).toBe(1);
+    expect(`${second.out}${second.err}`).toContain("add --replan to replace the plan");
+    expect(refused.requests).toEqual([]);
+    const replanned = fakeSwarmHub();
+    expect((await go(`${GOAL} Now for another city.`, replanned, "--replan")).code).toBe(0);
+    expect(replanned.requests.length).toBeGreaterThan(0);
+  }, 60_000);
 
   it("refuses a run --swarm cannot serve, before any model resolves", async () => {
     const hub = fakeSwarmHub();
@@ -400,7 +422,8 @@ describe("--swarm runs the members on a swarm hub's workers", () => {
       [["--swarm", "https://hub.example.com", "--swarm-id", ".."], SWARM_ENV, "--swarm needs the swarm: --swarm-id <id>"],
       [["--swarm", "http://hub.example.com", "--swarm-id", "a"], SWARM_ENV, "--swarm needs an https:// hub URL"],
       [["--swarm", "hub", "--swarm-id", "a"], SWARM_ENV, "--swarm needs the swarm hub's URL"],
-      [["--swarm-id", "a"], SWARM_ENV, "--swarm-id needs --swarm <hub-url>"]
+      [["--swarm-id", "a"], SWARM_ENV, "--swarm-id needs --swarm <hub-url>"],
+      [["--replan"], SWARM_ENV, "--replan needs --swarm <hub-url>"]
     ];
     for (const [flags, env, message] of cases) {
       const model = routeModel(ANSWER);

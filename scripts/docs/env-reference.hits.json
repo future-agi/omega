@@ -4382,7 +4382,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/agent-server/src/serve/agent-server.ts:241"
+        "packages/agent-server/src/serve/agent-server.ts:255"
       ],
       "literals": []
     },
@@ -7727,7 +7727,7 @@
         "@omega/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/serve/agent-server.ts:227"
+        "packages/agent-server/src/serve/agent-server.ts:233"
       ],
       "named": [],
       "literals": []
@@ -7754,7 +7754,7 @@
         "packages/agent-server/src/deploy/local-docker.ts:2527"
       ],
       "named": [
-        "packages/agent-server/src/serve/agent-server.ts:243"
+        "packages/agent-server/src/serve/agent-server.ts:257"
       ],
       "literals": []
     },
@@ -7798,7 +7798,7 @@
       "reads": [],
       "named": [
         "packages/agent-server/src/serve/front-server.ts:243",
-        "packages/cli/src/serve-command.ts:472"
+        "packages/cli/src/serve-command.ts:473"
       ],
       "literals": []
     },
@@ -8309,7 +8309,7 @@
         "@omega/studio"
       ],
       "reads": [
-        "packages/cli/src/serve-command.ts:123",
+        "packages/cli/src/serve-command.ts:124",
         "packages/studio/src/dev/seed-runs.ts:59"
       ],
       "named": [

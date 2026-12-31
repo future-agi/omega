@@ -6,20 +6,31 @@ import path from "node:path";
 import {
   createArtifactFs,
   type ArtifactFS,
+  createSwarmRelayExchange,
   createTenantLeaseManager,
+  createTenantLeasePostgresStore,
   createTenantLeaseSqliteStore,
   createWorkQueue,
+  createWorkQueuePostgresEventStore,
   createWorkQueueSqliteEventStore,
+  OMEGA_WORK_QUEUE_EVENT_PROTOCOL,
+  parseSwarmRelayAnswer,
+  parseSwarmRelayAsk,
   shardForKey,
   type JsonObject,
   type SocietyTreeStreamEvent,
   type SwarmAnswerSlice,
+  type SwarmRelayExchange,
   type TenantLeaseManager,
+  type TenantLeaseRecord,
   type TenantLeaseStore,
   type ShardWorkQueue,
+  WorkQueueError,
+  type WorkQueueEventStore,
   type WorkQueueItem,
   type WorkQueueItemPriority,
 } from "@omega/core";
+import type { ServeAuthenticate } from "../auth/actions.js";
 import {
   SWARM_BOARD_MEMBER_DELTA_MS,
   createSwarmBoardStore,
@@ -93,6 +104,20 @@ const WORKER_HEARD_MS = 90_000;
 const OTHER_WORKER_MS = 30_000;
 /** How long the only member left is tried when a model that answered the others gives it no answer. */
 const LAST_MEMBER_MS = 120_000;
+/** The logs of a shared store: the members of every swarm, and what is kept beside them (one log after another). */
+const SHARED_QUEUE_STREAM = "omega-swarm-queue";
+const SHARED_STATE_STREAM = "omega-swarm-state";
+/** A state log this long is closed and the next one begun, as a store answers with the whole of a log at once. */
+const STATE_LOG_BYTES = 16 << 20;
+/** How often one state write is tried again after other servers wrote first. */
+const STATE_WRITE_TRIES = 50;
+/** The only statements a server takes from the shared state log. */
+const STATE_WRITE =
+  /^\s*(?:INSERT(?: OR (?:IGNORE|REPLACE))? INTO|UPDATE|DELETE FROM) omega_swarm_[a-z]+\b/u;
+/** How long a server believes that another one has a shard before it looks again. */
+const ELSEWHERE_MS = 1_000;
+/** Waiting workers read a shared store together, this often. */
+const SHARED_POLL_MS = 250;
 
 /** One member to queue: whose it is, what a worker needs to run it, and how often it may be tried. */
 export interface SwarmDispatchInput {
@@ -104,6 +129,8 @@ export interface SwarmDispatchInput {
   readonly labels?: Readonly<Record<string, string>>;
   readonly priority?: WorkQueueItemPriority;
   readonly maxAttempts?: number;
+  /** Digest of the member's work. A finished or waiting member with another digest runs again under its key. */
+  readonly work?: string;
 }
 
 /** A queued member, as the worker that leases it gets it. */
@@ -204,13 +231,52 @@ export interface SwarmControlResult {
   readonly events: readonly SocietyTreeStreamEvent[];
 }
 
-/** Settings of a hub. Without `databasePath` it keeps everything in memory. */
+/**
+ * What several servers share so that any of them can own a shard: the shard leases, and append-only logs by name. Each
+ * call opens a store that the hub closes. The clocks of the servers must agree to a few seconds.
+ */
+export interface SwarmSharedStore {
+  readonly leases: () => TenantLeaseStore;
+  readonly log: (streamId: string) => WorkQueueEventStore;
+}
+
+/** Where the servers of one deployment meet. */
+export interface SwarmPostgresOptions {
+  readonly connectionString: string;
+  /** Schema of the tables. Default: `public`. */
+  readonly schema?: string;
+  readonly psqlCommand?: string;
+}
+
+/** The shared store of servers on one PostgreSQL database. Nothing connects before a hub opens. */
+export function createSwarmPostgresStore(options: SwarmPostgresOptions): SwarmSharedStore {
+  return {
+    leases: () => createTenantLeasePostgresStore(options),
+    log: (streamId) => createWorkQueuePostgresEventStore({ ...options, streamId }),
+  };
+}
+
+/** A live lease as the hub holds it now. */
+export interface SwarmHeldMember {
+  readonly taskId: string;
+  readonly workerId: string;
+  readonly fence: number;
+  readonly expiresAt: number;
+}
+
+/** Settings of a hub. Without `databasePath` or `shared` it keeps everything in memory. */
 export interface SwarmHubOptions {
   readonly shardCount?: number;
   readonly ownerId?: string;
   readonly databasePath?: string;
   readonly queue?: ShardWorkQueue;
   readonly leaseStore?: TenantLeaseStore;
+  /**
+   * Share the swarms with the other servers on this store: each shard has one owner among them, and when that one is
+   * gone another goes on with its members, results and controls. Then only transcripts are kept beside `databasePath`.
+   * Not together with `queue` or `leaseStore`.
+   */
+  readonly shared?: SwarmSharedStore;
   readonly now?: () => number;
   readonly operatorToken?: string;
   /** Where worker transcripts are stored. Default: next to `databasePath`, else a temporary directory removed on close. */
@@ -298,6 +364,8 @@ export interface SwarmHub {
       readonly ack?: readonly number[];
     }[];
   }): SwarmHeartbeat;
+  /** The live lease as it stands now; it changes nothing. Undefined once it was settled, lost or ran out. */
+  readLease(swarmId: string, leaseId: string): SwarmHeldMember | undefined;
   /** Settled members after the sequence `after`, in order. */
   results(swarmId: string, after?: number): readonly SwarmResult[];
   /** As `results`, each read when the caller gets to it, so a page of large answers is never held whole. */
@@ -339,7 +407,7 @@ export interface SwarmHub {
   storeTranscript(
     input: SwarmHeldLease & { readonly content: string },
   ): Promise<{ readonly artifactId: string; readonly sha256: string; readonly sizeBytes: number }>;
-  /** A stored transcript of this swarm, or undefined when the swarm stored none under that id. */
+  /** A stored transcript of this swarm, or undefined when the swarm stored none under that id at this server. */
   readTranscript(swarmId: string, artifactId: string): Promise<string | undefined>;
   close(): void;
 }
@@ -360,6 +428,7 @@ interface SwarmMeta {
   readonly nodeId: string;
   readonly subtaskId: string;
   readonly labels: Readonly<Record<string, string>>;
+  readonly work?: string;
 }
 
 type EncodedPayload = JsonObject & { readonly [SWARM_META]: JsonObject };
@@ -510,6 +579,7 @@ function encodePayload(
   input: SwarmDispatchInput,
   labels: Readonly<Record<string, string>>,
 ): EncodedPayload {
+  const { work } = input;
   if (Object.hasOwn(input.payload, SWARM_META))
     throw new SwarmHubError("invalid_request", 400, "payload uses a reserved swarm field.");
   return {
@@ -519,6 +589,7 @@ function encodePayload(
       nodeId: input.nodeId,
       subtaskId: input.subtaskId,
       labels,
+      ...(work === undefined ? {} : { work }),
     } as unknown as JsonObject,
   };
 }
@@ -547,6 +618,7 @@ function decodeItem(item: WorkQueueItem): {
       nodeId: meta.nodeId,
       subtaskId: meta.subtaskId,
       labels: labelsOf(meta.labels),
+      ...(typeof meta.work === "string" ? { work: meta.work } : {}),
     },
     payload,
   };
@@ -607,6 +679,250 @@ async function readJson(req: IncomingMessage, maxBytes = MAX_BODY_BYTES): Promis
   return parsed as JsonObject;
 }
 
+/** PostgreSQL stores no NUL character in JSON; a member's text that has one is kept with U+FFFD in its place. */
+function storable<T>(value: T): T {
+  const json = JSON.stringify(value);
+  if (!json.includes("\\u0000")) return value;
+  // Each escape is taken as one piece, so an escaped backslash before `u0000` stays.
+  return JSON.parse(
+    json.replace(/\\(?:u0000|.)/gu, (escape) => (escape === "\\u0000" ? "\\ufffd" : escape)),
+  ) as T;
+}
+
+/** The shared queue log. `assertWriter` is asked before each change of a member, also when the queue tries it again. */
+function fencedLog(
+  log: WorkQueueEventStore,
+  assertWriter: (tenantId: string) => void,
+): WorkQueueEventStore {
+  type LogEvent = Parameters<WorkQueueEventStore["append"]>[0];
+  const checked = (event: LogEvent): LogEvent => {
+    if (event.type !== "checkpoint" && Object.hasOwn(event.item, "tenantId"))
+      assertWriter(String(event.item.tenantId));
+    return storable(event);
+  };
+  const { appendIfCurrent, appendBatch, replace, loadAfter } = log;
+  return {
+    load: () => log.load(),
+    append: (event) => log.append(checked(event)),
+    ...(loadAfter === undefined ? {} : { loadAfter: (seq) => loadAfter.call(log, seq) }),
+    ...(appendIfCurrent === undefined
+      ? {}
+      : { appendIfCurrent: (event, last) => appendIfCurrent.call(log, checked(event), last) }),
+    ...(appendBatch === undefined
+      ? {}
+      : { appendBatch: (events) => appendBatch.call(log, events.map(checked)) }),
+    ...(replace === undefined
+      ? {}
+      : { replace: (events) => replace.call(log, events.map(checked)) }),
+    close: () => log.close?.(),
+  };
+}
+
+/**
+ * The shard leases for polls and heartbeats, which would otherwise ask the shared store each time. A lease of this
+ * server is certain until it expires, as nobody can take it before; that another server has a shard is believed for
+ * {@link ELSEWHERE_MS}. What changes a member is checked against the store itself.
+ */
+function rememberedLeases(
+  store: TenantLeaseStore,
+  ownerId: string,
+  now: () => number,
+): TenantLeaseStore & { forget(tenantId: string): void } {
+  const known = new Map<string, { readonly record: TenantLeaseRecord; readonly until: number }>();
+  const keep = (
+    tenantId: string,
+    record: TenantLeaseRecord | undefined,
+  ): TenantLeaseRecord | undefined => {
+    if (record === undefined) known.delete(tenantId);
+    else {
+      const until =
+        record.ownerId === ownerId
+          ? record.expiresAtMs
+          : Math.min(record.expiresAtMs, now() + ELSEWHERE_MS);
+      known.set(tenantId, { record, until });
+    }
+    return record;
+  };
+  const current = (tenantId: string): TenantLeaseRecord | undefined => {
+    const entry = known.get(tenantId);
+    return entry !== undefined && now() < entry.until ? entry.record : undefined;
+  };
+  const { renewAsync } = store;
+  return {
+    kind: store.kind,
+    supportsMultiWriter: store.supportsMultiWriter,
+    acquire: (input) => {
+      const holder = current(input.tenantId);
+      if (holder !== undefined && holder.ownerId !== ownerId) return undefined;
+      return keep(input.tenantId, store.acquire(input));
+    },
+    renew: (input) => keep(input.tenantId, store.renew(input)),
+    ...(renewAsync === undefined
+      ? {}
+      : {
+          renewAsync: async (input) => {
+            const record = await renewAsync.call(store, input);
+            // The answer to a lease that was given up or taken anew meanwhile says nothing about the present one.
+            if (known.get(input.tenantId)?.record.token === input.token)
+              keep(input.tenantId, record);
+            return record;
+          },
+        }),
+    release: (input) => {
+      known.delete(input.tenantId);
+      store.release(input);
+    },
+    read: (tenantId) => current(tenantId) ?? keep(tenantId, store.read(tenantId)),
+    appendFenced: (input) => store.appendFenced(input),
+    readFenced: (tenantId, after) => store.readFenced(tenantId, after),
+    forget: (tenantId) => void known.delete(tenantId),
+    close: () => store.close(),
+  };
+}
+
+/** One write of the hub's state, as every server repeats it. */
+interface StateWrite {
+  readonly sql: string;
+  readonly params: readonly (string | number | null)[];
+}
+
+/**
+ * The hub's own state on a shared store. Every write is an entry of a log, and each server applies the entries in their
+ * order to a private temporary file, so all have the same rows and the same sequences. A write counts once it is in the
+ * log, and it is made on the state after all entries before it. Reads see the state as of the last `catchUp`.
+ */
+class SharedSwarmDatabase extends SwarmDatabase {
+  private log: WorkQueueEventStore;
+  private part = 0;
+  private next = 0;
+  private bytes = 0;
+  /** The writes of the transaction that runs now. */
+  private writes: StateWrite[] | undefined;
+
+  constructor(
+    private readonly openLog: SwarmSharedStore["log"],
+    private readonly now: () => number,
+  ) {
+    super("");
+    try {
+      this.log = openLog(`${SHARED_STATE_STREAM}/0`);
+      this.catchUp();
+    } catch (error) {
+      super.close();
+      throw error;
+    }
+  }
+
+  /** Apply what other servers wrote. */
+  catchUp(): void {
+    for (;;) {
+      // A whole log can be long, and a store gives `load` the time for it.
+      const events =
+        (this.next === 0 ? undefined : this.log.loadAfter?.(this.next - 1)) ?? this.log.load();
+      let closed = false;
+      for (const event of events) {
+        if (event.seq < this.next || event.type === "checkpoint") continue;
+        const { writes } = event.item.payload as unknown as { writes?: readonly StateWrite[] };
+        if (writes === undefined) closed = true;
+        else {
+          super.transaction(() => {
+            for (const { sql, params } of writes) {
+              if (!STATE_WRITE.test(sql)) throw new Error("Unknown entry in the swarm state log.");
+              super.run(sql, ...params);
+            }
+          });
+          this.bytes += sizeOf(writes);
+        }
+        this.next = event.seq + 1;
+      }
+      if (!closed) return;
+      const following = this.openLog(`${SHARED_STATE_STREAM}/${this.part + 1}`);
+      this.log.close?.();
+      this.log = following;
+      this.part += 1;
+      this.next = 0;
+      this.bytes = 0;
+    }
+  }
+
+  override run(sql: string, ...params: (string | number | null)[]): number {
+    if (this.writes === undefined) return this.transaction(() => this.run(sql, ...params));
+    const changes = super.run(sql, ...params);
+    // What changes nothing here changes nothing on any server.
+    if (changes > 0) this.writes.push({ sql, params });
+    return changes;
+  }
+
+  override transaction<T>(work: () => T): T {
+    for (let attempt = 1; ; attempt += 1) {
+      this.catchUp();
+      const writes: StateWrite[] = [];
+      try {
+        if (this.bytes >= STATE_LOG_BYTES) {
+          this.append({});
+          continue;
+        }
+        this.writes = writes;
+        // The entry is stored before the local commit; when that fails, `next` still points at it.
+        const out = super.transaction(() => {
+          const made = work();
+          if (writes.length > 0) this.append({ writes: writes as unknown as JsonObject[] });
+          return made;
+        });
+        if (writes.length > 0) {
+          this.next += 1;
+          this.bytes += sizeOf(writes);
+        }
+        return out;
+      } catch (error) {
+        const lost = error instanceof WorkQueueError && error.code === "append_conflict";
+        if (!lost || attempt >= STATE_WRITE_TRIES) throw error;
+      } finally {
+        this.writes = undefined;
+      }
+    }
+  }
+
+  override close(): void {
+    this.log.close?.();
+    super.close();
+  }
+
+  /** Store the entry after the last one this server knows, or fail with `append_conflict`. */
+  private append(payload: JsonObject): void {
+    const at = this.now();
+    const id = `${SHARED_STATE_STREAM}/${this.part}/${this.next}`;
+    const event = {
+      protocol: OMEGA_WORK_QUEUE_EVENT_PROTOCOL,
+      seq: this.next,
+      type: "completed",
+      at,
+      streamId: `${SHARED_STATE_STREAM}/${this.part}`,
+      itemId: id,
+      item: {
+        id,
+        idempotencyKey: id,
+        kind: SHARED_STATE_STREAM,
+        payload,
+        priority: "normal",
+        state: "done",
+        attempts: 0,
+        maxAttempts: 1,
+        enqueueAt: at,
+      },
+    } as const;
+    if (this.log.appendIfCurrent?.(event, this.next - 1).appended === false)
+      throw new WorkQueueError("append_conflict", "Another server wrote first.");
+    if (this.log.appendIfCurrent === undefined) this.log.append(event);
+  }
+}
+
+function sizeOf(writes: readonly StateWrite[]): number {
+  let size = 0;
+  for (const { sql, params } of writes) size += sql.length + String(params).length;
+  return size;
+}
+
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -649,30 +965,56 @@ function openSwarmHub(options: SwarmHubOptions): OpenSwarmHub {
 function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSwarmHub {
   const shardCount = Math.max(1, Math.min(10_000, Math.floor(options.shardCount ?? 1)));
   const now = options.now ?? Date.now;
+  const shared = Object.hasOwn(options, "shared") ? options.shared : undefined;
+  if (shared !== undefined && (options.queue !== undefined || options.leaseStore !== undefined))
+    throw new Error("A swarm hub takes a shared store, or a queue and a lease store, not both.");
   const ownerId = text(
     (Object.hasOwn(options, "ownerId") ? options.ownerId : undefined) ??
-      `omega-serve-${process.pid}`,
+      // Two machines can give their servers the same process id.
+      `omega-serve-${process.pid}${shared === undefined ? "" : `-${randomBytes(8).toString("hex")}`}`,
     "ownerId",
   );
-  const databasePath = options.databasePath;
+  const databasePath = shared === undefined ? options.databasePath : undefined;
   if (databasePath !== undefined && databasePath !== ":memory:") keepPrivate(databasePath);
+  /** On a shared store: each shard this server has made its own, with the fence it did so under. */
+  const ready = new Map<string, number>();
   const queueStore =
-    options.queue === undefined && databasePath !== undefined
-      ? createWorkQueueSqliteEventStore({ databasePath })
-      : undefined;
+    shared !== undefined
+      ? fencedLog(shared.log(SHARED_QUEUE_STREAM), (tenantId) => assertWriter(tenantId))
+      : options.queue === undefined && databasePath !== undefined
+        ? createWorkQueueSqliteEventStore({ databasePath })
+        : undefined;
   opened.push(() => queueStore?.close?.());
+  const sharedLeases = shared?.leases();
+  const remembered =
+    sharedLeases === undefined ? undefined : rememberedLeases(sharedLeases, ownerId, now);
   const leaseStore =
     options.leaseStore ??
+    remembered ??
     (databasePath === undefined
       ? createTenantLeaseSqliteStore({ databasePath: ":memory:" })
       : createTenantLeaseSqliteStore({ databasePath }));
   if (options.leaseStore === undefined) opened.push(() => leaseStore.close());
-  const queue =
+  /**
+   * The one place that decides who writes a shard of a shared store. It asks the store, not this server's memory, so a
+   * server that slept through a takeover is refused. One that was asked just before the takeover loses as well: the new
+   * owner's checkpoint is then in the log, and the queue comes here again before it repeats the write.
+   */
+  const assertWriter = (tenantId: string): void => {
+    if (!tenantId.startsWith(SHARD_PREFIX)) return;
+    const current = sharedLeases?.read(tenantId);
+    if (current?.ownerId === ownerId && current.token === ready.get(tenantId)) return;
+    remembered?.forget(tenantId);
+    throw new SwarmHubError("shard_not_owned", 409, "This server does not own the swarm shard.");
+  };
+  const openQueue = (): ShardWorkQueue =>
     options.queue ??
     createWorkQueue({
       takeoverGrace: true,
+      ...(shared === undefined ? {} : { now, streamId: SHARED_QUEUE_STREAM }),
       ...(queueStore === undefined ? {} : { eventStore: queueStore }),
     });
+  let queue = openQueue();
   if (options.queue === undefined) opened.push(() => queue.close?.());
   const manager: TenantLeaseManager = createTenantLeaseManager({
     store: leaseStore,
@@ -680,7 +1022,8 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
     clock: now,
   });
   opened.push(() => manager.close());
-  const database = new SwarmDatabase(databasePath);
+  const state = shared === undefined ? undefined : new SharedSwarmDatabase(shared.log, now);
+  const database = state ?? new SwarmDatabase(databasePath);
   opened.push(() => database.close());
   const results = new SwarmResultStore(database);
   const tokens = new Map<string, string>();
@@ -700,11 +1043,17 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
   const artifacts = (): ArtifactFS => {
     if (artifactStore !== undefined) return artifactStore;
     const root =
-      databasePath !== undefined && databasePath !== ":memory:"
-        ? `${databasePath}.artifacts`
+      options.databasePath !== undefined && options.databasePath !== ":memory:"
+        ? `${options.databasePath}.artifacts`
         : (artifactDir = mkdtempSync(path.join(tmpdir(), "omega-swarm-artifacts-")));
     mkdirSync(root, { recursive: true, mode: 0o700 });
     return (artifactStore = createArtifactFs({ root }));
+  };
+  const itemOfLease = (leaseId: string): WorkQueueItem | undefined => {
+    const item = queue.getByLease(leaseId);
+    if (item !== undefined || shared === undefined) return item;
+    queue.refresh(); // another server may have granted it
+    return queue.getByLease(leaseId);
   };
   // The lease a worker names must still be live, in its swarm, under the shard fence it was issued with.
   const heldLease = (
@@ -714,7 +1063,7 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
     const leaseId = text(input.leaseId, "leaseId");
     if (!Number.isInteger(input.fence))
       throw new SwarmHubError("invalid_request", 400, "fence must be an integer.");
-    const item = queue.getByLease(leaseId);
+    const item = itemOfLease(leaseId);
     if (item === undefined) throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
     const { meta } = decodeItem(item);
     if (meta.swarmId !== id) throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
@@ -748,27 +1097,66 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
     }
   };
 
+  /** Whether the shard is this server's; on a shared store only once it has taken over what was left there. */
+  const isOwn = (key: string, current: TenantLeaseRecord | undefined): boolean =>
+    current?.ownerId === ownerId && (shared === undefined || ready.get(key) === current.token);
   const owned = (swarm: string, shard: number, fence?: number): boolean => {
-    const current = leaseStore.read(shardKey(swarm, shard));
-    return current?.ownerId === ownerId && (fence === undefined || current.token === fence);
+    const key = shardKey(swarm, shard);
+    const current = leaseStore.read(key);
+    return isOwn(key, current) && (fence === undefined || current?.token === fence);
   };
   const assertOwned = (swarm: string, shard: number, fence?: number): number => {
-    const current = leaseStore.read(shardKey(swarm, shard));
-    if (current?.ownerId !== ownerId)
-      throw new SwarmHubError("shard_not_owned", 409, "This server does not own the swarm shard.");
+    const key = shardKey(swarm, shard);
+    const current = leaseStore.read(key);
+    if (current === undefined || !isOwn(key, current))
+      throw shared !== undefined && fence !== undefined && current?.token === fence
+        ? // The lease is good, only not here: a 409 would make the worker drop its member.
+          new SwarmHubError("shard_not_owned", 503, "Another server owns the swarm shard.")
+        : new SwarmHubError("shard_not_owned", 409, "This server does not own the swarm shard.");
     if (fence !== undefined && current.token !== fence)
       throw new SwarmHubError("stale_fence", 409, "The swarm shard fence is stale.");
     return current.token;
   };
+  /** Become the owner of a shard, if no other server is. */
+  const take = (key: string): boolean => {
+    const before = ready.get(key);
+    ready.delete(key);
+    const held = manager.tryAcquire(key);
+    if (held === undefined) return false;
+    // The fence grows by one with each owner. A shard that was somebody else's since is taken over: read all that was
+    // written, give its running members a fresh lease window, and end the old owner's writes with a checkpoint.
+    if (state !== undefined && held.token !== 1 && held.token - 1 !== before) {
+      state.catchUp();
+      queue = openQueue();
+      // The log has no heartbeats: without this the members of the shards that this server had already would run out.
+      for (const { leaseId } of queue.list({ state: "leased" }))
+        if (leaseId !== undefined) queue.heartbeat(leaseId, { now: now() });
+      checkpoint();
+    }
+    ready.set(key, held.token);
+    return true;
+  };
+  let followedAt = Number.NEGATIVE_INFINITY;
+  /** On a shared store: see what the other servers did, unless that was looked at less than `maxAgeMs` ago. */
+  const follow = (maxAgeMs = 0): void => {
+    if (state === undefined || now() - followedAt < maxAgeMs) return;
+    queue.refresh();
+    state.catchUp();
+    followedAt = now();
+  };
   const ensureOwnership = (swarm: string, shard: number): number => {
     const key = shardKey(swarm, shard);
     const current = leaseStore.read(key);
-    if (current?.ownerId === ownerId && manager.isHeld(key)) return current.token;
-    if (manager.tryAcquire(key) === undefined)
+    if (current !== undefined && isOwn(key, current) && manager.isHeld(key)) return current.token;
+    if (!take(key))
       throw new SwarmHubError("shard_not_owned", 409, "This server does not own the swarm shard.");
     return assertOwned(swarm, shard);
   };
   const authDigestFor = (swarm: string): string | undefined => {
+    if (state !== undefined) {
+      const row = state.get("SELECT digest FROM omega_swarm_tokens WHERE swarm_id = ?", swarm);
+      return row === undefined ? undefined : String(row.digest);
+    }
     const local = authDigests.get(swarm);
     if (local !== undefined) return local;
     for (let shard = 0; shard < shardCount; shard += 1) {
@@ -793,8 +1181,9 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
   };
   const rememberToken = (swarm: string, token: string): void => {
     const digest = tokenDigest(token);
-    authDigests.set(swarm, digest);
     results.setToken(swarm, digest);
+    if (shared !== undefined) return; // every server reads it there
+    authDigests.set(swarm, digest);
     for (let shard = 0; shard < shardCount; shard += 1) {
       const key = shardKey(swarm, shard);
       if (!manager.isHeld(key)) continue;
@@ -844,7 +1233,7 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
       ok: item.state === "done",
       ...(item.state === "done" ? {} : { summary: (item.lastError ?? "failed").slice(0, 200) }),
     });
-    if (written) results.boarded(sequence);
+    if (written && shared === undefined) results.boarded(sequence);
   };
   /**
    * Keep what a settled member leaves behind: its result first, then its board row, so a crash in between shows it
@@ -855,8 +1244,14 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
     handedBack.delete(item.id);
     const { meta } = decodeItem(item);
     const stopped = item.lastError === STOPPED;
-    const added = results.add({ ...meta, squad: squadOf(meta) }, item, now(), stopped);
+    const added = results.add(
+      { ...meta, squad: squadOf(meta) },
+      item,
+      now(),
+      stopped || shared !== undefined, // each server has a board of its own then
+    );
     if (added === undefined) return;
+    if (shared !== undefined) shown.set(item.id, SETTLED);
     settledSinceCheckpoint += 1;
     ledger.settle(meta.swarmId, item.idempotencyKey);
     if (!stopped) boardSettled(added);
@@ -898,8 +1293,66 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
       }
     for (const item of latest.values()) if (ownsItem(item)) settle(item);
   };
+  const boardDelegated = (item: WorkQueueItem): void => {
+    const { meta } = decodeItem(item);
+    const { role, placement } = meta.labels;
+    show(item);
+    boardEvent(meta.swarmId, "agent.task.delegated", meta.nodeId, {
+      memberId: memberOf(meta),
+      taskId: item.idempotencyKey,
+      objective: item.kind,
+      ...(role === undefined ? {} : { role }),
+      ...(placement === undefined ? {} : { placement }),
+    });
+  };
+  const boardLeased = (item: WorkQueueItem, workerId: string, placement = "remote"): void => {
+    const { meta } = decodeItem(item);
+    show(item);
+    boardEvent(meta.swarmId, "agent.task.progress", meta.nodeId, {
+      memberId: memberOf(meta),
+      taskId: item.idempotencyKey,
+      attempt: item.attempts,
+      placement,
+      text: `leased by ${workerId}`,
+    });
+  };
+  /**
+   * On a shared store: what this server's board shows of each live member, and up to which result. A board is not
+   * shared, so each server shows by `mirror` what the others did.
+   */
+  const shown = new Map<string, string>();
+  let shownResult = -1;
+  const SETTLED = "settled";
+  const lookOf = (item: WorkQueueItem): string => `${item.state}:${item.attempts}`;
+  const show = (item: WorkQueueItem): void => {
+    if (shared !== undefined) shown.set(item.id, lookOf(item));
+  };
+  const mirror = (): void => {
+    if (state === undefined) return;
+    for (const status of ["queued", "leased"] as const)
+      for (const item of queue.list({ state: status })) {
+        const before = shown.get(item.id);
+        if (before === lookOf(item)) continue;
+        if (before === undefined) boardDelegated(item);
+        if (status === "leased") boardLeased(item, String(item.leaseFence?.worker));
+        else if (before !== undefined) boardRetry(item);
+      }
+    for (const { seq, swarm_id: swarm } of state.all(
+      "SELECT seq, swarm_id FROM omega_swarm_results WHERE seq > ? ORDER BY seq",
+      shownResult,
+    )) {
+      shownResult = Number(seq);
+      const settled = results.at(String(swarm), shownResult);
+      if (settled === undefined) continue;
+      const before = shown.get(settled.item.id);
+      if (before === undefined) boardDelegated(settled.item);
+      if (before !== SETTLED) boardSettled(settled);
+      shown.delete(settled.item.id);
+    }
+  };
   const boardRetry = (item: WorkQueueItem): void => {
     const { meta } = decodeItem(item);
+    show(item);
     boardEvent(meta.swarmId, "agent.task.progress", meta.nodeId, {
       memberId: memberOf(meta),
       taskId: item.idempotencyKey,
@@ -911,7 +1364,14 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
    * Take back the expired leases of one owned shard. Only its owner may: heartbeats live in the owner's memory, so to
    * any other server every live lease looks expired.
    */
+  const sweptAt = new Map<string, number>();
   const sweep = (swarm: string, shard: number): void => {
+    if (shared !== undefined) {
+      // A sweep that finds nothing still asks a shared store.
+      const key = shardKey(swarm, shard);
+      if (now() - (sweptAt.get(key) ?? Number.NEGATIVE_INFINITY) < SHARED_POLL_MS) return;
+      sweptAt.set(key, now());
+    }
     const swept = queue.expireLeases({ now: now(), tenantId: shardKey(swarm, shard) });
     for (const item of swept) {
       if (item.state === "dead") settle(item);
@@ -923,6 +1383,7 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
     const id = swarmId(inputSwarmId);
     if (!Number.isSafeInteger(after))
       throw new SwarmHubError("invalid_request", 400, "after must be an integer.");
+    follow();
     for (let shard = 0; shard < shardCount; shard += 1) settleUnkept(shardKey(id, shard));
     return (function* () {
       for (const settled of results.after(id, after)) yield resultOf(settled);
@@ -1029,6 +1490,8 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
     | undefined => {
     let parking: SwarmParking | undefined;
     let last: ReturnType<typeof findCandidate>;
+    let here = 0;
+    follow(SHARED_POLL_MS);
     for (const shard of shards) {
       let fence: number;
       try {
@@ -1037,6 +1500,7 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
         if (error instanceof SwarmHubError && error.code === "shard_not_owned") continue;
         throw error;
       }
+      here += 1;
       sweep(request.swarmId, shard);
       const candidates = queue.list({
         state: "queued",
@@ -1060,6 +1524,9 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
         last ??= { item, shard, fence };
       }
     }
+    // No work can come to this worker here, so it asks again, perhaps another server, instead of waiting in vain.
+    if (shared !== undefined && here === 0)
+      throw new SwarmHubError("shard_not_owned", 503, "Another server owns the swarm shard.");
     return last;
   };
 
@@ -1258,7 +1725,8 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
    * path left behind, retry board rows, and compact the queue.
    */
   const tend = (): void => {
-    queue.refresh();
+    if (shared === undefined) queue.refresh();
+    else follow();
     const tenants = new Set<string>();
     for (const state of ["queued", "leased", "done", "failed", "dead"] as const)
       for (const item of queue.list({ state })) {
@@ -1269,13 +1737,14 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
     for (const tenantId of tenants) {
       const { swarm, shard } = shardOfTenant(tenantId);
       if (!Number.isInteger(shard) || shard < 0 || shard >= shardCount) continue;
-      if (!owned(swarm, shard) && manager.tryAcquire(tenantId) === undefined) continue;
+      if (!owned(swarm, shard) && !take(tenantId)) continue;
       sweep(swarm, shard);
       if (ledger.stopped(swarm))
         for (const entry of liveMembers(swarm)) if (entry.shard === shard) stopMember(swarm, entry);
     }
     settleUnkept();
     for (const row of results.unboarded()) if (ownsItem(row.item)) boardSettled(row);
+    mirror();
     checkpointWhenDue();
   };
   const tender = setInterval(() => {
@@ -1312,7 +1781,11 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
 
     createSwarm(inputSwarmId, inputToken): { readonly swarmId: string; readonly token: string } {
       const id = swarmId(inputSwarmId);
-      const existing = tokens.get(id);
+      follow();
+      const last = tokens.get(id);
+      // Another server may have given the swarm a new token since.
+      const existing =
+        last !== undefined && authDigestFor(id) === tokenDigest(last) ? last : undefined;
       // Only a token's digest is stored, so after a restart the hub cannot return it, and a new one would lock out the
       // workers that hold it.
       if (inputToken === undefined && existing === undefined && authDigestFor(id) !== undefined)
@@ -1330,7 +1803,7 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
       tokens.set(id, token);
       board.ensure(id);
       ledger.park(id, "stopped", "", false); // a new run of a stopped swarm starts open
-      for (let shard = 0; shard < shardCount; shard += 1) manager.tryAcquire(shardKey(id, shard));
+      for (let shard = 0; shard < shardCount; shard += 1) take(shardKey(id, shard));
       rememberToken(id, token);
       return { swarmId: id, token };
     },
@@ -1358,23 +1831,53 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
         throw new SwarmHubError("invalid_request", 400, "payload must be an object.");
       const labels = labelsOf(input.labels);
       const shard = shardForKey(nodeId, shardCount);
+      follow();
       const fence = ensureOwnership(id, shard);
       const idempotencyKey = `${id}/${nodeId}/${subtaskId}`;
-      // A done member stays done after the queue forgot it: the same key never runs twice.
+      const work = input.work === undefined ? undefined : text(input.work, "work");
+      const otherWork = (item: WorkQueueItem): boolean => {
+        const before = decodeItem(item).meta.work;
+        return work !== undefined && before !== undefined && before !== work;
+      };
+      // A done member stays done after the queue forgot it: the same key never runs the same work twice.
       const done = results.done(id, idempotencyKey);
-      if (done !== undefined) return { item: publicItem(done.item), deduped: true, shard };
+      if (done !== undefined && !otherWork(done.item))
+        return { item: publicItem(done.item), deduped: true, shard };
       if (ledger.stopped(id))
         throw new SwarmHubError("swarm_stopped", 409, "This swarm is stopped; release it first.");
-      if (queue.getLiveByIdempotencyKey(idempotencyKey, shardKey(id, shard)) === undefined)
+      const payload = encodePayload(
+        {
+          swarmId: id,
+          nodeId,
+          subtaskId,
+          kind,
+          payload: input.payload,
+          ...(work === undefined ? {} : { work }),
+        },
+        labels,
+      );
+      const live = queue.getLiveByIdempotencyKey(idempotencyKey, shardKey(id, shard));
+      if (live === undefined) results.forget(id, idempotencyKey);
+      else if (otherWork(live) && live.state !== "done")
+        queue.requeue(live.id, "its work changed", { now: now(), payload });
+      else if (otherWork(live)) {
+        // The queue would answer the key with the finished item, so that one leaves it first. A checkpoint keeps what
+        // settled at its own time or later, also by the clock of another server.
+        const settledAt = queue
+          .listEvents()
+          .reduce(
+            (last, { itemId, at }) => (itemId === live.id ? Math.max(last, at) : last),
+            now(),
+          );
         results.forget(id, idempotencyKey);
+        queue.checkpoint({ now: settledAt + 1, keep: (item) => item.id !== live.id });
+        kept.delete(live.id);
+      }
       const result = queue.enqueue(
         {
           idempotencyKey,
           kind,
-          payload: encodePayload(
-            { ...input, swarmId: id, nodeId, subtaskId, kind, payload: input.payload },
-            labels,
-          ),
+          payload,
           tenantId: shardKey(id, shard),
           ...(input.priority === undefined ? {} : { priority: input.priority }),
           ...(input.maxAttempts === undefined ? {} : { maxAttempts: input.maxAttempts }),
@@ -1383,14 +1886,7 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
       );
       // Verify after the append as well: a takeover cannot make a stale writer appear authoritative.
       assertOwned(id, shard, fence);
-      if (!result.deduped)
-        boardEvent(id, "agent.task.delegated", nodeId, {
-          memberId: `${nodeId}/${subtaskId}`,
-          taskId: result.item.idempotencyKey,
-          objective: kind,
-          ...(labels.role === undefined ? {} : { role: labels.role }),
-          ...(labels.placement === undefined ? {} : { placement: labels.placement }),
-        });
+      if (!result.deduped) boardDelegated(result.item);
       wake(id);
       return { item: publicItem(result.item), deduped: result.deduped, shard };
     },
@@ -1424,14 +1920,7 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
             }),
           });
           if (lease !== undefined) {
-            const { meta } = decodeItem(lease.item);
-            boardEvent(id, "agent.task.progress", meta.nodeId, {
-              memberId: memberOf(meta),
-              taskId: lease.item.idempotencyKey,
-              attempt: lease.item.attempts,
-              placement: request.labels?.placement ?? "remote",
-              text: `leased by ${workerId}`,
-            });
+            boardLeased(lease.item, workerId, request.labels?.placement);
             return {
               item: publicItem(lease.item, ledger.pendingSteer(id, lease.item.idempotencyKey)),
               leaseId: lease.leaseId,
@@ -1527,7 +2016,9 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
           if (lease.ack !== undefined) ledger.ackSteer(id, item.idempotencyKey, lease.ack);
           const notes = ledger.pendingSteer(id, item.idempotencyKey);
           if (notes.length > 0) steer[lease.leaseId] = notes;
-        } catch {
+        } catch (error) {
+          // The lease is held, at another server: not lost, and the next heartbeat may reach that one.
+          if (error instanceof SwarmHubError && error.status === 503) throw error;
           lostLeases.push(lease.leaseId);
         }
       }
@@ -1540,11 +2031,31 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
       };
     },
 
+    readLease(inputSwarmId, leaseId): SwarmHeldMember | undefined {
+      const { leaseFence } = itemOfLease(text(leaseId, "leaseId")) ?? {};
+      if (leaseFence === undefined) return undefined;
+      const fence = Number(leaseFence.epoch);
+      try {
+        const { item } = heldLease({ swarmId: inputSwarmId, leaseId, fence });
+        return {
+          taskId: item.idempotencyKey,
+          workerId: String(leaseFence.worker),
+          fence,
+          expiresAt: item.leaseExpiresAt ?? 0,
+        };
+      } catch (error) {
+        // Held at another server is not lost: the caller has to ask again.
+        if (error instanceof SwarmHubError && error.status !== 503) return undefined;
+        throw error;
+      }
+    },
+
     results: (inputSwarmId, after) => [...eachResult(inputSwarmId, after)],
     modelAway: (inputSwarmId) => modelErrors.get(swarmId(inputSwarmId)),
     eachResult,
 
     answers({ from = 0, ...lease }): readonly string[] {
+      follow();
       const { item, meta } = heldLease(lease);
       if (!Number.isSafeInteger(from) || from < 0)
         throw new SwarmHubError("invalid_request", 400, "from must be a whole number.");
@@ -1574,10 +2085,14 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
     },
 
     subscribeEvents(inputSwarmId, view, after): SwarmBoardSubscription {
+      follow();
+      mirror();
       return board.subscribe(swarmId(inputSwarmId), view, after);
     },
 
     queryMembers(inputSwarmId, query = {}): SwarmBoardMemberPage {
+      follow();
+      mirror();
       return board.members(swarmId(inputSwarmId), query);
     },
 
@@ -1600,6 +2115,7 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
       const actor = text(input.actor, "actor", 256);
       const nodeId =
         scope === "member" && input.nodeId !== undefined ? text(input.nodeId, "nodeId") : undefined;
+      follow();
       // An expired lease nobody swept yet is not running: take it back first, so the verb acts on what is true now.
       for (let shard = 0; shard < shardCount; shard += 1) if (owned(id, shard)) sweep(id, shard);
       settleUnkept();
@@ -1669,6 +2185,7 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
 
     cancel(inputSwarmId, idempotencyKey): boolean {
       const id = swarmId(inputSwarmId);
+      follow();
       if (!liveMembers(id).some(({ item }) => item.idempotencyKey === idempotencyKey)) return false;
       const { status } = this.control({
         swarmId: id,
@@ -1682,24 +2199,37 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
     },
 
     controlEvents(inputSwarmId, after = -1): readonly SocietyTreeStreamEvent[] {
+      follow();
       return ledger.events(swarmId(inputSwarmId), after);
     },
 
     receipts(inputSwarmId): readonly SwarmControlReceipt[] {
+      follow();
       return ledger.receipts(swarmId(inputSwarmId));
     },
 
     authorize(inputSwarmId, token): boolean {
       const id = swarmId(inputSwarmId);
-      return token !== undefined && authDigestFor(id) === tokenDigest(token);
+      if (token === undefined) return false;
+      const digest = tokenDigest(token);
+      if (authDigestFor(id) === digest) return true;
+      if (state === undefined) return false;
+      state.catchUp(); // another server may have just made the swarm
+      return authDigestFor(id) === digest;
     },
 
     knowsToken(token): boolean {
-      return token !== undefined && results.hasToken(tokenDigest(token));
+      if (token === undefined) return false;
+      const digest = tokenDigest(token);
+      if (results.hasToken(digest)) return true;
+      if (state === undefined) return false;
+      state.catchUp();
+      return results.hasToken(digest);
     },
 
     demand(inputSwarmId): readonly SwarmDemandEntry[] {
       const id = swarmId(inputSwarmId);
+      follow();
       const groups = new Map<
         string,
         { requires: Readonly<Record<string, string>>; queued: number; leased: number }
@@ -1823,8 +2353,13 @@ function startSwarmHub(options: SwarmHubOptions, opened: (() => void)[]): OpenSw
     },
 
     async readTranscript(inputSwarmId, artifactId) {
+      follow();
       const ref = results.transcript(swarmId(inputSwarmId), artifactId);
-      return ref === undefined ? undefined : artifacts().getText(ref);
+      if (ref === undefined) return undefined;
+      // The servers share which transcripts there are; each keeps the texts that it was sent.
+      if (shared !== undefined && (await artifacts().verify(ref)).status === "missing")
+        return undefined;
+      return artifacts().getText(ref);
     },
 
     close(): void {
@@ -1860,6 +2395,7 @@ function errorResponse(context: ServeMountContext, error: unknown): void {
 
 const CONTROL_ROUTE =
   /^\/swarm\/v1\/swarms\/([^/]+)\/(?:(members|squads)\/([^/]+)\/(pause|resume|stop|steer|retry|reassign)|(hold|release|stop))$/u;
+const RELAYS_ROUTE = /^\/swarm\/v1\/swarms\/([^/]+)\/relays$/u;
 const RECEIPTS_ROUTE = /^\/swarm\/v1\/swarms\/([^/]+)\/receipts$/u;
 
 /** The request's authenticated principal; an inherited one is never a caller. */
@@ -1876,33 +2412,61 @@ function isOperator(context: ServeMountContext, operatorToken: string | undefine
 }
 
 /**
+ * The user the server's own sign-in finds in the request. The hub routes are open to it, as a swarm's workers have no
+ * account there, so nobody asked before.
+ */
+async function signedInUser(
+  { method, pathname, req }: ServeMountContext,
+  authenticate: ServeAuthenticate,
+): Promise<string | undefined> {
+  try {
+    const user: unknown = await authenticate({ method, pathname, headers: req.headers });
+    if (user === null || typeof user !== "object") return undefined;
+    const { kind, id } = user as { readonly kind?: unknown; readonly id?: unknown };
+    // As on every other route: no user has the name of a dispatch or a service.
+    return kind === "user" &&
+      typeof id === "string" &&
+      id.trim() !== "" &&
+      !/^(?:dispatch:|\s*service:)/iu.test(id)
+      ? id
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Who may steer a swarm: the operator (the serve credential), or a signed-in user named as an approver. A worker's
  * swarm token is never enough, and the actor is taken from the credential, never from the request.
  */
-function controlActor(
+async function controlActor(
   context: ServeMountContext,
-  operatorToken: string | undefined,
-  approvers: readonly string[],
-): string {
+  { operatorToken, approvers = [], authenticate }: SwarmMountOptions,
+): Promise<string> {
   const principal = principalOf(context);
-  if (principal?.kind === "user") {
-    if (approvers.includes(principal.id)) return principal.id;
-    throw new SwarmHubError("forbidden", 403, "Only a named approver may control a swarm.");
-  }
-  if (isOperator(context, operatorToken)) return "operator";
-  throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
+  if (principal?.kind !== "user" && isOperator(context, operatorToken)) return "operator";
+  const user =
+    principal?.kind === "user"
+      ? principal.id
+      : principal === undefined && authenticate !== undefined && approvers.length > 0
+        ? await signedInUser(context, authenticate)
+        : undefined;
+  if (user === undefined)
+    throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
+  if (approvers.includes(user)) return user;
+  throw new SwarmHubError("forbidden", 403, "Only a named approver may control a swarm.");
 }
 
 async function handleSwarm(
   context: ServeMountContext,
   lazy: LazySwarmHub,
-  operatorToken: string | undefined,
-  approvers: readonly string[],
-  publicOrigin: string | undefined,
+  options: SwarmMountOptions,
+  relays: SwarmRelayExchange,
 ): Promise<void> {
+  const { operatorToken } = options;
   const headers = { ...context.cors, "cache-control": "no-store" };
   try {
-    if (!swarmRequestIsSecure(context.req, publicOrigin))
+    if (!swarmRequestIsSecure(context.req, options.publicOrigin?.()))
       throw new SwarmHubError(
         "insecure_transport",
         400,
@@ -1911,7 +2475,7 @@ async function handleSwarm(
     const demandMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/demand$/u.exec(context.pathname);
     if (demandMatch !== null && context.method === "GET") {
       const id = pathId(demandMatch[1]!);
-      const hub = lazy.existing();
+      const hub = lazy.existing(bearer(context.req));
       if (hub?.authorize(id, bearer(context.req)) !== true)
         throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
       context.req.resume();
@@ -1944,6 +2508,7 @@ async function handleSwarm(
         ...(labels === undefined ? {} : { labels }),
         ...(body.priority === undefined ? {} : { priority: body.priority }),
         ...(body.maxAttempts === undefined ? {} : { maxAttempts: body.maxAttempts }),
+        ...(body.work === undefined ? {} : { work: body.work }),
       } as SwarmDispatchInput;
       if (
         input.payload === null ||
@@ -1956,7 +2521,7 @@ async function handleSwarm(
     }
     const control = context.method === "POST" ? CONTROL_ROUTE.exec(context.pathname) : null;
     if (control !== null) {
-      const actor = controlActor(context, operatorToken, approvers);
+      const actor = await controlActor(context, options);
       const body = await readJson(context.req);
       const member = control[2] === undefined ? undefined : pathId(control[3]!);
       const result = lazy.open().control({
@@ -1973,9 +2538,30 @@ async function handleSwarm(
       jsonResponse(context, 200, result);
       return;
     }
+    const relaysMatch = RELAYS_ROUTE.exec(context.pathname);
+    if (relaysMatch !== null && (context.method === "GET" || context.method === "POST")) {
+      if (!isOperator(context, operatorToken))
+        throw new SwarmHubError("unauthorized", 401, "A hub operator credential is required.");
+      const id = swarmId(pathId(relaysMatch[1]!));
+      if (context.method === "GET") {
+        context.req.resume();
+        jsonResponse(context, 200, { relays: relays.open(id) });
+        return;
+      }
+      const body = await readJson(context.req, MAX_TEXT_BODY_BYTES);
+      const answer = parseSwarmRelayAnswer(own(body, "answer"));
+      if (answer === undefined)
+        throw new SwarmHubError("invalid_request", 400, "answer must be a reply or an error.");
+      const ask = {
+        taskId: text(own(body, "taskId"), "taskId", 1_024),
+        relayId: text(own(body, "relayId"), "relayId"),
+      };
+      jsonResponse(context, 200, { taken: relays.answer(id, ask, answer) });
+      return;
+    }
     const receipts = context.method === "GET" ? RECEIPTS_ROUTE.exec(context.pathname) : null;
     if (receipts !== null) {
-      controlActor(context, operatorToken, approvers);
+      await controlActor(context, options);
       context.req.resume();
       jsonResponse(context, 200, { receipts: lazy.open().receipts(pathId(receipts[1]!)) });
       return;
@@ -2017,7 +2603,7 @@ async function handleSwarm(
     const boardMatch = /^\/swarm\/v1\/swarms\/([^/]+)\/(events|members)$/u.exec(context.pathname);
     if (boardMatch !== null && context.method === "GET") {
       const id = pathId(boardMatch[1]!);
-      const hub = lazy.existing();
+      const hub = lazy.existing(bearer(context.req));
       if (hub?.authorize(id, bearer(context.req)) !== true)
         throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
       context.req.resume();
@@ -2040,7 +2626,7 @@ async function handleSwarm(
       return;
     }
     // A caller without any swarm's token is refused before its body is read; the body then names the swarm.
-    const hub = lazy.existing();
+    const hub = lazy.existing(bearer(context.req));
     if (hub?.knowsToken(bearer(context.req)) !== true)
       throw new SwarmHubError("unauthorized", 401, "A swarm credential is required.");
     const body = await readJson(
@@ -2066,6 +2652,23 @@ async function handleSwarm(
       jsonResponse(context, 200, {
         lease: lease === undefined ? null : { ...lease, item: { ...lease.item } },
       });
+      return;
+    }
+    if (context.pathname === "/swarm/v1/relay" && context.method === "POST") {
+      const ask = parseSwarmRelayAsk(body);
+      if (ask === undefined)
+        throw new SwarmHubError("invalid_request", 400, "The question for a member is not valid.");
+      const held = hub.readLease(inputSwarm, body.leaseId as string);
+      if (held === undefined || held.fence !== body.fence)
+        throw new SwarmHubError("unknown_lease", 404, "Unknown swarm lease.");
+      const gone = new AbortController();
+      context.res.once("close", () => gone.abort());
+      const answer = await relays.ask(
+        inputSwarm,
+        { ...ask, taskId: held.taskId },
+        { waitMs: Number(body.waitMs ?? 0), signal: gone.signal },
+      );
+      jsonResponse(context, 200, { answer: answer ?? null });
       return;
     }
     if (context.pathname === "/swarm/v1/answers" && context.method === "POST") {
@@ -2166,6 +2769,8 @@ export interface SwarmMountOptions extends SwarmHubOptions {
   readonly operatorToken?: string;
   /** Signed-in users who may control a swarm, besides the operator credential. */
   readonly approvers?: readonly string[];
+  /** The server's sign-in, which finds the user of a control request. Without it only the operator is known. */
+  readonly authenticate?: ServeAuthenticate;
   /**
    * The origin workers reach this server at, read per request. An `https:` one says a TLS proxy stands in front, and
    * only then is that proxy's `X-Forwarded-Proto` believed. Without it, only loopback requests may be plain http.
@@ -2181,8 +2786,11 @@ const STORE_RETRY_MS = 5_000;
 /** The mount's one hub, opened when it is first needed. Opening is one synchronous step, so requests never open two. */
 interface LazySwarmHub {
   open(): SwarmHub;
-  /** The hub, if there is one or its file is there. A swarm's token is known nowhere else, so a refused caller makes no file. */
-  existing(): SwarmHub | undefined;
+  /**
+   * The hub, if there is one or its file is there. A swarm's token is known nowhere else, so a refused caller makes no
+   * file. Whether a shared store knows a token shows only when it is open; a caller without any token never opens it.
+   */
+  existing(token: string | undefined): SwarmHub | undefined;
 }
 
 /**
@@ -2190,8 +2798,10 @@ interface LazySwarmHub {
  * opens with the first request that needs it, or here when an earlier server left a swarm with work to finish. `warn`
  * hears of a file that could not be read here; the server starts, and the swarm routes try again and answer the error.
  *
- * With two servers on one file, one without an open hub takes over nothing of the other: the take-back of a dead
- * worker's member, and the board rows, wait there for the first swarm request that opens its hub.
+ * With two servers on one file or one shared store, one without an open hub takes over nothing of the other: the
+ * take-back of a dead worker's member, and the board rows, wait there for the first swarm request that opens its hub.
+ *
+ * With a shared store, a file that an earlier server left with work to finish is finished first, by this server alone.
  */
 export function createSwarmMount(
   options: SwarmMountOptions = {},
@@ -2203,6 +2813,7 @@ export function createSwarmMount(
   close(): void;
 } {
   const file = options.databasePath === ":memory:" ? undefined : options.databasePath;
+  const { shared, ...local } = options;
   let hub: SwarmHub | undefined;
   let closed = false;
   const open = (): SwarmHub => {
@@ -2231,9 +2842,10 @@ export function createSwarmMount(
   };
   const lazy: LazySwarmHub = {
     open: answering,
-    existing: () => {
+    existing: (token) => {
       if (hub !== undefined) return hub;
-      if (file === undefined || !existsSync(file)) return undefined;
+      if (shared === undefined ? file === undefined || !existsSync(file) : token === undefined)
+        return undefined;
       if (failure !== undefined && performance.now() - failure.at < STORE_RETRY_MS)
         throw failure.error;
       return answering();
@@ -2244,8 +2856,14 @@ export function createSwarmMount(
   } else if (file !== undefined && existsSync(file)) {
     let found: OpenSwarmHub | undefined;
     try {
-      found = openSwarmHub(options);
-      if (found.unfinished()) hub = found.hub;
+      found = openSwarmHub(local);
+      if (found.unfinished()) {
+        hub = found.hub;
+        if (shared !== undefined)
+          warn(
+            "The local swarm file has work left, so this server finishes it there and shares no swarm. Restart it after that.",
+          );
+      }
     } catch (error) {
       warn(refusal(error).message);
     } finally {
@@ -2256,6 +2874,7 @@ export function createSwarmMount(
     ...(options.databasePath === undefined ? {} : { databasePath: options.databasePath }),
     ...options.mailbox,
   });
+  const relays = createSwarmRelayExchange();
   const mount: ServeMount = {
     name: "swarm",
     matches: ({ pathname }) => pathname.startsWith(`${SWARM_PREFIX}/`) || mailbox.matches(pathname),
@@ -2264,13 +2883,7 @@ export function createSwarmMount(
     handle: (context) =>
       mailbox.matches(context.pathname)
         ? mailbox.handle(context)
-        : handleSwarm(
-            context,
-            lazy,
-            options.operatorToken,
-            options.approvers ?? [],
-            options.publicOrigin?.(),
-          ),
+        : handleSwarm(context, lazy, options, relays),
   };
   return {
     mount,

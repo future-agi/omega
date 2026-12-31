@@ -42,7 +42,7 @@ import { assertManagedSocietyMemberRoute, currentManagedMemberTaskPin, ManagedSo
 import { createId } from "./id.js";
 import type { SocietyControlVerb } from "./harness-os/society/collaboration.js";
 import { steerRun, type RunSteerOutcome } from "./run-steer.js";
-import { ownField } from "./own-fields.js";
+import { ownField } from "./own-fields.js"; import { removeSocietyDurableQueueFile } from "./society-durable-queue-file.js";
 import {
   runSociety,
   createMockDecompositionProvider,
@@ -2853,7 +2853,16 @@ async function runSocietyTreeImpl(
   if (deliberationSession !== undefined) {
     recordSocietyDeliberationTelemetry(treeResult, deliberationSession.telemetry());
   }
+  removeFinishedPlan(rootResult, options);
   return treeResult;
+}
+
+/** A helper can finish what the root left open. A tree that succeeded has nothing to resume, so its root's plan holds no later run. */
+function removeFinishedPlan({ succeeded, runResult }: NodeResult, options: RunSocietyTreeOptions): void {
+  const dispatch = ownField(options.runtimeOptions ?? {}, "durableDispatch");
+  const receipt = runResult.durableDispatch;
+  if (!succeeded || typeof dispatch !== "object" || dispatch.queueFilePath !== undefined) return;
+  if (receipt?.planHash !== undefined && receipt.queueFilePath !== undefined) removeSocietyDurableQueueFile(receipt.queueFilePath);
 }
 
 /** The reason runSocietyTree's run signal carries when it stops the calls still running once its result is final. */

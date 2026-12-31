@@ -34,4 +34,5 @@ export function serveMountFor(request: ServeMountRequest, mounts: readonly Serve
   return mount;
 }
 
+export { createSwarmMount, createSwarmPostgresStore } from "./swarm.js";
 export type { ServeMount, ServeMountAccess, ServeMountContext, ServeMountRequest } from "./types.js";

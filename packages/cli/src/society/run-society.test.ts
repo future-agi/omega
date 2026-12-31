@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { EchoModelProvider, createMockDecompositionProvider, type ModelProvider, type ModelRequest, type ModelStreamEvent, type SwarmDispatchHubClient, type SwarmDispatchRequest } from "@omega/core";
 import { createMockEmergenceProvider } from "@omega/core/testing";
-import { runSociety, resolveSocietyDepth, resolveSocietyBudget, resolveSocietyBudgetFromArgs, DEFAULT_MAX_DEPTH, DEFAULT_MAX_AGENTS } from "./run-society.js";
+import { runSociety, resolveSocietyDepth, resolveSocietyBudget, resolveSocietyBudgetFromArgs, resolveSocietyReplanFromArgs, DEFAULT_MAX_DEPTH, DEFAULT_MAX_AGENTS } from "./run-society.js";
 import type { SocietyEvent } from "./contract.js";
 
 /** Streams two deltas then completes — mimics a real model so per-member live narration (Phase M) is testable. */
@@ -96,6 +96,101 @@ describe("runSociety adapter (Phase B)", () => {
     expect(keys).toEqual(requests.map((request) => `swarm-test/${request.nodeId}/${request.subtaskId}`));
     expect(requests.map((request) => request.payload["objective"]).sort()).toEqual(["one", "two"]);
   });
+
+  it("--swarm resumes the same id after a worker loss and runs only unfinished work", async () => {
+    const swarmId = `resume-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const firstRequests: SwarmDispatchRequest[] = [];
+    const firstClient: SwarmDispatchHubClient = {
+      enqueue: (request) => void firstRequests.push(request),
+      waitForResult: async (request) => {
+        if (request.subtaskId === "subtask-2") throw new Error("worker lost");
+        return { artifact: `remote:${request.subtaskId}` };
+      },
+    };
+    const options = {
+      provider: new EchoModelProvider(),
+      emergenceProvider: createMockEmergenceProvider(),
+      decompositionProvider: createMockDecompositionProvider([
+        { id: "subtask-1", objective: "one", role: "researcher", dependsOn: [], successCriterion: "one" },
+        { id: "subtask-2", objective: "two", role: "implementer", dependsOn: [], successCriterion: "two" },
+      ]),
+      depth: 0,
+      replan: false,
+    } as const;
+    await runSociety({ text: "resume this swarm" }, { ...options, swarmHub: { client: firstClient, swarmId } }, () => {});
+
+    const resumedRequests: SwarmDispatchRequest[] = [];
+    const resumedClient: SwarmDispatchHubClient = {
+      enqueue: (request) => void resumedRequests.push(request),
+      waitForResult: async (request) => ({ artifact: `resumed:${request.subtaskId}` }),
+    };
+    const resumed = await runSociety({ text: "resume this swarm" }, { ...options, swarmHub: { client: resumedClient, swarmId } }, () => {});
+    expect(firstRequests.map((request) => request.subtaskId).sort()).toEqual(["subtask-1", "subtask-2"]);
+    expect(resumedRequests.map((request) => request.subtaskId)).toEqual(["subtask-2"]);
+    expect(resumed.text).toContain("resumed:subtask-2");
+  }, 15_000);
+
+  it("--replan is explicit and a changed cached swarm plan is refused without it", async () => {
+    expect(resolveSocietyReplanFromArgs([])).toBe(false);
+    expect(resolveSocietyReplanFromArgs(["--swarm", "hub", "--replan"])).toBe(true);
+    const swarmId = `plan-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const client: SwarmDispatchHubClient = {
+      enqueue: () => {},
+      waitForResult: async () => { throw new Error("worker lost"); },
+    };
+    const base = {
+      provider: new EchoModelProvider(),
+      emergenceProvider: createMockEmergenceProvider(),
+      depth: 0,
+      replan: false,
+    } as const;
+    await runSociety({ text: "plan lock" }, {
+      ...base,
+      decompositionProvider: createMockDecompositionProvider([
+        { id: "same", objective: "original", role: "researcher", dependsOn: [], successCriterion: "done" },
+      ]),
+      swarmHub: { client, swarmId },
+    }, () => {});
+    await expect(runSociety({ text: "plan lock" }, {
+      ...base,
+      decompositionProvider: createMockDecompositionProvider([
+        { id: "same", objective: "changed", role: "researcher", dependsOn: [], successCriterion: "done" },
+      ]),
+      swarmHub: { client, swarmId },
+    }, () => {})).rejects.toThrow(/society resume refused:.*plan hash.*replan/i);
+  }, 15_000);
+
+  it("--replan replaces a changed cached swarm plan and dispatches the new work", async () => {
+    const swarmId = `replan-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+    const requests: SwarmDispatchRequest[] = [];
+    const client: SwarmDispatchHubClient = {
+      enqueue: (request) => void requests.push(request),
+      waitForResult: async () => { throw new Error("worker lost"); },
+    };
+    const common = {
+      provider: new EchoModelProvider(),
+      emergenceProvider: createMockEmergenceProvider(),
+      depth: 0,
+    } as const;
+    await runSociety({ text: "replace plan" }, {
+      ...common,
+      replan: false,
+      decompositionProvider: createMockDecompositionProvider([
+        { id: "same", objective: "original", role: "researcher", dependsOn: [], successCriterion: "done" },
+      ]),
+      swarmHub: { client, swarmId },
+    }, () => {});
+    const before = requests.length;
+    await runSociety({ text: "replace plan" }, {
+      ...common,
+      replan: true,
+      decompositionProvider: createMockDecompositionProvider([
+        { id: "same", objective: "changed", role: "researcher", dependsOn: [], successCriterion: "done" },
+      ]),
+      swarmHub: { client, swarmId },
+    }, () => {});
+    expect(requests.slice(before).map((request) => request.payload["objective"])).toEqual(["changed"]);
+  }, 15_000);
 
   it("threads prior conversation turns into the society goal (multi-turn follow-up has context)", async () => {
     const capture = new CapturingProvider();

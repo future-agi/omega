@@ -44,15 +44,19 @@ export type {
 export { startsRun } from "./serve/front-server.js";
 export {
   createSwarmHub,
+  createSwarmPostgresStore,
   type SwarmDispatchInput,
   type SwarmHeldLease,
+  type SwarmHeldMember,
   type SwarmHub,
   type SwarmHubOptions,
   type SwarmLease,
   type SwarmLeaseRequest,
   type SwarmMountOptions,
+  type SwarmPostgresOptions,
   type SwarmProgress,
   type SwarmResult,
+  type SwarmSharedStore,
   type SwarmWorkItem,
 } from "./serve/mounts/swarm.js";
 export { startLoopbackSwarmHub, type LoopbackSwarmHub } from "./serve/swarm-loopback.js";

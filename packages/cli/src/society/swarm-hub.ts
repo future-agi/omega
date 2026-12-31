@@ -7,11 +7,15 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import {
+  createSwarmHubControl,
   createSwarmHubDispatchClient,
+  createSwarmRelayPort,
   type JsonObject,
   LocalOnlyError,
   localOnlyFetch,
+  type SwarmControlResult,
   type SwarmDispatchHubClient,
+  type SwarmHubControlClient,
   type SwarmHubResult,
 } from "@omega/core";
 import { maskServerPostBody, OmegaServerHttpError } from "../omega-server-client.js";
@@ -25,6 +29,32 @@ export interface SwarmPlannerTarget {
   readonly operatorToken: string;
   /** The swarm's own token, which its workers join with. */
   readonly swarmToken: string;
+}
+
+/** The dispatch and control seams made available by one `--swarm` connection. */
+export interface SwarmHubConnection extends SwarmDispatchHubClient {
+  /** Status-compatible adapter for `createSocietyTreeControl({ remote: control })`. */
+  readonly control: SwarmHubControlClient;
+  /** Alias used by board and Studio callers that want direct pause/resume/stop/steer methods. */
+  readonly controller: SwarmHubController;
+  /** Explicit alias for callers that name the remote control plane. */
+  readonly swarmControl: SwarmHubControlClient;
+}
+
+export type SwarmHubController = Pick<SwarmHubControlClient, "pause" | "resume" | "stop" | "steer">;
+export type SwarmHubControlResult = SwarmControlResult;
+
+/** Creates the control adapter for a run without opening or mutating the swarm. */
+export function createSwarmHubController(
+  target: SwarmPlannerTarget,
+  { fetchImpl }: { readonly fetchImpl?: typeof fetch } = {},
+): SwarmHubControlClient {
+  return createSwarmHubControl({
+    serverUrl: target.serverUrl,
+    swarmId: target.swarmId,
+    token: target.operatorToken,
+    ...(fetchImpl === undefined ? {} : { fetchImpl }),
+  });
 }
 
 const CALL_TIMEOUT_MS = 30_000;
@@ -47,7 +77,7 @@ function transient(error: unknown): boolean {
 export async function connectSwarmHub(
   target: SwarmPlannerTarget,
   { fetchImpl, retryMs = 1_000 }: { fetchImpl?: typeof fetch; retryMs?: number } = {},
-): Promise<SwarmDispatchHubClient> {
+): Promise<SwarmHubConnection> {
   const send = localOnlyFetch(fetchImpl ?? fetch, "A remote Omega server");
   const swarms = "/swarm/v1/swarms";
   const swarm = `${swarms}/${pathSegment(target.swarmId)}`;
@@ -141,8 +171,23 @@ export async function connectSwarmHub(
             }),
           { forMs: CANCEL_MS },
         ),
+      ...createSwarmRelayPort(async (_swarm, path, body) => {
+        const pathname = `${swarm}${path}`;
+        const secrets = [target.operatorToken, target.swarmToken];
+        const masked = body === undefined ? undefined : maskServerPostBody(pathname, body, secrets);
+        return JSON.parse(await call(pathname, target.operatorToken, masked)) as unknown;
+      }),
     },
     { pollMs: RESULT_POLL_MS },
   );
-  return { ...client, modelAway: () => modelAway };
+  const control = createSwarmHubController(target, {
+    ...(fetchImpl === undefined ? {} : { fetchImpl }),
+  });
+  return {
+    ...client,
+    modelAway: () => modelAway,
+    control,
+    controller: control,
+    swarmControl: control,
+  };
 }

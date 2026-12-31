@@ -14,6 +14,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import {
   createAgentMessage,
+  createWorkQueuePostgresEventStore,
   createWorkQueueSqliteEventStore,
   PostgresAgentMailboxStore,
   type AgentMailboxDelivery,
@@ -25,6 +26,7 @@ import {
   type CreateAgentMailboxSessionInput,
   type CreateAgentMessageInput,
   type JsonObject,
+  type WorkQueueEventStore,
 } from "@omega/core";
 import type { ServeMountContext } from "./types.js";
 
@@ -35,6 +37,7 @@ const MAX_SSE_BUFFER_BYTES = 1 << 20;
 const DEFAULT_INBOX_SIZE = 1_000;
 const DEFAULT_RATE = { max: 600, windowMs: 60_000 } as const;
 const MAILBOX_STREAM = "agent-mailboxes";
+const MAILBOX_POLL_INTERVAL_MS = 100;
 const UNTRUSTED_BOUNDARY = "untrusted-inter-agent-artifact";
 const OPERATOR: AgentReference = { id: "operator", kind: "system" };
 
@@ -206,6 +209,63 @@ function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
+function deliveryStamp(delivery: AgentMailboxDelivery): string {
+  return JSON.stringify(delivery);
+}
+
+function deliveriesInMailboxEvent(event: unknown): readonly AgentMailboxDelivery[] {
+  const eventObject = objectOf(event);
+  const item = objectOf(eventObject?.item);
+  const payload = objectOf(item?.payload);
+  if (payload?.protocol !== "omega-agent-mailbox-postgres-event/v0") return [];
+  const values: unknown[] = [];
+  if (Array.isArray(payload.changes)) {
+    for (const change of payload.changes) {
+      const entry = objectOf(change);
+      if (entry?.kind === "delivery") values.push(entry.value);
+    }
+  }
+  const snapshot = objectOf(payload.snapshot);
+  if (Array.isArray(snapshot?.deliveries)) values.push(...snapshot.deliveries);
+  return values.filter((value): value is AgentMailboxDelivery => {
+    const delivery = objectOf(value);
+    return (
+      delivery !== undefined &&
+      typeof delivery.id === "string" &&
+      Object.hasOwn(delivery, "sessionId") &&
+      typeof delivery.sessionId === "string" &&
+      typeof delivery.sequence === "number"
+    );
+  });
+}
+
+function snapshotDeliveryIdsInMailboxEvent(
+  event: unknown,
+  sessionId: string,
+): Set<string> | undefined {
+  const eventObject = objectOf(event);
+  const item = objectOf(eventObject?.item);
+  const payload = objectOf(item?.payload);
+  const snapshot = objectOf(payload?.snapshot);
+  if (!Array.isArray(snapshot?.deliveries)) return undefined;
+  return new Set(
+    snapshot.deliveries.flatMap((value) => {
+      const delivery = objectOf(value);
+      return delivery !== undefined &&
+        Object.hasOwn(delivery, "sessionId") &&
+        delivery.sessionId === sessionId &&
+        typeof delivery.id === "string"
+        ? [delivery.id]
+        : [];
+    }),
+  );
+}
+
+function eventSequence(event: unknown): number | undefined {
+  const sequence = objectOf(event)?.seq;
+  return typeof sequence === "number" && Number.isSafeInteger(sequence) ? sequence : undefined;
+}
+
 /** The file of the hub and the mailboxes holds members' prompts, results and mail, so only the server's own user may read it. */
 export function keepPrivate(file: string): void {
   mkdirSync(path.dirname(file), { recursive: true });
@@ -222,6 +282,7 @@ export function createAgentMailboxRoutes(
   options: AgentMailboxRoutesOptions = {},
 ): AgentMailboxRoutes {
   const now = options.now ?? Date.now;
+  let closed = false;
   // Opened on the first mailbox request, so a server that never uses mailboxes opens no connection and creates no table.
   let opened: AgentMailboxStore | undefined;
   const local = (databasePath = ":memory:"): AgentMailboxStore => {
@@ -252,7 +313,34 @@ export function createAgentMailboxRoutes(
         : DEFAULT_RATE.windowMs,
   };
   const windows = new Map<string, { startedAt: number; count: number }>();
-  const subscribers = new Map<string, Set<ServerResponse>>();
+  interface MailboxSubscription {
+    readonly listeners: Set<ServerResponse>;
+    readonly known: Map<string, string>;
+    readonly tail: WorkQueueEventStore | undefined;
+    readonly ownsTail: boolean;
+    cursor: number;
+    polling: boolean;
+    timer: ReturnType<typeof setTimeout> | undefined;
+  }
+
+  const subscribers = new Map<string, MailboxSubscription>();
+
+  const stopSubscription = (sessionId: string, subscription: MailboxSubscription): void => {
+    if (subscribers.get(sessionId) !== subscription) return;
+    if (subscription.timer !== undefined) clearTimeout(subscription.timer);
+    subscription.timer = undefined;
+    subscribers.delete(sessionId);
+    if (subscription.ownsTail) subscription.tail?.close?.();
+  };
+
+  const removeListener = (
+    sessionId: string,
+    subscription: MailboxSubscription,
+    response: ServerResponse,
+  ): void => {
+    subscription.listeners.delete(response);
+    if (subscription.listeners.size === 0) stopSubscription(sessionId, subscription);
+  };
 
   const consumeRate = (senderId: string): void => {
     const at = now();
@@ -274,19 +362,67 @@ export function createAgentMailboxRoutes(
   };
 
   const publish = (delivery: AgentMailboxDelivery): void => {
-    const listeners = subscribers.get(delivery.sessionId);
-    if (listeners === undefined) return;
+    const subscription = subscribers.get(delivery.sessionId);
+    if (subscription === undefined) return;
+    subscription.known.set(delivery.id, deliveryStamp(delivery));
     const text = frame("delivery", delivery, delivery.sequence);
-    for (const response of listeners) {
+    for (const response of subscription.listeners) {
       // A subscriber that stopped reading is ended rather than buffered without bound; it reconnects with Last-Event-ID.
       if (response.writableLength > MAX_SSE_BUFFER_BYTES) {
-        listeners.delete(response);
+        subscription.listeners.delete(response);
         response.end();
         continue;
       }
       response.write(text);
     }
-    if (listeners.size === 0) subscribers.delete(delivery.sessionId);
+    if (subscription.listeners.size === 0) stopSubscription(delivery.sessionId, subscription);
+  };
+
+  const schedulePoll = (sessionId: string, subscription: MailboxSubscription): void => {
+    if (options.postgres === undefined || closed || subscribers.get(sessionId) !== subscription)
+      return;
+    if (subscription.timer !== undefined || subscription.listeners.size === 0) return;
+    subscription.timer = setTimeout(() => {
+      subscription.timer = undefined;
+      if (
+        closed ||
+        subscribers.get(sessionId) !== subscription ||
+        subscription.listeners.size === 0
+      )
+        return;
+      if (subscription.polling) {
+        schedulePoll(sessionId, subscription);
+        return;
+      }
+      subscription.polling = true;
+      void Promise.resolve()
+        .then(() => {
+          if (subscription.tail === undefined) return;
+          const events =
+            subscription.tail.loadAfter?.(subscription.cursor) ?? subscription.tail.load();
+          for (const event of events) {
+            const sequence = eventSequence(event);
+            if (sequence !== undefined)
+              subscription.cursor = Math.max(subscription.cursor, sequence);
+            const snapshotIds = snapshotDeliveryIdsInMailboxEvent(event, sessionId);
+            if (snapshotIds !== undefined)
+              for (const id of subscription.known.keys())
+                if (!snapshotIds.has(id)) subscription.known.delete(id);
+            for (const delivery of deliveriesInMailboxEvent(event))
+              if (
+                delivery.sessionId === sessionId &&
+                subscription.known.get(delivery.id) !== deliveryStamp(delivery)
+              )
+                publish(delivery);
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          subscription.polling = false;
+          schedulePoll(sessionId, subscription);
+        });
+    }, MAILBOX_POLL_INTERVAL_MS);
+    subscription.timer.unref?.();
   };
 
   /** A non-operator principal sees and uses only sessions that list it. */
@@ -479,26 +615,71 @@ export function createAgentMailboxRoutes(
   const events = async (context: ServeMountContext, caller: Caller, sessionId: string) => {
     context.req.resume();
     await session(caller, sessionId);
-    const snapshot = await store().snapshot(sessionId);
-    const header = context.req.headers["last-event-id"];
-    const after = typeof header === "string" && /^\d+$/u.test(header) ? Number(header) : -1;
-    context.res.writeHead(200, {
-      ...headersOf(context),
-      "content-type": "text/event-stream",
-      connection: "keep-alive",
-    });
-    if (after < 0) context.res.write(frame("snapshot", snapshot));
-    for (const delivery of snapshot.deliveries)
-      if (delivery.sequence > after)
-        context.res.write(frame("delivery", delivery, delivery.sequence));
-    const listeners = subscribers.get(sessionId) ?? new Set<ServerResponse>();
-    listeners.add(context.res);
-    subscribers.set(sessionId, listeners);
-    context.res.once("close", () => {
-      listeners.delete(context.res);
-      if (listeners.size === 0 && subscribers.get(sessionId) === listeners)
-        subscribers.delete(sessionId);
-    });
+    const existing = subscribers.get(sessionId);
+    const subscription =
+      existing ??
+      ({
+        listeners: new Set<ServerResponse>(),
+        known: new Map<string, string>(),
+        tail:
+          options.postgres?.eventStore ??
+          (options.postgres === undefined
+            ? undefined
+            : createWorkQueuePostgresEventStore(
+                (() => {
+                  const { eventStore: _ignored, ...postgres } = options.postgres;
+                  return { ...postgres, streamId: options.postgres.streamId ?? MAILBOX_STREAM };
+                })(),
+              )),
+        ownsTail:
+          options.postgres !== undefined &&
+          options.postgres.eventStore === undefined &&
+          options.postgres.client === undefined,
+        cursor: -1,
+        polling: false,
+        timer: undefined,
+      } satisfies MailboxSubscription);
+    const isNew = existing === undefined;
+    if (isNew) subscribers.set(sessionId, subscription);
+    try {
+      if (subscription.tail !== undefined && subscription.cursor < 0) {
+        for (const event of subscription.tail.load()) {
+          const sequence = eventSequence(event);
+          if (sequence !== undefined) subscription.cursor = Math.max(subscription.cursor, sequence);
+        }
+      }
+      const snapshot = await store().snapshot(sessionId);
+      if (closed || subscribers.get(sessionId) !== subscription) {
+        context.res.end();
+        return;
+      }
+      const header = context.req.headers["last-event-id"];
+      const after = typeof header === "string" && /^\d+$/u.test(header) ? Number(header) : -1;
+      context.res.writeHead(200, {
+        ...headersOf(context),
+        "content-type": "text/event-stream",
+        connection: "keep-alive",
+      });
+      if (after < 0) context.res.write(frame("snapshot", snapshot));
+      for (const delivery of snapshot.deliveries) {
+        const stamp = deliveryStamp(delivery);
+        // The poll skips what is known, so whoever listened before has to hear of it here.
+        if (subscription.known.get(delivery.id) !== stamp)
+          for (const other of subscription.listeners)
+            if (!other.destroyed) other.write(frame("delivery", delivery, delivery.sequence));
+        subscription.known.set(delivery.id, stamp);
+        if (delivery.sequence > after)
+          context.res.write(frame("delivery", delivery, delivery.sequence));
+      }
+      subscription.listeners.add(context.res);
+      context.res.once("close", () => {
+        removeListener(sessionId, subscription, context.res);
+      });
+      schedulePoll(sessionId, subscription);
+    } catch (error) {
+      if (isNew) stopSubscription(sessionId, subscription);
+      throw error;
+    }
   };
 
   const handle = async (context: ServeMountContext): Promise<void> => {
@@ -557,8 +738,11 @@ export function createAgentMailboxRoutes(
       pathname.startsWith("/agent-mailbox-deliveries/"),
     handle,
     close: () => {
-      for (const listeners of subscribers.values())
-        for (const response of listeners) response.end();
+      closed = true;
+      for (const [sessionId, subscription] of subscribers) {
+        for (const response of subscription.listeners) response.end();
+        stopSubscription(sessionId, subscription);
+      }
       subscribers.clear();
       if (options.store === undefined) opened?.close?.();
     },

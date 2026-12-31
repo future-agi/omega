@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/help/upgrading.md": {
       "install.sh:1-12": [{ "text": "#!/usr/bin/env bash", "sha": "3180f9d2c960" }],
-      "packages/agent-server/src/serve/agent-server.ts:323": [{ "text": "const studioPage = !uiDisabled && (studioOption ?? (!noStudioEnv && !openAddress));", "sha": "d9e833e9af58" }],
+      "packages/agent-server/src/serve/agent-server.ts:338": [{ "text": "const studioPage = !uiDisabled && (studioOption ?? (!noStudioEnv && !openAddress));", "sha": "d9e833e9af58" }],
       "packages/agent-server/src/serve/mounts/channels-telegram.ts:642-645": [{ "text": "// One conversation per DM chat (and topic), and per member in a group or channel. A DM keeps its pre-member key.", "sha": "d7a43e7abffc" }],
       "packages/cli/scripts/apply-bundle-swap.sh:177-204": [{ "text": "KEEP_FAILURE=\"\"", "sha": "53fd907be770" }],
       "packages/cli/src/auth-claude-routes.ts:289-337": [{ "text": "/**", "sha": "253e4c991521" }],

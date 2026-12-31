@@ -26448,7 +26448,7 @@ export function createSwarm(options: OmegaSwarmOptions): OmegaSwarm;
 export function createSwarmDispatchExecutor(hubClient: SwarmDispatchHubClient, options?: SwarmDispatchExecutorOptions): (input: SwarmDispatchExecutorInput) => Promise<string>;
 
 // @public
-export function createSwarmHubControl(options: SwarmHubControlOptions): SocietyRemoteControl;
+export function createSwarmHubControl(options: SwarmHubControlOptions): SwarmHubControlClient;
 
 // @public
 export function createSwarmHubDispatchClient(hub: SwarmHubPort, options?: {
@@ -26460,6 +26460,14 @@ export function createSwarmPoolReconciler(options: {
     readonly pools: readonly SwarmWorkerPool[];
     readonly demand: () => SwarmPressure | Promise<SwarmPressure>;
 }): SwarmPoolReconciler;
+
+// @public
+export function createSwarmRelayExchange(options?: {
+    readonly now?: () => number;
+}): SwarmRelayExchange;
+
+// @public
+export function createSwarmRelayPort(send: (swarmId: string, path: string, body?: JsonObject) => Promise<unknown>): Required<Pick<SwarmHubPort, "relays" | "answerRelay">>;
 
 // @public
 export function createSwarmRouter(options: SwarmRouterOptions): SwarmRouter;
@@ -74309,6 +74317,12 @@ export function parseSocietyCapabilityMarkers(artifact: string, marker?: string)
 export function parseSwarmPools(spec: unknown): readonly SwarmPool[];
 
 // @public
+export function parseSwarmRelayAnswer(value: unknown): SwarmRelayAnswer | undefined;
+
+// @public
+export function parseSwarmRelayAsk(value: unknown): SwarmRelayAsk | undefined;
+
+// @public
 export function parseTraceparent(value: string | readonly string[] | undefined): TraceParent | undefined;
 
 // @public
@@ -99827,6 +99841,12 @@ export const SWARM_HOSTED_POOL_DRIVERS: readonly ["e2b", "daytona", "modal", "om
 export const SWARM_POOL_TOKEN_ENV = "OMEGA_SWARM_TOKEN";
 
 // @public
+export const SWARM_RELAY_PATH = "/swarm/v1/relay";
+
+// @public
+export const SWARM_RELAY_WAIT_MS = 25000;
+
+// @public
 export const SWARM_RESULT_POLL_MS = 200;
 
 // @public
@@ -99880,7 +99900,63 @@ export interface SwarmAnswerSlice {
 }
 
 // @public
-export function swarmControlPath(swarmId: string, request: SocietyRemoteControlRequest): string;
+export function swarmControlPath(swarmId: string, request: SocietyRemoteControlRequest | SwarmHubControlRequest): string;
+
+// @public
+export interface SwarmControlReceipt {
+    // (undocumented)
+    readonly [key: string]: unknown;
+    // (undocumented)
+    readonly action: SwarmHubControlAction;
+    // (undocumented)
+    readonly actor: string;
+    // (undocumented)
+    readonly hash: string;
+    // (undocumented)
+    readonly id: string;
+    // (undocumented)
+    readonly members: readonly string[];
+    // (undocumented)
+    readonly noteLength?: number;
+    // (undocumented)
+    readonly noteSha256?: string;
+    // (undocumented)
+    readonly previousHash: string | null;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly scope: SwarmHubControlScope;
+    // (undocumented)
+    readonly seq: number;
+    // (undocumented)
+    readonly status: SocietyRemoteControlStatus;
+    // (undocumented)
+    readonly swarmId: string;
+    // (undocumented)
+    readonly targetId?: string;
+}
+
+// @public
+export interface SwarmControlResult {
+    // (undocumented)
+    readonly [key: string]: unknown;
+    // (undocumented)
+    readonly action?: SwarmHubControlAction;
+    // (undocumented)
+    readonly events?: readonly unknown[];
+    // (undocumented)
+    readonly members?: readonly string[];
+    // (undocumented)
+    readonly receipt?: SwarmControlReceipt;
+    // (undocumented)
+    readonly scope?: SwarmHubControlScope;
+    // (undocumented)
+    readonly status: SocietyRemoteControlStatus;
+    // (undocumented)
+    readonly swarmId?: string;
+    // (undocumented)
+    readonly targetId?: string;
+}
 
 // @public
 export interface SwarmDemand extends SwarmPoolWorkload {
@@ -99922,6 +99998,7 @@ export interface SwarmDispatchHubClient {
     cancel?(request: Pick<SwarmDispatchRequest, "swarmId" | "idempotencyKey">): unknown;
     enqueue(request: SwarmDispatchRequest): unknown;
     modelAway?(): string | undefined;
+    readonly relaysOverHub?: boolean;
     serveRelay?(idempotencyKey: string, handler: SwarmMemberRelayHandler): () => void;
     waitForResult(request: Pick<SwarmDispatchRequest, "swarmId" | "nodeId" | "subtaskId" | "idempotencyKey" | "signal">): Promise<SwarmDispatchResult | string>;
 }
@@ -99942,6 +100019,7 @@ export interface SwarmDispatchRequest {
     readonly subtaskId: string;
     // (undocumented)
     readonly swarmId: string;
+    readonly work?: string;
 }
 
 // @public
@@ -99951,6 +100029,37 @@ export interface SwarmDispatchResult {
     readonly sequence?: number;
     // (undocumented)
     readonly usage?: SwarmMemberUsage;
+}
+
+// @public
+export type SwarmHubControlAction = "pause" | "resume" | "stop" | "steer" | "retry" | "reassign" | "hold" | "release";
+
+// @public
+export interface SwarmHubControlClient extends SocietyRemoteControl {
+    readonly controlWithReceipt: (request: SwarmHubControlRequest) => Promise<SwarmControlResult>;
+    // (undocumented)
+    readonly hold: (reason?: string) => Promise<SwarmControlResult>;
+    // (undocumented)
+    readonly pause: (memberId: string, options?: Omit<SwarmHubControlRequest, "scope" | "action" | "memberId">) => Promise<SwarmControlResult>;
+    // (undocumented)
+    readonly pauseSquad: (squadId: string, options?: Omit<SwarmHubControlRequest, "scope" | "action" | "squadId">) => Promise<SwarmControlResult>;
+    readonly receipts: () => Promise<readonly SwarmControlReceipt[]>;
+    // (undocumented)
+    readonly release: (reason?: string) => Promise<SwarmControlResult>;
+    // (undocumented)
+    readonly resume: (memberId: string, options?: Omit<SwarmHubControlRequest, "scope" | "action" | "memberId">) => Promise<SwarmControlResult>;
+    // (undocumented)
+    readonly resumeSquad: (squadId: string, options?: Omit<SwarmHubControlRequest, "scope" | "action" | "squadId">) => Promise<SwarmControlResult>;
+    // (undocumented)
+    readonly steer: (memberId: string, note: string, options?: Omit<SwarmHubControlRequest, "scope" | "action" | "memberId" | "note">) => Promise<SwarmControlResult>;
+    // (undocumented)
+    readonly steerSquad: (squadId: string, note: string, options?: Omit<SwarmHubControlRequest, "scope" | "action" | "squadId" | "note">) => Promise<SwarmControlResult>;
+    // (undocumented)
+    readonly stop: (memberId: string, options?: Omit<SwarmHubControlRequest, "scope" | "action" | "memberId">) => Promise<SwarmControlResult>;
+    // (undocumented)
+    readonly stopSquad: (squadId: string, options?: Omit<SwarmHubControlRequest, "scope" | "action" | "squadId">) => Promise<SwarmControlResult>;
+    // (undocumented)
+    readonly stopSwarm: (reason?: string) => Promise<SwarmControlResult>;
 }
 
 // @public
@@ -99964,6 +100073,30 @@ export interface SwarmHubControlOptions {
 }
 
 // @public
+export interface SwarmHubControlRequest {
+    // (undocumented)
+    readonly action: SwarmHubControlAction;
+    readonly idempotencyKey?: string;
+    // (undocumented)
+    readonly labels?: Readonly<Record<string, string>>;
+    // (undocumented)
+    readonly memberId?: string;
+    // (undocumented)
+    readonly nodeId?: string;
+    // (undocumented)
+    readonly note?: string;
+    // (undocumented)
+    readonly reason?: string;
+    // (undocumented)
+    readonly scope: SwarmHubControlScope;
+    // (undocumented)
+    readonly squadId?: string;
+}
+
+// @public
+export type SwarmHubControlScope = "member" | "squad" | "swarm";
+
+// @public
 export interface SwarmHubDispatchClient extends SwarmDispatchHubClient {
     // (undocumented)
     relay(idempotencyKey: string, request: SwarmMemberRelayRequest): Promise<SocietyMemberAskReply>;
@@ -99971,6 +100104,7 @@ export interface SwarmHubDispatchClient extends SwarmDispatchHubClient {
 
 // @public
 export interface SwarmHubPort {
+    answerRelay?(swarmId: string, relay: Pick<SwarmMemberRelay, "taskId" | "relayId">, answer: SwarmRelayAnswer): unknown;
     cancel?(swarmId: string, idempotencyKey: string): unknown;
     // (undocumented)
     enqueue(input: {
@@ -99981,8 +100115,10 @@ export interface SwarmHubPort {
         readonly payload: JsonObject;
         readonly labels?: Readonly<Record<string, string>>;
         readonly maxAttempts?: number;
+        readonly work?: string;
         readonly signal?: AbortSignal;
     }): unknown;
+    relays?(swarmId: string): readonly SwarmMemberRelay[] | Promise<readonly SwarmMemberRelay[]>;
     results(swarmId: string, after?: number): readonly SwarmHubResult[] | Promise<readonly SwarmHubResult[]>;
 }
 
@@ -100000,6 +100136,12 @@ export interface SwarmHubResult {
     readonly sequence: number;
     // (undocumented)
     readonly status: "done" | "failed" | "dead";
+    readonly taskId: string;
+}
+
+// @public
+export interface SwarmMemberRelay extends SwarmRelayAsk {
+    // (undocumented)
     readonly taskId: string;
 }
 
@@ -100164,6 +100306,30 @@ export interface SwarmPressure {
     readonly busyWorkers: readonly string[];
     // (undocumented)
     readonly demand: readonly SwarmDemand[];
+}
+
+// @public
+export type SwarmRelayAnswer = ({
+    readonly ok: true;
+} & SocietyMemberAskReply) | {
+    readonly ok: false;
+    readonly error: string;
+};
+
+// @public
+export interface SwarmRelayAsk extends SwarmMemberRelayRequest {
+    // (undocumented)
+    readonly relayId: string;
+}
+
+// @public
+export interface SwarmRelayExchange {
+    answer(swarmId: string, relay: Pick<SwarmMemberRelay, "taskId" | "relayId">, answer: SwarmRelayAnswer): boolean;
+    ask(swarmId: string, relay: SwarmMemberRelay, wait: {
+        readonly waitMs: number;
+        readonly signal?: AbortSignal;
+    }): Promise<SwarmRelayAnswer | undefined>;
+    open(swarmId: string): readonly SwarmMemberRelay[];
 }
 
 // @public

@@ -9,11 +9,13 @@
  */
 
 import { createHash } from "node:crypto";
+import { canonicalJson } from "./canonical-json.js";
 import {
   OMEGA_REMOTE_FAN_OUT_MAX_CONCURRENCY,
   resolveRemoteFanOutConcurrency,
 } from "./fan-out-limits.js";
 import { maskedEventErrorText } from "./known-value-error-text.js";
+import { ownField } from "./own-fields.js";
 import type { SocietyMemberAskReply } from "./society-member-ask.js";
 import type { SocietyWorkerExecutorContext } from "./society-runtime.js";
 import type { JsonObject } from "./types.js";
@@ -50,6 +52,8 @@ export interface SwarmDispatchRequest {
   /** Worker labels the subtask needs. The default is the subtask's role: `{ role }`. */
   readonly requires: Readonly<Record<string, string>>;
   readonly maxAttempts: number;
+  /** Digest of what the member is asked and what its dependencies answered. The hub runs a finished key again when it differs. */
+  readonly work?: string;
   /** JSON-only member input: objective, subtask contract, peers, and the inbox with all that others hand over. */
   readonly payload: JsonObject;
   readonly signal?: AbortSignal;
@@ -93,6 +97,20 @@ export interface SwarmMemberRelayRequest {
   readonly context?: string;
 }
 
+/** A member's ask as its worker posts it. The worker repeats it under the same `relayId` until it has the answer. */
+export interface SwarmRelayAsk extends SwarmMemberRelayRequest {
+  readonly relayId: string;
+}
+
+/** An open ask as the planner reads it from the hub. `taskId` is the asking member's idempotency key, from its lease. */
+export interface SwarmMemberRelay extends SwarmRelayAsk {
+  readonly taskId: string;
+}
+
+/** The planner's answer to an ask: the other member's reply, or why there is none. */
+export type SwarmRelayAnswer =
+  ({ readonly ok: true } & SocietyMemberAskReply) | { readonly ok: false; readonly error: string };
+
 /** Answers a question that a member on a worker asked its society. */
 export type SwarmMemberRelayHandler = (
   request: SwarmMemberRelayRequest,
@@ -115,6 +133,8 @@ export interface SwarmDispatchHubClient {
   modelAway?(): string | undefined;
   /** Routes the remote member's asks and delegations to `handler` until the returned function is called. */
   serveRelay?(idempotencyKey: string, handler: SwarmMemberRelayHandler): () => void;
+  /** The hub carries asks between workers and this planner. Members are told, so none waits for an answer that cannot come. */
+  readonly relaysOverHub?: boolean;
 }
 
 /** Settings of the executor that runs a society's members through a swarm hub. */
@@ -259,7 +279,11 @@ function namingAnswers(
 }
 
 /** What the member is told, each text once: the runtime puts handoffs, recall, adopted tools and a round's text in the inbox. */
-function payloadOf(input: SwarmDispatchExecutorInput, answers: HeldAnswers): JsonObject {
+function payloadOf(
+  input: SwarmDispatchExecutorInput,
+  answers: HeldAnswers,
+  relaysOverHub: boolean,
+): JsonObject {
   const c = input.context;
   const optional: Record<string, unknown> = {
     seats: c.seats,
@@ -272,13 +296,25 @@ function payloadOf(input: SwarmDispatchExecutorInput, answers: HeldAnswers): Jso
     assignee: input.assignee,
     meshInbox: json(namingAnswers(input.meshInbox, c.dependencyHandoffs, answers)) ?? "",
     subtask: json(c.subtask) ?? null,
-    relay: { ask: c.askMember !== undefined, delegate: c.delegateToMember !== undefined },
+    relay: {
+      ask: c.askMember !== undefined,
+      delegate: c.delegateToMember !== undefined,
+      ...(relaysOverHub ? { hub: true } : {}),
+    },
   };
   for (const [key, value] of Object.entries(optional)) {
     const copy = json(value);
     if (copy !== undefined) payload[key] = copy;
   }
   return payload;
+}
+
+/** Who works, on which node and in which run is no part of it: a resumed run may seat another member. */
+function workOf({ objective, context }: SwarmDispatchExecutorInput): string {
+  const { role, successCriterion, dependsOn } = context.subtask;
+  const handed = context.dependencyHandoffs.map(({ depId, artifact }) => [depId, artifact ?? null]);
+  const work = [objective, role, successCriterion ?? null, [...dependsOn], handed];
+  return createHash("sha256").update(canonicalJson(work)).digest("hex");
 }
 
 function relayHandlerOf(context: SocietyWorkerExecutorContext): SwarmMemberRelayHandler {
@@ -291,6 +327,9 @@ function relayHandlerOf(context: SocietyWorkerExecutorContext): SwarmMemberRelay
     return call(memberId, question, extra);
   };
 }
+
+const reasonOf = (error: unknown): string =>
+  maskedEventErrorText(error instanceof Error ? error.message : String(error));
 
 /**
  * Builds the `workerExecutor` of a society whose members run on swarm workers.
@@ -333,12 +372,17 @@ export function createSwarmDispatchExecutor(
       idempotencyKey,
       requires: options.requires?.(input) ?? { role: input.context.subtask.role },
       maxAttempts: SWARM_SUBTASK_MAX_ATTEMPTS - 1, // the queue counts the runs after the first
-      payload: payloadOf(input, answers),
+      work: workOf(input),
+      payload: payloadOf(input, answers, hubClient.relaysOverHub === true),
       signal,
     };
     const result = admit(async () => {
       signal.throwIfAborted();
-      const stopRelay = hubClient.serveRelay?.(idempotencyKey, relayHandlerOf(input.context));
+      const { askMember, delegateToMember } = input.context;
+      const stopRelay =
+        askMember === undefined && delegateToMember === undefined
+          ? undefined
+          : hubClient.serveRelay?.(idempotencyKey, relayHandlerOf(input.context));
       let queued = false;
       try {
         await hubClient.enqueue(request);
@@ -351,9 +395,7 @@ export function createSwarmDispatchExecutor(
       } catch (error) {
         if (signal.aborted) await cancelOnHub(hubClient, request);
         else if (!queued || error instanceof SwarmHubRefusal)
-          options.onRefused?.(
-            `the swarm hub refused ${subtaskId}: ${maskedEventErrorText(error instanceof Error ? error.message : String(error))}`,
-          );
+          options.onRefused?.(`the swarm hub refused ${subtaskId}: ${reasonOf(error)}`);
         throw error;
       } finally {
         stopRelay?.();
@@ -403,6 +445,7 @@ export interface SwarmHubPort {
     readonly payload: JsonObject;
     readonly labels?: Readonly<Record<string, string>>;
     readonly maxAttempts?: number;
+    readonly work?: string;
     /** Aborted when the planner stops waiting for the item. */
     readonly signal?: AbortSignal;
   }): unknown;
@@ -413,6 +456,14 @@ export interface SwarmHubPort {
   ): readonly SwarmHubResult[] | Promise<readonly SwarmHubResult[]>;
   /** End the queued or running item with this idempotency key; a settled one is left as it is. */
   cancel?(swarmId: string, idempotencyKey: string): unknown;
+  /** The asks of members on workers that have no answer yet. Read while a member that may ask is out. */
+  relays?(swarmId: string): readonly SwarmMemberRelay[] | Promise<readonly SwarmMemberRelay[]>;
+  /** Hands the hub the answer to one ask. An ask that is gone is not an error: its member stopped waiting. */
+  answerRelay?(
+    swarmId: string,
+    relay: Pick<SwarmMemberRelay, "taskId" | "relayId">,
+    answer: SwarmRelayAnswer,
+  ): unknown;
 }
 
 /** A dispatch client on a hub, plus the entry point the hub uses to deliver a remote member's ask. */
@@ -431,6 +482,15 @@ interface SwarmReader {
   /** Settled before anyone waited: kept until the wait starts. */
   readonly early: Map<string, SwarmHubResult>;
   readonly waiters: Map<string, (entry: SwarmHubResult) => void>;
+}
+
+/** A running member whose asks this client answers. */
+interface ServedMember {
+  readonly handler: SwarmMemberRelayHandler;
+  /** Set when the member is enqueued: from then on its asks are read from this swarm. */
+  swarmId?: string;
+  /** Each ask runs once; its answer is kept while the member runs, as the hub may lose one and list the ask again. */
+  readonly asks: Map<string, { readonly answer: Promise<SwarmRelayAnswer>; sending: boolean }>;
 }
 
 /** The sequence of an entry that stands for a results stream the hub refused to send. */
@@ -472,7 +532,8 @@ export function createSwarmHubDispatchClient(
   options: { readonly pollMs?: number } = {},
 ): SwarmHubDispatchClient {
   const pollMs = options.pollMs ?? SWARM_RESULT_POLL_MS;
-  const relays = new Map<string, SwarmMemberRelayHandler>();
+  const served = new Map<string, ServedMember>();
+  const relaying = new Set<string>();
   const readers = new Map<string, SwarmReader>();
   const readerOf = (swarmId: string): SwarmReader => {
     let reader = readers.get(swarmId);
@@ -521,12 +582,59 @@ export function createSwarmHubDispatchClient(
     if (reader.following) setTimeout(() => void read(swarmId, reader), pause);
   };
 
+  const answerRelay = async (swarmId: string, relay: SwarmMemberRelay): Promise<void> => {
+    const member = served.get(relay.taskId);
+    if (member === undefined) return; // another planner's member, or one that has settled
+    let ask = member.asks.get(relay.relayId);
+    if (ask === undefined) {
+      const answer = member.handler(relay).then(
+        ({ memberId, reply }): SwarmRelayAnswer => ({ ok: true, memberId, reply }),
+        (error: unknown): SwarmRelayAnswer => ({ ok: false, error: reasonOf(error) }),
+      );
+      ask = { answer, sending: false };
+      member.asks.set(relay.relayId, ask);
+    }
+    if (ask.sending) return;
+    ask.sending = true;
+    try {
+      await hub.answerRelay?.(swarmId, relay, await ask.answer);
+    } catch {
+      // The hub still lists the ask, so the next read sends the answer again.
+    } finally {
+      ask.sending = false;
+    }
+  };
+
+  /** Reads the swarm's open asks while a member that may ask is out: one read per poll for all of them. */
+  const followRelays = async (swarmId: string): Promise<void> => {
+    if (hub.relays === undefined || relaying.has(swarmId)) return;
+    relaying.add(swarmId);
+    let pause = pollMs;
+    while ([...served.values()].some((member) => member.swarmId === swarmId)) {
+      try {
+        for (const relay of await hub.relays(swarmId)) void answerRelay(swarmId, relay);
+        pause = pollMs;
+      } catch {
+        pause = Math.min(2 * pause, SWARM_RELAY_RETRY_MS);
+      }
+      await new Promise((resolve) => setTimeout(resolve, pause));
+    }
+    relaying.delete(swarmId);
+  };
+
   return {
+    relaysOverHub: hub.relays !== undefined && hub.answerRelay !== undefined,
+
     async enqueue(request) {
       const reader = readerOf(request.swarmId);
       // Open before the hub has it: a member may settle, and be read, before the hub's answer to this call is back.
       reader.early.delete(request.idempotencyKey);
       reader.open.add(request.idempotencyKey);
+      const member = served.get(request.idempotencyKey);
+      if (member !== undefined) {
+        member.swarmId = request.swarmId;
+        void followRelays(request.swarmId);
+      }
       let queued: unknown;
       try {
         queued = await hub.enqueue({
@@ -537,6 +645,7 @@ export function createSwarmHubDispatchClient(
           payload: request.payload,
           labels: request.requires,
           maxAttempts: request.maxAttempts,
+          ...(request.work === undefined ? {} : { work: request.work }),
           ...(request.signal === undefined ? {} : { signal: request.signal }),
         });
       } catch (error) {
@@ -581,16 +690,187 @@ export function createSwarmHubDispatchClient(
     cancel: ({ swarmId, idempotencyKey }) => hub.cancel?.(swarmId, idempotencyKey),
 
     serveRelay(idempotencyKey, handler) {
-      relays.set(idempotencyKey, handler);
+      const member: ServedMember = { handler, asks: new Map() };
+      served.set(idempotencyKey, member);
       return () => {
-        if (relays.get(idempotencyKey) === handler) relays.delete(idempotencyKey);
+        if (served.get(idempotencyKey) === member) served.delete(idempotencyKey);
       };
     },
 
     async relay(idempotencyKey, request) {
-      const handler = relays.get(idempotencyKey);
-      if (handler === undefined) throw new Error("No running swarm subtask has this key.");
-      return handler(request);
+      const member = served.get(idempotencyKey);
+      if (member === undefined) throw new Error("No running swarm subtask has this key.");
+      return member.handler(request);
     },
   };
+}
+
+/** The worker's route: `POST` an ask with its lease, and wait there for the answer. */
+export const SWARM_RELAY_PATH = "/swarm/v1/relay";
+/** The longest one such request waits on the hub. A worker without an answer by then sends the ask again. */
+export const SWARM_RELAY_WAIT_MS = 25_000;
+/** The longest pause between two reads of the open asks while the hub does not answer them. */
+const SWARM_RELAY_RETRY_MS = 5_000;
+/** An ask whose worker has not repeated it for this long is dropped: its member ended or lost its lease. */
+const SWARM_RELAY_STALE_MS = 60_000;
+/** The open asks one member may have on the hub. The society's own limit is lower and counts all of its asks. */
+const SWARM_RELAY_MAX_OPEN = 16;
+
+/**
+ * The planner's half of the relay routes, for a {@link SwarmHubPort} that reaches its hub over HTTP. `send` makes one
+ * call with the operator's credential to a path below `/swarm/v1/swarms/{id}`, a `POST` when it has a body, and
+ * resolves with the JSON answer.
+ */
+export function createSwarmRelayPort(
+  send: (swarmId: string, path: string, body?: JsonObject) => Promise<unknown>,
+): Required<Pick<SwarmHubPort, "relays" | "answerRelay">> {
+  return {
+    async relays(swarmId) {
+      const listed = ownField(recordOf(await send(swarmId, "/relays")), "relays");
+      if (!Array.isArray(listed)) throw new Error("The swarm hub returned no list of asks.");
+      return listed.flatMap((entry: unknown) => {
+        const ask = parseSwarmRelayAsk(entry);
+        const taskId = ownField(recordOf(entry), "taskId");
+        return ask === undefined || typeof taskId !== "string" ? [] : [{ ...ask, taskId }];
+      });
+    },
+    answerRelay: (swarmId, { taskId, relayId }, answer) =>
+      send(swarmId, "/relays", { taskId, relayId, answer: { ...answer } }),
+  };
+}
+
+const recordOf = (value: unknown): Readonly<Record<string, unknown>> =>
+  value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Readonly<Record<string, unknown>>)
+    : {};
+const isId = (value: unknown): value is string =>
+  typeof value === "string" && value.trim() !== "" && value.length <= 256;
+
+/** An ask read from a request or a hub's answer; undefined when it is not one. */
+export function parseSwarmRelayAsk(value: unknown): SwarmRelayAsk | undefined {
+  const record = recordOf(value);
+  const relayId = ownField(record, "relayId");
+  const kind = ownField(record, "kind");
+  const memberId = ownField(record, "memberId");
+  const question = ownField(record, "question");
+  const context = ownField(record, "context");
+  if (!isId(relayId) || !isId(memberId) || (kind !== "ask" && kind !== "delegate"))
+    return undefined;
+  if (typeof question !== "string" || question.trim() === "") return undefined;
+  if (context !== undefined && typeof context !== "string") return undefined;
+  return { relayId, kind, memberId, question, ...(context === undefined ? {} : { context }) };
+}
+
+/** An answer read from a request or a hub's answer; undefined when it is not one. */
+export function parseSwarmRelayAnswer(value: unknown): SwarmRelayAnswer | undefined {
+  const record = recordOf(value);
+  const ok = ownField(record, "ok");
+  const memberId = ownField(record, "memberId");
+  const reply = ownField(record, "reply");
+  const error = ownField(record, "error");
+  if (ok === true && isId(memberId) && typeof reply === "string")
+    return { ok: true, memberId, reply };
+  return ok === false && typeof error === "string" ? { ok: false, error } : undefined;
+}
+
+/** The hub's half of the relay: it holds each ask between the worker that waits on it and the planner that answers. */
+export interface SwarmRelayExchange {
+  /**
+   * Adds the ask, or joins it when its worker repeats it, and waits at most `waitMs` for the answer. Undefined when
+   * there is none yet. The caller has checked the lease, and takes `taskId` from it.
+   */
+  ask(
+    swarmId: string,
+    relay: SwarmMemberRelay,
+    wait: { readonly waitMs: number; readonly signal?: AbortSignal },
+  ): Promise<SwarmRelayAnswer | undefined>;
+  /** The asks without an answer, for the planner. */
+  open(swarmId: string): readonly SwarmMemberRelay[];
+  /** Hands an answer to the waiting worker. False when no such ask is open. */
+  answer(
+    swarmId: string,
+    relay: Pick<SwarmMemberRelay, "taskId" | "relayId">,
+    answer: SwarmRelayAnswer,
+  ): boolean;
+}
+
+interface OpenRelay {
+  readonly relay: SwarmMemberRelay;
+  readonly answered: AbortController;
+  answer?: SwarmRelayAnswer;
+  waiting: number;
+  seenAt: number;
+}
+
+/**
+ * Asks live in the hub's memory only. After a restart the worker's next repeat brings an ask back, and the planner
+ * still has the answer if it gave one, so nothing is asked twice.
+ */
+export function createSwarmRelayExchange(
+  options: { readonly now?: () => number } = {},
+): SwarmRelayExchange {
+  const now = options.now ?? Date.now;
+  const swarms = new Map<string, Map<string, OpenRelay>>();
+  const keyOf = ({ taskId, relayId }: Pick<SwarmMemberRelay, "taskId" | "relayId">): string =>
+    `${JSON.stringify(taskId)},${JSON.stringify(relayId)}`;
+  const liveIn = (swarmId: string): Map<string, OpenRelay> | undefined => {
+    const asks = swarms.get(swarmId);
+    if (asks === undefined) return undefined;
+    for (const [key, { waiting, seenAt }] of asks)
+      if (waiting === 0 && now() - seenAt >= SWARM_RELAY_STALE_MS) asks.delete(key);
+    if (asks.size === 0) swarms.delete(swarmId);
+    return asks;
+  };
+
+  return {
+    async ask(swarmId, relay, { waitMs, signal }) {
+      const asks = liveIn(swarmId) ?? new Map<string, OpenRelay>();
+      const key = keyOf(relay);
+      let open = asks.get(key);
+      if (open === undefined) {
+        const others = [...asks.values()].filter((other) => other.relay.taskId === relay.taskId);
+        if (others.length >= SWARM_RELAY_MAX_OPEN)
+          return { ok: false, error: `This member has ${others.length} open asks already.` };
+        open = { relay, answered: new AbortController(), waiting: 0, seenAt: now() };
+        asks.set(key, open);
+      }
+      swarms.set(swarmId, asks);
+      open.waiting += 1;
+      await eitherAborts(
+        [open.answered.signal, ...(signal === undefined ? [] : [signal])],
+        Number.isFinite(waitMs) ? Math.min(Math.max(0, waitMs), SWARM_RELAY_WAIT_MS) : 0,
+      );
+      open.waiting -= 1;
+      open.seenAt = now();
+      if (open.answer !== undefined && signal?.aborted !== true) asks.delete(key);
+      return open.answer;
+    },
+
+    open: (swarmId) =>
+      [...(liveIn(swarmId)?.values() ?? [])]
+        .filter((ask) => ask.answer === undefined)
+        .map((ask) => ask.relay),
+
+    answer(swarmId, relay, answer) {
+      const open = liveIn(swarmId)?.get(keyOf(relay));
+      if (open === undefined) return false;
+      open.answer ??= answer;
+      open.answered.abort();
+      return true;
+    },
+  };
+}
+
+/** Resolves when one of `signals` aborts, or after `ms`. */
+function eitherAborts(signals: readonly AbortSignal[], ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const done = (): void => {
+      clearTimeout(timer);
+      for (const signal of signals) signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    for (const signal of signals) signal.addEventListener("abort", done, { once: true });
+    if (signals.some((signal) => signal.aborted)) done();
+  });
 }

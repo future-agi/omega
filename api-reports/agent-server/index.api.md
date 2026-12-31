@@ -47,6 +47,7 @@ import { StudioStoreExclusion } from '@omega/studio';
 import { StudioWorkerHost } from '@omega/studio';
 import type { StudioWorkerInfo } from '@omega/studio-protocol';
 import { TenantLeaseStore } from '@omega/core';
+import { WorkQueueEventStore } from '@omega/core';
 import { WorkQueueItem } from '@omega/core';
 import { WorkQueueItemPriority } from '@omega/core';
 
@@ -158,6 +159,7 @@ export interface AgentServerOptions {
     readonly storePolicy?: ServeStorePolicy;
     readonly studio?: boolean;
     readonly suppressRelativeA2aWarning?: boolean;
+    readonly swarmApprovers?: readonly string[];
     readonly teams?: TeamsChannelConfig | readonly TeamsChannelConfig[];
     readonly telegram?: TelegramChannelConfig | readonly TelegramChannelConfig[];
     readonly threadTtl?: ThreadTtlTiming;
@@ -535,6 +537,9 @@ export function createSlackChannelHandler(options: SlackChannelHandlerOptions): 
 
 // @public
 export function createSwarmHub(options?: SwarmHubOptions): SwarmHub;
+
+// @public
+export function createSwarmPostgresStore(options: SwarmPostgresOptions): SwarmSharedStore;
 
 // @public
 export const DEFAULT_BASE_IMAGE = "node:22-bookworm-slim";
@@ -4674,6 +4679,7 @@ export interface SwarmDispatchInput {
     readonly subtaskId: string;
     // (undocumented)
     readonly swarmId: string;
+    readonly work?: string;
 }
 
 // @public (undocumented)
@@ -4694,6 +4700,18 @@ export interface SwarmHeldLease {
     readonly leaseId: string;
     // (undocumented)
     readonly swarmId: string;
+    // (undocumented)
+    readonly workerId: string;
+}
+
+// @public
+export interface SwarmHeldMember {
+    // (undocumented)
+    readonly expiresAt: number;
+    // (undocumented)
+    readonly fence: number;
+    // (undocumented)
+    readonly taskId: string;
     // (undocumented)
     readonly workerId: string;
 }
@@ -4772,6 +4790,7 @@ export interface SwarmHub {
     progressOf(swarmId: string): readonly SwarmProgress[];
     // (undocumented)
     queryMembers(swarmId: string, query?: SwarmBoardMemberQuery): SwarmBoardMemberPage;
+    readLease(swarmId: string, leaseId: string): SwarmHeldMember | undefined;
     readTranscript(swarmId: string, artifactId: string): Promise<string | undefined>;
     // (undocumented)
     receipts(swarmId: string): readonly SwarmControlReceipt[];
@@ -4818,6 +4837,7 @@ export interface SwarmHubOptions {
     readonly queue?: ShardWorkQueue;
     // (undocumented)
     readonly shardCount?: number;
+    readonly shared?: SwarmSharedStore;
 }
 
 // @public
@@ -4855,10 +4875,20 @@ export interface SwarmLeaseRequest {
 // @public
 export interface SwarmMountOptions extends SwarmHubOptions {
     readonly approvers?: readonly string[];
+    readonly authenticate?: ServeAuthenticate;
     readonly mailbox?: AgentMailboxRoutesOptions;
     // (undocumented)
     readonly operatorToken?: string;
     readonly publicOrigin?: () => string | undefined;
+}
+
+// @public
+export interface SwarmPostgresOptions {
+    // (undocumented)
+    readonly connectionString: string;
+    // (undocumented)
+    readonly psqlCommand?: string;
+    readonly schema?: string;
 }
 
 // @public
@@ -4900,6 +4930,14 @@ export interface SwarmResult {
     readonly swarmId: string;
     // (undocumented)
     readonly taskId: string;
+}
+
+// @public
+export interface SwarmSharedStore {
+    // (undocumented)
+    readonly leases: () => TenantLeaseStore;
+    // (undocumented)
+    readonly log: (streamId: string) => WorkQueueEventStore;
 }
 
 // @public

@@ -123,7 +123,12 @@ export interface SocietyRunOptions {
   /** Approval settings for members' tool calls (core `memberApproval`), forwarded to every node's runtime. */
   readonly memberApproval?: SocietyRuntimeOptions["memberApproval"];
   /** `--swarm`: members run on this hub's workers at the remote width (default 256, at most 10,000), not in this process. */
-  readonly swarmHub?: { readonly client: SwarmDispatchHubClient } & Pick<SwarmDispatchExecutorOptions, "swarmId" | "maxInFlight" | "onUsage" | "signal">;
+  readonly swarmHub?: { readonly client: SwarmDispatchHubClient } & Pick<SwarmDispatchExecutorOptions, "swarmId" | "maxInFlight" | "onUsage" | "signal"> & {
+    /** Replaces a cached swarm plan when its current plan differs. */
+    readonly replan?: boolean;
+  };
+  /** Allows a swarm resume to replace its cached plan when the decomposition changed. */
+  readonly replan?: boolean;
 }
 
 /** The depth a run starts with, and its member limit: none unless one is set. The width, the time limit and the budgets bound a run. */
@@ -208,6 +213,11 @@ export function resolveSocietyDepth(args: readonly string[]): number | undefined
     return undefined;
   }
   return n;
+}
+
+/** Parse the explicit swarm plan replacement switch. */
+export function resolveSocietyReplanFromArgs(args: readonly string[]): boolean {
+  return args.includes("--replan");
 }
 const DEFAULT_STEPS = 16;
 /** Enough candidates that the manager's span can overflow the engine's span-of-control (5) when depth>0. */
@@ -360,9 +370,11 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     },
     // Chat-appropriate backstop: a stalled subtask fails in 60s, not the 180s global default.
     termination: { perSubtaskMs: opts.perSubtaskMs ?? memberCopiesSubtaskMs(opts) ?? 60_000, ...societyNodeTermination(seats), ...societyNodeClock(opts) },
-    // Nothing in the CLI resumes a society run, so each node keeps its work queue in memory: no file under
-    // .omega/societies to write, lock or prune per subtask, and none left behind when a run fails.
-    durableDispatch: { inMemory: true },
+    // A swarm has a stable id, so keep its queue and plan on disk for crash recovery. A local run keeps the
+    // historical in-memory queue because it has no stable resume identity.
+    durableDispatch: hub === undefined
+      ? { inMemory: true }
+      : { enabled: true, resume: true, replan: opts.replan === true || hub.replan === true },
     // Members ask each other (ask_member) by default in chat; no peer review rounds run (core's maxPeerRounds 0).
     askMember: opts.askMember ?? true,
     // Bounded parallel waves — the shared core fan-out contract (same source as the direct delegate
@@ -497,7 +509,18 @@ export async function runSociety(task: SocietyTask, opts: SocietyRunOptions, emi
     ...(opts.beforeMemberTask !== undefined ? { beforeMemberTask: opts.beforeMemberTask } : {}),
     ...(opts.afterMemberTask !== undefined ? { afterMemberTask: opts.afterMemberTask } : {}), ...memberCopiesTreeOptionsOf(opts)
   };
-  const result = await runSocietyTree(charter, candidates, { quorum: 1 }, { ...treeOptions, onNodeDiagnostic: (input) => { diagnostics.observe(input); planLog.observe(input); } });
+  const result = await runSocietyTree(charter, candidates, { quorum: 1, ...(hub?.swarmId !== undefined ? { societyId: hub.swarmId } : {}) }, { ...treeOptions, onNodeDiagnostic: (input) => { diagnostics.observe(input); planLog.observe(input); } });
+  const resumeRefusalOf = (node: NodeResult): string | undefined => {
+    const marker = "society resume refused:", markerAt = node.terminationReason.indexOf(marker);
+    if (markerAt >= 0) return node.terminationReason.slice(markerAt);
+    for (const child of node.subResults.values()) {
+      const refusal = resumeRefusalOf(child);
+      if (refusal !== undefined) return refusal;
+    }
+    return undefined;
+  };
+  const resumeRefusal = resumeRefusalOf(result.rootResult);
+  if (resumeRefusal !== undefined) throw new Error(resumeRefusal.replace("pass durableDispatch.replan: true to explicitly replace the plan", "add --replan to replace the plan, or name another swarm"));
   diagnostics.observeTree(result); memberCopiesBindings.get(opts)?.observe(result);
 
   const finalText = presentSocietyFinalAnswer(result.rootResult.mergedArtifact);

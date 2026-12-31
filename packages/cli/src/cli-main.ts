@@ -328,7 +328,7 @@ import {
   swarmProgressTrace, swarmTranscript,
   type SwarmMemberOutput,
   type SwarmMemberRunner,
-  type SwarmWorkerResult
+  createSwarmRelayClient, type SwarmWorkerResult
 } from "./swarm-worker.js";
 import {
   createProviderFromModel,
@@ -6199,7 +6199,7 @@ async function swarmWorker(
   hubUrl: string
 ): Promise<number> {
   const target = swarmTargetFromArgs(args, hubUrl);
-  const hub = createSwarmHubClient(target);
+  const hub = { ...createSwarmHubClient(target), ...createSwarmRelayClient(target) };
   // A model the managed policy refuses stops the worker here, before it takes a member it could only fail.
   if (hasFlag(args, "--code-worker")) await swarmCodeWorkerModel(args, (line) => { process.stderr.write(`omega worker: ${line}\n`); });
   const specPath = valueAfter(args, "--spec");
