@@ -139,6 +139,7 @@ Getting started:
   omega setup                            connect a model, step by step
   omega login [<vendor>]                 sign in, or save an API key
   omega auth status                      show what is connected (no secrets)
+  omega accounts | usage | limits        manage pooled accounts, usage, and limits
   omega doctor                           check your setup
   omega update                           get the newest version
 

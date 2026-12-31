@@ -729,8 +729,8 @@
         "packages/cli/src/sign-in-policy.ts:295",
         "packages/cli/src/sign-in-policy.ts:441",
         "packages/cli/src/startup-fast-path.ts:53",
-        "packages/cli/src/startup-fast-path.ts:549",
-        "packages/cli/src/startup-fast-path.ts:566",
+        "packages/cli/src/startup-fast-path.ts:550",
+        "packages/cli/src/startup-fast-path.ts:567",
         "packages/core/src/one-key-gateway.ts:58",
         "packages/studio-protocol/src/manifest.ts:286",
         "packages/studio/src/keys/one-key.ts:34"
@@ -2071,7 +2071,7 @@
         "packages/agent-harness/src/agent/provider.ts:67",
         "packages/cli/src/chat/managed-settings.ts:1031",
         "packages/cli/src/connect/vendor-metadata.ts:61",
-        "packages/cli/src/startup-fast-path.ts:741",
+        "packages/cli/src/startup-fast-path.ts:742",
         "packages/core/src/models.ts:7059",
         "packages/core/src/models.ts:7060"
       ],
@@ -5034,7 +5034,7 @@
         "packages/cli/src/gateway-rules.ts:26"
       ],
       "named": [
-        "packages/cli/src/startup-fast-path.ts:551"
+        "packages/cli/src/startup-fast-path.ts:552"
       ],
       "literals": [
         "packages/cli/src/gateway-cli-commands.ts:81"
@@ -5187,7 +5187,7 @@
         "packages/cli/src/deploy-profile-connection.ts:181",
         "packages/cli/src/eval-cli.test-helper.ts:42",
         "packages/cli/src/help-no-write.test-helper.ts:229",
-        "packages/cli/src/startup-fast-path.ts:262",
+        "packages/cli/src/startup-fast-path.ts:263",
         "packages/core/src/oss-telemetry/config.ts:80",
         "packages/core/src/sandbox-linux-mount-confinement.ts:419",
         "packages/core/src/sandbox-shell-confinement.ts:178",
@@ -6957,8 +6957,8 @@
       "named": [
         "packages/cli/src/connect/store.ts:187",
         "packages/cli/src/profiles-command.ts:136",
-        "packages/cli/src/startup-fast-path.ts:264",
-        "packages/cli/src/startup-fast-path.ts:709"
+        "packages/cli/src/startup-fast-path.ts:265",
+        "packages/cli/src/startup-fast-path.ts:710"
       ],
       "literals": [
         "packages/cli/src/deploy-profile-connection.ts:81",
@@ -7018,7 +7018,7 @@
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:267",
-        "packages/cli/src/startup-fast-path.ts:461"
+        "packages/cli/src/startup-fast-path.ts:462"
       ],
       "literals": []
     },
@@ -10051,7 +10051,7 @@
         "packages/studio/src/keys/key-check.ts:84"
       ],
       "named": [
-        "packages/cli/src/startup-fast-path.ts:512"
+        "packages/cli/src/startup-fast-path.ts:513"
       ],
       "literals": [
         "packages/agent-server/src/serve/auth/provider-settings.ts:25",
