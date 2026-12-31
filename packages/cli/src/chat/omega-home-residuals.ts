@@ -22,9 +22,15 @@ interface SqliteDatabaseLike {
 
 function openSqlite(file: string, readonly: boolean): SqliteDatabaseLike {
   const { DatabaseSync } = requireNodeBuiltin("node:sqlite") as {
-    DatabaseSync: new (path: string, options?: { timeout?: number; defensive?: boolean; readOnly?: boolean }) => SqliteDatabaseLike;
+    DatabaseSync: new (
+      path: string,
+      options?: { timeout?: number; defensive?: boolean; readOnly?: boolean },
+    ) => SqliteDatabaseLike;
   };
-  return new DatabaseSync(file, readonly ? { readOnly: true, timeout: 5_000 } : { timeout: 5_000, defensive: true });
+  return new DatabaseSync(
+    file,
+    readonly ? { readOnly: true, timeout: 5_000 } : { timeout: 5_000, defensive: true },
+  );
 }
 
 function omegaHomeDir(env: NodeJS.ProcessEnv): string {
@@ -96,7 +102,9 @@ export function eraseSocietyRuns(input: {
       payload_json?: unknown;
     }>;
     const matchedIds = rows.flatMap((row) =>
-      typeof row.id === "string" && typeof row.payload_json === "string" && rowMatchesFacts(row.payload_json, facts)
+      typeof row.id === "string" &&
+      typeof row.payload_json === "string" &&
+      rowMatchesFacts(row.payload_json, facts)
         ? [row.id]
         : [],
     );
@@ -156,7 +164,8 @@ export function omegaHomeResiduals(input: {
   const replies = path.join(home, "gateway-replies.json");
   if (containsFactsInFile(replies, facts)) out.add("OMEGA_HOME/gateway-replies.json");
   const societyRuns = path.join(home, SOCIETY_RUN_STORE_FILE);
-  if (containsFactsInSocietyRuns(societyRuns, facts)) out.add(`OMEGA_HOME/${SOCIETY_RUN_STORE_FILE}`);
+  if (containsFactsInSocietyRuns(societyRuns, facts))
+    out.add(`OMEGA_HOME/${SOCIETY_RUN_STORE_FILE}`);
   return [...out];
 }
 
@@ -252,7 +261,9 @@ function containsFactsInSocietyRuns(store: string, facts: readonly string[]): bo
     const rows = db.prepare("SELECT payload_json FROM omega_durable_runs").all() as Array<{
       payload_json?: unknown;
     }>;
-    return rows.some((row) => typeof row.payload_json === "string" && rowMatchesFacts(row.payload_json, facts));
+    return rows.some(
+      (row) => typeof row.payload_json === "string" && rowMatchesFacts(row.payload_json, facts),
+    );
   } catch {
     return true;
   } finally {
