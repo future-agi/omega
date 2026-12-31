@@ -277,7 +277,12 @@ export async function buildChatAttachmentInput(
         parts.push(part);
         notices.push(`  ↳ attached image ${path.basename(realFile)} (${formatBytes(bytes)})`);
       } catch (error) {
-        if (error instanceof Error && error.message.startsWith("combined attachments")) throw error;
+        if (
+          error instanceof Error &&
+          (error.message.startsWith("combined attachments") ||
+            error.message.startsWith("could not attach "))
+        )
+          throw error;
         throw attachmentError(ref, error instanceof Error ? error.message : String(error));
       }
       continue;

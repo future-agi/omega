@@ -154,4 +154,28 @@ describe("buildChatAttachmentInput", () => {
       buildChatAttachmentInput([{ kind: "file", path: "bad.pdf" }], { workspaceRoot }),
     ).rejects.toThrow(/extension does not match/u);
   });
+
+  it("does not double-wrap --image refusal prefixes for outside-workspace or protected files", async () => {
+    const workspaceRoot = await fixture({ ".env": "secret" });
+    const outsideRoot = await fixture({ "foo.pdf": "%PDF-1.4" });
+    const outsidePath = path.join(outsideRoot, "foo.pdf");
+    const protectedPath = path.join(workspaceRoot, ".env");
+
+    await expect(
+      buildChatAttachmentInput([{ kind: "image", path: outsidePath }], { workspaceRoot }),
+    ).rejects.toThrow(
+      `could not attach image "${outsidePath}": the path is outside the trusted workspace or is protected`,
+    );
+
+    const protectedError = await buildChatAttachmentInput(
+      [{ kind: "image", path: protectedPath }],
+      { workspaceRoot },
+    ).catch((err: unknown) => err);
+    expect(protectedError).toBeInstanceOf(Error);
+    const message = (protectedError as Error).message;
+    expect(message).toBe(
+      `could not attach image "${protectedPath}": the path is outside the trusted workspace or is protected`,
+    );
+    expect(message.match(/could not attach /gu)).toHaveLength(1);
+  });
 });
