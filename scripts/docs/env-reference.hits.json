@@ -285,7 +285,7 @@
     ],
     "OMEGA_MODEL_IMAGE_OUTPUT_REFUSED": [
       "packages/agent-server/src/serve/mounts/channel-send.ts:108",
-      "packages/core/src/models.ts:9082"
+      "packages/core/src/models.ts:9083"
     ],
     "OMEGA_MODEL_PROXY_VARIABLES_IGNORED": [
       "packages/core/src/model-http-fetch.ts:59"
@@ -554,7 +554,7 @@
       "packages/core/src/tool-guards.ts:25"
     ],
     "OMEGA_TOOL_RESULT_IMAGES": [
-      "packages/core/src/framework.ts:9709"
+      "packages/core/src/framework.ts:9731"
     ],
     "OMEGA_TURN": [
       "packages/cli/src/delegated-work-mailbox-events.ts:53",
@@ -737,7 +737,7 @@
         "packages/agent-server/src/acp-server.ts:1527",
         "packages/bridge-runtime-node/src/adapters/claude-agent-sdk.ts:14",
         "packages/cli/src/cli-main.ts:8080",
-        "packages/cli/src/code-worker-provider-setup.ts:191",
+        "packages/cli/src/code-worker-provider-setup.ts:212",
         "packages/cli/src/model-resolver.ts:101",
         "packages/core/src/builder.ts:310",
         "packages/core/src/models.ts:7289"
@@ -749,7 +749,7 @@
         "packages/cli/src/chat/claude-code-backend.ts:69",
         "packages/cli/src/chat/managed-settings.ts:889",
         "packages/cli/src/cli-main.ts:8077",
-        "packages/cli/src/code-worker-provider-setup.ts:187",
+        "packages/cli/src/code-worker-provider-setup.ts:208",
         "packages/cli/src/connect/vendor-metadata.ts:35",
         "packages/code-worker-adapter/src/claude-code-worker.ts:37",
         "packages/core/src/model-route-description.ts:106",
@@ -770,7 +770,7 @@
         "packages/core/src/model-registry/builtin-providers.ts:440",
         "packages/core/src/model-registry/builtin-providers.ts:577",
         "packages/core/src/models.ts:7305",
-        "packages/core/src/models.ts:10462",
+        "packages/core/src/models.ts:10468",
         "packages/core/src/testing/live-matrix-vendors.ts:137",
         "packages/studio/src/boundary/protected-project-loader.ts:117",
         "packages/studio/src/keys/providers.ts:50"
@@ -1180,8 +1180,8 @@
         "packages/cli/src/agent-platform-tools.ts:160"
       ],
       "named": [
-        "packages/core/src/web-search-providers.ts:542",
-        "packages/core/src/web-search-providers.ts:544"
+        "packages/core/src/web-search-providers.ts:553",
+        "packages/core/src/web-search-providers.ts:555"
       ],
       "literals": []
     },
@@ -1413,8 +1413,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:657",
-        "packages/core/src/web-search-providers.ts:659"
+        "packages/core/src/web-search-providers.ts:668",
+        "packages/core/src/web-search-providers.ts:670"
       ],
       "literals": []
     },
@@ -1673,8 +1673,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:564",
-        "packages/core/src/web-search-providers.ts:566"
+        "packages/core/src/web-search-providers.ts:575",
+        "packages/core/src/web-search-providers.ts:577"
       ],
       "literals": []
     },
@@ -1709,8 +1709,8 @@
         "packages/cli/src/chat/connector-recipes.generated.ts:520",
         "packages/core/src/web-fetch-providers.ts:142",
         "packages/core/src/web-fetch-providers.ts:145",
-        "packages/core/src/web-search-providers.ts:553",
-        "packages/core/src/web-search-providers.ts:555"
+        "packages/core/src/web-search-providers.ts:564",
+        "packages/core/src/web-search-providers.ts:566"
       ],
       "literals": []
     },
@@ -2052,8 +2052,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:587",
-        "packages/core/src/web-search-providers.ts:590"
+        "packages/core/src/web-search-providers.ts:598",
+        "packages/core/src/web-search-providers.ts:601"
       ],
       "literals": []
     },
@@ -2065,8 +2065,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:587",
-        "packages/core/src/web-search-providers.ts:591"
+        "packages/core/src/web-search-providers.ts:598",
+        "packages/core/src/web-search-providers.ts:602"
       ],
       "literals": []
     },
@@ -3283,8 +3283,8 @@
         "packages/cli/src/agent-platform-tools.ts:159"
       ],
       "named": [
-        "packages/core/src/web-search-providers.ts:542",
-        "packages/core/src/web-search-providers.ts:544"
+        "packages/core/src/web-search-providers.ts:553",
+        "packages/core/src/web-search-providers.ts:555"
       ],
       "literals": []
     },
@@ -3857,7 +3857,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:79",
+        "packages/cli/src/code-worker-provider-setup.ts:100",
         "packages/cli/src/connect/backend.ts:268"
       ],
       "named": [],
@@ -3882,7 +3882,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:154"
+        "packages/cli/src/code-worker-provider-setup.ts:175"
       ],
       "named": [],
       "literals": []
@@ -3894,8 +3894,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:115",
-        "packages/cli/src/code-worker-provider-setup.ts:171"
+        "packages/cli/src/code-worker-provider-setup.ts:136",
+        "packages/cli/src/code-worker-provider-setup.ts:192"
       ],
       "named": [],
       "literals": []
@@ -3907,8 +3907,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:111",
-        "packages/cli/src/code-worker-provider-setup.ts:172"
+        "packages/cli/src/code-worker-provider-setup.ts:132",
+        "packages/cli/src/code-worker-provider-setup.ts:193"
       ],
       "named": [],
       "literals": []
@@ -3920,7 +3920,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:146"
+        "packages/cli/src/code-worker-provider-setup.ts:167"
       ],
       "named": [],
       "literals": []
@@ -3932,7 +3932,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:152"
+        "packages/cli/src/code-worker-provider-setup.ts:173"
       ],
       "named": [],
       "literals": []
@@ -3957,8 +3957,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:112",
-        "packages/cli/src/code-worker-provider-setup.ts:170"
+        "packages/cli/src/code-worker-provider-setup.ts:133",
+        "packages/cli/src/code-worker-provider-setup.ts:191"
       ],
       "named": [],
       "literals": []
@@ -3970,7 +3970,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:221"
+        "packages/cli/src/code-worker-provider-setup.ts:242"
       ],
       "named": [],
       "literals": []
@@ -3982,7 +3982,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:222"
+        "packages/cli/src/code-worker-provider-setup.ts:243"
       ],
       "named": [],
       "literals": [
@@ -3996,7 +3996,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:220"
+        "packages/cli/src/code-worker-provider-setup.ts:241"
       ],
       "named": [],
       "literals": [
@@ -4010,8 +4010,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:116",
-        "packages/cli/src/code-worker-provider-setup.ts:160"
+        "packages/cli/src/code-worker-provider-setup.ts:137",
+        "packages/cli/src/code-worker-provider-setup.ts:181"
       ],
       "named": [],
       "literals": []
@@ -4023,7 +4023,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:237"
+        "packages/cli/src/code-worker-provider-setup.ts:258"
       ],
       "named": [],
       "literals": []
@@ -4142,8 +4142,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:657",
-        "packages/core/src/web-search-providers.ts:659"
+        "packages/core/src/web-search-providers.ts:668",
+        "packages/core/src/web-search-providers.ts:670"
       ],
       "literals": []
     },
@@ -4737,8 +4737,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:564",
-        "packages/core/src/web-search-providers.ts:566"
+        "packages/core/src/web-search-providers.ts:575",
+        "packages/core/src/web-search-providers.ts:577"
       ],
       "literals": []
     },
@@ -4842,8 +4842,8 @@
       "named": [
         "packages/core/src/web-fetch-providers.ts:142",
         "packages/core/src/web-fetch-providers.ts:145",
-        "packages/core/src/web-search-providers.ts:553",
-        "packages/core/src/web-search-providers.ts:555"
+        "packages/core/src/web-search-providers.ts:564",
+        "packages/core/src/web-search-providers.ts:566"
       ],
       "literals": []
     },
@@ -5411,7 +5411,7 @@
         "packages/cli/src/providers/route-overrides.ts:58"
       ],
       "literals": [
-        "packages/core/src/framework.ts:9707"
+        "packages/core/src/framework.ts:9729"
       ]
     },
     "OMEGA_INTERRUPTS_SERVER": {
@@ -6019,7 +6019,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/framework.ts:9377",
+        "packages/core/src/framework.ts:9399",
         "packages/core/src/model-registry/model-capabilities.ts:65"
       ],
       "named": [
@@ -6037,7 +6037,7 @@
       "reads": [
         "packages/cli/src/chat/gateway-billed-cost.ts:601",
         "packages/cli/src/chat/gateway-billed-cost.ts:604",
-        "packages/core/src/framework.ts:4395"
+        "packages/core/src/framework.ts:4408"
       ],
       "named": [
         "packages/cli/src/chat-command.ts:819"
@@ -6147,7 +6147,7 @@
         "packages/cli/src/cli-main.ts:12171",
         "packages/cli/src/cli-model-providers.ts:164",
         "packages/cli/src/run-spec-file.ts:171",
-        "packages/core/src/framework.ts:4373",
+        "packages/core/src/framework.ts:4386",
         "packages/core/src/model-transient-retry.ts:288",
         "packages/core/src/models.ts:7252"
       ],
@@ -6799,8 +6799,8 @@
         "packages/cli/src/agent-platform-tools.ts:156"
       ],
       "named": [
-        "packages/core/src/web-search-providers.ts:531",
-        "packages/core/src/web-search-providers.ts:533"
+        "packages/core/src/web-search-providers.ts:542",
+        "packages/core/src/web-search-providers.ts:544"
       ],
       "literals": []
     },
@@ -7708,7 +7708,7 @@
       ],
       "reads": [
         "packages/cli/src/agent-platform-tools.ts:175",
-        "packages/core/src/web-search-providers.ts:748"
+        "packages/core/src/web-search-providers.ts:759"
       ],
       "named": [],
       "literals": []
@@ -7734,8 +7734,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:646",
-        "packages/core/src/web-search-providers.ts:648"
+        "packages/core/src/web-search-providers.ts:657",
+        "packages/core/src/web-search-providers.ts:659"
       ],
       "literals": []
     },
@@ -7747,8 +7747,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:635",
-        "packages/core/src/web-search-providers.ts:637"
+        "packages/core/src/web-search-providers.ts:646",
+        "packages/core/src/web-search-providers.ts:648"
       ],
       "literals": []
     },
@@ -8548,7 +8548,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:208"
+        "packages/cli/src/code-worker-provider-setup.ts:229"
       ],
       "named": [],
       "literals": []
@@ -8787,7 +8787,7 @@
       ],
       "reads": [
         "packages/bench/src/official-harbor-runtime-capability.ts:118",
-        "packages/cli/src/code-worker-provider-setup.ts:146",
+        "packages/cli/src/code-worker-provider-setup.ts:167",
         "packages/cli/src/terminal-bench-release-policy.ts:32"
       ],
       "named": [
@@ -8833,7 +8833,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:221"
+        "packages/cli/src/code-worker-provider-setup.ts:242"
       ],
       "named": [
         "packages/cli/src/bench-official-campaign-command.ts:30"
@@ -8850,7 +8850,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:222"
+        "packages/cli/src/code-worker-provider-setup.ts:243"
       ],
       "named": [
         "packages/cli/src/bench-official-campaign-command.ts:31"
@@ -8868,7 +8868,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:220"
+        "packages/cli/src/code-worker-provider-setup.ts:241"
       ],
       "named": [
         "packages/cli/src/bench-official-campaign-command.ts:29"
@@ -9006,7 +9006,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:237"
+        "packages/cli/src/code-worker-provider-setup.ts:258"
       ],
       "named": [],
       "literals": []
@@ -10092,8 +10092,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:575",
-        "packages/core/src/web-search-providers.ts:577"
+        "packages/core/src/web-search-providers.ts:586",
+        "packages/core/src/web-search-providers.ts:588"
       ],
       "literals": []
     },
@@ -10139,7 +10139,7 @@
         "packages/agent-server/src/deploy/project-check.ts:177",
         "packages/cli/src/auth/oauth.ts:62",
         "packages/cli/src/chat/managed-settings.ts:890",
-        "packages/cli/src/code-worker-provider-setup.ts:218",
+        "packages/cli/src/code-worker-provider-setup.ts:239",
         "packages/cli/src/connect/vendor-metadata.ts:44",
         "packages/cli/src/connect/vendor-metadata.ts:52",
         "packages/core/src/models.ts:7050",
@@ -10179,7 +10179,7 @@
         "packages/cli/src/chat/unnamed-model.ts:243",
         "packages/cli/src/cli-model-providers.ts:136",
         "packages/cli/src/cli-model-providers.ts:146",
-        "packages/cli/src/code-worker-provider-setup.ts:111",
+        "packages/cli/src/code-worker-provider-setup.ts:132",
         "packages/cli/src/connect/backend.ts:1079",
         "packages/cli/src/connect/model-list-refresh.ts:449",
         "packages/cli/src/connect/own-address.ts:34",
@@ -10188,7 +10188,7 @@
         "packages/cli/src/providers/keys-before-accounts.ts:84",
         "packages/cli/src/providers/resolve-selection.ts:414",
         "packages/cli/src/providers/resolve-selection.ts:415",
-        "packages/core/src/models.ts:7326"
+        "packages/core/src/models.ts:7327"
       ],
       "named": [
         "packages/cli/src/startup-fast-path.ts:514"
@@ -10598,8 +10598,8 @@
         "packages/cli/src/agent-platform-tools.ts:155"
       ],
       "named": [
-        "packages/core/src/web-search-providers.ts:531",
-        "packages/core/src/web-search-providers.ts:533"
+        "packages/core/src/web-search-providers.ts:542",
+        "packages/core/src/web-search-providers.ts:544"
       ],
       "literals": []
     },
@@ -10642,8 +10642,8 @@
         "packages/cli/src/chat/connector-recipes.generated.ts:926",
         "packages/cli/src/connect/vendor-metadata.ts:181",
         "packages/core/src/model-registry/builtin-providers.ts:192",
-        "packages/core/src/web-search-providers.ts:624",
-        "packages/core/src/web-search-providers.ts:626"
+        "packages/core/src/web-search-providers.ts:635",
+        "packages/core/src/web-search-providers.ts:637"
       ],
       "literals": [
         "packages/agent-server/src/acp-server.ts:1227",
@@ -10885,8 +10885,8 @@
       "named": [
         "packages/cli/src/chat/connector-recipes.generated.ts:1076",
         "packages/cli/src/chat/connector-recipes.generated.ts:1080",
-        "packages/core/src/web-search-providers.ts:646",
-        "packages/core/src/web-search-providers.ts:648"
+        "packages/core/src/web-search-providers.ts:657",
+        "packages/core/src/web-search-providers.ts:659"
       ],
       "literals": []
     },
@@ -10898,8 +10898,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:635",
-        "packages/core/src/web-search-providers.ts:637"
+        "packages/core/src/web-search-providers.ts:646",
+        "packages/core/src/web-search-providers.ts:648"
       ],
       "literals": []
     },
@@ -10993,8 +10993,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:600",
-        "packages/core/src/web-search-providers.ts:602"
+        "packages/core/src/web-search-providers.ts:611",
+        "packages/core/src/web-search-providers.ts:613"
       ],
       "literals": []
     },
@@ -11347,8 +11347,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:575",
-        "packages/core/src/web-search-providers.ts:577"
+        "packages/core/src/web-search-providers.ts:586",
+        "packages/core/src/web-search-providers.ts:588"
       ],
       "literals": []
     },
@@ -11360,8 +11360,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/web-search-providers.ts:575",
-        "packages/core/src/web-search-providers.ts:577"
+        "packages/core/src/web-search-providers.ts:586",
+        "packages/core/src/web-search-providers.ts:588"
       ],
       "literals": []
     },
