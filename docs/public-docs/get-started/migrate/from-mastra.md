@@ -718,7 +718,7 @@ These have the same Omega code whichever framework you come from. The LangChain 
 >
 > - The examples on this page use a source checkout.
 >
->   Omega's packages are version <!-- n: version:@omega/cli -->1.17.5<!-- /n -->: [Installation](../installation.md).
+>   Omega's packages are version <!-- n: version:@omega/cli -->1.17.6<!-- /n -->: [Installation](../installation.md).
 >
 > - `.dountil` and `.dowhile`: a workflow loop ends on a declarative condition, not a function.
 >

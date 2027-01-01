@@ -29,7 +29,7 @@ test("release/npm-publish-receipts.json records verified provenance for every pu
   assert.equal(summary.publishedPackages, 32);
   assert.equal(summary.unpublishedPackages, 0);
   assert.equal(summary.publishedPackages + summary.unpublishedPackages, expectedPackages.length);
-  assert.equal(summary.latestRelease, "1.17.5");
+  assert.equal(summary.latestRelease, "1.17.6");
 
   // Top-level receipts remain 1-per-published-package for docs generators & publicationSummary
   assert.equal(raw.version, 1);
@@ -83,8 +83,9 @@ test("release/npm-publish-receipts.json records verified provenance for every pu
     "1.17.3",
     "1.17.4",
     "1.17.5",
+    "1.17.6",
   ]);
-  assert.equal(summary.totalReceipts, 25 * 8 + 32 * 36);
+  assert.equal(summary.totalReceipts, 25 * 8 + 32 * 37);
   for (const [index, rel] of raw.releases.entries()) {
     assert.equal(rel.receipts.length, index < 8 ? 25 : 32, rel.version);
   }

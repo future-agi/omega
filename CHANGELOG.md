@@ -16,6 +16,10 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 
 ## Highlights
 
+### v1.17.6 (2027-01-01)
+
+- **Expandable work steps, `/btw` side questions, 20-agent swarm board, and OpenRouter attribution.** 1 changeset, with no breaking changes to stable exports. See the [Omega 1.17.6 release notes](docs/public-docs/releases/1.17.6.md).
+
 ### v1.17.5 (2027-01-01)
 
 - **SSH sandboxes, faster team startup and recovery after provider outages.** 6 changes, with no breaking changes to stable exports. See the [Omega 1.17.5 release notes](docs/public-docs/releases/1.17.5.md).
@@ -248,6 +252,14 @@ omega provider catalog --json
 ### Docs
 
 - Future AGI tracing sends no prompts, answers or tool input and output unless `OMEGA_FI_CAPTURE_CONTENT=true`. Up to `v1.0.1` content was sent by default; the default is off from `v1.1.0` (`1.2.0` was the first npm release with it off). Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true` to keep sending content to Future AGI Observe. [Upgrading](docs/public-docs/help/upgrading.md#future-agi-traces-carry-no-content-unless-you-turn-it-on)
+
+## v1.17.6 (2027-01-01)
+
+A patch release on the `1.17.y` line with no breaking changes to stable exports. See the [Omega 1.17.6 release notes](docs/public-docs/releases/1.17.6.md).
+
+### Added
+
+- Open the steps above a chat answer, review a split diff or ask a side question with `/btw`. Follow up to 20 agents on one board and see which read-only MCP tools they can use before approving a large team. OpenRouter requests credit Omega and its GitHub repository by default; you can override the headers or opt out.
 
 ## v1.17.5 (2027-01-01)
 

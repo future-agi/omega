@@ -1,6 +1,6 @@
 {
   "name": "@omega/studio",
-  "version": "1.17.5",
+  "version": "1.17.6",
   "engines": {
     "node": ">=22.18.0"
   },

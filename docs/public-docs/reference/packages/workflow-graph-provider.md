@@ -5,11 +5,11 @@
 
 Graph workflow runtime provider adapter for Omega AgentWorkflow execution.
 
-Publication receipt: `@future-agi/omega-workflow-graph-provider@1.17.5` at `https://registry.npmjs.org/` (2027-01-01T11:21:06.903Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-workflow-graph-provider@1.17.6` at `https://registry.npmjs.org/` (2027-01-01T15:09:20.766Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
 
 ```sh
 npm config set @future-agi:registry https://registry.npmjs.org/
-npm install @future-agi/omega-workflow-graph-provider@1.17.5
+npm install @future-agi/omega-workflow-graph-provider@1.17.6
 ```
 
 ## Entry points
