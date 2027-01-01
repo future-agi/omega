@@ -18,7 +18,7 @@ import { FindBar } from "./components/FindBar.js";
 import { FullscreenTranscript, JumpToBottom, type JumpPill } from "./components/FullscreenTranscript.js";
 import { useFullscreenTranscript } from "./use-fullscreen-transcript.js"; import type { WaysDown } from "./scroll-rows.js"; import { stepsInWords, usualRows } from "./wheel-step.js"; import { ScrollSpeedList, type ScrollSpeedChoice } from "./components/ScrollSpeedList.js"; import { onlyWheelsHere } from "./pointing-devices.js";
 import { createWorkFrames } from "./work-frames.js";
-import { aroundAQuestion } from "./keys-at-once.js";
+import { aroundAQuestion, streamActivity } from "./keys-at-once.js";
 import { StreamingAssistant } from "./components/StreamingAssistant.js";
 import { createLiveStreamStore, type LiveStreamSnapshot, type LiveStreamStore } from "./live-stream-store.js";
 import { TipsBar } from "./components/TipsBar.js";
@@ -266,7 +266,7 @@ import {
 import type { ChatActiveTurnQueueItem } from "../active-turn-command-queue.js";
 import type { ChatTuiController, TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, TuiModelOption, TuiStatus } from "./types.js";
 import { TranscriptPager } from "./components/TranscriptPager.js";
-import { MARKING_DISABLE, MARKING_ENABLE, MOUSE_ENABLE, MOUSE_DISABLE, parseMouseButton, parseMouseEvent, parseMouseMove } from "./mouse.js";
+import { MARKING_DISABLE, MARKING_ENABLE, MOUSE_ENABLE, MOUSE_DISABLE, parseMouseButton, parseMouseEvent, parseMouseMove, type MouseButtonEvent } from "./mouse.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 
 import { YesNoQuestion } from "./components/YesNoQuestion.js";
@@ -684,8 +684,14 @@ const LiveStreamingRegion = memo(function LiveStreamingRegion({
 });
 
 /** What is said about text that was marked with the mouse: never more than is known. */
-function copiedWord(delivery: CopyDelivery): readonly string[] {
-  return delivery === "clipboard" ? ["Copied"] : delivery === "osc52" ? ["Copied, if your terminal allows it", "Copied?"] : ["Too long to copy"];
+function copiedWord(delivery: CopyDelivery, text?: string): readonly string[] {
+  if (delivery === "none") return ["Too long to copy"];
+  const lines = text === undefined || text.length === 0 ? 0 : text.split("\n").length;
+  const suffix = lines > 1 ? ` ${lines} lines` : "";
+  const head = `Copied${suffix}`;
+  return delivery === "clipboard"
+    ? (suffix === "" ? ["Copied"] : [head, "Copied"])
+    : [`${head}, if your terminal allows it`, head, "Copied?"];
 }
 
 /** How long the text of a finished answer waits for its message. An answer that was taken back has none. */
@@ -714,8 +720,15 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
   readonly columns: number;
   readonly buildActivity: (input: { readonly statusLabel: string; readonly tools: readonly import("./types.js").TuiTool[]; readonly streaming: string; readonly thinking: import("./types.js").TuiThinking | undefined; readonly room: number }) => ReturnType<ReturnType<typeof useLiveActivity>["handle"]["source"]>;
 }) {
-  const live = useSyncExternalStore(liveStreamStore.subscribe, liveStreamStore.getSnapshot);
-  const label = live.statusLabel ?? fallbackLabel;
+  // Subscribe ONLY to phase-level changes (label / streaming-started / thinking-active), NOT every streamed token delta.
+  // WorkingIndicator reads the latest live snapshot inside its own 80ms shared animation clock.
+  const phaseKey = useSyncExternalStore(liveStreamStore.subscribe, () => {
+    const snap = liveStreamStore.getSnapshot();
+    return `${snap.statusLabel ?? ""}|${snap.streaming.length > 0 ? 1 : 0}|${snap.thinking?.streaming === true ? 1 : 0}`;
+  });
+  const snapNow = liveStreamStore.getSnapshot();
+  const label = snapNow.statusLabel ?? fallbackLabel;
+  void phaseKey;
   const { left, pad } = usePlace(columns);
   if (!activityLineShown || label === "finalizing") {
     return null;
@@ -730,7 +743,10 @@ const LiveWorkingIndicator = memo(function LiveWorkingIndicator({
         frames={frames}
         motion={motion}
         columns={columns - before}
-        activity={() => buildActivity({ statusLabel: label, tools, streaming: live.streaming, thinking: live.thinking, room: columns - before - BESIDE_THE_WORDS })}
+        activity={() => {
+          const cur = liveStreamStore.getSnapshot();
+          return buildActivity({ statusLabel: cur.statusLabel ?? fallbackLabel, tools, streaming: cur.streaming, thinking: cur.thinking, room: columns - before - BESIDE_THE_WORDS });
+        }}
       />
     </Box>
   );
@@ -856,6 +872,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [statusLineItems, setStatusLineItems] = useState<readonly StatusLineItemId[] | undefined>(() => preferencesRef.current?.statusLineItems);
   const [statusLineThemeColors, setStatusLineThemeColors] = useState<boolean>(() => preferencesRef.current?.statusLineThemeColors ?? true);
   const [copyOnSelectPref] = useState<boolean>(() => preferencesRef.current?.copyOnSelect ?? true);
+  const [mouseCapturePref, setMouseCapturePref] = useState<boolean>(() => preferencesRef.current?.mouseCapture ?? true);
   const [statusLinePickerOpen, setStatusLinePickerOpen] = useState(false);
   const [draftStash] = useState(() => createSessionDraftStash());
   const [mentionFrecency] = useState(() =>
@@ -1551,7 +1568,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const sentCountRef = useRef(0);
   /** Set by the message box while it stands there: puts its cursor to a cell of the window (counted from 1), and says whether that cell is in its text. */
   const boxClickRef = useRef<((row: number, col: number) => boolean) | undefined>(undefined);
-  const boxClicks = { clickRef: boxClickRef };
+  const boxMouseRef = useRef<((event: MouseButtonEvent) => boolean) | undefined>(undefined);
+  const boxCopySelectedRef = useRef<(() => boolean) | undefined>(undefined);
+  const lastHoverPosRef = useRef<{ row: number; col: number }>({ row: -1, col: -1 });
   const overlayActiveRef = useRef(false);
   const modelRefusedRef = useRef<(refused: { readonly vendor: string; readonly model: string }) => void>(() => undefined);
   /** The models that a provider refused in this window, the last one first: no list of its models offers them again by itself. */
@@ -2020,7 +2039,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // OMEGA-QA-043 — the same probe `/copy-context` uses, so the two copy paths cannot report
   // different clipboards in one terminal.
   const deliverCopy = copyToClipboard ?? ((text: string): CopyDelivery =>
-    deliverClipboardText(text, { env: env ?? process.env, writeEscape: (sequence: string) => { stdout?.write(sequence); } }));
+    deliverClipboardText(text, {
+      env: env ?? process.env,
+      writeEscape: (sequence: string) => {
+        if (process.stdout.isTTY === true) writeTtyControlSequence(process.stdout, sequence);
+        else if (stdout?.isTTY === true) writeTtyControlSequence(stdout, sequence);
+        else stdout?.write(sequence);
+      },
+    }));
 
   /** A click on `[Copy]` over code. */
   const copyCode = (code: string): void => {
@@ -2273,7 +2299,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const goesOnRef = useRef<number | undefined>(undefined);
   const otherWindow = useOtherWindow(env ?? process.env), otherWindowRef = useRef<OtherWindow | undefined>(undefined);
   useEffect(() => { if (remoteIdentity === undefined && draftSessionId !== STARTING_SESSION_ID) otherWindow.look(draftSessionId); }, [draftSessionId]);
-  const lastEnterRef = useRef(-Infinity), sameEnterRef = useRef(false);
+  const lastEnterRef = useRef(-Infinity), sameEnterRef = useRef(false), lastSubmitAtRef = useRef(-Infinity);
   /** Whether this Enter is the one before it, still held, or pressed twice. `sameEnterRef` speaks of this one when the handler below ran first, else of the one before. */
   const isEnterHeld = (): boolean => {
     const since = performance.now() - lastEnterRef.current;
@@ -2805,7 +2831,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         dispatch({ type: "message", message });
       },
-      onStreamDelta: (text) => { liveActivity.handle.delta(text); tally.delta(text); streamBatcher.delta(text); },
+      onStreamDelta: (text) => { streamActivity(); liveActivity.handle.delta(text); tally.delta(text); streamBatcher.delta(text); },
       onStreamEnd: () => {
         flushStream();
         const buffered = liveStreamStore.getStreamText();
@@ -2818,6 +2844,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "streamEnd" });
       },
       onTool: (tool) => {
+        streamActivity();
         liveActivity.handle.tool(tool); toolHearing.tool(tool, Date.now());
         const drawn = drawnStepsRef.current;
         // The steps of an agent stand on its page: of sixteen agents they would push the chat away in seconds.
@@ -2834,7 +2861,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         flushStream();
         dispatch({ type: "tool", tool });
       },
-      onThinking: (thinking) => { liveActivity.handle.thinking(thinking); streamBatcher.thinking(thinking); },
+      onThinking: (thinking) => { streamActivity(); liveActivity.handle.thinking(thinking); streamBatcher.thinking(thinking); },
       onStreamHeld: () => liveActivity.handle.touch(),
       onToolWriting: (writing) => tally.writing(writing),
       onToolOutput: (id, lines) => { toolHearing.printed(id, lines, Date.now()); tally.printing(id, lines); },
@@ -3633,10 +3660,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     copy: (text) => {
       const delivery = deliverCopy(text);
       const own = delivery === "none" || preferencesRef.current?.ownMarkingSaid === true ? undefined : ownMarkingWord(env ?? process.env);
-      const words = copiedWord(delivery);
+      const words = copiedWord(delivery, text);
       return own === undefined ? words : [...words.map((word) => `${word} · ${own}`), ...words]; // also where only the shorter word has room beside it
     },
     copyOnSelect: copyOnSelectPref,
+    onPressLink: (address) => { workFlow.press(address !== undefined && isWorkAddress(address) ? address : undefined); },
     copySaid: (word) => { if (word.includes(" · ") && preferencesRef.current?.ownMarkingSaid !== true) persistPreference({ ownMarkingSaid: true }); },
     open: (address) => address.startsWith(COPY_CODE) ? (copyCode(address.slice(COPY_CODE.length)), true) : hasStepsInChat && runAt(address) !== undefined ? (setOpenSteps(toggled(runAt(address)!, tally.steps, liveOpenSteps())), true) : address === "omega://steps" || address.startsWith("omega://steps/") ? (setStepsRequested({ kind: "all" }), true) : isWorkAddress(address) ? (openWork(address), true) : clicks.open(address), opensNow: () => !approvalShown, // while Omega asks, the mouse opens nothing
     rightSide: {
@@ -3679,6 +3707,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const jumpPill = useRef<JumpPill | null>(null), toLatestRef = useRef(fsTranscript.scrollToBottom);
   toLatestRef.current = fsTranscript.scrollToBottom;
   const jumpToBottom = useCallback(() => toLatestRef.current(), []);
+  const stableMentionScore = useCallback((candidate: string) => mentionFrecency.score(candidate), [mentionFrecency]);
+  const copySelectionRef = useRef<(text: string) => void>(() => {});
+  copySelectionRef.current = (text: string) => {
+    const delivery = deliverCopy(text);
+    const words = copiedWord(delivery, text);
+    if (words[0] !== undefined) sayInBox(words[0]);
+  };
+  const stableComposerCopy = useCallback((text: string) => copySelectionRef.current(text), []);
   // Whatever comes meanwhile waits behind the search: a letter that was meant for it must never answer a question.
   const findIsOpen = fullscreen && bottomPage?.kind === "find", [findWaits, setFindWaits] = useState(false), openFindRef = useRef<() => FindAnswer>(() => "not here");
   openFindRef.current = () => {
@@ -3733,9 +3769,19 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // Every other way out ends like /exit. While an answer is being written it stops at once, so what is there stays on the screen.
   const leave = (): void => { if (isAtWork) exitSession(); else setLeaving(true); };
   const enterAgain = useEnterAgain(linesKept); const inputGuard = useTerminalInputGuard({
-    // With something marked on the screen, Ctrl+C copies it and nothing else. The next one is an ordinary one.
-    onCopy: () => { const copied = fsTranscript.selection.copySeen(); fsTranscript.selection.clear(); return copied; },
-    onKey: () => { fsTranscript.selection.clear(); agentRows.keyComes(); }, takesKey: takesWorkKey,
+    // With something marked on the screen (or inside the composer), Ctrl+C / Ctrl+Shift+C copies it cleanly.
+    onCopy: () => {
+      if (fsTranscript.selection.copySeen()) { fsTranscript.selection.clear(); return true; }
+      if (boxCopySelectedRef.current?.() === true) return true;
+      return false;
+    },
+    onKey: () => {
+      fsTranscript.selection.clear();
+      workFlow.light(undefined);
+      jumpPill.current?.hover?.(-1, -1);
+      lastHoverPosRef.current = { row: -1, col: -1 };
+      agentRows.keyComes();
+    }, takesKey: takesWorkKey,
     onFocusIn: () => {
       reprobeTerminalBackgroundOnFocus({
         theme: themeNameRef.current,
@@ -3766,16 +3812,34 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     onMouse: (event) => {
       const moved = parseMouseMove(event);
       if (moved !== undefined) {
-        const under = hasWorkCards && chatHasMouse ? fsTranscript.openerAt(moved.row, moved.col) : undefined;
-        workFlow.light(under !== undefined && isWorkAddress(under) ? under : undefined);
-        return true;
+        // Coalesce ?1003h motion strictly to hit-target transitions ONLY: return "quiet" when unchanged
+        // so moving the mouse NEVER floods Ink's key-painter or frame-pacing backoff!
+        if (moved.row === lastHoverPosRef.current.row && moved.col === lastHoverPosRef.current.col) {
+          return "quiet";
+        }
+        lastHoverPosRef.current = moved;
+        let changed = false;
+        const nextLit = hasWorkCards && chatHasMouse ? fsTranscript.openerAt(moved.row, moved.col) : undefined;
+        const nextWork = nextLit !== undefined && isWorkAddress(nextLit) ? nextLit : undefined;
+        if (nextWork !== workFlow.litNow) {
+          workFlow.light(nextWork);
+          changed = true;
+        }
+        if (chatHasMouse && jumpPill.current?.hover?.(moved.row, moved.col) === true) {
+          changed = true;
+        }
+        return changed ? true : "quiet";
       }
       workFlow.mark(undefined);
       if (side.mouse.current?.(event) === true) return true; wheelMayBeKeys.current = false; if (agentRows.clicked(event)) return true; // also while a page stands in the place of the chat
       // Reports that were on their way when the last view that wanted them closed, or a question came: they are no text for anybody.
       if (!chatHasMouse) { const pressed = pageInPlace ? parseMouseButton(event) : undefined; if (pressed !== undefined && fsTranscript.clicked(pressed)) return true; return !mouseOverlayActiveRef.current; }
       const mouse = parseMouseEvent(event);
-      if (mouse?.kind === "wheel-up" || mouse?.kind === "wheel-down") fsTranscript.selection.wheel();
+      if (mouse?.kind === "wheel-up" || mouse?.kind === "wheel-down") {
+        fsTranscript.selection.wheel();
+        workFlow.light(undefined);
+        jumpPill.current?.hover?.(-1, -1);
+      }
       if (mouse?.kind === "wheel-up") {
         fsTranscript.wheelBy(rowsOfReport(), speedIsUsual());
       } else if (mouse?.kind === "wheel-down") {
@@ -3785,8 +3849,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (button !== undefined && jumpPill.current?.clicked(button) === true) return true;
       if (button !== undefined && fsTranscript.clicked(button)) return true;
       const did = button === undefined ? undefined : fsTranscript.selection.mouse(button);
-      // The message box stands beside the chat, where nothing is marked: a press there puts its cursor to that place.
-      if (did === "beside" && button?.kind === "press" && button.button === "left" && boxClickRef.current?.(button.row, button.col) === true) return true;
+      // The message box stands beside the chat: supports click-to-place caret, drag-to-select, double/triple-click copy!
+      if (did === "beside" && button !== undefined) {
+        if (boxMouseRef.current?.(button) === true) return true;
+        if (button.kind === "press" && button.button === "left" && boxClickRef.current?.(button.row, button.col) === true) return true;
+      }
       const clicked = hasStepsInChat && button !== undefined && did === "click" && button.button === "left" && !scrollSpeedOpen ? clickedSteps(textInRow(liveBudget.rootRef.current, button.row), ownScreenMessages, tally.steps, liveOpenSteps()) : undefined;
       if (clicked === "list") { setStepsRequested({ kind: "all" }); return true; }
       if (clicked !== undefined) { setOpenSteps(clicked.next); return true; }
@@ -3849,7 +3916,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const saveOk = persistPreference({ scrollSpeed: set ?? null });
     dispatch({ type: "system", text: `The chat now moves ${stepsInWords(set, usualWheel())}${savedSuffix(saveOk)}.${where}` });
   };
-  const chatHasMouse = fullscreen && (approvalShown || !isCovered || findIsOpen || scrollSpeedOpen) && (env ?? process.env).OMEGA_TUI_FULLSCREEN_MOUSE !== "0";
+  const chatHasMouse = fullscreen && mouseCapturePref && (approvalShown || !isCovered || findIsOpen || scrollSpeedOpen) && (env ?? process.env).OMEGA_TUI_FULLSCREEN_MOUSE !== "0";
+  pageHasRightSide(fullscreen && !accessProfileIsOn({ motion: motionLevel, theme: themeName, skin: skinName }) && cols >= FROM_COLUMNS.rightSide && rows >= FROM_ROWS.airy && agentRows.below.isThere());
   // Something else owned the keyboard when the card took over, and the keys on their way were aimed at THAT
   // (↓↓⏎ in a picker would otherwise walk the card to a grant), so the card waits longer before it takes keys.
   const cardAfterBoard = useCardAfterBoard(team.open || findIsOpen || (agentRows.hadMark && !approvalShown), activeApproval?.id), approvalOverOtherOverlay = approvalShown && (otherOverlayActive || cardAfterBoard);
@@ -4662,7 +4730,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // history, PageDown back toward the newest; clamped. Shift (or Alt) jumps to the first or the newest line.
     // (Scrollback mode uses the terminal's own scroll.) Ctrl+Down, and Enter in an empty box, go to the newest
     // line too: a message that is sent is seen at the end.
-    if (fullscreen && (key.end || ((key.ctrl || key.meta) && key.downArrow && !fsTranscript.atEnd()) || (key.return && !fsTranscript.atEnd() && !composerDraft.hasNonWhitespace()))) {
+    if (fullscreen && (key.end || ((key.ctrl || key.meta) && key.downArrow && !fsTranscript.atEnd()) || (key.return && !fsTranscript.atEnd() && !composerDraft.hasNonWhitespace() && performance.now() - lastSubmitAtRef.current > 20))) {
       fsTranscript.toLatest();
       return;
     }
@@ -5588,6 +5656,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const isCommandName = (name: string): boolean => [...commandNames, ...(unlistedCommandTokens ?? [])].includes(name) || answersCommand(name); const submit = (text: string, given: ComposerSubmitOptions = {}): void => {
     // The channel listener updates synchronously; an old composer callback can outlive its paint.
     if (liveSlashAnswer() !== undefined) return;
+    lastSubmitAtRef.current = performance.now();
     beginNowRef.current?.(); // sent before the session began: it begins now, and nothing is lost
     // An answer to a question of `/provider add` goes to no model, and a key there may be any service's: it says so itself (model-registry-slash.ts).
     const answersQuestion = modelRegistrySlash.pending() && !text.trimStart().startsWith("/");
@@ -6246,6 +6315,27 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const where = fullscreen ? "" : " Here your terminal scrolls the chat, at its own speed: this counts while the message box stays at the bottom, /message-box.";
         if (speed === undefined || speed === "status") dispatch({ type: "system", text: `${stepsInWords(set, usualWheel())}. /scroll-speed 1 to 10 changes it.${where}` });
         else setScrollSpeed(speed, where);
+      },
+      mouse: (mode) => {
+        dispatch({ type: "localEcho", text: line });
+        if (mode === "status") {
+          dispatch({
+            type: "system",
+            text: mouseCapturePref
+              ? "Mouse capture is on (drag to select & copy, wheel scrolls, Shift/Option+drag uses native terminal selection). /mouse off disables capture."
+              : "Mouse capture is off (drag freely with your terminal's native selection & Cmd+C). /mouse on restores wheel scrolling & clickable cards.",
+          });
+          return;
+        }
+        const next = mode === "toggle" ? !mouseCapturePref : mode === "on";
+        setMouseCapturePref(next);
+        const saveOk = persistPreference({ mouseCapture: next });
+        dispatch({
+          type: "system",
+          text: next
+            ? `Mouse capture is on${savedSuffix(saveOk)} · drag selects & copies, wheel scrolls, Shift/Option+drag uses native selection.`
+            : `Mouse capture is off${savedSuffix(saveOk)} · your terminal now owns drag-to-select & copy natively (/mouse on restores wheel scrolling).`,
+        });
       },
       find: (words) => {
         if (!fullscreen) {
@@ -9738,7 +9828,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             <ActiveGoalBanner theme={theme} goal={effectiveStatus.activeGoal} columns={cols} motion={motionLevel} />
           ) : null}
           <Box ref={boxInChat} flexDirection="column" flexShrink={0}>{fullscreen && !isRead ? <JumpToBottom theme={theme} isUp={!fsTranscript.atEnd()} hasNewBelow={fsTranscript.hasNewBelow} columns={cols} onScrollToBottom={jumpToBottom} pillRef={jumpPill} viewportRef={fsTranscript.viewportRef} contentRef={fsTranscript.contentRef} /> : null}<RowsForStar.Provider value={isStartPage ? rowsForStar(rows) : 0}><Composer
-          mentionFrecencyScore={(candidate) => mentionFrecency.score(candidate)}
+          mentionFrecencyScore={stableMentionScore}
           key={slashQuestion?.id ?? "composer"}
           theme={theme}
           answeringQuestion={slashQuestion !== undefined}
@@ -9783,7 +9873,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
           hardwareCursor={hardwareCursor}
           cursorInInputRef={cursorInInputRef}
-          {...boxClicks}
+          clickRef={boxClickRef}
+          mouseRef={boxMouseRef}
+          copySelectedRef={boxCopySelectedRef}
+          onCopySelection={stableComposerCopy}
           busy={composerBusy}
           columns={cols} rows={rows}
           kept={keptMessages(waitingLines, rows)}
@@ -9901,7 +9994,7 @@ import { useFolderBrings, useTrustReach } from "./use-directory-trust-inventory.
 import { useFirstRunLoginMenu, usePendingLogin } from "./use-pending-login.js";
 import { useSignInCard } from "./use-sign-in-card.js";
 // The rows of the agents below the message box.
-import { FROM_ROWS } from "./page.js"; import { jobAt, type JobPage } from "./agent-groups.js"; import { useAgentRows } from "./use-agent-rows.js"; import { AgentRows } from "./components/AgentRows.js"; import { RestingBox, RESTING_ROWS } from "./components/RestingBox.js"; import { stopRow } from "./team-now.js"; import type { BottomSources } from "./use-bottom-running.js";
+import { FROM_COLUMNS, FROM_ROWS, pageHasRightSide } from "./page.js"; import { jobAt, type JobPage } from "./agent-groups.js"; import { useAgentRows } from "./use-agent-rows.js"; import { AgentRows } from "./components/AgentRows.js"; import { RestingBox, RESTING_ROWS } from "./components/RestingBox.js"; import { stopRow } from "./team-now.js"; import type { BottomSources } from "./use-bottom-running.js";
 import { keyPageInstead } from "./key-page-instead.js";
 import { GATEWAY_NAME } from "./gateway-sign-in.js";
 import { defaultOpenBrowser } from "../../open-browser.js";

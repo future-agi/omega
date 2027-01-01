@@ -454,6 +454,11 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
       const normalized = modifyOtherKeysAsKitty(event) ?? normalizeKeypad(event) ?? legacyShiftEnterAsKitty(event) ?? event;
       if (isAltMove(normalized) && isAsked()) return undefined;
 
+      if (/^\x1b\[(?:(?:67|99);6(?::1)?u|27;6;(?:67|99)~)$/u.test(normalized)) {
+        options.onCopy?.();
+        return undefined;
+      }
+
       if (isCtrlCEvent(normalized)) {
         if (options.onCopy?.() === true) return undefined;
         if (lastCtrlCAt !== undefined && at - lastCtrlCAt < options.exitWindowMs) {

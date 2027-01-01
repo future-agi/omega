@@ -42,9 +42,6 @@ const TIMER_RE = /\bset(?:Interval|Timeout)\s*\(/;
  */
 const TIMER_ALLOWLIST: readonly string[] = [
   "App.tsx",
-  // Non-animation: how long the work and each of its agents take, read anew while something runs (everyMs, slower with less motion). It is what the
-  // person reads there, also with motion off.
-  "components/WorkFlowCard.tsx",
   // Non-animation: the word that an answer was copied goes away again (SAID_MS), also with motion off, or the keys are not said any more.
   "components/SideThreadPanel.tsx",
   // Non-animation: how long a person waits for the lists of their own services (ANSWER_MS) after `/model <name>`. It must end with
@@ -188,7 +185,6 @@ const TIMER_ALLOWLIST: readonly string[] = [
   "use-directory-trust-inventory.ts",
   // Non-animation: how long a saved chat has been opening, in seconds, also with motion off.
   "fast-boot.tsx",
-  "components/ActivityLane.tsx",
   "components/Composer.tsx",
   "components/StreamingAssistant.tsx",
   // Calm 35s idle footer tip rotation (self-disabled when motion === "off", isolated leaf component).
@@ -234,6 +230,8 @@ const MOTION_ROUTED_COMPONENTS: readonly string[] = [
   "components/Shimmer.tsx",
   "components/StatusBar.tsx",
   "components/WorkingIndicator.tsx",
+  "components/ActivityLane.tsx",
+  "components/WorkFlowCard.tsx",
   "components/TeamBoard.tsx",
   "components/ApprovalOverlay.tsx",
 ];

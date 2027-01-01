@@ -45,6 +45,7 @@ import {
 import { changedWords, spanInPiece, type Span } from "./changed-words.js";
 import { ChangedLine, Counts } from "./ChangedLine.js";
 import { ChoiceHint } from "./choice-hint.js";
+import { pageHasWideOverlay } from "../page.js";
 import { insideFrame, ListFrame, ListRow } from "./ListFrame.js";
 import { codePieces } from "./surface/AnswerParts.js";
 import { listCardRows } from "./surface/ListCard.js";
@@ -235,9 +236,11 @@ export function DiffView({
   const listRef = useRef<DOMElement | null>(null);
   const pendingClick = useRef<ClickTarget | undefined>(undefined);
 
+  const isSplit = viewMode === "split" && columns >= MIN_SPLIT_WIDTH;
+  pageHasWideOverlay(isSplit);
+  useEffect(() => () => { pageHasWideOverlay(false); }, []);
   const width = insideFrame(columns);
   const room = Math.max(4, rows - OWN_ROWS - listCardRows(theme, rows));
-  const isSplit = viewMode === "split" && columns >= MIN_SPLIT_WIDTH;
   const showScopeBar = isSplit && ofChat === undefined && rows >= 14;
   const splitBodyRows = Math.max(3, room + 1 - (showScopeBar ? 1 : 0));
   const treeVisible = isSplit && treeOpen && files.length > 0;

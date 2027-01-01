@@ -23,7 +23,8 @@ import { changedFiles, diffRows } from "../diff-rows.js";
 import type { LineRow } from "../drawn-text.js";
 import { looksLikeDiff, osc8Link } from "../markdown-format.js";
 import { inRows } from "../page.js";
-import { rolesOf } from "../theme.js";
+import { FUTURE_AGI_STAR_SPINNER, rolesOf } from "../theme.js";
+import { subscribeMotion } from "../motion.js";
 import { capital, cells, count, longTime, plural, stepKind, stepTime } from "../step-words.js";
 import type { StepRow } from "../step-source.js";
 import { timeOfHelper, type TeamBoardModel, type TeamHelper } from "../team-rows.js";
@@ -91,7 +92,36 @@ interface FlowRowProps extends WithTheme {
   readonly isHead?: boolean;
   /** Names of files in it are links. */
   readonly files?: FindFile | undefined;
+  /** True while this card represents live active work (animates an isolated Menlo-safe spinner leaf). */
+  readonly isLive?: boolean;
 }
+
+/** Tiny isolated animated glyph leaf for live WorkFlowCard rows — ticking never re-renders siblings or transcript. */
+const LiveWorkSpinner = memo(function LiveWorkSpinner({
+  theme,
+  on,
+  active,
+  everyMs,
+  painted,
+}: WithTheme & {
+  readonly on: Fill | undefined;
+  readonly active: boolean;
+  readonly everyMs: number;
+  readonly painted: { readonly backgroundColor?: string };
+}) {
+  const [frame, setFrame] = useReducer((f: number) => (f + 1) % FUTURE_AGI_STAR_SPINNER.length, 0);
+  const motionLevel = everyMs >= 3000 ? "off" : everyMs >= 2000 ? "reduced" : "full";
+  useEffect(
+    () => subscribeMotion({ level: motionLevel, baseMs: 80, active, onTick: setFrame }),
+    [motionLevel, active],
+  );
+  const glyph = motionLevel === "off" || !active ? "✦" : FUTURE_AGI_STAR_SPINNER[frame] ?? "✦";
+  return (
+    <Text color={toneColour(theme, "accent", on)} bold {...painted}>
+      {`${glyph} `}
+    </Text>
+  );
+});
 
 function FlowRow({
   theme,
@@ -103,13 +133,16 @@ function FlowRow({
   result = "",
   isHead = false,
   files,
+  isLive = false,
 }: FlowRowProps) {
   const place = usePlace(undefined);
   const roles = rolesOf(theme);
   const { state } = source;
   const isMarked = state.markedNow === opens;
-  const isLit = isMarked || state.litNow === opens;
-  const fill: Fill | undefined = isLit ? "raised" : isHead ? "surface" : undefined;
+  const isPressed = state.pressedNow === opens;
+  const isLit = isPressed || isMarked || state.litNow === opens;
+  // Crisp 3-tier surface elevation: idle head (`surface`) -> hover (`box`) -> active press (`plate`).
+  const fill: Fill | undefined = isPressed ? "plate" : isLit ? "box" : isHead ? "surface" : undefined;
   const ground = fillOf(roles, fill);
   const on = ground === undefined ? place.on : fill;
   // Where no column is free before the words the sign takes its own.
@@ -127,10 +160,12 @@ function FlowRow({
   const resultAt = Math.min(column, end - resultCells);
   const hint = isMarked
     ? "Enter · Esc back"
-    : isLit && isHead
-      ? isOpen === true
-        ? "click to close"
-        : "click to open"
+    : isLit
+      ? isOpen === undefined
+        ? "open"
+        : isOpen === true
+          ? "click to close"
+          : "click to open"
       : "";
   const used = resultCells === 0 ? at + labelCells : resultAt + resultCells;
   const hasHint = hint !== "" && used + 3 + cells(hint) <= end;
@@ -145,7 +180,7 @@ function FlowRow({
     ...(hasHint ? [{ text: `   ${hint}`, tone: "dim" as const }] : []),
   ];
   const cellsDrawn = at + wordsWidth(drawn);
-  const width = isHead ? Math.min(place.width, cellsDrawn + 1) : place.width;
+  const width = isHead ? Math.min(place.width, cellsDrawn + (isLive ? 4 : 1)) : place.width;
   const sign = isOpen === undefined ? "→" : isOpen ? "▾" : "▸";
   const opener: LineRow = { opens };
   const isReversed = isLit && ground === undefined;
@@ -154,7 +189,7 @@ function FlowRow({
     <Box marginLeft={place.left} width={place.width} flexShrink={0}>
       <Box width={width} flexShrink={0} {...opener}>
         <Text wrap="truncate-end" inverse={isReversed} {...painted}>
-          <Text color={toneColour(theme, isLit ? "accent" : "dim", on)} bold={isLit} {...painted}>
+          <Text color={toneColour(theme, isLit ? "accent" : "dim", on)} bold={isLit || isOpen === true} {...painted}>
             {`${" ".repeat(at - SIGN_CELLS)}${sign} `}
           </Text>
           {drawn.map((word, index) => (
@@ -173,7 +208,13 @@ function FlowRow({
               {files === undefined || index >= label.length ? word.text : linked(word.text, files)}
             </Text>
           ))}
-          {ground === undefined && !isReversed ? "" : " ".repeat(Math.max(0, width - cellsDrawn))}
+          {isLive && isHead ? (
+            <>
+              <Text {...painted}>{" "}</Text>
+              <LiveWorkSpinner theme={theme} on={on} active={isLive} everyMs={source.everyMs} painted={painted} />
+            </>
+          ) : null}
+          {ground === undefined && !isReversed ? "" : " ".repeat(Math.max(0, width - cellsDrawn - (isLive && isHead ? 3 : 0)))}
         </Text>
       </Box>
     </Box>
@@ -727,13 +768,17 @@ export const WorkFlowCard = memo(function WorkFlowCard({
   const agents = team === undefined ? undefined : agentsOf(source, team);
   const isMoving = isLive || (agents !== undefined && agentsGoOn(agents));
   const [, goOn] = useReducer((times: number) => times + 1, 0);
-  useEffect(() => {
-    if (!isMoving) return undefined;
-    // The times are news and no motion: they go on with `/motion off`, only slower.
-    const clock = setInterval(goOn, source.everyMs);
-    clock.unref?.();
-    return () => clearInterval(clock);
-  }, [isMoving, source.everyMs]);
+  useEffect(
+    () =>
+      subscribeMotion({
+        level: "full",
+        baseMs: source.everyMs,
+        active: isMoving,
+        essential: true,
+        onTick: goOn,
+      }),
+    [isMoving, source.everyMs],
+  );
   useEffect(() => (isMoving ? source.onAgents?.(goOn) : undefined), [isMoving, source]);
   if (facts === undefined) return null;
   const isOpen = state.isOpen(address);
@@ -749,7 +794,8 @@ export const WorkFlowCard = memo(function WorkFlowCard({
         level={0}
         isOpen={isOpen}
         isHead
-        words={headWords({ facts, room: room - 1, live, agents })}
+        isLive={isLive}
+        words={headWords({ facts, room: room - (isLive ? 3 : 1), live, agents })}
         files={files}
       />
       {(facts.notes ?? []).map((note, index) => (

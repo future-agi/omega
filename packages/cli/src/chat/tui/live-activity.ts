@@ -28,8 +28,8 @@ import { salientToolDetail } from "./tool-format.js";
 import type { ToolWait } from "../tool-wait.js";
 import type { AnswerWait } from "../own-wait.js";
 
-/** Spinner cadence for the activity line: 10 frames a second, the ceiling for TUI animation. */
-export const ACTIVITY_SPINNER_MS = 100;
+/** Spinner cadence for the activity line: 12.5 frames a second (80ms) on the shared motion clock. */
+export const ACTIVITY_SPINNER_MS = 80;
 /** A message that has waited this long for the first word of its answer is told what it waits for. */
 export const LATE_ANSWER_MS = 5_000;
 /** A model-bound phase silent this long gets a calm "no data for N s" note. */

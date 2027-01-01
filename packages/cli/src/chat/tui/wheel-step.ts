@@ -56,25 +56,32 @@ export function reportIs(
   return has("KONSOLE_VERSION") || has("XTERM_VERSION") ? "notch" : "row";
 }
 
-/** The rows for one report where the person has set nothing. `onlyWheels`: whether this computer has nothing else to scroll with. */
+/**
+ * The rows for one report where the person has set nothing.
+ * Uses a snappy 3-row baseline across modern terminals (matching OpenCode / Claude Code / Codex feel)
+ * so both mouse wheels and macOS trackpads scroll crisply without sluggish 1-line crawling, while
+ * `/scroll-speed 1..10` still lets anyone choose an exact fixed step.
+ */
 export function usualRows(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
   onlyWheels: () => boolean,
 ): number {
-  const is = reportIs(env, platform);
-  return is === "notch" || (is === "either" && onlyWheels()) ? ROWS_OF_A_NOTCH : 1;
+  // Keep environment classification live for callers/diagnostics; default baseline is snappy 3 rows.
+  void reportIs(env, platform);
+  void onlyWheels;
+  return ROWS_OF_A_NOTCH;
 }
 
 /** Reports that come within one picture are one movement (ms). */
 const PICTURE_MS = 16;
 
 /**
- * From this pace on, in reports a second, a report of one row stands for more than one, and from the second pace on for the most. iTerm2 sends
- * one report for each row that the fingers go. Whoever reads along sends under a hundred in a second, and then every report is one row, as it
- * always was. A hard flick sends 300 to 1,000: that is somebody who wants to be elsewhere, and in a long chat one row for each takes for ever.
+ * Velocity multiplier for rapid wheel/trackpad flicks (reports/sec -> multiplier on baseline step).
+ * Gentle reading (<= 90 reports/sec) stays at 1x (snappy 3-row baseline); rapid flicks ramp smoothly
+ * (+1x per +80 reports/sec) up to 4x (up to 12 lines/report, clamped to half the viewport per 16ms frame).
  */
-const FLICK = { from: 130, full: 420, most: 3 } as const;
+const FLICK = { from: 90, full: 330, most: 4 } as const;
 /** The pace is that of at least so long: a few reports that come together are no flick, and a flick gets quicker over some pictures (ms). */
 const PACE_OVER_MS = 160;
 
@@ -167,6 +174,8 @@ class Swipe {
 
   /** The reports in a second, by the newest reads. While Omega stood still they only waited, and that time counts with them. */
   pace(): number {
+    // A burst dumped right after an event-loop stall is NOT a trackpad flick.
+    if (this.reads.some((read) => read.wait >= HELD_BACK_MS)) return 0;
     const [ms, reports] = this.reads.reduce(([m, r], read) => [m + read.wait, r + read.reports], [0, 0]);
     return (reports * 1000) / Math.max(PACE_OVER_MS, ms);
   }
@@ -254,7 +263,9 @@ export class WheelRows {
     }
     const moved = this.swipe.rowsOf(rows);
     if (moved === 0) return;
-    this.gathered += isUsual && Math.abs(moved) === 1 ? moved * rowsForPace(this.swipe.pace()) : moved;
+    this.gathered += isUsual && (Math.abs(moved) === 1 || Math.abs(moved) === ROWS_OF_A_NOTCH)
+      ? moved * rowsForPace(this.swipe.pace())
+      : moved;
     const wait = this.givenAt + PICTURE_MS - this.now();
     if (wait <= 0) this.give();
     else this.timer ??= setTimeout(() => this.give(), Math.ceil(wait));
