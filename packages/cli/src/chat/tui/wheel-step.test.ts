@@ -13,25 +13,25 @@ describe("the rows for a report of the wheel", () => {
     none: {},
   };
 
-  it("are one where the terminal sends some for a notch, or nobody knows, whatever the computer has", () => {
+  it("are snappy three-row baseline across modern terminals and platforms", () => {
     for (const [name, env] of Object.entries(terminals))
       for (const platform of ["darwin", "linux"] as const)
         for (const onlyWheels of [true, false])
           expect(
             usualRows(env, platform, () => onlyWheels),
             `${name}, ${platform}`,
-          ).toBe(1);
+          ).toBe(3);
   });
 
   it("never ask in iTerm2, over ssh or in tmux which devices there are", () => {
     const devices = vi.fn(() => true);
     const gnome = { TERM: "xterm-256color", VTE_VERSION: "7600" };
     const konsole = { TERM: "xterm-256color", KONSOLE_VERSION: "250800" };
-    expect(usualRows(terminals.iTerm2, "darwin", devices)).toBe(1);
+    expect(usualRows(terminals.iTerm2, "darwin", devices)).toBe(3);
     // What the terminal that started this one has left behind says nothing.
-    expect(usualRows({ ...gnome, ...konsole, ...terminals.iTerm2 }, "linux", devices)).toBe(1);
-    expect(usualRows({ ...gnome, ...terminals.Ghostty }, "linux", devices)).toBe(1);
-    expect(usualRows({ ...konsole, ...terminals.Alacritty }, "linux", devices)).toBe(1);
+    expect(usualRows({ ...gnome, ...konsole, ...terminals.iTerm2 }, "linux", devices)).toBe(3);
+    expect(usualRows({ ...gnome, ...terminals.Ghostty }, "linux", devices)).toBe(3);
+    expect(usualRows({ ...konsole, ...terminals.Alacritty }, "linux", devices)).toBe(3);
     for (const between of [
       { SSH_CONNECTION: "a b c d" },
       { SSH_TTY: "/dev/pts/1" },
@@ -40,7 +40,7 @@ describe("the rows for a report of the wheel", () => {
       { LC_TERMINAL: "iTerm2" },
     ])
       for (const terminal of [gnome, konsole])
-        expect(usualRows({ ...terminal, ...between }, "linux", devices)).toBe(1);
+        expect(usualRows({ ...terminal, ...between }, "linux", devices)).toBe(3);
     expect(devices).not.toHaveBeenCalled();
   });
 
@@ -76,7 +76,7 @@ describe("the rows for a report of the wheel", () => {
       expect(
         usualRows(env, "linux", () => false),
         JSON.stringify(env),
-      ).toBe(1);
+      ).toBe(3);
     }
   });
 
@@ -472,17 +472,17 @@ describe("a hard flick", () => {
     for (const [at, { at: when }] of drawn.entries()) if (at > 0) expect(when - drawn[at - 1]!.at).toBeGreaterThanOrEqual(16);
   });
 
-  it("goes up to three times as far as its reports, and a slow swipe just as far", () => {
+  it("goes up to four times as far as its reports on a hard flick, and a slow swipe stays at baseline", () => {
     const hard = flick(14);
     expect(play(hard).went).toBeGreaterThan(1.6 * sent(hard));
-    expect(play(hard).went).toBeLessThanOrEqual(3 * sent(hard));
+    expect(play(hard).went).toBeLessThanOrEqual(4 * sent(hard));
     const slow = flick(2);
     expect(play(slow).went).toBe(sent(slow));
   });
 
   it("begins and ends without a jump, and does not run on", () => {
     const { drawn, last } = play(flick(14));
-    for (const [at, { rows }] of drawn.entries()) if (at > 0) expect(Math.abs(rows - drawn[at - 1]!.rows)).toBeLessThanOrEqual(15);
+    for (const [at, { rows }] of drawn.entries()) if (at > 0) expect(Math.abs(rows - drawn[at - 1]!.rows)).toBeLessThanOrEqual(30);
     expect(drawn.slice(-8).every(({ rows }) => rows === 1), "row by row at the end").toBe(true);
     expect(drawn.at(-1)!.at - last).toBeLessThanOrEqual(17);
   });
@@ -491,19 +491,23 @@ describe("a hard flick", () => {
     expect(Math.max(...play([[0, 1], [16, 32], [32, 32], [48, 32]], { window: 40 }).drawn.map(({ rows }) => rows))).toBe(20);
   });
 
-  it("goes as far as was set, where the person has set it, and as far as a notch where a report is one", () => {
+  it("respects explicit user speed without acceleration, and accelerates the 3-row usual baseline on hard flicks", () => {
     const hard = flick(14);
     expect(play(hard, { isUsual: false, window: 1000 }).went).toBe(sent(hard));
-    expect(play(hard, { rows: 3, window: 1000 }).went).toBe(3 * sent(hard));
+    expect(play(hard, { rows: 3, isUsual: false, window: 1000 }).went).toBe(3 * sent(hard));
+    const accelerated = play(hard, { rows: 3, isUsual: true, window: 1000 }).went;
+    expect(accelerated).toBeGreaterThan(3 * sent(hard));
+    expect(accelerated).toBeLessThanOrEqual(12 * sent(hard));
   });
 
   it("is no flick when Omega stood still and the reports only waited", () => {
     expect(play([[0, 1], [10, 1], [20, 1], [420, 40]], { window: 1000 }).went).toBe(43);
   });
 
-  it("grows evenly with the pace", () => {
-    expect([0, 60, 100, 130].map(rowsForPace)).toEqual([1, 1, 1, 1]);
-    expect(rowsForPace(275)).toBeCloseTo(2);
-    expect([420, 5000].map(rowsForPace)).toEqual([3, 3]);
+  it("grows evenly with the pace from 1x to 4x", () => {
+    expect([0, 45, 90].map(rowsForPace)).toEqual([1, 1, 1]);
+    expect(rowsForPace(170)).toBeCloseTo(2);
+    expect(rowsForPace(250)).toBeCloseTo(3);
+    expect([330, 5000].map(rowsForPace)).toEqual([4, 4]);
   });
 });

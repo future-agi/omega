@@ -8056,7 +8056,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getEditStackSize: () => structuredEditUndoStack.length,
           onClearEditUndoStack: () => { shellWriteTurns.length = 0; },
           ...(omega.rewindCheckpoints !== undefined ? { rewindCheckpoints: omega.rewindCheckpoints } : {}),
-          invalidateContextLedger: () => { contextLedger.invalidateReportedPromptTokens(); },
+          invalidateContextLedger: () => {
+            contextLedger.invalidateReportedPromptTokens();
+            if (!stopped) handlers?.onStatus(contextHudFields());
+            queueMicrotask(() => { if (!stopped) handlers?.onStatus(contextHudFields()); });
+          },
           onRewind: ({ remainingTurns, filesRestored }) => {
             if (!filesRestored) return; // the files are as they were, so /undo still has them
             while (shellWriteTurns.length > 0 && shellWriteTurns[shellWriteTurns.length - 1]!.turn > remainingTurns) {
@@ -8687,8 +8691,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // Per-call usage is value-free accounting, so it reaches the context ledger even when the
               // runtime holds this call's stream (its completed event may never be published).
               const promptTokens = requestTokens(response);
-              if (!signal.aborted && typeof promptTokens === "number") {
+              if (!signal.aborted && typeof promptTokens === "number" && promptTokens > 0) {
                 contextLedger.reportTurnPromptTokens(promptTokens);
+                h.onStatus(contextHudFields());
               }
               if (runtimeRunIndex !== undefined) {
                 releaseRuntimeObservation!.recordCompletedModelTurn(runtimeRunIndex, context.turn);
@@ -8797,8 +8802,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 // Per-call usage includes internal tool traffic that transcript character counts
                 // cannot see, so it is the authoritative in-flight context floor.
                 const promptTokens = requestTokens((event as { response?: Parameters<typeof requestTokens>[0] }).response);
-                if (typeof promptTokens === "number") {
+                if (typeof promptTokens === "number" && promptTokens > 0) {
                   contextLedger.reportTurnPromptTokens(promptTokens);
+                  h.onStatus(contextHudFields());
                 }
               } else if (event.kind === "model.stream.tool_call" && event.toolCall) {
                 emitLifecycle("model.tool-call", event.toolCall.name);
@@ -9878,7 +9884,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const source = turnUsage.source ?? "lead";
           countTurnRequest(turnUsage.requests, source, call.usage);
           turnLedgerCalls.push({ call, source });
-          if (sessionGeneration === turnSessionGeneration) noteUsed(call, openTurn);
+          if (sessionGeneration === turnSessionGeneration) {
+            noteUsed(call, openTurn);
+            const callPrompt = promptTokensFromUsage(call.usage);
+            if (!signal.aborted && callPrompt !== undefined && callPrompt > 0) {
+              contextLedger.reportTurnPromptTokens(callPrompt);
+              h.onStatus(contextHudFields());
+            }
+          }
         },
         (call) => {
           turnLedgerCalls.push({ call });
@@ -13095,9 +13108,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // every later reader the whole turn.
             if (out !== undefined) out = { ...out, usage };
             contextLedger.reconcile(
-              (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0),
+              (promptTokensFromUsage(usage) ?? 0) + (usage.outputTokens ?? 0),
               turnCalls.calls.length || (out?.toolResults.length ?? turnToolTraceResults.length) + 1
             );
+            h.onStatus(contextHudFields());
           }
           // GATE-CMP-008 — feed the settled turn to the spend sentinel so a launch budget engages on
           // THIS surface, and TELL the user the turn their cap was crossed. Posted every turn the
@@ -16336,7 +16350,7 @@ import { opensTranscriptTurn, syntheticTurnTag, tagOfSentAgain, turnOriginRunFie
 import { REWIND_FILES_CHANGED, type AnswerOfMessage, filesOfAnswer, placeOf, planRewindFiles, rewindFiles, rewoundLine, type RewindFiles, type RewindFilesOptions, type RewindPoint } from "../rewind-list.js"; import { ReplacedMessages } from "../replaced-message.js"; import { createLastOut } from "./last-out.js";
 import { createLivingMemoryCoordinator, selectRecalledPlaybooks, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "../living-memory-bridge.js";
 import { chatSurfaceOperatorToolNames, computeMcpSmartRoutingPlan, type McpSmartRoutingPlan } from "../mcp-tool-selection.js";
-import { requestTokens } from "../request-size.js";
+import { promptTokensFromUsage, requestTokens } from "../request-size.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint, type TrajectDbBridge } from "../trajectdb-bridge.js"; import { filterUserFacingLessons } from "../memory-recall-clean.js";
 import { ownField } from "../../own-fields.js"; import { ChatTurnPrompts, keepsOneSystemPrompt } from "../stable-prompt.js"; import { ChatBefore } from "../chat-before.js";
 import {

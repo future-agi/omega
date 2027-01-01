@@ -51,6 +51,7 @@ export class WorkFlowState {
   /** Rows that are not as they are at first: most are closed then, a few are open. */
   private readonly turned = new Set<string>();
   private lit: string | undefined;
+  private pressed: string | undefined;
   private marked: string | undefined;
   private readonly listeners = new Set<() => void>();
 
@@ -63,7 +64,7 @@ export class WorkFlowState {
   sign(card: string): string {
     const own = (address: string | undefined): string =>
       address === card || address?.startsWith(`${card}/`) === true ? address : "";
-    return `${own(this.lit)}|${own(this.marked)}|${[...this.turned].filter((address) => own(address) !== "").join(" ")}`;
+    return `${own(this.lit)}|${own(this.pressed)}|${own(this.marked)}|${[...this.turned].filter((address) => own(address) !== "").join(" ")}`;
   }
 
   isOpen(address: string): boolean {
@@ -83,6 +84,17 @@ export class WorkFlowState {
   light(address: string | undefined): void {
     if (this.lit === address) return;
     this.lit = address;
+    this.tell();
+  }
+
+  /** The row currently pressed under the mouse button before release. */
+  get pressedNow(): string | undefined {
+    return this.pressed;
+  }
+
+  press(address: string | undefined): void {
+    if (this.pressed === address) return;
+    this.pressed = address;
     this.tell();
   }
 

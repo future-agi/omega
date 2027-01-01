@@ -19,6 +19,27 @@ import type { TuiThinking } from "./types.js";
 
 /** ~60 fps frame-paced coalescing so tokens stream smoothly without full-app thrashing. */
 export const STREAM_EVENT_BATCH_MS = 16;
+/** Bounded flush cadence while the user is actively typing so composer keystrokes always paint first. */
+export const STREAM_TYPING_BATCH_MS = 48;
+/** Window after a real keystroke during which stream flushes yield slightly to keep typing silky-smooth. */
+export const TYPING_PRIORITY_WINDOW_MS = 120;
+
+let lastTypedAtMs = Number.NEGATIVE_INFINITY;
+
+/** Record that the user just typed a real key so stream batching briefly yields render budget to the composer. */
+export function noteTypingActivity(nowMs = performance.now()): void {
+  lastTypedAtMs = nowMs;
+}
+
+/** True while a real keystroke arrived within {@link TYPING_PRIORITY_WINDOW_MS}. */
+export function isTypingActive(nowMs = performance.now()): boolean {
+  return nowMs - lastTypedAtMs >= 0 && nowMs - lastTypedAtMs < TYPING_PRIORITY_WINDOW_MS;
+}
+
+/** Reset typing-activity state (tests). */
+export function resetTypingActivity(): void {
+  lastTypedAtMs = Number.NEGATIVE_INFINITY;
+}
 
 export interface StreamEventBatcherSinks {
   readonly delta: (text: string) => void;
@@ -74,13 +95,20 @@ export function createStreamEventBatcher(
     if (pendingText.length > 0) sinks.delta(pendingText);
   };
 
+  const effectiveInterval = (currentNow: number): number =>
+    options.intervalMs === undefined && isTypingActive(currentNow)
+      ? Math.max(intervalMs, STREAM_TYPING_BATCH_MS)
+      : intervalMs;
+
   const schedule = (): void => {
     if (timer === undefined) {
+      const currentNow = now();
+      const targetInterval = effectiveInterval(currentNow);
       timer = setTimer(() => {
         timer = undefined;
         flush();
         // The first event after a pause waits for the ones of the same moment only, not for a whole frame.
-      }, Math.max(0, Math.min(intervalMs, sentAt + intervalMs - now())));
+      }, Math.max(0, Math.min(targetInterval, sentAt + targetInterval - currentNow)));
     }
   };
 

@@ -5,7 +5,8 @@ import { useSignWidths } from "../ink-widths.js";
 import { asCounted, cellWidth, followWideSigns } from "../../cell-width.js"; import { insideMargins } from "../page.js";
 import { HardwareCursor } from "./HardwareCursor.js";
 import { slashQuestionHint } from "../../slash-question-channel.js";
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import type { MouseButtonEvent } from "../mouse.js";
 import type { WithTheme } from "../types.js";
 import {
   carriesPasteMarker,
@@ -361,6 +362,63 @@ export interface ComposerLineRun {
   readonly text: string;
   readonly isToken: boolean;
   readonly isCursor: boolean;
+  readonly isSelected?: boolean;
+}
+
+const COMPOSER_WORD_CHAR = /[\p{L}\p{N}_]/u;
+
+/** Select the word (or non-space token) containing `offset` in composer text. */
+export function composerWordRange(text: string, offset: number): { readonly from: number; readonly to: number } {
+  if (text.length === 0) return { from: 0, to: 0 };
+  const idx = Math.max(0, Math.min(text.length - 1, offset));
+  const ch = text[idx]!;
+  if (/\s/u.test(ch)) {
+    let from = idx;
+    let to = idx + 1;
+    while (from > 0 && /\s/u.test(text[from - 1]!)) from -= 1;
+    while (to < text.length && /\s/u.test(text[to]!)) to += 1;
+    return { from, to };
+  }
+  const matchWord = COMPOSER_WORD_CHAR.test(ch);
+  let from = idx;
+  let to = idx + 1;
+  while (from > 0 && COMPOSER_WORD_CHAR.test(text[from - 1]!) === matchWord && !/\s/u.test(text[from - 1]!)) from -= 1;
+  while (to < text.length && COMPOSER_WORD_CHAR.test(text[to]!) === matchWord && !/\s/u.test(text[to]!)) to += 1;
+  return { from, to };
+}
+
+/** Select the entire logical line containing `offset` in composer text. */
+export function composerLineRange(text: string, offset: number): { readonly from: number; readonly to: number } {
+  if (text.length === 0) return { from: 0, to: 0 };
+  const idx = Math.max(0, Math.min(text.length, offset));
+  const prevNl = text.lastIndexOf("\n", Math.max(0, idx - 1));
+  const nextNl = text.indexOf("\n", idx);
+  return { from: prevNl < 0 ? 0 : prevNl + 1, to: nextNl < 0 ? text.length : nextNl };
+}
+
+/** Overlay a character selection `[selStart, selEnd)` onto visual line runs without shifting columns. */
+export function applySelectionToLineRuns(
+  runs: readonly ComposerLineRun[],
+  selStart: number,
+  selEnd: number,
+): readonly ComposerLineRun[] {
+  if (selEnd <= selStart) return runs;
+  const out: ComposerLineRun[] = [];
+  let pos = 0;
+  for (const run of runs) {
+    const end = pos + run.text.length;
+    if (end <= selStart || pos >= selEnd) {
+      out.push(run);
+    } else {
+      const a = Math.max(pos, selStart) - pos;
+      const b = Math.min(end, selEnd) - pos;
+      if (a > 0) out.push({ ...run, text: run.text.slice(0, a) });
+      out.push({ ...run, text: run.text.slice(a, b), isSelected: true });
+      if (b < run.text.length) out.push({ ...run, text: run.text.slice(b) });
+    }
+    pos = end;
+  }
+  return out;
 }
 
 export interface ComposerLineRenderPlan {
@@ -581,6 +639,12 @@ export interface ComposerProps extends WithTheme {
    * and says whether that cell is in the rows of the text.
    */
   readonly clickRef?: RefObject<((row: number, col: number) => boolean) | undefined>;
+  /** Full mouse button handler for composer drag-selection, double-click word, triple-click line, and copy-on-release. */
+  readonly mouseRef?: RefObject<((event: MouseButtonEvent) => boolean) | undefined>;
+  /** Called when the user finishes a drag/double-click/triple-click selection inside the composer. */
+  readonly onCopySelection?: (text: string) => void;
+  /** Exposes explicit copy of active composer mouse selection (used by Ctrl+C / Ctrl+Shift+C). */
+  readonly copySelectedRef?: RefObject<(() => boolean) | undefined>;
   /** Terminal width — sizes the bordered input box to fill the row. */
   readonly columns?: number;
   /** The height of the window: a low one has no empty rows in the box. */
@@ -1370,6 +1434,9 @@ export const Composer = memo(function Composer({
   hardwareCursor = false,
   cursorInInputRef,
   clickRef,
+  mouseRef,
+  onCopySelection,
+  copySelectedRef,
   slashArgChoiceOverrides
 }: ComposerProps) {
   useSignWidths();
@@ -1392,6 +1459,17 @@ export const Composer = memo(function Composer({
   /** How wide the rows of the text are drawn now: Up and Down go by them. */
   const rowWidthRef = useRef(Infinity);
   const [cursorOn, setCursorOn] = useLiveState(true);
+  const [mouseSel, setMouseSel] = useState<{ readonly from: number; readonly to: number } | undefined>(undefined);
+  const mouseSelRef = useRef<{ readonly from: number; readonly to: number } | undefined>(undefined);
+  mouseSelRef.current = mouseSel;
+  const mousePressRef = useRef<{
+    readonly anchorFrom: number;
+    readonly anchorTo: number;
+    readonly clicks: number;
+    readonly col: number;
+    readonly row: number;
+  } | undefined>(undefined);
+  const lastBoxClickRef = useRef<{ readonly at: number; readonly col: number; readonly row: number; readonly clicks: number } | undefined>(undefined);
   const cursorKeptIn = (text: string): number | undefined => (useExternalDraft ? draftStore.cursorIn?.(text) : undefined);
   /** The draft as App and this box write it, at once; undefined for a box whose text comes with the props. */
   const draftNow = (): string | undefined => (useExternalDraft ? draftStore.getPaintedText() : undefined);
@@ -1719,26 +1797,44 @@ export const Composer = memo(function Composer({
   // Where the terminal shows its own cursor nothing blinks here, and the redraw has another use: a frame of an answer that comes in hides
   // that cursor, and only a drawing of this box brings it back.
   const blinking = value.length > 0 && (motion !== "off" || hardwareCursor === true);
+  const blinkRestedRef = useRef(false);
+  const [blinkEpoch, setBlinkEpoch] = useState(0);
+  const prevBlinkEditRef = useRef<{ value: string; cursor: number }>({ value, cursor: curCursor });
+  if (prevBlinkEditRef.current.value !== value || prevBlinkEditRef.current.cursor !== curCursor) {
+    prevBlinkEditRef.current = { value, cursor: curCursor };
+    lastEditAtRef.current = Date.now();
+    if (blinkRestedRef.current) {
+      blinkRestedRef.current = false;
+      setBlinkEpoch((epoch) => epoch + 1);
+    }
+  }
   useEffect(() => {
     if (!blinking) {
+      blinkRestedRef.current = false;
       setCursorOn(true); // rest VISIBLE — an empty prompt must never look like it lost focus
       return;
     }
-    setCursorOn(true); // edits and cursor moves reveal the caret immediately rather than waiting out a blink-off beat
-    let ticks = 0;
+    blinkRestedRef.current = false;
+    setCursorOn(true);
     const timer = setInterval(() => {
-      ticks += 1;
-      if (ticks * 500 >= COMPOSER_BLINK_REST_AFTER_MS) {
+      const idleMs = Date.now() - lastEditAtRef.current;
+      if (idleMs >= COMPOSER_BLINK_REST_AFTER_MS) {
         clearInterval(timer);
+        blinkRestedRef.current = true;
         setCursorOn(true); // rest VISIBLE — same steady block the empty composer holds
+        return;
+      }
+      if (idleMs < 450) {
+        setCursorOn(true); // stay solid while actively typing — zero blink churn per keystroke
         return;
       }
       setCursorOn((on) => !on);
     }, 500);
+    timer.unref?.();
     return () => {
       clearInterval(timer);
     };
-  }, [blinking, value, curCursor]);
+  }, [blinking, blinkEpoch]);
 
   // F15 — every name and alias the composer knows, alias stubs included (the menu never lists those), and the
   // registered names no list offers (`unlistedCommandTokens`, OT-FIX-TUI-1-d).
@@ -2735,7 +2831,9 @@ export const Composer = memo(function Composer({
     internal_eventEmitter?.prependListener("input", seeKey);
     return () => { internal_eventEmitter?.off("input", seeKey); };
   }, [internal_eventEmitter]);
-  useInput((input, typedKey) => {
+  const inputHandlerRef = useRef<(input: string, typedKey: Key) => void>(() => {});
+  inputHandlerRef.current = (input, typedKey) => {
+    if (mouseSelRef.current !== undefined) setMouseSel(undefined);
     const key = forwardDelete.current ? { ...typedKey, forwardDelete: true } : typedKey;
     // Typing and Backspace or Ctrl-U read as one chunk (`fixx`, Backspace, Enter on a slow link) are the keys
     // they were typed as.
@@ -2745,7 +2843,11 @@ export const Composer = memo(function Composer({
       return;
     }
     for (const step of typed) { onKey(step.input, step.key); }
-  });
+  };
+  const stableInputHandler = useCallback((input: string, typedKey: Key) => {
+    inputHandlerRef.current(input, typedKey);
+  }, []);
+  useInput(stableInputHandler);
 
   useEffect(() => {
     if (sendWaitingEnter === undefined) { return; }
@@ -2779,8 +2881,8 @@ export const Composer = memo(function Composer({
       return <Text key={i} bold inverse={run.isCursor && cursorOn && drawsCursor} color={toneColour(theme, "bright", "raised")} {...(raised === undefined ? {} : { backgroundColor: raised })}>{pieceWords(run.text, raised !== undefined)}</Text>;
     }
     const { plate } = rolesOf(theme);
-    if (isMarkedWhole && (!run.isCursor || !cursorOn || !drawsCursor)) {
-      return <Text key={i} bold inverse={plate === undefined} color={toneColour(theme, "plateInk", "plate")} {...(plate === undefined ? {} : { backgroundColor: plate })}>{run.text}</Text>;
+    if ((isMarkedWhole || run.isSelected === true) && (!run.isCursor || !cursorOn || !drawsCursor)) {
+      return <Text key={i} bold={isMarkedWhole} inverse={plate === undefined} color={toneColour(theme, "plateInk", "plate")} {...(plate === undefined ? {} : { backgroundColor: plate })}>{run.text}</Text>;
     }
     const textColor = inBox("bright");
     if (!run.isCursor || !cursorOn || !drawsCursor) {
@@ -2811,22 +2913,102 @@ export const Composer = memo(function Composer({
   // Behind the key where there is room for it, else in the row below the box.
   const keyNoteFits = hidden?.isLast === true && textWidth > displayWidth(`${visualLines.at(-1)?.text ?? ""}   ${LOOKS_LIKE_A_KEY}`);
   useLayoutEffect(() => {
-    if (clickRef === undefined) return undefined;
-    clickRef.current = (row, col) => {
+    const offsetAtCell = (row: number, col: number, clampBounds: boolean): number | undefined => {
       const element = wordsRef.current;
       const origin = absoluteLayoutOrigin(element);
-      if (origin === undefined || historySearch !== undefined) return false;
-      const line = row - 1 - origin.y;
-      if (line < 0 || line >= (element?.yogaNode?.getComputedHeight() ?? 0)) return false;
-      if (draftRef.current.value !== value) return true; // another text is on its way to the screen
-      const shown = Math.min(Math.max(shownRows.start, shownRows.start + line - (shownRows.start > 0 ? 1 : 0)), shownRows.end - 1);
-      const place = composerOffsetAt(draftOnScreen(hidden?.text ?? value), hidden?.cursor ?? curCursor, textWidth, shown, col - 1 - origin.x);
-      const at = hidden === undefined ? place : behindHidden(value, place);
-      setCursor(vimEnabled && liveVim().mode === "normal" ? Math.max(0, Math.min(at, value.length - 1)) : at);
-      return true;
+      if (origin === undefined || historySearch !== undefined) return undefined;
+      const height = element?.yogaNode?.getComputedHeight() ?? 0;
+      const rawLine = row - 1 - origin.y;
+      if (!clampBounds && (rawLine < 0 || rawLine >= height)) return undefined;
+      if (draftRef.current.value !== value) return -1;
+      if (rawLine < 0) return 0;
+      if (rawLine >= height) return value.length;
+      const shown = Math.min(Math.max(shownRows.start, shownRows.start + rawLine - (shownRows.start > 0 ? 1 : 0)), shownRows.end - 1);
+      const place = composerOffsetAt(draftOnScreen(hidden?.text ?? value), hidden?.cursor ?? curCursor, textWidth, shown, Math.max(0, col - 1 - origin.x));
+      return hidden === undefined ? place : behindHidden(value, place);
     };
+    if (clickRef !== undefined) {
+      clickRef.current = (row, col) => {
+        const at = offsetAtCell(row, col, false);
+        if (at === undefined) return false;
+        if (at < 0) return true;
+        setMouseSel(undefined);
+        setCursor(vimEnabled && liveVim().mode === "normal" ? Math.max(0, Math.min(at, value.length - 1)) : at);
+        return true;
+      };
+    }
+    if (mouseRef !== undefined) {
+      mouseRef.current = (event) => {
+        if (event.kind === "press") {
+          mousePressRef.current = undefined;
+          if (event.button !== "left") return false;
+          const at = offsetAtCell(event.row, event.col, false);
+          if (at === undefined) {
+            if (mouseSelRef.current !== undefined) setMouseSel(undefined);
+            return false;
+          }
+          if (at < 0) return true;
+          const nowMs = Date.now();
+          const prev = lastBoxClickRef.current;
+          const again =
+            prev !== undefined &&
+            nowMs - prev.at < 450 &&
+            prev.row === event.row &&
+            Math.abs(prev.col - event.col) <= 1;
+          const clicks = again ? (prev.clicks % 3) + 1 : 1;
+          lastBoxClickRef.current = { at: nowMs, col: event.col, row: event.row, clicks };
+          const unit =
+            clicks === 2
+              ? composerWordRange(value, at)
+              : clicks === 3
+                ? composerLineRange(value, at)
+                : { from: at, to: at };
+          mousePressRef.current = { anchorFrom: unit.from, anchorTo: unit.to, clicks, col: event.col, row: event.row };
+          setCursor(vimEnabled && liveVim().mode === "normal" ? Math.max(0, Math.min(at, value.length - 1)) : at);
+          setMouseSel(unit.to > unit.from ? unit : undefined);
+          return true;
+        }
+        const press = mousePressRef.current;
+        if (press === undefined) return false;
+        if (event.kind === "drag") {
+          const at = offsetAtCell(event.row, event.col, true);
+          if (at === undefined || at < 0) return true;
+          const unit =
+            press.clicks === 2
+              ? composerWordRange(value, at)
+              : press.clicks === 3
+                ? composerLineRange(value, at)
+                : { from: at, to: at };
+          const from = Math.min(press.anchorFrom, unit.from);
+          const to = Math.max(press.anchorTo, unit.to);
+          setMouseSel(to > from ? { from, to } : undefined);
+          return true;
+        }
+        // release
+        mousePressRef.current = undefined;
+        const sel = mouseSelRef.current;
+        if (sel !== undefined && sel.to > sel.from && value.length > 0) {
+          const picked = value.slice(sel.from, sel.to);
+          if (picked.length > 0) onCopySelection?.(picked);
+        }
+        return true;
+      };
+    }
+    if (copySelectedRef !== undefined) {
+      copySelectedRef.current = () => {
+        const sel = mouseSelRef.current;
+        if (sel === undefined || sel.to <= sel.from) return false;
+        const picked = draftRef.current.value.slice(sel.from, sel.to);
+        if (picked.length === 0) return false;
+        onCopySelection?.(picked);
+        setMouseSel(undefined);
+        return true;
+      };
+    }
     return () => {
-      clickRef.current = undefined;
+      if (clickRef !== undefined) clickRef.current = undefined;
+      if (mouseRef !== undefined) mouseRef.current = undefined;
+      if (copySelectedRef !== undefined) copySelectedRef.current = undefined;
     };
   });
   // The hardware cursor sits on the row that holds the caret, behind the text before it.
@@ -2969,34 +3151,52 @@ export const Composer = memo(function Composer({
           </Text>
         ) : null}
         {historySearch === undefined && shownRows.start > 0 ? <Text color={inBox("dim")}>{hiddenRowsText(shownRows.start, "above")}</Text> : null}
-        {historySearch !== undefined ? null : visualLines.slice(shownRows.start, shownRows.end).map((vline, at) => {
-          const index = shownRows.start + at;
-          const isFirst = index === 0;
-          if (empty && isFirst) {
-            const words = page === undefined ? placeholder : placeholderIn(placeholder, textWidth);
-            const isDrawn = drawsCursor && !isAside;
-            const letter = isDrawn ? words.slice(0, graphemeSpanAt(words, 0).end) : "";
-            const color = inBox(isAsked ? "waits" : "dim");
+        {historySearch !== undefined ? null : (() => {
+          let runningOffset = 0;
+          const lineOffsets: number[] = [];
+          if (mouseSel !== undefined && hidden === undefined) {
+            for (let idx = 0; idx < visualLines.length; idx += 1) {
+              const vl = visualLines[idx]!;
+              lineOffsets.push(runningOffset);
+              runningOffset += vl.text.length;
+              // Logical newlines advance by 1 between non-wrapped logical lines.
+              if (idx + 1 < visualLines.length && value[runningOffset] === "\n") runningOffset += 1;
+            }
+          }
+          return visualLines.slice(shownRows.start, shownRows.end).map((vline, at) => {
+            const index = shownRows.start + at;
+            const isFirst = index === 0;
+            if (empty && isFirst) {
+              const words = page === undefined ? placeholder : placeholderIn(placeholder, textWidth);
+              const isDrawn = drawsCursor && !isAside;
+              const letter = isDrawn ? words.slice(0, graphemeSpanAt(words, 0).end) : "";
+              const color = inBox(isAsked ? "waits" : "dim");
+              return (
+                <Box key={index}>
+                  <Text wrap="truncate-end">
+                    {isDrawn ? <ComposerCaret color={blockColor} letter={letter} letterColor={color} blinking={blinking} lastEditAtRef={lastEditAtRef} wakeRef={wakeCaretRef} /> : null}
+                    <Text color={color} bold={isAsked}>{words.slice(letter.length)}</Text>
+                  </Text>
+                </Box>
+              );
+            }
+            const plan = composerLineRuns(vline.text, vline.cursorCol);
+            const lineStart = lineOffsets[index];
+            const runs =
+              mouseSel !== undefined && lineStart !== undefined
+                ? applySelectionToLineRuns(plan.runs, mouseSel.from - lineStart, mouseSel.to - lineStart)
+                : plan.runs;
             return (
               <Box key={index}>
-                <Text wrap="truncate-end">
-                  {isDrawn ? <ComposerCaret color={blockColor} letter={letter} letterColor={color} blinking={blinking} lastEditAtRef={lastEditAtRef} wakeRef={wakeCaretRef} /> : null}
-                  <Text color={color} bold={isAsked}>{words.slice(letter.length)}</Text>
+                <Text>
+                  {runs.map(renderLineRun)}
+                  {plan.trailingCursor ? <Text color={blockColor}>{cursorGlyph}</Text> : null}
+                  {keyNoteFits && index === visualLines.length - 1 ? <Text color={inBox("muted")}>{`${plan.trailingCursor ? "" : " "}· ${LOOKS_LIKE_A_KEY}`}</Text> : null}
                 </Text>
               </Box>
             );
-          }
-          const { runs, trailingCursor } = composerLineRuns(vline.text, vline.cursorCol);
-          return (
-            <Box key={index}>
-              <Text>
-                {runs.map(renderLineRun)}
-                {trailingCursor ? <Text color={blockColor}>{cursorGlyph}</Text> : null}
-                {keyNoteFits && index === visualLines.length - 1 ? <Text color={inBox("muted")}>{`${trailingCursor ? "" : " "}· ${LOOKS_LIKE_A_KEY}`}</Text> : null}
-              </Text>
-            </Box>
-          );
-        })}
+          });
+        })()}
         {historySearch === undefined && shownRows.end < visualLines.length ? <Text color={inBox("dim")}>{hiddenRowsText(visualLines.length - shownRows.end, "below")}</Text> : null}
         </Box>
       </WriteBox>

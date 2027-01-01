@@ -636,10 +636,11 @@ export function contextNow({
   });
   if (max <= 0 || parts?.windowKnown === false)
     return none("context size not known", "context unknown");
-  const estimated = parts?.estimated === true;
+  const countedInFlight = parts?.request?.isCounted === true && (parts.request.tokens ?? 0) > 0;
+  const estimated = parts?.estimated === true && !countedInFlight;
   if (estimated && parts.system + parts.toolSchemas + parts.pins > max * OWN_SHARE_AT_MOST)
     return none("context not counted yet", "context not counted");
-  const spent = estimated ? parts.history : used;
+  const spent = estimated ? parts.history : countedInFlight ? Math.max(used, parts!.request!.tokens) : used;
   const sign = estimated && spent > 0 ? "~" : "";
   return {
     words: `${sign}${contextLeft(spent, max)}`,

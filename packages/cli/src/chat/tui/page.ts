@@ -20,28 +20,50 @@ let hasFrames = false;
 export function pageHasFrames(on: boolean): void {
   hasFrames = on;
 }
+let hasRightSide = false;
+/** True while the right-side jobs panel actually renders beside the chat on wide windows (>= 200 cols). */
+export function pageHasRightSide(on: boolean): void {
+  hasRightSide = on;
+}
+let hasWideOverlay = false;
+/** True while a wide side-by-side overlay (e.g. split `/diff`) renders, allowing up to 180 centered columns. */
+export function pageHasWideOverlay(on: boolean): void {
+  hasWideOverlay = on;
+}
 /** No name hangs beside the chat at any width: a sign says who speaks. Kept for whoever still asks. */
 export const namesHang = (_columns: number): boolean => false;
 
-/** From edge to edge of a surface in a wide window. Sentences stay as wide as on a page of {@link PAGE_COLUMNS}. */
-const WIDE_PAGE_COLUMNS = 148;
-/** And beside the right side panel: up to here a wider window gives its columns to the chat, not to a gutter at its left. */
-const WIDEST_CHAT_COLUMNS = 180;
+/** Calm centered max width of the main chat canvas on wide terminals (140..260+ cols). */
+export const WIDE_PAGE_COLUMNS = 128;
+/** Centered max width for wide split overlays (split `/diff` or chat + right-side panel duo). */
+export const WIDEST_CHAT_COLUMNS = 180;
 /** Free gap (3) + max right-side panel (48) + trailing empty column (1). */
 const RIGHT_SIDE_BAND = 52;
 
-/** The free columns at the left and at the right of every surface. A wide window keeps the page in its middle, a narrow one has none. */
+/**
+ * The free columns at the left and at the right of every surface.
+ * On wide/ultra-wide terminals (`> 130` cols), the main chat canvas centers symmetrically at
+ * {@link WIDE_PAGE_COLUMNS} (`128` cols) instead of slamming hard-left or stretching bands across 180+ cols.
+ * Only when the right-side jobs panel is actually visible does the combined `(chat + panel)` duo center together.
+ */
 function marginsOf(columns: number): readonly [number, number] {
-  if (!hasFrames && columns >= FROM_COLUMNS.rightSide) {
+  if (!hasFrames && hasWideOverlay) {
+    const least = columns >= 80 ? EDGE : 0;
+    const width = Math.min(WIDEST_CHAT_COLUMNS, columns - 2 * least);
+    const rest = Math.max(0, columns - width);
+    const left = Math.floor(rest / 2);
+    return [left, rest - left];
+  }
+  if (!hasFrames && hasRightSide && columns >= FROM_COLUMNS.rightSide) {
     const least = EDGE + 1;
-    const chat = Math.min(WIDEST_CHAT_COLUMNS, columns - least - RIGHT_SIDE_BAND);
+    const chat = Math.min(WIDE_PAGE_COLUMNS, columns - least - RIGHT_SIDE_BAND);
     const spread = chat + RIGHT_SIDE_BAND - EDGE;
-    const flushLeft = columns - chat - RIGHT_SIDE_BAND;
-    const left = flushLeft <= 24 ? Math.max(least, flushLeft) : Math.max(least, Math.floor((columns - spread) / 2));
+    const left = Math.max(least, Math.floor((columns - spread) / 2));
     return [left, columns - left - chat];
   }
   const least = columns >= 80 ? EDGE : 0;
-  const rest = columns - Math.min(hasFrames ? PAGE_COLUMNS : WIDE_PAGE_COLUMNS, columns - 2 * least);
+  const maxWidth = hasFrames ? PAGE_COLUMNS : WIDE_PAGE_COLUMNS;
+  const rest = columns - Math.min(maxWidth, columns - 2 * least);
   const left = Math.floor(rest / 2);
   return [left, rest - left];
 }
@@ -109,7 +131,7 @@ export const FROM_COLUMNS = {
  * never moves. Else it is the last column.
  */
 export const barColumn = (columns: number): number =>
-  columns >= FROM_COLUMNS.rightSide ? surfaceEdge(columns) + surfaceWidth(columns) + 1 : columns - 1;
+  surfaceEdge(columns) >= 3 ? surfaceEdge(columns) + surfaceWidth(columns) + 1 : columns - 1;
 /** And from these rows on. */
 export const FROM_ROWS = { full: 40, airy: 30, medium: 24, twoRows: 16 } as const;
 
