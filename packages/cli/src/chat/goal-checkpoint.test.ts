@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  activeGoalSnapshotFromCheckpoint,
+  checkpointFromActiveGoalSnapshot,
   CHAT_GOAL_CHECKPOINT_PROTOCOL,
   formatGoalExitLine,
   formatGoalReopenSummary,
@@ -168,5 +170,65 @@ describe("goal-checkpoint", () => {
     ).toBe(
       "Goal saved: migrate checkout — reopen with omega --continue to pick up where you left off.\n",
     );
+  });
+});
+
+describe("goal-checkpoint v1.18.0 ActiveGoalSnapshot durability", () => {
+  it("round-trips rich ActiveGoalSnapshot fields (milestones, verification, elapsedMs, criteria) and formats them in reopen summary", () => {
+    const rich: PersistedSessionGoalState = {
+      protocol: CHAT_GOAL_CHECKPOINT_PROTOCOL,
+      loop: {
+        id: "goal-0123456789ab",
+        title: "Migrate checkout routes",
+        objective: "Migrate all 40 checkout routes to v2 cart API",
+        budget: { maxIterations: 12 },
+        iterationsCompleted: 4,
+        tokensSpent: 52_000,
+        status: "paused",
+        stopReason: "paused",
+        startedAt: "2027-01-01T10:00:00.000Z",
+        lastProgressAt: "2027-01-01T10:14:20.000Z",
+        updatedAt: "2027-01-01T10:14:20.000Z",
+        elapsedMs: 860_000,
+        milestones: [
+          { id: "m1", label: "Routes 1-20", status: "completed" },
+          { id: "m2", label: "Routes 21-40", status: "in_progress" },
+        ],
+        lastVerification: {
+          status: "failed",
+          checkedAt: "2027-01-01T10:14:00.000Z",
+          summary: "1 route test failed",
+          failedChecks: ["cart.test.ts"],
+        },
+        stallCount: 1,
+        lastSummary: "Migrated routes 1-20 cleanly.",
+        acceptanceCriteria: ["All 40 routes green"],
+        remainingSteps: ["Fix cart.test.ts"],
+        pauseReason: "Paused by you — run /goal resume to continue.",
+      },
+    };
+    const serialized = serializeSessionGoalState(rich);
+    const parsed = parseSessionGoalState(JSON.parse(JSON.stringify(serialized)));
+    expect(parsed).toEqual(rich);
+
+    const activeSnap = activeGoalSnapshotFromCheckpoint(parsed!.loop!);
+    expect(activeSnap.id).toBe("goal-0123456789ab");
+    expect(activeSnap.status).toBe("paused");
+    expect(activeSnap.elapsedMs).toBe(860_000);
+    expect(activeSnap.milestones).toHaveLength(2);
+    expect(activeSnap.lastVerification?.failedChecks).toEqual(["cart.test.ts"]);
+
+    const back = checkpointFromActiveGoalSnapshot(activeSnap, {
+      budget: { maxIterations: 12 },
+      stopReason: "paused",
+      updatedAt: "2027-01-01T10:14:20.000Z",
+    });
+    expect(back.id).toBe("goal-0123456789ab");
+    expect(back.elapsedMs).toBe(860_000);
+
+    const summary = formatGoalReopenSummary(parsed);
+    expect(summary).toContain("14m 20s");
+    expect(summary).toContain("milestones 1/2");
+    expect(summary).toContain("Verification: failed — 1 route test failed");
   });
 });

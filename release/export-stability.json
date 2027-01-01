@@ -465,6 +465,10 @@
         "./society-coordination": {
           "tier": "experimental",
           "note": "Shared headless multi-agent society board, confined execution verifier, and read-only MCP admission policy. No ready docs page imports it yet."
+        },
+        "./goal-loop-policy": {
+          "tier": "experimental",
+          "note": "Shared headless long-running Goal loop policy, ActiveGoalSnapshot schema, compaction anchors, and progress watchdog. No ready docs page imports it yet."
         }
       }
     },

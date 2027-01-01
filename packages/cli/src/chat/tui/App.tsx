@@ -82,6 +82,7 @@ import {
   subscribeGatewayBillingUpdates
 } from "../gateway-billed-cost.js";
 import { ApprovalOverlay, approvalTimeoutFromEnv } from "./components/ApprovalOverlay.js";
+import { ActiveGoalBanner } from "./components/ActiveGoalBanner.js";
 import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker, hasAccount, markedModelOf } from "./components/ModelPicker.js"; import { KEY_NOT_SHOWN, mayBeKey, wordsToShow } from "./open-field.js"; import { keepPastedKeys } from "../typed-keys.js"; import { keyGoesTo } from "../../connect/own-address.js"; import { isConnectVendor } from "../../connect/store.js";
@@ -9732,6 +9733,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               columns={cols}
               canSteerNow={steerController !== undefined && (steerController.canSteerNow?.() ?? true)}
             />
+          ) : null}
+          {effectiveStatus.activeGoal !== undefined ? (
+            <ActiveGoalBanner theme={theme} goal={effectiveStatus.activeGoal} columns={cols} motion={motionLevel} />
           ) : null}
           <Box ref={boxInChat} flexDirection="column" flexShrink={0}>{fullscreen && !isRead ? <JumpToBottom theme={theme} isUp={!fsTranscript.atEnd()} hasNewBelow={fsTranscript.hasNewBelow} columns={cols} onScrollToBottom={jumpToBottom} pillRef={jumpPill} viewportRef={fsTranscript.viewportRef} contentRef={fsTranscript.contentRef} /> : null}<RowsForStar.Provider value={isStartPage ? rowsForStar(rows) : 0}><Composer
           mentionFrecencyScore={(candidate) => mentionFrecency.score(candidate)}
