@@ -9,8 +9,10 @@ import { ownField, regExpMatchAll, regExpTest } from "../own-fields.js";
  */
 
 export type ChatTaskEffortTier = "quick" | "standard" | "deep" | "manual";
+/** Task planning posture inferred for per-turn effort routing. */
 export type ChatTaskPlanning = "direct" | "normal";
 
+/** Per-turn effort routing plan recommending a tier and reasoning rationale. */
 export interface ChatTaskEffortPlan {
   readonly tier: ChatTaskEffortTier;
   readonly planning: ChatTaskPlanning;
@@ -19,6 +21,7 @@ export interface ChatTaskEffortPlan {
   readonly reason: string;
 }
 
+/** Options configuring per-turn task effort classification. */
 export interface ChatTaskEffortOptions {
   /** An explicit `/effort` or launch setting must not be silently replaced by auto-sizing. */
   readonly explicitEffort?: boolean;

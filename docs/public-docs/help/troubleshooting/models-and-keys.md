@@ -46,7 +46,7 @@ export async function main(baseUrl = "http://localhost:11434/v1") {
 
 <details><summary>Source</summary>
 
-The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6977-6987`, `packages/core/src/models.ts:7206-7229`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7238-7241`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7242-7244`), which throws for an id it does not have (`packages/core/src/models.ts:10197-10201`).
+The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6995-7005`, `packages/core/src/models.ts:7224-7247`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7256-7259`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7260-7262`), which throws for an id it does not have (`packages/core/src/models.ts:10250-10254`).
 
 </details>
 
@@ -130,7 +130,7 @@ Invalid model spec 'openai:'. Use 'vendor:model' (e.g. 'openai:gpt-6-luna').
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7196-7198`.
+`packages/core/src/models.ts:7214-7216`.
 
 </details>
 
@@ -166,7 +166,7 @@ The message names the vendor and the variable to set, for every built-in vendor.
 
 <details><summary>Source</summary>
 
-The variables are `packages/core/src/models.ts:6977-6987` and `packages/core/src/models.ts:7206-7207`. With no key the provider sends no `Authorization` header (`packages/core/src/models.ts:1264-1267`, `packages/core/src/models.ts:3070`), and Anthropic's `x-api-key` is the empty string (`packages/core/src/models.ts:7207`, `packages/core/src/models.ts:5187`).
+The variables are `packages/core/src/models.ts:6995-7005` and `packages/core/src/models.ts:7224-7225`. With no key the provider sends no `Authorization` header (`packages/core/src/models.ts:1265-1268`, `packages/core/src/models.ts:3086`), and Anthropic's `x-api-key` is the empty string (`packages/core/src/models.ts:7225`, `packages/core/src/models.ts:5205`).
 
 </details>
 
@@ -226,7 +226,7 @@ With `--debug`, the line has no hint, a second line says `No request was sent.`,
 
 <details><summary>Source</summary>
 
-The order and the message: `packages/cli/src/connect/backend.ts:1504-1544`, `packages/cli/src/connect/backend.ts:1651`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1799-1817`).
+The order and the message: `packages/cli/src/connect/backend.ts:1504-1544`, `packages/cli/src/connect/backend.ts:1651`. `omega run` prints the no-key line (`packages/cli/src/run-key-lines.ts`) and exits 1 (`packages/cli/src/cli-main.ts:1808-1826`).
 
 </details>
 
@@ -258,7 +258,7 @@ ran helper (agent.json, model gateway) · to run it in Studio and see each step:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/chat/backend-resolution.ts:137-139`, `packages/cli/src/chat/backend-resolution.ts:512-527`.
+`packages/cli/src/chat/backend-resolution.ts:137-139`, `packages/cli/src/chat/backend-resolution.ts:514-529`.
 
 </details>
 
@@ -311,7 +311,7 @@ omega chat: this directory is running REDUCED (directory trust), so commands and
 
 <details><summary>Source</summary>
 
-The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:474-509`, `packages/cli/src/chat/backend-resolution.ts:190-198`, `packages/cli/src/chat/vertex-backend.ts:136-138`. The recall opt-in: `packages/cli/src/model-resolver.ts:173-190`. The recall notice, written before the first embedding request: `packages/cli/src/model-resolver.ts:202-212`, `packages/cli/src/model-resolver.ts:274-296`.
+The choice and the notice: `packages/cli/src/chat/backend-resolution.ts:471-511`, `packages/cli/src/chat/backend-resolution.ts:190-198`, `packages/cli/src/chat/vertex-backend.ts:136-138`. The recall opt-in: `packages/cli/src/model-resolver.ts:173-190`. The recall notice, written before the first embedding request: `packages/cli/src/model-resolver.ts:202-212`, `packages/cli/src/model-resolver.ts:274-296`.
 
 </details>
 
@@ -339,7 +339,7 @@ The `--backend` value is not a vendor, an alias, a built-in (`echo`, `gateway`, 
 
 <details><summary>Source</summary>
 
-The refusal, before any key is read: `packages/cli/src/backend-provider.ts:62-68`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:16-76`; exit code 2: `packages/cli/src/cli-main.ts:1789-1790`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:147-149`.
+The refusal, before any key is read: `packages/cli/src/backend-provider.ts:62-68`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:16-76`; exit code 2: `packages/cli/src/cli-main.ts:1798-1799`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:147-149`.
 
 </details>
 
@@ -368,7 +368,7 @@ ran helper (agent.json, model echo) · to run it in Studio and see each step: om
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1789-1821`.
+`packages/cli/src/cli-main.ts:1798-1830`.
 
 </details>
 

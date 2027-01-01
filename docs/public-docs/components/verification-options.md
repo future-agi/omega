@@ -167,7 +167,7 @@ accept false failed         fail-closed passed=false
 
 <details><summary>Source</summary>
 
-The options and the decision rules (`packages/core/src/spec-grounded-verify.ts:2870-2885`, `packages/core/src/spec-grounded-verify.ts:2916-3146`), the contract (`packages/core/src/spec-grounded-verify.ts:1032-1050`), size limits need their number in the task (`packages/core/src/spec-grounded-verify.ts:1864-1880`), the final-state check (`packages/core/src/spec-grounded-verify.ts:1190-1203`), the acceptance cases (`packages/core/src/verification-gate.ts:52-92`).
+The options and the decision rules (`packages/core/src/spec-grounded-verify.ts:2871-2886`, `packages/core/src/spec-grounded-verify.ts:2917-3147`), the contract (`packages/core/src/spec-grounded-verify.ts:1032-1050`), size limits need their number in the task (`packages/core/src/spec-grounded-verify.ts:1865-1881`), the final-state check (`packages/core/src/spec-grounded-verify.ts:1190-1203`), the acceptance cases (`packages/core/src/verification-gate.ts:52-92`).
 
 </details>
 

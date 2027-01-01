@@ -170,7 +170,7 @@ The step's test checks what the model read back: three tables, with 4, 4 and 8 r
 
 <details><summary>Source</summary>
 
-A tool with annotations but no `risk`, `destructive` or `approval` needs no decision, unless the run's `approvalRequired` hook adds one: `packages/core/src/runtime.ts:11919-11952`, `packages/core/src/runtime.ts:11040`. A call to a tool without `readOnly: true` runs alone, and calls run one at a time unless `toolConcurrency` is above 1: `packages/core/src/runtime.ts:8833-8882`, `packages/core/src/runtime.ts:8884-8890`, `packages/core/src/runtime.ts:1913`. `runAgent` builds the provider from the model string when no providers are given: `packages/core/src/framework.ts:2989-2999`.
+A tool with annotations but no `risk`, `destructive` or `approval` needs no decision, unless the run's `approvalRequired` hook adds one: `packages/core/src/runtime.ts:11921-11954`, `packages/core/src/runtime.ts:11042`. A call to a tool without `readOnly: true` runs alone, and calls run one at a time unless `toolConcurrency` is above 1: `packages/core/src/runtime.ts:8835-8884`, `packages/core/src/runtime.ts:8886-8892`, `packages/core/src/runtime.ts:1913`. `runAgent` builds the provider from the model string when no providers are given: `packages/core/src/framework.ts:2989-2999`.
 
 </details>
 
@@ -302,7 +302,7 @@ The test checks the exact failed result the model received on its second request
 
 <details><summary>Source</summary>
 
-A body that throws becomes a result with `ok: false` and the error's message: `packages/core/src/tools.ts:943-973`. The model receives `{ ok: false, error }` as the tool message: `packages/core/src/runtime.ts:8735-8742`.
+A body that throws becomes a result with `ok: false` and the error's message: `packages/core/src/tools.ts:993-1023`. The model receives `{ ok: false, error }` as the tool message: `packages/core/src/runtime.ts:8737-8744`.
 
 </details>
 
@@ -405,7 +405,7 @@ An approval decides whether a call runs, not what it does. The reviewer sees the
 
 <details><summary>Source</summary>
 
-The per-call approval mode asks for every call, with the policy's `reason`: `packages/core/src/runtime.ts:11937-11940`. A refusal becomes a failed result whose content is `{ approval: "rejected", reason }`, and the body does not run: `packages/core/src/runtime.ts:12036-12060`, `packages/core/src/runtime.ts:7886-7900`.
+The per-call approval mode asks for every call, with the policy's `reason`: `packages/core/src/runtime.ts:11939-11942`. A refusal becomes a failed result whose content is `{ approval: "rejected", reason }`, and the body does not run: `packages/core/src/runtime.ts:12036-12060`, `packages/core/src/runtime.ts:7888-7902`.
 
 </details>
 

@@ -12,6 +12,7 @@ export const OMEGA_EVAL_FLEX_HEADER = "X-Omega-Eval-Flex" as const;
 
 /** Permitted public Omega gateway routing surfaces. */
 export const OMEGA_GATEWAY_SURFACES = ["omega_tui", "omega_eval"] as const;
+/** Union of permitted public Omega gateway routing surface identifiers. */
 export type OmegaGatewaySurface = (typeof OMEGA_GATEWAY_SURFACES)[number];
 
 /** Dynamic placeholder resolved at dispatch time by provider `defaultHeaders` from `request.promptCache.key`. */

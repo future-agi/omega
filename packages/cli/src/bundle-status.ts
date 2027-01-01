@@ -340,7 +340,9 @@ export function formatBundleStatusLines(
       details.push("no auto-charge");
     }
     lines.push(
-      details.length > 0 ? `Promo     ${promoLabel} (${details.join(" · ")})` : `Promo     ${promoLabel}`,
+      details.length > 0
+        ? `Promo     ${promoLabel} (${details.join(" · ")})`
+        : `Promo     ${promoLabel}`,
     );
   }
 

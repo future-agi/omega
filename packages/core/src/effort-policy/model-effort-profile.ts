@@ -164,6 +164,7 @@ export interface ChatFastTier {
   readonly defaultOn: boolean;
 }
 
+/** Resolved effort ladder, defaults, fast-tier support, and warnings for a model route. */
 export interface ChatModelEffortProfile {
   readonly model: string;
   /** The levels the model takes, lowest first. Empty: the model takes no effort setting. */
@@ -839,6 +840,7 @@ function geminiProfile(route: ChatEffortRoute, label: string): ChatModelEffortPr
   };
 }
 
+/** Fallback mapping recorded when a requested effort level is adjusted to fit a model ladder. */
 export interface ChatEffortFallback {
   /** The level sent. */
   readonly level: ChatNativeReasoningEffort;
@@ -889,6 +891,7 @@ export function effortMemoryKey(model: string): string {
   return model.trim().toLowerCase();
 }
 
+/** Final resolved effort level, provider bindings, and any fallback or warning metadata. */
 export interface ResolvedChatEffort {
   readonly profile: ChatModelEffortProfile;
   /** The level the session's settings ask for on this model, or `off` to disable reasoning. */
@@ -1247,6 +1250,7 @@ export function chatEffortLevelGloss(level: ChatNativeReasoningEffort): string {
   return ownField(LEVEL_GLOSS, level) ?? "";
 }
 
+/** Interactive menu entry representing one selectable effort option for a model. */
 export interface ChatEffortMenuChoice {
   readonly value: string;
   readonly summary: string;

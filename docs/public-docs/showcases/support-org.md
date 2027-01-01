@@ -334,7 +334,7 @@ Shipping is built the same way, with `track_parcel` and `save_case_note`. The re
 
 <details><summary>Source</summary>
 
-The recall search and its query (`packages/core/src/contexts.ts:242-254`). A routed hop runs with `Continue this task. Handoff context: <reason>`, followed by a blank line and `Original request: <the user's input>`, and the conversation so far, and fails closed on a route that requires approval (`packages/core/src/framework.ts:2007-2025`, `packages/core/src/framework.ts:5135-5163`).
+The recall search and its query (`packages/core/src/contexts.ts:242-254`). A routed hop runs with `Continue this task. Handoff context: <reason>`, followed by a blank line and `Original request: <the user's input>`, and the conversation so far, and fails closed on a route that requires approval (`packages/core/src/framework.ts:2007-2025`, `packages/core/src/framework.ts:5148-5176`).
 
 </details>
 
@@ -510,7 +510,7 @@ A fixed-order team fits a brief whose steps you know in advance. For an investig
 
 <details><summary>Source</summary>
 
-`app.runWorkflow` passes the session, user, org and workspace ids to the runner (`packages/core/src/framework.ts:8102-8115`), which gives them to every agent node's run (`packages/core/src/workflow.ts:3810-3820`).
+`app.runWorkflow` passes the session, user, org and workspace ids to the runner (`packages/core/src/framework.ts:8124-8137`), which gives them to every agent node's run (`packages/core/src/workflow.ts:3810-3820`).
 
 </details>
 
@@ -926,7 +926,7 @@ The manager in `scenario.ts` approves no matter what the brief recommends, becau
 
 <details><summary>Source</summary>
 
-`thoughtSignatureFallback` sends the placeholder for a replayed call that has no signature, and is meant only for Gemini endpoints (`packages/core/src/models.ts:884-894`). A replayed call keeps the signature captured from Gemini's reply and gets the placeholder only when it has none (`packages/core/src/models.ts:8270-8280`). `createProviderFromModel` builds the `google:` route without it (`packages/core/src/models.ts:7268-7284`); the Vertex AI provider turns it on (`packages/core/src/vertex-auth.ts:285`). An empty `reasoningEffort` sends a thinking budget of 0 instead of a reasoning effort (`packages/core/src/vertex-auth.ts:264-272`).
+`thoughtSignatureFallback` sends the placeholder for a replayed call that has no signature, and is meant only for Gemini endpoints (`packages/core/src/models.ts:885-895`). A replayed call keeps the signature captured from Gemini's reply and gets the placeholder only when it has none (`packages/core/src/models.ts:8289-8299`). `createProviderFromModel` builds the `google:` route without it (`packages/core/src/models.ts:7286-7302`); the Vertex AI provider turns it on (`packages/core/src/vertex-auth.ts:285`). An empty `reasoningEffort` sends a thinking budget of 0 instead of a reasoning effort (`packages/core/src/vertex-auth.ts:264-272`).
 
 </details>
 

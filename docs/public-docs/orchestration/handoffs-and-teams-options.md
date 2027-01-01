@@ -143,7 +143,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`defineTeam` (`packages/core/src/framework.ts:3803-3861`), the default preset by agent count (`packages/core/src/framework.ts:5056-5058`), and how a protocol input is resolved and stored (`packages/core/src/framework.ts:5060-5072`, `:7456-7469`).
+`defineTeam` (`packages/core/src/framework.ts:3816-3874`), the default preset by agent count (`packages/core/src/framework.ts:5069-5071`), and how a protocol input is resolved and stored (`packages/core/src/framework.ts:5073-5085`, `:7456-7469`).
 
 </details>
 
@@ -317,7 +317,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`teamProtocol` (`packages/core/src/framework.ts:3221-3232`) and the three presets (`packages/core/src/framework.ts:4976-5054`). Which protocols make a run record its society (`packages/core/src/workflow-deliberation-records.ts:60-67`), the records (`packages/core/src/workflow-deliberation-records.ts:116-210`) and where the runner writes them, when a run waits, succeeds or fails (`packages/core/src/workflow-deliberation-records.ts:235-285`, called at `packages/core/src/workflow.ts:1806`, `:1953` and `:1989`).
+`teamProtocol` (`packages/core/src/framework.ts:3221-3232`) and the three presets (`packages/core/src/framework.ts:4989-5067`). Which protocols make a run record its society (`packages/core/src/workflow-deliberation-records.ts:60-67`), the records (`packages/core/src/workflow-deliberation-records.ts:116-210`) and where the runner writes them, when a run waits, succeeds or fails (`packages/core/src/workflow-deliberation-records.ts:235-285`, called at `packages/core/src/workflow.ts:1806`, `:1953` and `:1989`).
 
 </details>
 

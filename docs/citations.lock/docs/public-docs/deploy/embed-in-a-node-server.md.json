@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/deploy/embed-in-a-node-server.md": {
       "packages/core/src/framework.ts:2991-2995": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
-      "packages/core/src/models.ts:7246-7247": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(withModelMaxRetryAfterFromEnv(typeof options.retry === \"object\" ? options.retry : {}, options.env ?? process.env)));", "sha": "7c0e799e80e0" }],
-      "packages/core/src/runtime.ts:11756-11764": [{ "text": "function throwIfRuntimeAborted(signal: AbortSignal | undefined): void {", "sha": "e88ff0cdeae8" }],
+      "packages/core/src/models.ts:7246-7247": [{ "text": "* `anthropic:claude-sonnet-4-6`, `groq:openai/gpt-oss-120b`), reading the key from the vendor's", "sha": "f75bdddf6e1e" }],
+      "packages/core/src/runtime.ts:11758-11766": [{ "text": "function throwIfRuntimeAborted(signal: AbortSignal | undefined): void {", "sha": "e88ff0cdeae8" }],
       "packages/core/src/types.ts:1544-1548": [{ "text": "/**", "sha": "b777b49bfae7" }]
     }
   }

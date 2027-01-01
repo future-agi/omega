@@ -247,7 +247,7 @@ A spend budget is hard by default (`mode: "block"`), and it refuses a call befor
 
 <details><summary>Source</summary>
 
-The adapter, its forwarded declarations and the media projection: `packages/model-provider-adapter/src/index.ts:41-51`, `packages/model-provider-adapter/src/index.ts:91-136`. `block` is the default mode: `packages/core/src/spend-budget.ts:175-177`. The refusals before dispatch: `packages/core/src/spend-budget.ts:790-803`, and the missing price at `packages/core/src/spend-budget.ts:1070`. The estimator: `packages/core/src/spend-budget.ts:275`.
+The adapter, its forwarded declarations and the media projection: `packages/model-provider-adapter/src/index.ts:61-71`, `packages/model-provider-adapter/src/index.ts:111-156`. `block` is the default mode: `packages/core/src/spend-budget.ts:175-177`. The refusals before dispatch: `packages/core/src/spend-budget.ts:790-803`, and the missing price at `packages/core/src/spend-budget.ts:1070`. The estimator: `packages/core/src/spend-budget.ts:275`.
 
 </details>
 
@@ -353,7 +353,7 @@ Any failed gate makes the status `failed`. Otherwise any `warning` or `skipped` 
 
 <details><summary>Source</summary>
 
-The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6868-6970`. The single smoke call: `packages/core/src/models.ts:6614`. The challenge: `packages/core/src/models.ts:9965-9995`. The exact match: `packages/core/src/models.ts:9960-9963`. The status rule: `packages/core/src/models.ts:7665-7675`. The redaction: `packages/core/src/models.ts:7687-7704`.
+The adapter's kit: `packages/model-provider-adapter/src/index.ts:226`. The core kit and its gates: `packages/core/src/models.ts:6886-6988`. The single smoke call: `packages/core/src/models.ts:6632`. The challenge: `packages/core/src/models.ts:10013-10043`. The exact match: `packages/core/src/models.ts:10008-10011`. The status rule: `packages/core/src/models.ts:7684-7694`. The redaction: `packages/core/src/models.ts:7706-7723`.
 
 </details>
 
@@ -442,7 +442,7 @@ The last command claims `live` against a scripted service, and nothing stops tha
 
 <details><summary>Source</summary>
 
-Kit results are accepted without a smoke: `packages/model-provider-adapter/src/cli.ts:109-112`. The bin's exit code: `packages/model-provider-adapter/src/cli.ts:78`. A bare module name is resolved as a package from the working directory: `packages/cli/src/model-command.ts:716-724`. The providers `omega model conformance` builds: `packages/cli/src/model-command.ts:953-1033`. `stream` is optional on the adapter: `packages/model-provider-adapter/src/index.ts:125-134`. `providerMetadata`: `packages/core/src/types.ts:206`. The media placeholder: `packages/core/src/model-provider-media.ts:51-58`.
+Kit results are accepted without a smoke: `packages/model-provider-adapter/src/cli.ts:109-112`. The bin's exit code: `packages/model-provider-adapter/src/cli.ts:78`. A bare module name is resolved as a package from the working directory: `packages/cli/src/model-command.ts:716-724`. The providers `omega model conformance` builds: `packages/cli/src/model-command.ts:953-1033`. `stream` is optional on the adapter: `packages/model-provider-adapter/src/index.ts:145-154`. `providerMetadata`: `packages/core/src/types.ts:206`. The media placeholder: `packages/core/src/model-provider-media.ts:51-58`.
 
 </details>
 

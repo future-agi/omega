@@ -25,9 +25,13 @@ import {
 
 /** To every part of the swarm, those that join later included. */
 export const TO_ALL = "all";
+/** Tool name used by society agents to send a message to peers or all members. */
 export const SEND_MESSAGE_TOOL = "send_message";
+/** Tool name used by society agents to read pending messages from the board. */
 export const READ_MESSAGES_TOOL = "read_messages";
+/** Tool name used by society agents to publish a structured finding to the board. */
 export const POST_FINDING_TOOL = "post_finding";
+/** Tool name used by society agents to retrieve the O(1) bounded findings digest. */
 export const READ_FINDINGS_TOOL = "read_findings";
 
 const MOST_CHARS = 2_000;
@@ -44,8 +48,10 @@ const READ_FINDINGS_AT_ONCE = 20;
 /** Strict O(1) bounds on any sibling-findings digest injected into `newsFor` / `noteFor`, regardless of swarm size. */
 const DIGEST_MAX_ITEMS = 6;
 const DIGEST_MAX_LINE_CHARS = 180;
+/** Maximum character length enforced for the bounded O(1) society findings digest. */
 export const SOCIETY_BOARD_DIGEST_MAX_CHARS = 1_200;
 
+/** Message entry stored on a multi-agent society coordination board. */
 export interface SocietyBoardMessage {
   readonly from: string;
   /** A part, or {@link TO_ALL}. */
@@ -54,6 +60,7 @@ export interface SocietyBoardMessage {
   readonly at: number;
 }
 
+/** Structured finding recorded on a multi-agent society coordination board. */
 export interface SocietyBoardFinding {
   readonly id: string;
   readonly from: string;
@@ -63,12 +70,14 @@ export interface SocietyBoardFinding {
   readonly at: number;
 }
 
+/** Input payload for posting a new finding to a society coordination board. */
 export interface SocietyBoardFindingInput {
   readonly text: string;
   readonly topic?: string;
   readonly citations?: readonly string[];
 }
 
+/** Incremental board event emitted to stream subscribers when messages or findings arrive. */
 export interface SocietyBoardStreamNotification {
   readonly kind: "board.finding" | "board.message";
   readonly from: string;
@@ -80,12 +89,14 @@ export interface SocietyBoardStreamNotification {
   readonly at: number;
 }
 
+/** Filtering and truncation options for reading findings from a society board. */
 export interface SocietyBoardReadFindingsOptions {
   readonly includeAll?: boolean;
   readonly topic?: string;
   readonly limit?: number;
 }
 
+/** Configuration options for initializing a multi-agent society coordination board. */
 export interface SocietyBoardInput {
   readonly parts: readonly string[];
   /** Told of every message and posted finding, for the screen. */
@@ -101,6 +112,7 @@ export interface SocietyBoardInput {
   readonly markHostLine?: ((text: string) => string) | undefined;
 }
 
+/** Shared coordination board supporting peer messaging and O(1) bounded findings digests. */
 export interface SocietyBoard {
   /** `joinLater`: the swarm works already, so those who work in it are told of them. */
   addParts(ids: readonly string[], joinLater?: boolean): void;
@@ -151,6 +163,7 @@ interface Reader {
 const identityText = (text: string): string => text;
 const neverOver = (): boolean => false;
 
+/** Create a multi-agent society coordination board with bounded findings digests. */
 export function createSocietyBoard(input: SocietyBoardInput): SocietyBoard {
   const initialParts = ownField(input, "parts") ?? [];
   const onMessage = ownField(input, "onMessage");

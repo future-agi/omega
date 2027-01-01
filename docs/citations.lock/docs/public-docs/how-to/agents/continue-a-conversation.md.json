@@ -7,12 +7,12 @@
       "packages/core/src/framework.ts:2749-2761": [{ "text": "readonly workspaceId: string | undefined;", "sha": "bba4f49e432e" }],
       "packages/core/src/framework.ts:2834-2852": [{ "text": "}", "sha": "75a3db7d221a" }],
       "packages/core/src/framework.ts:688-694": [{ "text": "*/", "sha": "fe12ebc2ca50" }],
-      "packages/core/src/framework.ts:7678-7680": [{ "text": "return `[${value.map(stableStringify).join(\",\")}]`;", "sha": "9633a90ae816" }],
-      "packages/core/src/framework.ts:8366-8370": [{ "text": "/**", "sha": "a76a7152895c" }],
-      "packages/core/src/runtime.ts:11355-11359": [{ "text": "initial.messages = [", "sha": "d0c5a6832206" }],
-      "packages/core/src/runtime.ts:9865-9894": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "d2750858a7b6" }],
-      "packages/core/src/runtime.ts:9900-9914": [{ "text": "}", "sha": "8fcdd31cddb1" }],
-      "packages/core/src/runtime.ts:9935-9950": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
+      "packages/core/src/framework.ts:7695-7697": [{ "text": "return `[${value.map(stableStringify).join(\",\")}]`;", "sha": "9633a90ae816" }],
+      "packages/core/src/framework.ts:8388-8392": [{ "text": "/**", "sha": "a76a7152895c" }],
+      "packages/core/src/runtime.ts:11357-11361": [{ "text": "initial.messages = [", "sha": "d0c5a6832206" }],
+      "packages/core/src/runtime.ts:9867-9896": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "d2750858a7b6" }],
+      "packages/core/src/runtime.ts:9902-9916": [{ "text": "}", "sha": "8fcdd31cddb1" }],
+      "packages/core/src/runtime.ts:9937-9952": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "5328506f10b5" }],
       "packages/core/src/types.ts:1513-1522": [{ "text": "readonly input: string | ContentPart[];", "sha": "76a0559ce9fc" }]
     }
   }

@@ -143,10 +143,10 @@
       "packages/core/src/model-retry.ts:402-413": [{ "text": "options = options.isAdditionalReplaySafe === undefined && previous?.replaySafe !== undefined", "sha": "3bd2f5d0382b" }],
       "packages/core/src/model-retry.ts:538-540": [{ "text": "const retryingStream = async function* (request: ModelRequest): AsyncIterable<ModelStreamEvent> {", "sha": "04401613d899" }],
       "packages/core/src/output-byte-cap.ts:10-21": [{ "text": "const LIMIT_ERROR = \"outputTruncation must be a positive integer byte limit or false.\";", "sha": "57823a07cf43" }],
-      "packages/core/src/runtime.ts:1786-1795": [{ "text": "* How much tool media (screenshots, images) a run keeps in the model's view: at most `maxParts`", "sha": "d881e765153f" }],
+      "packages/core/src/runtime.ts:1786-1795": [{ "text": "* How much tool media (screenshots, images) a run keeps in the model's view: at most `maxParts`", "sha": "ced1374e505f" }],
       "packages/core/src/runtime.ts:2518-2520": [{ "text": "const callControls = resolveRuntimeCallControls(options, this.dualProcess !== undefined);", "sha": "3dbbc46c86f4" }],
-      "packages/core/src/runtime.ts:7208-7256": [{ "text": "// Never publish a capped draft as the answer: fail before output checks and run.finished.", "sha": "b0c4d24e4453" }],
-      "packages/core/src/runtime.ts:7812-7838": [{ "text": "readonly store: OmegaDurableTaskJournalStore;", "sha": "e44fdc22e915" }],
+      "packages/core/src/runtime.ts:7207-7255": [{ "text": "// Never publish a capped draft as the answer: fail before output checks and run.finished.", "sha": "3ecafeeecdb1" }],
+      "packages/core/src/runtime.ts:7814-7840": [{ "text": "readonly store: OmegaDurableTaskJournalStore;", "sha": "e44fdc22e915" }],
       "packages/core/src/spend-budget.ts:125-128": [{ "text": "export const OMEGA_KNOWN_MODEL_PRICES: Readonly<Record<string, OmegaModelPrice>> = Object.freeze(Object.fromEntries(", "sha": "5b449f111f96" }],
       "packages/core/src/subagent-model-messages.ts:4-14": [{ "text": "export function subagentModelNotAllowedMessage(", "sha": "a515ceb68090" }],
       "packages/core/src/surface-parity-attestation.ts:280-312": [{ "text": "export function normalizeDeclaredDivergences(", "sha": "5cd7f8045144" }]

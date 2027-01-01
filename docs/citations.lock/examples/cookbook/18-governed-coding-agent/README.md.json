@@ -11,9 +11,9 @@
       "packages/core/src/harness-os/sdk/define-agent-process.ts:342": [{ "text": "recordSpend: (delta) => {", "sha": "94918b0e9937" }],
       "packages/core/src/harness-os/sdk/define-agent-process.ts:402": [{ "text": "await provider.destroyWorkspace(workspace);", "sha": "a69ff27ce453" }],
       "packages/core/src/harness-os/sdk/define-harness.ts:75": [{ "text": "export function defineHarness(config: HarnessConfig): HarnessDefinition {", "sha": "71adb65c1ed6" }],
-      "packages/core/src/runtime.ts:11945-11949": [{ "text": "if (!policy && (annotationField(annotations, \"destructive\") || isRiskAtLeast(annotationField(annotations, \"risk\"), threshold))) {", "sha": "587684c09a46" }],
-      "packages/core/src/runtime.ts:6229-6316": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "0865d0df4e0d" }],
-      "packages/core/src/runtime.ts:9057": [{ "text": "throwIfRuntimeAborted(runSignal);", "sha": "deeda171f8ae" }],
+      "packages/core/src/runtime.ts:11947-11951": [{ "text": "if (!policy && (annotationField(annotations, \"destructive\") || isRiskAtLeast(annotationField(annotations, \"risk\"), threshold))) {", "sha": "587684c09a46" }],
+      "packages/core/src/runtime.ts:6229-6316": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "b36b9145214a" }],
+      "packages/core/src/runtime.ts:9059": [{ "text": "throwIfRuntimeAborted(runSignal);", "sha": "deeda171f8ae" }],
       "packages/core/src/tool-approval-rejection.ts:150-155": [{ "text": "export const APPROVAL_REJECTION_CONTINUATION_INSTRUCTION =", "sha": "8e84454673c7" }]
     }
   }

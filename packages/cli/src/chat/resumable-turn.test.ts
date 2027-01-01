@@ -17,7 +17,10 @@ describe("resumableTurn", () => {
   it("moves the brief and the recalled memory behind the message", () => {
     const turn = resumableTurn(spec, input, "A note.");
     expect(turn.spec.instructions).toBe("You are Omega.");
-    expect(turn.run[Symbol.for("omega.runtime.of-this-run") as never]).toEqual({ note: `${brief}\n\nA note.`, recall: true });
+    expect(turn.run[Symbol.for("omega.runtime.of-this-run") as never]).toEqual({
+      note: `${brief}\n\nA note.`,
+      recall: true,
+    });
     expect(turn.turnContext).toBe(`${brief}\n\nA note.`);
     expect(turn.input).toBe(input);
   });

@@ -9,7 +9,7 @@ import { saveGatewayAuth } from "./gateway-auth-store.js";
 import {
   ensureFreshGatewayAuth,
   fetchGatewayModels,
-  logoutGatewaySession
+  logoutGatewaySession,
 } from "./gateway-client.js";
 
 const cleanups: Array<() => void> = [];
@@ -18,7 +18,10 @@ afterEach(() => {
 });
 
 function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
 }
 
 describe("hosted authUrl/gatewayUrl edge fixes", () => {
@@ -34,11 +37,11 @@ describe("hosted authUrl/gatewayUrl edge fixes", () => {
         requested.push(url);
         if (url.startsWith("https://infer.example.com/")) return json({}, 404);
         return json({ data: [{ id: "openai/gpt-5", provider: "openai" }] });
-      }
+      },
     });
     expect(requested).toEqual([
       "https://infer.example.com/v1/models",
-      "https://auth.example.com/api/v1/models"
+      "https://auth.example.com/api/v1/models",
     ]);
     expect(models.map((m) => m.id)).toEqual(["openai/gpt-5"]);
   });
@@ -57,9 +60,9 @@ describe("hosted authUrl/gatewayUrl edge fixes", () => {
         deviceId: "dev_1",
         expiresAt: new Date(Date.now() - 10_000).toISOString(),
         user: { id: "u1", email: "u@example.com", name: "U1" },
-        org: { id: "o1", name: "O1", plan: "pro" }
+        org: { id: "o1", name: "O1", plan: "pro" },
       },
-      env
+      env,
     );
 
     const seen: string[] = [];
@@ -74,14 +77,16 @@ describe("hosted authUrl/gatewayUrl edge fixes", () => {
           return json({
             accessToken: "tok_fresh",
             refreshToken: "rt_2",
-            expiresAt: new Date(Date.now() + 900_000).toISOString()
+            expiresAt: new Date(Date.now() + 900_000).toISOString(),
           });
         }
         return json({ data: [{ id: "openai/gpt-5", provider: "openai" }] });
-      }
+      },
     });
     expect(seen.some((s) => s.includes("/v1/auth/token/refresh"))).toBe(true);
-    expect(seen.some((s) => s.includes("https://infer.example.com/v1/models|Bearer tok_fresh"))).toBe(true);
+    expect(
+      seen.some((s) => s.includes("https://infer.example.com/v1/models|Bearer tok_fresh")),
+    ).toBe(true);
   });
 
   it("logoutGatewaySession refreshes once on 401/expiring JWT before calling /v1/auth/logout", async () => {
@@ -100,12 +105,12 @@ describe("hosted authUrl/gatewayUrl edge fixes", () => {
           return json({ accessToken: "tok_new", refreshToken: "rt_new" });
         }
         return json({ ok: true });
-      }
+      },
     });
     expect(ok).toBe(true);
     expect(seen).toEqual([
       "https://auth.example.com/v1/auth/token/refresh|",
-      "https://auth.example.com/v1/auth/logout|Bearer tok_new"
+      "https://auth.example.com/v1/auth/logout|Bearer tok_new",
     ]);
   });
 
@@ -124,7 +129,7 @@ describe("hosted authUrl/gatewayUrl edge fixes", () => {
       expiresAt: new Date(Date.now() - 5_000).toISOString(),
       savedAt: new Date().toISOString(),
       user: { id: "u1", email: "u@example.com", name: "U1" },
-      org: { id: "o1", name: "O1", plan: "pro" }
+      org: { id: "o1", name: "O1", plan: "pro" },
     };
     const refreshed = await ensureFreshGatewayAuth(stored, {
       env,
@@ -133,8 +138,8 @@ describe("hosted authUrl/gatewayUrl edge fixes", () => {
           accessToken: "tok_new",
           refreshToken: "rt_new",
           authUrl: "https://evil.example.org",
-          gatewayUrl: "https://infer.example.com"
-        })
+          gatewayUrl: "https://infer.example.com",
+        }),
     });
     expect(refreshed.authUrl).toBe("https://auth.example.com");
   });
@@ -151,9 +156,9 @@ describe("hosted authUrl/gatewayUrl edge fixes", () => {
         window5hResetsAt: "2027-01-04T17:00:00.000Z",
         fallbackActive: false,
         modelTierBadges: [],
-        zdrVerified: true
+        zdrVerified: true,
       },
-      new Date("2027-01-04T12:00:00.000Z")
+      new Date("2027-01-04T12:00:00.000Z"),
     );
     expect(parts.join(" · ")).toContain("0.4% (5h");
     expect(parts.join(" · ")).not.toContain("$0.00");
@@ -163,7 +168,7 @@ describe("hosted authUrl/gatewayUrl edge fixes", () => {
     const canonical = canonicalizeJsonForPromptCache({
       prototype: { type: "string" },
       constructor: { type: "object" },
-      a: 1
+      a: 1,
     });
     expect(Object.keys(canonical)).toEqual(["a", "constructor", "prototype"]);
     expect(({} as { polluted?: boolean }).polluted).toBeUndefined();

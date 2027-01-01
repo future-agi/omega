@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/production/ab-test-a-workflow.md": {
-      "packages/cli/src/cli-main.ts:2977-3078": [{ "text": "});", "sha": "6fae9c4671db" }],
-      "packages/cli/src/cli-main.ts:3130-3137": [{ "text": "writeWorkflowDisplayJson(payload);", "sha": "968a8c74f00a" }],
-      "packages/cli/src/cli-main.ts:3272-3290": [{ "text": "const traceOut = valueAfter(args, \"--trace-out\");", "sha": "57a542b1e9b9" }],
-      "packages/cli/src/cli-main.ts:9759-9829": [{ "text": "if (!cap.ok) throw new Error(cap.message);", "sha": "d272811d84f1" }],
+      "packages/cli/src/cli-main.ts:2986-3087": [{ "text": "});", "sha": "6fae9c4671db" }],
+      "packages/cli/src/cli-main.ts:3139-3146": [{ "text": "writeWorkflowDisplayJson(payload);", "sha": "968a8c74f00a" }],
+      "packages/cli/src/cli-main.ts:3281-3299": [{ "text": "const traceOut = valueAfter(args, \"--trace-out\");", "sha": "57a542b1e9b9" }],
+      "packages/cli/src/cli-main.ts:9781-9851": [{ "text": "if (!cap.ok) throw new Error(cap.message);", "sha": "d272811d84f1" }],
       "packages/core/src/eval-registry.ts:1271-1407": [{ "text": "export function compareWorkflowEvalRuns(", "sha": "030e025c7f39" }],
       "packages/core/src/eval-registry.ts:2685": [{ "text": "severity: direction === \"regressed\" ? input.regressionSeverity ?? \"warning\" : \"info\",", "sha": "f5375c6325af" }],
       "packages/core/src/workflow-optimization.ts:1503-1513": [{ "text": "function selectWorkflowCandidate(", "sha": "db8f5fcb0080" }]

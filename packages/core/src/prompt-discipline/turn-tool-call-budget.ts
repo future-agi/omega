@@ -1,5 +1,6 @@
 import type { RuntimeToolCallBudget, RuntimeToolCallBudgetClaim } from "../runtime.js";
 
+/** Point-in-time snapshot of tool-call counts and remaining budget for a turn. */
 export interface TurnToolCallBudgetSnapshot {
   readonly limit: number;
   readonly admitted: number;
@@ -32,6 +33,7 @@ export interface TurnToolCallBudget extends RuntimeToolCallBudget {
   snapshot(): TurnToolCallBudgetSnapshot;
 }
 
+/** Create a bounded per-turn tool-call budget tracker. */
 export function createTurnToolCallBudget(limit: number): TurnToolCallBudget {
   if (!Number.isSafeInteger(limit) || limit < 0) {
     throw new RangeError("Turn tool-call budget limit must be a non-negative safe integer.");

@@ -41,7 +41,10 @@ function withoutRecordCounts(prompt: string): string {
  * the recalled memory and the text that pinned files moved behind the history go behind the user's message instead. With
  * them in front, each resume wrote the whole conversation to the vendor's cache again.
  */
-function splitDidBefore(input: RunInput): { readonly input: RunInput; readonly didBefore?: string } {
+function splitDidBefore(input: RunInput): {
+  readonly input: RunInput;
+  readonly didBefore?: string;
+} {
   const prefix = `${DID_BEFORE}\n`;
   if (typeof input.input === "string") {
     if (!input.input.startsWith(prefix)) return { input };
@@ -103,10 +106,14 @@ export function keepPromptAcrossResumes(
   runtime.run = ((agent, input, options) => {
     if (agent.id !== agentId || !keepsOnePromptForResume(provider()))
       return run(agent, input, options);
-    const existing = options === undefined
-      ? undefined
-      : (Object.getOwnPropertyDescriptor(options, OF_THIS_RUN)?.value as { readonly note?: unknown } | undefined);
-    const priorNote = typeof existing?.note === "string" && existing.note !== "" ? existing.note : undefined;
+    const existing =
+      options === undefined
+        ? undefined
+        : (Object.getOwnPropertyDescriptor(options, OF_THIS_RUN)?.value as
+            | { readonly note?: unknown }
+            | undefined);
+    const priorNote =
+      typeof existing?.note === "string" && existing.note !== "" ? existing.note : undefined;
     const turn = resumableTurn(agent, input, priorNote);
     return run(turn.spec, turn.input, {
       ...options,

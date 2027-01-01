@@ -31,9 +31,9 @@ uses it.
 
 <details><summary>Source</summary>
 
-Input validation and its failed result: `packages/core/src/tools.ts:631-653`.
+Input validation and its failed result: `packages/core/src/tools.ts:635-657`.
 
-Validation default: for tool arrays and live tool sources, `createOmega` creates a registry with validation enabled unless `validateToolInput` is `false`; an existing `ToolRegistry` keeps its own setting (`packages/core/src/framework.ts:1738-1761`, `packages/core/src/framework.ts:5515-5527`).
+Validation default: for tool arrays and live tool sources, `createOmega` creates a registry with validation enabled unless `validateToolInput` is `false`; an existing `ToolRegistry` keeps its own setting (`packages/core/src/framework.ts:1738-1761`, `packages/core/src/framework.ts:5528-5540`).
 
 </details>
 
@@ -72,7 +72,7 @@ missing or is not an object is refused the same way, with a message that shows t
 
 <details><summary>Source</summary>
 
-`isClosedNoArgumentToolSchema` is `packages/core/src/runtime.ts:11412`, `packages/core/src/tools.ts:528-540`.
+`isClosedNoArgumentToolSchema` is `packages/core/src/runtime.ts:11414`, `packages/core/src/tools.ts:532-544`.
 
 </details>
 
@@ -119,7 +119,7 @@ The refusal is a failed tool result with `metadata.runtimeToolDenied: true`; `ex
 
 <details><summary>Source</summary>
 
-The refusal is built at `packages/core/src/runtime.ts:7281-7289`.
+The refusal is built at `packages/core/src/runtime.ts:7280-7291`.
 
 </details>
 
@@ -225,7 +225,7 @@ run still returned: "I could not do that."
 
 <details><summary>Source</summary>
 
-Thrown tool errors become failed results: `packages/core/src/tools.ts:936-950`.
+Thrown tool errors become failed results: `packages/core/src/tools.ts:986-1000`.
 
 </details>
 

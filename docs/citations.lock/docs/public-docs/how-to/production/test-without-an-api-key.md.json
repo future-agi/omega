@@ -3,13 +3,13 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/production/test-without-an-api-key.md": {
-      "packages/cli/src/cli-main.ts:7780-7785": [{ "text": "});", "sha": "ebaafeac23d4" }],
+      "packages/cli/src/cli-main.ts:7789-7794": [{ "text": "});", "sha": "ebaafeac23d4" }],
       "packages/core/src/framework.ts:2989-2995": [{ "text": "* ```", "sha": "9914e2282ce9" }],
-      "packages/core/src/models.ts:316-333": [{ "text": "/** Model providers by id. The runtime looks up each agent's `model` here. */", "sha": "35c45e9f582a" }],
-      "packages/core/src/runtime.ts:10299-10301": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],
-      "packages/core/src/runtime.ts:8735-8742": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
+      "packages/core/src/models.ts:317-334": [{ "text": "/** Model providers by id. The runtime looks up each agent's `model` here. */", "sha": "35c45e9f582a" }],
+      "packages/core/src/runtime.ts:10301-10303": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],
+      "packages/core/src/runtime.ts:8737-8744": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
       "packages/core/src/testing/scripted-model.ts:88-102": [{ "text": "export function scriptedModel(options: ScriptedModelOptions): ScriptedModel {", "sha": "6b146f047ca8" }],
-      "packages/core/src/tools.ts:943-973": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }],
+      "packages/core/src/tools.ts:993-1023": [{ "text": "const failed: ToolResult = {", "sha": "52cd060b7c6c" }],
       "packages/core/src/types.ts:881-967": [{ "text": "export interface ModelProvider {", "sha": "48f77249eeee" }]
     }
   }

@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/components/organs-options.md": {
       "packages/agent-harness/src/agent/create-harness-agent.ts:792-817": [{ "text": "}", "sha": "6ab92767d82e" }],
-      "packages/agent-harness/src/agent/organs.ts:139-283": [{ "text": "export function buildOrgans(options: BuildOrgansOptions): OrganWiring {", "sha": "1aef80a52739" }],
-      "packages/agent-harness/src/agent/organs.ts:150-220": [{ "text": "if (organs.contextManager !== false) {", "sha": "23c8b6e3b340" }],
+      "packages/agent-harness/src/agent/organs.ts:139-283": [{ "text": "export function buildOrgans(options: BuildOrgansOptions): OrganWiring {", "sha": "ae739775eaa8" }],
+      "packages/agent-harness/src/agent/organs.ts:150-220": [{ "text": "if (organs.contextManager !== false) {", "sha": "511488f9838c" }],
       "packages/agent-harness/src/agent/organs.ts:235-240": [{ "text": "}", "sha": "dd081296287c" }],
       "packages/agent-harness/src/agent/organs.ts:61-88": [{ "text": "", "sha": "c18dcf9a5c0f" }],
       "packages/agent-harness/src/agent/profiles.ts:19-25": [{ "text": "export const HARNESS_MONITOR_THRESHOLDS = {", "sha": "db6eab8b4e35" }],
@@ -58,13 +58,13 @@
       "packages/core/src/runtime.ts:4145": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/runtime.ts:4209-4276": [{ "text": "isExecutedSpecAdversarialVerify(runAdversarialVerify) &&", "sha": "737ebe8826db" }],
       "packages/core/src/runtime.ts:5178-5186": [{ "text": "});", "sha": "74cabe899ba9" }],
-      "packages/core/src/runtime.ts:9538": [{ "text": "// being made, not where it's already resolved or hopelessly stuck).", "sha": "d54e66f4cb1b" }],
-      "packages/core/src/runtime.ts:9583-9591": [{ "text": "if (this.toolForge !== undefined) {", "sha": "1e8b92de71db" }],
+      "packages/core/src/runtime.ts:9540": [{ "text": "// being made, not where it's already resolved or hopelessly stuck).", "sha": "d54e66f4cb1b" }],
+      "packages/core/src/runtime.ts:9585-9593": [{ "text": "if (this.toolForge !== undefined) {", "sha": "1e8b92de71db" }],
       "packages/core/src/shared-memory-plane.ts:6": [{ "text": "* SHARED MULTI-LAYER MEMORY PLANE — the concurrency-safe shared memory organ", "sha": "705152e2dc4c" }],
       "packages/core/src/sleep-daemon.ts:1-30": [{ "text": "/**", "sha": "7d503a8d8fd0" }],
       "packages/core/src/society-evolution.ts:4": [{ "text": "* `omega-society-evolution/v0` — the society-evolution organ.", "sha": "fca7f7e0f9d8" }],
-      "packages/core/src/spec-grounded-verify.ts:2316-2338": [{ "text": "text = await options.generate([", "sha": "1a27d9e9c6fc" }],
-      "packages/core/src/spec-grounded-verify.ts:2916-2948": [{ "text": "export function createExecutedAdversarialVerifier(options: ExecutedAdversarialVerifierOptions): AdversarialVerifier {", "sha": "cd5abfa2e7fb" }],
+      "packages/core/src/spec-grounded-verify.ts:2317-2339": [{ "text": "text = await options.generate([", "sha": "1a27d9e9c6fc" }],
+      "packages/core/src/spec-grounded-verify.ts:2917-2949": [{ "text": "export function createExecutedAdversarialVerifier(options: ExecutedAdversarialVerifierOptions): AdversarialVerifier {", "sha": "cd5abfa2e7fb" }],
       "packages/core/src/surface-organ-posture.ts:152-169": [{ "text": "export function surfaceOrganPostureFromWiring(input: {", "sha": "a3ccc996c472" }],
       "packages/core/src/surface-organ-posture.ts:226-251": [{ "text": "if (normalized.length === 0) return undefined;", "sha": "ecb2589f31f1" }],
       "packages/core/src/surface-organ-posture.ts:96-135": [{ "text": "export function resolveSurfaceOrganPosture(", "sha": "c011629f3a90" }],
@@ -77,8 +77,8 @@
       "packages/core/src/tool-forge-loop.ts:452-469": [{ "text": "for (let round = 1; round <= maxRounds; round++) {", "sha": "16b5cd6f683c" }],
       "packages/core/src/tool-forge-loop.ts:607-619": [{ "text": "// Verdict is 'fail'. Record the attempt (without diagnosis yet).", "sha": "c0be2bf0e0c4" }],
       "packages/core/src/war-pressure.ts:42-47": [{ "text": "export type PressureRegime =", "sha": "ab662afd9665" }],
-      "packages/core/src/web-search-providers.ts:690": [{ "text": "export const DEFAULT_SEARCH_PROVIDER_ID = \"brave\" as const;", "sha": "1fca3d00a120" }],
-      "packages/core/src/web-search-providers.ts:760-813": [{ "text": "const env = options.env;", "sha": "00e8f27ce4e6" }]
+      "packages/core/src/web-search-providers.ts:701": [{ "text": "export const DEFAULT_SEARCH_PROVIDER_ID = \"brave\" as const;", "sha": "1fca3d00a120" }],
+      "packages/core/src/web-search-providers.ts:771-824": [{ "text": "const env = options.env;", "sha": "00e8f27ce4e6" }]
     }
   }
 }

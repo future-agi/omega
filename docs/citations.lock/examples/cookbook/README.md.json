@@ -9,7 +9,7 @@
       "examples/cookbook/run-all.mjs:56-75": [{ "text": "", "sha": "7fe8de56a44b" }],
       "examples/cookbook/run-all.mjs:76-102": [{ "text": "", "sha": "ef8c8e45c045" }],
       "packages/core/src/model-route-description.ts:77-125": [{ "text": "/**", "sha": "543867004feb" }],
-      "packages/core/src/models.ts:7016-7025": [{ "text": "package: options.packageId,", "sha": "5d7ecfea5fc7" }],
+      "packages/core/src/models.ts:7034-7043": [{ "text": "package: options.packageId,", "sha": "5d7ecfea5fc7" }],
       "packages/core/src/testing/call-budget.ts:50-141": [{ "text": "", "sha": "762ffdc19796" }],
       "packages/core/src/testing/live-model.ts:165": [{ "text": "return createProviderFromModel(spec, { env: { ...env }, ...fetchOption, ...(options.retry !== undefined ? { retry: options.retry } : {}) });", "sha": "1fe049c6d1e0" }],
       "packages/core/src/testing/live-model.ts:180-190": [{ "text": "/**", "sha": "5f3c1f571c07" }],

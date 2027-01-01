@@ -127,8 +127,10 @@ export function classifyVerdict(verdict: {
     : "passed";
 }
 
+/** Supported runnable artifact languages for confined society execution verification. */
 export type RunnableLang = "bash" | "python" | "node";
 
+/** Extracted runnable code fence with detected language and source body. */
 export interface RunnableBlock {
   readonly lang: RunnableLang;
   readonly code: string;
@@ -171,6 +173,7 @@ export interface VerifierSandbox {
   }>;
 }
 
+/** Structured outcome returned after verifying a society artifact in a confined sandbox. */
 export interface ExecutionVerdict {
   readonly ok: boolean;
   readonly reason?: string;
