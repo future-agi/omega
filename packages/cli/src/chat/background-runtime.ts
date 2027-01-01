@@ -730,7 +730,7 @@ export async function createChatBackgroundRuntime(input: ChatBackgroundRuntimeIn
       const toLookAt = selectOrphanedWorktrees({ candidates, ...rule }).filter((candidate) => !keptCheckouts.has(candidate.path));
       const swept = new Set(toLookAt.map((candidate) => candidate.path));
       const kept = candidates.map((candidate) => candidate.path).filter((checkout) => old.has(checkout) && keptCheckouts.has(checkout) && !namedCheckouts.has(checkout));
-      await Promise.all([1, 2, 3, 4].map(async () => {
+      await Promise.all(Array.from({ length: input.isTty && !input.json && input.io.oneShot !== true ? 1 : 4 }, async () => { // Each checkout starts several Git processes. Avoid blocking keyboard input with a burst of forks.
         for (let next = toLookAt.shift(); next !== undefined; next = toLookAt.shift()) {
           const checkout = next; if (await checkouts.mustStay(checkout.path)) continue; // another open window has it
           const mayGo = () => mayRemoveCheckout(lanes.get(checkout.path) ?? { path: checkout.path }, patches.has(checkout.path) ? { saved: Promise.resolve(true) } : {}); if (!(await mayGo()) || (await stopContainersIn.get(checkout.path)?.() === true && !(await mayGo()))) { // a container can write there until it has stopped
