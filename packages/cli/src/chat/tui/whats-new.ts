@@ -9,6 +9,11 @@ import { isNewerRelease } from "../../cli-version.js";
  * lines of the next release: no comments inside.
  */
 export const WHATS_NEW: Readonly<Record<string, readonly string[]>> = {
+  "1.17.5": [
+    "Run a sandbox on another machine over SSH",
+    "Resume runs after outages with --retry-window",
+    "Bring binary files back with /merge-task",
+  ],
   "1.17.4": [
     "Faster launch under 50 ms across every theme",
     "Signed Ed25519 verification on omega update",
