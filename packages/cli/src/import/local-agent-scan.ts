@@ -52,7 +52,8 @@ export function collectLocalAgentImportables(options: ScanLocalAgentsOptions = {
   const folder = options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {};
   const editor = { home, fs, env, homeExplicit, ...folder };
   return [
-    safeRead(() => readClaudeCodeImportables({ home, fs, env, ...folder }), "claude-code", "Claude Code", `${home}/.claude`),
+    // This scan feeds user settings. Migration reads .mcp.json separately with folder trust and path checks.
+    safeRead(() => readClaudeCodeImportables({ home, fs, env, ...folder, includeWorkspaceMcp: false }), "claude-code", "Claude Code", `${home}/.claude`),
     safeRead(() => readCodexImportables({ home, fs, env, homeExplicit }), "codex", "Codex", `${home}/.codex`),
     safeRead(() => readGeminiImportables({ home, fs, env }), "gemini-cli", "Gemini CLI", `${home}/.gemini`),
     safeRead(() => readCursorImportables({ home, fs, env, ...folder }), "cursor", "Cursor", `${home}/.cursor`),

@@ -9509,7 +9509,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/home-entries.ts:252"
+        "packages/cli/src/chat/home-entries.ts:253"
       ],
       "named": [],
       "literals": []

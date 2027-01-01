@@ -865,8 +865,7 @@ function isTrustedWorkspaceForSwarm(
   const scope = besideNow();
   if (scope !== undefined) return scope.trusted;
   const beside = wiring?.beside();
-  if (beside !== undefined) return beside.isTrusted();
-  return false;
+  return typeof beside?.isTrusted === "function" && beside.isTrusted() === true;
 }
 
 function lastUserMessageText(context: ToolExecutionContext | undefined): string | undefined {

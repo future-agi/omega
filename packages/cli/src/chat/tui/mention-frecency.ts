@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { connectHomeDir } from "../../connect/store.js";
@@ -160,7 +161,7 @@ function writeEntriesAtomically(
   file: string,
   map: ReadonlyMap<string, MentionFrecencyEntry>,
 ): void {
-  const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  const temp = `${file}.${process.pid}.${randomUUID()}.tmp`;
   try {
     ensurePrivateOmegaDir(path.dirname(file));
     const lines = [...map.values()].map((entry) => JSON.stringify(entry));

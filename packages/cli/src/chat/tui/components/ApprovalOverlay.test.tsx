@@ -480,7 +480,7 @@ describe("ApprovalOverlay · a typed sentence never decides (T4)", () => {
       );
       await promptTakesEnter();
       await type(stdin, sentence);
-      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain(`❯ ${sentence}▍ Enter: no, and Omega reads this`));
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain(`› ${sentence}▍ Enter: no, and Omega reads this`));
       expect(onDecide).not.toHaveBeenCalled();
       stdin.write("\r");
       await vi.waitFor(() => expect(onDecide.mock.calls).toEqual([["deny", undefined, sentence]]));
@@ -541,7 +541,7 @@ describe("ApprovalOverlay · a typed sentence never decides (T4)", () => {
       );
       await promptTakesEnter();
       await type(stdin, "hmm");
-      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("❯ hmm▍"));
+      await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain("› hmm▍"));
       for (const key of rubbed) stdin.write(key);
       await vi.waitFor(() => expect(plain(lastFrame() ?? "")).toContain(OPENS_ON_NO));
       expect(plain(lastFrame() ?? "")).not.toContain("hmm");
@@ -1337,7 +1337,7 @@ describe("approval overlay footer matches the real keys (BLOCKER 4)", () => {
     );
     await takesKeys();
     stdin.write("o");
-    await vi.waitFor(() => expect(flattenFrame(lastFrame() ?? "")).toMatch(/❯ o▍ Enter: no answer.* · Backspace deletes/u));
+    await vi.waitFor(() => expect(flattenFrame(lastFrame() ?? "")).toMatch(/› o▍ Enter: no answer.* · Backspace deletes/u));
     expect(flattenFrame(lastFrame() ?? "")).not.toContain(HINT);
   });
 });
@@ -1538,7 +1538,7 @@ describe("ApprovalOverlay · one-key answers (F24) and a first-press Esc (F20)",
     }
     await alone();
     expect(onDecide).not.toHaveBeenCalled();
-    expect(plain(lastFrame() ?? "")).toContain(`❯ ${sentence}▍`);
+    expect(plain(lastFrame() ?? "")).toContain(`› ${sentence}▍`);
   }, 30_000);
 
 
@@ -1972,13 +1972,13 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     const sentence = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={() => {}} columns={80} rows={24} />);
     await promptTakesEnter();
     await type(sentence.stdin, "very good");
-    await vi.waitFor(() => expect(readable(sentence.lastFrame() ?? "")).toContain("❯ very good▍"), { timeout: 5_000 });
+    await vi.waitFor(() => expect(readable(sentence.lastFrame() ?? "")).toContain("› very good▍"), { timeout: 5_000 });
     sentence.unmount();
 
     const fits = render(<ApprovalOverlay theme={defaultTuiTheme} request={smallEdit} onDecide={() => {}} columns={120} rows={40} />);
     await promptTakesEnter();
     fits.stdin.write("v");
-    await vi.waitFor(() => expect(readable(fits.lastFrame() ?? "")).toContain("❯ v▍"), { timeout: 5_000 });
+    await vi.waitFor(() => expect(readable(fits.lastFrame() ?? "")).toContain("› v▍"), { timeout: 5_000 });
     expect(readable(fits.lastFrame() ?? "")).not.toContain(OPENED);
   }, 30_000);
 

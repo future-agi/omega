@@ -2064,7 +2064,7 @@ function noteBeside(head: readonly string[], notes: readonly Wording[] | undefin
 }
 
 /** Stands before what the person writes on the card, as in the chat: as wide as the sign that {@link approvalTypedRow} gives the row. */
-const PERSON = "❯ ";
+const PERSON = "› ";
 interface FootRow { readonly text: string; readonly tone: "muted" | "dim" | "waits" | "bad" | "bright"; readonly name?: string }
 const inOneRow = (text: string): string => text.replace(/\s+/gu, " ").trim();
 /** The rows below the choices, each with its job. */

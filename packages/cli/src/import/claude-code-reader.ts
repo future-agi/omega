@@ -31,6 +31,8 @@ export interface ClaudeCodeReadOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   /** With it, servers that belong to another project's folder stay there. */
   readonly workspaceRoot?: string;
+  /** Set to false for user settings imports. Only the MCP bridge handles workspace servers here. */
+  readonly includeWorkspaceMcp?: boolean;
 }
 
 /** `~/.claude.json` names a project by its path, on Windows with forward slashes. */
@@ -61,7 +63,8 @@ export function readClaudeCodeMcpServers(
   fs: ScanFs,
   home: string,
   context?: McpReferenceContext,
-  warnings: string[] = []
+  warnings: string[] = [],
+  includeWorkspaceMcp = true
 ): ImportedMcpServer[] {
   const workspaceRoot = context?.workspaceRoot;
   const byName = new Map<string, ImportedMcpServer>();
@@ -102,7 +105,7 @@ export function readClaudeCodeMcpServers(
     }
   }
   // Standard Claude Code project-level `.mcp.json` in the active workspace root (fromFolder: never auto-fills shell secrets).
-  if (workspaceRoot !== undefined) {
+  if (includeWorkspaceMcp && workspaceRoot !== undefined) {
     const projectMcpPath = path.join(workspaceRoot, ".mcp.json");
     const projectMcpDoc = asRecord(readJsonFile(fs, projectMcpPath, warnings));
     if (projectMcpDoc !== undefined) {
@@ -139,7 +142,7 @@ export function readClaudeCodeImportables(options: ClaudeCodeReadOptions): Agent
   const installed = fs.isDirectory(configDir) || fs.isFile(path.join(home, ".claude.json"));
   const warnings: string[] = [];
   const context = options.env === undefined ? undefined : { env: options.env, home, ...(options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {}) };
-  const mcpServers = readClaudeCodeMcpServers(fs, home, context, warnings);
+  const mcpServers = readClaudeCodeMcpServers(fs, home, context, warnings, options.includeWorkspaceMcp);
   const instructions = readClaudeCodeInstructions(fs, home);
   const modelPref = readClaudeCodeModelPref(fs, home, warnings);
   const subagents = countAgentDefinitionFiles(fs, path.join(configDir, "agents"));
