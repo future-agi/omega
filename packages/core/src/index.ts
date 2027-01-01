@@ -441,7 +441,7 @@ export * from "./worker-transcript-compaction.js";
 export * from "./worker-command-approval.js";
 export * from "./sandbox-command-risk.js";
 // GATE-CT-018 — what a command line would WRITE, and the decline that outlives one tool call.
-export * from "./shell-file-writes.js";
+export * from "./shell-file-writes.js"; export * from "./shell-line-status.js"; export * from "./tool-time-budget.js"; export * from "./verified-candidate-checkpoint.js";
 export * from "./terminal-exec-command.js";
 export * from "./shell-resolution.js";
 export { zshCommandLineDivergence } from "./shell-line-zsh.js";

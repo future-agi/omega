@@ -1369,14 +1369,14 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
         const argv = terminalExecSpawnArgv(plan, shellExecutable);
         const command = argv[0] ?? requested;
         const args = argv.slice(1);
-        const stdin = optionalString(input, "stdin");
+        const stdin = optionalString(input, "stdin"), limit = commandTimeLimit(context, optionalNumber(input, "timeoutMs") ?? defaultTimeoutMs); if (!limit.mayStart) return { ...COMMAND_NOT_STARTED };
         const cwd = optionalString(input, "cwd") ?? ".";
         const startedAtMs = Date.now();
         const result = await context.sandbox.run({
           command,
           args,
           cwd,
-          timeoutMs: optionalNumber(input, "timeoutMs") ?? defaultTimeoutMs, maxOutputBytes: COMMAND_OUTPUT_SANDBOX_KEEP_BYTES,
+          timeoutMs: limit.timeoutMs, maxOutputBytes: COMMAND_OUTPUT_SANDBOX_KEEP_BYTES,
           ...(stdin !== undefined ? { stdin } : {}),
           ...(context.signal !== undefined ? { signal: context.signal } : {})
         });
@@ -1410,7 +1410,7 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
           exitCode: result.exitCode,
           timedOut: result.timedOut,
           ...(result.signal !== undefined ? { signal: result.signal } : {}),
-          ...(result.cancelled === true ? { cancelled: true } : {}),
+          ...(result.cancelled === true ? { cancelled: true } : {}), ...(result.timedOut && limit.clamped ? CUT_BY_DEADLINE : {}),
           stdout: stdout.text,
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
@@ -2129,3 +2129,4 @@ import { declaredField } from "./declared-field.js";
 function fileReadsRunTogether(): boolean {
   return true;
 }
+import { COMMAND_NOT_STARTED, commandTimeLimit, CUT_BY_DEADLINE } from "./tool-run-deadline.js";

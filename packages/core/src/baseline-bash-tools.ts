@@ -34,7 +34,7 @@ import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } 
 import { describedShellName } from "./shell-line-wrappers.js"; import { resolveShellForTarget, shellExecutableForSandbox, shellResolutionTarget, type ResolvedShell } from "./shell-resolution.js"; import { shellLineArgs } from "./terminal-exec-command.js";
 import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { guardBaselineBashTools } from "./baseline-bash-permission-guard.js";
-import { inspectWslSearch, searchWithoutWslMounts, takeWslWorkspaceNotice, wslMountSkipHint } from "./wsl-mounts.js";
+import { inspectWslSearch, searchWithoutWslMounts, takeWslWorkspaceNotice, wslMountSkipHint } from "./wsl-mounts.js"; import { COMMAND_NOT_STARTED, commandTimeLimit, CUT_BY_DEADLINE } from "./tool-run-deadline.js";
 import type { PermissionController, ToolPermissionEnforcementOptions } from "./permissions.js";
 import type { JsonObject, JsonValue, SandboxCommandResult, SandboxRunCommand, SandboxSearchProtection, ToolApprovalPolicy, ToolDefinition, ToolExecutionContext } from "./types.js";
 
@@ -276,14 +276,14 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         const shellExecutable = shellExecutableForSandbox(selectedShell, target);
         if (options.backgroundJobs === true && optBool(input, "background") === true) return startBackgroundShell(context, { command, cwd: optString(input, "cwd") ?? baseCwd, shellCommand: shellExecutable, bashCommandFlag, ...(optString(input, "stdin") !== undefined ? { stdin: optString(input, "stdin") as string } : {}), tty: declaredField(input, "tty"), mayTakeInput: options.backgroundInput === true, wallClockMs: declaredField(input, "wallClockMs"), ...(options.maxBackgroundJobs !== undefined ? { maxRunning: options.maxBackgroundJobs } : {}) });
         const stdin = optString(input, "stdin"), isWindows = process.platform === "win32" && target === "local"; if (isWindows && asksForCredential(command)) return { exitCode: 1, timedOut: false, stdout: "", stderr: CREDENTIAL_NOT_ASKED };
-        let effectiveTimeoutMs = optNumber(input, "timeoutMs") ?? timeoutMs;
-        if (context.deadlineAtMs !== undefined) {
-          const reserve = context.commandTimeoutReserveMs === undefined ? 120_000 : context.commandTimeoutReserveMs;
-          if (!Number.isFinite(context.deadlineAtMs) || !Number.isFinite(reserve) || reserve < 0) throw new RangeError("Invalid command deadline or reserve.");
-          const remaining = Math.floor(context.deadlineAtMs - Date.now() - reserve);
-          if (remaining <= 0 && !context.signal?.aborted) return { exitCode: 1, timedOut: true, stdout: "", stderr: "Command not started: deadline reserve exhausted." };
-          effectiveTimeoutMs = Math.min(effectiveTimeoutMs > 0 ? effectiveTimeoutMs : Infinity, Math.max(1, remaining));
+        // In a run with a deadline a command ends before the time that is kept for the final answer, whatever limit it asked
+        // for. Once that time has begun, a short one still gets the run's floor (`minToolTimeoutMs`), to save a result; in a
+        // context without a floor nothing starts then.
+        const limit = commandTimeLimit(context, optNumber(input, "timeoutMs") ?? timeoutMs);
+        if (!limit.mayStart) {
+          return { ...COMMAND_NOT_STARTED };
         }
+        const effectiveTimeoutMs = limit.timeoutMs;
         const startedAtMs = Date.now(); const ran = await runForegroundShell(context, command, {
           command: shellExecutable,
           args: [...shellLineArgs(shellExecutable, command, options.loginShell !== false)],
@@ -317,7 +317,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           timedOut: r.timedOut,
           ...(r.signal !== undefined ? { signal: r.signal } : {}),
           ...(r.cancelled === true ? { cancelled: true } : {}),
-          ...(r.timedOut ? { timeoutHint: `Command timed out after ${effectiveTimeoutMs}ms.${options.backgroundJobs === true ? " A server or a watcher never ends by itself: start it with background: true." : ""}${unanswered !== undefined ? ` ${unanswered}` : effectiveTimeoutMs < 300_000 ? " For slow builds/downloads/runs, re-run with a larger timeoutMs (e.g. 300000)." : ""}` } : {}),
+          ...(r.timedOut ? limit.clamped ? CUT_BY_DEADLINE : { timeoutHint: `Command timed out after ${effectiveTimeoutMs}ms.${options.backgroundJobs === true ? " A server or a watcher never ends by itself: start it with background: true." : ""}${unanswered !== undefined ? ` ${unanswered}` : effectiveTimeoutMs < 300_000 ? " For slow builds/downloads/runs, re-run with a larger timeoutMs (e.g. 300000)." : ""}` } : {}),
           stdout: stdout.text,
           stderr: unanswered === undefined || r.timedOut ? stderr.text : `${stderr.text}${stderr.text === "" || stderr.text.endsWith("\n") ? "" : "\n"}${unanswered}\n`,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),

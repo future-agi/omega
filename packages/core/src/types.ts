@@ -1814,7 +1814,7 @@ export interface ToolExecutionContext extends RuntimeInvocationContext {
   /** Finite caller-owned absolute Unix epoch-ms deadline for command caps; never inferred from signal. */
   readonly deadlineAtMs?: number;
   /** Finite nonnegative command headroom; defaults to 120_000ms only with deadlineAtMs. Invalid timing fields reject the command. */
-  readonly commandTimeoutReserveMs?: number;
+  readonly commandTimeoutReserveMs?: number; /** The least time a call gets while the run has time left, in milliseconds: its limit is `max(minToolTimeoutMs, deadlineAtMs - now - commandTimeoutReserveMs)` at most. The runtime sets it with the run's own deadline: 5 s, or half of the reserve when that is shorter. Absent with a caller's `deadlineAtMs` alone: a command is then not started once its reserve has begun. */ readonly minToolTimeoutMs?: number;
   /**
    * `true` when the runtime screens this tool's result for secrets before the model reads it
    * (`redactToolResultSecrets`). A tool that saves output for the model to read later screens that copy too.
